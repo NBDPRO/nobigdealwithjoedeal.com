@@ -36,7 +36,7 @@ const BUSINESS = () => ({
 console.log('prompt');
 ok('NBD notes prompt asks for next_step', /"next_step"/.test(L.NOTES_SYSTEM));
 ok('NBD notes prompt lists every action', L.NEXT_ACTIONS.every((a) => L.NOTES_SYSTEM.includes('"' + a + '"')));
-ok('NBD prompt names Jo as who acts', /should do next/.test(L.NOTES_SYSTEM) && /Jo should do next/.test(L.NOTES_SYSTEM));
+ok('NBD prompt names Joe as who acts', /should do next/.test(L.NOTES_SYSTEM) && /Joe should do next/.test(L.NOTES_SYSTEM) && !/\bJo should\b/.test(L.NOTES_SYSTEM));
 const tenant = L.notesSystemFor(L.tenantPromptOf({ companyName: 'Acme Roofing', serviceArea: 'Dayton, OH' }));
 ok('tenant prompt asks for next_step for the contractor', /"next_step"/.test(tenant) && /the contractor should do next/.test(tenant));
 ok('both prompts keep the fence clause', L.NOTES_SYSTEM.includes(F.FENCE_CLAUSE) && tenant.includes(F.FENCE_CLAUSE));

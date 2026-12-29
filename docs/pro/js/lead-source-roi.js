@@ -134,6 +134,7 @@
       const byLead = {};
       snap.docs.forEach(function (d) {
         const e = d.data();
+        if (e && e.deleted === true) return; // a voided row never counts
         if (e && e.leadId && e.costType === 'direct') (byLead[e.leadId] = byLead[e.leadId] || []).push(Object.assign({ id: d.id }, e));
         if (!e || e.category !== 'marketing') return;
         const c = parseInt(e.amountCents, 10) || 0;

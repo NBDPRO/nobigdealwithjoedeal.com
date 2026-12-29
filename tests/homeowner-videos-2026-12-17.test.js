@@ -201,7 +201,7 @@ const json = (body) => () => Promise.resolve({ ok: true, json: () => Promise.res
   function scriptTag(dom) {
     return dom.$$('script').filter((el) => (el.attr('src') || '').split('?')[0] === '/assets/js/homeowner-videos.js');
   }
-  const ins = page('docs/inspect.html');
+  const ins = page('docs/roof-health-report.html');
   const insSlots = ins.dom.$$('[data-nbd-videos]');
   const insOk = ins.dom.$('#inspectSuccess');
   const insDetails = ins.dom.$('#insDetails');

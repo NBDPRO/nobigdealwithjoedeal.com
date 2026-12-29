@@ -223,12 +223,12 @@ async function knockCompanyName(db, knock, isNbd) {
   }
 }
 
-/** Append "– Company." and/or "Reply STOP to opt out." when the body lacks them. */
+/** Append "- Company." and/or "Reply STOP to opt out." when the body lacks them. */
 function withKnockFooter(body, company) {
   const b = String(body == null ? '' : body).trim();
   if (!b) return b;
   let tail = '';
-  if (company && b.toLowerCase().indexOf(company.toLowerCase()) === -1) tail += ' – ' + company + '.';
+  if (company && b.toLowerCase().indexOf(company.toLowerCase()) === -1) tail += ' - ' + company + '.';
   if (!/\bSTOP\b/.test(b)) tail += ' Reply STOP to opt out.';
   return b + tail;
 }
@@ -411,11 +411,12 @@ async function findTwilioMessage(client, q) {
   });
   try {
     const rows = await Promise.race([client.messages.list({ to: q.to, from: q.from, limit: 20 }), deadline]);
-    const want = String(q.body || '').trim();
+    const plain = MessagingControls.plainSms;   // what guardTwilio sent
+    const want = plain(q.body).trim();
     for (const m of (Array.isArray(rows) ? rows : [])) {
       const created = m && m.dateCreated ? new Date(m.dateCreated).getTime() : NaN;
       if (Number.isFinite(created) && created < q.sinceMs) continue;
-      if (m && m.sid && String(m.body || '').trim() === want) return { sid: m.sid, status: m.status || null };
+      if (m && m.sid && plain(m.body).trim() === want) return { sid: m.sid, status: m.status || null };
     }
     return null;
   } finally {
@@ -855,7 +856,7 @@ async function complianceGate(db, decoded, a) {
       } } };
     }
   }
-  return { body, company, status };
+  return { body: MessagingControls.plainSms(body), company, status };   // what is sent is what is logged
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1596,7 +1597,7 @@ exports.sendD2DSMS = onRequest(
       }
 
       // Company + "Reply STOP to opt out." (the company the gate resolved).
-      body = withKnockFooter(body, gate.company);
+      body = MessagingControls.plainSms(withKnockFooter(body, gate.company));
 
       if (body.length > 1600) {
         res.status(400).json({ error: 'Generated message too long' });

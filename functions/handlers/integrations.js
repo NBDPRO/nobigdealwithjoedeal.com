@@ -101,6 +101,7 @@ exports.integrationStatus = onCall(
         // token (no HMAC offered); receiver fails closed without it
         // (integrations/thumbtack.js).
         thumbtackWebhook:   _hasInt('THUMBTACK_WEBHOOK_SECRET'),
+        yelpWebhook:        _hasInt('YELP_WEBHOOK_SECRET'), // new Yelp leads through Zapier (integrations/yelp.js)
         // Thursday — the Bland AI receptionist (integrations/thursday.js):
         // API key (hydrate calls, copy recordings, SMS), the webhook signing
         // secret, and the bearer the pathway's caller lookup presents.
@@ -108,9 +109,12 @@ exports.integrationStatus = onCall(
         blandWebhook:       _hasInt('BLAND_WEBHOOK_SECRET'),
         thursdayLookup:     _hasInt('THURSDAY_LOOKUP_TOKEN'),
         // Voice transcription — Groq Whisper (dictate, Voice Intelligence,
-        // call center); Deepgram backs only transcribeVoiceMemo.
+        // call center, voice memo); nothing calls Deepgram any more.
         deepgram:           _hasInt('DEEPGRAM_API_KEY'),
         groq:               _hasInt('GROQ_API_KEY'),
+        // Live store prices (supplier price ledger slice 6, functions/price-retail-check.js).
+        serpapi:            _hasInt('SERPAPI_API_KEY'),
+        apify:              _hasInt('APIFY_API_TOKEN'),
         // Healthchecks.io dead-man's-switch for every scheduled function
         // (integrations/heartbeat.js; runbooks/HEALTHCHECKS-SETUP.md).
         healthchecks:       _hasInt('HEALTHCHECKS_PING_KEY')

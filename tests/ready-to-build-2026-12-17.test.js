@@ -99,7 +99,7 @@ ok('payments not loaded yet = unknown, never done', st(dep(bare, { collectedCent
 const kyIns = Object.assign({ id: 'L3', stage: 'job_created', jobType: 'insurance', estimateAmount: 12000, deductibleOrOwedByHO: 1000, insCarrier: 'Carrier' }, KY);
 ok('Kentucky insurance job: nothing due at signing counts as ready', st(dep(kyIns, { collectedCents: 0 }), 'deposit') === 'done' && /Kentucky/.test(row(dep(kyIns, { collectedCents: 0 }), 'deposit').value));
 const ohNoDed = Object.assign({}, kyIns, OH, { deductibleOrOwedByHO: null });
-ok('Ohio insurance job with no deductible: missing, says to enter it', st(dep(ohNoDed, { collectedCents: 0 }), 'deposit') === 'todo' && /deductible/i.test(row(dep(ohNoDed, { collectedCents: 0 }), 'deposit').hint));
+ok('Ohio insurance job: the contract\'s 50% is due before the build, deductible entered or not', st(dep(ohNoDed, { collectedCents: 0 }), 'deposit') === 'todo' && row(dep(ohNoDed, { collectedCents: 0 }), 'deposit').dueCents === 600000);
 ok('no job price anywhere: missing, says to add one', st(dep(Object.assign({}, bare, { jobValue: null }), { collectedCents: 0 }), 'deposit') === 'todo');
 const est = { id: 'E1', grandTotal: 8000, mode: 'cash' };
 const estPlan = R.fromEstimate(est, { lead: Object.assign({}, bare, { jobValue: null }) });

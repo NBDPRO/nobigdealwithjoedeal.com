@@ -829,7 +829,7 @@ const resolve = (o) => L.resolveBackupNotifications(Object.assign({ config: cfg(
 
     // customer page wiring
     const cb = read('docs/pro/js/customer-bootstrap.module.js');
-    ok('PDF report gather leaves the internal away line out', /row && row\.kind !== 'away'/.test(cb));
+    ok('PDF report gather leaves the internal away line out', /row && \(row\.kind === 'call' \|\| row\.kind === 'text'\)/.test(cb));
     ok('timeline marks only call/text rows with the call style', /callEntry: row\.kind === 'call' \|\| row\.kind === 'text'/.test(cb));
     const sc2 = read('functions/away-mode.js');
     ok('timeline write rides the notify switch: tick passes live, imBack passes tickEnabled()', /timeline: live \}/.test(sc2) && /: tickEnabled\(\),/.test(sc2));

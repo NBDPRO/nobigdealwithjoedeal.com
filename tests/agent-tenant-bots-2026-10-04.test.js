@@ -169,7 +169,7 @@ async function tool(key, name, args) {
 // Runs to the end on main too (break-test): a missing key or bot becomes a
 // key that authenticates nowhere, so later sections still report.
 const MISSING = 'nbdk_missing_key_000000000000000000';
-const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|info@|\b(440|550|660|770|880)\b|in-house|subcontractor|Lifetime/;
+const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|Lincoln|Henry Ford|JFK|Dale Carnegie|Ogilvy|Ben Franklin|Edison|TAMKO|HailGuard|jd@|info@|\b(440|550|660|770|880)\b|in-house|subcontractor|Lifetime/;
 
 (async () => {
   console.log('A. pure rules');
@@ -188,9 +188,9 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   ok('switch: enabled === false refuses every key (403), NBD included; a missing settings doc is on',
     gate({ isNbd: true, settings: { enabled: false } }).status === 403 && gate({ sub: { status: 'active', plan: 'team' }, settings: { enabled: false } }).status === 403 && gate({ isNbd: true, settings: {} }).ok === true);
   const tz = (p, n, s) => (L.companyTimeZone ? L.companyTimeZone(p, n, s).tz : 'missing');
-  ok('timezone: the profile wins; New York is the default for NBD only; others UTC until set',
+  ok('timezone: the profile wins; New York is the default for every company until set (SWP-031)',
     tz({ timezone: 'America/Denver' }, false) === 'America/Denver' && tz({ brand: { timeZone: 'America/Chicago' } }, false) === 'America/Chicago'
-    && tz(null, true) === 'America/New_York' && tz(null, false) === 'UTC' && tz({ timezone: 'Mars/Base' }, false) === 'UTC' && tz(null, false, 'America/Phoenix') === 'America/Phoenix');
+    && tz(null, true) === 'America/New_York' && tz(null, false) === 'America/New_York' && tz({ timezone: 'Mars/Base' }, false) === 'America/New_York' && tz(null, false, 'America/Phoenix') === 'America/Phoenix');
   ok('dayInZone: 03:30 UTC on Oct 5 is still Oct 4 in New York', L.dayInZone && L.dayInZone(Date.parse('2026-10-05T03:30:00Z'), 'America/New_York') === '2026-10-04' && L.dayInZone(Date.parse('2026-10-05T03:30:00Z'), 'UTC') === '2026-10-05');
   const neutral = L.rulesReferenceFor ? L.rulesReferenceFor({ isNbd: false, profile: {}, houseRules: '' }) : null;
   ok('rules for a company with nothing set: neutral guidance + the KY lines, none of NBD\'s tiers, prices, warranties or house rules',
@@ -227,6 +227,13 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   const jf = await tool(JO, 'file_note', { lead_id: 'n1', text: 'Asked about gutters.' });
   const jbell = [...DB.docs.entries()].filter(([k, v]) => k.startsWith('notifications/') && v.type === 'agent_inbox');
   ok('Marcus files into NBD\'s inbox and the bell goes to Jo', jf.json && jf.json.filed === true && jbell.length === 1 && jbell[0][1].userId === NBD, JSON.stringify(jbell.map((x) => x[1].userId)));
+  // The Legends names (Joe, 2026-12-27) are labels: ids, keys and tools stay put.
+  ok('the 8 house bots show their Legends names under the same ids', Object.keys(L.BOTS).filter((b) => !L.isPersonalBot(b)).map((b) => b + '=' + L.BOTS[b].name).join('|') === [
+    'cos=JFK · Chief of Staff', 'marcus=Henry Ford · NBD Ops', 'quinn=Lincoln · Fact & Compliance', 'tucker=Dale Carnegie · Customer Care',
+    'dana=Ogilvy · NBD Marketing', 'frank=Ben Franklin · Business Finance', 'priya=Priya · Product Manager (dormant until NBD Pro launch)', 'theo=Edison · New Opportunities'].join('|'));
+  ok('the two personal trackers keep their names', L.BOTS.coach.name === 'Coach · Personal' && L.BOTS.board.name === 'Finance Board · Personal');
+  const jitem = [...DB.docs.entries()].find(([k, v]) => k.startsWith('agent_inbox/') && v.botId === 'marcus');
+  ok('a key made under the old name still works, and what it files carries the new name and the old id', DB.docs.get('agent_keys/' + sha(JO)).botName === 'Marcus · NBD Ops' && !!jitem && jitem[1].bot === 'Henry Ford · NBD Ops', JSON.stringify(jitem && jitem[1].bot));
   const jsum = await tool(JO, 'crm_summary');
   ok('NBD\'s day is New York', jsum.json && jsum.json.timezone === 'America/New_York', jsum.text);
   const jc = await tool('nbdk_jo_coach_key_0000000000000000', 'my_today');
@@ -321,7 +328,7 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   const dBot = await call('saveAgentBot', who.ownerD, { name: 'D bot', tools: ['crm_summary'] });
   const dKey = (await call('createAgentKey', who.ownerD, { botId: dBot.r && dBot.r.botId })).r || { key: MISSING };
   const dsum = await tool(dKey.key, 'crm_summary');
-  ok('a company with no timezone set is not given New York (UTC until set)', dsum.json && dsum.json.timezone === 'UTC', dsum.text);
+  ok('a company with no timezone set counts in Eastern time until set (SWP-031)', dsum.json && dsum.json.timezone === 'America/New_York', dsum.text);
   await call('saveAgentSettings', who.ownerD, { timezone: 'America/Denver' });
   const dsum2 = await tool(dKey.key, 'crm_summary');
   ok('set on the Bots page, it is used — and no stub companyProfile is created', dsum2.json && dsum2.json.timezone === 'America/Denver' && !DB.docs.has('companyProfile/coD'), dsum2.text);
@@ -351,7 +358,7 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   const hs = JSON.parse((await M._internal.handleRpc(rpc('tools/call', { name: 'schedule', arguments: { date: DAY } }), hk)).result.content[0].text);
   ok('a team company\'s older house-roster key reads the OWNER\'s bookings, not ones filed under the company id', hs.items.filter((i) => i.what === 'Appointment').map((i) => i.name).join() === 'Owner booking', JSON.stringify(hs.items));
   await M._internal.handleRpc(rpc('tools/call', { name: 'file_note', arguments: { lead_id: 'a1', text: 'House key in a team.' } }), hk);
-  const hb = [...DB.docs.values()].filter((v) => v.type === 'agent_inbox' && /Marcus/.test(v.title));
+  const hb = [...DB.docs.values()].filter((v) => v.type === 'agent_inbox' && /Henry Ford/.test(v.title));
   ok('…and rings the owner, not the company id', hb.length === 1 && hb[0].userId === 'ownerA', JSON.stringify(hb.map((b) => b.userId)));
 
   console.log('H. key listing');

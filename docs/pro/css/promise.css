@@ -19,7 +19,7 @@
   .pr-sheet{border-radius:var(--ui-radius-lg);}
 }
 .pr-title{font-size:var(--ui-fs-heading, 18px);font-weight:var(--ui-fw-heavy);line-height:var(--ui-lh-heading);}
-.pr-who{margin-top:2px;font-size:var(--ui-fs-body-sm);color:var(--m);overflow-wrap:anywhere;}
+.pr-who{margin-top:2px;font-size:var(--ui-fs-body-sm);color:var(--m);overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;}
 .pr-who:empty{display:none;}
 .pr-body{margin-top:var(--ui-space-3);}
 .pr-sec{display:block;margin:var(--ui-space-4) 0 var(--ui-space-2);font-size:var(--ui-fs-label);font-weight:var(--ui-fw-bold);text-transform:uppercase;letter-spacing:var(--ui-ls-label);color:var(--m);}

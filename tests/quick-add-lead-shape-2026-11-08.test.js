@@ -174,7 +174,8 @@ function runOpen(viewKey, startValue) {
       return m ? [...m[1].matchAll(/<option\s+value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((o) => o[1] + '=' + o[2].trim()) : null;
     };
     const qa = opts('qaJobType'), full = opts('lJobType');
-    ok('#lJobType found with its six options', !!full && full.length === 6, JSON.stringify(full));
+    // Seven since 2026-12-20: the placeholder plus six types (Repair added).
+    ok('#lJobType found with its seven options', !!full && full.length === 7, JSON.stringify(full));
     ok('#qaJobType exists inside #quickAddModal', !!qa && HTML.indexOf('id="qaJobType"') > HTML.indexOf('id="quickAddModal"') &&
       HTML.indexOf('id="qaJobType"') < HTML.indexOf('id="qaErr"'));
     ok('#qaJobType options equal #lJobType options, in order', !!qa && !!full && JSON.stringify(qa) === JSON.stringify(full),

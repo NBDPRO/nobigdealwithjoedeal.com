@@ -21,7 +21,7 @@ the browser only.
 | Cal.com bookings | `functions/integrations/calcom.js` | attach / review flag / create |
 | Roof Care Plan sign-ups | `functions/care-plan.js` | after its own email / phone lookup |
 | Add Lead | `docs/pro/js/lead-dedup.js` via `checkCustomerMatch` | a confident match hides "Create anyway" |
-| CSV import | `docs/pro/js/data-import.js` via `checkCustomerMatch` | whole file checked once; matches skipped, maybes imported flagged |
+| CSV import | `docs/pro/js/data-import.js` via `checkCustomerMatch` | checked 300 rows at a time, each slice just before it is saved; the server's answer decides (attach skipped, a strong match on two customers skipped, maybe imported flagged); the local check runs only for a slice the server could not answer (updated 2026-12-16; was: whole file checked once, and the local check overrode the server) |
 | Payment backfill | `docs/pro/js/payment-backfill.js` via `checkCustomerMatch` | a customer the row match missed is added to the row's choices |
 
 The upcoming Thumbtack backfill should call `findCustomerMatch` /

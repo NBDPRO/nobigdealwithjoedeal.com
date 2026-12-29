@@ -84,7 +84,7 @@ const IDX = Object.fromEntries(STEP_KEYS.map((k, i) => [k, i]));
 // crm-stages gains a key this map does not carry.
 const STAGE_TO_STEP = Object.freeze({
   // Shared lead stages. new/contacted: the inspection hasn't happened yet.
-  new: 'inspection', contacted: 'inspection', inspected: 'inspection',
+  new: 'inspection', contacted: 'inspection', qualified: 'inspection', inspected: 'inspection',
   // Insurance track — collapses to Estimate once a number is on the table,
   // exactly as before. Nothing about the claim itself reaches the homeowner.
   claim_filed: 'inspection', adjuster_meeting_scheduled: 'inspection',
@@ -116,7 +116,7 @@ const STAGE_TO_STEP = Object.freeze({
 // (stage-roles.js payoffAdvanceAllowed / invoice-pipeline markPaid).
 const PAID_STAGES = new Set(['final_payment', 'closed', 'warranty_claim']);
 // Pre-inspection: the Inspection step reads as upcoming.
-const NOT_INSPECTED = new Set(['new', 'contacted']);
+const NOT_INSPECTED = new Set(['new', 'contacted', 'qualified']);
 
 // Legacy raw display stages (crm-stages.js LEGACY_MAP + the stage-roles.js
 // won/lost ALIASes), matched case-insensitively.

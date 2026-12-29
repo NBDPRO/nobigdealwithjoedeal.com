@@ -10,7 +10,7 @@
  *   - deal_accept_tokens/{token} is admin-SDK only (firestore.rules)
  *   - token = 24 chars over a 32-char no-confusable alphabet (~120 bits),
  *     infeasible to brute-force against the per-IP rate limit
- *   - 14-day server-checked expiry; SINGLE-USE (burned atomically on accept)
+ *   - 30-day server-checked expiry (a company setting); SINGLE-USE (burned atomically on accept)
  *
  * Exports:
  *   createDealAcceptToken (onCall)    — rep mints a token for a deal they own
@@ -28,7 +28,7 @@
  *
  * Security exception: getDealRoom + submitDealAcceptance are NOT App-Check or
  * Firebase-auth gated — that's the whole point of a no-login accept link.
- * Compensating controls: unguessable token + 14-day expiry + single-use burn
+ * Compensating controls: unguessable token + 30-day expiry + single-use burn
  * + per-IP rate limit + server-side tier-price snapshot + signature size cap.
  */
 'use strict';
@@ -42,7 +42,6 @@ const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 // so 300 KB leaves the 1 MiB Firestore document limit far away.
 const CLAUSE_BLOCK_MAX = 300000;
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { fillLeadInstallDate } = require('./deal-install-date');
 const { spineAfterDealAccept } = require('./job-spine');
 const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
@@ -65,6 +64,7 @@ const CORS_ORIGINS = [
 const DEAL_URL_BASE = 'https://nobigdealwithjoedeal.com/deal/';
 const SUBMIT_PATH = '/api/deal-accept'; // same-origin hosting rewrite → submitDealAcceptance
 const READ_PATH = '/api/deal-read';     // same-origin hosting rewrite → dealRoomReadPing (2026-10-02)
+const QUESTION_PATH = '/api/quote-question'; // same-origin hosting rewrite → sendPortalMessage ("Ask a question", quote-question.js, 2026-12-22)
 const PREQUAL_PATH = '/api/deal-prequal'; // same-origin hosting rewrite → dealPrequalStarted ("Check my rate", 2026-10-15)
 
 // Five tiers since 2026-10-02 (Jo): Economy and Beyond join Good/Better/Best.
@@ -85,13 +85,17 @@ const DONE_STATUSES = ['accepted', 'signed', 'scheduled'];
 // form posts anywhere — so a crafted deal room could load the CRM's own JS on
 // our origin or post a fake login form off-site. This policy is enforced on
 // top of it (security batch 2026-10-03): the ONE script the page needs
-// (deal-room.js, by exact path), XHR/beacon only to our own /api endpoints,
+// (deal-room.js, by exact path; since 2026-12-22 also quote-question.js, which
+// getDealRoom adds, by the same rule), XHR/beacon only to our own /api endpoints,
 // no forms, no framing, no <base>. Not `sandbox`: an opaque origin would turn
 // the same-origin ACCEPT POST into a CORS request and break acceptance.
 const DEAL_ROOM_SCRIPT_URLS = [
   'https://nobigdealwithjoedeal.com/pro/deal-room.js',
   'https://www.nobigdealwithjoedeal.com/pro/deal-room.js',
   'https://nobigdeal-pro.web.app/pro/deal-room.js',
+  'https://nobigdealwithjoedeal.com/pro/js/quote-question.js',
+  'https://www.nobigdealwithjoedeal.com/pro/js/quote-question.js',
+  'https://nobigdeal-pro.web.app/pro/js/quote-question.js',
 ].join(' ');
 // NBD deals only (2026-10-05): the "A video from Thursday" card script, by
 // the same exact-path rule, plus same-origin media for its video + WebVTT
@@ -148,6 +152,28 @@ function stripDealRoomHtml(html) {
     .replace(/<meta\b[^>]*?\bhttp-equiv\b[^>]*>/gi, '')
     .replace(/<base\b[^>]*>/gi, '')
     .replace(/<div class="tier-monthly">[^<]*<\/div>\s*<div class="tier-monthly-note">[^<]*<\/div>/g, '');
+}
+// A page another company made before 2026-12-22 can carry NBD's own Acorn
+// dealer link and the "Your NBD Rep" stand-in (close-board.js no longer writes
+// either for them). Neither is theirs, so neither is served on their page.
+function stripNbdFromTenantPage(html) {
+  return String(html)
+    .replace(/<div class="section-title">Financing Options<\/div>/g, '<div class="section-title">Payment</div>')
+    .replace(/<div class="finance-disc">[^<]*<\/div>\s*<a class="check-rate-btn"[^>]*>[^<]*<\/a>\s*<div class="check-rate-note">[^<]*<\/div>/g, '')
+    .replace(/Your rep Your NBD Rep\b/g, 'Your rep')
+    .replace(/>Your NBD Rep</g, '>Your rep<')
+    .replace(/\bYour NBD Rep\b/g, 'your rep');
+}
+// The page prints the date the DEAL was made to run until; a refreshed or
+// re-sent link runs later, so the homeowner read a date that had passed on a
+// link that works. The served page (and the signed record) prints this link's
+// own last day, in the company's time zone.
+function restampValidUntil(html, tok) {
+  const ms = tok && tok.expiresAt && tok.expiresAt.toMillis ? tok.expiresAt.toMillis() : NaN;
+  if (!Number.isFinite(ms)) return html;
+  const opts = { month: 'short', day: 'numeric', year: 'numeric' };
+  const day = new Date(ms).toLocaleDateString('en-US', Object.assign({ timeZone: tok.timeZone || KyLaw.resolveTimeZone(null) }, opts));
+  return String(html).replace(/(This estimate is valid until )[^<]*/g, (_m, lead) => lead + day);
 }
 const DEAL_ROOM_CSP = dealRoomCsp(false);
 // Shown on the deal page beside the signature (deal-room.js prints the same
@@ -211,215 +237,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    // deal_rooms.leadId is client-written and unbound by the rules: the
-    // accepted deal writes to that lead (cancelBy, install date, tier, job
-    // stage), so it must be the deal owner's lead (or their company's). A
-    // lead that no longer exists is dropped, never carried.
-    let leadId = null;
-    let leadPrimaryEstimateId = null;
-    let leadDocData = null;   // the lead as this one read saw it (the attic gate below reads no lead of its own: review 3, item 4)
-    if (deal.leadId != null && deal.leadId !== '') {
-      if (typeof deal.leadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(deal.leadId)) {
-        throw new HttpsError('failed-precondition', 'This deal is linked to an invalid lead.');
-      }
-      const leadSnap = await db.doc(`leads/${deal.leadId}`).get();
-      if (leadSnap.exists) {
-        if (!CW.leadBelongsTo(leadSnap.data(), { ownerUid: deal.userId, companyId: ownerCompanyId })) {
-          throw new HttpsError('permission-denied', 'This deal is linked to a lead you do not own.');
-        }
-        leadId = deal.leadId;
-        leadPrimaryEstimateId = (leadSnap.data() || {}).primaryEstimateId || null;
-        leadDocData = leadSnap.data() || {};
-      }
-    }
-
-    // The interactive deal-room HTML must already be uploaded to Storage by
-    // the client (uploadDealPage → deal_rooms/<uid>/<dealId>.html). We serve
-    // THAT, not arbitrary HTML.
-    const htmlPath = `deal_rooms/${deal.userId}/${dealId}.html`;
-
-    // Snapshot the tier prices server-side so the recorded acceptance price
-    // can't be tampered with via the (unauthenticated) accept payload.
-    const tiers = deal.tiers || {};
-    const tierPrices = {};
-    VALID_TIERS.forEach((t) => { tierPrices[t] = Number(tiers[t] && tiers[t].price) || 0; });
-
-    // The version of the estimate this link is issued at (review R6-2-5, Jo
-    // 2026-10-07): a re-save after this moves the fingerprint, and
-    // submitDealAcceptance refuses the old price (signed-price.js
-    // checkDealPrice). Only the deal owner's own estimate counts.
-    let estimateId = null;
-    let estimateFingerprint = null;
-    let dealEstimate = null;   // the deal's own estimate (the deal owner's), for the attic gate when there is no lead
-    let teammateEstimate = false;
-    if (typeof deal.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(deal.estimateId)) {
-      try {
-        const es = await db.doc(`estimates/${deal.estimateId}`).get();
-        const est = es.exists ? (es.data() || {}) : null;
-        if (est && est.deleted !== true && est.userId === deal.userId) {
-          estimateId = deal.estimateId;
-          dealEstimate = est;
-          estimateFingerprint = require('./customer-estimate-rows').pricedFingerprint(est);
-        } else if (est && est.deleted !== true && typeof est.companyId === 'string' && est.companyId !== '' && est.companyId === ownerCompanyId) {
-          teammateEstimate = true;   // a same-company teammate's estimate (a manager's deal room, 2026-12-10): see below
-        }
-      } catch (e) { logger.warn('[createDealAcceptToken] estimate read failed', { msg: e && e.message }); }
-    }
-    // Team access (2026-12-10): a manager can now open and save a rep's estimate, and the builder then makes a deal room that is the
-    // manager's OWN. A link is bound only to an estimate the deal's owner made, so this one would go out with no estimate on it: no
-    // price check at acceptance and the accepted package never reaching the rep's estimate. Refuse it plainly instead (outside the
-    // try above, which logs and moves on); Send for Signature, which does bind to the estimate, is the path that works.
-    if (teammateEstimate) {
-      throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
-    }
-
-    // Only the packages the estimate can be REBUILT at are offered (review
-    // R6-2-3, Jo 2026-10-07): a line-item estimate's rows are priced at the
-    // rep's tier, so it offers that tier plus the tiers the builder stored
-    // rows for (deal-accepted-tier.js offerableTierPrices); any other package
-    // is snapshotted at 0, which submitDealAcceptance refuses as unpriced.
-    // The estimate is the one the acceptance will land on — the deal's, else
-    // the lead's primary (deal-accepted-tier.js applyAcceptedTier) — and only
-    // the deal owner's. A read failure leaves the prices as they are: the
-    // acceptance re-checks inside its transaction (tierOffered).
-    {
-      const okEst = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
-      const offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
-      if (offerEstId) {
-        try {
-          const os = await db.doc(`estimates/${offerEstId}`).get();
-          const oe = os.exists ? (os.data() || {}) : null;
-          if (oe && oe.deleted !== true && oe.userId === deal.userId) {
-            Object.assign(tierPrices, require('./deal-accepted-tier').dealTierPrices(tierPrices, oe));
-          }
-        } catch (e) { logger.warn('[createDealAcceptToken] offerable-tier read failed', { msg: e && e.message }); }
-      }
-    }
-
-    // Review 2026-11-18 (finding 5): the page this link serves is digested and archived NOW, so the
-    // acceptance evidence is read from this token and never from a live Storage read after the fact
-    // (the rep can re-upload the page, or Storage can fail, between sending and accepting).
-    // A page that cannot be read leaves the digest null with a reason code, never a guess.
-    let pageSha256 = null;
-    let pageArchivePath = null;
-    let pageArchiveReason = null;
-    let pbuf = null;
-    try {
-      [pbuf] = await getStorage().bucket().file(htmlPath).download();
-      pageSha256 = require('crypto').createHash('sha256').update(pbuf).digest('hex');
-    } catch (e) {
-      pbuf = null; pageSha256 = null; pageArchiveReason = 'page_unreadable_at_mint';
-      logger.warn('[createDealAcceptToken] page unreadable at mint', { dealId, msg: e && e.message });
-    }
-
-    // Review 2 (2026-11-18), item 3: accepting this page is signing the contract, so with the flag on for
-    // the rep the same pre-send gap check as every other path runs HERE, on the page as it stands now
-    // (price from the offerable tiers, address and name from the lead / deal, entity and mailing address
-    // from the company profile, a leftover [Placeholder] in the page). An incomplete page is refused and
-    // no link is minted; a flag or page that cannot be read fails closed. Flag off: unchanged. The
-    // acceptance (submit) is unchanged.
-    const DE = require('./doc-evidence');
-    // Phase 3 (flag docAtticAckV1, strict read; Q72): the deal page is how a Kentucky insurance contract is accepted, so a
-    // re-roof link is not minted until the signed attic form (or a recorded owner override) exists. A deal with no resolvable lead
-    // is gated from its own estimate and refused when it has neither (finding 4, below). A read that fails refuses, never passes.
-    {
-      const AG = require('./attic-gate');
-      // Review 3 (item 4): this block reads NO lead of its own. The lead the mint already read above is used, so with the flag off the
-      // mint does exactly what it did before the attic gate existed (no extra read, no new way to fail); a failed read of the flag
-      // or of the estimates and overrides inside decide() still refuses, below.
-      const atticLead = leadId && leadDocData ? leadDocData : {};
-      // Review 2026-11-18 (finding 4): deal_rooms.leadId is client-written, so a deal with no resolvable lead is NOT ungated. The
-      // tenant owner's flag is read from the minting owner's company; the scope comes from the deal's own estimate; and a deal
-      // that resolves neither a lead nor an estimate is refused (fail closed) while the flag is on.
-      if (await DE.atticGateOn(db, uid, leadId ? atticLead : { companyId: ownerCompanyId }, HttpsError)) {
-        // Review 2 (2026-11-18), item 1: deal.leadId and deal.estimateId are written by the rep. A leadId that resolves to no lead in this
-        // tenant (it was dropped above) would leave the gate to read only the rep's chosen estimate, and an estimate that is not the
-        // lead's own would let a re-roof be classified from a different job. Under the flag both are refused, never dropped.
-        if (deal.leadId != null && deal.leadId !== '' && !leadId) {
-          throw new HttpsError('failed-precondition', 'This deal is linked to a customer that could not be found, so the attic acknowledgment cannot be checked. Link the deal to the customer, then send it. Nothing was sent.');
-        }
-        if (leadId && estimateId && estimateId !== atticLead.primaryEstimateId && !(dealEstimate && dealEstimate.leadId === leadId)) {
-          throw new HttpsError('failed-precondition', 'This deal\'s estimate is not one of this customer\'s estimates, so the attic acknowledgment cannot be checked. Use the customer\'s own estimate, then send it. Nothing was sent.');
-        }
-        let dec;
-        try { dec = await AG.decide(db, leadId || '', atticLead, { estimate: dealEstimate || undefined, estimateId: estimateId || undefined, requireResolved: !leadId }); }
-        catch (_) { throw new HttpsError('unavailable', 'Could not check the attic acknowledgment just now. Nothing was sent. Try again in a moment.'); }
-        if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
-      }
-    }
-    // Flag docClauseSetV1 (default off): the clause set this deal page carries. The token keeps what was minted.
-    const clauseOn = await DE.clauseFlagForGate(db, uid, HttpsError);
-    let clauseSetV1 = null;
-    if (clauseOn || await DE.flagForGate(db, uid, HttpsError)) {
-      if (!pbuf) throw new HttpsError('unavailable', 'Could not read the deal page to check it. Nothing was sent. Try again in a moment.');
-      let leadData = {};
-      if (leadId) { try { const ls = await db.doc(`leads/${leadId}`).get(); leadData = ls.exists ? (ls.data() || {}) : {}; } catch (_) { leadData = {}; } }
-      let profile = {};
-      try { const cp = await db.doc(`companyProfile/${ownerCompanyId}`).get(); if (cp.exists) profile = cp.data() || {}; } catch (_) { profile = {}; }
-      const bestTier = Math.max.apply(null, [0].concat(VALID_TIERS.map((t) => tierPrices[t])));
-      const dealAddress = leadData.address || deal.address || deal.customerAddress || deal.propertyAddress || '';
-      const dealOwner = deal.customerName || [leadData.firstName, leadData.lastName].filter(Boolean).join(' ') || leadData.name || '';
-      let cs = null;
-      if (clauseOn) {
-        cs = DE.buildClauseSetFor(HttpsError, KyLaw, leadData, {}, profile, ownerCompanyId, {
-          ownerNames: dealOwner, propertyAddress: dealAddress, date: KyLaw.formatDay(KyLaw.todayIn(KyLaw.resolveTimeZone(profile))),
-        }, DE.printedByRef(KyLaw, pbuf.toString('utf8'))); // by-reference clauses are listed only when the stored page carries them
-        const csHtml = DE.clauseSetHtml(cs);
-        // The block rides on the token (a Firestore doc, 1 MiB at most): refuse an absurd one instead of failing at write.
-        if (csHtml.length > CLAUSE_BLOCK_MAX) throw new HttpsError('failed-precondition', 'The clause set is too large to attach to this link.');
-        // sha256 of exactly what getDealRoom injects: getDealRoom re-checks it before serving, and the acceptance evidence records it.
-        clauseSetV1 = { version: cs.clauseSetVersion, refs: cs.refs.slice(), html: csHtml, variant: cs.variant, sha256: DE.sha256Hex(csHtml) };
-      }
-      const gaps = DE.serverContractGaps({
-        type: 'proposal', html: pbuf.toString('utf8') + (clauseSetV1 ? clauseSetV1.html : ''), lead: leadData, profile, tenantKey: ownerCompanyId, KyLaw,
-        priceCents: bestTier > 0 ? Math.round(bestTier * 100) : null,
-        address: dealAddress,
-        homeownerName: dealOwner,
-        clauseConfigMissing: cs ? cs.missing : [],
-      });
-      if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
-    }
-
-    if (pbuf) {
-      try {
-        pageArchivePath = htmlPath.replace(/(.html?)?$/i, '') + '.minted-' + Date.now() + '.html';
-        await getStorage().bucket().file(pageArchivePath).save(pbuf, { contentType: 'text/html', resumable: false });
-      } catch (e) {
-        pageArchivePath = null; pageArchiveReason = 'archive_save_failed';
-        logger.warn('[createDealAcceptToken] page archive failed', { dealId, msg: e && e.message });
-      }
-    }
-
-    const now = Date.now();
-    // Link life is a company setting since 2026-10-03
-    // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default still
-    // 14): stuck leads median 46 days in an estimate stage, so a 14-day link
-    // was usually dead by the time the homeowner came back to it.
-    let ttlDays = ESL.DEAL_LINK_DEFAULT_DAYS;
-    try {
-      const cp = await db.doc(`companyProfile/${deal.companyId || deal.userId}`).get();
-      ttlDays = ESL.dealLinkDays(cp.exists ? cp.data() : null);
-    } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
-    const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
-    const token = mintToken();
-
-    await db.doc(`deal_accept_tokens/${token}`).set({
-      dealId,
-      ownerUid: deal.userId,
-      companyId: ownerCompanyId,
-      leadId,
-      customerName: String(deal.customerName || '').slice(0, 120),
-      htmlPath,
-      pageSha256, pageArchivePath, pageArchiveReason,
-      ...(clauseSetV1 ? { clauseSetV1 } : {}),
-      tierPrices,
-      estimateId,
-      estimateFingerprint,
-      status: 'pending',
-      mintedBy: uid,
-      mintedAt: FieldValue.serverTimestamp(),
-      expiresAt,
-    });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -431,9 +249,266 @@ exports.createDealAcceptToken = onCall(
       a2pApproved = ESL.smsA2pApproved(s.exists ? s.data() : null)
         && await require('./messaging-controls').a2pServerTextsAllowed(db, s.exists ? s.data() : null);
     } catch (_) { /* default: phone */ }
-    return { token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved };
+    return Object.assign({ token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved }, choices ? { choices } : {});
   }
 );
+
+/**
+ * Mint a deal's accept link, after every check a link must pass: the lead is
+ * the deal owner's, the estimate can be tied to it, the packages it can be
+ * rebuilt at, the attic acknowledgment, the clause set and the contract gaps.
+ * The ONE way a deal link is made: the Close Board's first send
+ * (createDealAcceptToken above) and the CRM's "Fresh link" (estimate-send.js
+ * freshEstimateLink) both come here, so a refreshed link is checked like the
+ * first one. The caller has already decided who may act on the deal and
+ * refused an accepted one.
+ *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, save? }
+ *     uid   whose settings the checks read (the deal's owner on a refresh)
+ *     save  (ref, doc, expiresAt) => Promise, to write the token together
+ *           with other documents; default: the token alone
+ * → { token, expiresAt: Timestamp, ttlDays }; throws HttpsError on a refusal.
+ */
+async function mintDealLink(db, o) {
+  const { uid, dealId, deal, ownerCompanyId } = o;
+  // deal_rooms.leadId is client-written and unbound by the rules: the
+  // accepted deal writes to that lead (cancelBy, install date, tier, job
+  // stage), so it must be the deal owner's lead (or their company's). A
+  // lead that no longer exists is dropped, never carried.
+  let leadId = null;
+  let leadPrimaryEstimateId = null;
+  let leadDocData = null;   // the lead as this one read saw it (the attic gate below reads no lead of its own: review 3, item 4)
+  if (deal.leadId != null && deal.leadId !== '') {
+    if (typeof deal.leadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(deal.leadId)) {
+      throw new HttpsError('failed-precondition', 'This deal is linked to an invalid lead.');
+    }
+    const leadSnap = await db.doc(`leads/${deal.leadId}`).get();
+    if (leadSnap.exists) {
+      if (!CW.leadBelongsTo(leadSnap.data(), { ownerUid: deal.userId, companyId: ownerCompanyId })) {
+        throw new HttpsError('permission-denied', 'This deal is linked to a lead you do not own.');
+      }
+      leadId = deal.leadId;
+      leadPrimaryEstimateId = (leadSnap.data() || {}).primaryEstimateId || null;
+      leadDocData = leadSnap.data() || {};
+    }
+  }
+
+  // The interactive deal-room HTML must already be uploaded to Storage by
+  // the client (uploadDealPage → deal_rooms/<uid>/<dealId>.html). We serve
+  // THAT, not arbitrary HTML.
+  const htmlPath = `deal_rooms/${deal.userId}/${dealId}.html`;
+
+  // Snapshot the tier prices server-side so the recorded acceptance price
+  // can't be tampered with via the (unauthenticated) accept payload.
+  const tiers = deal.tiers || {};
+  const tierPrices = {};
+  VALID_TIERS.forEach((t) => { tierPrices[t] = Number(tiers[t] && tiers[t].price) || 0; });
+
+  // The version of the estimate this link is issued at (review R6-2-5, Jo
+  // 2026-10-07): a re-save after this moves the fingerprint, and
+  // submitDealAcceptance refuses the old price (signed-price.js
+  // checkDealPrice). Only the deal owner's own estimate counts.
+  let estimateId = null;
+  let estimateFingerprint = null;
+  let dealEstimate = null;   // the deal's own estimate (the deal owner's), for the attic gate when there is no lead
+  let teammateEstimate = false;
+  if (typeof deal.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(deal.estimateId)) {
+    try {
+      const es = await db.doc(`estimates/${deal.estimateId}`).get();
+      const est = es.exists ? (es.data() || {}) : null;
+      if (est && est.deleted !== true && est.userId === deal.userId) {
+        estimateId = deal.estimateId;
+        dealEstimate = est;
+        estimateFingerprint = require('./customer-estimate-rows').pricedFingerprint(est);
+      } else if (est && est.deleted !== true && typeof est.companyId === 'string' && est.companyId !== '' && est.companyId === ownerCompanyId) {
+        teammateEstimate = true;   // a same-company teammate's estimate (a manager's deal room, 2026-12-10): see below
+      }
+    } catch (e) { logger.warn('[createDealAcceptToken] estimate read failed', { msg: e && e.message }); }
+  }
+  // Team access (2026-12-10): a manager can now open and save a rep's estimate, and the builder then makes a deal room that is the
+  // manager's OWN. A link is bound only to an estimate the deal's owner made, so this one would go out with no estimate on it: no
+  // price check at acceptance and the accepted package never reaching the rep's estimate. Refuse it plainly instead (outside the
+  // try above, which logs and moves on); Send for Signature, which does bind to the estimate, is the path that works.
+  if (teammateEstimate) {
+    throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
+  }
+
+  // Only the packages the estimate can be REBUILT at are offered (review
+  // R6-2-3, Jo 2026-10-07): a line-item estimate's rows are priced at the
+  // rep's tier, so it offers that tier plus the tiers the builder stored
+  // rows for (deal-accepted-tier.js offerableTierPrices); any other package
+  // is snapshotted at 0, which submitDealAcceptance refuses as unpriced.
+  // The estimate is the one the acceptance will land on — the deal's, else
+  // the lead's primary (deal-accepted-tier.js applyAcceptedTier) — and only
+  // the deal owner's. A read failure leaves the prices as they are: the
+  // acceptance re-checks inside its transaction (tierOffered).
+  {
+    const okEst = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+    const offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+    if (offerEstId) {
+      try {
+        const os = await db.doc(`estimates/${offerEstId}`).get();
+        const oe = os.exists ? (os.data() || {}) : null;
+        if (oe && oe.deleted !== true && oe.userId === deal.userId) {
+          Object.assign(tierPrices, require('./deal-accepted-tier').dealTierPrices(tierPrices, oe));
+        }
+      } catch (e) { logger.warn('[createDealAcceptToken] offerable-tier read failed', { msg: e && e.message }); }
+    }
+  }
+
+  // Review 2026-11-18 (finding 5): the page this link serves is digested and archived NOW, so the
+  // acceptance evidence is read from this token and never from a live Storage read after the fact
+  // (the rep can re-upload the page, or Storage can fail, between sending and accepting).
+  // A page that cannot be read leaves the digest null with a reason code, never a guess.
+  let pageSha256 = null;
+  let pageArchivePath = null;
+  let pageArchiveReason = null;
+  let pbuf = null;
+  try {
+    [pbuf] = await getStorage().bucket().file(htmlPath).download();
+    pageSha256 = require('crypto').createHash('sha256').update(pbuf).digest('hex');
+  } catch (e) {
+    pbuf = null; pageSha256 = null; pageArchiveReason = 'page_unreadable_at_mint';
+    logger.warn('[createDealAcceptToken] page unreadable at mint', { dealId, msg: e && e.message });
+  }
+
+  // Review 2 (2026-11-18), item 3: accepting this page is signing the contract, so with the flag on for
+  // the rep the same pre-send gap check as every other path runs HERE, on the page as it stands now
+  // (price from the offerable tiers, address and name from the lead / deal, entity and mailing address
+  // from the company profile, a leftover [Placeholder] in the page). An incomplete page is refused and
+  // no link is minted; a flag or page that cannot be read fails closed. Flag off: unchanged. The
+  // acceptance (submit) is unchanged.
+  const DE = require('./doc-evidence');
+  // Phase 3 (flag docAtticAckV1, strict read; Q72): the deal page is how a Kentucky insurance contract is accepted, so a
+  // re-roof link is not minted until the signed attic form (or a recorded owner override) exists. A deal with no resolvable lead
+  // is gated from its own estimate and refused when it has neither (finding 4, below). A read that fails refuses, never passes.
+  {
+    const AG = require('./attic-gate');
+    // Review 3 (item 4): this block reads NO lead of its own. The lead the mint already read above is used, so with the flag off the
+    // mint does exactly what it did before the attic gate existed (no extra read, no new way to fail); a failed read of the flag
+    // or of the estimates and overrides inside decide() still refuses, below.
+    const atticLead = leadId && leadDocData ? leadDocData : {};
+    // Review 2026-11-18 (finding 4): deal_rooms.leadId is client-written, so a deal with no resolvable lead is NOT ungated. The
+    // tenant owner's flag is read from the minting owner's company; the scope comes from the deal's own estimate; and a deal
+    // that resolves neither a lead nor an estimate is refused (fail closed) while the flag is on.
+    if (await DE.atticGateOn(db, uid, leadId ? atticLead : { companyId: ownerCompanyId }, HttpsError)) {
+      // Review 2 (2026-11-18), item 1: deal.leadId and deal.estimateId are written by the rep. A leadId that resolves to no lead in this
+      // tenant (it was dropped above) would leave the gate to read only the rep's chosen estimate, and an estimate that is not the
+      // lead's own would let a re-roof be classified from a different job. Under the flag both are refused, never dropped.
+      if (deal.leadId != null && deal.leadId !== '' && !leadId) {
+        throw new HttpsError('failed-precondition', 'This deal is linked to a customer that could not be found, so the attic acknowledgment cannot be checked. Link the deal to the customer, then send it. Nothing was sent.');
+      }
+      if (leadId && estimateId && estimateId !== atticLead.primaryEstimateId && !(dealEstimate && dealEstimate.leadId === leadId)) {
+        throw new HttpsError('failed-precondition', 'This deal\'s estimate is not one of this customer\'s estimates, so the attic acknowledgment cannot be checked. Use the customer\'s own estimate, then send it. Nothing was sent.');
+      }
+      let dec;
+      try { dec = await AG.decide(db, leadId || '', atticLead, { estimate: dealEstimate || undefined, estimateId: estimateId || undefined, requireResolved: !leadId }); }
+      catch (_) { throw new HttpsError('unavailable', 'Could not check the attic acknowledgment just now. Nothing was sent. Try again in a moment.'); }
+      if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
+    }
+  }
+  // Flag docClauseSetV1 (default off): the clause set this deal page carries. The token keeps what was minted.
+  const clauseOn = await DE.clauseFlagForGate(db, uid, HttpsError);
+  let clauseSetV1 = null;
+  if (clauseOn || await DE.flagForGate(db, uid, HttpsError)) {
+    if (!pbuf) throw new HttpsError('unavailable', 'Could not read the deal page to check it. Nothing was sent. Try again in a moment.');
+    let leadData = {};
+    if (leadId) { try { const ls = await db.doc(`leads/${leadId}`).get(); leadData = ls.exists ? (ls.data() || {}) : {}; } catch (_) { leadData = {}; } }
+    let profile = {};
+    try { const cp = await db.doc(`companyProfile/${ownerCompanyId}`).get(); if (cp.exists) profile = cp.data() || {}; } catch (_) { profile = {}; }
+    const bestTier = Math.max.apply(null, [0].concat(VALID_TIERS.map((t) => tierPrices[t])));
+    const dealAddress = leadData.address || deal.address || deal.customerAddress || deal.propertyAddress || '';
+    const dealOwner = deal.customerName || [leadData.firstName, leadData.lastName].filter(Boolean).join(' ') || leadData.name || '';
+    let cs = null;
+    if (clauseOn) {
+      cs = DE.buildClauseSetFor(HttpsError, KyLaw, leadData, {}, profile, ownerCompanyId, {
+        ownerNames: dealOwner, propertyAddress: dealAddress, date: KyLaw.formatDay(KyLaw.todayIn(KyLaw.resolveTimeZone(profile))),
+      }, DE.printedByRef(KyLaw, pbuf.toString('utf8'))); // by-reference clauses are listed only when the stored page carries them
+      const csHtml = DE.clauseSetHtml(cs);
+      // The block rides on the token (a Firestore doc, 1 MiB at most): refuse an absurd one instead of failing at write.
+      if (csHtml.length > CLAUSE_BLOCK_MAX) throw new HttpsError('failed-precondition', 'The clause set is too large to attach to this link.');
+      // sha256 of exactly what getDealRoom injects: getDealRoom re-checks it before serving, and the acceptance evidence records it.
+      clauseSetV1 = { version: cs.clauseSetVersion, refs: cs.refs.slice(), html: csHtml, variant: cs.variant, sha256: DE.sha256Hex(csHtml) };
+    }
+    const gaps = DE.serverContractGaps({
+      type: 'proposal', html: pbuf.toString('utf8') + (clauseSetV1 ? clauseSetV1.html : ''), lead: leadData, profile, tenantKey: ownerCompanyId, KyLaw,
+      priceCents: bestTier > 0 ? Math.round(bestTier * 100) : null,
+      address: dealAddress,
+      homeownerName: dealOwner,
+      clauseConfigMissing: cs ? cs.missing : [],
+    });
+    if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
+  }
+
+  if (pbuf) {
+    try {
+      pageArchivePath = htmlPath.replace(/(.html?)?$/i, '') + '.minted-' + Date.now() + '.html';
+      await getStorage().bucket().file(pageArchivePath).save(pbuf, { contentType: 'text/html', resumable: false });
+    } catch (e) {
+      pageArchivePath = null; pageArchiveReason = 'archive_save_failed';
+      logger.warn('[createDealAcceptToken] page archive failed', { dealId, msg: e && e.message });
+    }
+  }
+
+  const now = Date.now();
+  // Link life is a company setting since 2026-10-03
+  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30
+  // since 2026-12-28, the days an estimate is good for): stuck leads median 46
+  // days in an estimate stage, so a 14-day link was usually dead by the time
+  // the homeowner came back to it.
+  let ttlDays = ESL.DEAL_LINK_DEFAULT_DAYS;
+  let timeZone = null;   // the company's own, for the date the page prints (restampValidUntil)
+  try {
+    const cp = await db.doc(`companyProfile/${deal.companyId || ownerCompanyId}`).get();
+    ttlDays = ESL.dealLinkDays(cp.exists ? cp.data() : null);
+    timeZone = KyLaw.resolveTimeZone(cp.exists ? cp.data() : null);
+  } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
+  // Never past the quote's own last day (Joe, 2026-12-28).
+  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+  ttlDays = end.days;
+  const expiresAt = Timestamp.fromMillis(end.ms);
+  const token = mintToken();
+
+  // Add-ons and colors the rep offers on this page (deal-choices.js), frozen
+  // with every total worked out from the estimate this link is issued at.
+  let choices = null;
+  if (deal.choices) {
+    try {
+      const depositConfig = dealEstimate
+        ? await require('./deal-accepted-tier').tenantDepositConfig(db, { get: (ref) => ref.get() }, leadDocData, dealEstimate) : undefined;
+      choices = require('./deal-choices').forLink({
+        choices: deal.choices, est: dealEstimate, lead: leadDocData, leadId, estimateId, ownerUid: deal.userId, deal, tierPrices, depositConfig,
+      });
+    } catch (e) {
+      logger.error('[createDealAcceptToken] add-ons and colors skipped', { dealId, msg: e && e.message });
+      choices = { choicesV1: null, report: { addOns: 0, colors: 0, blocked: 'error' } };
+    }
+  }
+
+  const tokenDoc = {
+    dealId,
+    ownerUid: deal.userId,
+    companyId: ownerCompanyId,
+    leadId,
+    customerName: String(deal.customerName || '').slice(0, 120),
+    htmlPath,
+    pageSha256, pageArchivePath, pageArchiveReason,
+    ...(clauseSetV1 ? { clauseSetV1 } : {}),
+    tierPrices,
+    estimateId,
+    estimateFingerprint,
+    ...(choices && choices.choicesV1 ? { choicesV1: choices.choicesV1 } : {}),
+    status: 'pending',
+    mintedBy: o.mintedBy || uid,
+    mintedAt: FieldValue.serverTimestamp(),
+    expiresAt,
+    timeZone,
+  };
+  const tokenRef = db.doc(`deal_accept_tokens/${token}`);
+  if (o.save) await o.save(tokenRef, tokenDoc, expiresAt);
+  else await tokenRef.set(tokenDoc);
+  return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {});
+}
 
 // ═══════════════════════════════════════════════════════════════
 // getDealRoom — /deal/<token> → serve the interactive deal-room HTML.
@@ -548,7 +623,8 @@ exports.getDealRoom = onRequest(
     // The Notice of Right to Cancel on the page is dated today — the day the
     // homeowner reads and signs it — not the day the rep made the link.
     try { html = KyLaw.restampCancelPacket(html, new Date()); } catch (_) { /* serve as stored */ }
-    html = stripDealRoomHtml(html);
+    html = restampValidUntil(stripDealRoomHtml(html), tok);
+    if (!ThursdayGate.isNbdTenant(tok.companyId || tok.ownerUid)) html = stripNbdFromTenantPage(html);
     // Clause set v1 (minted onto the token under flag docClauseSetV1): flag off = no field = the page as stored.
     if (tok.clauseSetV1 && typeof tok.clauseSetV1.html === 'string') {
       const DEc = require('./doc-evidence');
@@ -586,7 +662,11 @@ exports.getDealRoom = onRequest(
       + `<meta name="nbd-deal-submit" content="${escAttr(SUBMIT_PATH)}">`
       + `<meta name="nbd-deal-read" content="${escAttr(READ_PATH)}">`
       + `<meta name="nbd-deal-prequal" content="${escAttr(PREQUAL_PATH)}">`
+      // "Ask a question" / "Request a change": only where there is a customer to file it on.
+      + (tok.leadId ? `<meta name="nbd-quote-question" content="${escAttr(QUESTION_PATH)}"><script src="/pro/js/quote-question.js?v=1" defer></script>` : '')
       + `<script>window.__NBD_DEAL_TOKEN=${JSON.stringify(token)};window.__NBD_DEAL_SUBMIT_URL=${JSON.stringify(SUBMIT_PATH)};</script>`
+      // Add-ons and colors offered on this link (a data block, not a script).
+      + (tok.choicesV1 ? require('./deal-choices').pageBlock(tok.choicesV1) : '')
       // NBD deals only: the Thursday card marker + script (empty otherwise).
       + (withThursday ? ThursdayGate.DEAL_ROOM_INJECT : '');
     html = html.includes('</head>') ? html.replace('</head>', inject + '</head>') : inject + html;
@@ -631,6 +711,12 @@ exports.submitDealAcceptance = onRequest(
     // The CURRENT price the homeowner confirmed after a stale-price refusal
     // (R6-2-5) — a number or null; the server compares it with its own.
     const confirmPrice = (b.confirmPrice != null && Number.isFinite(Number(b.confirmPrice))) ? Number(b.confirmPrice) : null;
+
+    // Add-ons and color ticked on the page: ids and a name only. The prices are
+    // the server's (deal-choices.js).
+    const hasPicks = b.color != null || (b.addOns != null && !(Array.isArray(b.addOns) && !b.addOns.length));
+    const picks = hasPicks ? require('./deal-choices').readPicks(b) : { ids: [], color: '', shownTotalCents: null };
+    if (!picks) { res.status(400).json({ error: 'Those choices could not be read. Refresh the page and try again.' }); return; }
 
     // Charset-validate the token BEFORE it becomes a Firestore doc-path segment
     // — a '/' would otherwise make db.doc() throw an uncaught 500. Mirrors
@@ -703,12 +789,11 @@ exports.submitDealAcceptance = onRequest(
         // Built fresh on EVERY attempt (review 2, item 10): a contention retry re-runs this callback, and a field
         // set on an earlier attempt (priceChangedFrom) must not survive into the one that commits.
         const evidence = Object.assign({}, baseEvidence);
+        if (t.status === 'accepted') return repeatOrDone(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence, picks);
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This deal link has expired.'; throw e;
         }
-        if (t.status !== 'pending') {
-          const e = new Error('done'); e._http = 409; e._msg = 'This deal has already been accepted.'; throw e;
-        }
+        if (t.status !== 'pending') throw alreadyDone(LINK_USED_MSG);
         // Same resurrection hazard as getDealRoom: a rep can delete the deal
         // room after minting this token (Close Board "Remove" doesn't touch
         // deal_accept_tokens). Reading the doc inside the transaction means
@@ -722,9 +807,7 @@ exports.submitDealAcceptance = onRequest(
         // Already accepted through a sibling link — never overwrite the
         // recorded tier / price / signature (see DONE_STATUSES). Inside the
         // transaction, so two links submitted at once can't both win.
-        if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) {
-          const e = new Error('done'); e._http = 409; e._msg = ALREADY_ACCEPTED_MSG; throw e;
-        }
+        if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) throw alreadyDone(ALREADY_ACCEPTED_MSG);
         await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
@@ -743,9 +826,11 @@ exports.submitDealAcceptance = onRequest(
           e._msg = 'That package isn’t available on this estimate. Choose the package your estimate shows, or ask your rep for an updated page.';
           throw e;
         }
+        // Add-ons are priced again here, from the estimate as it stands now.
+        const chosen = hasPicks ? await checkPicks(db, tx, t, dealRoomSnap.data() || {}, { picks, tier, price, est: offerEst }) : null;
         // A STALE price is refused (review R6-2-5) — staleDealPrice below.
         const accepted = await staleDealPrice(db, tx, t, dealRoomSnap.data() || {}, tier, price, confirmPrice);
-        const acceptedPrice = accepted.price;
+        const acceptedPrice = chosen && chosen.addOns.length ? chosen.price : accepted.price;
         if (accepted.changedFrom != null) evidence.priceChangedFrom = accepted.changedFrom;
         // The page digest comes from the token (finding 5): what the homeowner was last served, else
         // the page as minted, else null with the reason. No Storage read happens after this commits.
@@ -763,6 +848,11 @@ exports.submitDealAcceptance = onRequest(
         evidence.pageChangedSinceMint = !!(served && minted && served !== minted);
         evidence.pagePath = t.htmlPath || null;
         evidence.pageArchivePath = t.pageArchivePath || null;
+        // What was picked, as the page worded and priced it when they signed.
+        const extras = chosen ? {
+          acceptedAddOns: chosen.addOns, acceptedColor: chosen.color || null,
+        } : {};
+        if (chosen) evidence.picks = { addOns: chosen.addOns.map((a) => ({ id: a.id, name: a.name, detail: a.detail, cents: a.cents })), color: chosen.color || null, colorLine: chosen.colorLine, packagePrice: price, total: acceptedPrice };
         tx.update(tokRef, { status: 'accepted', acceptedAt: FieldValue.serverTimestamp() });
         // update(), not set(merge) — the existence check above means this must
         // modify an existing doc, never create one.
@@ -776,11 +866,16 @@ exports.submitDealAcceptance = onRequest(
           acceptedAt: FieldValue.serverTimestamp(),
           acceptedVia: 'remote',
           acceptedEvidence: evidence,
+          ...extras,
         });
+        const okEst = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null);
         return {
+          estimateId: okEst(t.estimateId) || okEst((dealRoomSnap.data() || {}).estimateId),
           dealId: t.dealId, ownerUid: t.ownerUid, companyId: t.companyId || null, leadId: t.leadId || null,
           customerName: t.customerName || '', price: acceptedPrice, htmlPath: t.htmlPath || null,
           clauseRefs: t.clauseSetV1 && Array.isArray(t.clauseSetV1.refs) ? t.clauseSetV1.refs : null,
+          linkExpiry: { expiresAt: t.expiresAt || null, timeZone: t.timeZone || null },
+          ...(chosen ? { addOns: chosen.addOns, color: chosen.color, colorLine: chosen.colorLine } : {}),
         };
       });
     } catch (err) {
@@ -788,6 +883,9 @@ exports.submitDealAcceptance = onRequest(
       logger.error('[submitDealAcceptance] burn+record txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your acceptance. Try again.' }); return;
     }
+
+    // Recorded the first time: everything below ran then.
+    if (info.repeat) { res.status(200).json({ ok: true, repeat: true }); return; }
 
     // The 3-day right to cancel (2026-10-04): accepting here is signing the
     // contract. The stored page's Notice of Right to Cancel is re-dated to
@@ -812,6 +910,26 @@ exports.submitDealAcceptance = onRequest(
       } catch (e) { logger.warn('[submitDealAcceptance] clause refs failed', { msg: e && e.message }); }
     }
 
+    // The date the homeowner picked is a REQUEST: noted on the customer's
+    // timeline and in the alert below, never written to
+    // leads/{id}.scheduledDate (the crew date the portal and the calendar
+    // read). deal-date-request.js has the rule. Best-effort like the bell:
+    // the acceptance is already committed and must not fail on this.
+    let askedFor = '';
+    let leadFill = 'skipped';   // how the request was noted, for the log below
+    try {
+      const DDR = require('./deal-date-request');
+      askedFor = DDR.requestedDateText(scheduledDate);
+      leadFill = await DDR.noteRequestedInstallDate(db, info, scheduledDate, { logger });
+    } catch (e) { logger.warn('[submitDealAcceptance] date request note failed', { msg: e && e.message }); }
+
+    // The color they picked → the job (deal-choices.js colorForLead). One the
+    // rep already has on file stays, and the alert says so. Best-effort.
+    let colorKept = null;
+    if (info.color) colorKept = await applyPickedColor(db, info);
+    const picked = (info.color || (info.addOns && info.addOns.length)) ? require('./deal-choices').repLine(info.addOns, info.color)
+      + (colorKept ? ' You already have ' + colorKept + ' on file, so that was kept. Check which one they want.' : '') : '';
+
     // Token is burned AND the deal is recorded — both committed together
     // above. Notification is genuinely best-effort: a missing bell doesn't
     // desync any state, so it stays outside the transaction.
@@ -822,31 +940,114 @@ exports.submitDealAcceptance = onRequest(
         leadId: info.leadId,
         title: 'Deal accepted! 🎉',
         message: (info.customerName || 'A customer') + ' accepted the ' + tier.toUpperCase() + ' package'
-          + (info.price ? ' ($' + Number(info.price).toLocaleString('en-US') + ')' : '') + '.',
+          + (info.price ? ' ($' + Number(info.price).toLocaleString('en-US') + ')' : '') + '.'
+          + picked
+          + (askedFor ? ' They asked for ' + askedFor + '. Set the date when you schedule it.' : ''),
         priority: 'high',
         read: false,
         createdAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { logger.warn('[submitDealAcceptance] notify failed', { msg: e.message }); }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: 'deal_accepted', leadId: info.leadId, ownerUid: info.ownerUid, name: info.customerName }); } catch (_) { /* the bell above stands */ }
 
-    // The homeowner's install date → leads/{id}.scheduledDate, ONLY when the
-    // lead has none (never over a date Jo typed). Best-effort like the bell:
-    // the acceptance is already committed and must not fail on this.
-    // deal-install-date.js has the rule and why.
-    const leadFill = await fillLeadInstallDate(db, info, scheduledDate, { logger });
     // The accepted package → the estimate + job value when the rep had not
     // chosen a tier, else recorded beside it (deal-accepted-tier.js). Best-effort.
-    await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    let applied = await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    if (info.addOns && info.addOns.length) {
+      if (applied === 'error') applied = await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+      // On another package they wait with it for the rep's "Use it" (recorded-differs).
+      if (applied !== 'addons-applied' && applied !== 'recorded-differs') await tellAddOnsNotApplied(db, info);
+    }
 
     // Job spine (2026-10-03): the homeowner accepted and signed → the job
     // moves to Contract Signed (Service Approved on a repair), forward only.
     // Once per deal; never throws — the acceptance is already committed.
     const spine = await spineAfterDealAccept(db, info, tier);
 
+    // Accepting here is signing the contract: retire the same estimate's open contract links and e-sign envelopes
+    // (esign-io.js). Best-effort like the rest: the acceptance is already committed.
+    try {
+      await require('./esign-io').retireOtherOffers(db, { leadId: info.leadId, estimateId: info.estimateId, before: baseEvidence.at, why: 'contract_signed', by: 'deal room acceptance', reason: 'accepted on deal ' + info.dealId });
+    } catch (e) { logger.warn('[submitDealAcceptance] retire older contract links failed', { msg: e && e.message }); }
+
     logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
   }
 );
+
+/** The 409 for a deal that is already accepted (deal-room.js reads `code`). */
+function alreadyDone(msg) {
+  const e = new Error('done'); e._http = 409; e._msg = msg; e._json = { error: msg, code: 'already_accepted' };
+  return e;
+}
+
+const LINK_USED_MSG = 'This deal has already been accepted.';
+
+/**
+ * A link that was already accepted on, sent again (2026-12-22): the page
+ * re-sends its request when the first answer was lost. The recorded acceptance
+ * with this package and this very signature gets a plain yes, and nothing is
+ * recorded twice; anything else gets the 409. Asked before the link's expiry,
+ * which may pass between the two tries.
+ */
+function repeatOrDone(roomSnap, tier, evidence, picks) {
+  const room = roomSnap && roomSnap.exists ? (roomSnap.data() || {}) : {};
+  if (room.acceptedTier === tier && room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256
+    && (!(room.acceptedAddOns || room.acceptedColor || (picks && (picks.ids.length || picks.color))) || require('./deal-choices').samePicks(room, picks || { ids: [], color: '' }))) return { repeat: true };
+  throw alreadyDone(LINK_USED_MSG);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Add-ons and colors picked on the page (2026-12-25). Rules: deal-choices.js.
+// ═══════════════════════════════════════════════════════════════
+/** Inside submitDealAcceptance's transaction (reads only). Throws the 409 / 400, or → { addOns, color, colorLine, price }. */
+async function checkPicks(db, tx, t, room, o) {
+  const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+  const c = { choicesV1: t.choicesV1, picks: o.picks, tier: o.tier, price: o.price, deal: room };
+  if (o.picks.ids.length) {
+    const DAT = require('./deal-accepted-tier');
+    const ls = okId(t.leadId) ? await tx.get(db.doc(`leads/${t.leadId}`)) : null;
+    c.lead = ls && ls.exists ? (ls.data() || {}) : null;
+    // The acceptance is written to the deal room's estimate: it must still be
+    // the one this link was issued for.
+    c.est = room.estimateId === t.estimateId ? o.est : null;
+    Object.assign(c, { leadId: t.leadId, estimateId: t.estimateId, ownerUid: t.ownerUid });
+    c.fingerprintMoved = !c.est || !t.estimateFingerprint || require('./customer-estimate-rows').pricedFingerprint(c.est) !== t.estimateFingerprint;
+    if (c.est) c.depositConfig = await DAT.tenantDepositConfig(db, tx, c.lead, c.est);
+  }
+  const r = require('./deal-choices').check(c);
+  if (r.ok) return r;
+  const e = new Error(r.code); e._http = r.code === 'choices_changed' ? 409 : 400; e._msg = r.message; e._json = { error: r.message, code: r.code };
+  throw e;
+}
+
+/** The picked color onto the lead → the color already on file when that one was kept, else null. Never throws. */
+async function applyPickedColor(db, info) {
+  if (!info.leadId) return null;
+  try {
+    return await db.runTransaction(async (tx) => {
+      const ref = db.doc(`leads/${info.leadId}`);
+      const s = await tx.get(ref);
+      const lead = s.exists ? (s.data() || {}) : null;
+      if (!lead || lead.deleted === true || !CW.leadBelongsTo(lead, { ownerUid: info.ownerUid, companyId: info.companyId })) return null;
+      const r = require('./deal-choices').colorForLead(lead, info.color);
+      if (r.patch) tx.update(ref, Object.assign({}, r.patch, { updatedAt: FieldValue.serverTimestamp() }));
+      return r.kept;
+    });
+  } catch (e) { logger.warn('[submitDealAcceptance] color not saved on the customer', { msg: e && e.message }); return null; }
+}
+
+/** The add-ons were signed for but could not be put on the estimate: say so, never leave it quiet. */
+async function tellAddOnsNotApplied(db, info) {
+  try {
+    await db.collection('notifications').add({
+      userId: info.ownerUid, type: 'deal_accepted', leadId: info.leadId, title: 'Add the add-ons by hand',
+      message: (info.customerName || 'A customer') + ' picked add-ons online, but they could not be put on the estimate.'
+        + require('./deal-choices').repLine(info.addOns, '') + ' Add them in the estimate builder before you invoice.',
+      priority: 'high', read: false, createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) { logger.error('[submitDealAcceptance] add-ons not applied and the alert failed', { dealId: info.dealId, msg: e && e.message }); }
+}
 
 // ═══════════════════════════════════════════════════════════════
 // One signature per job (homeowner money audit M5, 2026-10-07).
@@ -943,17 +1144,20 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
   if (!est || est.userId !== t.ownerUid) return { ok: true, price };
   const accepted = require('./signed-price').checkDealPrice({ est, tier, offeredPrice: price, issuedFingerprint: t.estimateFingerprint || null, confirmPrice });
   if (accepted.ok) return accepted;
-  // What is due at signing at the new price — deposit-rule.js on the
-  // estimate's inputs and the lead (a Kentucky insurance job stays $0).
-  let depositDue = null;
+  // What is due first at the new price, and whether that is before work begins
+  // or at signing — deposit-rule.js on the estimate's inputs and the lead (a
+  // Kentucky insurance job stays $0).
+  let depositDue = null, depositBeforeWork = false;
   if (accepted.tierPrice != null) {
     let lead = null;
     if (okId(t.leadId)) { const ls = await tx.get(db.doc(`leads/${t.leadId}`)); lead = ls.exists ? (ls.data() || {}) : null; }
     try {
       const DAT = require('./deal-accepted-tier');
       const depositConfig = await DAT.tenantDepositConfig(db, tx, lead, est);
-      const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: require('./deposit-rule'), depositConfig });
+      const DR = require('./deposit-rule');
+      const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: DR, depositConfig });
       depositDue = Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
+      depositBeforeWork = DR.dueBeforeWork(f.depositPlan);
     } catch (_) { depositDue = null; }
   }
   const e = new Error('price_changed'); e._http = 409;
@@ -962,7 +1166,7 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
       + Number(accepted.tierPrice).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       + '. Review the new price, then tap Accept again to agree to it.'
     : 'Your rep updated this estimate after this page was made, and this package needs an updated page. Please ask your rep for the new link.';
-  e._json = { error: e._msg, code: 'price_changed', tier, tierPrice: accepted.tierPrice, currentPrices: accepted.currentPrices, depositDue };
+  e._json = { error: e._msg, code: 'price_changed', tier, tierPrice: accepted.tierPrice, currentPrices: accepted.currentPrices, depositDue, depositBeforeWork };
   throw e;
 }
 
@@ -1070,6 +1274,8 @@ Object.defineProperty(exports, '_packetInternals', {
   enumerable: false,
   value: { packetPhotoItems, serveDealPhoto },
 });
+// For estimate-send.js freshEstimateLink (hidden for the same reason).
+Object.defineProperty(exports, '_mintDealLink', { enumerable: false, value: mintDealLink });
 
 module.exports = exports;
 
@@ -1086,9 +1292,17 @@ async function recordDealCancelWindow(db, info, when) {
     const file = getStorage().bucket().file(info.htmlPath);
     rec = await CW.redateStoredPacket({
       read: async () => { const [buf] = await file.download(); return buf.toString('utf8'); },
-      write: (html) => file.save(Buffer.from(html, 'utf8'), { contentType: 'text/html', resumable: false }),
+      write: (html) => file.save(Buffer.from(restampValidUntil(html, info.linkExpiry), 'utf8'), { contentType: 'text/html', resumable: false }),
       when, logger, label: '[submitDealAcceptance]',
     });
+  }
+  // The add-ons and color go into the page on file too: it is the signed record.
+  if (info.htmlPath && (info.color || (info.addOns && info.addOns.length))) {
+    try {
+      const file = getStorage().bucket().file(info.htmlPath);
+      const [buf] = await file.download();
+      await file.save(Buffer.from(require('./deal-choices').recordBlock(buf.toString('utf8'), info), 'utf8'), { contentType: 'text/html', resumable: false });
+    } catch (e) { logger.warn('[submitDealAcceptance] picks not written to the page on file', { msg: e && e.message }); }
   }
   const cancelBy = rec.cancelBy;
   try { await db.doc(`deal_rooms/${info.dealId}`).update(Object.assign({ cancelBy }, CW.staleRecordPatch(rec))); }

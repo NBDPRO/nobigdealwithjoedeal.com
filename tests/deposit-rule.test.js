@@ -2,9 +2,10 @@
  * tests/deposit-rule.test.js — ONE deposit rule, and every surface prints it.
  *
  * Jo's rule (2026-09-25; threshold edge 2026-12-17): cash $2,000 or less no
- * deposit; cash over $2,000 50% at signing, balance on completion; insurance the deductible + the ACV payment
- * (the carrier's first check) up front when possible, the deductible the
- * minimum and never waived / reduced. Before this suite the app answered five
+ * deposit; cash over $2,000 50% before work begins in Ohio (Joe, 2026-12-27) or
+ * balance on completion; insurance the agreement's
+ * schedule since 2026-12-27 (it was the deductible + the ACV payment), the
+ * deductible the homeowner's own and never waived / reduced. Before this suite the app answered five
  * ways at once: V2's on-screen Retail Quote fell back to 50/50, the server
  * Retail Quote PDF hard-coded "25% at contract signing", invoices defaulted to
  * 50%, insurance quotes printed $0, the contract said "Fifty percent (50%)",
@@ -162,103 +163,94 @@ const { safeDepositPlan } = require(path.join(ROOT, 'functions/deposit-plan-view
 // ════════════════════════════════════════════════════════════════════
 // The table. Figures written out by hand.
 // ════════════════════════════════════════════════════════════════════
-const ACV_SENT = 'insurance ACV payment (your carrier’s first check)';
 // Insurance cases use a $2,000 deductible, never $2,500: the docs below are
 // pre-rule (no depositPlan stamp), and an unstamped doc carrying exactly
 // $2,500 is the retired V2 placeholder (section 7) — review fix 2026-09-25.
 const CASES = [
-  { name: 'cash $1,999.99', mode: 'cash', total: 1999.99,
-    dep: 0, bal: 199999, label: 'Due at signing', value: 'No deposit',
+  { name: 'cash $1,999.99', mode: 'cash', total: 1999.99, ohio: true,
+    dep: 0, bal: 199999, label: 'Due before work begins', value: 'No deposit',
     summary: 'No deposit. The full $1,999.99 is due on completion.',
     rows: [['Payment in full', 'On completion', '$1,999.99']] },
   // Exactly $2,000.00 is paid in full at completion; the 50% deposit is only
   // OVER $2,000 (Joe, 2026-12-14 / 12-17). This pin read 50% until then.
-  { name: 'cash $2,000.00', mode: 'cash', total: 2000,
-    dep: 0, bal: 200000, label: 'Due at signing', value: 'No deposit',
+  { name: 'cash $2,000.00', mode: 'cash', total: 2000, ohio: true,
+    dep: 0, bal: 200000, label: 'Due before work begins', value: 'No deposit',
     summary: 'No deposit. The full $2,000 is due on completion.',
     rows: [['Payment in full', 'On completion', '$2,000']] },
-  { name: 'cash $2,000.01', mode: 'cash', total: 2000.01,
-    dep: 100000, bal: 100001, label: 'Due at signing', value: '$1,000',
-    summary: '50% deposit of $1,000 due at signing; balance of $1,000.01 due on completion.',
-    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
-  { name: 'cash $6,988.13', mode: 'cash', total: 6988.13,
-    dep: 350000, bal: 348813, label: 'Due at signing', value: '$3,500',
-    summary: '50% deposit of $3,500 due at signing; balance of $3,488.13 due on completion.',
-    rows: [['50% deposit', 'At signing', '$3,500'], ['Balance', 'On completion', '$3,488.13']] },
+  { name: 'cash $2,000.01', mode: 'cash', total: 2000.01, ohio: true,
+    dep: 100000, bal: 100001, label: 'Due before work begins', value: '$1,000',
+    summary: '50% deposit of $1,000 due before work begins; balance of $1,000.01 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
+  { name: 'cash $6,988.13', mode: 'cash', total: 6988.13, ohio: true,
+    dep: 350000, bal: 348813, label: 'Due before work begins', value: '$3,500',
+    summary: '50% deposit of $3,500 due before work begins; balance of $3,488.13 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$3,500'], ['Balance', 'On completion', '$3,488.13']] },
+  // Ohio insurance (Joe, 2026-12-27): the signed agreement's one schedule. The
+  // deductible and the ACV are on file or not; the payments do not move.
   { name: 'insurance, deductible only (ACV not known yet)', mode: 'insurance', total: 12000, deductible: 2000,
-    dep: 200000, bal: 1000000, label: 'Due at signing', value: '$2,000',
-    summary: 'Your $2,000 deductible is due at signing. Your ' + ACV_SENT +
-      ' is due when your carrier releases it, and the rest of the $10,000 balance is due on completion.',
-    rows: [['Your deductible', 'At signing', '$2,000'],
-      ['Balance', 'Insurance ACV payment when your carrier releases it; the rest on completion', '$10,000']] },
-  { name: 'insurance, deductible + ACV (both up front)', mode: 'insurance', total: 15000, deductible: 2000, acv: 10500,
-    dep: 1050000, bal: 450000, label: 'Due up front', value: '$10,500',
-    // A Close Board deal carries the deductible but no ACV field, so its
-    // cards state the rule's ACV-not-known-yet answer: the deductible.
-    cb: ['Due at signing', '$2,000'],
-    cbTerms: 'Your deductible at signing; your insurance ACV payment when your carrier releases it; the balance on completion.',
-    summary: 'Due up front: your $2,000 deductible at signing, plus your $8,500 ' + ACV_SENT +
-      ' as soon as your carrier releases it — $10,500 in all. Balance of $4,500 due on completion.',
-    rows: [['Your deductible', 'At signing', '$2,000'],
-      ['Insurance ACV payment (your carrier’s first check)', 'Up front — as soon as your carrier releases it', '$8,500'],
-      ['Balance', 'On completion', '$4,500']] },
-  { name: 'insurance, deductible above the job total', mode: 'insurance', total: 1800, deductible: 2000,
-    dep: 180000, bal: 0, label: 'Due at signing', value: '$1,800',
-    summary: 'The job total of $1,800 is at or below your $2,000 deductible, so the full $1,800 is due at signing.',
-    rows: [['Job total (at or below your deductible)', 'At signing', '$1,800']] },
+    dep: 600000, bal: 600000, label: 'Due before work begins', value: '$6,000',
+    summary: '50% of the contract price, $6,000, is due before work begins, and the balance of $6,000 is due when the work is complete. ' +
+      'Your $2,000 insurance deductible is your responsibility.',
+    rows: [['50% of the contract price', 'Before work begins', '$6,000'], ['Balance', 'When the work is complete', '$6,000']] },
+  { name: 'insurance, deductible + ACV', mode: 'insurance', total: 15000, deductible: 2000, acv: 10500,
+    dep: 750000, bal: 750000, label: 'Due before work begins', value: '$7,500',
+    summary: '50% of the contract price, $7,500, is due before work begins, and the balance of $7,500 is due when the work is complete. ' +
+      'Your $2,000 insurance deductible is your responsibility.',
+    rows: [['50% of the contract price', 'Before work begins', '$7,500'], ['Balance', 'When the work is complete', '$7,500']] },
+  { name: 'insurance $1,800, deductible above the job total', mode: 'insurance', total: 1800, deductible: 2000,
+    dep: 0, bal: 180000, label: 'Due when the work is complete', value: '$1,800',
+    summary: 'The full contract price of $1,800 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.',
+    rows: [['Full contract price', 'When the work is complete', '$1,800']] },
+  { name: 'insurance $2,000.00 (the edge: nothing before work)', mode: 'insurance', total: 2000, deductible: 1000,
+    dep: 0, bal: 200000, label: 'Due when the work is complete', value: '$2,000',
+    summary: 'The full contract price of $2,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.',
+    rows: [['Full contract price', 'When the work is complete', '$2,000']] },
   { name: 'insurance, deductible blank + ACV blank', mode: 'insurance', total: 12000, deductible: null, acv: '',
-    dep: 0, bal: 1200000, label: 'Due at signing', value: 'Your deductible', needsDeductible: true,
-    summary: 'Your insurance deductible is due at signing. Your ' + ACV_SENT +
-      ' is due when your carrier releases it, and the rest of the balance is due on completion.',
-    rows: [['Your deductible', 'At signing', 'Per your policy'],
-      ['Insurance ACV payment (your carrier’s first check)', 'When your carrier releases it', 'Set by your carrier'],
-      ['Balance', 'On completion', 'Remainder of $12,000']] },
+    dep: 600000, bal: 600000, label: 'Due before work begins', value: '$6,000',
+    summary: '50% of the contract price, $6,000, is due before work begins, and the balance of $6,000 is due when the work is complete. ' +
+      'Your insurance deductible is your responsibility.',
+    rows: [['50% of the contract price', 'Before work begins', '$6,000'], ['Balance', 'When the work is complete', '$6,000']] },
   { name: 'insurance, deductible 0 (a cleared field) + ACV given', mode: 'insurance', total: 12000, deductible: 0, acv: 9000,
-    dep: 0, bal: 1200000, label: 'Due at signing', value: 'Your deductible', needsDeductible: true,
-    summary: 'Your insurance deductible is due at signing. Your ' + ACV_SENT +
-      ' is due when your carrier releases it, and the rest of the balance is due on completion.',
-    rows: [['Your deductible', 'At signing', 'Per your policy'],
-      ['Insurance ACV payment (your carrier’s first check)', 'When your carrier releases it', 'Set by your carrier'],
-      ['Balance', 'On completion', 'Remainder of $12,000']] },
+    dep: 600000, bal: 600000, label: 'Due before work begins', value: '$6,000',
+    summary: '50% of the contract price, $6,000, is due before work begins, and the balance of $6,000 is due when the work is complete. ' +
+      'Your insurance deductible is your responsibility.',
+    rows: [['50% of the contract price', 'Before work begins', '$6,000'], ['Balance', 'When the work is complete', '$6,000']] },
   // ── Ohio ORC 4722.04 (Jo, 2026-10-11): property in Ohio + contract at or
   // above $25,000 → 10% at signing, the next payment when materials are
   // delivered / work begins, the balance on completion. The address the doc
   // carries is OH_ADDR; every surface below must print the same stages.
   { name: 'Ohio cash $27,432.18 (10% cap, $25 step down)', mode: 'cash', total: 27432.18, ohio: true,
-    dep: 272500, bal: 2470718, label: 'Due at signing', value: '$2,725',
-    cb: ['Due at signing', '$2,725'],
-    summary: '10% deposit of $2,725 due at signing; $11,000 due when your materials are delivered or work begins; balance of $13,707.18 due on completion.',
-    rows: [['10% deposit', 'At signing', '$2,725'], ['Second payment', 'When your materials are delivered or work begins', '$11,000'],
+    dep: 272500, bal: 2470718, label: 'Due before work begins', value: '$2,725',
+    cb: ['Due before work begins', '$2,725'],
+    summary: '10% deposit of $2,725 due before work begins; $11,000 due when your materials are delivered or work begins; balance of $13,707.18 due on completion.',
+    rows: [['10% deposit', 'Before work begins', '$2,725'], ['Second payment', 'When your materials are delivered or work begins', '$11,000'],
       ['Balance', 'On completion', '$13,707.18']] },
   // ORC 4722.01(C): the cap reaches contracts "for an amount exceeding"
   // $25,000 (legal cross-check 2026-10-16), so exactly $25,000.00 keeps the
   // ordinary 50% rule on every surface.
   { name: 'Ohio cash $25,000.00 (boundary is NOT covered: 4722.01(C) "exceeding")', mode: 'cash', total: 25000, ohio: true,
-    dep: 1250000, bal: 1250000, label: 'Due at signing', value: '$12,500',
-    cb: ['Due at signing', '$12,500'],
-    summary: '50% deposit of $12,500 due at signing; balance of $12,500 due on completion.',
-    rows: [['50% deposit', 'At signing', '$12,500'], ['Balance', 'On completion', '$12,500']] },
+    dep: 1250000, bal: 1250000, label: 'Due before work begins', value: '$12,500',
+    cb: ['Due before work begins', '$12,500'],
+    summary: '50% deposit of $12,500 due before work begins; balance of $12,500 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$12,500'], ['Balance', 'On completion', '$12,500']] },
   { name: 'Ohio cash $25,100 (just over the line: covered)', mode: 'cash', total: 25100, ohio: true,
-    dep: 250000, bal: 2260000, label: 'Due at signing', value: '$2,500',
-    cb: ['Due at signing', '$2,500'],
-    summary: '10% deposit of $2,500 due at signing; $10,050 due when your materials are delivered or work begins; balance of $12,550 due on completion.',
-    rows: [['10% deposit', 'At signing', '$2,500'], ['Second payment', 'When your materials are delivered or work begins', '$10,050'],
+    dep: 250000, bal: 2260000, label: 'Due before work begins', value: '$2,500',
+    cb: ['Due before work begins', '$2,500'],
+    summary: '10% deposit of $2,500 due before work begins; $10,050 due when your materials are delivered or work begins; balance of $12,550 due on completion.',
+    rows: [['10% deposit', 'Before work begins', '$2,500'], ['Second payment', 'When your materials are delivered or work begins', '$10,050'],
       ['Balance', 'On completion', '$12,550']] },
   { name: 'Ohio cash $30,000 + $4,000 special-order materials', mode: 'cash', total: 30000, ohio: true, specialOrder: 4000,
-    dep: 600000, bal: 2400000, label: 'Due at signing', value: '$6,000',
-    cb: ['Due at signing', '$6,000'],
-    summary: '10% deposit of $3,000 due at signing, plus $3,000 for your special-order materials; $9,000 due when your materials are delivered or work begins; balance of $15,000 due on completion.',
-    rows: [['10% deposit', 'At signing', '$3,000'], ['Special-order materials (75% of $4,000)', 'At signing', '$3,000'],
+    dep: 600000, bal: 2400000, label: 'Due before work begins', value: '$6,000',
+    cb: ['Due before work begins', '$6,000'],
+    summary: '10% deposit of $3,000 due before work begins, plus $3,000 for your special-order materials; $9,000 due when your materials are delivered or work begins; balance of $15,000 due on completion.',
+    rows: [['10% deposit', 'Before work begins', '$3,000'], ['Special-order materials (75% of $4,000)', 'Before work begins', '$3,000'],
       ['Second payment', 'When your materials are delivered or work begins', '$9,000'], ['Balance', 'On completion', '$15,000']] },
-  { name: 'Ohio insurance $30,000, $5,000 deductible capped at 10%', mode: 'insurance', total: 30000, deductible: 5000, acv: 24000, ohio: true,
-    dep: 300000, bal: 2700000, label: 'Due at signing', value: '$3,000',
-    cb: ['Due at signing', '$3,000'],
-    cbTerms: 'Your deductible at signing; the next payment when your materials are delivered or work begins; the balance on completion.',
-    summary: 'Due at signing: $3,000 (10% of the contract price, toward your $5,000 deductible); $21,000 due when your materials are delivered or work begins (the rest of your deductible and your insurance ACV payment); balance of $6,000 due on completion.',
-    rows: [['Your deductible (first part)', 'At signing', '$3,000'],
-      ['Rest of your deductible', 'When your materials are delivered or work begins', '$2,000'],
-      ['Insurance ACV payment (your carrier’s first check)', 'When your materials are delivered or work begins', '$19,000'],
-      ['Balance', 'On completion', '$6,000']] },
+  { name: 'Ohio insurance $30,000, $5,000 deductible (10% before work begins)', mode: 'insurance', total: 30000, deductible: 5000, acv: 24000, ohio: true,
+    dep: 300000, bal: 2700000, label: 'Due before work begins', value: '$3,000',
+    summary: '10% of the contract price, $3,000, is due before work begins. $12,000 is due when your materials are delivered or work begins, and the balance of $15,000 is due when the work is complete. Your $5,000 insurance deductible is your responsibility.',
+    rows: [['10% of the contract price', 'Before work begins', '$3,000'],
+      ['Second payment', 'When your materials are delivered or work begins', '$12,000'],
+      ['Balance', 'When the work is complete', '$15,000']] },
 ];
 const OH_ADDR = '1 Elm St, Cincinnati, OH 45202';
 
@@ -651,14 +643,14 @@ function closeBoardPage(price, mode, deductible, ohio) {
       cbLines.length === 3 && cbLines.every((l) => stripTags(l) === cbWant), cbLines.map(stripTags).join(' | '));
     if (c.mode === 'insurance') {
       ok(tag + 'I close board: insurance box uses the rule\'s terms, not "you typically only pay your deductible"',
-        stripTags(cb).indexOf('we provide our estimate and documentation. ' + (c.cbTerms || plan.terms)) !== -1 && !/typically only pay your deductible/.test(cb),
+        stripTags(cb).indexOf('we provide our estimate and documentation. ' + plan.terms) !== -1 && !/typically only pay your deductible/.test(cb),
         (stripTags(cb).match(/we provide our estimate and documentation\.[^|]{0,160}/) || [''])[0]);
     }
 
     // J. JOB TEMPLATES payload (cash / insurance, no claim fields of its own).
     const jt = JT.buildEstimatePayload({ totals: { total: c.total, mode: c.mode, lines: [] }, measurements: {} }, { owner: 'Jane', addr: '1 Elm St, Cincinnati, OH 45202' });
     const jtPlan = R.compute({ total: c.total, mode: c.mode, address: '1 Elm St, Cincinnati, OH 45202' });
-    ok(tag + 'J job templates: saves the rule\'s deposit (no deductible on a template → the rule\'s unset case)',
+    ok(tag + 'J job templates: saves the rule\'s deposit (no deductible on a template)',
       !!jt && cents(jt.deposit) === jtPlan.depositCents && !!jt.depositPlan && jt.depositPlan.summary === jtPlan.summary);
 
     // K. ENGINE adapter (classic calcDeposit delegates here).
@@ -673,7 +665,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
       const all = [plan.summary, plan.terms, plan.label, plan.valueText].concat(plan.rows.map((r) => r.label + ' ' + r.due + ' ' + r.amountText)).join(' | ');
       ok(tag + 'legal: nothing implies the deductible is waived, reduced, rebated or absorbed',
         !/waiv|reduc|rebat|absorb|no deposit|\$0 deductible|deductible of \$0|free/i.test(all), all);
-      ok(tag + 'legal: the deductible is always named as due', /deductible/i.test(plan.summary));
+      ok(tag + 'legal: the deductible is always named as the homeowner\'s', /deductible/i.test(plan.summary));
     }
   }
 
@@ -705,15 +697,25 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const o = R.compute({ total: 10000, mode: 'cash', overridePct: 25 });
     ok('classic "Override %" 25% on $10,000 → $2,500, kind "override"', o.depositCents === 250000 && o.kind === 'override');
     ok('…labelled for the rep with what the rule would ask', o.repNote === 'Rep override — the deposit rule would ask $5,000.', o.repNote);
-    ok('…and the customer sentence states the override honestly', o.summary === '25% deposit of $2,500 due at signing; balance of $7,500 due on completion.', o.summary);
+    ok('…and the customer sentence states the override honestly', o.summary === '25% deposit of $2,500 due before work begins; balance of $7,500 due on completion.', o.summary);
     const same = R.compute({ total: 10000, mode: 'cash', overridePct: 50 });
     ok('an "override" equal to the rule is not an override', same.kind === 'cash-percent' && !same.repNote);
-    const low = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 1000 });
-    ok('insurance override below the deductible is raised to it (never reduced)', low.depositCents === 250000 && /raised to the \$2,500 deductible/.test(low.repNote), low.repNote);
-    const hi = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 5000 });
+    // On the contract's schedule the deposit is not the deductible: an override
+    // is the rep's figure, and the deductible sentence prints either way.
+    const sched = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 1000 });
+    ok('insurance override on the contract schedule: $1,000, labelled, the deductible still the homeowner\'s',
+      sched.depositCents === 100000 && sched.kind === 'override' && /schedule would ask \$6,000/.test(sched.repNote)
+        && sched.summary === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,500 insurance deductible is your responsibility.', sched.summary);
+    const schedZero = R.compute({ total: 12000, mode: 'insurance', overridePct: 0 });
+    ok('a $0 override on a claim never says "No deposit"', schedZero.depositCents === 0 && !/no deposit/i.test(schedZero.summary + schedZero.valueText + schedZero.terms));
+    // The terms before 2026-12-27 (an old estimate, a company without the schedule).
+    const OLD = { priorInsuranceTerms: true };
+    const low = R.compute({ ...OLD, total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 1000 });
+    ok('older terms: insurance override below the deductible is raised to it (never reduced)', low.depositCents === 250000 && /raised to the \$2,500 deductible/.test(low.repNote), low.repNote);
+    const hi = R.compute({ ...OLD, total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 5000 });
     ok('insurance override above the deductible is honored and says it includes the deductible',
       hi.depositCents === 500000 && /includes your \$2,500 deductible/.test(hi.summary));
-    const zeroIns = R.compute({ total: 12000, mode: 'insurance', overridePct: 0 });
+    const zeroIns = R.compute({ ...OLD, total: 12000, mode: 'insurance', overridePct: 0 });
     ok('a $0 override on a claim with no deductible entered is ignored (never "No deposit" on a claim)',
       zeroIns.kind === 'insurance' && zeroIns.needsDeductible && !/no deposit/i.test(zeroIns.summary));
     // Classic estimates persist depositPctOverride; the invoice honors it.
@@ -725,7 +727,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('a stale saved deposit ($750 on a $1,500 cash job) is recomputed → $0', R.fromEstimate(stale).depositCents === 0);
     // The lead's deductible fills in when the estimate carries none (invoice path).
     const leadDed = R.fromEstimate({ grandTotal: 12000, mode: 'insurance' }, { lead: { deductibleOrOwedByHO: '1500', address: '1 Elm St, Cincinnati, OH 45202' } });
-    ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 150000);
+    ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 600000 && leadDed.deductibleCents === 150000 && /Your \$1,500 insurance deductible/.test(leadDed.summary));
     // Doc pre-flight: a rep-edited Deposit Amount flows into the contract.
     // By name, not index: the $2,000.00 / $2,000.01 edge rows (2026-12-17) moved it off CASES[2].
     const c6 = CASES.find((x) => x.name === 'cash $6,988.13');
@@ -733,9 +735,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
       (W._estimates = [savedDocFor(c6, 'est_ovr')], V2.rehydrateFromSaved('est_ovr'), V2.effectiveEstimate()), V2.getState()));
     const k = await contractFor(d6, null, '2000.00');
     ok('contract: an edited Deposit Amount ($2,000) becomes the schedule', !!k && sameRows(contractRows(k.html),
-      [['Deposit', 'At signing', '$2,000'], ['Balance', 'On completion', '$4,988.13']]), k && JSON.stringify(contractRows(k.html)));
+      [['Deposit', 'Before work begins', '$2,000'], ['Balance', 'On completion', '$4,988.13']]), k && JSON.stringify(contractRows(k.html)));
     ok('contract: …and the untouched terms paragraph follows it (no stale "$3,500")',
-      !!k && k.payload.paymentTerms === 'Deposit of $2,000 due at signing; balance of $4,988.13 due on completion.', k && k.payload.paymentTerms);
+      !!k && k.payload.paymentTerms === 'Deposit of $2,000 due before work begins; balance of $4,988.13 due on completion.', k && k.payload.paymentTerms);
     // Pre-rule prefills persisted as per-doc overrides are retired, not revived.
     const PF = DOCS.win.DocPreflight;
     const retiredSched = PF._resolveFieldValue({ key: 'paymentSchedule', source: 'computed.depositTerms' },
@@ -765,12 +767,12 @@ function closeBoardPage(price, mode, deductible, ohio) {
       PF._resolveFieldValue(f1, ohCash) === '3000.00' && PF._resolveFieldValue(f2, ohCash) === '12000.00',
       PF._resolveFieldValue(f1, ohCash) + ' / ' + PF._resolveFieldValue(f2, ohCash));
     const ohIns = { lead: {}, estimate: { grandTotal: 30000, mode: 'insurance', addr: OH_ADDR, claim: { deductible: 5000, acv: 24000 } } };
-    ok('pre-flight Ohio insurance: Payment 1 is the capped $3,000.00, Payment 2 the rest of the deductible + ACV ($21,000.00)',
-      PF._resolveFieldValue(f1, ohIns) === '3000.00' && PF._resolveFieldValue(f2, ohIns) === '21000.00',
+    ok('pre-flight Ohio insurance $30,000: Payment 1 $3,000.00, Payment 2 $12,000.00, like a cash job',
+      PF._resolveFieldValue(f1, ohIns) === '3000.00' && PF._resolveFieldValue(f2, ohIns) === '12000.00',
       PF._resolveFieldValue(f1, ohIns) + ' / ' + PF._resolveFieldValue(f2, ohIns));
     const ohInsSmall = { lead: {}, estimate: { grandTotal: 12000, mode: 'insurance', addr: OH_ADDR, claim: { deductible: 1000, acv: 9000 } } };
-    ok('pre-flight Ohio insurance under $25,000: unchanged (Payment 1 the deductible, Payment 2 the $8,000 ACV check)',
-      PF._resolveFieldValue(f1, ohInsSmall) === '1000.00' && PF._resolveFieldValue(f2, ohInsSmall) === '8000.00');
+    ok('pre-flight Ohio insurance $12,000: Payment 1 is 50% ($6,000.00), no Payment 2',
+      PF._resolveFieldValue(f1, ohInsSmall) === '6000.00' && PF._resolveFieldValue(f2, ohInsSmall) === '');
   }
 
   // ══════════════════════════════════════════════════════════════════
@@ -782,16 +784,16 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('V2 state default deductible is null, not a $2,500 placeholder',
       /claim: \{ carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null,/.test(src)
         && !/deductible: 2500/.test(src.replace(/\/\/[^\n]*/g, '')));
-    // A reopened insurance doc with no deductible → the builder states it is
-    // still due and warns the rep; it never prints "$2,500".
+    // A reopened insurance doc with no deductible → the builder still names it
+    // as the homeowner's and tells the rep; it never prints "$2,500".
     const noDed = savedDocFor({ mode: 'insurance', total: 9000, deductible: null }, 'est_nd');
     noDed.claim = null;
     W._estimates = [noDed];
     V2.rehydrateFromSaved('est_nd');
     const e = V2.effectiveEstimate();
     const ep = (e && e.depositPlan) || {};
-    ok('reopened claim with no deductible: plan says the deductible is due, no number invented',
-      ep.needsDeductible === true && ep.valueText === 'Your deductible' && !/\$2,500/.test(String(ep.summary)));
+    ok('reopened claim with no deductible: plan names the deductible, no number invented',
+      ep.rule === 'insurance-schedule' && /Your insurance deductible is your responsibility/.test(String(ep.summary)) && !/\$2,500/.test(String(ep.summary)));
     ok('…and the rep sees why', /No deductible entered/.test(String(ep.repNote)));
   }
 
@@ -835,8 +837,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const a = await preflight('contract', CASH10K, { jobValue: 10000 }, ({ st }) => { st.values.totalPrice = 9000; });
     ok('(a) opened with the rule\'s prefill for the form\'s price ($10,000 → 5000.00)', a.opened.values.depositAmount === '5000.00', a.opened.values.depositAmount);
     ok('(a) price edited to $9,000, deposit untouched → the table is the RULE at $9,000 ($4,500 / $4,500)',
-      !!a.html && sameRows(contractRows(a.html), [['50% deposit', 'At signing', '$4,500'], ['Balance', 'On completion', '$4,500']]), a.html && JSON.stringify(contractRows(a.html)));
-    ok('(a) …the paragraph says the same', !!a.payload && a.payload.paymentTerms === '50% deposit of $4,500 due at signing; balance of $4,500 due on completion.', a.payload && a.payload.paymentTerms);
+      !!a.html && sameRows(contractRows(a.html), [['50% deposit', 'Before work begins', '$4,500'], ['Balance', 'On completion', '$4,500']]), a.html && JSON.stringify(contractRows(a.html)));
+    ok('(a) …the paragraph says the same', !!a.payload && a.payload.paymentTerms === '50% deposit of $4,500 due before work begins; balance of $4,500 due on completion.', a.payload && a.payload.paymentTerms);
     ok('(a) …and it is the rule, not a silent "rep override"', !!a.data && a.data.depositPlan.kind === 'cash-percent' && a.data.depositAmount === '4500.00', a.data && a.data.depositPlan.kind);
     ok('(a) nothing deposit-related is saved as a per-doc override (prefills are not the rep\'s)', !!a.saved
       && !('depositAmount' in a.saved) && !('paymentSchedule' in a.saved) && !('depositBasis' in a.saved), a.saved && Object.keys(a.saved).join(','));
@@ -854,16 +856,16 @@ function closeBoardPage(price, mode, deductible, ohio) {
     });
     Object.assign(live, snap);
     ok('live: typing the price moves the untouched Deposit Amount input (→ 4500.00)', live.afterPrice.dep === '4500.00', live.afterPrice.dep);
-    ok('live: …and the untouched terms sentence', live.afterPrice.sched === '50% deposit of $4,500 due at signing; balance of $4,500 due on completion.', live.afterPrice.sched);
-    ok('live: the note restates the plan, no override', /Due at signing: \$4,500/.test(stripTags(live.afterPrice.note)) && !/Rep override/.test(live.afterPrice.note), stripTags(live.afterPrice.note));
+    ok('live: …and the untouched terms sentence', live.afterPrice.sched === '50% deposit of $4,500 due before work begins; balance of $4,500 due on completion.', live.afterPrice.sched);
+    ok('live: the note restates the plan, no override', /Due before work begins: \$4,500/.test(stripTags(live.afterPrice.note)) && !/Rep override/.test(live.afterPrice.note), stripTags(live.afterPrice.note));
     ok('live: a typed deposit is labelled as a rep override with the rule\'s own figure',
       /Rep override — the deposit rule would ask \$4,500\./.test(stripTags(live.afterDep.note)), stripTags(live.afterDep.note));
-    ok('live: …and the untouched sentence follows the override', live.afterDep.sched === 'Deposit of $3,000 due at signing; balance of $6,000 due on completion.', live.afterDep.sched);
+    ok('live: …and the untouched sentence follows the override', live.afterDep.sched === 'Deposit of $3,000 due before work begins; balance of $6,000 due on completion.', live.afterDep.sched);
     ok('live: a later price change leaves the rep\'s deposit alone, and the note re-states the rule at the new price',
       live.afterPrice2.dep === '3000' && /Rep override — the deposit rule would ask \$6,000\./.test(stripTags(live.afterPrice2.note)),
       live.afterPrice2.dep + ' / ' + stripTags(live.afterPrice2.note));
     ok('live: the contract prints the override, table and paragraph agreeing ($3,000 / $9,000)', agrees(live)
-      && sameRows(contractRows(live.html), [['Deposit', 'At signing', '$3,000'], ['Balance', 'On completion', '$9,000']]), live.html && JSON.stringify(contractRows(live.html)));
+      && sameRows(contractRows(live.html), [['Deposit', 'Before work begins', '$3,000'], ['Balance', 'On completion', '$9,000']]), live.html && JSON.stringify(contractRows(live.html)));
     ok('live: the rep\'s figure IS saved — with the basis it was set against', !!live.saved && Number(live.saved.depositAmount) === 3000
       && JSON.stringify(live.saved.depositBasis) === JSON.stringify({ totalCents: 1200000, mode: 'cash', deductibleCents: null, acvCents: null })
       && !('paymentSchedule' in live.saved), live.saved && JSON.stringify(live.saved));
@@ -873,24 +875,24 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('reload, same price + mode + claim: the rep\'s override comes back, labelled', again.opened.values.depositAmount === 3000
       && /Rep override — the deposit rule would ask \$6,000\./.test(stripTags(again.opened.noteHtml)), again.opened.values.depositAmount + ' / ' + stripTags(again.opened.noteHtml).slice(-160));
     ok('reload: …its untouched sentence states the override before the rep touches anything',
-      again.opened.values.paymentSchedule === 'Deposit of $3,000 due at signing; balance of $9,000 due on completion.', again.opened.values.paymentSchedule);
+      again.opened.values.paymentSchedule === 'Deposit of $3,000 due before work begins; balance of $9,000 due on completion.', again.opened.values.paymentSchedule);
     ok('reload: …and prints with table and paragraph agreeing', agrees(again) && again.data.depositPlan.kind === 'override');
     const moved = Object.assign({}, live.saved, { totalPrice: 15000 });
     const m2 = await preflight('contract', pfDoc(15000, 'cash'), { jobValue: 15000, docOverrides: { contract: moved } });
     ok('reload after the price moved: the saved override gives way to the rule ($7,500)', !!m2.data && m2.data.depositPlan.kind === 'cash-percent'
-      && sameRows(contractRows(m2.html), [['50% deposit', 'At signing', '$7,500'], ['Balance', 'On completion', '$7,500']]) && agrees(m2), m2.html && JSON.stringify(contractRows(m2.html)));
+      && sameRows(contractRows(m2.html), [['50% deposit', 'Before work begins', '$7,500'], ['Balance', 'On completion', '$7,500']]) && agrees(m2), m2.html && JSON.stringify(contractRows(m2.html)));
     ok('…and the rep is told what was not carried over', /Not carried over from the last one: Deposit Amount “3000”/.test(stripTags(m2.opened.noteHtml)), stripTags(m2.opened.noteHtml));
     const toIns = await preflight('contract', pfDoc(12000, 'insurance', { deductible: 1000, acv: null }), { jobValue: 12000, docOverrides: { contract: live.saved } });
-    ok('reload after the job became an insurance claim: the cash override is dropped, the deductible is due',
-      !!toIns.data && toIns.data.depositPlan.rule === 'insurance' && sameRows(contractRows(toIns.html), [['Your deductible', 'At signing', '$1,000'],
-        ['Balance', 'Insurance ACV payment when your carrier releases it; the rest on completion', '$11,000']]) && agrees(toIns), toIns.html && JSON.stringify(contractRows(toIns.html)));
+    ok('reload after the job became an insurance claim: the cash override is dropped, the contract schedule stands',
+      !!toIns.data && toIns.data.depositPlan.rule === 'insurance-schedule' && sameRows(contractRows(toIns.html), [['50% of the contract price', 'Before work begins', '$6,000'],
+        ['Balance', 'When the work is complete', '$6,000']]) && agrees(toIns), toIns.html && JSON.stringify(contractRows(toIns.html)));
 
     // The reviewers' exact rounds: what a contract saved under the unfixed
     // pre-flight (every prefill, no basis) must not bring back.
     const legacy = { totalPrice: 10000, depositAmount: '5000.00', paymentSchedule: '50% deposit of $5,000 due at signing; balance of $5,000 due on completion.' };
     for (const [price, rows] of [
-      [12500, [['50% deposit', 'At signing', '$6,250'], ['Balance', 'On completion', '$6,250']]],
-      [12000, [['50% deposit', 'At signing', '$6,000'], ['Balance', 'On completion', '$6,000']]],
+      [12500, [['50% deposit', 'Before work begins', '$6,250'], ['Balance', 'On completion', '$6,250']]],
+      [12000, [['50% deposit', 'Before work begins', '$6,000'], ['Balance', 'On completion', '$6,000']]],
       [1800, [['Payment in full', 'On completion', '$1,800']]],
     ]) {
       const k = await preflight('contract', pfDoc(price, 'cash'), { jobValue: price, docOverrides: { contract: Object.assign({}, legacy, { totalPrice: price }) } });
@@ -901,17 +903,16 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('insurance, no deductible yet: nothing deposit-related saved', !!i1.saved && !('depositAmount' in i1.saved) && !('paymentSchedule' in i1.saved));
     const i2 = await preflight('contract', pfDoc(15000, 'insurance', { deductible: 2000, acv: 10500 }),
       { jobValue: 15000, docOverrides: { contract: Object.assign({}, i1.saved, { depositAmount: '0.00', paymentSchedule: i1.data.paymentSchedule }) } });
-    ok('insurance, deductible + ACV entered later: the rule\'s up-front plan, table and paragraph agreeing',
-      !!i2.html && sameRows(contractRows(i2.html), [['Your deductible', 'At signing', '$2,000'],
-        ['Insurance ACV payment (your carrier’s first check)', 'Up front — as soon as your carrier releases it', '$8,500'], ['Balance', 'On completion', '$4,500']]) && agrees(i2),
+    ok('insurance, deductible + ACV entered later: the same schedule, table and paragraph agreeing',
+      !!i2.html && sameRows(contractRows(i2.html), [['50% of the contract price', 'Before work begins', '$7,500'],
+        ['Balance', 'When the work is complete', '$7,500']]) && agrees(i2),
       i2.html && JSON.stringify(contractRows(i2.html)) + ' | ' + (i2.payload && i2.payload.paymentTerms));
     // A rep's OWN wording is kept, and the note warns it prints as written.
     const words = await preflight('contract', CASH10K, { jobValue: 10000 }, ({ type }) => { type('paymentSchedule', 'Half down, half on the last day.', 'textarea'); });
     ok('a rep-typed terms sentence prints as written and is saved with its basis', !!words.payload && words.payload.paymentTerms === 'Half down, half on the last day.'
       && words.saved && words.saved.paymentSchedule === 'Half down, half on the last day.' && !!words.saved.depositBasis);
     ok('…and the note says it is the rep\'s own wording', /your own wording and prints as written/.test(stripTags(words.note)), stripTags(words.note));
-    // A claim with no deductible: the note says so (the contract still prints
-    // "Per your policy", never $0).
+    // A claim with no deductible: the note says so.
     ok('insurance, no deductible: the pre-flight note tells the rep', /No deductible entered/.test(stripTags(i1.opened.noteHtml)), stripTags(i1.opened.noteHtml));
   }
 
@@ -932,15 +933,15 @@ function closeBoardPage(price, mode, deductible, ohio) {
       getDocs: async () => ({ empty: true, size: 0, forEach() {}, docs: [] }), query: () => ({}), where: () => ({}),
     });
     const leadDed = R.fromEstimate(legacyV2, { lead: { deductibleOrOwedByHO: 1000 } });
-    ok('placeholder + the lead records $1,000: the deposit is the lead\'s $1,000', leadDed.depositCents === 100000 && /Your \$1,000 deductible is due at signing/.test(leadDed.summary), leadDed.summary);
+    ok('placeholder + the lead records $1,000: the paper names the lead\'s $1,000', leadDed.deductibleCents === 100000 && /Your \$1,000 insurance deductible/.test(leadDed.summary), leadDed.summary);
     ok('…and the rep is told why', /old \$2,500 placeholder deductible, so the customer record’s \$1,000 deductible is used/.test(leadDed.repNote), leadDed.repNote);
     const noLead = R.fromEstimate(legacyV2, {});
-    ok('placeholder, nothing on the lead: treated as not entered — no "$2,500" anywhere', noLead.needsDeductible === true
+    ok('placeholder, nothing on the lead: treated as not entered — no "$2,500" anywhere', noLead.deductibleCents === null
       && !/2,500/.test(noLead.summary + noLead.valueText + JSON.stringify(noLead.rows)), noLead.summary);
     ok('…with a rep warning naming the placeholder', /old \$2,500 placeholder deductible, which nobody confirmed/.test(noLead.repNote), noLead.repNote);
     const stamped = Object.assign({}, legacyV2, { depositPlan: R.toStored(R.compute({ total: 14000, mode: 'insurance', deductible: 2500 })) });
-    ok('a doc saved UNDER the rule (stamped) with a real $2,500 deductible keeps it', R.fromEstimate(stamped, { lead: { deductibleOrOwedByHO: 1000 } }).depositCents === 250000);
-    ok('a live V2 claim of $2,500 (the rep typing it now) is trusted', R.fromEstimate(legacyV2, { claim: { deductible: 2500 } }).depositCents === 250000);
+    ok('a doc saved UNDER the rule (stamped) with a real $2,500 deductible keeps it', R.fromEstimate(stamped, { lead: { deductibleOrOwedByHO: 1000 } }).deductibleCents === 250000);
+    ok('a live V2 claim of $2,500 (the rep typing it now) is trusted', R.fromEstimate(legacyV2, { claim: { deductible: 2500 } }).deductibleCents === 250000);
     ok('hasLegacyPlaceholderDeductible: only unstamped + exactly $2,500', R.hasLegacyPlaceholderDeductible(legacyV2) && !R.hasLegacyPlaceholderDeductible(stamped)
       && !R.hasLegacyPlaceholderDeductible(Object.assign({}, legacyV2, { claim: { deductible: 2400 } })));
 
@@ -949,18 +950,40 @@ function closeBoardPage(price, mode, deductible, ohio) {
     try { await IP.createInvoiceFromEstimate('est_legacy'); } catch (e) { invErr = e; }
     ok('invoice from the reviewer\'s legacy doc: no "$2,500 deductible"', !invErr && !!cap && !/2,500/.test(String(cap.terms)), (invErr && invErr.message) || (cap && cap.terms));
     if (cap) {
-      ok('invoice: the deposit is the lead\'s $1,000 (window._leads carries it)', cents(cap.depositAmount) === 100000
-        && cap.terms === 'Net 7. Your $1,000 deductible is due at signing. Your ' + ACV_SENT + ' is due when your carrier releases it, and the rest of the $13,000 balance is due on completion.',
+      ok('invoice: 50% ($7,000), naming the lead\'s $1,000 deductible (window._leads carries it)', cents(cap.depositAmount) === 700000
+        && cap.terms === 'Net 7. 50% of the contract price, $7,000, is due before work begins, and the balance of $7,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.',
         cap.depositAmount + ' | ' + cap.terms);
       ok('invoice: the rep-only note is stored for the invoice view', /old \$2,500 placeholder/.test(String(cap.depositRepNote)), cap.depositRepNote);
       const invHtml = IP.buildInvoiceHtml(Object.assign({ invoiceNumber: 'INV-L', customerName: 'Jane', customerAddress: '1 Elm St', items: [] }, cap));
       ok('invoice: the customer\'s invoice never prints the rep note', !/placeholder|customer record/.test(stripTags(invHtml)));
     }
+    // A deposit typed on the contract (2026-12-27): the invoice asks for the same.
+    // The saved form is the one the real contract pre-flight writes, and all of
+    // what it was typed against has to hold (Lincoln's F1 and F2).
+    const form = (await preflight('contract', legacyV2, { jobValue: 14000, deductibleOrOwedByHO: 1000 }, ({ type }) => type('depositAmount', 1000))).saved;
+    const typedInv = async (basis) => {
+      cap = null; W._leads[0].docOverrides = { contract: Object.assign({}, form, { depositBasis: Object.assign({}, form.depositBasis, basis) }) };
+      try { await IP.createInvoiceFromEstimate('est_legacy'); } finally { delete W._leads[0].docOverrides; }
+      return cap || {};
+    };
+    const ti = await typedInv({});
+    ok('a $1,000 deposit typed on the contract is the invoice\'s too, in its amount and its terms', cents(ti.depositAmount) === 100000
+      && ti.terms === 'Net 7. A deposit of $1,000 is due before work begins, and the balance of $13,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.', ti.depositAmount + ' | ' + ti.terms);
+    const NORMAL = 'Net 7. 50% of the contract price, $7,000, is due before work begins, and the balance of $7,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.';
+    const stale = [['typed on a cash job', { mode: 'cash' }], ['typed with another deductible', { deductibleCents: 50000 }], ['typed with other insurer figures', { acvCents: 900000 }], ['typed on the old insurance schedule', { rule: undefined }]];
+    for (const [what, basis] of stale) {
+      const r = await typedInv(basis);
+      ok('…' + what + ', same total: the estimate\'s deposit and terms stand, and the rep is told', cents(r.depositAmount) === 700000 && r.terms === NORMAL
+        && String(r.depositRepNote).startsWith('The saved contract deposit was entered for a different price, job type or claim. Check the deposit before you send it.'), r.depositAmount + ' | ' + r.depositRepNote);
+    }
+    const moved = await typedInv({ totalCents: 1300000 });
+    ok('…typed at another total: the same, and the rep is told', cents(moved.depositAmount) === 700000 && moved.terms === NORMAL
+      && String(moved.depositRepNote).startsWith('The saved contract has a different deposit, entered at another price. Check the deposit before you send it.'), moved.depositAmount + ' | ' + moved.depositRepNote);
 
     // Through the contract pre-flight (the lead carries the real deductible).
     const k = await preflight('contract', legacyV2, { jobValue: 14000, deductibleOrOwedByHO: 1000 });
-    ok('contract from the legacy doc: deposit prefill is the lead\'s $1,000, not $2,500', k.opened.values.depositAmount === '1000.00', k.opened.values.depositAmount);
-    ok('…the contract table names $1,000', !!k.html && sameRows(contractRows(k.html).slice(0, 1), [['Your deductible', 'At signing', '$1,000']]) && !/2,500/.test(stripTags(k.html)),
+    ok('contract from the legacy doc: deposit prefill is 50%, $7,000', k.opened.values.depositAmount === '7000.00', k.opened.values.depositAmount);
+    ok('…the contract names $1,000, never $2,500', !!k.html && sameRows(contractRows(k.html).slice(0, 1), [['50% of the contract price', 'Before work begins', '$7,000']]) && /\$1,000 insurance deductible/.test(stripTags(k.html)) && !/2,500/.test(stripTags(k.html)),
       k.html && JSON.stringify(contractRows(k.html)));
     ok('…and the pre-flight note says why', /old \$2,500 placeholder/.test(stripTags(k.opened.noteHtml)), stripTags(k.opened.noteHtml));
 
@@ -974,7 +997,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const reopened = V2.getState();
     const ep = (V2.effectiveEstimate() || {}).depositPlan || {};
     ok('V2 reopen of a legacy doc: the $2,500 placeholder comes back as NOT entered', reopened.claim.deductible === null, String(reopened.claim.deductible));
-    ok('…so the builder says the deductible is due without inventing a number', ep.needsDeductible === true && !/2,500/.test(String(ep.summary)),
+    ok('…so the builder names the deductible without inventing a number', ep.deductibleCents == null && !/2,500/.test(String(ep.summary)),
       JSON.stringify({ mode: reopened.jobMode, total: ep.totalCents, summary: ep.summary }));
     const stampedV2 = Object.assign({}, legacyFull, { id: 'est_stamped_v2', depositPlan: stamped.depositPlan });
     W._estimates = [JSON.parse(JSON.stringify(stampedV2))];
@@ -983,44 +1006,73 @@ function closeBoardPage(price, mode, deductible, ohio) {
   }
 
   // ══════════════════════════════════════════════════════════════════
-  section('8. PAYMENT AGREEMENT — deductible at signing, the ACV check when released, the balance last; it foots');
+  section('8. PAYMENT AGREEMENT — the deposit, any second payment, the balance last; it foots');
   // ══════════════════════════════════════════════════════════════════
   {
-    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    // The company's day (America/New_York by default), as the documents now date
+    // themselves; the runner's own clock is UTC and turns over hours earlier.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const ins = await preflight('payment_agreement', pfDoc(15000, 'insurance', { deductible: 2000, acv: 10500 }), { jobValue: 15000 });
-    ok('insurance + ACV: 1. Your deductible $2,000 today · 2. the ACV check $8,500 when released · 3. Balance $4,500',
-      !!ins.html && sameRows(agreementRows(ins.html), [['Your deductible', '$2,000.00', today],
-        ['Insurance ACV payment (your carrier’s first check)', '$8,500.00', 'When your carrier releases it'],
-        ['Balance', '$4,500.00', 'Upon project completion']]), ins.html && JSON.stringify(agreementRows(ins.html)));
+    ok('insurance + ACV: 1. Deposit $7,500 before work begins · 2. Balance $7,500 when the work is complete',
+      !!ins.html && sameRows(agreementRows(ins.html), [['Deposit', '$7,500.00', 'Before work begins'],
+        ['Balance', '$7,500.00', 'When the work is complete']]), ins.html && JSON.stringify(agreementRows(ins.html)));
     ok('…and no "does not match the contract amount" warning', !!ins.html && !/does not match the contract amount/.test(ins.html));
     const insNoAcv = await preflight('payment_agreement', pfDoc(12000, 'insurance', { deductible: 2000, acv: null }), { jobValue: 12000 });
-    ok('insurance, ACV unknown: the deductible, then the balance "ACV when released; the rest on completion"',
-      !!insNoAcv.html && sameRows(agreementRows(insNoAcv.html), [['Your deductible', '$2,000.00', today],
-        ['Balance', '$10,000.00', 'Insurance ACV payment when your carrier releases it; the rest on completion']]), insNoAcv.html && JSON.stringify(agreementRows(insNoAcv.html)));
+    ok('insurance, ACV unknown: the same 50% / 50%',
+      !!insNoAcv.html && sameRows(agreementRows(insNoAcv.html), [['Deposit', '$6,000.00', 'Before work begins'],
+        ['Balance', '$6,000.00', 'When the work is complete']]), insNoAcv.html && JSON.stringify(agreementRows(insNoAcv.html)));
     const small = await preflight('payment_agreement', pfDoc(1500, 'cash'), { jobValue: 1500 });
     ok('cash under $2,000: no "Deposit $0.00 Pending" row — one payment of $1,500 on completion',
       !!small.html && sameRows(agreementRows(small.html), [['Balance', '$1,500.00', 'Upon project completion']]) && !/\$0\.00/.test(agreementRows(small.html).join('|')),
       small.html && JSON.stringify(agreementRows(small.html)));
     const cash = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 });
     ok('cash $10,000: Deposit $5,000 then Balance $5,000, footing to the total', !!cash.html && sameRows(agreementRows(cash.html),
-      [['Deposit', '$5,000.00', today], ['Balance', '$5,000.00', 'Upon project completion']]) && !/does not match the contract amount/.test(cash.html),
+      [['Deposit', '$5,000.00', 'Before work begins'], ['Balance', '$5,000.00', 'Upon project completion']]) && !/does not match the contract amount/.test(cash.html),
       cash.html && JSON.stringify(agreementRows(cash.html)));
+    // Lincoln's F3 (2026-12-27): every agreement used to save its prefilled
+    // Payment 1 Date, and the next one for the same lead printed it.
+    const due1 = (r) => agreementRows(r.html || '')[0] && agreementRows(r.html)[0][2];
+    const KY1 = { jobValue: 10000, address: '1 Main St, Covington, KY 41011' };
+    ok('an untouched Payment 1 Date is not saved', !!cash.saved && !('payment1Date' in cash.saved), JSON.stringify(cash.saved));
+    const again = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: { payment1Date: '2026-01-05' } } });
+    ok('an old prefilled date saved before this fix never prints: "Before work begins"', due1(again) === 'Before work begins' && again.opened.values.payment1Date === today, due1(again));
+    const paForm = cash.opened.noteHtml;
+    ok('the form\'s help points to the deposit note below it', paForm.indexOf('If the note below says') > 0 && paForm.indexOf('what the note below says') > 0
+      && paForm.lastIndexOf('note below') < paForm.indexOf('data-dpf-deposit-note'));
+    const typed = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 }, ({ type }) => type('payment1Date', '2027-02-03', 'date'));
+    ok('a date the rep enters prints, and is saved as entered', due1(typed) === '2027-02-03' && typed.saved.payment1DateEntered === true && typed.saved.payment1Date === '2027-02-03', due1(typed));
+    const reloaded = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: typed.saved } });
+    ok('…and the next agreement keeps it', due1(reloaded) === '2027-02-03' && reloaded.saved.payment1DateEntered === true, due1(reloaded));
+    const todayTyped = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 }, ({ type }) => type('payment1Date', today, 'date'));
+    ok('…today\'s date too, when the rep enters it', due1(todayTyped) === today, due1(todayTyped));
+    const kyCash = await preflight('payment_agreement', Object.assign(pfDoc(10000, 'cash'), { addr: KY1.address }), KY1);
+    ok('Kentucky cash: "Before work begins" as well', due1(kyCash) === 'Before work begins', due1(kyCash));
+    const oldTerms = Object.assign(pfDoc(10000, 'cash'), { payTerms: 'prior' });
+    const legacy1 = await preflight('payment_agreement', oldTerms, { jobValue: 10000, docOverrides: { payment_agreement: { payment1Date: '2026-01-05' } } });
+    ok('an estimate on the older terms: its saved date prints as before', due1(legacy1) === '2026-01-05', due1(legacy1));
+    const typedDep = await preflight('contract', pfDoc(12000, 'insurance', { deductible: 2000, acv: null }), { jobValue: 12000 }, ({ type }) => type('depositAmount', 1000));
+    ok('a typed deposit on an Ohio insurance job is on the contract the customer signs: $1,000 before work begins, $11,000 when the work is complete',
+      !!typedDep.payload && JSON.stringify(typedDep.payload.paymentSchedule.map((r) => [r.stage, r.amount, r.dueDescription])) === JSON.stringify([['Deposit', 1000, 'Before work begins'], ['Balance', 11000, 'When the work is complete']])
+        && typedDep.payload.paymentTerms === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.',
+      typedDep.payload && JSON.stringify([typedDep.payload.paymentSchedule, typedDep.payload.paymentTerms]));
+    ok('…and the contract hands its typed deposit and total on, for the deposit invoice', !!typedDep.data && typedDep.data.depositPlan.override.amountCents === 100000 && typedDep.data.depositPlan.totalCents === 1200000,
+      typedDep.data && JSON.stringify(typedDep.data.depositPlan.override));
     const noDed = await preflight('payment_agreement', pfDoc(12000, 'insurance', { deductible: null, acv: null }), { jobValue: 12000 });
-    ok('insurance, no deductible entered: Payment 1 is left blank and required — nothing is generated until the rep enters it',
-      noDed.opened.values.payment1Amount === '' && noDed.stayedOpen && !noDed.data, JSON.stringify(noDed.opened.values.payment1Amount));
+    ok('insurance, no deductible entered: Payment 1 is still 50%, and the agreement is made',
+      noDed.opened.values.payment1Amount === '6000.00' && !!noDed.data, JSON.stringify(noDed.opened.values.payment1Amount));
   }
 
   // ══════════════════════════════════════════════════════════════════
   section('9. TIER CARDS — each card states its own deposit (review fix)');
   // ══════════════════════════════════════════════════════════════════
   {
-    const est = { total: 12300, mode: 'cash', lines: [], depositPlan: R.compute({ total: 12300, mode: 'cash' }) };
+    const est = { total: 12300, mode: 'cash', lines: [], addr: OH_ADDR, depositPlan: R.compute({ total: 12300, mode: 'cash', address: OH_ADDR }) };
     const tiers = { good: { total: 1900 }, better: { total: 12300 }, best: { total: 15900 }, recommended: 'better' };
-    const meta = { customer: { name: 'Jane' }, estimate: { number: 'EST-T' }, tiers };
+    const meta = { customer: { name: 'Jane', address: OH_ADDR }, estimate: { number: 'EST-T' }, tiers };
     const pay = V2.buildEstimatePayload('retail-quote', est, meta);
     const notes = (pay.tierList || []).map((t) => t.priceNote);
     ok('server PDF tier cards: $1,900 → no deposit, $12,300 → $6,150, $15,900 → $7,950',
-      JSON.stringify(notes) === JSON.stringify(['Due at signing: No deposit', 'Due at signing: $6,150', 'Due at signing: $7,950']), JSON.stringify(notes));
+      JSON.stringify(notes) === JSON.stringify(['Due before work begins: No deposit', 'Due before work begins: $6,150', 'Due before work begins: $7,950']), JSON.stringify(notes));
     const pdf = ESTIMATE_HBS(Object.assign({ company: { footerName: 'NBD Co', seal: 'Estimate' } }, pay));
     const printed = (pdf.match(/<div class="tier-price-note">([^<]*)<\/div>/g) || []).map(stripTags);
     ok('…and estimate.hbs prints them under each price', JSON.stringify(printed) === JSON.stringify(notes), JSON.stringify(printed));
@@ -1035,7 +1087,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
   {
     const jt = JT.buildEstimatePayload({ totals: { total: 9000, mode: 'insurance', lines: [] }, measurements: {} }, { owner: 'Jane', deductible: 1000, addr: '1 Elm St, Cincinnati, OH 45202' });
     ok('a Job Template insurance estimate saves the lead\'s deductible in its plan (portal = invoice)', !!jt && !!jt.depositPlan
-      && jt.depositPlan.depositCents === 100000 && /Your \$1,000 deductible/.test(jt.depositPlan.summary), jt && jt.depositPlan && jt.depositPlan.summary);
+      && jt.depositPlan.depositCents === 450000 && /Your \$1,000 insurance deductible/.test(jt.depositPlan.summary), jt && jt.depositPlan && jt.depositPlan.summary);
     const ui = read('docs/pro/js/job-templates-ui.js').replace(/\r\n/g, '\n');
     ok('the build screen passes the selected lead\'s deductible (deductibleOrOwedByHO)', /opts\.deductible = Number\(leadDed\)/.test(ui) && /lead\.deductibleOrOwedByHO/.test(ui));
 
@@ -1095,9 +1147,10 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('KY by ZIP alone holds too', R.compute({ total: 15000, mode: 'insurance', deductible: 2000, address: '7 Elm St, Florence 41042' }).depositCents === 0);
     ok('insurance with NO readable state is held (fail closed, same as the contract)', R.compute({ total: 15000, mode: 'insurance', deductible: 2000, address: '' }).depositCents === 0);
     const oh = R.compute({ total: 15000, mode: 'insurance', deductible: 2000, acv: 10500, address: OHA });
-    ok('OHIO insurance unchanged: deductible + ACV up front', oh.depositCents === 1050000 && !oh.kyHold, oh.summary);
-    ok('KY CASH unchanged: 50% at signing', R.compute({ total: 15000, mode: 'cash', address: KY }).depositCents === 750000);
-    ok('a caller that passes no location at all is unchanged (legacy)', R.compute({ total: 15000, mode: 'insurance', deductible: 2000 }).depositCents === 200000);
+    ok('OHIO insurance: the contract\'s 50% before work begins, no hold', oh.depositCents === 750000 && !oh.kyHold, oh.summary);
+    ok('KY CASH: still 50%, due before work begins as the Kentucky agreement says (2026-12-27)', (() => { const p = R.compute({ total: 15000, mode: 'cash', address: KY });
+      return p.depositCents === 750000 && p.summary === '50% deposit of $7,500 due before work begins; balance of $7,500 due on completion.'; })());
+    ok('a caller that passes no location at all is not held (legacy)', R.compute({ total: 15000, mode: 'insurance', deductible: 2000 }).depositCents === 750000);
     ok('a stamped jurisdiction can force the hold', R.compute({ total: 15000, mode: 'insurance', deductible: 2000, jurisdiction: { kyInsurance: true } }).depositCents === 0);
     const fe = R.fromEstimate({ grandTotal: 12000, mode: 'insurance', claim: { deductible: 1000 } }, { lead: { address: KY } });
     ok('fromEstimate: a KY lead holds the invoice / contract deposit', fe.depositCents === 0 && fe.kyHold === true);
@@ -1155,15 +1208,20 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('…the lead\'s own address is used when the caller passed none', R.compute({ total: 15000, mode: 'cash', lead: kyClaimLead }).depositCents === 0);
     ok('…a rep override still cannot raise it', R.compute({ total: 15000, mode: 'cash', address: KY, lead: kyClaimLead, overridePct: 30 }).depositCents === 0);
     const oh = R.compute({ total: 15000, mode: 'cash', address: OHA, lead: { address: OHA, claimNumber: 'CLM-1' } });
-    ok('OHIO lead with a claim, cash mode: unchanged (50% at signing)', oh.depositCents === 750000 && !oh.kyHold, oh.summary);
+    ok('OHIO lead with a claim, cash mode: 50%, not held', oh.depositCents === 750000 && !oh.kyHold, oh.summary);
     const ret = R.compute({ total: 15000, mode: 'cash', address: KY, lead: { address: KY, jobType: 'cash', claimNumber: '', insCarrier: 'none' } });
-    ok('KY RETAIL lead (no claim, cash job): unchanged (50% at signing)', ret.depositCents === 750000 && !ret.kyHold, ret.summary);
+    ok('KY RETAIL lead (no claim, cash job): 50%, not held', ret.depositCents === 750000 && !ret.kyHold, ret.summary);
     ok('no lead passed: cash mode unchanged (legacy callers)', R.compute({ total: 15000, mode: 'cash', address: KY }).depositCents === 750000);
 
     const fe = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: KY }, { lead: kyClaimLead });
     ok('fromEstimate (invoice + contract pre-flight path): cash estimate, KY claim lead → $0', fe.depositCents === 0 && fe.kyHold === true, fe.summary);
     const feOh = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OHA }, { lead: { address: OHA, claimNumber: 'CLM-1' } });
     ok('fromEstimate: OH claim lead, cash estimate → 50% unchanged', feOh.depositCents === 600000, feOh.summary);
+    // The Itemized estimate copy (estimate-finalization.js) calls a job an insurance job by this answer, so the
+    // contract it relies on is pinned: a Cash estimate on a Kentucky claim lead is the insurance-ky plan in
+    // insurance mode, and the same estimate on an Ohio claim lead is a plain cash split.
+    ok('fromEstimate: a Cash estimate on a KY claim lead is the insurance-ky plan (kyHold, mode insurance)', fe.rule === 'insurance-ky' && fe.mode === 'insurance' && fe.kyHold === true, JSON.stringify([fe.rule, fe.mode, fe.kyHold]));
+    ok('fromEstimate: the same Cash estimate on an OH claim lead is cash-percent, not held', feOh.rule === 'cash-percent' && feOh.mode === 'cash' && feOh.kyHold !== true, JSON.stringify([feOh.rule, feOh.mode, feOh.kyHold]));
 
     // The builder + on-screen quote, for real: a cash-mode V2 estimate linked
     // to the KY claim lead.
@@ -1272,7 +1330,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
         && !/Due at signing: <strong>\$7,500/.test(kyHtml) && !/50% deposit/.test(kyHtml),
       (kyHtml.match(/class="tier-deposit">[^<]*<strong>[^<]*/g) || []).join(' | '));
     const ohHtml = cbPage({ id: 'lead_ohc2', firstName: 'Oh', lastName: 'Io', address: OHA, claimNumber: 'CLM-89' });
-    ok('…positive control: OH deal with a claim number → 50% at signing unchanged', /class="tier-deposit">[^<]*<strong>\$7,500<\/strong>/.test(ohHtml),
+    ok('…positive control: OH deal with a claim number → 50%, not held', /class="tier-deposit">[^<]*<strong>\$7,500<\/strong>/.test(ohHtml),
       (ohHtml.match(/class="tier-deposit">[^<]*<strong>[^<]*/g) || []).join(' | '));
   }
 

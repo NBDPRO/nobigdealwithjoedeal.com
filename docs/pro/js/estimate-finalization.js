@@ -67,7 +67,13 @@
     best:    'Impact-Rated',
     beyond:  'TAMKO HailGuard'
   };
-  function _tierCardSub(key) {
+  function _tierCardSub(key, lines) {
+    // Another company: its own warranty words, or none. NBD's labor years
+    // printed on every company's cards (2026-12-26).
+    const own = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    if (own && typeof own.isPlatformTenant === 'function' && !own.isPlatformTenant()) {
+      return [_TIER_MATERIAL[key] || 'Custom Scope', own.warrantyBlurbOverride(key)].filter(Boolean).join(' · ');
+    }
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
@@ -82,7 +88,12 @@
     // GAF System Plus is included on Standard/Preferred/Elite (2026-10-05) —
     // NBD's GAF certification, so the platform tenant only.
     const tr = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
-    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) warranty += ' + GAF System Plus';
+    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) {
+      // On another maker's shingle: TAMKO Shield where the job carries it, else nothing.
+      const rs = window.NBDRoofSystems;
+      const other = rs && rs.shingleOf(lines) && rs.brandOf(lines) !== 'gaf';
+      warranty += !other ? ' + GAF System Plus' : (rs.brandOf(lines) === 'tamko' && key !== 'good') ? ' + TAMKO Shield' : '';
+    }
     return (_TIER_MATERIAL[key] || 'Custom Scope') + ' · ' + warranty;
   }
 
@@ -145,7 +156,11 @@
   // claim was entered on the lead. Then the fresh, held plan wins.
   function _quoteDepositPlan(rule, estimate, meta, total, stamped) {
     const lead = _quoteLead(meta);
-    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead }) : null;
+    // The address typed on the quote decides the state even with no lead linked
+    // (Ohio's 10% limit, the Kentucky hold), as in the builder's own plan.
+    const address = (meta.customer && meta.customer.address) || undefined;
+    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead, address: address,
+      specialOrder: meta.specialOrder, constructionLoan: meta.constructionLoan }) : null;
     if (stamped && !(lead && _isKyPlan(fresh) && !_isKyPlan(stamped))) return stamped;
     return fresh;
   }
@@ -166,11 +181,25 @@
     return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
+  // A bare 'YYYY-MM-DD' (what the V2 builder hands over) is a calendar day:
+  // new Date('2026-12-22') is midnight UTC, still Dec 21 in the US, so build
+  // it from its parts (close-board.js fmtDate does the same).
   function fmtDate(d) {
-    const date = d ? new Date(d) : new Date();
+    const ymd = typeof d === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    const date = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : (d ? new Date(d) : new Date());
     return date.toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric'
     });
+  }
+
+  // CRM-046 follow-up (2026-12-14): the terms state the valid-through date
+  // the V2 builder computed (meta.estimate.validThrough, from
+  // estimate-v2-ui.js _v2ValidThrough) instead of a fixed "30 days". A caller
+  // that passes none keeps the old wording (fallback).
+  function validityText(est, fallback) {
+    const vt = est && est.validThrough;
+    return (vt && typeof vt === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(vt.ymd || '')) && vt.label)
+      ? 'valid through ' + escapeHtml(vt.label) : fallback;
   }
 
   // Photo Documentation block — shared by the customer-facing formats.
@@ -199,12 +228,13 @@
       </div>`;
   }
 
-  function fmtCodeRefs(refs) {
+  // `state` is the house's: an Ohio or Kentucky scope cites that state's code
+  // and no other. With no state read, no code section prints until it is known.
+  function fmtCodeRefs(refs, state) {
     if (!refs || !Object.keys(refs).length) return '';
     const parts = [];
-    if (refs.oh)   parts.push(`OH ${refs.oh}`);
-    if (refs.ky)   parts.push(`KY ${refs.ky}`);
-    if (refs.irc)  parts.push(`IRC ${refs.irc}`);
+    if (refs.oh && state === 'OH') parts.push(`OH ${refs.oh}`);
+    if (refs.ky && state === 'KY') parts.push(`KY ${refs.ky}`);
     if (refs.nrca) parts.push(`NRCA`);
     if (refs.ul)   parts.push(`UL ${refs.ul}`);
     if (refs.osha) parts.push(`OSHA ${refs.osha}`);
@@ -302,6 +332,11 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
+  // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
+  // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
+  function isIncludedRow(l, markup) {
+    return lineRowPrice(l, markup) === 0 && (lineMatTotal(l) > 0 || lineLabTotal(l) > 0);
+  }
   function lineRetailTotal(l, markup) {
     const row = lineRowPrice(l, markup);
     if (row != null) return row;
@@ -314,8 +349,12 @@
     // the scope still sums to RCV. (getCurrentEstimate adds the same face amount
     // straight onto subtotal+total, so Line Item Total + O&P still == Subtotal.)
     if (mat === 0 && lab === 0) {
-      if (l.lineTotal != null) return Number(l.lineTotal) || 0;
+      if (Number(l.lineTotal) > 0) return Number(l.lineTotal);
       if (l.unitPrice != null) return (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+      // A package row (a job template's roof system, 2026-12-19): no cost of its
+      // own and a lineTotal of 0; its price is the engine's row price.
+      if (l.retailTotal != null) return Number(l.retailTotal) || 0;
+      if (l.lineTotal != null) return 0;
     }
     return mat * (1 + markup) + lab;
   }
@@ -361,7 +400,7 @@
     try {
       b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
     } catch (_) { b = {}; }
-    const isNbd = !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const colors  = b.colors  || {};
     const contact = b.contact || {};
     return {
@@ -370,7 +409,7 @@
       accent:      isNbd ? NBD_ACCENT : (colors.accent || NBD_ACCENT),
       // Legal / display names (callers gate the NBD-specific header literal).
       name:        isNbd ? 'No Big Deal Home Solutions' : (b.legalName),
-      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || 'No Big Deal'),
+      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || (b.notPlatform ? '' : 'No Big Deal')),
       tagline:     b.tagline || '',
       // Contact — only used when a caller falls back to brand contact.
       phone:       contact.phone   || '',
@@ -605,43 +644,72 @@
     return shingle ? 'shingle' : (other ? 'other' : null);
   }
 
+  // Is this quote counted with no underlayment under the ice and water at the eaves and valleys? The engine's own rule
+  // (iceUnderSq): NBD's new quotes, never one saved before, never a whole-deck membrane.
+  function _iceAlone(estimate, m) {
+    const EL = window.EstimateLogic;
+    if (!EL || typeof EL.iceUnderSq !== 'function' || !m) return false;
+    return EL.iceUnderSq((estimate && estimate.lines) || [], EL.buildContext(m), (l) => Number(l.quantity) || 0) > 0;
+  }
+
+  // Do the roof details (how the valleys are done, pipe boot and drip edge color) belong on this estimate? Only on a
+  // shingle roof replacement: a shingle line, a per-square roof price or a roof template, never a repair, a gutter
+  // job or another roof type. The builder shows its fields, and this file prints the lines, by this one answer.
+  const SHINGLE_ROOF_TEMPLATE_RE = /^jt_fr_|^jt_sp_designer_shingle_full$/;
+  function roofDetailsApply(estimate) {
+    if (!estimate || estimate.workKind === 'repair' || _isNonRoofingJob(estimate)) return false;
+    const covering = _roofCovering(estimate);
+    if (covering !== null) return covering === 'shingle';
+    return estimate.priceMode === 'per-sq' || (Array.isArray(estimate.sourceTemplates) && estimate.sourceTemplates.some(id => SHINGLE_ROOF_TEMPLATE_RE.test(String(id))));
+  }
+
+  // A job-template or repair estimate (it carries a job warranty) that is not a roof-replacement template.
+  function _isNonRoofingJob(estimate) {
+    if (jobWarrantyText(estimate) === null) return false;
+    const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
+    return !(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
+  }
+
   // The scope-standard CONTENT, as data. One source for the client HTML below and
   // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
   // two cannot drift. null when it does not apply: the module is not loaded, or
   // this is a Job Template estimate (gutters, repair, inspection), which has its
   // own scope and warranty. Roofing estimates only.
   function scopeData(estimate, meta) {
+    const D = _scopeDataOf(estimate, meta), R = window.NBDCustomerEstimateRows;
+    // A house billed at the company's minimum squares says so under the total.
+    if (D) D.minimumNote = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
+    return D;
+  }
+  function _scopeDataOf(estimate, meta) {
     const S = window.NBDEstimateScope;
     if (!S) return null;
     // A job-template or repair estimate (it carries a job warranty): a roof-replacement template gets the full
     // standard; any other (repair, gutters, vents, inspection) gets the short block. Joe's decision 2026-12-09.
-    if (jobWarrantyText(estimate) !== null) {
-      const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
-      const roofing = !!(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
-      if (!roofing) {
-        const c = (meta && meta.customer) || {};
-        const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
-        return {
-          oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
-          subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
-          included: [],
-          notIncluded: S.SHORT_NOT_INCLUDED.slice(),
-          changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
-        };
-      }
+    if (_isNonRoofingJob(estimate)) {
+      const R = window.NBDCustomerEstimateRows, c = (meta && meta.customer) || {};
+      const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
+      return {
+        oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
+        subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
+        included: [],
+        notIncluded: S.SHORT_NOT_INCLUDED.slice(),
+        changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
+      };
     }
     const cp = _scopeProfile();
     const squares = S.squaresFromMeasurements(meta && meta.measurements);
     const customer = (meta && meta.customer) || {};
     // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
     const covering = _roofCovering(estimate);
-    // Does this document show package cards? The same test the cards themselves use (meta.tiers holds a tier).
-    // Only then may the underlayment line point at "the package table".
-    const packages = !!(meta && meta.tiers && _tierOrder().some(k => meta.tiers[k]));
+    // "(measured)" only when a measurement report supplied the squares (the builder stamps the report's own area).
+    const measured = S.isReportMeasured(meta && meta.measurements);
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, packages: packages }).map(l => ({ label: l.label, text: l.text })),
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured, iceAlone: _iceAlone(estimate, meta && meta.measurements),
+        // What the rep picked on this estimate (2026-12-28); nothing picked, no line.
+        roofDetails: roofDetailsApply(estimate) ? (meta && meta.roofDetails) : null }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };
@@ -655,7 +723,8 @@
     const cover = _scopeCss(acc) + `
       <div class="scope-cover">
         <div class="sc-line">${escapeHtml(D.oneLine)}</div>
-        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
+        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
+        <div class="sc-fine">${escapeHtml(D.minimumNote)}</div>` : ''}
         <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
     const included = (lines.length || notIncluded.length) ? `
@@ -677,14 +746,23 @@
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
-  // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
-  // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
-  // The Payment Terms do not stop there on a Kentucky job: deposit-rule.js also counts a linked lead with a claim
-  // on file as insurance (the Kentucky hold, 2026-10-03). So a Kentucky claim lead priced in Cash mode prints
-  // deductible wording in the Customer Total copy's Payment Terms and plain estimate wording here. Which one the
-  // Itemized copy should follow is an open question for Jo.
-  function _isInsuranceJob(estimate) {
-    return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
+  // The deposit plan of the job this estimate is for: the one the builder stamped, or the deposit rule's own for
+  // the estimate and its linked lead. Both copies read this one answer: Payment Terms on Customer Total, the
+  // insurance or cash wording on Itemized. Without the rule (not loaded) it is the stamp, or null.
+  function _jobDepositPlan(estimate, meta) {
+    const rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
+    return _quoteDepositPlan(rule, estimate, meta || {}, estimate.total, (meta && meta.depositPlan) || estimate.depositPlan || null);
+  }
+
+  // Is this estimate an insurance job? Its own mode (the builder's Insurance / Cash switch, same test as
+  // deposit-rule.js isInsuranceMode), or the job's deposit plan holds it for Kentucky: deposit-rule.js also counts a
+  // linked lead with a claim on file as insurance (the Kentucky hold, 2026-10-03). A Kentucky claim lead priced in
+  // Cash is an insurance job for the wording of BOTH copies (Joe, 2026-12-15): Payment Terms already said nothing
+  // is due at signing, and the Itemized copy is now an insurance scope. The wording follows the job; the price does
+  // not. The estimate keeps its Cash price (tax, rounding, job minimum, per square).
+  function _isInsuranceJob(estimate, meta) {
+    if (String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance') return true;
+    return _isKyPlan(_jobDepositPlan(estimate, meta));
   }
 
   // Insurance additions for the itemized copy of an insurance job (the caller checks the job, not a claim
@@ -759,8 +837,9 @@
 
     // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
-    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
-    const insurance = _isInsuranceJob(estimate);
+    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
+    // exception is the job the deposit rule holds for Kentucky (a claim lead): see _isInsuranceJob.
+    const insurance = _isInsuranceJob(estimate, meta);
     // A per-square price is the price of the package. The lines are the work it takes, not what the price is
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
@@ -774,7 +853,8 @@
     const showOhp = !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
-    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
+    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
+      laborMeasured: insurance && _S.laborOnMeasured(estimate.lines, meta.measurements),
       waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block
@@ -812,7 +892,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escapeHtml(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escapeHtml(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escapeHtml(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(/^\d{4}-\d{2}-\d{2}$/.test(claim.dateOfLoss) ? fmtDate(claim.dateOfLoss) : claim.dateOfLoss || '—')}</div></div>
         <div class="field"><label>Deductible</label><div class="v">${claim.deductible ? fmtMoneyBig(claim.deductible) : '—'}</div></div>
         <div class="field"><label>Scope Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
       </div>
@@ -825,6 +905,14 @@
     const markup = Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25);
     let scopeTables = '';
     let scopeGrand = 0;
+    const J = window.NBDJurisdiction;
+    const houseState = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
+    const inKentucky = houseState === 'KY';
+    // The eave ice & water items say Ohio's code requires them. Kentucky's does
+    // not (Formal Interpretation 2021-1), so any scope but an Ohio one says what
+    // the item is.
+    const reasonOf = (line) => (houseState !== 'OH' && /^Required at the eaves by Ohio's residential code/.test(line.reason || ''))
+      ? 'Ice and water shield at the eaves and valleys.' : line.reason;
     categorySections(groups).forEach(catDef => {
       const lines = catDef.lines;
 
@@ -832,7 +920,7 @@
       const rows = lines.map(line => {
         catSubtotal += lineRetailTotal(line, markup);
         const reason = line.reason
-          ? `<div class="reason">${escapeHtml(line.reason)}</div>`
+          ? `<div class="reason">${escapeHtml(reasonOf(line))}</div>`
           : '';
         // Per-line rep note (V2 builder overrides.note → line.repNote).
         // Distinct styling from the catalog reason so the adjuster can
@@ -840,14 +928,14 @@
         const repNote = line.repNote
           ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(line.repNote)}</div>`
           : '';
-        const codeRefs = fmtCodeRefs(line.codeRefs);
+        const codeRefs = fmtCodeRefs(line.codeRefs, houseState);
         const codeRefsHtml = codeRefs
           ? `<div class="code-refs">${escapeHtml(codeRefs)}</div>`
           : '';
         const photoFlag = line.requiresPhoto
           ? `<span class="photo-req">PHOTO REQ</span>`
           : '';
-        const codeFlag = (line.codeRefs && line.codeRefs.oh && /required/i.test(line.reason || ''))
+        const codeFlag = (line.codeRefs && (houseState === 'OH' || houseState === 'KY') && line.codeRefs[inKentucky ? 'ky' : 'oh'] && /required/i.test(line.reason || ''))
           ? `<span class="code-req">CODE</span>`
           : '';
 
@@ -860,7 +948,10 @@
               ${repNote}
               ${codeRefsHtml}
             </td>
-            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : `
+            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : isIncludedRow(line, markup) ? `
+            <td class="num">—</td>
+            <td class="num">—</td>
+            <td class="num"><strong>Included</strong></td>` : `
             <td class="num">${fmtMoney(lineMatRetailPerUnit(line, markup))}</td>
             <td class="num">${fmtMoney(line.laborCostPerUnit)}</td>
             <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>`}
@@ -986,7 +1077,9 @@
     `;
 
     // Code-required items summary (if any)
-    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length);
+    // Only lines the house's own state has a section for.
+    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length &&
+      (houseState === 'OH' ? l.codeRefs.oh : inKentucky && l.codeRefs.ky));
     const codeSummary = codeRequired.length ? `
       <h2>Building Code Justification Summary</h2>
       <table>
@@ -994,9 +1087,9 @@
         <tbody>
           ${codeRequired.map(l => `
             <tr>
-              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs))}</td>
+              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs, houseState))}</td>
               <td>${escapeHtml(l.name || '')}</td>
-              <td style="font-size:10px;color:#555;">${escapeHtml(l.reason || '')}</td>
+              <td style="font-size:10px;color:#555;">${escapeHtml(reasonOf(l) || '')}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -1009,7 +1102,7 @@
       <h2>Photo Documentation Required</h2>
       <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code${insurance ? ' or adjuster review' : ''}:</p>
       <ul style="font-size:11px;color:#555;margin-left:20px;">
-        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs) || 'documentation')}</li>`).join('')}
+        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs, houseState) || 'documentation')}</li>`).join('')}
       </ul>
     ` : '';
 
@@ -1032,16 +1125,27 @@
         </div>
       </div>
 `;
+    // The terms name the house's own code. Ohio houses fall under the Residential
+    // Code (RCO), commercial work under the Building Code (OBC). A line saved
+    // before 2026-12-26 says "OBC R...", so its paper keeps the sentence it had.
+    const ohCites = (re) => (estimate.lines || []).some(l => re.test((l.codeRefs && l.codeRefs.oh) || ''));
+    const codeTerms = inKentucky ? 'Code-required items cite the Kentucky Residential Code (KRC) where applicable.'
+      : houseState !== 'OH' ? ''
+      : ohCites(/^OBC R/) ? `Code-required items cite Ohio Residential Code (OBC), Kentucky Residential Code (KRC),
+        and International Residential Code (IRC) where applicable.`
+      : ohCites(/^OBC \d/) ? (ohCites(/^RCO /)
+        ? 'Code-required items cite the Residential Code of Ohio (RCO) and the Ohio Building Code (OBC) where applicable.'
+        : 'Code-required items cite the Ohio Building Code (OBC) where applicable.')
+      : 'Code-required items cite the Residential Code of Ohio (RCO) where applicable.';
     const footer = `${signatures}
       <div class="terms">
-        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is valid for 30 days.
+        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is ${validityText(est, 'valid for 30 days')}.
         Items required by building code cite the code that applies.` : `<strong>Scope Terms:</strong> This scope of work is prepared based on damage
-        observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
+        observed on ${fmtDate(est.inspectionDate || est.date)} and is ${validityText(est, 'valid for 30 days')}.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
-        Code-required items cite Ohio Residential Code (OBC), Kentucky Residential Code (KRC),
-        and International Residential Code (IRC) where applicable.`
+        ${codeTerms}`
           : `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the local market.
         Code-required items cite applicable state and local residential codes and the
@@ -1099,6 +1203,46 @@ ${footer}
   // ═════════════════════════════════════════════════════════
   // 2. RETAIL QUOTE FORMATTER
   // ═════════════════════════════════════════════════════════
+
+  // "Option 1 or Option 2" on a quote (2026-12-26). Each option with the whole
+  // total it makes, so the no-line-prices copy stays that way; beside package
+  // cards, where each package has its own total, the difference instead. null
+  // when there is nothing to choose, so every other quote prints as it did.
+  // The itemized insurance copy never calls this.
+  function optionRows(estimate, withPackages) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.find(o => o && o.picked);
+    if (!on || list.length < 2) return null;
+    const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    return {
+      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      rows: list.map(o => ({
+        name: 'Option ' + o.n + ': ' + o.name,
+        value: !withPackages ? 'Total ' + abs(o.totalCents)
+          : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
+        picked: !!o.picked,
+        // Beside package cards the value already says "In this estimate".
+        tag: !!o.picked && !withPackages
+      }))
+    };
+  }
+  function _optionsHtml(estimate, withPackages) {
+    const o = optionRows(estimate, withPackages);
+    if (!o) return '';
+    return `
+      <h2>Your Options</h2>
+      <table>
+        <tbody>
+          ${o.rows.map(r => `
+          <tr>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
+    `;
+  }
 
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
@@ -1168,7 +1312,8 @@ ${footer}
       const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
-        sub: _tierCardSub(key),
+        // Economy's shingle is unnamed, so it says nothing about the other cards.
+        sub: _tierCardSub(key, estimate.tier === 'economy' ? null : estimate.lines),
         color: _tierColors[key] || '#6b7280'
       }));
       tierCards = `
@@ -1225,9 +1370,7 @@ ${footer}
     // all-in total); anything else is computed from the estimate + meta.claim.
     // This block used to fall back to its own 50/50 split, which is how the
     // on-screen quote and the server PDF ("25%") came to disagree.
-    const _rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
-    const depositPlan = _quoteDepositPlan(_rule, estimate, meta, estimate.total,
-      meta.depositPlan || estimate.depositPlan || null);
+    const depositPlan = _jobDepositPlan(estimate, meta);
     const deposit = depositPlan ? depositPlan.depositCents / 100 : null;
     const balance = depositPlan ? depositPlan.balanceCents / 100 : null;
     const _planOk = !!(depositPlan && depositPlan.totalCents > 0);
@@ -1261,7 +1404,7 @@ ${footer}
       <h2>Warranty</h2>
       <p style="font-size:12px;color:#444;">
         <strong>Materials:</strong> Manufacturer warranty per product (see scope details).<br>
-        ${_b.isNbd ? `<strong>NBD Pledge:</strong> for as long as you own the home, we'll come back and make it right.<br>
+        ${_b.isNbd ? `<strong>NBD Pledge:</strong> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.<br>
         <strong>Workmanship:</strong> Written labor warranty by package — 1 to 20 years; length and transferability are listed on each option above.<br>` : `<strong>Workmanship:</strong> Workmanship warranty terms as stated in your written agreement.<br>`}
         <strong>System Warranty:</strong> Available with ${escapeHtml(((estimate.lines || []).find(l => /warranty/i.test(l.name)) || {}).name || 'Better/Best tier upgrades')}.
       </p>
@@ -1309,7 +1452,7 @@ ${footer}
       <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
       </ul>
-    `;
+    ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
       <h2>Acceptance</h2>
@@ -1329,7 +1472,7 @@ ${footer}
       </div>
 
       <div class="terms">
-        <strong>Terms:</strong> This estimate is valid for 30 days from the date above.
+        <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
         Scope is based on visible conditions; hidden damage (rot, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.
@@ -1512,7 +1655,7 @@ ${footer}
 <div class="cost-grid">
   <div class="cost-card">
     <div class="lbl">Raw Material Cost</div>
-    <div class="val">${fmtMoneyBig(estimate.materialCost)}</div>
+    <div class="val">${fmtMoneyBig(estimate.internal && estimate.internal.materialCost != null ? estimate.internal.materialCost : estimate.materialCost)}</div>
   </div>
   <div class="cost-card">
     <div class="lbl">Material Retail (+markup)</div>
@@ -1549,9 +1692,9 @@ ${orderLines}
         <td class="code">${escapeHtml(l.code || '')}</td>
         <td>${escapeHtml(l.name || '')}</td>
         <td class="num">${fmtQty(l.quantity, l.unit)} ${escapeHtml(l.unit || '')}</td>
-        <td class="num">${fmtMoney(l.materialCostPerUnit)}</td>
+        <td class="num">${fmtMoney(l.buyCostPerUnit != null ? l.buyCostPerUnit : l.materialCostPerUnit)}</td>
         <td class="num">${fmtMoney(l.laborCostPerUnit)}</td>
-        <td class="num"><strong>${fmtMoney(l.lineTotal)}</strong></td>
+        <td class="num"><strong>${fmtMoney(l.buyCostPerUnit != null ? l.quantity * (l.buyCostPerUnit + l.laborCostPerUnit) : l.lineTotal)}</strong></td>
         <td style="font-size:8px;color:#666;">
           M: ${escapeHtml((l.matSource || 'n/a').substring(0, 20))}<br>
           L: ${escapeHtml((l.labSource || 'n/a').substring(0, 20))}
@@ -1671,12 +1814,14 @@ ${orderLines}
     financeNote,
     formatEstimatePair,
     scopeData,
+    roofDetailsApply,
     isZeroLine,
     formatInsuranceScope,
     formatClaimVersion,
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
+    optionRows,
     openInNewWindow,
 
     // Helpers (exposed for reuse)
@@ -1687,6 +1832,8 @@ ${orderLines}
     fmtDate,
     fmtCodeRefs,
     groupByCategory,
+    // The parts plain-scope.js and build-scope.js build their pages from (2026-12-28).
+    docParts: { quoteLead: _quoteLead, resolveBrand, brandHeaderHtml, buildBaseCss, categorySections, photoBlock, validityText, isInsuranceJob: _isInsuranceJob },
     BASE_CSS
   };
 

@@ -230,7 +230,7 @@ console.log('\n6. rules');
   const U = read('functions/integrations/user-owned.js');
   ok('erasure/export list the whole skins prefix (so skins/{uid}/themes/** goes with it)', /'skins',/.test(U));
   const M = read('functions/member-storage-move.js');
-  ok('a removed member\'s skins are never moved to the company owner', /NOT_MOVED_PREFIXES = new Set\(\['skins'\]\)/.test(M));
+  ok('a removed member\'s skins are never moved to the company owner', /NOT_MOVED_PREFIXES = new Set\(\['skins'(?:, '[a-z-]+')*\]\)/.test(M));
 }
 
 console.log('\n7. my-skin.js per-theme contract');
@@ -291,7 +291,7 @@ console.log('\n8. CSS, panel, wiring');
     P.indexOf('data-myskin-slot="wallpaper"') < P.indexOf('id="myskinPerTheme"') && P.indexOf('id="myskinPerTheme"') < P.indexOf('data-myskin-slot="texture"'));
   // 2026-11-08: the scripts' cache-busters live in my-skin-boot.js's `myskin` bundle (v=13: the NBD OS wallpaper API, 2026-11-09; v=12 the boot hint), the css stays on both pages.
   ok('cache-busters bumped on both pages',
-    ['docs/pro/dashboard.html', 'docs/pro/customer.html'].every((p) => /css\/my-skin\.css\?v=7/.test(read(p)))
+    ['docs/pro/dashboard.html', 'docs/pro/customer.html'].every((p) => /css\/my-skin\.css\?v=8/.test(read(p)))
     && /js\/my-skin-logic\.js\?v=7/.test(read('docs/pro/js/my-skin-boot.js')) && /js\/my-skin\.js\?v=13/.test(read('docs/pro/js/my-skin-boot.js')));
 
   {

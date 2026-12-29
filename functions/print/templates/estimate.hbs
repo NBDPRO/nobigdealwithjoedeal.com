@@ -24,6 +24,8 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
+    options: { note, rows[]: { name, value, picked, tag } } (optional, "Option 1 or Option 2")
+    photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
 --}}
 
@@ -53,6 +55,7 @@
   <div class="scope-box avoid-break">
     <div class="scope-box-line">{{scope.oneLine}}</div>
     <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    {{#if scope.minimumNote}}<div class="scope-box-fine">{{scope.minimumNote}}</div>{{/if}}
     <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
   </div>
   {{/if}}
@@ -89,6 +92,7 @@
     <div class="tier-card{{#if this.isRecommended}} tier-card--recommended{{/if}}">
       {{#if this.isRecommended}}<div class="tier-flag">Recommended</div>{{/if}}
       <div class="tier-name">{{this.name}}</div>
+      {{#if this.tagline}}<div class="tier-tagline">{{this.tagline}}</div>{{/if}}
       <div class="tier-sub">{{this.subtitle}}</div>
       <div class="tier-price">{{money this.total}}</div>
       {{#if this.priceNote}}<div class="tier-price-note">{{this.priceNote}}</div>{{/if}}
@@ -196,6 +200,34 @@
   {{/if}}
 </section>
 
+{{!-- ─────────── 5-opt. OPTION 1 OR OPTION 2 (estimate-finalization.js optionRows: the same rows the on-screen quote prints) ─────────── --}}
+{{#if options.rows.length}}
+<section class="avoid-break" style="margin-top: var(--s-5);">
+  <h2>Your Options</h2>
+  <div class="kv-grid">
+    {{#each options.rows}}
+    <div class="kv">
+      <div class="kv-label">{{this.value}}{{#if this.tag}} · in this estimate{{/if}}</div>
+      <div class="kv-value">{{this.name}}</div>
+    </div>
+    {{/each}}
+  </div>
+  <p style="margin-top: var(--s-3); line-height:1.6;">{{options.note}}</p>
+</section>
+{{/if}}
+
+{{!-- ─────────── 5a. THE PHOTOS PICKED FOR THIS ESTIMATE (same place as the on-screen quote) ─────────── --}}
+{{#if photos.length}}
+<section class="est-photos" style="margin-top: var(--s-6);">
+  <h2 class="keep-with-next">Photo Documentation</h2>
+  <div class="photo-grid">
+    {{#each photos}}
+    <div class="photo-cell"><div class="photo-frame"><img src="{{this.url}}" alt="Job site photo"></div></div>
+    {{/each}}
+  </div>
+</section>
+{{/if}}
+
 {{!-- ─────────── 5b. WHAT IS / IS NOT INCLUDED ─────────── --}}
 {{#if scope}}
 {{#if scope.included.length}}
@@ -269,7 +301,7 @@
 {{!-- ─────────── 7. SIGNATURES ─────────── --}}
 <div class="sig-block">
   <h2 style="margin-top:0;">Acceptance</h2>
-  <p class="meta" style="margin-bottom: var(--s-3);">By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance.</p>
+  <p class="meta" style="margin-bottom: var(--s-3);">By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance. Work will begin only after the homeowner and the contractor sign the final contract.</p>
   <div class="sig-grid">
     <div class="sig">
       <div class="sig-line"></div>

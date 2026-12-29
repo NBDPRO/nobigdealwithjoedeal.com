@@ -375,7 +375,11 @@ service cloud.firestore {
         && _subYmdOk(d, 'w9ReceivedOn') && _subYmdOk(d, 'glExpiry') && _subYmdOk(d, 'wcExpiry')
         && _subYmdOk(d, 'licenseExpiry') && _subYmdOk(d, 'paperworkReviewedAt')
         && _subTextOk(d, 'legalName', 120) && _subTextOk(d, 'entityType', 40) && _subTextOk(d, 'wcExemptNote', 200)
-        && _subTextOk(d, 'licenseNote', 200) && _subTextOk(d, 'paperworkNote', 500);
+        && _subTextOk(d, 'licenseNote', 200) && _subTextOk(d, 'paperworkNote', 500)
+        // Coverage the company asks for (2026-12-28, flag subCoverage)
+        && _subYmdOk(d, 'coverageToldOn') && (!('coverageWaiver' in d) || d.coverageWaiver is bool)
+        && (d.get('glLimitCents', null) == null || (d.glLimitCents is int && d.glLimitCents >= 0 && d.glLimitCents <= 10000000000))
+        && (!('coverageNamed' in d) || (d.coverageNamed is list && d.coverageNamed.size() <= 4 && d.coverageNamed.join('|').size() <= 330));
     }
 
     // 2026-10-12 — per-number contact labels (companies/{companyId}/
@@ -384,19 +388,34 @@ service cloud.firestore {
     // same, kind / policy are enums, strings are bounded, the doc names its own
     // company and the writer, and NO other key may ride along. A label only
     // decides what surfaces on Today; it carries no customer or money data.
+    function callSettingsOk(companyId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['promiseChips', 'endOfDay', 'labelKinds', 'labelPolicy', 'companyId', 'updatedBy', 'updatedAtMs'])
+        && d.keys().hasAll(['companyId', 'updatedBy', 'updatedAtMs'])
+        && d.companyId == companyId
+        && d.updatedBy == request.auth.uid
+        && d.updatedAtMs is number
+        && (!('promiseChips' in d) || (d.promiseChips is list && d.promiseChips.size() <= 12))
+        && (!('labelKinds' in d) || (d.labelKinds is list && d.labelKinds.size() <= 16))
+        && (!('labelPolicy' in d) || (d.labelPolicy is map && d.labelPolicy.size() <= 20))
+        && (!('endOfDay' in d) || (d.endOfDay is string && d.endOfDay.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
+    }
+
     function contactLabelOk(companyId, digits) {
       let d = request.resource.data;
       return digits.matches('^[0-9]{10}$')
-        && d.keys().hasOnly(['digits', 'kind', 'policy', 'name', 'note', 'source', 'companyId', 'updatedBy', 'updatedAtMs', 'createdAtMs', 'ackAtMs', 'capture'])
+        && d.keys().hasOnly(['digits', 'kind', 'policy', 'name', 'note', 'source', 'companyId', 'updatedBy', 'updatedAtMs', 'createdAtMs', 'ackAtMs', 'capture', 'leadId'])
         && d.keys().hasAll(['digits', 'kind', 'policy', 'companyId', 'updatedBy', 'updatedAtMs', 'createdAtMs'])
         && d.digits == digits
         && d.companyId == companyId
         && d.updatedBy == request.auth.uid
-        && d.kind in ['customer', 'prospect', 'contractor', 'sub', 'supplier', 'insurance', 'referral', 'personal', 'spam', 'recruiter', 'other']
+        && d.kind in ['customer', 'prospect', 'contractor', 'sub', 'supplier', 'insurance', 'referral', 'personal', 'spam', 'recruiter', 'other', 'realtor', 'property_manager', 'inspector', 'vendor_rep']
         && d.policy in ['surface', 'quiet', 'hide']
         && (!('name' in d) || (d.name is string && d.name.size() <= 80))
         && (!('note' in d) || (d.note is string && d.note.size() <= 200))
         && (!('source' in d) || d.source in ['manual', 'seed-tag', 'thursday', 'lead', 'pattern'])
+        // J-043: the customer this number belongs to (customer / prospect only).
+        && (!('leadId' in d) || (d.leadId is string && d.leadId.matches('^[A-Za-z0-9_-]{1,128}$') && d.kind in ['customer', 'prospect']))
         // A timestamp from the future (a bad clock, a hostile write) must not park
         // a hidden number for good: ackAtMs / updatedAtMs are what "a hidden number
         // came back" compares calls against (QA 2026-10-13). <= now + 1 day.
@@ -751,10 +770,10 @@ service cloud.firestore {
     // linkSeq / linkMintedAt (sign-link panel, 2026-11-18): createSignRequest's per-document link sequence number and mint stamp, server-owned
     // so a rep cannot reset the counter and keep an old signing link alive when making a new one.
     function documentEvidenceCreateOk() {
-      return !request.resource.data.keys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt']);
+      return !request.resource.data.keys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending']);
     }
     function documentEvidenceUpdateOk() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt'])
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending'])
         && wetStatusUpdateOk();
     }
     function signedDocumentUpdateOk(leadId) {
@@ -1143,7 +1162,7 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(['archivedAt', 'archivedBy'])
         // Server-minted doc ids (calcom__<booking>, <collection>__<id>) belong
         // to the webhook / bridge; a client may not squat one.
-        && !leadId.matches('^(calcom|thumbtack_leads)__.*')
+        && !leadId.matches('^(calcom|thumbtack_leads|yelp_leads)__.*')
         && customerIdTenantOk(request.resource.data.get('customerId', null), request.resource.data.companyId)
         // The first job is made by the server (jobs-mirror.js), never claimed
         // by the client.
@@ -3362,6 +3381,18 @@ service cloud.firestore {
       allow read: if plAdmin(companyId);
       allow write: if false;
     }
+    // Product Library Phase 1 (2026-12-26, J-073): products a supplier file named that the
+    // company's Product Library does not hold yet, and the record of each file imported.
+    // Products: owner / company_admin / manager (a sales_rep gets a cost-free copy in a later
+    // phase, never this). Import records carry the price changes, so they read like priceDocs.
+    match /priceBook/{companyId}/canonicalProducts/{productId} {
+      allow read: if plStaff(companyId);
+      allow write: if false;
+    }
+    match /priceBook/{companyId}/priceImports/{importId} {
+      allow read: if plAdmin(companyId);
+      allow write: if false;
+    }
     match /priceBook/{companyId}/productLinks/{productId} {
       allow read: if plMember(companyId);
       allow write: if false;
@@ -3394,6 +3425,9 @@ service cloud.firestore {
     // doc must name its own company and month, the stamps must be the caller
     // and server time, and nothing outside the allowlist rides along. No client
     // delete (a platform admin can).
+    // collected, profit and direct cost can be negative (refunds past payments;
+    // vendor returns / credits past purchases, flag costCredits); the other
+    // money figures cannot.
     function monthCloseIdOk(closeId) {
       let d = request.resource.data;
       return d.companyId is string && d.monthKey is string
@@ -3417,7 +3451,7 @@ service cloud.firestore {
         && monthCloseCentsOk(t.get('collectedCents', null), -99999999999)
         && monthCloseCentsOk(t.get('grossCents', null), 0)
         && monthCloseCentsOk(t.get('refundsCents', null), 0)
-        && monthCloseCentsOk(t.get('directCents', null), 0)
+        && monthCloseCentsOk(t.get('directCents', null), -99999999999)
         && monthCloseCentsOk(t.get('overheadCents', null), 0)
         && monthCloseCentsOk(t.get('profitCents', null), -99999999999)
         && (t.get('depositsCents', null) == null || monthCloseCentsOk(t.get('depositsCents', null), 0))
@@ -4025,6 +4059,73 @@ service cloud.firestore {
                   || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid));
         allow delete: if isAdmin();
       }
+      // ── CARRIER COMPARISON (2026-12-26, J-060) ──
+      // companies/{companyId}/carrierScopes/{leadId}: the lines of a carrier's estimate, kept so the owner can
+      // see them beside his own (carrier-compare.js). For the owner's eyes only (Joe, 2026-12-26): not a
+      // company_admin, manager, rep, viewer or platform admin, and no function reads it. The owner is the uid
+      // the company is keyed by, or the uid the company doc names (as owner_numbers above).
+      match /carrierScopes/{leadId} {
+        function ccOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function ccDocOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
+            && d.leadId == leadId && leadId.size() <= 200
+            && d.lines is list && d.lines.size() <= 400
+            && d.totals is map && d.moves is list && d.moves.size() <= 200
+            && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+        }
+        allow read, delete: if ccOwner();
+        allow create, update: if ccDocOk() && ccOwner();
+      }
+
+      // ── PROOF OF TEXT CONSENT (2026-12-27, J-058) ──
+      // companies/{companyId}/textConsentProofs/{id}: the number, date and words a deleted customer agreed to
+      // (functions/text-consent-proof.js). Read by the company's owner alone (as carrierScopes above: not a
+      // company_admin, manager, rep, viewer or platform admin). Evidence, so no client ever writes or deletes it.
+      match /textConsentProofs/{proofId} {
+        allow read: if isAuth() && notViewer()
+          && (ownsTenantByUid(companyId)
+              || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        allow write: if false;
+      }
+
+      // ── COMPANY JOB TEMPLATES (2026-12-25, J-060) ──
+      // companies/{companyId}/jobTemplates/{templateId}: the job templates the owner
+      // shared with the team (job-templates-shared.js). Joe: "Only the owner" edits
+      // them, so not a company_admin, manager, rep or viewer; everyone in the company
+      // reads them. The owner is the uid the company is keyed by, or the uid the
+      // company doc names (as owner_numbers above). `version` goes up by one on every
+      // write, so two devices cannot overwrite each other. Never deleted: Stop sharing
+      // writes tpl: null. No cost is kept here (catalogCosts/{companyId}.jtCosts).
+      match /jobTemplates/{tplId} {
+        function jtOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function jtDocOk(lastVersion) {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.id == tplId && tplId.size() <= 200
+            && (d.tpl == null || (d.tpl is map && d.tpl.id == tplId && d.tpl.name is string && d.tpl.items is list && d.tpl.items.size() <= 300))
+            && (d.prev == null || (d.prev is map && d.prev.id == tplId))
+            && d.version == lastVersion + 1
+            && d.updatedAt == request.time
+            && d.updatedBy == request.auth.uid;
+        }
+        allow read: if ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create: if jtDocOk(0) && jtOwner();
+        allow update: if jtDocOk(resource.data.version) && jtOwner();
+        allow delete: if false;
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.
@@ -4246,7 +4347,30 @@ service cloud.firestore {
       }
       function subPaperworkKeys() {
         return ['legalName', 'entityType', 'w9Status', 'w9ReceivedOn', 'glExpiry', 'wcExpiry', 'wcExempt', 'wcExemptNote',
-                'licenseRequired', 'licenseNote', 'licenseExpiry', 'paperworkNote', 'paperworkReviewedAt'];
+                'licenseRequired', 'licenseNote', 'licenseExpiry', 'paperworkNote', 'paperworkReviewedAt',
+                'glLimitCents', 'coverageNamed', 'coverageWaiver', 'coverageToldOn'];
+      }
+
+      // ── WHAT THE COMPANY ASKS SUBS TO CARRY (2026-12-28, flag subCoverage) ──
+      // companies/{companyId}/settings/subCoverage: the liability limit (cents), up to four names that must
+      // be on the policy, the waiver and workers' comp asks, and who to tell first. js/sub-coverage.js warns
+      // on it and blocks nothing. Read by the tenant (the warning shows wherever a sub is picked); written by
+      // the same people as the subs' own papers. Only this doc id, only these keys.
+      match /settings/subCoverage {
+        function subAskOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['glLimitCents', 'named', 'waiver', 'workersComp', 'tell', 'updatedAt', 'updatedBy'])
+            && d.updatedBy == request.auth.uid
+            && (d.get('glLimitCents', null) == null || (d.glLimitCents is int && d.glLimitCents >= 1000000 && d.glLimitCents <= 10000000000))
+            && d.get('named', []) is list && d.get('named', []).size() <= 4 && d.get('named', []).join('|').size() <= 330
+            && d.get('waiver', false) is bool && d.get('workersComp', false) is bool
+            && d.get('tell', '') is string && d.get('tell', '').size() <= 80;
+        }
+        allow read: if isAdmin()
+          || ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create, update: if subPaperworkWriter() && subAskOk();
+        allow delete: if subPaperworkWriter();
       }
 
       // ── SUB ROSTER (production flow, 2026-10-04) ──
@@ -4386,6 +4510,46 @@ service cloud.firestore {
         allow delete: if companyDocWriter();
       }
 
+      // ── TEMPLATE BUILDER (2026-12-22, J-055, flag templateBuilder) ──
+      // companies/{companyId}/docFormats/{id}: the company's own templates (kind
+      // 'template': a look and a list of blocks), saved looks (kind 'look') and the
+      // list of pages that print around an estimate (kind 'estimatePages', one doc,
+      // 'estimate-pages'; its rows sit in blocks, estimate-pages-core.js reads them).
+      // Read: everyone at the company (a rep fills them in) and the platform
+      // admin. Write: the solo owner or the company's company_admin / manager,
+      // never a viewer (decision B). No delete: a template is archived. Shape
+      // only here; docs/pro/js/template-builder-core.js re-checks every block when
+      // it loads one and escapes every string when it draws the page.
+      function docFormatOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['v', 'kind', 'name', 'category', 'desc', 'look', 'blocks', 'status', 'basedOn', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          && d.get('kind', '') in ['template', 'look', 'estimatePages']
+          && d.get('v', null) is int
+          && d.get('name', null) is string && d.name.size() > 0 && d.name.size() <= 120
+          && d.get('look', null) is map && d.look.size() <= 20
+          && (d.kind == 'look' ? !('blocks' in d) : (d.get('blocks', null) is list && d.blocks.size() <= 60))
+          && d.get('status', '') in ['active', 'archived']
+          && (!('category' in d) || (d.category is string && d.category.size() <= 120))
+          && (!('desc' in d) || (d.desc is string && d.desc.size() <= 300))
+          && (!('basedOn' in d) || (d.basedOn is string && d.basedOn.size() <= 60))
+          && d.get('updatedBy', '') == request.auth.uid;
+      }
+      function docFormatWriter() {
+        return isAuth() && notViewer()
+          && (ownsTenantByUid(companyId)
+              || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId));
+      }
+      match /docFormats/{formatId} {
+        allow read: if isAdmin()
+          || ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create: if docFormatWriter() && docFormatOk()
+          && request.resource.data.get('createdBy', '') == request.auth.uid;
+        allow update: if docFormatWriter() && docFormatOk()
+          && didNotChange(['kind', 'createdBy', 'createdAt']);
+        allow delete: if false;
+      }
+
       // Per-number contact labels (2026-10-12). Read: the solo owner, the
       // company's pipeline readers (company_admin / manager / viewer) and the
       // platform admin. A sales_rep never reads
@@ -4397,6 +4561,21 @@ service cloud.firestore {
       // hand-off (transferCompanyOwnership) the FORMER owner's uid still equals
       // the company id but the company doc names a new ownerId; they hold access
       // only through their claims, like any member.
+      // J-043 (Joe, 2026-12-20): the company's Call Center choices — which
+      // promise chips show, its end of day, which label kinds show first and
+      // each kind's usual choice. One doc, 'main'. Every member reads it (the
+      // promise sheet is everyone's); the owner or a company_admin writes it.
+      // Shape only: the client checks each value against its own lists.
+      match /call_settings/{docId} {
+        allow read: if isAdmin()
+          || ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create, update: if isAuth() && notViewer()
+          && (ownsTenantByUid(companyId) || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId))
+          && docId == 'main'
+          && callSettingsOk(companyId);
+        allow delete: if false;
+      }
       match /contact_suggestions/{digits} {
         allow read: if isAdmin()
           || ownsTenantByUid(companyId)
@@ -4879,7 +5058,8 @@ service cloud.firestore {
     // forge the homeowner's acceptance, signature or evidence.
     function dealAcceptanceKeys() {
       return ['acceptedTier', 'acceptedPrice', 'acceptedFinancing',
-              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence'];
+              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence',
+              'acceptedAddOns', 'acceptedColor'];
     }
     function dealAcceptanceIntact() {
       return (!dealIsClosed(resource.data) || dealIsClosed(request.resource.data))
@@ -5249,6 +5429,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /thumbtack_events/{docId} {
+      allow read, write: if false;
+    }
+    // New Yelp leads (integrations/yelp.js): yelpLeadWebhook is the only writer, leadBridgeYelp the only reader.
+    match /yelp_leads/{docId} {
       allow read, write: if false;
     }
 

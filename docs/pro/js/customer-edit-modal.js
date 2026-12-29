@@ -43,7 +43,34 @@ function openEditCustomerModal() {
   if (window.NBDCustomerStageInvoice) window.NBDCustomerStageInvoice.fill(lead);
   // nbdModal owns visibility + Esc/backdrop close (batch-4 consolidation).
   window.nbdModal.open('editCustomerModal');
+  window._editInfoSnapshot = _editInfoValues();
 }
+
+// Unsaved edits on Esc (Grok QA 2026-12-20): Esc closed Edit Info and threw
+// the edits away without a word. With anything changed since it opened, Esc
+// now asks first. Capture phase on document, so this runs before nbdModal's
+// own Esc listener and can stop it.
+function _editInfoValues() {
+  const m = document.getElementById('editCustomerModal');
+  if (!m || typeof m.querySelectorAll !== 'function') return '';
+  return Array.prototype.map.call(m.querySelectorAll('input, select, textarea'),
+    (el) => (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : String(el.value == null ? '' : el.value)).join('\u0001');
+}
+let _editInfoAsking = false;
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  const m = document.getElementById('editCustomerModal');
+  if (!m || !m.classList.contains('open')) return;
+  if (_editInfoAsking) return; // the confirm is on top: its own Esc answers "Keep editing"
+  if (window._editInfoSnapshot == null || _editInfoValues() === window._editInfoSnapshot) return;
+  if (!window.nbdModal || typeof window.nbdModal.confirm !== 'function') return;
+  e.stopPropagation();
+  e.preventDefault();
+  _editInfoAsking = true;
+  window.nbdModal.confirm({ title: 'Discard unsaved changes?', body: 'Your edits to this customer have not been saved.', okLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })
+    .then(function (ok) { _editInfoAsking = false; if (ok) closeEditCustomerModal(); })
+    .catch(function () { _editInfoAsking = false; });
+}, true);
 
 // The lead's email for Edit Info: lead.email, else another email field on the
 // record, else (Thumbtack leads only) the one address written in the notes,
@@ -218,6 +245,7 @@ async function saveCustomerEdits() {
       (updates.address || '—') + (_extra ? '  (+' + _extra + ' more ' + (_extra === 1 ? 'property' : 'properties') + ')' : '');
     document.getElementById('customerPhone').textContent = updates.phone || '—';
     document.getElementById('customerEmail').textContent = updates.email || '—';
+    repointPhoneLinks((window._currentLead || window._leadDoc || {}).phone, updates.phone);
     const callLink = document.getElementById('callLink');
     if (callLink) callLink.href = 'tel:' + updates.phone.replace(/\D/g, '');
     const emailLink = document.getElementById('emailLink');
@@ -260,6 +288,22 @@ async function saveCustomerEdits() {
   }
   btn.disabled = false;
   btn.textContent = 'SAVE CHANGES';
+}
+
+// Every Call and Text button on the page that dialed the old number dials the new
+// one (2026-12-28). Only the header's Call link moved: the others kept dialing the
+// number just corrected until a reload. A Text link keeps its message.
+function repointPhoneLinks(oldPhone, newPhone) {
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const key = (v) => digits(v).replace(/^1(?=\d{10}$)/, '');
+  const was = key(oldPhone), now = digits(newPhone);
+  if (was === key(newPhone)) return;
+  document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach((a) => {
+    const m = /^(tel|sms):\+?(\d*)(.*)$/.exec(a.getAttribute('href') || '');
+    if (!m || key(m[2]) !== was) return;
+    a.setAttribute('href', m[1] + ':' + now + m[3]);
+    if (a.closest('#roofActionRow')) a.hidden = !now;
+  });
 }
 
 // Backdrop click + Esc dismiss are handled by nbdModal (batch-4 consolidation).

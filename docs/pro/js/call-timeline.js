@@ -18,6 +18,10 @@
  * button) files { type: 'voice_memo', transcript } under an auto id. Nothing
  * else shows them, so without this row a saved memo was invisible.
  *
+ * A question or a change request a customer sent from a quote page
+ * (2026-12-22, functions/quote-question.js): { type: 'quote_question' }. The
+ * words are the customer's own and also show in the Messages tab.
+ *
  * The summary and promises are AI output from what a CUSTOMER said — treat
  * them as untrusted. This returns plain strings; the timeline escapes every
  * field before it reaches innerHTML.
@@ -41,6 +45,7 @@
     if (a && typeof a === 'object' && a.type === 'voice_memo') return fromVoiceMemo(a);
     if (a && typeof a === 'object' && a.type === 'visit' && /^visit-/.test(String(id || ''))) return fromVisit(a);
     if (a && typeof a === 'object' && a.type === 'away_handback' && /^away-/.test(String(id || ''))) return fromAwayHandBack(a);
+    if (a && typeof a === 'object' && a.type === 'quote_question') return fromQuoteQuestion(a);
     const m = /^(cube|sms)-/.exec(String(id || ''));
     if (!m || !a || typeof a !== 'object') return null;
     const text = m[1] === 'sms';
@@ -94,6 +99,18 @@
     };
   }
 
+  function fromQuoteQuestion(a) {
+    const change = a.kind === 'change_request';
+    return {
+      time: toDate(a.createdAt) || new Date(),
+      kind: 'question',
+      icon: change ? '✏️' : '❓',
+      title: str(a.label, 140) || (change ? 'Change request' : 'Question'),
+      desc: str(a.message, 500),
+      type: 'communication',
+    };
+  }
+
   // The away-mode hand-back one-liner (functions/away-mode.js
   // fileHandBackTimeline): what the backup did while Jo was away. The text is
   // a teammate's typed note on a customer's call: untrusted, plain strings.
@@ -143,5 +160,5 @@
   const api = { fromActivity, activityQuery, activityDocs, VIEWER_SOURCES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCallTimeline = api;
-  if (root) root.nbdVisitBrief = (v, u) => root.ScriptLoader.load('js/call-brief-ui.js?v=7').then(() => root.NBDCallBrief.openVisit({ visitId: v, visitUid: u })).catch(() => root.showToast && root.showToast('Could not open the call brief. Try again in a moment.', 'error'));
+  if (root) root.nbdVisitBrief = (v, u) => root.ScriptLoader.load('js/call-brief-ui.js?v=8').then(() => root.NBDCallBrief.openVisit({ visitId: v, visitUid: u })).catch(() => root.showToast && root.showToast('Could not open the call brief. Try again in a moment.', 'error'));
 })(typeof window !== 'undefined' ? window : null);

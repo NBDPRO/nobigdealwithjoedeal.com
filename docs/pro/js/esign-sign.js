@@ -27,6 +27,7 @@
  */
 
 import * as pdfjsLib from '/assets/vendor/pdfjs/pdf.min.mjs';
+import { renderReading, canRead } from './esign-reading.js?v=1';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdfjs/pdf.worker.min.mjs';
 
@@ -174,6 +175,8 @@ const values = Object.create(null);   // fieldId -> { png } | { text } | { check
 const pageViews = [];                 // [{ pageNum, canvas, layer, viewport }]
 let activeField = null;
 let submitting = false;
+let reading = false;                  // the contract at reading size (esign-reading.js) instead of its PDF pages
+let readable = false;                 // ... and whether this document has that view on this screen
 
 /* ── messaging ─────────────────────────────────────────────────────────── */
 function showMsg(icon, title, body) {
@@ -229,12 +232,33 @@ function updateProgress() {
 }
 
 /* ── rendering ─────────────────────────────────────────────────────────── */
+function viewSwitch() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'es-view';
+  b.id = 'esView';
+  b.textContent = reading ? 'See the printed pages' : 'Easier to read';
+  b.addEventListener('click', () => {
+    reading = !reading;
+    el.zoomCtl.hidden = reading;
+    el.scroll.scrollTo(0, 0);
+    renderAll().catch(reportRenderError);
+  });
+  return b;
+}
+
+let renderSeq = 0;
 async function renderAll() {
+  const seq = ++renderSeq;               // a newer view or zoom level replaces a drawing still under way
   el.doc.textContent = '';
   pageViews.length = 0;
+  el.scroll.classList.toggle('is-reading', reading);
+  if (reading) { placeFields(); return; }
+  if (readable) el.doc.appendChild(viewSwitch());
 
   for (let n = 1; n <= pdfDoc.numPages; n++) {
     const page = await pdfDoc.getPage(n);
+    if (seq !== renderSeq) return;
     const viewport = page.getViewport({ scale });
 
     const wrap = document.createElement('div');
@@ -264,6 +288,7 @@ async function renderAll() {
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
     }).promise;
+    if (seq !== renderSeq) return;
 
     pageViews.push({ pageNum: n, canvas, layer, viewport });
   }
@@ -271,26 +296,40 @@ async function renderAll() {
   el.zoomPct.textContent = `${Math.round((scale / fitScale) * 100)}%`;
 }
 
+function fieldButton(f) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'es-field' + (f.required === false ? ' is-optional' : '');
+  b.dataset.fieldId = f.id;
+  b.setAttribute('aria-label', `${f.label || f.type} — ${f.required === false ? 'optional' : 'required'}`);
+  paintField(b, f);
+  b.addEventListener('click', () => openField(f));
+  return b;
+}
+
 function placeFields() {
+  if (reading) {
+    renderReading(el.doc, envelope.readable, (id) => {
+      const f = envelope.fields.find((x) => x.id === id);
+      return f ? fieldButton(f) : null;
+    });
+    el.doc.prepend(viewSwitch());
+    updateProgress();
+    return;
+  }
   for (const pv of pageViews) pv.layer.textContent = '';
   for (const f of envelope.fields || []) {
     const pv = pageViews[f.page];
     if (!pv) continue;
     const r = boxToViewRect(pv.viewport, f);
 
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'es-field' + (f.required === false ? ' is-optional' : '');
+    const b = fieldButton(f);
     b.style.left = `${r.left}px`;
     b.style.top = `${r.top}px`;
     b.style.width = `${r.width}px`;
     b.style.height = `${r.height}px`;
-    b.dataset.fieldId = f.id;
-    b.setAttribute('aria-label', `${f.label || f.type} — ${f.required === false ? 'optional' : 'required'}`);
     // Scale the hint text with the box so it stays legible when zoomed out.
     b.style.fontSize = `${Math.max(8, Math.min(13, r.height * 0.42))}px`;
-    paintField(b, f);
-    b.addEventListener('click', () => openField(f));
     pv.layer.appendChild(b);
   }
   updateProgress();
@@ -408,12 +447,35 @@ const pad = {
     this.current = null;
     el.padHint.classList.remove('hide');
   },
+  // The phone was turned with the sheet open: size the surface to the box again and keep the ink (the same fault as
+  // signature-widget.js fit(), 2026-12-26: ink past the old width was cut out of the signature).
+  fit() {
+    const r = el.pad.getBoundingClientRect();
+    if (!(r.width > 1 && r.height > 1) || (Math.abs(r.width - this.w) < 1 && Math.abs(r.height - this.h) < 1)) return;
+    const { strokes, current } = this;
+    this.init();
+    const pts = strokes.concat(current ? [current] : []).flat();
+    if (pts.length) {
+      const edge = 4;
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys);
+      const iw = Math.max(...xs) - x0, ih = Math.max(...ys) - y0;
+      const k = Math.min(1, (this.w - 2 * edge) / Math.max(iw, 1), (this.h - 2 * edge) / Math.max(ih, 1));
+      const dx = Math.max(edge, Math.min(x0, this.w - edge - iw * k));
+      const dy = Math.max(edge, Math.min(y0, this.h - edge - ih * k));
+      for (const p of pts) { p.x = dx + (p.x - x0) * k; p.y = dy + (p.y - y0) * k; }
+    }
+    this.strokes = strokes;
+    this.current = current;
+    this.redraw();
+  },
   pos(e) {
     const r = el.pad.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   },
   down(e) {
     e.preventDefault();
+    this.fit();
     try { el.pad.setPointerCapture(e.pointerId); } catch (_) {}
     this.current = [this.pos(e)];
     el.padHint.classList.add('hide');
@@ -798,6 +860,7 @@ el.submit.addEventListener('click', async () => {
     values,
     consent: el.consent.checked === true,
     signerName: el.signerName.value.trim(),
+    view: reading ? 'reading' : 'pages',
   }).catch(() => ({ ok: false, status: 0, data: {} }));
 
   if (r.ok && r.data.ok) {
@@ -818,6 +881,18 @@ el.submit.addEventListener('click', async () => {
       // gets a "Signed copy NOT emailed" bell). Promise only what happened.
       showMsg('🎉', 'All done — thank you!',
         'Your signature has been recorded and your rep has been told. Your rep will get you a signed copy. You can close this page.');
+    }
+    // The pages below still carry what this person entered: shown again as they stand, no field open to a tap. The guard
+    // is for an esign.html from before after-signing.js, still in a browser's cache.
+    if (window.NBDAfterSigning) {
+      el.doc.inert = true;
+      el.scroll.style.visibility = 'hidden';   // under the notice: out of reach of Tab and a screen reader too
+      window.NBDAfterSigning.show({
+        panel: el.msg, card: el.msg.querySelector('.es-card'), title: el.msgTitle,
+        next: r.data.next, portalUrl: r.data.portalUrl,
+        onView: () => { hideMsg(); el.zoomCtl.hidden = reading; el.scroll.style.visibility = ''; el.scroll.tabIndex = 0; },   // arrow keys scroll it
+        onBack: () => { el.zoomCtl.hidden = true; el.scroll.style.visibility = 'hidden'; el.msg.style.display = 'flex'; },
+      });
     }
     return;
   }
@@ -888,21 +963,32 @@ async function boot() {
     return;
   }
 
+  // The server names the sender: senderName is NBD's own name for NBD and '' for a contractor with no legal name
+  // on file, and then there is nothing to show (never NBD's). An older server sends no senderName at all (hosting
+  // deploys before functions): that is answered as this page always did, companyName when there is one, else the
+  // name esign.html ships.
+  let brandShown = true;
+  if (typeof r.data.senderName === 'string') {
+    brandShown = r.data.senderName !== '';
+    if (el.brand) { el.brand.textContent = r.data.senderName; el.brand.hidden = !brandShown; }
+  } else if (r.data.companyName && el.brand) {
+    el.brand.textContent = r.data.companyName;
+  }
   envelope = r.data;
   if (envelope.companyName) {
-    el.brand.textContent = envelope.companyName;
     try { document.title = `Review & Sign · ${envelope.companyName}`; } catch (_) {}
   }
   // CRM audit 2026-11-06 (ED-F24): the brand starts hidden (esign.html) so a
   // homeowner never sees NBD's name while another contractor's envelope loads.
   if (el.brand) el.brand.style.visibility = '';
-  el.title.textContent = envelope.title ? `· ${envelope.title}` : '';
+  // The "· " only joins what comes before it: with no brand the title opens the line.
+  el.title.textContent = envelope.title ? `${brandShown ? '· ' : ''}${envelope.title}` : '';
   if (Number(envelope.signerCount) > 1) {
     // Multi-signer: say whose turn this is, so a co-owner knows the first
     // signature is not missing — it is drawn in when everyone has signed.
     const of = document.createElement('span');
     of.className = 'es-signer-of';
-    of.textContent = ` · Signer ${(Number(envelope.signerIndex) || 0) + 1} of ${envelope.signerCount}`;
+    of.textContent = `${brandShown || envelope.title ? ' · ' : ''}Signer ${(Number(envelope.signerIndex) || 0) + 1} of ${envelope.signerCount}`;
     el.title.appendChild(of);
   }
   if (el.declineBtn && envelope.canDecline !== false) el.declineBtn.hidden = false;
@@ -929,13 +1015,17 @@ async function boot() {
     const first = await pdfDoc.getPage(1);
     fitScale = computeFitScale(first);
     scale = fitScale;
+    readable = window.innerWidth <= 900 && canRead(envelope);
+    reading = readable && window.innerWidth <= 640;
     await renderAll();
   } catch (e) { reportRenderError(e); return; }
 
   hideMsg();
   el.foot.hidden = false;
-  el.zoomCtl.hidden = false;
+  el.zoomCtl.hidden = reading;
   updateProgress();
+  // At reading size the contract opens at its first line; "Next field" goes to the boxes.
+  if (reading) return;
 
   const firstField = remaining()[0] || (envelope.fields || [])[0];
   if (firstField) setTimeout(() => scrollToField(firstField), 220);
@@ -945,7 +1035,8 @@ async function boot() {
 // phone left strokes landing away from the finger.
 let resizeTimer = null;
 window.addEventListener('resize', () => {
-  if (!pdfDoc) return;
+  if (!el.sheet.hidden && !el.padWrap.hidden) pad.fit();
+  if (!pdfDoc || reading) return;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(async () => {
     const first = await pdfDoc.getPage(1);

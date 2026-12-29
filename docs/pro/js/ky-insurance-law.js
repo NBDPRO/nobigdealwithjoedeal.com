@@ -204,6 +204,8 @@
   function isInsurance(ctx) {
     ctx = ctx || {};
     if (normJobType(ctx.jobType) === 'insurance' || normJobType(ctx.mode || ctx.jobMode) === 'insurance') return true;
+    // J-041: Funding "Insurance Claim" or "Insurance + Upgrade" is an insurance job.
+    if (isInsuranceFunding(ctx.fundingType)) return true;
     if (ctx.isInsurance === true || ctx.isInsuranceJob === true || ctx.insuranceClaim === true || ctx.insurance === true) return true;
     if (_hasClaimIdentity(ctx)) return true;
     var ins = ctx.insurance;
@@ -219,7 +221,11 @@
   //   - claimPanelMode (below, the customer page's claim panel): the job TYPE
   //     decides when it is set; the signals only decide while it is unset.
   //   - crm-stages inferJobType reads the type through normJobType too.
-  var JOB_TYPES = ['insurance', 'cash', 'finance', 'warranty', 'service'];
+  var JOB_TYPES = ['insurance', 'cash', 'finance', 'warranty', 'service', 'repair'];
+  // J-041 (2026-12-20): Funding values that mean an insurance job. Insurance
+  // + Upgrade is treated exactly like Insurance Claim everywhere.
+  var INSURANCE_FUNDING = ['insurance_claim', 'insurance_plus_upgrade'];
+  function isInsuranceFunding(v) { return INSURANCE_FUNDING.indexOf(_str(v).trim()) !== -1; }
   /** 'Insurance ' → 'insurance'; anything not a known type → ''. */
   function normJobType(v) {
     var s = _str(v).trim().toLowerCase();
@@ -265,7 +271,7 @@
    */
   function claimPanelMode(lead) {
     var jt = normJobType(lead && lead.jobType);
-    if (jt === 'insurance') return 'full';
+    if (jt === 'insurance' || isInsuranceFunding(lead && lead.fundingType)) return 'full';
     var any = hasClaimSignals(lead);
     if (jt) {
       var s = claimSignals(lead);
@@ -573,8 +579,13 @@
    *            asking for payment yet, so it is never overdue for collection
    *   overdue  pastDue && !held
    *   days     whole calendar days past due (0 unless overdue)
+   * An invoice that asks for nothing yet is never past due (2026-12-22): the
+   * next Ohio payment is not released, or the carrier's numbers are missing
+   * (deposit-rule.js chargeDueNow charges $0 for both). A released payment is
+   * due the day it was released, when that is after the due date.
    * Whether the invoice is OWED (not paid/draft/void) is the caller's check
-   * (invoice-owed.js). No readable due date: never overdue.
+   * (invoice-owed.js). No readable due date: never overdue. A held Ohio
+   * balance (ohioHold, next payment not released): never past due.
    */
   function _dueInstant(v) {
     if (v == null || v === '') return null;
@@ -584,13 +595,31 @@
     if (typeof v === 'object' && !(v instanceof Date) && typeof v.seconds === 'number') return v.seconds * 1000;
     return v;
   }
+  function _nothingDueYet(inv) {
+    if (inv.awaitingCarrierNumbers === true) return true;
+    var dep = Math.round(Number(inv.depositAmount) * 100) || 0;
+    var paid = Math.round(Number(inv.amountPaid) * 100) || 0;
+    return inv.ohioHold === true && inv.milestoneReleased !== true && dep > 0 && (inv.depositPaid === true || paid >= dep);
+  }
   function invoiceOverdue(invoice, lead, now, tz) {
     var inv = invoice || {};
     var none = { pastDue: false, held: false, overdue: false, days: 0 };
     var dueDay = toUtcDay(_dueInstant(inv.dueDate), tz);
-    if (dueDay == null) return none;
+    if (dueDay == null || _nothingDueYet(inv)) return none;
+    if (inv.ohioHold === true && inv.milestoneReleased === true) {
+      var relDay = toUtcDay(_dueInstant(inv.milestoneReleasedAt), tz);
+      if (relDay != null && relDay > dueDay) dueDay = relDay;
+    }
     var today = toUtcDay(now == null ? new Date() : now, tz);
     if (today == null) return none;
+    // Ohio ORC 4722.04 (2026-12-22): once the signing deposit is in, nothing
+    // more is due until the rep releases the next payment, and that payment
+    // falls due the day it is released, not on the invoice's date.
+    if (inv.ohioHold === true && (inv.depositPaid === true || Math.round(((+inv.amountPaid || 0) - (+inv.depositAmount || 0)) * 100) >= 0)) {
+      if (inv.milestoneReleased !== true) return none;
+      var released = toUtcDay(_dueInstant(inv.milestoneReleasedAt), tz);
+      if (released != null && released > dueDay) dueDay = released;
+    }
     var pastDue = today > dueDay;
     var held = payLinkHold(lead || null, inv, now == null ? new Date() : now, tz).held;
     var overdue = pastDue && !held;
@@ -1057,6 +1086,7 @@
     isInsurance: isInsurance,
     JOB_TYPES: JOB_TYPES.slice(),
     normJobType: normJobType,
+    isInsuranceFunding: isInsuranceFunding,
     claimSignals: claimSignals,
     hasClaimSignals: hasClaimSignals,
     claimPanelMode: claimPanelMode,

@@ -47,6 +47,8 @@ const BRIDGE_KINDS = {
   // Thumbtack webhook pushes (integrations/thumbtack.js). NOT a website form —
   // see EXTERNAL_SOURCE_LABEL below for why its `source` is spelled differently.
   thumbtack_leads:         { kind: 'thumbtack', label: 'Thumbtack' },
+  // New Yelp leads, through Zapier (integrations/yelp.js, 2026-12-27).
+  yelp_leads:              { kind: 'yelp', label: 'Yelp' },
 };
 
 // Collections whose leads arrive from an EXTERNAL marketplace rather than an
@@ -54,7 +56,7 @@ const BRIDGE_KINDS = {
 // — not "Website — Thumbtack" — because channel attribution is what the lead
 // scorecard buckets on, and a mislabelled source silently credits paid
 // marketplace spend to the website. `webLead` stays false for the same reason.
-const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads'];
+const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads', 'yelp_leads'];
 
 // Storm-form "What are you most concerned about?" values. 'hail' is the form's
 // PRE-SELECTED default (passive newsletter intent), so it is NOT a deliberate
@@ -178,6 +180,10 @@ function isStartedEstimate(collection, data) {
 // The first line of a started lead's CRM note. Removed again, exactly, when
 // the homeowner finishes (estimate-funnel.js).
 const STARTED_ESTIMATE_NOTE = 'Started an estimate on the website and has not finished it yet (left after the first step). No message was sent to them.';
+// The same line for a request attached to a customer's existing card
+// (lead-bridge.js): that card can hold several open estimates, so each line
+// carries its request id and a finish finds and removes only its own.
+const startedEstimateNoteFor = (sourceId) => STARTED_ESTIMATE_NOTE + ' [request ' + String(sourceId || '') + ']';
 
 // What the homeowner picked in the estimator, as CRM note lines. Shared by the
 // bridge (a lead saved finished) and the finish update (a started lead).
@@ -419,6 +425,7 @@ module.exports = {
   ESTIMATE_STAGE_STARTED,
   ESTIMATE_STAGE_COMPLETED,
   STARTED_ESTIMATE_NOTE,
+  startedEstimateNoteFor,
   looksLikeUid,
   resolveBridgeTarget,
   bridgeDocId,

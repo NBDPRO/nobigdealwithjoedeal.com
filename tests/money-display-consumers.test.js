@@ -23,6 +23,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const LB = fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/pages/leaderboard.js'), 'utf8');
 const CT = fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/customer-tasks-ui.js'), 'utf8');
@@ -70,6 +71,36 @@ ok('customer tab old inv.amount-only read is gone',
 ok('customer tab no longer gates Total Paid on status===paid',
   !/if \(isPaid\) totalPaid/.test(CT));
 
+// ── leaderboard.js: a deleted invoice is not revenue (2026-12-28) ──
+// The page's own load and its own math, run on a fake read of three invoices.
+async function leaderboardSkipsDeleted() {
+  const grab = (name) => {
+    const m = new RegExp('^(?:async )?function ' + name + '\\([\\s\\S]*?^}', 'm').exec(LB);
+    return m ? m[0] : '';
+  };
+  const at = new Date().toISOString();
+  const rows = [
+    { id: 'I1', status: 'paid', total: 3000, balanceDue: 0, paidAt: at, payments: [{ amount: 3000, at }] },
+    { id: 'I2', status: 'partial', total: 4000, balanceDue: 1500, payments: [{ amount: 2500, at }] },
+    { id: 'I3', status: 'paid', total: 2000, balanceDue: 0, paidAt: at, payments: [{ amount: 2000, at }], deleted: true },
+  ];
+  const snap = (list) => ({ docs: list.map((r) => ({ id: r.id, data: () => r, ref: {} })) });
+  const ctx = vm.createContext({
+    window: {}, console: { log() {}, warn() {}, error() {} },
+    db: {}, currentUser: { uid: 'u1' }, currentPeriod: 'month', WON_STAGES: [],
+    rawData: { leads: [], knocks: [], invoices: [], jobsByLead: {} },
+    collection: (_db, c) => c, collectionGroup: (_db, c) => c, where: () => null, query: (c) => c,
+    getDocs: async (c) => snap(c === 'invoices' ? rows : []),
+  });
+  vm.runInContext(['toDate', 'periodStart', 'isInPeriod', 'loadRaw', 'reopenedOf', 'paymentsOnlyOf', 'refundsOf', 'paymentsOf',
+    'jobRecords', 'salesInPeriod', 'saleDate', 'computeMetrics'].map(grab).join('\n'), ctx);
+  await vm.runInContext('loadRaw()', ctx);
+  const m = vm.runInContext('computeMetrics()', ctx);
+  ok('leaderboard revenue leaves a deleted invoice out ($5,500 of $7,500), and so does its paid count (got ' + m.totalRevenue + ' / ' + m.paidInvoices.length + ')',
+    m.totalRevenue === 5500 && m.paidInvoices.length === 1);
+}
+
+leaderboardSkipsDeleted().catch((e) => ok('leaderboard deleted-invoice check ran: ' + e.message, false)).then(() => {
 console.log('\n──────────────────────────────────────────────────');
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) {
@@ -77,3 +108,4 @@ if (failed) {
   fails.forEach((f) => console.log('  - ' + f));
   process.exit(1);
 }
+});

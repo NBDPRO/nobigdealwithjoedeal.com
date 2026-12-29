@@ -40,7 +40,7 @@ Reading rules for this document:
 | `priceBook/{companyId}/priceAudit/{auditId}` | one applied or refused change, link, unit verification or void. Append-only | server | owner, company_admin | 1 |
 | `priceBook/{companyId}/priceMeter/{meterId}` | a counter: `rows_<YYYY-MM-DD>` (rows recorded that UTC day, slice 1), `check_<YYYY-MM>` (live-check spend, slice 5) | server | owner, company_admin, manager | 1 |
 | `priceBook/{companyId}/priceAlerts/{alertId}` | one open question for the owner and its decision | server | owner, company_admin, manager | 3 |
-| `priceBook/{companyId}/priceImports/{batchId}` | one imported file | `priceLedgerRecord` | owner, company_admin, manager | 3 |
+| `priceBook/{companyId}/priceImports/{importId}` | one imported multi-supplier file (built 2026-12-26, not in slice 3: [Phase 1](PRODUCT-LIBRARY-PHASE-1-2026-12-26.md)) | server | owner, company_admin | 3 |
 | `priceBook/{companyId}/priceConfig/main` | thresholds, tax rate, floor, auto-apply rule | `priceLedgerSave` | owner, company_admin, manager | 3 |
 | `priceBook/{companyId}/productLinks/{productId}` | per-product extras: photo, preferred offer, last applied cost marker, estimate line codes | `priceLedgerSave`, `priceAlertDecide` | staff and sales_rep | 4 |
 | `priceBook/{companyId}/priceNotices/{noticeId}` | a manufacturer increase notice the tenant logged | `priceLedgerSave` | staff and sales_rep | 8 |
@@ -1030,6 +1030,7 @@ Gates for every slice: `node scripts/check-js-syntax.js`, `node scripts/check-in
 ### Slice 6. The chosen retail vendor, the weekly refresh, retailer thumbnails
 
 - Needs: Jo's 20-SKU result and one key (section 9). Then: `price-adapter-<vendor>.js` with fixtures hand-built in that vendor's response shape (section 7; a recorded response stays in `.local/`); `RETAIL_DATA_API_KEY`; `priceRefreshCron` (one env gate) with the `nextCheckMs` index and its never-checked test; optional thumbnail copy-in. Pilot: NBD only, by hand edit of its config doc and a flag PR to `functions/.env.nobigdeal-pro`.
+- **Built 2026-12-20 (draft PR, dark), ahead of slice 5.** Joe chose the vendors on 2026-12-20: SerpApi (Home Depot, free plan) and Apify actors (Menards, Lowe's, pay as you go), at the tenant's own ZIPs. What differs from the plan above: `functions/price-retail-check.js` holds the callable `priceCheckRetail` (staff, 1 to 10 offers; it stands in for slice 5's `priceCheckNow`) and the cron `priceRetailRefresh` (Mondays 05:00 ET); adapters are `functions/integrations/price-adapter.js`, `price-adapter-serpapi-homedepot.js` and `price-adapter-apify.js` with a smaller `lookup()` interface (one call per offer and ZIP) instead of search / getItem / getPrice; rows go through `appendObservations` with `origin: 'adapter'` and a server-only sanitizer in price-ledger-store.js, so the shared price-logic block is unchanged; the monthly cap counts requests per store (`priceMeter/retail_<store>_<YYYY-MM>`), not cents; a failed check keeps `priceOffers.retailCheck.last`. Not built yet: the "Check store price" button, `latest.shelf` in `summarize`, the paid-plan gate, the global daily counter and retailer thumbnails. Store ids, ZIPs, caps and the Apify actor ids live in `integrations/pricing/companies/{companyId}.retail` (hand edit). Tests: tests/retail-price-check-2026-12-20.test.js.
 
 ### Slice 7. Materials list reads real prices and says where to buy
 
@@ -1047,7 +1048,7 @@ Gates for every slice: `node scripts/check-js-syntax.js`, `node scripts/check-in
 | # | Slice | Blocked on |
 |---|---|---|
 | 9 | PDF and photo import through `supplierDocRead` (line schema with item number, quantity, unit, unit price; draft rows only) | nothing external; AI spend gates |
-| 10 | Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
+| 10 | (Built 2026-12-25 for `xactCosts`, without the `quoteCosts` switch: [note](../audit/SUPPLIER-PRICE-TO-QUOTES-2026-12-25.md)) Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
 | 11 | ABC adapter, own account, client credentials, with the two-place tenant pin | Jo's sandbox and production credentials |
 | 12 | Per-tenant secrets and ABC OAuth per tenant | ABC aggregator approval; Secret Manager grant |
 | 13 | Opt-in auto-apply | six weeks of approved changes to set a sensible cap |

@@ -69,6 +69,8 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { httpRateLimit } = require('./integrations/upstash-ratelimit');
+const { leadIsGone } = require('./portal-authz');
+const { portalRepFor } = require('./portal-rep');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const SSR_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -331,9 +333,9 @@ exports.shareSSR = onRequest(
         db.doc(`users/${tok.ownerUid}`).get(),
       ]);
 
-      if (!leadSnap.exists) { send(notFoundPage()); return; }
+      if (leadIsGone(leadSnap.exists ? leadSnap.data() : null)) { send(notFoundPage()); return; }
       const lead = leadSnap.data();
-      const rep = repSnap.exists ? repSnap.data() : {};
+      const { user: rep } = await portalRepFor(db, tok, lead, repSnap.exists ? repSnap.data() : {});
 
       // Multi-tenant branding: resolve the tenant's legal name so the preview
       // card (og:site_name, footer, title, body) is branded to THEM, not NBD.

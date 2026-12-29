@@ -48,7 +48,10 @@ const DUE_MAX_DAYS = PR.MAX_AHEAD_DAYS || 120;
 const LOSS_MAX_DAYS = 3 * 366;
 const MIN_WORDS = 15;
 
-const PROMISE_KINDS = Object.keys(PR.KINDS);
+// The kinds the Call Brief model may name: the six it was built and evaluated
+// with (J-043 added sheet chips: visit / invoice / docs / other; the brief's
+// prompt, eval cases and runbook move to them only in their own change).
+const PROMISE_KINDS = ['callback', 'estimate', 'text', 'order', 'permit', 'waiting'].filter((k) => Object.prototype.hasOwnProperty.call(PR.KINDS, k));
 const TIERS = ['economy', 'good', 'better', 'best', 'beyond'];
 const OBJECTION_KINDS = ['price', 'timing', 'trust', 'insurance', 'spouse', 'competitor', 'other'];
 const PEOPLE_ROLES = ['owner', 'spouse', 'tenant', 'adjuster', 'other'];
@@ -89,7 +92,7 @@ const DATE_FIELDS = ['dateOfLoss', 'adjusterMeetingYmd'];
 // The default stages, key and label, mirrored from docs/pro/js/crm-stages.js
 // STAGE_META (tests/call-brief-logic-2026-11-09.test.js pins the copy).
 const DEFAULT_STAGES = [
-  ['new', 'New Lead'], ['contacted', 'Contacted'], ['inspected', 'Inspected'],
+  ['new', 'New Lead'], ['contacted', 'Contacted'], ['qualified', 'Qualified'], ['inspected', 'Inspected'],
   ['claim_filed', 'Claim Filed'], ['adjuster_meeting_scheduled', 'Adjuster Mtg'], ['adjuster_inspection_done', 'Adjuster Done'],
   ['scope_received', 'Scope Received'], ['estimate_submitted', 'Estimate Sent'], ['supplement_requested', 'Supplement'],
   ['supplement_approved', 'Supp. Approved'], ['estimate_sent_cash', 'Est. Sent'], ['negotiating', 'Negotiating'],

@@ -55,7 +55,11 @@ const INIT_LINE = `<script defer src="${INIT_SCRIPT}"></script>`;
 const SCOPE_DIRS = ['services', 'areas', 'blog', 'our-work'];
 // 2026-11-26: /free-roof (the giveaway entry form) and /the-pledge were the
 // last public pages with no analytics (Joe approved).
-const SCOPE_FILES = ['careers.html', 'partners.html', 'storm-alerts.html', 'free-roof/index.html', 'the-pledge/index.html'];
+// 2026-12-20 (Grok's SEO audit, Joe's yes): the public NBD Pro marketing pages,
+// the ones in sitemap-pro.xml. Only /pro/terms carried the tag, so Pro traffic
+// was invisible. The CRM app pages under /pro stay out of scope.
+const PRO_PUBLIC_FILES = ['pro/index.html', 'pro/pricing.html', 'pro/playbook.html', 'pro/sandbox.html', 'pro/how-to.html', 'pro/terms.html'];
+const SCOPE_FILES = ['careers.html', 'partners.html', 'storm-alerts.html', 'free-roof/index.html', 'the-pledge/index.html'].concat(PRO_PUBLIC_FILES);
 
 const HAS_LOADER = /googletagmanager\.com\/gtag\/js\?id=G-[A-Z0-9]+/;
 
@@ -135,4 +139,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { addTag, scopePages, MEASUREMENT_ID, INIT_SCRIPT, LOADER_LINE, INIT_LINE, SCOPE_DIRS, SCOPE_FILES, HAS_LOADER };
+module.exports = { addTag, scopePages, MEASUREMENT_ID, INIT_SCRIPT, LOADER_LINE, INIT_LINE, SCOPE_DIRS, SCOPE_FILES, PRO_PUBLIC_FILES, HAS_LOADER };

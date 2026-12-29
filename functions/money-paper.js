@@ -3,8 +3,9 @@
  * live-CRM handoff 2026-09-30 #7). The rules are in money-paper-logic.js.
  *
  * One Firestore trigger on invoices/{invoiceId}, NBD tenant only:
- *   - NBD-500 invoice PDF when a Stripe invoice is attached (and again for a
- *     re-minted one), filed on the lead's Documents tab.
+ *   - an invoice number when the invoice is made (or first sent).
+ *   - NBD-500 invoice PDF when it goes out and for each new Stripe invoice or
+ *     pay link attached to it, filed on the lead's Documents tab.
  *   - NBD-510 receipt PDF once the invoice is paid in full, filed the same way.
  *   - Paid in full by Mark Paid (Zelle / check / cash) while a Stripe invoice
  *     is open → that Stripe invoice is marked paid out of band, AFTER the
@@ -39,6 +40,7 @@ const LAP = require('./lead-artifact-paths');
 const SPINE = require('./job-spine-logic');
 const stageRoles = require('./stage-roles');
 const PIF = require('./paid-in-full');
+const PayLink = require('./pay-link-close');
 
 const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -112,6 +114,26 @@ async function plateFor(db, bucket, lead, leadId) {
   }
 }
 
+/** The next NBD-YYYY-MMDD-XXXX from the per-day counter, inside `tx` (its read comes before any write). */
+async function nextId(db, tx, nowMs) {
+  const cRef = db.collection('counters').doc('moneyPaper_' + P.etParts(nowMs).ymd);
+  const c = await tx.get(cRef);
+  const n = ((c.exists && c.data().n) || 0) + 1;
+  tx.set(cRef, { n, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return P.instanceId(nowMs, n);
+}
+
+/** Give the invoice its own number, once. → the number | null. */
+async function numberInvoice(db, invRef, nowMs) {
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(invRef);
+    if (!s.exists || !P.needsNumber(s.data(), OWNER)) return null;
+    const invoiceNumber = await nextId(db, tx, nowMs);
+    tx.update(invRef, { invoiceNumber });
+    return invoiceNumber;
+  });
+}
+
 /**
  * Claim `kind` on the invoice: allocate an instance id from the per-day
  * counter and mark it rendering. → { id } | null (already claimed / done).
@@ -124,18 +146,17 @@ async function claim(db, invRef, kind, nowMs) {
     const d = P.decide(inv, { ownerUid: OWNER });
     const want = kind === 'invoice' ? d.fileInvoice : d.fileReceipt;
     const cur = (inv.paper && inv.paper[kind]) || null;
-    const retry = retriable(cur, nowMs) && (kind !== 'invoice' || cur.stripeInvoiceId === inv.stripeInvoiceId);
+    const retry = retriable(cur, nowMs) && (kind !== 'invoice' || (cur.stripeInvoiceId || null) === (inv.stripeInvoiceId || null));
     if (!want && !retry) return null;
-    if (!retry && cur && cur.state === 'rendering' && cur.stripeInvoiceId === inv.stripeInvoiceId) return null;
+    if (!retry && cur && cur.state === 'rendering' && (cur.stripeInvoiceId || null) === (inv.stripeInvoiceId || null)) return null;
     let id = retry ? cur.instanceId : null;
-    if (!id) {
-      const ymd = P.etParts(nowMs).ymd;
-      const cRef = db.collection('counters').doc('moneyPaper_' + ymd);
-      const c = await tx.get(cRef);
-      const n = ((c.exists && c.data().n) || 0) + 1;
-      tx.set(cRef, { n, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      id = P.instanceId(nowMs, n);
+    // The first NBD-500 is filed under the invoice's own number, unless a
+    // document already has that id (a filed record is never written over).
+    if (!id && kind === 'invoice' && !cur && inv.leadId && P.NUMBER_RE.test(String(inv.invoiceNumber || ''))) {
+      const taken = await tx.get(db.collection('leads').doc(String(inv.leadId)).collection('documents').doc(inv.invoiceNumber));
+      if (!taken.exists) id = inv.invoiceNumber;
     }
+    if (!id) id = await nextId(db, tx, nowMs);
     tx.update(invRef, {
       ['paper.' + kind]: {
         instanceId: id, code: P.CODES[kind], state: 'rendering',
@@ -165,7 +186,7 @@ async function fileOne(deps, invRef, invoiceId, kind) {
     const plate = await plateFor(db, bucket, lead, leadId);
     const payload = kind === 'invoice'
       ? P.invoicePayload(inv, lead, c.id, nowMs, plate)
-      : P.receiptPayload(inv, lead, c.id, nowMs, plate);
+      : P.receiptPayload(inv, lead, c.id, nowMs, plate, { settles: (await settlesJob(deps, invoiceId, inv)).settles });
     // QR of the Stripe pay link (Jo OK'd the qrcode package 2026-09-30), so a
     // printed or emailed invoice can be paid from a phone camera. Best-effort:
     // no QR is better than no invoice.
@@ -240,9 +261,12 @@ async function markOutOfBand(deps, invRef, invoiceId) {
 function transitions(before, after) {
   const b = before || {};
   const paidNow = after && after.status === 'paid';
+  const bill = P.liveBillId(after);
   return {
-    newStripeInvoice: !!(after && after.stripeInvoiceId && after.stripeHostedUrl
-      && (b.stripeInvoiceId !== after.stripeInvoiceId || !b.stripeHostedUrl)),
+    // A Stripe invoice or a pay link attached by this write.
+    newStripeInvoice: !!(bill && P.liveBillId(b) !== bill),
+    // The first send: a draft (or a draft mid-send) is now 'sent'.
+    wentOut: !!(after && after.status === 'sent' && P.isUnsent(before)),
     becamePaid: !!(paidNow && b.status !== 'paid'),
   };
 }
@@ -444,6 +468,18 @@ async function flagPaidNotClosed(deps, invoiceId, inv) {
   return taskId;
 }
 
+/** Email whoever made the invoice that its pay link must be switched off by hand. */
+async function emailPayLinkFailed(db, o) {
+  const uid = (o.inv && (o.inv.createdBy || o.inv.userId)) || OWNER;
+  const to = (await require('firebase-admin/auth').getAuth().getUser(String(uid))).email;
+  if (!to) throw new Error('no email on the user record');
+  const mail = PayLink.closeFailedEmail(o);
+  await db.collection('email_queue').add({
+    to, subject: mail.subject, bodyPlain: mail.body, status: 'pending',
+    createdAt: FieldValue.serverTimestamp(), source: 'pay_link_close_failed',
+  });
+}
+
 async function handle(invoiceId, after, deps, before) {
   // A payment-backfill invoice (docs/pro/js/payment-backfill.js) records money
   // collected long ago: nothing here may react to it. The timeline note is the
@@ -457,6 +493,14 @@ async function handle(invoiceId, after, deps, before) {
   const spine = await spineOnInvoice(deps, invoiceId, before, after);
   // A reversed payment walks the spine back (2026-11-16). Every tenant, kill switch or not.
   const unspine = await unspineOnInvoice(deps, invoiceId, before, after);
+  // Switch off a pay link that no longer fits, before any paperwork. Every
+  // company, kill switch or not (pay-link-close.js). Never throws.
+  const payLink = before !== undefined
+    ? await PayLink.closeStalePayLink({
+      db: deps.db, stripe: deps.stripe, logger, FieldValue: deps.FieldValue || FieldValue,
+      alert: deps.payLinkAlert || ((o) => emailPayLinkFailed(deps.db, o)),
+    }, invoiceId, after)
+    : null;
   // One timeline line per NEW payment, every tenant, every path (the Stripe
   // webhook, the ledger, Mark Paid, Record payment) — payment-timeline.js,
   // create-only per payment id. Only on a real write (never history), and
@@ -464,16 +508,29 @@ async function handle(invoiceId, after, deps, before) {
   const timeline = before !== undefined
     ? await (deps.writePaymentTimeline || require('./payment-timeline').writePaymentTimeline)(deps.db, invoiceId, before, after, { FieldValue: deps.FieldValue })
     : null;
+  // A payment the customer just made online: tell the rep. Once per payment
+  // (the timeline line above is create-only), never throws.
+  if (timeline && timeline.written) await (deps.pushOnlinePayment || require('./customer-action-push').pushOnlinePayment)(deps.db, invoiceId, before, after);
   if (process.env.NBD_MONEY_PAPER === 'off') return Object.assign(spine ? { skipped: 'killswitch', spine } : { skipped: 'killswitch' }, unspine || {});
   const d = P.decide(after, { ownerUid: OWNER });
   // before === undefined → a caller that cannot tell (tests of the rules
   // alone); the trigger always passes the real before (null for a create).
   if (before !== undefined) {
     const t = transitions(before, after);
-    if (!t.newStripeInvoice) d.fileInvoice = false;
+    if (!t.newStripeInvoice && !t.wentOut) d.fileInvoice = false;
     if (!t.becamePaid) { d.fileReceipt = false; d.markOob = false; }
   }
   const out = spine ? { spine } : {};
+  // A number of its own when it is made, or on its first send / new bill.
+  if (before !== undefined && P.needsNumber(after, OWNER)) {
+    const t = transitions(before, after);
+    if (before === null || t.wentOut || t.newStripeInvoice) {
+      const num = await numberInvoice(deps.db, deps.db.collection('invoices').doc(String(invoiceId)), deps.now())
+        .catch((e) => { logger.warn('[moneyPaper] invoice number not set', { invoiceId, err: e && e.message }); return null; });
+      if (num) out.number = num;
+    }
+  }
+  if (payLink) out.payLink = payLink;
   if (unspine) Object.assign(out, unspine);
   if (timeline && (timeline.written || timeline.existing)) out.timeline = timeline;
   // Multi-job stage 2b: an invoice paid in full ON THIS WRITE marks its job

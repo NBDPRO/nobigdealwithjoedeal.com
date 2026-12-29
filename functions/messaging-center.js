@@ -214,7 +214,7 @@ async function gather(db, opts) {
 
   return {
     events, sources, truncated, flagRows, controls, automationsDoc, optOutAtMs, bounces,
-    tz: (tzDoc && tzDoc.timezone) || L.DEFAULT_TZ,
+    tz: (tzDoc && (tzDoc.timezone || tzDoc.timeZone)) || L.DEFAULT_TZ, // Settings writes timeZone (J-052)
     texting: settings ? { enabled: settings.enabled !== false, registered: isNbd || settings.registered === true } : { enabled: null, registered: null },
     a2pRegistered: a2pDoc ? a2pDoc.a2pApproved === true : null,
     optOuts: L.optOutRows(optRows, 10),

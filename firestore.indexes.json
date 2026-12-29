@@ -1,6 +1,15 @@
 {
   "indexes": [
     {
+      "_comment": "Supplier price ledger slice 6 (2026-12-20, functions/price-retail-check.js runRefresh): a company's watched offers that are due for a store price check, oldest first. A never-checked watched offer has nextCheckMs 0, so it is in the first page.",
+      "collectionGroup": "priceOffers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "watch", "order": "ASCENDING" },
+        { "fieldPath": "nextCheckMs", "order": "ASCENDING" }
+      ]
+    },
+    {
       "_comment": "Receipt inbox (docs/pro/js/receipt-inbox.js, 2026-11-04): the uploader's own drafts, newest first.",
       "collectionGroup": "receipt_inbox",
       "queryScope": "COLLECTION",
@@ -1403,6 +1412,13 @@
     {
       "_comment": "Secure Document Link (2026-11-04): leads/{id}/docViews rows (device class, time with the page open, no IP / raw UA) carry expireAt = fetch time + 180 days; TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
       "collectionGroup": "docViews",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "_comment": "Supplier price ledger slice 6 (2026-12-20): retail_shelf_cache/{id} public shelf prices (server-only) carry expireAt = fetch time + 30 days; the check itself treats them as stale after the tenant's staleAfterDays. TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
+      "collectionGroup": "retail_shelf_cache",
       "fieldPath": "expireAt",
       "ttl": true,
       "indexes": []

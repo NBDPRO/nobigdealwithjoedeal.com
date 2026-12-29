@@ -11,14 +11,23 @@
  * convention). No Firestore, no clock: callers pass todayYmd.
  */
 
+// J-043 (2026-12-20): visit / invoice / docs / other joined; text and permit
+// are legacy (no chip, still read and written for old clients and old tasks).
 const KINDS = Object.freeze({
   callback: Object.freeze({ task: 'Call back', due: 'today' }),
+  visit: Object.freeze({ task: 'Come out', due: 'today' }),
   estimate: Object.freeze({ task: 'Send estimate', due: 'tomorrow' }),
-  text: Object.freeze({ task: 'Text by 5pm', due: 'today', dueBy: '17:00' }),
+  invoice: Object.freeze({ task: 'Send invoice', due: 'tomorrow' }),
+  docs: Object.freeze({ task: 'Send photos/docs', due: 'tomorrow' }),
   order: Object.freeze({ task: 'Order materials', due: 'tomorrow' }),
-  permit: Object.freeze({ task: 'Check on permit', due: 'd3' }),
   waiting: Object.freeze({ task: 'Waiting on', due: 'waiting' }),
+  other: Object.freeze({ task: 'Promise', due: 'today', typed: true }),
+  text: Object.freeze({ task: 'Text by 5pm', due: 'today', dueBy: '17:00', legacy: true }),
+  permit: Object.freeze({ task: 'Check on permit', due: 'd3', legacy: true }),
 });
+const DEFAULT_END_OF_DAY = '17:00';
+const isHm = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const endOfDayOr = (v) => (isHm(v) ? v : DEFAULT_END_OF_DAY);
 const DUE_DAYS = Object.freeze({ today: 0, tomorrow: 1, d3: 3, w1: 7 });
 const WAITING_ON = Object.freeze({ customer: 'the customer', adjuster: 'the adjuster', supplier: 'the supplier', other: 'someone' });
 const DEFAULT_WAITING_DAYS = 3;
@@ -75,8 +84,9 @@ function cleanWhy(v) {
 }
 function taskText(kind, why, waitingOn) {
   if (!has(KINDS, kind)) return '';
-  const lead = kind === 'waiting' ? 'Waiting on ' + (WAITING_ON[waitingOn] || WAITING_ON.customer) : KINDS[kind].task;
   const w = cleanWhy(why);
+  if (KINDS[kind].typed) return w || KINDS[kind].task;
+  const lead = kind === 'waiting' ? 'Waiting on ' + (WAITING_ON[waitingOn] || WAITING_ON.customer) : KINDS[kind].task;
   return w ? lead + ' - ' + w : lead;
 }
 
@@ -87,6 +97,7 @@ function buildTask(o) {
   const today = x.todayYmd;
   if (!isYmd(today)) return { error: 'No date to work from.' };
   const waiting = x.kind === 'waiting';
+  if (KINDS[x.kind].typed && !cleanWhy(x.why)) return { error: 'Type what you promised.' };
   const waitingOn = waiting ? (has(WAITING_ON, x.waitingOn) ? x.waitingOn : 'customer') : null;
   const due = x.dueYmd || defaultDue(x.kind, today, x.waitingDays);
   const bad = dueProblem(due, today);
@@ -98,7 +109,7 @@ function buildTask(o) {
     why: cleanWhy(x.why),
     done: false,
     dueDate: due,
-    dueBy: KINDS[x.kind].dueBy || null,
+    dueBy: waiting ? null : (isHm(x.dueBy) ? x.dueBy : (KINDS[x.kind].dueBy || endOfDayOr(x.endOfDay))),
     madeYmd: today,
     madeBy: x.uid || null,
     source: SOURCES.indexOf(x.source) !== -1 ? x.source : 'customer',
@@ -156,7 +167,7 @@ function movePatch(t, newYmd, todayYmd) {
 }
 
 module.exports = {
-  KINDS, WAITING_ON, DEFAULT_WAITING_DAYS, MAX_AHEAD_DAYS, WHY_MAX,
+  KINDS, WAITING_ON, DEFAULT_WAITING_DAYS, MAX_AHEAD_DAYS, WHY_MAX, DEFAULT_END_OF_DAY, isHm,
   isYmd, addDaysYmd, daysBetween, dueYmdOf, clampWaitingDays, defaultDue, dueProblem,
   cleanWhy, taskText, buildTask, moveProblem, movePatch,
   isPromise, isWaiting, isOpen, isOwedNow, isRipe,

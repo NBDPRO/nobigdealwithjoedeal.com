@@ -16,11 +16,27 @@
   // product/warranty names only, NEVER an installer-certification claim.
   function resolveDocManufacturer(lineItems) {
     const items = Array.isArray(lineItems) ? lineItems : [];
-    const shingle = items.find(function (li) {
+    const named = items.filter(function (li) {
       const s = String((li && (li.code || li.name)) || '').toUpperCase();
       return /RFG\s*240|RFG\s*ARM|SHINGLE|TIMBERLINE|TAMKO|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/.test(s);
     });
-    const key = String((shingle && (shingle.code + ' ' + (shingle.name || ''))) || '').toUpperCase();
+    // The first such line was often the tear-off, the starter or the
+    // underlayment, and it printed as the "Shingle line" the homeowner signs
+    // (2026-12-26). A line that names a shingle and an accessory still counts,
+    // after a line that is only the shingle.
+    const part = function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return /^RFG\s*(SYN|IWS|STRT|RIDG|HIP)/i.test(li.code || '') || /STARTER|\bRIDGE\b|\bHIP\b|UNDERLAY|SYNTHETIC GUARD|MOISTURE GUARD|\bICE\b/.test(n);
+    };
+    const roof = named.filter(function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return !/TEAR|REMOV|HAUL/.test(n) || /INSTALL|REPLAC/.test(n);
+    });
+    const shingle = roof.find(function (li) { return !part(li); })
+      || roof.find(function (li) { return !/^RFG/i.test(li.code || '') && /TIMBERLINE|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/i.test(li.name || ''); });
+    // No shingle named: the maker of its parts, as before, and no product name.
+    const from = shingle || roof[0];
+    const key = String((from && (from.code + ' ' + (from.name || ''))) || '').toUpperCase();
     let manufacturer = 'GAF';
     let warranty = 'the GAF Timberline limited manufacturer shingle warranty';
     if (/TAMKO/.test(key)) {
@@ -327,6 +343,22 @@
   // in this file printed bare lines, so a change order, completion
   // certificate, scope, work authorization or payment agreement offered
   // "Send for Signature" on a document with nothing to sign.
+  // The company's signer line. NBD names its signer (NBDDocGen.NBD_REP_SIGNER,
+  // Joe 2026-12-19); every other tenant keeps "Authorized <SEAL> Representative".
+  function repSigner() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');   // J-053: the company's own signer, from Settings
+    if (own) return own;
+    let nbd = true;
+    try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
+    return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : 'Authorized ' + SEAL + ' Representative';
+  }
+  // The contractor line on a change order, scope of work and supplement request (Joe 2026-12-21, J-053: "Yes, match
+  // contracts"): the company's own signer from Settings, as the contract signs ("Contractor — Jonathan Deal, Managing
+  // Member, No Big Deal Solutions LLC"). A company that has not set its signer keeps "Contractor — <company>".
+  function contractorLine() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');
+    return 'Contractor — ' + (own ? esc(own) : C.name);
+  }
   function sigBlock(labels, data) {
     const signers = data && Array.isArray(data.signers) ? data.signers.filter(Boolean) : [];
     if (signers.length && typeof DG.renderSignatureBlock === 'function') {
@@ -502,6 +534,10 @@
     return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   }
 
+  // A lead's jobType can be a payment type (cash / insurance / finance), not a
+  // kind of work; "Project: cash" read as a typo on the Before & After report.
+  function isPaymentType(v) { return /^(cash|insurance|insurance claim|finance|financed|financing|retail)$/i.test(String(v == null ? '' : v).trim()); }
+
   // Partner identity + value props resolve through the shared company-profile
   // defaults (company-profile.js loads first on customer.html and exposes
   // window.NBD_COMPANY_PROFILE_DEFAULTS) so a partner change happens in ONE
@@ -517,6 +553,8 @@
   // same way it neutralizes the legal text — and these fallbacks follow suit,
   // so the financing / services / value blocks are simply left out.
   function isNbdDoc() {
+    // A company with no name of its own is still not NBD (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return false; } catch (_) {}
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
   // The company profile a renderer should read: the caller's explicit copy,
@@ -542,13 +580,14 @@
     const n = new Date(); const p = (x) => (x < 10 ? '0' + x : String(x));
     return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate());
   }
-  // Card fee v1 (flag docCardFeeV1, default off). Both helpers return '' / null unless the flag is on AND window.NBDCardFee loaded,
-  // so a flag-off document is byte-identical. No fee is charged by the system yet (NBDCardFee.CHARGING_LIVE is false), so the
-  // disclosure sentence cannot print; the fee line prints only when the payment data itself carries cardFeeCents > 0.
+  // Card fee v1 (flag docCardFeeV1, default off). Both helpers return '' / null unless the fee is on AND window.NBDCardFee loaded,
+  // so another company's flag-off document is byte-identical. NBD's own documents have it on with no switch (Joe 2026-12-19:
+  // "Print it now"): the invoice states the 3% credit-card rule while NBDCardFee.CHARGING_LIVE is still false. The fee line
+  // prints only when the payment data itself carries cardFeeCents > 0.
   function cardFeeOn() {
     try {
-      return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('docCardFeeV1')
-        && window.NBDCardFee && typeof window.NBDCardFee.receiptFeeLine === 'function');
+      const flag = !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('docCardFeeV1'));
+      return !!((flag || isNbdDoc()) && window.NBDCardFee && typeof window.NBDCardFee.receiptFeeLine === 'function');
     } catch (_) { return false; }
   }
   function cardFeeRow(d) {
@@ -559,7 +598,7 @@
     if (!cardFeeOn() || !d) return '';
     const m = /,\s*([A-Za-z]{2})\s+\d{5}/.exec(String(d.address || ''));
     const pt = (cp && cp.paymentTerms) || {};
-    return window.NBDCardFee.disclosureLine({ flagOn: true, cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true,
+    return window.NBDCardFee.disclosureLine({ flagOn: true, cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true || isNbdDoc(),
       state: d.state || (m ? m[1] : ''), paymentSource: d.paymentSource || d.jobType || '' }) || '';
   }
   function tenantCp(d) {
@@ -578,13 +617,27 @@
     const vp = cpDefaults().valueProps;
     if (Array.isArray(vp) && vp.length) return vp;
     return [
-      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.'},
+      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.'},
       {icon:'📋',title:'Storm Damage Documentation',desc:'We inspect and photograph the damage and give you a detailed repair estimate. You manage your claim with your insurer, and we can meet your adjuster after you file.'},
       {icon:'⭐',title:'5-Star Service',desc:'Exceptional service from first contact through final walkthrough and beyond.'},
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
     ];
   }
-  function today() { return new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}); }
+  // On the company's clock, not the device's (Grok QA 2026-12-20).
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function today() { return longDate(_nbdTenantTodayYmd()); }
 
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 1: WARRANTY CERTIFICATE
@@ -650,13 +703,12 @@
     const _TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
     const _lines = (_TR && typeof _TR.warrantyLines === 'function')
       ? _TR.warrantyLines({ tier: d.warrantyTier, isNbd: _nbd, lineItems: d.estimateLineItems, extendedWarranty: d.extendedWarranty })
-      : { pledge: _nbd ? ((cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.') : null,
-          workmanship: _nbd ? ((cfg && typeof cfg.laborWarrantyLine === 'function' && cfg.laborWarrantyLine(d.warrantyTier)) || 'Written workmanship (labor) warranty per your package — see your estimate') : null,
+      : { workmanship: _nbd ? ((cfg && typeof cfg.laborWarrantyLine === 'function' && cfg.laborWarrantyLine(d.warrantyTier)) || 'Written workmanship (labor) warranty per your package — see your estimate') : null,
           manufacturer: 'Manufacturer warranty: ' + (w.systemWarranty === false ? 'the shingle manufacturer’s standard limited warranty on the shingles; no system warranty' : (w.hailWarranty ? 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)'
             // GAF System Plus (Standard and up, 2026-10-05): NBD only, GAF roof only.
             : ((_nbd && w.systemPlus && resolveDocManufacturer(d.estimateLineItems).manufacturer === 'GAF'
                 && !(_TR && typeof _TR.isPlatformTenant === 'function' && _TR.isPlatformTenant() === false))
-              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (registered with GAF; GAF’s terms apply)'
+              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (subject to registration with GAF; GAF’s terms apply)'
               : 'per manufacturer — see your estimate'))) };
     const _ownW = _nbd ? '' : (_lines.workmanship || '');
     const _mfgLine = _lines.manufacturer;
@@ -674,9 +726,9 @@
     else if (isTransferable) warrantyText += ' This coverage is fully transferable and follows the property through all subsequent owners.';
     // Another company: its own sentence (escaped), never NBD's terms.
     if (!_nbd) warrantyText = _ownW ? esc(_ownW) : '';
-    // NBD's Pledge — a promise on every NBD job, printed apart from the
-    // written terms and never called a "lifetime warranty" (Jo, 2026-10-06).
-    const _pledge = _nbd ? (_lines.pledge || '') : '';
+    // The NBD Pledge line on a certificate (Joe, 2026-12-25; same text as
+    // warranty-cert.js WC_PLEDGE), printed apart from the written terms.
+    const _pledge = _nbd ? 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.' : '';
     // The shingle on the estimate, for the details grid's Shingles row (the
     // manufacturer warranty itself is _mfgLine above, 2026-10-06).
     const _mfgRes2 = resolveDocManufacturer(d.estimateLineItems);
@@ -703,7 +755,8 @@
           ? (hasYears ? yrs + '-YEAR WORKMANSHIP WARRANTY' : 'WORKMANSHIP WARRANTY')
           : 'NO WORKMANSHIP WARRANTY',
         body: d.workmanshipWarranty
-          ? esc(d.workmanshipWarranty) + ' If a defect in the workmanship it covers appears within that period, it will be repaired at no cost to you.'
+          ? esc(d.workmanshipWarranty) + (/\d+-year/i.test(d.workmanshipWarranty)
+            ? ' If a defect in the workmanship it covers appears within that period, it will be repaired at no cost to you.' : '')
           : 'No workmanship warranty applies to this work.',
         coverage: !d.workmanshipWarranty ? 'None' : (hasYears ? yrs + '-Year Workmanship' : 'Workmanship — see above'),
         // "1 year", not "1 years" — the opt-in repair warranty is 1 year.
@@ -716,7 +769,7 @@
         .cert-border { border:4px double ${t.color}; padding:48px 40px; margin:20px 0; position:relative; }
         .cert-seal { width:90px;height:90px;border-radius:50%;background:${t.color};display:flex;align-items:center;
           justify-content:center;color:#fff;font-size:32px;position:absolute;bottom:30px;right:30px;box-shadow:0 4px 12px rgba(0,0,0,0.2); }
-        .cert-title { font-family:Georgia,serif; font-size:32px; text-align:center; color:${S};
+        .cert-title { font-family:${FD}; font-size:32px; text-align:center; color:${S};
           letter-spacing:0.12em; text-transform:uppercase; margin-bottom:8px; }
         .cert-sub { text-align:center; font-size:14px; color:${A}; letter-spacing:0.08em; margin-bottom:32px; }
         .cert-body { text-align:center; font-size:16px; line-height:2; }
@@ -747,8 +800,8 @@
         </div>
         <dl class="cert-details">
           <div><dt>Certificate #</dt><dd>${esc(d.certificateNumber)}</dd></div>
-          <div><dt>Issue Date</dt><dd>${esc(longDate(d.issueDate))}</dd></div>
-          <div><dt>Install Date</dt><dd>${esc(longDate(d.installDate || d.issueDate))}</dd></div>
+          ${d.issueDate ? `<div><dt>Issue Date</dt><dd>${esc(longDate(d.issueDate))}</dd></div>` : ''}
+          ${(d.installDate || d.issueDate) ? `<div><dt>Install Date</dt><dd>${esc(longDate(d.installDate || d.issueDate))}</dd></div>` : ''}
           <div><dt>Coverage</dt><dd>${job ? job.coverage : coverageText}</dd></div>
           ${job ? '' : `<div><dt>Manufacturer Warranty</dt><dd>${esc(_mfgTerms)}</dd></div>`}
           ${job || _mfgRes2.manufacturerName === _mfgRes2.manufacturer + ' shingles' ? '' : `<div><dt>Shingles</dt><dd>${esc(_mfgRes2.manufacturerName)}</dd></div>`}
@@ -759,7 +812,7 @@
         ${d.coverageDetails ? `<p style="max-width:520px;margin:16px auto 0;font-size:13px;color:#555;text-align:center;">${esc(d.coverageDetails)}</p>` : ''}
         <div class="cert-seal">&#10003;</div>
       </div>
-      ${sigBlock(['Homeowner Acknowledgment','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Homeowner Acknowledgment',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Certificate #' + d.certificateNumber)}
     `);
@@ -850,8 +903,8 @@
         // DRAFTER WORDING: attorney to confirm. Neutral: the homeowner has read the request and lets the contractor pass a copy on.
         // No claim-handling language and no statement about what the insurer will do.
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
-          + sigBlock(['Homeowner authorization', 'Contractor — ' + C.name], d)
-        : sigBlock(['Contractor — '+C.name])}
+          + sigBlock(['Homeowner authorization', contractorLine()], d)
+        : sigBlock([contractorLine()])}
       ${footer('Supplement Request — Claim #' + d.claimNumber)}
     `);
   };
@@ -912,7 +965,7 @@
           <div><strong>Property Owner:</strong> ${esc(d.homeownerName)}</div>
           <div><strong>Date:</strong> ${today()}</div>
           <div><strong>Property:</strong> ${esc(d.address)}</div>
-          <div><strong>Timeline:</strong> ${esc(d.estimatedTimeline)}</div>
+          ${d.estimatedTimeline ? `<div><strong>Timeline:</strong> ${esc(d.estimatedTimeline)}</div>` : ''}
         </div>
         <p style="font-size:14px;">${esc(d.projectDescription)}</p>
       </div>
@@ -924,22 +977,22 @@
         </ul>
       </div>`).join('')}
 
-      <div class="section">
+      ${d.materials ? `<div class="section">
         <div class="section-title">Material Specifications</div>
         <p style="font-size:14px;">${esc(d.materials)}</p>
-      </div>
+      </div>` : ''}
 
       ${d.labor ? `<div class="section">
         <div class="section-title">Labor & Crew</div>
         <p style="font-size:14px;">${esc(d.labor)}</p>
       </div>` : ''}
 
-      <div class="section">
+      ${d.exclusions ? `<div class="section">
         <div class="section-title">Exclusions</div>
         <p style="font-size:14px;color:#666;">${esc(d.exclusions)}</p>
-      </div>
+      </div>` : ''}
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Scope of Work')}
     `);
@@ -1001,7 +1054,7 @@
         </p>
       </div>
 
-      ${sigBlock(['Property Owner','Witness (Optional)','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Property Owner','Witness (Optional)',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Work Authorization')}
     `);
@@ -1048,9 +1101,9 @@
           <div class="section-title">Project Details</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px;">
             <div><strong>Property Owner:</strong> ${esc(d.homeownerName)}</div>
-            ${d.startDate ? `<div><strong>Start Date:</strong> ${esc(d.startDate)}</div>` : ''}
+            ${d.startDate ? `<div><strong>Start Date:</strong> ${esc(longDate(d.startDate))}</div>` : ''}
             <div><strong>Property:</strong> ${esc(d.address)}</div>
-            <div><strong>Completion Date:</strong> ${esc(d.completionDate)}</div>
+            <div><strong>Completion Date:</strong> ${esc(longDate(d.completionDate))}</div>
             <div style="grid-column:1/-1;"><strong>Work Performed:</strong> ${esc(d.scopeSummary)}</div>
           </div>
         </div>
@@ -1075,7 +1128,7 @@
 
         <div class="section" style="background:#f0fdf4;padding:20px;border-radius:8px;border:1px solid #bbf7d0;">
           <p style="font-size:14px;margin:0;color:#166534;">
-            <strong>Warranty Activated:</strong> Your warranty coverage is now active as of ${esc(d.completionDate)}.
+            <strong>Warranty Activated:</strong> Your warranty coverage is now active as of ${esc(longDate(d.completionDate))}.
             Please retain this certificate along with your warranty certificate for your records.
           </p>
         </div>
@@ -1087,7 +1140,7 @@
           </p>
         </div>
       </div>
-      ${sigBlock(['Homeowner','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Homeowner',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Certificate of Completion')}
     `);
@@ -1198,7 +1251,7 @@
         original contract remain in full force and effect.</p>
       </div>
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Change Order #'+d.changeOrderNumber)}
     `);
@@ -1241,13 +1294,16 @@
       // loop historically read i.rate, so every normalized row priced at $0. Accept
       // unitPrice / rate / price so the rep's amounts actually total.
       const unitPrice = (i.unitPrice != null ? i.unitPrice : (i.rate != null ? i.rate : i.price)) || 0;
-      const amt = (i.qty||0)*unitPrice; subtotal += amt;
+      // The line's own total when it has one (2026-12-22): qty × a rate
+      // already rounded to the cent drifts off the quote.
+      const amt = Math.round(Number(i.total != null ? i.total : (i.qty||0)*unitPrice) * 100) / 100; subtotal += amt;
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');
     // doc-preflight hands a cents-rounded `tax` and, while the invoice is the
     // estimate's own, the quote's rounding / job-minimum `roundingAdjustment`
     // (2026-10-05). Neither is set by any other caller, which keep the old math.
+    subtotal = Math.round(subtotal * 100) / 100;
     const tax = (d.tax != null && d.tax !== '' && isFinite(Number(d.tax))) ? Number(d.tax) : subtotal * (d.taxRate||0);
     const rounding = Number(d.roundingAdjustment) || 0;
     const total = subtotal + tax + rounding;
@@ -1280,8 +1336,8 @@
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.invoiceNumber)}</p>
         </div>
         <div style="text-align:right;font-size:14px;">
-          <div><strong>Invoice Date:</strong> ${esc(d.invoiceDate)}</div>
-          <div><strong>Due Date:</strong> ${esc(d.dueDate)}</div>
+          <div><strong>Invoice Date:</strong> ${esc(longDate(d.invoiceDate))}</div>
+          ${d.dueDate ? `<div><strong>Due Date:</strong> ${esc(longDate(d.dueDate))}</div>` : ''}
           ${d.claimNumber ? `<div style="margin-top:8px;"><strong>Claim #:</strong> ${esc(d.claimNumber)}</div>
             <div><strong>Insurance:</strong> ${esc(d.insuranceCompany)}</div>` : ''}
         </div>
@@ -1403,34 +1459,46 @@
 
     const rows = (d.lineItems || []).map(i => {
       const unitPrice = (i.unitPrice != null ? i.unitPrice : (i.rate != null ? i.rate : i.price)) || 0;
-      const amt = (i.qty || 0) * unitPrice;
+      const amt = i.total != null ? i.total : (i.qty || 0) * unitPrice;
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');
 
     return page('Receipt', `
       <style>
-        .rct-paid { background:#16a34a; color:#fff; padding:20px 28px; border-radius:8px; text-align:center; margin:20px 0; }
+        .rct-money { display:flex; flex-wrap:wrap; gap:16px; margin:20px 0; }
+        .rct-money > .section { flex:1 1 300px; margin:0; }
+        .rct-paid { flex:1 1 220px; display:flex; flex-direction:column; justify-content:center;
+          background:#16a34a; color:#fff; padding:20px 28px; border-radius:8px; text-align:center; }
         .rct-paid-label { font-size:12px; text-transform:uppercase; letter-spacing:0.1em; opacity:0.92; }
         .rct-paid-amount { font-size:36px; font-weight:700; margin-top:4px; }
         .rct-stamp { display:inline-block; border:3px solid #16a34a; color:#16a34a; font-weight:800;
           letter-spacing:0.12em; font-size:15px; padding:6px 16px; border-radius:6px; transform:rotate(-4deg); }
+        /* Paper: a usual receipt is one page (it left the balance and the badges on a second). */
+        @media print {
+          .doc-page { padding:0 36px; } .letterhead { margin:0 -36px 14px; padding:10px 28px; } .letterhead-logo-img { width:112px; }
+          .rct-head { margin-bottom:14px !important; } .section { margin-bottom:12px; }
+          .rct-box { padding:12px 16px !important; } table.items { margin:8px 0; }
+          table.items th, table.items td { padding:4px 12px; } .rct-paid { padding:12px 20px; } .rct-money .section div div { padding:5px 0 !important; } .rct-money { margin:12px 0; }
+          .rct-note { margin-top:0 !important; padding:10px 0 !important; font-size:12px !important; } .affiliates { margin:8px 0; }
+          .affiliate-badge-img { height:40px; } .footer { margin:12px -36px 0; padding:12px 28px; }
+        }
       </style>
       ${letterhead()}
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
+      <div class="rct-head" style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
         <div>
           <h1 style="font-size:36px;color:${S};margin:0;">RECEIPT</h1>
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.receiptNumber)}</p>
         </div>
         <div style="text-align:right;font-size:14px;">
-          <div><strong>Date Paid:</strong> ${esc(d.paymentDate)}</div>
+          <div><strong>Date Paid:</strong> ${esc(longDate(d.paymentDate))}</div>
           ${d.paymentMethod ? `<div><strong>Method:</strong> ${esc(d.paymentMethod)}</div>` : ''}
           ${d.paymentReference ? `<div><strong>Reference:</strong> ${esc(d.paymentReference)}</div>` : ''}
           ${paidInFull ? `<div style="margin-top:12px;"><span class="rct-stamp">PAID IN FULL</span></div>` : ''}
         </div>
       </div>
 
-      <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;">
+      <div class="section rct-box" style="background:#f8f8f8;padding:20px;border-radius:8px;">
         <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Received From</div>
         <div style="font-size:16px;font-weight:700;color:${S};">${esc(d.homeownerName)}</div>
         <div style="font-size:14px;color:#555;">${esc(d.address)}</div>
@@ -1439,7 +1507,7 @@
       </div>
 
       ${(Array.isArray(d.serviceAddresses) && d.serviceAddresses.filter(Boolean).length) ? `
-      <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:12px;">
+      <div class="section rct-box" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:12px;">
         <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Service Locations</div>
         <div style="font-size:14px;color:#555;">${esc(d.address)}</div>
         ${d.serviceAddresses.filter(Boolean).map(a => `<div style="font-size:14px;color:#555;">${esc(a)}</div>`).join('')}
@@ -1457,13 +1525,13 @@
         </table>
       </div>` : ''}
 
+      <div class="rct-money">
       <div class="rct-paid">
         <div class="rct-paid-label">Amount Received</div>
         <div class="rct-paid-amount">${money(amountPaid)}</div>
-      </div>${(function () { const f = cardFeeRow(d); return f ? `<div style="max-width:320px;margin-left:auto;font-size:14px;padding:8px 0;">${esc(f.label)}, included in this payment: ${money(f.feeCents / 100)}</div>` : ''; })()}
-
+      </div>
       ${knowsTotal ? `<div class="section">
-        <div style="max-width:320px;margin-left:auto;font-size:14px;">
+        <div style="font-size:14px;">
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;">
             <span>Contract Total</span><span>${money(contractTotal)}</span></div>
           ${priorPayments ? `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;color:#16a34a;">
@@ -1475,8 +1543,9 @@
             <span>Balance Remaining</span><span>${money(balance)}</span></div>
         </div>
       </div>` : ''}
+      </div>${(function () { const f = cardFeeRow(d); return f ? `<div style="max-width:320px;margin-left:auto;font-size:14px;padding:8px 0;">${esc(f.label)}, included in this payment: ${money(f.feeCents / 100)}</div>` : ''; })()}
 
-      ${d.notes ? `<div class="section" style="text-align:center;font-style:italic;color:#555;font-size:14px;
+      ${d.notes ? `<div class="section rct-note" style="text-align:center;font-style:italic;color:#555;font-size:14px;
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
@@ -1757,9 +1826,9 @@
       <div class="section">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px;">
           <div><strong>Property Owner:</strong> ${esc(d.homeownerName)}</div>
-          ${d.projectType ? `<div><strong>Project:</strong> ${esc(d.projectType)}</div>` : ''}
+          ${d.projectType && !isPaymentType(d.projectType) ? `<div><strong>Project:</strong> ${esc(d.projectType)}</div>` : ''}
           <div><strong>Address:</strong> ${esc(d.address)}</div>
-          <div><strong>Completed:</strong> ${esc(d.completionDate)}</div>
+          ${d.completionDate ? `<div><strong>Completed:</strong> ${esc(longDate(d.completionDate))}</div>` : ''}
           ${d.duration ? `<div><strong>Duration:</strong> ${esc(d.duration)}</div>` : ''}
         </div>
       </div>
@@ -2046,18 +2115,18 @@
             <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Delivery Date</div>
             <div style="font-size:18px;font-weight:700;color:${S};">${esc(d.deliveryDate)}</div>
           </div>
-          <div style="background:#f8f8f8;padding:16px;border-radius:8px;">
+          ${d.deliveryTime ? `<div style="background:#f8f8f8;padding:16px;border-radius:8px;">
             <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Delivery Window</div>
             <div style="font-size:18px;font-weight:700;color:${S};">${esc(d.deliveryTime)}</div>
-          </div>
+          </div>` : ''}
           <div style="background:#f8f8f8;padding:16px;border-radius:8px;">
             <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Property</div>
             <div style="font-size:14px;font-weight:600;color:${S};">${esc(d.address)}</div>
           </div>
-          <div style="background:#f8f8f8;padding:16px;border-radius:8px;">
+          ${d.startDate ? `<div style="background:#f8f8f8;padding:16px;border-radius:8px;">
             <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Project Start</div>
-            <div style="font-size:14px;font-weight:600;color:${S};">${esc(d.startDate)}</div>
-          </div>
+            <div style="font-size:14px;font-weight:600;color:${S};">${esc(longDate(d.startDate))}</div>
+          </div>` : ''}
         </div>
       </div>
 
@@ -2508,7 +2577,7 @@
     // otherwise no region at all (just the insurance line).
     let _mb = null;
     try { _mb = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; } catch (_) { _mb = null; }
-    const _isNbd = !_mb || !_mb.legalName || _mb.legalName === 'No Big Deal Home Solutions';
+    const _isNbd = !_mb || (!_mb.legalName && !_mb.notPlatform) || _mb.legalName === 'No Big Deal Home Solutions';
     const _svcArea = String((cp && cp.serviceArea) || '').trim();
     const _KY_DEFAULT = 'Greater Cincinnati & Northern Kentucky';
     const mailerRegion = _isNbd
@@ -2598,7 +2667,7 @@
         .test-card { background:#fff; border:1px solid #eee; border-radius:12px; padding:24px;
           margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); position:relative; }
         .test-quote { font-size:48px; color:${A}; opacity:0.3; position:absolute; top:8px; left:16px;
-          font-family:Georgia,serif; line-height:1; }
+          font-family:${FD}; line-height:1; }
         .test-stars { color:#fbbf24; font-size:16px; letter-spacing:2px; margin-bottom:8px; }
         .test-text { font-size:15px; color:#333; line-height:1.7; font-style:italic; padding-left:20px;
           border-left:3px solid ${A}; margin:12px 0; }
@@ -2717,7 +2786,7 @@
     // installment rows — never a separately-entered figure that could silently
     // contradict the line items on a binding payment agreement.
     const scheduledTotal = deposit + progress + final;
-    const recMismatch = total > 0 && Math.abs(total - scheduledTotal) >= 0.01;
+    const recMismatch = total > 0 && scheduledTotal > 0 && Math.abs(total - scheduledTotal) >= 0.01;
     // Deposit rule (2026-09-25): rows are named by the pre-flight's plan (a
     // claim's first payment is "Your deductible", its second the insurance
     // ACV check) and numbered in order; a $0 deposit row is not printed —
@@ -2728,6 +2797,11 @@
       progress > 0 ? { label: d.progressLabel || 'Progress Payment', amount: progress, due: d.progressDue } : null,
       final > 0 ? { label: d.finalLabel || 'Final Payment', amount: final, due: d.finalDue } : null,
     ].filter(Boolean);
+    // No installments entered at all (Grok QA 2026-12-20): one row carries the
+    // whole contract amount on the final-payment terms, so the schedule foots
+    // and no "$0.00 vs $12,000.00" warning prints on the homeowner's copy.
+    if (!payRows.length && total > 0) payRows.push({ label: d.finalLabel || 'Final Payment', amount: total, due: d.finalDue });
+    const shownTotal = payRows.length && !(deposit + progress + final) ? total : scheduledTotal;
 
     return page('Payment Agreement', `
       ${letterhead()}
@@ -2753,7 +2827,7 @@
             ${payRows.map((r, i) => `<tr><td><strong>${i + 1}. ${esc(r.label)}</strong></td><td class="right">${money(r.amount)}</td><td>${esc(r.due)}</td>
               <td><span class="badge" style="${i === 0 ? 'background:#fef3c7;color:#92400e;' : 'background:#f3f4f6;color:#6b7280;'}">${i === 0 ? 'Pending' : 'Upcoming'}</span></td></tr>`).join('')}
             <tr style="font-weight:700;border-top:3px solid ${A};">
-              <td>TOTAL</td><td class="right" style="color:${A};font-size:16px;">${money(scheduledTotal)}</td>
+              <td>TOTAL</td><td class="right" style="color:${A};font-size:16px;">${money(shownTotal)}</td>
               <td colspan="2"></td></tr>
           </tbody>
         </table>
@@ -2778,9 +2852,9 @@
         <div class="section-title">Terms and Conditions</div>
         <ol style="font-size:13px;line-height:2;padding-left:24px;color:#444;">
           <li>All payments are due as specified above. ${_paLateLine ? esc(_paLateLine) : 'Late payments may be subject to a ' + esc(latePaymentText) + '.'}</li>
-          <li>Checks should be made payable to <strong>${C.name}</strong>.</li>
+          <li>Checks should be made payable to <strong>${C.name || 'the Contractor'}</strong>.</li>
           ${zelleTo() ? `<li>For Zelle payments, send to <strong>${esc(zelleTo())}</strong>.</li>` : ''}
-          <li>Credit card payments are accepted via secure link provided by ${C.name}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
+          <li>Credit card payments are accepted via secure link provided by ${C.name || 'the Contractor'}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
           ${financePartner ? `<li>Financing is available through ${esc(financePartner)}, subject to credit approval and separate terms.</li>` : ''}
           <li>Work will not commence until the deposit payment has been received and verified.</li>
           <li>Final payment is due upon completion of the project and successful final walkthrough.</li>
@@ -2795,7 +2869,7 @@
         </p>
       </div>
 
-      ${sigBlock(['Property Owner','Authorized ' + SEAL + ' Representative'], d)}
+      ${sigBlock(['Property Owner',repSigner()], d)}
       ${affiliateRow()}
       ${footer('Payment Agreement')}
     `);
@@ -2872,7 +2946,7 @@
       // 'Authorized NBD Representative' (review M1 — '' is falsy, so a plain
       // `|| 'NBD'` would re-leak NBD onto the tenant's signed docs).
       SEAL = (_b && _b.seal) ? _b.seal
-           : (_b && _b.legalName && _b.legalName !== 'No Big Deal Home Solutions') ? ''
+           : (_b && (_b.notPlatform || (_b.legalName && _b.legalName !== 'No Big Deal Home Solutions'))) ? ''
            : 'NBD';
       // Document faces from brand.fonts.docDisplay/docBody. A fallback STACK is
       // always appended — neither Montserrat nor Lato is a system font, and a

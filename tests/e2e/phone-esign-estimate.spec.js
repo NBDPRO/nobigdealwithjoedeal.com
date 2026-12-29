@@ -198,11 +198,23 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
       await hp.waitForSelector('.es-field', { timeout: 60_000 });
       expect(await hp.locator('.es-field').count(), 'the homeowner\'s two boxes: signature + date').toBe(2);
       await expect(hp.locator('#esDeclineBtn'), 'Decline is offered').toBeVisible();
+      // The words at reading size, not a letter page shrunk to 390 (2026-12-26): the real function sent them.
+      await expect(hp.locator('.es-read').first(), 'the contract opens at reading size').toBeVisible();
+      expect(await hp.locator('.es-r-p').first().evaluate((n) => parseFloat(getComputedStyle(n).fontSize)), 'body text').toBeGreaterThanOrEqual(15);
       expect(await hp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll at 390').toBe(true);
       if (SHOTS) await hp.screenshot({ path: path.join(SHOTS, 'esign-signer-390.png') });
 
       await hp.locator('.es-field[data-field-id="sig_signer"]').click();
       await hp.waitForSelector('#esSheet:not([hidden])');
+      // Turned with the sheet open (2026-12-26): the drawing surface follows, or the end of the signature is cut off.
+      const padFits = () => hp.evaluate(() => { const c = document.querySelector('#esPad'); return Math.abs(c.width / Math.min(window.devicePixelRatio || 1, 2) - c.getBoundingClientRect().width) < 1.5; });
+      const upright = (await hp.locator('#esPad').boundingBox()).width;
+      await hp.setViewportSize({ width: 844, height: 390 });
+      await expect.poll(async () => (await hp.locator('#esPad').boundingBox()).width).toBeGreaterThan(upright + 50);
+      await expect.poll(padFits, { message: 'the pad follows the turned phone' }).toBe(true);
+      await hp.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(async () => Math.round((await hp.locator('#esPad').boundingBox()).width)).toBe(Math.round(upright));
+      await expect.poll(padFits, { message: 'and back' }).toBe(true);
       const box = await hp.locator('#esPad').boundingBox();
       await hp.mouse.move(box.x + 30, box.y + box.height / 2);
       await hp.mouse.down();
@@ -246,6 +258,7 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
       expect(s.signedAt, 'signing time recorded').toBeGreaterThan(0);
       expect(s.typedName, 'typed legal name recorded').toBe(lead.name);
       expect(s.valuesSha256, 'values digest recorded').toMatch(/^[0-9a-f]{64}$/);
+      expect((env.audit || []).find((x) => x.event === 'signer_signed').view, 'which view they signed from').toBe('reading');
       expect(env.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(env.signedSha256).toMatch(/^[0-9a-f]{64}$/);
       expect((env.copiesDelivered || []).length, 'the signed copy delivery is recorded (stubbed in the emulator)').toBe(1);

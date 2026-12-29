@@ -85,10 +85,11 @@ function makeDb(seed) {
 
 function makeStorage(seedFiles) {
   const files = new Map(Object.entries(seedFiles || {}).map(([k, v]) => [k, Buffer.from(v)]));
+  const saves = []; // [path, options] of every save
   return {
-    files,
+    files, saves,
     getStorage: () => ({ bucket: () => ({ file: (p) => ({
-      save: async (buf) => { files.set(p, Buffer.from(buf)); },
+      save: async (buf, opts) => { files.set(p, Buffer.from(buf)); saves.push([p, opts || {}]); },
       download: async () => { if (!files.has(p)) throw new Error('No such object: ' + p); return [Buffer.from(files.get(p))]; },
       getMetadata: async () => [{ size: files.has(p) ? files.get(p).length : 0 }],
       getSignedUrl: async () => ['https://storage.example/' + p],

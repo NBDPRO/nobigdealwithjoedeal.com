@@ -140,13 +140,13 @@ for (const p of live) {
   ok(`${p.slug}: every photo appears in the gallery`,
     p.photos.every((ph) => html.includes(esc(ph.src))));
   ok(`${p.slug}: links back to the listing`, html.includes('href="/our-work"'));
-  // "Book an inspection like this" (2026-10-05): right under the write-up; a
-  // plain /inspect link (no slug/UTM on an internal link). Since 2026-11-27 the
+  // "Free Roof Check" (2026-10-05): right under the write-up; a
+  // plain /roof-health-report link (no slug/UTM on an internal link). Since 2026-11-27 the
   // end of the page carries the LOCAL CTA instead: "Need a roof looked at in
   // <Town>?" + "Book a free inspection" + the town's /areas page when one
   // exists; an out-of-area job names no town.
-  ok(`${p.slug}: "Book an inspection like this" under the write-up`,
-    (html.match(/<div class="pd-book"><a class="project-book" href="\/inspect">Book an inspection like this &rarr;<\/a><\/div>/g) || []).length === 1
+  ok(`${p.slug}: "Free Roof Check" under the write-up`,
+    (html.match(/<div class="pd-book"><a class="project-book" href="\/roof-health-report">Free Roof Check &rarr;<\/a><\/div>/g) || []).length === 1
       && html.indexOf('class="pd-book"') > html.indexOf('class="pd-desc"'));
   {
     const town = p.city.replace(/, [A-Z]{2}$/, '');
@@ -161,8 +161,8 @@ for (const p of live) {
     const photos = doc.$('div.pd-photos');
     const heading = h2 ? h2.text.trim() : '';
     const wantHead = ['Need a roof looked at', 'Need siding looked at', 'Need gutters looked at'].map((s) => (hasArea ? `${s} in ${town}?` : `${s}?`));
-    ok(`${p.slug}: local CTA at the end — free inspection to /inspect${hasArea ? `, named for ${town}, linking /areas/${areaSlug}` : ', no town named (no area page)'}`,
-      !!sec && !!book && book.attr('href') === '/inspect' && book.text.trim().replace('&rarr;', '→') === 'Book a free inspection →'
+    ok(`${p.slug}: local CTA at the end — free inspection to /roof-health-report${hasArea ? `, named for ${town}, linking /areas/${areaSlug}` : ', no town named (no area page)'}`,
+      !!sec && !!book && book.attr('href') === '/roof-health-report' && book.text.trim().replace('&rarr;', '→') === 'Free Roof Check →'
         && wantHead.indexOf(heading) !== -1
         && (hasArea ? areaLinks.length === 1 && areaLinks[0].attr('href') === `/areas/${areaSlug}` : areaLinks.length === 0)
         && !!photos && sec.start > photos.start,
@@ -187,8 +187,8 @@ console.log('\nCARD LINK — the listing gallery links out to each detail page')
   // Every card carries the booking link; the "View full project" link is not a
   // .project-view (our-work.js opens the lightbox on .project-view clicks, so
   // the link used to open the lightbox AND navigate).
-  const books = (ourWorkHtml.match(/<a class="project-book" href="\/inspect">Book an inspection like this &rarr;<\/a>/g) || []).length;
-  ok('every gallery card has "Book an inspection like this"', books === live.length, `${books}/${live.length}`);
+  const books = (ourWorkHtml.match(/<a class="project-book" href="\/roof-health-report">Free Roof Check &rarr;<\/a>/g) || []).length;
+  ok('every gallery card has "Free Roof Check"', books === live.length, `${books}/${live.length}`);
   ok('no <a> on the gallery carries .project-view', !/<a class="project-view/.test(ourWorkHtml));
   ok('Show-more button ships hidden (no-JS shows every card)',
     /<button type="button" class="ow-more" id="owMore" data-step="12" hidden>/.test(ourWorkHtml));

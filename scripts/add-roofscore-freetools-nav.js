@@ -6,7 +6,7 @@
  * group wherever the site's current "storm tools" cluster already lives
  * (164 pages desktop / 155 pages mobile — the common template cohort;
  * blog was already handled by sync-blog-nav.js). Also adds the missing
- * mobile /inspect link (currently on 0 of 212 pages) while touching this
+ * mobile /roof-health-report link (currently on 0 of 212 pages) while touching this
  * exact block, since it's the same fix location.
  *
  * A ~20-30 page long tail (the funnel tool pages themselves, premium
@@ -40,7 +40,7 @@ const MOB_ANCHOR = /<a href="\/storm-alerts" style="color:#f08030">Storm Alerts<
 const MOB_INSERT_BEFORE = '<a href="/roof-score" style="color:#f08030">Roof Score</a>\n  ';
 
 const MOB_STORM_CHECK = /<a href="\/storm-check" style="color:#f08030">Storm Damage Check<\/a>/;
-const MOB_INSERT_AFTER = '\n  <a href="/inspect" style="color:#f08030">Free 24-Hr Inspection</a>\n  <a href="/free-tools" style="color:#f08030">All Free Tools</a>';
+const MOB_INSERT_AFTER = '\n  <a href="/roof-health-report" style="color:#f08030">Free 24-Hr Inspection</a>\n  <a href="/free-tools" style="color:#f08030">All Free Tools</a>';
 
 let deskTouched = 0, mobTouched = 0, bothTouched = 0, alreadyDone = 0;
 const uncovered = [];

@@ -54,7 +54,7 @@ test('only /search and /pagefind/** carry wasm-unsafe-eval', async ({ request })
   expect(await csp('/search')).toContain("'wasm-unsafe-eval'");
   expect(await csp('/pagefind/pagefind-worker.js')).toContain("'wasm-unsafe-eval'");
   expect(home).not.toContain('wasm-unsafe-eval');
-  expect(await csp('/inspect')).not.toContain('wasm-unsafe-eval');
+  expect(await csp('/roof-health-report')).not.toContain('wasm-unsafe-eval');
 });
 
 test('the header links to search; the drawer starts with it', async ({ page }) => {

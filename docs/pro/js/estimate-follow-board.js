@@ -53,6 +53,27 @@
     'I will close out your estimate for now. If your plans change, just reply and I will pick it back up.'
   ];
   var FINANCE_LINE = 'If it would help, I can go over payment options with you.';
+  // 2026-12-21 (J-045, flag proposalTouches): the post-proposal touches on days 1, 3, 7 and 14, each with
+  // something useful. After day 14 the row leaves the board and the Call Center's Re-engage queue (21 quiet
+  // days) takes the lead, so there is no day-30 step here. Same words as functions/proposal-touch-templates.js
+  // (tests/proposal-touches-2026-12-21.test.js pins them equal). With the flag off nothing below is used.
+  var TOUCH_MODE = 'touches14';
+  var TOUCH_FLAG = 'proposalTouches';
+  var TOUCH_CADENCE = [1, 3, 7, 14];
+  var TOUCH_KEYS = ['pt_d1', 'pt_d3', 'pt_d7', 'pt_d14'];
+  var TOUCH_LABEL = ['Day 1 thank-you', 'Day 3 a job like theirs', 'Day 7 how we work', 'Day 14 pick a time'];
+  var TOUCH_LINES = [
+    'Thank you for having me out to look at your roof. If anything in the proposal raises a question, just reply and I will walk you through it.',
+    'If it would help, I can send you photos of a roof we finished that is a lot like yours, along with what that homeowner said about the work.',
+    'I put together a short look at how we do a roof from start to finish, so you know what to expect on the day. I am happy to send it over if you would like to see it.',
+    'I wanted to check in on your roof proposal. If you would like to go over it together, reply with a day that works for you. If you went another direction, no hard feelings, just let me know.'
+  ];
+  /** The cadence a board runs: the default (days 3/7/14/30) unless mode is TOUCH_MODE. */
+  function planOf(mode) {
+    return mode === TOUCH_MODE
+      ? { mode: TOUCH_MODE, cadence: TOUCH_CADENCE, keys: TOUCH_KEYS, labels: TOUCH_LABEL, lines: TOUCH_LINES, minDays: 1 }
+      : { mode: '', cadence: CADENCE, keys: TEMPLATE_KEYS, labels: STEP_LABEL, lines: LINES, minDays: MIN_DAYS };
+  }
   var EMAIL_REMINDER = 'Add your mailing address and an unsubscribe line before you send.';
   var SIGNED_STAGES = ['contract_signed', 'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered',
     'crew_scheduled', 'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment',
@@ -132,20 +153,24 @@
    * 46-day-old estimate nobody touched gets the closing wording, not "making
    * sure it came through".
    */
-  function nextStep(l, nowMs, sent) {
+  function nextStep(l, nowMs, sent, mode) {
+    var P = planOf(mode), C = P.cadence;
     var nudge = toMs(l && l.lastEstimateNudgeAt);
     var done = nudge && nudge >= sent ? Math.max(1, Number(l.estimateNudgeCount) || 1) : 0;
-    if (done >= CADENCE.length) return null;
+    if (done >= C.length) return null;
     var daysOut = Math.floor((nowMs - sent) / DAY), target = -1, i;
-    for (i = 0; i < CADENCE.length; i++) if (CADENCE[i] <= daysOut) target = i;
-    var idx = Math.min(CADENCE.length - 1, Math.max(done, target));
-    return { index: idx, day: CADENCE[idx], key: TEMPLATE_KEYS[idx], label: STEP_LABEL[idx] };
+    for (i = 0; i < C.length; i++) if (C[i] <= daysOut) target = i;
+    var idx = Math.min(C.length - 1, Math.max(done, target));
+    var step = { index: idx, day: C[idx], key: P.keys[idx], label: P.labels[idx] };
+    if (P.mode) step.mode = P.mode;
+    return step;
   }
 
   /** Copy-only email wording (never sent from here). */
-  function emailCopy(stepIndex, track, firstName, business, owner) {
-    var i = Math.max(0, Math.min(CADENCE.length - 1, stepIndex | 0));
-    var body = 'Hi' + (firstName ? ' ' + firstName : '') + ',\n\n' + LINES[i];
+  function emailCopy(stepIndex, track, firstName, business, owner, mode) {
+    var P = planOf(mode);
+    var i = Math.max(0, Math.min(P.cadence.length - 1, stepIndex | 0));
+    var body = 'Hi' + (firstName ? ' ' + firstName : '') + ',\n\n' + P.lines[i];
     if (track === 'finance' && i < 3) body += ' ' + FINANCE_LINE;
     body += '\n\n' + (owner ? owner + ', ' : '') + (business || '[your business name]');
     return { subject: 'Your roof estimate', body: body, reminder: EMAIL_REMINDER };
@@ -169,7 +194,8 @@
   function buildBoard(leads, nowMs, opts) {
     var o = opts || {};
     var now = nowMs == null ? Date.now() : nowMs;
-    var minDays = Math.max(1, Math.min(30, Math.floor(Number(o.minDays)) || MIN_DAYS));
+    var mode = o.cadence === TOUCH_MODE ? TOUCH_MODE : '';
+    var minDays = Math.max(1, Math.min(30, Math.floor(Number(o.minDays)) || planOf(mode).minDays));
     var waitingIds = o.waitingDraftIds || {};
     var byTrack = { cash: [], insurance: [], finance: [] };
     var out = { groups: [], total: 0, valueCents: 0, held: 0, done: 0, waiting: 0, notYet: 0, minDays: minDays };
@@ -180,7 +206,7 @@
       var daysOut = Math.floor((now - sent) / DAY);
       if (daysOut < minDays) { out.notYet++; return; }
       if (isHardStop(l)) { out.held++; return; }
-      var step = nextStep(l, now, sent);
+      var step = nextStep(l, now, sent, mode);
       if (!step) { out.done++; return; }
       var quiet = Math.floor((now - Math.max(sent, touchMs(l))) / DAY);
       if (daysOut < step.day || quiet < minDays) { out.waiting++; return; }
@@ -255,6 +281,8 @@
 
   var pure = {
     FLAG: FLAG, MIN_DAYS: MIN_DAYS, CADENCE: CADENCE, TEMPLATE_KEYS: TEMPLATE_KEYS, STEP_LABEL: STEP_LABEL, LINES: LINES,
+    TOUCH_MODE: TOUCH_MODE, TOUCH_FLAG: TOUCH_FLAG, TOUCH_CADENCE: TOUCH_CADENCE, TOUCH_KEYS: TOUCH_KEYS, TOUCH_LABEL: TOUCH_LABEL,
+    TOUCH_LINES: TOUCH_LINES, planOf: planOf,
     TRACKS: TRACKS, FINANCE_LINE: FINANCE_LINE, EMAIL_REMINDER: EMAIL_REMINDER, RESULT_DAYS: RESULT_DAYS,
     valueCents: valueCents, fmtMoney: fmtMoney, trackOf: trackOf, touchMs: touchMs, isHardStop: isHardStop, canText: canText,
     canEmail: canEmail, channelOf: channelOf, nextStep: nextStep, emailCopy: emailCopy, buildBoard: buildBoard,
@@ -291,7 +319,11 @@
     var dn = String((w._user && w._user.displayName) || '').trim().split(/\s+/)[0];
     return dn || '';
   }
-  function board() { return buildBoard(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds }); }
+  /** 'touches14' when the proposalTouches flag is on for this user, else '' (the default cadence). */
+  function cadenceMode() {
+    return w.NBDFlags && typeof w.NBDFlags.enabled === 'function' && w.NBDFlags.enabled(TOUCH_FLAG) ? TOUCH_MODE : '';
+  }
+  function board() { return buildBoard(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }); }
 
   function syncButton() {
     var b = doc.getElementById('estimateFollowBoardBtn');
@@ -392,7 +424,7 @@
     }
     h += '<button type="button" class="efb-btn" data-efb-act="sent" data-efb-id="' + esc(r.leadId) + '" data-efb-chan="' + esc(r.channel) + '"' + dis + '>' + (r.channel === 'call' ? 'I called' : 'I sent it') + '</button></div>';
     if (st.copyOpen === r.leadId) {
-      var e = emailCopy(r.step.index, r.track, r.firstName, brandName(), ownerFirst());
+      var e = emailCopy(r.step.index, r.track, r.firstName, brandName(), ownerFirst(), r.step.mode);
       h += '<div class="efb-copy"><label class="efb-sr" for="efbc_' + esc(r.leadId) + '">Email wording for ' + esc(r.name) + '</label>'
         + '<textarea id="efbc_' + esc(r.leadId) + '" class="efb-ta" readonly rows="8" data-efb-copytext="' + esc(r.leadId) + '">' + esc('Subject: ' + e.subject + '\n\n' + e.body) + '</textarea>'
         + '<p class="efb-hint">' + esc(e.reminder) + '</p>'
@@ -493,5 +525,5 @@
   else setTimeout(init, 2000);
   setInterval(syncButton, 60000);
 
-  w.NBDEstimateFollowBoard = { open: open, close: close, sync: syncButton, available: available, _pure: pure };
+  w.NBDEstimateFollowBoard = { open: open, close: close, sync: syncButton, available: available, cadenceMode: cadenceMode, _pure: pure };
 })(typeof window !== 'undefined' ? window : this);

@@ -76,3 +76,21 @@
 
 /* Credit / refund fields in the Log Expense form (flag costCredits): hidden until the entry type is not "cost". */
 #expFormOverlay .exp-credit-row { display: none; margin-bottom: 12px; }
+
+/* The expense list (J-094, 2026-12-28): search, category and month over every loaded cost, and the Edit button. */
+.exp-find { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 8px 0; }
+.exp-find .ui-input-lg { min-height: 44px; }
+.exp-count { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 32px; font-size: 12px; color: var(--m); font-variant-numeric: tabular-nums; }
+.exp-none { padding: 24px 0; text-align: center; font-size: 13px; color: var(--m); }
+.exp-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.exp-more .btn { flex: 1 1 160px; min-height: 44px; justify-content: center; }
+.exp-edit { min-height: 32px; }
+@media (max-width:520px) {
+  .exp-find { grid-template-columns: 1fr 1fr; }
+  .exp-find #expFind { grid-column: 1 / -1; }
+  .exp-row .exp-edit, .exp-count .btn { min-height: 44px; }
+  /* The name and date get the whole first line; the amount and the buttons sit under them. */
+  #expListBody .exp-row { flex-wrap: wrap; }
+  #expListBody .exp-row > :first-child { flex: 1 1 100%; }
+  #expListBody .exp-row > .exx-taright-whinowrap { margin-left: auto; }
+}

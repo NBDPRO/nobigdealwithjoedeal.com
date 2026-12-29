@@ -99,7 +99,7 @@ const SENTENCE = /^I agree to receive text messages and calls from No Big Deal H
 // Each form keeps its own "what".
 const SHARED_WHAT = 'my request, including my results, appointment confirmations and reminders, estimate and project updates, and replies to my questions';
 const EXPECTED = {
-  'docs/inspect.html#ins-consent': 'my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions',
+  'docs/roof-health-report.html#ins-consent': 'my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions',
   // /storm-check, /roof-score and /storm-report merged into /roof-check (2026-11-25).
   'docs/roof-check.html#rc-consent': SHARED_WHAT,
   // 2026-11-17: the homepage's own #fieldConsent box left with the long form; #contact now renders the quick form's box (the line below).

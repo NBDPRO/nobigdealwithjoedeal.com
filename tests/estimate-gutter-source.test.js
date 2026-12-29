@@ -413,7 +413,8 @@ function fx(m) {
 test('fixture, no gutter footage: totals pinned from origin/main', () => {
   const want = {
     qty: 'FX RUN=120 FX GUARD=120 FX HANGER=120 FX DSP=20 FX STARTER=120',
-    retailBeforeOHP: 290500, subtotal: 348600, tax: 24402, total: 372500,
+    // UPDATED 2026-12-20: the total rounds UP to the next $25 ($3,730.02 → $3,750; was $3,725).
+    retailBeforeOHP: 290500, subtotal: 348600, tax: 24402, total: 375000,
   };
   eachRow(ABSENT, ([label, g]) => {
     const got = fx(Object.assign({ stories: 2, eaveLf: EAVE }, g));

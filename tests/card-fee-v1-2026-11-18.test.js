@@ -1,9 +1,11 @@
 /**
  * card-fee-v1-2026-11-18.test.js — card fee v1 (flag docCardFeeV1, default OFF).
- *   A. flag OFF (and flag on with no fee configured): invoice, receipt and Payment Agreement are
- *      BYTE-IDENTICAL to goldens recorded from origin/main before any renderer changed.
+ *   A. another company, flag OFF (and flag on with no fee configured): invoice, receipt and Payment Agreement
+ *      are BYTE-IDENTICAL to goldens. NBD (Joe 2026-12-19, "Print it now"): its invoice states the 3%
+ *      credit-card sentence with no switch while CHARGING_LIVE is still false; its receipt and Payment
+ *      Agreement are unchanged from the goldens recorded from origin/main before any renderer changed.
  *   B. computeCardFee: every gate, cap, rounding, strictness.
- *   C. refundFeeCents, paymentRecordFields, disclosureLine (never prints while CHARGING_LIVE is false).
+ *   C. refundFeeCents, paymentRecordFields, disclosureLine (prints with CHARGING_LIVE false since 2026-12-19).
  *   D. documents: the fee line prints only when the payment data carries a fee and the flag is on.
  *   E. twins byte-identical, flag registered, no Stripe call made by the module.
  * Run: node tests/card-fee-v1-2026-11-18.test.js          --print  prints the goldens
@@ -32,9 +34,10 @@ function renders(env) {
   out['pa.default'] = W.NBDDocGen.renderPaymentAgreement(Object.assign({}, PA, { companyProfile: prof() }));
   return out;
 }
+const TENANT = { brand: { legalName: 'Oaks Roofing LLC', seal: 'ORC', colors: {}, contact: { email: 'office@oaks.example', phone: '(555) 010-0000' } } };
 if (process.argv.includes('--print')) {
-  const r = renders(H.docs({})); const g = {};
-  Object.keys(r).forEach((k) => { g[k] = H.sha(r[k]); });
+  const r = renders(H.docs(TENANT)); const n = renders(H.docs({})); const g = { tenant: {}, nbd: {} };
+  Object.keys(r).forEach((k) => { g.tenant[k] = H.sha(r[k]); if (!/^invoice\./.test(k)) g.nbd[k] = H.sha(n[k]); });
   process.stdout.write(JSON.stringify(g, null, 2) + '\n'); process.exit(0);
 }
 
@@ -105,7 +108,10 @@ ok('record fields for a credit payment', JSON.stringify(CF.paymentRecordFields({
 ok('record fields for debit: no fee, funding kept', JSON.stringify(CF.paymentRecordFields({ funding: 'debit' })) === JSON.stringify({ cardFeeCents: 0, cardFeePct: 0, fundingType: 'debit' }));
 ok('record fields: missing funding = unknown, junk fee = 0', CF.paymentRecordFields({ cardFeeCents: -4 }).fundingType === 'unknown' && CF.paymentRecordFields({ cardFeeCents: 'x' }).cardFeeCents === 0 && CF.paymentRecordFields().fundingType === 'unknown');
 const DL = { flagOn: true, cardFeePct: 3, contractHasClause: true, state: 'OH', paymentSource: 'cash' };
-ok('disclosure is empty while CHARGING_LIVE is false, even with everything else true', CF.disclosureLine(DL) === '');
+const SENT0 = 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a 3% fee; debit and prepaid cards do not.';
+ok('Joe 2026-12-19: the disclosure prints while CHARGING_LIVE is still false', CF.CHARGING_LIVE === false && CF.disclosureLine(DL) === SENT0, CF.disclosureLine(DL));
+ok('shipped copy: flag off, no clause, 0% or KY insurance = no line', CF.disclosureLine(Object.assign({}, DL, { flagOn: false })) === '' && CF.disclosureLine(Object.assign({}, DL, { contractHasClause: false })) === ''
+  && CF.disclosureLine(Object.assign({}, DL, { cardFeePct: 0 })) === '' && CF.disclosureLine(Object.assign({}, DL, { state: 'KY', paymentSource: 'insurance' })) === '');
 const LIVE = (() => { const src = H.read('functions/card-fee.js').replace('var CHARGING_LIVE = false;', 'var CHARGING_LIVE = true;'); const m = { exports: {} }; vm.runInNewContext(src, { module: m }); return m.exports; })();
 const SENT = 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a 3% fee; debit and prepaid cards do not.';
 ok('live copy: disclosure text is exactly the decided sentence', LIVE.disclosureLine(DL) === SENT, LIVE.disclosureLine(DL));
@@ -116,18 +122,29 @@ ok('live copy: KY insurance and unknown = no line', LIVE.disclosureLine(Object.a
 ok('live copy: pct is capped and trimmed (2.5 prints 2.5, 9 prints 3)', /carry a 2\.5% fee/.test(LIVE.disclosureLine(Object.assign({}, DL, { cardFeePct: 2.5 }))) && /carry a 3% fee/.test(LIVE.disclosureLine(Object.assign({}, DL, { cardFeePct: 9 }))));
 ok('receipt line: flag off = none; fee 0 = none; flag on + fee = label', CF.receiptFeeLine({ flagOn: false, cardFeeCents: 300 }) === null && CF.receiptFeeLine({ flagOn: true, cardFeeCents: 0 }) === null && CF.receiptFeeLine({ flagOn: true, cardFeeCents: 300, cardFeePct: 3 }).label === 'Credit card fee (3%)');
 
-// ---- A. flag off / no fee: byte-identical documents
-const gold = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
-const off = renders(H.docs({}));
-Object.keys(gold).forEach((k) => ok('flag off: ' + k + ' is byte-identical to the golden', H.sha(off[k]) === gold[k]));
-const onNoFee = renders(H.docs({ flags: { docCardFeeV1: true } }));
-Object.keys(gold).forEach((k) => ok('flag on, no fee configured or charged: ' + k + ' is byte-identical to the golden', H.sha(onNoFee[k]) === gold[k]));
+// ---- A. another company: byte-identical documents; NBD: the invoice states the fee rule
+const goldAll = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
+const gold = goldAll.tenant;
+const off = renders(H.docs(TENANT));
+Object.keys(gold).forEach((k) => ok('another company, flag off: ' + k + ' is byte-identical to the golden', H.sha(off[k]) === gold[k]));
+const onNoFee = renders(H.docs(Object.assign({ flags: { docCardFeeV1: true } }, TENANT)));
+Object.keys(gold).forEach((k) => ok('another company, flag on, no fee configured or charged: ' + k + ' is byte-identical to the golden', H.sha(onNoFee[k]) === gold[k]));
 ok('"Credit Card - ask for secure link" tile is untouched', /Credit Card — ask for secure link/.test(off['invoice.nolink']));
-ok('no document mentions a card fee today', Object.keys(off).every((k) => !/credit card fee|Credit cards carry/i.test(off[k]) && !/credit card fee|Credit cards carry/i.test(onNoFee[k])));
+ok('another company: no document mentions a card fee', Object.keys(off).every((k) => !/credit card fee|Credit cards carry/i.test(off[k]) && !/credit card fee|Credit cards carry/i.test(onNoFee[k])));
+const nbd = renders(H.docs({}));
+Object.keys(goldAll.nbd).forEach((k) => ok('NBD: ' + k + ' is byte-identical to the pre-change golden', H.sha(nbd[k]) === goldAll.nbd[k]));
+ok('NBD, no switch: every invoice states the credit-card rule', ['invoice.nolink', 'invoice.link', 'invoice.paid'].every((k) => text(nbd[k]).indexOf(SENT0) !== -1));
+ok('NBD: receipts and the Payment Agreement do not', ['receipt.card', 'receipt.nototal', 'pa.default'].every((k) => !/Credit cards carry/.test(nbd[k])));
+{
+  const W = H.docs({}).win;
+  const inv = (extra) => text(W.NBDDocGen.renderInvoice(Object.assign({}, INV, { companyProfile: H.profileFor(W, H.BIZ_ADDR, {}) }, extra)));
+  ok('NBD: a Kentucky insurance invoice never states the fee', inv({ address: '1 Elm St, Fort Thomas, KY 41075', jobType: 'insurance' }).indexOf('Credit cards carry') === -1);
+  ok('NBD: an invoice with no readable state never states the fee', inv({ address: 'somewhere' }).indexOf('Credit cards carry') === -1);
+}
 
 // ---- D. documents with a fee on the payment data
 function withFee(flag, extra) {
-  const env = H.docs({ flags: flag ? { docCardFeeV1: true } : {} });
+  const env = H.docs(Object.assign({ flags: flag ? { docCardFeeV1: true } : {} }, TENANT));
   const W = env.win;
   const prof = H.profileFor(W, H.BIZ_ADDR, {});
   const fd = Object.assign({ cardFeeCents: 300, cardFeePct: 3 }, extra || {});
@@ -139,12 +156,12 @@ function withFee(flag, extra) {
 const fOn = withFee(true), fOff = withFee(false);
 ok('flag on + fee on the payment: the invoice prints it as its own line', /Credit card fee \(3%\)/.test(text(fOn.invoice)) && /\$3\.00/.test(text(fOn.invoice)));
 ok('flag on + fee on the payment: the receipt prints it as its own line', /Credit card fee \(3%\)/.test(text(fOn.receipt)) && /\$3\.00/.test(text(fOn.receipt)));
-ok('flag off + fee data: nothing prints', !/credit card fee/i.test(fOff.invoice + fOff.receipt));
+ok('another company, flag off + fee data: nothing prints', !/credit card fee/i.test(fOff.invoice + fOff.receipt));
 ok('flag off: fee data does not change the bytes', H.sha(fOff.receipt) === H.sha(withFee(false, { cardFeeCents: 0 }).receipt));
 ok('fee 0 with the flag on prints no fee line', !/credit card fee/i.test(withFee(true, { cardFeeCents: 0 }).invoice));
 ok('junk fee data prints nothing', !/credit card fee/i.test(withFee(true, { cardFeeCents: 'x' }).receipt + withFee(true, { cardFeeCents: -5 }).receipt));
 {
-  const env = H.docs({ flags: { docCardFeeV1: true } });
+  const env = H.docs(Object.assign({ flags: { docCardFeeV1: true } }, TENANT));
   env.win.NBDCardFee = LIVE;
   const prof = H.profileFor(env.win, H.BIZ_ADDR, { paymentTerms: { cardFeePct: 3 } });
   const run = (extra) => text(env.win.NBDDocGen.renderInvoice(Object.assign({}, INV, { companyProfile: prof, payUrl: 'https://pay.example/x' }, extra || {})));
@@ -153,10 +170,10 @@ ok('junk fee data prints nothing', !/credit card fee/i.test(withFee(true, { card
   ok('live copy: KY insurance invoice = no disclosure', run({ contractCardFeeClause: true, address: '1 Elm St, Fort Thomas, KY 41075', jobType: 'insurance' }).indexOf('Credit cards carry') === -1);
   ok('live copy: unreadable address and source = no disclosure', run({ contractCardFeeClause: true, address: 'somewhere' }).indexOf('Credit cards carry') === -1);
 }
-ok('the shipped module never shows the disclosure on an invoice with all inputs set', (() => {
-  const env = H.docs({ flags: { docCardFeeV1: true } });
+ok('the shipped module shows the disclosure on an invoice with all inputs set (Joe 2026-12-19, CHARGING_LIVE still false)', (() => {
+  const env = H.docs(Object.assign({ flags: { docCardFeeV1: true } }, TENANT));
   const prof = H.profileFor(env.win, H.BIZ_ADDR, { paymentTerms: { cardFeePct: 3 } });
-  return text(env.win.NBDDocGen.renderInvoice(Object.assign({}, INV, { companyProfile: prof, contractCardFeeClause: true, jobType: 'cash' }))).indexOf('Credit cards carry') === -1;
+  return text(env.win.NBDDocGen.renderInvoice(Object.assign({}, INV, { companyProfile: prof, contractCardFeeClause: true, jobType: 'cash' }))).indexOf(SENT0) !== -1;
 })());
 
 console.log('\ncard-fee-v1: ' + passed + ' passed, ' + failed + ' failed');

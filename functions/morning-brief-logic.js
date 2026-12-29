@@ -212,7 +212,8 @@ function collectTodayItems(o) {
   const bookedToday = new Set(appts.filter((a) => a.leadId).map((a) => String(a.leadId)));
 
   for (const { view, leadId, jobId, jobTitle, other } of views) {
-    if (SW.coversDay(view, today) && !(bookedToday.has(leadId) && !other)) {
+    // A lost lead keeps its scheduledDate, but the job is off (the feed's rule).
+    if (!roles.isLost(view) && SW.coversDay(view, today) && !(bookedToday.has(leadId) && !other)) {
       const w = SW.normalize(view);
       const dayN = SW.parseYmd(today).day - SW.parseYmd(w.date).day + 1;
       const timed = w.start != null;

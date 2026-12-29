@@ -169,15 +169,15 @@ const callsOf = (db) => [...db.docs.entries()].filter(([k]) => /^phone_calls\/[^
     ok('factsSystemFor(null) is NBD\'s prompt, unchanged', L.factsSystemFor(null) === L.FACTS_SYSTEM);
     for (const [label, s] of [['notes system', L.notesSystemFor(t)], ['facts system', L.factsSystemFor(t)]]) {
       ok(label + ' names the tenant and its region', s.includes('Acme Exteriors') && s.includes('Dayton, OH'), s.slice(0, 200));
-      ok(label + ' never names NBD, Jo or Cincinnati', !/No Big Deal|Cincinnati|Northern Kentucky|\bJo\b/.test(s), (s.match(/No Big Deal|Cincinnati|Northern Kentucky|\bJo\b/) || [])[0]);
+      ok(label + ' never names NBD, Jo or Cincinnati', !/No Big Deal|Cincinnati|Northern Kentucky|\bJoe?\b/.test(s), (s.match(/No Big Deal|Cincinnati|Northern Kentucky|\bJoe?\b/) || [])[0]);
     }
     ok('notes system keeps the same JSON keys (the sanitizer reads them)', ['"call_type"', '"summary"', '"promises"', '"follow_up_date"', '"urgent"', '"caller_name"', '"street"', '"town"', '"service"', '"jo"'].every((k) => L.notesSystemFor(t).includes(k)));
     ok('notes system still says never invent prices', /Never invent prices/.test(L.notesSystemFor(t)));
     const call = { startedAtMs: NOW, direction: 'outbound', contactName: 'Pat' };
     const nbdPrompt = L.buildNotesPrompt({ call, transcript: 'hi', leadName: 'Pat Example' });
-    ok('NBD user prompt unchanged without a tenant', nbdPrompt === L.buildNotesPrompt({ call, transcript: 'hi', leadName: 'Pat Example', tenant: null }) && /Jo called them/.test(nbdPrompt));
+    ok('NBD user prompt unchanged without a tenant', nbdPrompt === L.buildNotesPrompt({ call, transcript: 'hi', leadName: 'Pat Example', tenant: null }) && /Joe called them/.test(nbdPrompt));
     const tp = L.buildNotesPrompt({ call, transcript: 'hi', leadName: 'Pat Example', tenant: t });
-    ok('tenant user prompt never says Jo', !/\bJo\b/.test(tp) && /called them/.test(tp), tp);
+    ok('tenant user prompt never says Jo', !/\bJoe?\b/.test(tp) && /called them/.test(tp), tp);
     ok('tenant inbound says they called the contractor', /They called the contractor/.test(L.buildNotesPrompt({ call: { direction: 'inbound' }, transcript: '', tenant: t })));
   });
 
@@ -277,7 +277,7 @@ const callsOf = (db) => [...db.docs.entries()].filter(([k]) => /^phone_calls\/[^
     const acme = notes.find((m) => /Avery Acme/.test(m.prompt)), beta = notes.find((m) => /Bo Beta/.test(m.prompt));
     ok('Acme\'s call: Acme\'s name + region in the system prompt', acme && /Acme Exteriors/.test(acme.system) && /Dayton, OH/.test(acme.system) && !/No Big Deal|Beta/.test(acme.system), acme && acme.system.slice(0, 160));
     ok('Beta\'s call: Beta\'s name + region', beta && /Beta Roofing Co/.test(beta.system) && /Lexington, KY/.test(beta.system) && !/No Big Deal|Acme/.test(beta.system));
-    ok('no tenant prompt says Jo', notes.every((m) => !/\bJo\b/.test(m.system + m.prompt)));
+    ok('no tenant prompt says Jo', notes.every((m) => !/\bJoe?\b/.test(m.system + m.prompt)));
     const actA = db.docs.get('leads/aLead/activity/cube-cube_a1'), taskA = db.docs.get('leads/aLead/tasks/cube-cube_a1');
     ok('timeline entry on Acme\'s lead, keyed to Acme', actA && actA.userId === A.owner && actA.companyId === A.cid, actA);
     ok('follow-up task on Acme\'s lead for Acme\'s owner', taskA && taskA.userId === A.owner, taskA);

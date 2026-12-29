@@ -46,10 +46,15 @@ const CRON_GATES = [
   { name: 'CALL_WATCH_ENABLED', polarity: 'enabled', file: 'call-watch.js' },
   // Daily own-document expiry watch (2026-10-18): Agent-inbox reports to the owner at 30/14/7 days and on expiry. Dark until Jo says go.
   { name: 'COMPANY_DOC_EXPIRY_ENABLED', polarity: 'enabled', file: 'company-doc-expiry.js' },
+  // Supplier price ledger slice 6 (2026-12-20): real provider calls from the callable, and the weekly refresh.
+  { name: 'RETAIL_PRICE_CHECK_ENABLED', polarity: 'enabled', file: 'price-retail-check.js' },
+  { name: 'PRICE_REFRESH_ENABLED', polarity: 'enabled', file: 'price-retail-check.js' },
   // Daily independent-sub paperwork watch (2026-10-19): Agent-inbox reports to the owner when a sub's insurance certificate or license is near its end. Never a sub or customer. Dark until Jo says go.
   { name: 'SUB_PAPERWORK_WATCH_ENABLED', polarity: 'enabled', file: 'sub-paperwork-watch.js' },
   // Monday owner digest (2026-10-22): ONE Agent-inbox report to the owner (collected last week, estimates awaiting signature, calls to return, jobs this week). Never a customer or rep. Dark until Jo says go.
   { name: 'OWNER_WEEKLY_DIGEST_ENABLED', polarity: 'enabled', file: 'owner-weekly-digest.js' },
+  // Monday money email (2026-12-27, J-058): ONE email to the platform owner (lead spend, jobs won by source, margins, unpaid balances). Never a customer or rep. On since 2026-12-27 (Joe).
+  { name: 'MONDAY_MONEY_ENABLED', polarity: 'enabled', file: 'monday-money.js' },
   // Team leaderboard rows (2026-11-09, NBD OS P2): leaderboard/{uid} per member every 30 min. Counts only, never a message. On since 2026-11-09 (Jo).
   { name: 'LEADERBOARD_AGGREGATE_ENABLED', polarity: 'enabled', file: 'leaderboard-aggregate.js' },
   // Call retention (2026-11-09, Call to Close Q7): daily 03:20 ET, transcripts + briefs 24 months, CRM audio copies 12 months, Drive untouched. Dry-run (counts only) until Jo says go.

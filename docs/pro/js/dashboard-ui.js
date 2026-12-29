@@ -1035,8 +1035,8 @@ const shareCalViaSMS = function() {
 // hasn't set one gets no sign-off rather than the owner's.
 function _calSignOff() {
   let b = null;
-  try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return '\n\n- No Big Deal Exteriors';
   return b.legalName ? '\n\n- ' + b.legalName : '';
 }
@@ -1146,7 +1146,9 @@ function initAddressAutocomplete(inputId, onSelect) {
   // picked. Enter commits through selectAcItem; the rows listen for mousedown
   // only, so the old active.click() never committed anything.
   input.addEventListener('keydown', e => {
-    if(drop.style.display==='none') return;
+    // Open means shown (display:block): before it first opens the list is
+    // hidden by its dn class with no inline display at all.
+    if(drop.style.display!=='block') return;
     const items = drop.querySelectorAll('.ac-item');
     let active = drop.querySelector('.ac-active');
     if(e.key==='ArrowDown') {
@@ -1160,6 +1162,10 @@ function initAddressAutocomplete(inputId, onSelect) {
     } else if(e.key==='Enter') {
       if(active) { e.preventDefault(); selectAcItem(inputId, Number(active.dataset.idx)); }
     } else if(e.key==='Escape') {
+      // Esc closes the suggestion list only (J-006 SWP-009): it used to reach
+      // the modal's Esc too and close Add Lead with the typed draft.
+      e.preventDefault();
+      e.stopPropagation();
       drop.style.display='none';
     }
   });
@@ -1377,7 +1383,15 @@ function _mergeTypedAddress(typed, r) {
   if (!t.street && !t.city) return formatMailingAddress(r);
   const road = _abbreviateRoadSuffix(a.road || a.street || a.pedestrian || a.path || '');
   const tHouse = (t.street.match(/^(\d+[A-Za-z]?(?:-\d+)?)\s/) || [])[1] || '';
-  const street = road ? [a.house_number || tHouse, road].filter(Boolean).join(' ') : t.street;
+  // Grok QA 2026-12-20: "123 QA Test Lane" came back as "420 TES- Bus Loop".
+  // A typed house number now wins over the map's, and a typed street name is
+  // replaced only by a road that starts with the same word (a completion or
+  // suffix tidy: "Junedale" → "Junedale Dr"), never by a different road.
+  const tName = t.street.replace(/^\d+[A-Za-z]?(?:-\d+)?\s+/, '').trim();
+  const firstWord = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ')[0] || '';
+  // A half-typed first word ("1234 Dashn" → "Dashnav Draw Rd") is a completion too.
+  const sameRoad = !tName || (road && (firstWord(road) === firstWord(tName) || (firstWord(tName) && firstWord(road).startsWith(firstWord(tName)))));
+  const street = (road && sameRoad) ? [tHouse || a.house_number, road].filter(Boolean).join(' ') : t.street;
   const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
   // A half-typed city the suggestion completes ("Cinc" → "Cincinnati") is
   // taken from the suggestion; any other typed city stays exactly as typed.
@@ -1547,7 +1561,7 @@ const DOC_TEMPLATES = {
 <p><strong>Contractor:</strong> {{COMPANY}} · <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> · {{COMPANY_PHONE}}</p>
 <p><strong>Homeowner:</strong> <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p>
 <p><strong>Property Address:</strong> <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p>
-<p><strong>Scope of Work:</strong> Complete roof replacement including tear-off, decking inspection, synthetic underlayment, architectural shingles (GAF Timberline series), ridge cap, flashing, pipe boots, drip edge, and full cleanup.</p>
+<p><strong>Scope of Work:</strong> Complete roof replacement including tear-off, decking inspection, synthetic underlayment, architectural shingles (the line named under Materials), ridge cap, flashing, pipe boots, drip edge, and full cleanup.</p>
 <p><strong>Materials:</strong> <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> Color: <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p>
 <p><strong>Contract Price:</strong> $<span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> &nbsp;&nbsp; <strong>Start Date:</strong> <span class="field-line">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p>
 <p><strong>NBD Guarantee:</strong> NBD Pledge: for as long as you own the home, we'll come back and make it right. Written workmanship (labor) warranty by package — Standard 5 years (non-transferable), Preferred 10 years (transferable to 1 subsequent owner within 30 days of sale), Elite 20 years (fully transferable + annual courtesy inspection + signed certificate). GAF System Plus Limited Warranty included on Standard, Preferred and Elite installs — GAF's manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply; not a workmanship warranty). Other manufacturer warranties per product/package, provided by the manufacturer.</p>
@@ -1581,7 +1595,7 @@ const DOC_TEMPLATES = {
   <div class="doc-check-item"><span class="doc-checkbox"></span>Preferred — 10-year written labor warranty (transferable to 1 subsequent owner within 30 days of sale)</div>
   <div class="doc-check-item"><span class="doc-checkbox"></span>Elite — 20-year written labor warranty (fully transferable + annual courtesy inspection)</div>
 </div>
-<p style="font-size:12px;color:#555;margin-top:12px;line-height:1.7;">NBD Pledge: for as long as you own the home, we'll come back and make it right. In writing, {{COMPANY}} guarantees all labor performed under this installation against defects in workmanship for the term of the tier checked above, beginning on the installation date. This guarantee covers labor costs to repair or correct any installation defect at no charge to the homeowner. It does not cover damage caused by acts of nature, improper maintenance, or alterations made by others. Manufacturer shingle warranty is separate and provided by the manufacturer directly.</p>
+<p style="font-size:12px;color:#555;margin-top:12px;line-height:1.7;">NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate. In writing, {{COMPANY}} guarantees all labor performed under this installation against defects in workmanship for the term of the tier checked above, beginning on the installation date. This guarantee covers labor costs to repair or correct any installation defect at no charge to the homeowner. It does not cover damage caused by acts of nature, improper maintenance, or alterations made by others. Manufacturer shingle warranty is separate and provided by the manufacturer directly.</p>
 <h2>Transferability</h2>
 <p style="font-size:12px;color:#555;line-height:1.7;">Preferred and Elite guarantees are transferable as noted above. To transfer, notify {{COMPANY}} in writing within 30 days of property sale. A transfer fee of $0 applies. New owner receives the remaining written workmanship coverage in writing.</p>
 <div class="doc-sig-block">
@@ -1717,7 +1731,7 @@ function _nbdRepName(){
 function _nbdDocCompany(){
   let b = null;
   try { if (typeof window._brand === 'function') b = window._brand() || null; } catch(e){ b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return { name: 'No Big Deal Home Solutions', phone: '(859) 420-7382' };
   const c = (b && b.contact) || {};
   // Never `|| NBD-literal` — an unset tenant field must render blank (the
@@ -1764,6 +1778,8 @@ const openUploadDoc = function(){
 // Blank button ever existed. goTo('docs') now calls it after hydration; it
 // reads data-target from the data-action="docgen" rows and is idempotent.
 function _injectBlankButtons() {
+  // The "Your PDF Templates" row (document-generator.js, lazy docgen bundle).
+  if (typeof window._injectPdfTemplatesRow === 'function') window._injectPdfTemplatesRow();
   // CRM audit 2026-11-06 (VW-F56): rows and category headers are divs with
   // data-action. Make them reachable by Tab and open them with Enter / Space.
   document.querySelectorAll('.tl-doc-row, .tl-cat-header').forEach(function(el) {

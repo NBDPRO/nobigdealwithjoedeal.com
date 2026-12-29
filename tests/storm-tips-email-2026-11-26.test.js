@@ -348,7 +348,7 @@ function world(extraSeed, opts) {
   ok('gateway: guide_copy cleans the optional zip to 5 digits or refuses it', /storm-tips-logic'\)\.cleanZip\(data\.zip\)/.test(intg));
   const INJ = require(path.join(ROOT, 'scripts', 'add-guide-email-copy.js'));
   const pages = INJ.SLUGS.map((s) => read('docs/guides/' + s + '.html'));
-  ok('every guide page has the optional ZIP field, once, and the v=2 script', pages.every((h) => h.split('id="gcZip"').length === 2 && h.includes('guide-email-copy.js?v=2') && !h.includes('guide-email-copy.js?v=1')));
+  ok('every guide page has the optional ZIP field, once, and the v=3 script', pages.every((h) => h.split('id="gcZip"').length === 2 && h.includes('guide-email-copy.js?v=3') && !h.includes('guide-email-copy.js?v=1')));
   ok('the ZIP field is not required', pages.every((h) => !/id="gcZip"[^>]*required/.test(h)));
   const cjs = read('docs/assets/js/guide-email-copy.js');
   ok('client sends zip only when typed', /zip \? \{ zip: zip \} : \{\}/.test(cjs));

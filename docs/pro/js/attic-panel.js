@@ -32,6 +32,19 @@
   function lead() { return w._leadDoc || {}; }
 
   // ── Open ─────────────────────────────────────────────────────────
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   async function open() {
     if (!on()) return;
     var id = w._customerId, L = lead();
@@ -212,7 +225,7 @@
     var type = S.rec.status === 'not_inspected' ? 'attic_not_inspected' : 'attic_acknowledgment';
     close();
     var name = [L.firstName, L.lastName].filter(Boolean).join(' ') || L.name || '';
-    w.NBDDocGen.generate(type, { leadId: S.leadId, estimateId: L.primaryEstimateId || undefined, homeownerName: name, address: L.address || '', atticCheck: S.rec, atticPhotoUrls: S.urls, formDate: new Date().toISOString().slice(0, 10), contractDate: new Date().toISOString().slice(0, 10),
+    w.NBDDocGen.generate(type, { leadId: S.leadId, estimateId: L.primaryEstimateId || undefined, homeownerName: name, address: L.address || '', atticCheck: S.rec, atticPhotoUrls: S.urls, formDate: _nbdTenantTodayYmd(), contractDate: _nbdTenantTodayYmd(),
       signers: ((w.NBDDocGen.DOCUMENT_TYPES[type] || {}).defaultSigners || []).map(function (s) { return { role: s.role, label: s.label, required: !!s.required }; }) });
   }
   async function override() {

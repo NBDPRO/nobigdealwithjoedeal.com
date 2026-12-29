@@ -85,6 +85,8 @@
     'NBDLeadAI.askReview',
     // record a payment (may create the job's invoice) / send a balance (2026-10-03)
     'NBDCustomerInvoices.recordPayment', 'NBDCustomerInvoices.sendBalance',
+    // start an invoice from the Invoices & Payments panel (2026-12-20)
+    'NBDCustomerInvoices.newInvoice',
     // email a payment's drafted receipt to the customer (2026-10-04)
     'NBDCustomerInvoices.sendReceipt',
     // the rep's note on the homeowner portal's Today card (2026-11-04)
@@ -102,7 +104,7 @@
     // drawings + map
     'saveDrawingToCustomer', 'saveZone', 'startZoneDraw', 'commitPin', 'importToEstimate',
     // estimates
-    'startNewEstimate', 'saveEstimate', 'openQMImportModal', 'applyQMData',
+    'startNewEstimate', 'saveEstimate', 'openQMImportModal',
     // documents, invoices, voice memos
     'openUploadDoc', 'saveDocUpload', 'cdaInvoice', 'cdaVoiceMemo',
     // knocks (Prospects "+ New Knock"; D2D.openQuickKnock is guarded too),
@@ -140,7 +142,7 @@
     // Expenses view (expenses.js): log, supplier, recurring, deletes.
     '[data-exp-action="open-form"]', '[data-exp-action="open-supplier"]',
     '[data-exp-action="add-recurring"]', '[data-exp-action="del-recurring"]',
-    '[data-exp-action="del-supplier"]', '[data-exp-action="delete"]',
+    '[data-exp-action="del-supplier"]', '[data-exp-action="delete"]', '[data-exp-action="edit"]',
     // Yard Signs view (yard-signs.js): place, pick up, extend, mark missing.
     '[data-ys-action="open-place"]', '[data-ys-action="save-place"]', '[data-ys-action="pickup"]',
     '[data-ys-action="extend"]', '[data-ys-action="missing"]',

@@ -29,7 +29,10 @@
     email: 'info@nobigdealwithjoedeal.com',
     phone: '(859) 420-7382',
     website: 'nobigdealwithjoedeal.com',
-    signoff: 'Joe Deal, Owner'
+    signoff: 'Joe Deal, Owner', // the covering email only
+    // Who signs for the LLC on the paper: Managing Member, never "Owner"
+    // (document-generator.js NBD_REP_SIGNER, Joe 2026-12-19).
+    signer: 'Jonathan Deal, Managing Member'
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
@@ -206,27 +209,72 @@
   // $2,000 or less: due at completion.
   // Kentucky insurance job: nothing at signing or before the cancellation
   // period ends. The words never mention insurance (Joe's wording rules).
+  //
+  // The amounts come from deposit-rule.js like every other paper (2026-12-22):
+  // an Ohio job over $25,000 is held to its 10% at signing, and another
+  // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
+  // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
+  function _depositRule() {
+    if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
+    if (typeof require === 'function') {
+      try { return require('./deposit-rule'); } catch (_) { /* browser / sandbox */ }
+    }
+    return null;
+  }
+  // -> { depositCents, pct, laterCents, warning } for one total.
+  function _depositFor(total, o) {
+    var R = _depositRule();
+    if (!R) {
+      var half = total > DEPOSIT_THRESHOLD_CENTS ? Math.round(total / 2) : 0;
+      return { depositCents: half, pct: 50, laterCents: 0, warning: '' };
+    }
+    // NBD's quote deposit is an exact 50%, not rounded to $25; another
+    // company's rounds the way its own rule says.
+    var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
+    var capped = !!(p.ohio && p.ohio.reduced);
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+  }
+  function _depositText(total, d, optionPct) {
+    var bal = total - d.depositCents - d.laterCents;
+    return d.pct + '% deposit (' + fmtCents(d.depositCents) + ') to schedule the work.'
+      + (d.laterCents > 0 ? ' ' + fmtCents(d.laterCents) + ' is due when your materials are delivered or work begins.' : '')
+      + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
+      + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
+  }
+  function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
     o = o || {};
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
-    if (o.kyInsurance === true) {
-      return {
-        kind: 'ky', depositCents: 0, dueNowCents: 0,
-        text: 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.'
-      };
-    }
-    if (total > DEPOSIT_THRESHOLD_CENTS) {
-      var dep = Math.round(total / 2);
-      return {
-        kind: 'deposit50', depositCents: dep, dueNowCents: dep,
-        text: '50% deposit (' + fmtCents(dep) + ') to schedule the work. The balance (' + fmtCents(total - dep) + ') is due at completion.'
-          + (o.hasOption ? ' If you add the option, the deposit is 50% of the new total.' : '')
-      };
-    }
+    if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
+    var d = _depositFor(total, o);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
+    var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     return {
-      kind: 'completion', depositCents: 0, dueNowCents: 0,
-      text: 'Payment in full (' + fmtCents(total) + ') is due at completion.'
+      kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
+      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
     };
+  }
+  function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
+
+  /**
+   * Did someone type their own payment terms? The default wording carries the
+   * quote's own amounts, so text that is the default apart from its dollar
+   * figures is still the default: it is rebuilt for the current total, never
+   * kept from an earlier price. An Ohio schedule or another company's own
+   * percentage is not in this list: those records say termsDefault: true.
+   */
+  function termsEdited(text) {
+    var shape = function (s) { return _note(s).replace(/\$[\d,]+\.\d{2}/g, '$'); };
+    var t = shape(text);
+    if (!t) return false;
+    return ![
+      { totalCents: 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1, hasOption: true },
+      { kyInsurance: true }
+    ].some(function (o) { return shape(defaultTerms(o).text) === t; });
   }
 
   // ── Card fee on the payment link ────────────────────────────────────────
@@ -237,16 +285,20 @@
     return Math.round(a * CARD_FEE_PCT / 100);
   }
 
+  var FINAL_CONTRACT = 'Work will begin only after the homeowner and the contractor sign the final contract.';
+
   /**
    * What a payment link would charge. choice: 'deposit' | 'base' | 'withOption'.
    * -> { ok, amountCents, feeCents, totalCents, label, reason }
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
-    var c = choice || (tm.kind === 'deposit50' ? 'deposit' : 'base');
+    // Nothing is due at signing on a Kentucky insurance job, so its quote never carries a link.
+    if (kyInsurance === true) return { ok: false, reason: 'KY_INSURANCE' };
+    var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
-      if (tm.kind !== 'deposit50') return { ok: false, reason: 'NO_DEPOSIT' };
+      if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
       amount = tm.depositCents; label = 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
@@ -264,13 +316,21 @@
   function companyFor(tenantKey, profile) {
     if (!tenantKey || tenantKey === NBD_OWNER_UID) return Object.assign({}, NBD_COMPANY);
     var p = profile || {};
-    var brand = p.brand || {}, contact = brand.contact || {};
+    var brand = p.brand || {};
+    // The browser's profile carries NBD's defaults until the company sets its
+    // own name; another company's quote never prints them.
+    if (brand.legalName === 'No Big Deal Home Solutions') brand = {};
+    var contact = brand.contact || {};
     return {
-      name: _text(p.legalName || p.companyName || brand.name || p.name, 120),
+      // brand.legalName is where Settings saves the name (2026-12-22): without
+      // it the header and the contractor signature line printed blank.
+      name: _text(p.legalName || p.companyName || brand.name || p.name || brand.legalName || brand.displayName, 120),
       email: _text(contact.email || p.email, 120),
       phone: _text(contact.phone || p.phone, 40),
       website: _text(contact.website || p.website, 120).replace(/^https?:\/\//i, ''),
-      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120)
+      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120),
+      // The company's own signer and title (Company Profile); none set = its name alone.
+      signer: _text(brand.signerName ? [brand.signerName, brand.signerTitle].filter(Boolean).join(', ') : p.ownerName, 120)
     };
   }
 
@@ -285,6 +345,43 @@
       email: _text(l.email || l.customerEmail || l.homeownerEmail, 160),
       phone: _text(l.phone || l.phoneNumber || l.mobile, 40),
       crmId: _text(l.customerId, 40)
+    };
+  }
+
+  // ── The job template paper (2026-12-26, quick proposal) ─────────────────
+  // A quote built from job templates can carry the template proposal's own look
+  // (record field quickQuote.paper): each job by name with its words and its
+  // price, then one total (Joe, 2026-12-26: "Jobs and one total"). The phone
+  // screen, the PDF and the email attachment draw that one document, here. The
+  // prices are the quote's own lines, one per job; the paper holds only words.
+  // Edited since (paperKey), the plain layout prints, as for any quick quote.
+  function paperKey(q) {
+    var s = _note(q && q.intro) + '|' + normalizeLines(q && q.lines).map(function (l) { return l.text + '=' + l.cents; }).join('|');
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '.' + s.length;
+  }
+  function paperFor(q, totals) {
+    var p = q && q.paper, jobs = p && Array.isArray(p.jobs) ? p.jobs : [];
+    if (!jobs.length || jobs.length !== totals.lines.length || p.key !== paperKey(q)) return null;
+    return {
+      jobs: jobs.map(function (x, i) { return { name: _text(x && x.name, 160), text: _note(x && x.text), cents: totals.lines[i].cents }; }),
+      note: _note(p.note), tier: _text(p.tier, 40), warranty: _note(p.warranty)
+    };
+  }
+  /**
+   * Logo and heading colors for the paper. NBD: the navy print logo. Another
+   * company: its own from Company Profile, or none. Never NBD's.
+   */
+  function brandFor(tenantKey, profile) {
+    var nbd = !tenantKey || tenantKey === NBD_OWNER_UID;
+    var b = nbd ? {} : (profile && profile.brand) || {};
+    if (b.legalName === 'No Big Deal Home Solutions') b = {};
+    var c = b.colors || {};
+    var hex = function (v, d) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : d; };
+    return {
+      logo: nbd ? 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo-light-bg.png' : (/^https:\/\//.test(String(b.logoUrl || '')) ? String(b.logoUrl) : ''),
+      primary: hex(c.primary, '#1A3057'), accent: hex(c.accent, DOC_ORANGE)
     };
   }
 
@@ -305,7 +402,11 @@
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
     var ky = q.kyInsurance === true;
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0 });
+    var customer = q.customer || customerFromLead(q.lead);
+    var where = q.lead || {};
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+      withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
+      depositConfig: q.depositConfig });
     var termsText = _note(q.termsText) || terms.text;
     // A Kentucky insurance job keeps the statutory wording whatever was typed.
     if (ky) termsText = terms.text;
@@ -314,16 +415,18 @@
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
     return {
       company: q.company || Object.assign({}, NBD_COMPANY),
-      customer: q.customer || customerFromLead(q.lead),
+      customer: customer,
       number: _text(q.number, 60),
       title: _text(q.title, 120) || 'Proposal',
       quoteDate: quoteDate,
       validThrough: validThrough,
       intro: _note(q.intro),
       totals: totals,
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText },
+      paper: paperFor(q, totals),
+      brand: q.brand || brandFor(''),
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: ky ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -332,6 +435,10 @@
   function customerText(model) {
     var m = model || {};
     var parts = [m.title, m.intro, m.terms && m.terms.text];
+    if (m.paper) {
+      parts.push(m.paper.warranty, m.paper.note);
+      m.paper.jobs.forEach(function (x) { parts.push(x.name, x.text); });
+    }
     ((m.totals && m.totals.lines) || []).forEach(function (l) { parts.push(l.text); });
     ((m.totals && m.totals.options) || []).forEach(function (l) { parts.push(l.text); });
     (m.photos || []).forEach(function (p) { parts.push(p.caption); });
@@ -387,9 +494,88 @@
     '.ph .cap{font-size:9pt;color:#4C4C4D;margin-top:3px}'
   ].join('\n');
 
+  // The job template paper, as job-templates-ui.js draws it (.jt-prop), at
+  // letter size and on a phone. Print keeps the wide layout.
+  var PAPER_CSS = [
+    '@page{size:Letter;margin:14mm 15mm 18mm 15mm}',
+    '*{box-sizing:border-box}',
+    'body{margin:0;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;font-size:13px;line-height:1.5;-webkit-text-size-adjust:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+    'h2,h3,.kind,.co,.for b,.tots .g{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif}',
+    '.head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start}',
+    '.logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain}',
+    '.co{grid-column:1/-1;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:10px;line-height:1.2}',
+    '.co.big{font-size:22px;margin-top:0;overflow-wrap:anywhere;grid-column:1}',
+    '.coline{grid-column:1/-1;font-size:11px;color:#4b5a6e;margin-top:3px}',
+    '.kind{grid-column:1/-1;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin-top:6px}',
+    '.meta{grid-column:2;grid-row:1;font-size:12px;line-height:1.5;color:#4b5a6e;text-align:right;white-space:nowrap}',
+    'hr{border:none;border-top:2px solid #1a202c;margin:16px 0 18px}',
+    '.for{margin:0 0 14px;color:#14181F}.for b{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#4C4C4D}',
+    '.scope{margin:0;padding:12px 0;border-bottom:1px solid #e2e8f0;page-break-inside:avoid}.scope h3{display:flex;justify-content:space-between;gap:16px;margin:0 0 4px;font-size:17px;line-height:1.25;font-weight:800;color:#12223D}.scope h3 span:last-child{white-space:nowrap}.scope p{margin:0 0 4px;color:#3b4a5e;line-height:1.6}',
+    'table{width:100%;border-collapse:collapse;margin-top:14px}',
+    'tr{page-break-inside:avoid}',
+    'td{padding:9px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35}',
+    '.num{text-align:right;white-space:nowrap}',
+    '.tots{margin:16px 0 0 auto;max-width:320px;font-size:14px;page-break-inside:avoid}',
+    '.tots div{display:flex;justify-content:space-between;padding:5px 0;color:#334155}',
+    '.tots .g{border-top:2px solid #1a202c;margin-top:6px;padding-top:10px;font-size:18px;font-weight:800;color:#12223D}',
+    'h2{font-size:12px;font-weight:800;color:#12223D;margin:20px 0 4px;text-transform:uppercase;letter-spacing:.08em}',
+    '.sec{page-break-inside:avoid;color:#334155}.sec p{margin:0 0 6px}.war{margin-top:16px}',
+    '.pics{page-break-before:always}.pic{page-break-inside:avoid;margin:0 0 12px}.pic img{max-width:100%;max-height:320px}',
+    '.small{font-size:11px;color:#5b6b80;line-height:1.5}',
+    '.accept{border:1px solid #DFE2E7;border-radius:6px;padding:12px 14px;margin-top:18px;page-break-inside:avoid}.accept h2{margin-top:0}',
+    '.chk{display:flex;gap:8px;align-items:flex-start;margin:6px 0}',
+    '.box{display:inline-block;width:13px;height:13px;border:1.5px solid #1A3057;border-radius:2px;flex:0 0 auto;margin-top:3px}',
+    '.sig{display:flex;gap:20px;margin-top:26px}.sig div{flex:1;border-top:1px solid #14181F;padding-top:3px;font-size:11px;color:#4C4C4D}.sig .d{flex:0 0 110px}',
+    '@media screen{body{max-width:820px;margin:0 auto;padding:28px 34px 40px}}',
+    '@media screen and (max-width:640px){body{padding:18px 14px 32px}.co.big{grid-column:1/-1;grid-row:2}}'
+  ].join('\n');
+
+  function renderPaper(m, opts) {
+    var c = m.company || {}, cu = m.customer || {}, t = m.totals, p = m.paper, b = m.brand || brandFor('');
+    var h = [];
+    h.push('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(m.title + (m.number ? ' ' + m.number : '')) + '</title>');
+    if (opts.fonts !== false) h.push('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap">');
+    h.push('<style>' + PAPER_CSS + '\n.co{color:' + b.primary + '}.kind{color:' + b.accent + '}</style></head><body>');
+    h.push('<div class="head">' + (b.logo ? '<img class="logo brand-mark" alt="" src="' + esc(b.logo) + '">' : '')
+      + '<div class="co' + (b.logo ? '' : ' big') + '">' + esc(c.name) + '</div>'
+      + '<div class="coline">' + [c.phone, c.email].filter(Boolean).map(esc).join(' &middot; ') + '</div>'
+      + '<div class="kind">Project Proposal</div>'
+      + '<div class="meta">' + esc(longDate(m.quoteDate)) + (m.number ? '<br>No. ' + esc(m.number) : '') + (p.tier ? '<br>' + esc(p.tier) + ' tier' : '') + '</div></div><hr>');
+    if (cu.name || cu.address) h.push('<div class="for"><b>Prepared for</b> ' + esc(cu.name) + (cu.address ? '<br>' + esc(cu.address) : '') + '</div>');
+    p.jobs.forEach(function (x) {
+      h.push('<div class="scope"><h3><span>' + esc(x.name) + '</span><span>' + fmtCents(x.cents) + '</span></h3>' + (x.text ? _para(x.text) : '') + '</div>');
+    });
+    if (p.note) h.push('<p class="small">' + esc(p.note) + '</p>');
+    h.push('<div class="tots">');
+    if (t.baseTaxCents > 0) h.push('<div><span>Subtotal</span><span>' + fmtCents(t.baseSubtotalCents) + '</span></div>');
+    if (t.baseTaxCents > 0) h.push('<div><span>Tax</span><span>' + fmtCents(t.baseTaxCents) + '</span></div>');
+    h.push('<div class="g"><span>Total</span><span>' + fmtCents(t.baseTotalCents) + '</span></div></div>');
+    if (t.options.length) {
+      h.push('<h2>Optional add-ons</h2><p class="small">Not included in the total above.</p><table><tbody>');
+      t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td><td class="num">' + fmtCents(l.cents) + '</td></tr>'); });
+      h.push('</tbody></table><div class="tots"><div class="g"><span>With options</span><span>' + fmtCents(t.totalWithOptionCents) + '</span></div></div>');
+    }
+    if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
+    h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
+    h.push('<p class="small">Pricing reflects the selected scope and is valid through ' + esc(longDate(m.validThrough)) + '. Final invoice follows the signed agreement.</p>');
+    h.push('<div class="accept"><h2>Acceptance</h2><div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
+    if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the options for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
+    h.push('<p class="small">' + FINAL_CONTRACT + '</p>');
+    h.push('<div class="sig"><div>Customer signature</div><div class="d">Date</div></div>');
+    h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div class="d">Date</div></div></div>');
+    if (m.photos && m.photos.length) {
+      h.push('<div class="pics"><h2>Photos</h2>');
+      m.photos.forEach(function (x) { h.push('<div class="pic"><img alt="' + esc(x.caption || 'Photo') + '" src="' + esc(x.src) + '">' + (x.caption ? '<div class="small">' + esc(x.caption) + '</div>' : '') + '</div>'); });
+      h.push('</div>');
+    }
+    h.push('</body></html>');
+    return h.join('');
+  }
+
   function renderHtml(model, opts) {
     var m = model || {}, c = m.company || {}, cu = m.customer || {}, t = m.totals || computeTotals({});
     opts = opts || {};
+    if (m.paper) return renderPaper(m, opts);
     var coLines = [c.email, c.phone, c.website].filter(Boolean).map(esc).join(' &middot; ');
     var h = [];
     h.push('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + esc(m.title + (m.number ? ' ' + m.number : '')) + '</title>');
@@ -423,12 +609,13 @@
     h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms && m.terms.text));
     if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
     h.push('</div>');
-    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signoff) + '</div><div class="small">' + esc(c.name) + '</div></div>');
+    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the option' + (t.options.length > 1 ? 's' : '') + ' for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
+    h.push('<div class="small">' + FINAL_CONTRACT + '</div>');
     h.push('<div class="sig"><div>Customer signature</div><div style="flex:0 0 140px">Date</div></div>');
-    h.push('<div class="sig"><div>' + esc(c.signoff || c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
+    h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
     if (m.photos && m.photos.length) {
       h.push('<div class="photos"><h2>Photos</h2><div class="pgrid">');
       m.photos.forEach(function (p) {
@@ -497,6 +684,7 @@
       amount: t.baseTotalCents / 100,
       status: x.status || 'Draft',
       validUntil: m.validThrough,
+      validThrough: m.validThrough, // the name the estimate link and the proposal read
       quickQuote: {
         v: 1,
         number: m.number,
@@ -505,6 +693,8 @@
         intro: m.intro,
         termsText: m.terms.text,
         termsKind: m.terms.kind,
+        depositCents: m.terms.depositCents,
+        termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
@@ -513,10 +703,33 @@
         baseTotalCents: t.baseTotalCents,
         optionTotalCents: t.optionTotalCents,
         totalWithOptionCents: t.totalWithOptionCents,
+        paper: x.paper || null,
+        breakdown: x.breakdown || null, // the priced lines behind it, for the company only: no paper, email or portal reads this
         photoIds: Array.isArray(x.photoIds) ? x.photoIds.slice(0, MAX_PHOTOS) : [],
         photoCaptions: Array.isArray(x.photoCaptions) ? x.photoCaptions.slice(0, MAX_PHOTOS).map(function (s) { return _text(s, 160); }) : []
       }
     };
+  }
+
+  /** What a card link was made for: the figures it could charge. */
+  function moneyKey(rec) {
+    var qq = (rec && rec.quickQuote) || {};
+    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, qq.termsKind === 'deposit' ? qq.depositCents : '', qq.kyInsurance === true].join('|');
+  }
+
+  /**
+   * The update for a quote saved before. Only what the editor owns is
+   * written, field by field: the status, the payment and the send record
+   * belong to the server (functions/quick-quote.js, quick-quote-paid.js), and
+   * a payment can arrive while the quote is open here. The card link goes
+   * only when the figures it was made for changed.
+   */
+  function updatePatch(rec, savedMoney) {
+    var out = {};
+    Object.keys(rec).forEach(function (k) { if (k !== 'status' && k !== 'quickQuote') out[k] = rec[k]; });
+    Object.keys(rec.quickQuote || {}).forEach(function (k) { if ((k !== 'paper' && k !== 'breakdown') || rec.quickQuote[k]) out['quickQuote.' + k] = rec.quickQuote[k]; });
+    if (moneyKey(rec) !== savedMoney) out['quickQuote.paymentLink'] = null;
+    return out;
   }
 
   /** The saved record back into buildModel input (server send path). */
@@ -530,9 +743,10 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
-      termsText: qq.termsText,
+      termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
-      number: qq.number
+      number: qq.number,
+      paper: qq.paper
     };
   }
 
@@ -554,17 +768,22 @@
     defaultDates: defaultDates,
     longDate: longDate,
     defaultTerms: defaultTerms,
+    termsEdited: termsEdited,
     cardFeeCents: cardFeeCents,
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
     customerFromLead: customerFromLead,
     quoteNumber: quoteNumber,
+    paperKey: paperKey,
+    brandFor: brandFor,
     buildModel: buildModel,
     customerText: customerText,
     renderHtml: renderHtml,
     buildEmail: buildEmail,
     toEstimateRecord: toEstimateRecord,
     inputFromRecord: inputFromRecord,
+    moneyKey: moneyKey,
+    updatePatch: updatePatch,
     esc: esc
   };
 });

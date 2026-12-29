@@ -39,14 +39,15 @@
   const JOB_FIELDS = [
     'stage', 'stageRole', 'stageStartedAt', 'stageHistory', 'closedAt', 'lostReason',
     'jobType', 'subType', 'trades', 'jobValue', 'source', 'scopeOfWork', 'damageType',
+    'fundingType', 'workType', 'lossCause', 'propertyClass', 'lenderKind', 'legacyJobType', 'warrantyAppliesManual',
     'primaryEstimateId', 'openWarrantyClaimId',
     'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
     'carrierDecisionAt', 'estimateAmount', 'deductibleOrOwedByHO', 'supplementStatus',
     'financeCompany', 'loanAmount', 'loanStatus', 'preQualLink',
     'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
     'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
-    'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
-    'installCompletedAt',
+    'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
+    'installCompletedAt', 'warrantyReg',
     'externalInvoice',
   ];
 

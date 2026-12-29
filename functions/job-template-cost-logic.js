@@ -103,6 +103,17 @@ function jtKey(templateId, index) {
 }
 
 /**
+ * The `index` jtKey() takes for one item: `item.slot` once the template editor
+ * stamped one (2026-12-22, so a moved line keeps its own cost), else its
+ * position. Mirrors itemSlot() in docs/pro/js/job-templates.js. The published
+ * templates carry no slot, so their keys are positions, as before.
+ */
+function jtSlot(item, index) {
+  const s = item && item.slot;
+  return (typeof s === 'number' && s >= 0 && s % 1 === 0) ? s : index;
+}
+
+/**
  * Pull the cost half OUT of one FULL (pre-strip) template.
  * Returns { [key]: { materialCost, laborCost } }, or null when the template
  * carries no cost data at all — the no-invented-zeroes rule extractProductCosts
@@ -121,7 +132,7 @@ function extractJtCosts(tpl) {
     const sawMat = c.materialCost != null && isFiniteNum(mat);
     const sawLab = c.laborCost != null && isFiniteNum(lab);
     if (!sawMat && !sawLab) return;
-    out[jtKey(tpl.id, i)] = {
+    out[jtKey(tpl.id, jtSlot(item, i))] = {
       materialCost: sawMat ? mat : 0,
       laborCost: sawLab ? lab : 0,
     };
@@ -235,7 +246,7 @@ function validateJtCostOverlay(overlay, publicTemplates, opts) {
     if (!t || !t.id || !Array.isArray(t.items)) return;
     t.items.forEach((item, i) => {
       const c = item && item.custom;
-      if (c && typeof c === 'object' && c.name) live.set(jtKey(t.id, i), c);
+      if (c && typeof c === 'object' && c.name) live.set(jtKey(t.id, jtSlot(item, i)), c);
     });
   });
 
@@ -278,6 +289,7 @@ module.exports = {
   SEED_VERSION,
   slugify,
   jtKey,
+  jtSlot,
   extractJtCosts,
   stripJtCosts,
   hasJtPrivateFields,

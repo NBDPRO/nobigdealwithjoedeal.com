@@ -378,6 +378,8 @@ const stormBriefingIntegration = require('./integrations/storm-briefing');
 // Thumbtack pushes, we cannot push back. Lead events land in thumbtack_leads
 // and are mirrored into the CRM pipeline by leadBridgeThumbtack (lead-bridge.js).
 const thumbtackIntegration   = require('./integrations/thumbtack');
+// New Yelp leads through Zapier → yelp_leads → leadBridgeYelp. Off until YELP_WEBHOOK_SECRET is set.
+const yelpIntegration        = require('./integrations/yelp');
 // Thursday — the Bland AI receptionist on (513) 940-5589. Post-call webhook,
 // the call-processing trigger (lead / task / notify), the live caller lookup
 // her pathway calls, and the Thursday-inbox callables. See
@@ -406,6 +408,7 @@ Object.assign(exports, voiceIntelligenceIntegration);
 Object.assign(exports, dictateIntegration);
 Object.assign(exports, stormBriefingIntegration);
 Object.assign(exports, thumbtackIntegration);
+Object.assign(exports, yelpIntegration);
 Object.assign(exports, thursdayIntegration);
 
 // Swath (getSwathReport, getSwathUsage, swathWebhook) was removed
@@ -438,6 +441,10 @@ Object.assign(exports, remoteSigningFunctions);
 // exports _test. See functions/in-person-signing.js.
 exports.recordInPersonSignature = require('./in-person-signing').recordInPersonSignature;
 exports.recordAtticOverride = require('./attic-override').recordAtticOverride;
+// One-file expense import (2026-12-27, J-085, flag bulkExpenseImport): saves the rows the owner approved, or none. By name only: it also exports _test.
+exports.expenseImport = require('./expense-import').expenseImport;
+// Year-end package for the CPA (2026-12-27, J-086, flag cpaYearEndPackage): one spreadsheet, to the company's owner only. Reads, writes nothing. By name only: it also exports _test.
+exports.yearEndPackage = require('./year-end-package').yearEndPackage;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;
@@ -451,6 +458,9 @@ exports.attestWetSigned = require('./paper-cert').attestWetSigned;
 // esign-envelope.js and the pure stamping engine in functions/esign-stamp.js.
 const esignEnvelopeFunctions = require('./esign-envelope');
 Object.assign(exports, esignEnvelopeFunctions);
+// Uploaded PDF templates (2026-12-18): a company's own contract PDF as a
+// template, and a filled copy per customer saved as an e-sign draft.
+Object.assign(exports, require('./pdf-templates'));
 // 2026-10-04: BoldSign (integrations/esign.js — sendEstimateForSignature +
 // esignWebhook) is retired. The estimate builder's "Send for signature" is
 // sendEstimateEnvelope above; reminders + link expiry run here, daily.
@@ -1050,6 +1060,9 @@ exports.subPaperworkWatch = require('./sub-paperwork-watch').subPaperworkWatch;
 // Monday 07:30 ET: one Agent-inbox report to the owner (collected last week, estimates awaiting signature,
 // calls to return, jobs this week). Never a customer or rep. DRY-RUN unless OWNER_WEEKLY_DIGEST_ENABLED=true.
 exports.ownerWeeklyDigest = require('./owner-weekly-digest').ownerWeeklyDigest;
+// Monday 07:45 ET (2026-12-27, J-058): one email to the platform owner only (lead spend, jobs won by source, margins, unpaid
+// balances). Never a customer, a rep or another company. DRY-RUN unless MONDAY_MONEY_ENABLED=true.
+exports.mondayMoneyEmail = require('./monday-money').mondayMoneyEmail;
 // 08:00 / 12:00 / 17:00 ET (2026-11-25, roadmap step 17B): the CRM lanes the office sweep and the local radar ran
 // (first-contact reminders, quiet proposals, overdue follow-ups, 30-day / one-year check-in drafts) filed through
 // crmMcp's runTool as Marcus / Tucker with dedupe keys, for companies with agent_settings.officePlanner === true.
@@ -1068,6 +1081,8 @@ exports.callCenterAction = require('./call-center').callCenterAction;
 // A call's follow-up task ticked anywhere → taskDone on the call, so a kept
 // promise drops off "needs you" (Home, the Call Center, callWatch).
 exports.onCallTaskWrite = require('./call-center').onCallTaskWrite;
+// A number put on a customer → that customer's waiting calls (on nobody yet) link to them.
+exports.onLeadNumberWrite = require('./call-center').onLeadNumberWrite;
 // The Call Center "Said you'd do" deck: every open item the sweep email is
 // built from, uncapped (owner / platform admin only).
 exports.callPromisesList = require('./call-center').callPromisesList;
@@ -1241,6 +1256,12 @@ exports.priceLedgerRecord = priceLedger.priceLedgerRecord;
 // Slice 9 (2026-11-18): read a supplier's PDF or photo into draft price lines for the
 // Import prices screen. Saves no price; capped per company per month; dark behind the flag.
 exports.priceDocRead = require('./price-doc-read').priceDocRead;
+// Slice 6 (2026-12-20): live big-box shelf prices (Home Depot, Menards, Lowe's) into the
+// ledger as dated live_shelf rows, never a cost or sell change. Dark: the flag, the tenant's
+// server-only config doc, and RETAIL_PRICE_CHECK_ENABLED / PRICE_REFRESH_ENABLED.
+const priceRetailCheck = require('./price-retail-check');
+exports.priceCheckRetail = priceRetailCheck.priceCheckRetail;
+exports.priceRetailRefresh = priceRetailCheck.priceRetailRefresh;
 
 // Server-side plan-usage tracking (Audit A follow-up, Batch 3 of the
 // audit-driven rollups). Closes the KNOWN GAP where client-side

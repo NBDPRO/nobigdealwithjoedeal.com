@@ -621,7 +621,7 @@ function _renderLogEstLines() {
   const list = mk('div', 'qq-rows');
   _logEstRows.forEach((row, i) => {
     const r = mk('div', 'qq-row');
-    const t = mk('input', 'ui-input'); t.type = 'text'; t.maxLength = 300; t.placeholder = 'Work description';
+    const t = mk('input', 'ui-input'); t.type = 'text'; t.maxLength = 600; t.placeholder = 'Work description';
     t.setAttribute('aria-label', 'Line ' + (i + 1) + ' description'); t.value = row.text;
     t.addEventListener('input', () => { row.text = t.value; _syncLogEstTotal(); });
     const p = mk('input', 'ui-input qq-price'); p.type = 'text'; p.placeholder = '$0.00'; p.setAttribute('inputmode', 'decimal');
@@ -653,13 +653,22 @@ window.openEstimateModal = function() {
   if (window.NBDRole && !window.NBDRole.guard()) return;
   document.getElementById('estimateAmount').value = '';
   document.getElementById('estimateNotes').value = '';
+  // Package names: the stored value stays Good/Better/Best; another company sees its
+  // own tier labels (Joe, 2026-12-22, J-006 SWP-016). NBD's are in the page.
+  const _TR = window.NBDTenantRules;
+  if (_TR && typeof _TR.labelOverride === 'function') {
+    Array.prototype.forEach.call(document.querySelectorAll('#estimateType option'), function (o) {
+      const lab = _TR.labelOverride(String(o.value).toLowerCase());
+      if (lab) o.textContent = lab;
+    });
+  }
   // Line items (J-021 Bug 13): start with none; "+ Add line" adds a row.
   _logEstRows = [];
   _renderLogEstLines();
   // The line math loads on first use (no boot tag; customer.html is at its
   // script-tag ceiling).
   if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-    window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1').then(_syncLogEstTotal, function () {});
+    window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=2').then(_syncLogEstTotal, function () {});
   }
   // Number, date, status, valid-through, source PDF (CRM-004, customer-estimate-log.js).
   if (window.NBDEstimateLog) window.NBDEstimateLog.resetForm();
@@ -684,7 +693,7 @@ window.saveEstimate = async function() {
   let lineItems = null;
   if (typeof _logEstHasLines === 'function' && _logEstHasLines()) {
     if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-      try { await window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1'); } catch (_) { /* refused below */ }
+      try { await window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=2'); } catch (_) { /* refused below */ }
     }
     const P = window.NBDLogEstimateLines;
     if (!P) { _nbdNotify('Line items did not load. Refresh the page and try again.', 'error'); return; }
@@ -799,9 +808,11 @@ window.saveEstimate = async function() {
           // estimate still saves; the lead is just left untouched.
           const existingVal = Number(lead.jobValue) || 0;
           const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+          const usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
           const useNew = await ask(
-            `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-            `Use this new estimate's $${amount.toLocaleString()} instead?`
+            `This lead's job value is currently ${usd(existingVal)} (from an earlier estimate). ` +
+            `Use this new estimate's ${usd(amount)} instead? The estimate is saved either way.`,
+            { confirmText: `Use ${usd(amount)}`, cancelText: `Keep ${usd(existingVal)}` }
           );
           if (useNew) {
             await window.updateDoc(leadRef, {

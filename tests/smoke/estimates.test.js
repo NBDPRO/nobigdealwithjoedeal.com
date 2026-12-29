@@ -280,7 +280,7 @@ section('Phase 3: homeowner presentation mode (Good/Better/Best)');
   // restores; the current tier keeps the replay-aware truthful total.
   assert('triTierTotals prefers per-SQ prices and restores tier after swap',
     // Five tiers since 2026-10-02: the all-null map is _none() over _v2Tiers().
-    /function triTierTotals\(current\)[\s\S]{0,400}current\.prices[\s\S]{0,1400}state\.tier = orig;/.test(src)
+    /function triTierTotals\(current\)[\s\S]{0,800}current\.prices[\s\S]{0,1400}state\.tier = orig;/.test(src)
       && /const _none = \(\) => \{ const o = \{\}; _v2Tiers\(\)\.forEach\(t => \{ o\[t\] = null; \}\); return o; \};/.test(src));
   // The current tier still shows the truthful replay-aware total — but it is
   // no longer taken from a DIFFERENT code path than its siblings. That early
@@ -358,7 +358,8 @@ section('Photo embeds: selected photos ride the estimate everywhere');
   // client renders them above the total.
   const portal = read(path.join(FUNCTIONS, 'portal.js'));
   assert('getEstimateForView whitelist passes photos URL-only',
-    /photos:\s*Array\.isArray\(est\.photos\)[\s\S]{0,200}\.map\(p => \(\{ url: p\.url \}\)\)/.test(portal));
+    /photos:\s*await swapEstimatePhotos\(est\.photos,/.test(portal)
+    && /return list\.map\(\(p\) => \(\{ url: byId\.get\(p\.id\) \|\| p\.url \}\)\);/.test(read(path.join(ROOT, 'functions/customer-photo-url.js'))));
   const view = read(path.join(PRO_JS, 'estimate-view.js'));
   assert('shared view renders the Your Property photo grid',
     /Your Property/.test(view) && /est\.photos\.forEach/.test(view));
@@ -377,7 +378,7 @@ section('Items step: "✓ Selected (N)" filter shows WHAT is picked, not just ho
   // Rows carry RESOLVED qty + line total (the real numbers), not catalog
   // list price — that's what makes it a scope list instead of a filter.
   assert('rows use resolved lines (qty + lineTotal) with catalog fallback',
-    /function renderSelectedList\(catDiv, cat\)[\s\S]{0,900}getCurrentEstimate\(\)[\s\S]{0,300}byCode\[l\.code\] = l/.test(src)
+    /function renderSelectedList\(catDiv, cat\)[\s\S]{0,900}getCurrentEstimate\(\)[\s\S]{0,300}byCode\[lk\[i\]\] = l/.test(src)
     && /qty: line \? \(Number\(line\.quantity\) \|\| 0\) : null/.test(src));
   assert('pass-through lines are included in the selected view',
     /\(state\.passThru \|\| \[\]\)\.forEach\(p => \{[\s\S]{0,300}passThru: true/.test(src));
@@ -387,7 +388,7 @@ section('Items step: "✓ Selected (N)" filter shows WHAT is picked, not just ho
   // not the Review pane's .v2-scope-item.
   assert('remove-selected case wired to removeFromScope',
     /case 'remove-selected':[\s\S]{0,400}removeFromScope\(code\)/.test(src)
-    && /data-action="remove-selected" data-code="\$\{esc\(r\.code\)\}"/.test(src));
+    && /data-action="remove-selected" data-code="\$\{esc\(r\.key \|\| r\.code\)\}"/.test(src));
   // Two dead-end guards: removing the last pick, and searching from the view.
   assert('removing the last selection falls back to All',
     /if \(state\.categoryFilter === 'selected' && selectedCount === 0\) state\.categoryFilter = 'all';/.test(src));
@@ -650,7 +651,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
     /class="nbd-sup-photo" data-kind="' \+ kind \+ '" data-idx="' \+ idx/.test(supUi));
   assert('photo picker queries the lead\'s photos collection and excludes deleted',
     /window\.where\('leadId', '==', leadId\)/.test(supUi)
-    && /p\.url && !p\.deleted/.test(supUi));
+    && /link && !p\.deleted/.test(supUi));
   assert('picker attaches {id,url} entries via setItemPhotos',
     /\.map\(p => \(\{ id: p\.id, url: p\.url \}\)\)/.test(supUi)
     && /setItemPhotos\(sup, kind, idx, chosen\)/.test(supUi));
@@ -665,7 +666,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
     && /case 'edit-note':/.test(v2)
     && /class="line-note"/.test(v2));
   assert('saved rows persist the note and reopen restores it into overrides',
-    /note:\s*\(\(state\.scope \|\| \[\]\)\.find\(s => s\.code === line\.code\)\?\.overrides\?\.note \?\? null\)/.test(v2)
+    /note:\s*\(own\?\.overrides\?\.note \?\? null\)/.test(v2)
     && /r\.note \? \{ note: String\(r\.note\) \} : \{\}/.test(v2));
   // Since 2026-10-04 the signed contract is built on the SERVER from the
   // saved estimate (estimate-esign-pdf.js), so finalize() is the one client

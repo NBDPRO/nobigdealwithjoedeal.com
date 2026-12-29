@@ -248,7 +248,7 @@ const labelDoc = (extra) => Object.assign({ id: PERSONAL, kind: 'personal', poli
     && LG.indexLabels([{ id: PERSONAL, data: { kind: 'spam', capture: 'off' } }])[PERSONAL].capture === '');
   ok('the chip says "not recorded"', LG.chipFor({ kind: 'personal', policy: 'hide', capture: 'off' }).text === 'Personal · hidden number · not recorded');
   const rules = read('firestore.rules');
-  ok('rules: capture only "off", only on personal', /d\.capture == 'off' && d\.kind == 'personal'/.test(rules) && /'ackAtMs', 'capture'\]/.test(rules));
+  ok('rules: capture only "off", only on personal', /d\.capture == 'off' && d\.kind == 'personal'/.test(rules) && /'ackAtMs', 'capture'(, 'leadId')?\]/.test(rules));
   const ui = read('docs/pro/js/contact-labels.js');
   ok('the sheet asks before anything stops: a first Personal pick shows the confirm, with what stays untouched',
     /confirmPersonal\(s\); return;/.test(ui) && /Calls and texts already in the CRM stay exactly as they are/.test(ui)

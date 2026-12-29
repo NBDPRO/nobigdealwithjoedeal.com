@@ -7,7 +7,7 @@
 [#heat] Heat from the house melts the snow up high. [#run] It runs down to the cold *eave* [#freeze] and freezes into an *ice dam*. [#pool] Melt pools behind it.
 
 ## back
-[#back] That water backs up *under* the shingles. [#downhill] Shingles shed water downhill, not uphill. [#rot] It finds nail holes, then the deck, then your ceiling. [#wind] Wind-driven rain does the same.
+[#back] That water backs up, *under* the shingles. [#downhill] Shingles shed water downhill, not uphill. [#rot] It finds nail holes, then the deck, then your ceiling. [#wind] Wind-driven rain does the same.
 
 ## shield
 [#shield] *Ice and water shield* is a self-sticking rubberized membrane. [#seal] It bonds to the deck and seals around nails. [#where] It goes along the eaves, [#valleys] in valleys [#pipes] and around vents and skylights.

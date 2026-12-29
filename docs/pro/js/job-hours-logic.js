@@ -61,6 +61,9 @@
     var def = TYPES[t.type], e = o.estimate, quantity = 1;
     if (t.type === 'replacement') {
       quantity = num(e.sq);
+      // A garage roof quoted with the house (job-templates.js) is this job's work too.
+      var garage = e.garageRoof ? num(e.garageRoof.sq) : NaN;
+      if (quantity > 0 && garage > 0) quantity = Math.round((quantity + garage) * 100) / 100;
       if (!(quantity > 0)) return { ok: false, reason: 'The estimate has no squares, so there is nothing to multiply the book time by.' };
     }
     var result = LH().estimate({

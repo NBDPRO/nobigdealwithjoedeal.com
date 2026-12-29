@@ -85,7 +85,7 @@ window.setCoverPhotoFromPopup = async function (idx) {
     if (typeof window._closePhotoActionPopup === 'function') window._closePhotoActionPopup();
   } catch (e) {
     console.error('Set cover failed:', e);
-    if (typeof window.showToast === 'function') window.showToast('Could not set cover: ' + e.message, 'error');
+    showToast('Could not set cover: ' + e.message, 'error');
   }
 };
 
@@ -580,7 +580,7 @@ window.saveTask = async function() {
     try { sync = await _settle(promise); }
     catch (e) {
       console.error('[open-tasks] write failed:', e);
-      if (typeof window.showToast === 'function') window.showToast('Not saved: ' + ((e && e.message) || 'try again'), 'error');
+      showToast('Not saved: ' + ((e && e.message) || 'try again'), 'error');
       return false;
     }
     if (typeof window.showToast === 'function') {
@@ -601,7 +601,19 @@ window.saveTask = async function() {
     input.addEventListener('change', async () => {
       if (!input.value) return;
       input.disabled = true;
-      const patch = ev ? { eventAt: new Date(input.value).toISOString() } : { dueDate: input.value };
+      // A moved event clears the sent marker (null: this page has no deleteField;
+      // the reminder cron skips only a truthy one), so it reminds for the new time.
+      // The same instant picked again is not a move: the marker stays, so the
+      // next tick does not push twice for a time that never changed. endAt
+      // (lead-events.js: eventAt + durationMin) follows the start.
+      let patch;
+      if (ev) {
+        const when = new Date(input.value).toISOString();
+        patch = { eventAt: when };
+        if (Date.parse(when) !== Date.parse(t.eventAt)) patch.reminderSentAt = null;
+        const len = Number(t.durationMin);
+        if (isFinite(len) && len > 0) patch.endAt = new Date(Date.parse(when) + len * 60000).toISOString();
+      } else patch = { dueDate: input.value };
       const ok = await _write(window.updateDoc(_ref(t.id), patch), ev ? 'Event moved' : 'Task rescheduled');
       if (ok) { Object.assign(t, patch); render(_leadId, _rows); }
       else input.disabled = false;
@@ -778,16 +790,16 @@ window.copyBookingLink = function() {
   if (!url) { showToast('No booking link configured', 'error'); return; }
   const name = window._bookingCustomerName;
   // M1 brand parity (customer-bootstrap.module.js pattern): NBD keeps
-  // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
+  // 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's copy.
-  const _b = (window._brand && window._brand()) || {};
-  const signOff = _b.smsSignOff || ((!_b.legalName || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _b.legalName);
   // The ask follows whichever visit type the rep picked in
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording
   // for any surface that sets _bookingUrl without a kind.
   const ask = window._bookingAsk || 'set up a free roof inspection';
-  const text = `Hey${name ? ' ' + name : ''}, this is ${signOff}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
+  const text = `Hey${name ? ' ' + name : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copyBookingBtn');
     if (btn) { btn.textContent = '✅ Copied!'; setTimeout(() => btn.textContent = '📋 Copy Booking Link', 2000); }
@@ -947,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -960,6 +972,8 @@ async function _nbdInvoicePipeline(fnName) {
 // is already on this page, resolves immediately if the file is present, and
 // dedupes concurrent calls.
 window.NBDCustomerInvoices = {
+  // Total, paid, left on one page (job-statement.js, on demand).
+  statement: (id) => window.ScriptLoader.load('js/job-statement.js?v=2').then(() => window.NBDJobStatement.open(id)),
   // Record payment (2026-10-03): ONE sheet for money that came in on this
   // job — check, Zelle, cash, card or ACH outside Stripe — whether or not
   // the job has an invoice yet (invoice-pipeline.js recordPaymentUI makes it
@@ -977,7 +991,23 @@ window.NBDCustomerInvoices = {
       if (paid && window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(leadId, _before);
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
+      showToast('Could not open the payment form. Reload and try again.', 'error');
+    }
+  },
+  // New invoice (2026-12-20, Grok QA P0): the panel had no way to start an
+  // invoice. Opens invoice-pipeline.js createInvoiceUI (pick one of this
+  // customer's estimates; one live invoice per job), then repaints the panel.
+  newInvoice: async function (leadId) {
+    leadId = leadId || window._customerId;
+    if (!leadId) return;
+    try {
+      const IP = await _nbdInvoicePipeline('createInvoiceUI');
+      await IP.createInvoiceUI(leadId);
+      const reload = window.loadInvoices;
+      if (typeof reload === 'function') await reload(leadId);
+    } catch (err) {
+      console.error('[invoices] newInvoice failed', err);
+      showToast('Could not open the invoice form. Reload and try again.', 'error');
     }
   },
   // Link outside invoice (2026-12-16): an invoice made outside the CRM goes
@@ -997,7 +1027,7 @@ window.NBDCustomerInvoices = {
       if (linked && typeof reloadInvoices === 'function') await reloadInvoices(leadId);
     } catch (err) {
       console.error('[invoices] linkExternal failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
+      showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
     }
   },
   // "Send receipt" (2026-10-04): ONE tap sends that payment's drafted
@@ -1018,7 +1048,7 @@ window.NBDCustomerInvoices = {
       }
     } catch (err) {
       console.error('[invoices] sendReceipt failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not send the receipt. Reload and try again.', 'error');
+      showToast('Could not send the receipt. Reload and try again.', 'error');
     }
   },
   // "Send balance" on a part-paid invoice: the existing send sheet (email /
@@ -1032,7 +1062,7 @@ window.NBDCustomerInvoices = {
       if (typeof reload === 'function' && window._customerId) await reload(window._customerId);
     } catch (err) {
       console.error('[invoices] sendBalance failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the send form. Reload and try again.', 'error');
+      showToast('Could not open the send form. Reload and try again.', 'error');
     }
   },
   // "Draft deposit — review & send" (2026-10-03): the draft deposit invoice
@@ -1047,7 +1077,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1055,7 +1085,7 @@ window.NBDCustomerInvoices = {
       window.InvoicePipeline.showInvoiceDetailModal(invoiceId);
     } catch (err) {
       console.error('[invoices] review failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the invoice. Reload and try again.', 'error');
+      showToast('Could not open the invoice. Reload and try again.', 'error');
     }
   },
   // Void (2026-11-16): the owner side voids an ordinary invoice that has no
@@ -1072,7 +1102,7 @@ window.NBDCustomerInvoices = {
       if (!window._db && window.db) window._db = window.db;
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-void.js?v=1');
+        await window.ScriptLoader.load('js/invoice-void.js?v=2');
       }
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) throw new Error('NBDInvoiceVoid missing after load');
       const done = await window.NBDInvoiceVoid.voidInvoiceUI(invoiceId);
@@ -1080,7 +1110,7 @@ window.NBDCustomerInvoices = {
       if (done && typeof reload === 'function' && window._customerId) await reload(window._customerId);
     } catch (err) {
       console.error('[invoices] voidInvoice failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not void the invoice. Reload and try again.', 'error');
+      showToast('Could not void the invoice. Reload and try again.', 'error');
     }
   },
   markPaid: async function (invoiceId) {
@@ -1100,7 +1130,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1239,9 +1269,12 @@ window.loadInvoices = async function(leadId) {
     // Offered on an ordinary invoice with no money on it; voidInvoiceUI re-checks everything.
     const voidable = (inv) => canVoid && inv.deleted !== true && inv.source !== 'backfill' && inv.source !== 'stripe'
       && !['paid', 'void', 'cancelled', 'sending'].includes(String(inv.status || ''))
-      && !inv.stripePaymentLink && !inv.stripeHostedUrl && !inv.achPending
+      && (!inv.stripePaymentLink || /^plink_/.test(String(inv.stripeInvoiceId || ''))) && !inv.stripeHostedUrl && !inv.achPending
       && !(Array.isArray(inv.supplementIds) && inv.supplementIds.length)
       && paidCentsOf(inv) === 0 && !(parseFloat(inv.amountPaid) > 0);
+    // Open an unpaid invoice of our own: its screen has Send and the pay link (2026-12-22).
+    const openable = (inv, bal) => bal > 0 && inv.deleted !== true && !['paid', 'void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || ''))
+      && !['external', 'stripe', 'backfill'].includes(String(inv.source || ''));
     // Record payment (2026-10-03): money in on this job, invoice or not —
     // the only way to log a check / Zelle / cash on a job with no invoice.
     const recordBtn = '<button type="button" class="btn btn-orange ipx-rp-open" data-rp-open'
@@ -1276,11 +1309,14 @@ window.loadInvoices = async function(leadId) {
     const externals = ((_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
       ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [])
       .filter((x) => !(x.number && _linkedKeys.indexOf(_XI ? _XI.numberKey(x.number) : String(x.number).trim().toUpperCase()) >= 0));
+    const newInvBtn = '<button type="button" class="btn btn-orange" data-inv-new'
+      + ' data-action="NBDCustomerInvoices.newInvoice" data-arg="' + esc(leadId) + '">+ New invoice</button>';
     const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
-      + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>';
+      + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>'
+      + '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.statement">Statement</button>';
 
     if (!invoices.length && !externals.length) {
-      document.getElementById('invoiceList').innerHTML = recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
+      document.getElementById('invoiceList').innerHTML = newInvBtn + recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
 
@@ -1346,7 +1382,7 @@ window.loadInvoices = async function(leadId) {
     const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
     const voidedN = invoices.filter(isVoided).length;
     const showVoided = window._nbdShowVoidInv === true;
-    let html = recordBtn + linkBtn;
+    let html = newInvBtn + recordBtn + linkBtn;
     let draftTotal = 0;
     // CRM-006: per-invoice owed facts for the paid-in-full close prompt
     // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.
@@ -1385,7 +1421,8 @@ window.loadInvoices = async function(leadId) {
       // ky-insurance-law.js payUrlUnlessHeld reads both and returns '' while
       // the Kentucky insurance hold applies (KRS 367.626). FAIL CLOSED: no
       // jurisdiction module or no lead on the page → no Pay button.
-      const safePayUrl = (_J && typeof _J.payUrlUnlessHeld === 'function' && _payLead)
+      // A link that was used up or switched off (payLinkClosedId) is not offered.
+      const safePayUrl = (_J && typeof _J.payUrlUnlessHeld === 'function' && _payLead && !(inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId))
         ? (_J.payUrlUnlessHeld(_payLead, inv, new Date(), _J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {}))) || null) : null;
       // Invoices are stamped `createdAt`; fall back to a legacy `date` if any
       // old doc carried one. Guard against an unparseable value so a single bad
@@ -1412,6 +1449,9 @@ window.loadInvoices = async function(leadId) {
             ${depDraft ? `
               <button type="button" class="doc-btn" data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
                       title="Open the draft, check it, then Send">Review &amp; send</button>
+            ` : openable(inv, bal) ? `
+              <button type="button" class="doc-btn" data-open-invoice data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
+                      title="Open it to send it, or to make or copy its pay link">Open invoice</button>
             ` : ''}
             ${safeStatus !== 'paid' && safePayUrl ? `
               <a href="${esc(safePayUrl)}" target="_blank" rel="noopener noreferrer" class="doc-btn">Pay</a>
@@ -1430,7 +1470,7 @@ window.loadInvoices = async function(leadId) {
               <button type="button" class="doc-btn" data-void-invoice data-action="NBDCustomerInvoices.voidInvoice" data-arg="${esc(inv.id)}"
                       title="Nothing was paid on it: void it (kept with your reason)">Void</button>
             ` : ''}
-            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount) ? `
+            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount && !(inv.ohioHold === true && inv.milestoneReleased !== true)) ? `
               <button type="button" class="doc-btn ipx-send-balance" data-send-balance data-action="NBDCustomerInvoices.sendBalance" data-arg="${esc(inv.id)}"
                       title="Send the remaining balance — you pick email, text or portal">Send balance</button>
             ` : ''}
@@ -1595,7 +1635,7 @@ window.toggleHomeownerShare = async function (photoId) {
     photo.sharedWithHomeowner = prev;
     if (typeof updatePhotoTile === 'function') updatePhotoTile(photoId);
     console.error('toggleHomeownerShare failed:', err);
-    if (window.showToast) window.showToast('Could not update share state', 'error');
+    showToast('Could not update share state', 'error');
   }
 };
 
@@ -1818,7 +1858,7 @@ window.applyBulkPhotoUpdate = async function(field, rawValue) {
     }
   } catch (err) {
     console.error('Bulk photo update failed:', err);
-    if (window.showToast) window.showToast('Bulk update failed: ' + (err && err.message || 'unknown error'), 'error');
+    showToast('Bulk update failed: ' + (err && err.message || 'unknown error'), 'error');
   }
 };
 
@@ -1856,10 +1896,10 @@ window.applyBulkPhotoDelete = async function() {
     // delete until that fix).
     try { await window.__NBD_CALL_REGISTRY.loadPhotos(window._customerId); } catch(e) {}
 
-    if (window.showToast) window.showToast('✓ Deleted ' + ids.length + ' photo' + (ids.length === 1 ? '' : 's'), 'success');
+    showToast('✓ Deleted ' + ids.length + ' photo' + (ids.length === 1 ? '' : 's'), 'success');
   } catch (err) {
     console.error('Bulk photo delete failed:', err);
-    if (window.showToast) window.showToast('Bulk delete failed: ' + (err && err.message || 'unknown error'), 'error');
+    showToast('Bulk delete failed: ' + (err && err.message || 'unknown error'), 'error');
   }
 };
 
@@ -2330,17 +2370,17 @@ document.addEventListener('click', async function (ev) {
   ev.preventDefault();
   if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return;
   const PS = window.NBDPhoneShare;
-  if (!PS || typeof PS.reportStop !== 'function') { if (window.showToast) window.showToast('Still loading — try again in a moment', 'error'); return; }
+  if (!PS || typeof PS.reportStop !== 'function') { showToast('Still loading — try again in a moment', 'error'); return; }
   const ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
   if (!(await ask('Record that this customer replied STOP? Nobody at your company will be able to text this number again (they can text START to resume).'))) return;
   btn.disabled = true;
   const r = await PS.reportStop({ leadId: btn.getAttribute('data-comm-lead'), logId: btn.getAttribute('data-comm-stop') });
   if (r && r.ok) {
     btn.textContent = 'STOP recorded';
-    if (window.showToast) window.showToast('Recorded — this customer won’t be texted again', 'success');
+    showToast('Recorded — this customer won’t be texted again', 'success');
   } else {
     btn.disabled = false;
-    if (window.showToast) window.showToast('Could not record it: ' + ((r && r.reason) || 'error'), 'error');
+    showToast('Could not record it: ' + ((r && r.reason) || 'error'), 'error');
   }
 });
 
@@ -2563,10 +2603,10 @@ window.quickSaveMeta = async function() {
       renderPhotoGrid();
     }
 
-    if (window.showToast) window.showToast('Photo updated', 'success');
+    showToast('Photo updated', 'success');
   } catch (error) {
     console.error('Error saving photo metadata:', error);
-    if (window.showToast) window.showToast('Failed to save: ' + error.message, 'error');
+    showToast('Failed to save: ' + error.message, 'error');
   }
 };
 
@@ -2598,10 +2638,10 @@ window.deletePhoto = async function(photoId) {
     // see the bulk-delete handler's comment above for why.
     try { await window.__NBD_CALL_REGISTRY.loadPhotos(window._customerId); } catch(e) {}
 
-    if (window.showToast) window.showToast('Photo deleted', 'success');
+    showToast('Photo deleted', 'success');
   } catch (error) {
     console.error('Error deleting photo:', error);
-    if (window.showToast) window.showToast('Failed to delete: ' + error.message, 'error');
+    showToast('Failed to delete: ' + error.message, 'error');
   }
 };
 
@@ -2640,7 +2680,7 @@ const DOC_PREREQUISITES = {
   lien_waiver:          { needs: ['address'], label: 'Lien Waiver', msg: 'Add the property address first.' },
   right_to_cancel:      { needs: ['address'], label: 'Right to Cancel', msg: 'Add the property address first.' },
   material_selection:   { needs: ['address'], label: 'Material & Color Selection', msg: 'Add the property address first.' },
-  proposal_options:     { needs: ['estimate'], label: 'Good-Better-Best Options', msg: 'Build an estimate first — its package prices fill the page.' },
+  proposal_options:     { needs: ['estimate'], label: 'Roof System Options', msg: 'Build an estimate first — its package prices fill the page.' },
   insurance_next_steps: { needs: ['address'], label: 'Insurance Next Steps', msg: 'Add the property address first.' },
   // Phase 5 (flag docClauseSetV1): only reachable while the flag is on.
   property_condition:   { needs: ['address'], label: 'Property Condition & Access', msg: 'Add the property address first.' },
@@ -2919,7 +2959,7 @@ window._DOC_TEMPLATE_CATALOG = [
   { type:'lien_waiver',               icon:'🔐', name:'Lien Waiver',              desc:'Conditional / unconditional, progress / final (OH & KY)', cats:['closeout','claim'], kw:'lien waiver release mortgage check endorse conditional unconditional progress final', draft:true },
   { type:'right_to_cancel',           icon:'⏱️', name:'Right to Cancel',          desc:'3-business-day cancellation notice + forms', cats:['sales'],          kw:'cancel cancellation rescind 3 day three day notice home solicitation ftc cooling off', draft:true },
   { type:'material_selection',        icon:'🎨', name:'Material & Color Selection', desc:'Shingle, drip edge, vents, gutters — homeowner sign-off', cats:['sales','install'], kw:'color colour shingle drip edge vent gutter selection materials sign off' },
-  { type:'proposal_options',          icon:'⚖️', name:'Good-Better-Best Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
+  { type:'proposal_options',          icon:'⚖️', name:'Roof System Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
   { type:'insurance_next_steps',      icon:'📬', name:'Insurance Next Steps',     desc:'Homeowner letter: who does what on an insurance job', cats:['claim','inspection'], kw:'insurance claim letter next steps scope adjuster homeowner kentucky' },
   { type:'before_after_report',       icon:'📷', name:'Before & After Report',    desc:'Visual transformation with photos',         cats:['closeout','sales'],  kw:'before after photos comparison transformation review' },
   { type:'financing_options',         icon:'💳', name:'Financing Options',        desc:'Payment plan options for customer',         cats:['sales'],             kw:'finance financing loan payment plan monthly' },
@@ -3400,8 +3440,8 @@ async function loadNewPortalSections(leadId) {
 function setupContactTab(customerData) {
   // B-3c: contractor banner + contact links resolve from the active tenant.
   // NBD (default brand) keeps the exact hardcoded values — byte-identical.
-  const _b = (window._brand && window._brand()) || {};
-  const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   // M1: a non-NBD tenant that didn't set its own phone/email shows BLANK, never
   // NBD's number/address — window._brand() already blanks fields the tenant
   // didn't set, and these fallbacks no longer reach back to the NBD literals.
@@ -3555,4 +3595,23 @@ console.log('✓ Customer page enhancements loaded');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpy);
   else initSpy();
+})();
+
+// ── #attic (2026-12-20, Grok QA) ─────────────────────────────────
+// The re-roof contract gate's "Open Attic check" button on the dashboard opens
+// this page with #attic. Once the customer has loaded, open the Attic check
+// panel (attic-panel.js, in the lazy docgen bundle; it shows itself only when
+// flag docAtticAckV1 is on). Gives up quietly after 20 s.
+(function () {
+  if (typeof location === 'undefined' || location.hash !== '#attic') return;
+  var t0 = Date.now();
+  (function wait() {
+    if (window._customerId && window._leadDoc && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
+      Promise.resolve(window.ScriptLoader.loadBundle('docgen')).then(function () {
+        if (window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function') window.NBDAtticPanel.open();
+      }).catch(function (e) { console.warn('[attic] panel did not open:', e && e.message); });
+      return;
+    }
+    if (Date.now() - t0 < 20000) setTimeout(wait, 400);
+  })();
 })();

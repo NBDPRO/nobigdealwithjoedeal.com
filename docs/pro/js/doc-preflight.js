@@ -153,6 +153,19 @@
   }
 
   /** Convert date-ish value to yyyy-mm-dd for <input type="date">. */
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function toDateInput(v) {
     if (!v) return '';
     try {
@@ -284,7 +297,9 @@
         // Due at signing. On a claim that is the deductible — the ACV check
         // is Payment 2, due when the carrier releases it, not "today" — and
         // blank when nobody has entered the deductible, so the rep must.
-        if (plan.mode === 'insurance') {
+        // On the contract's schedule (2026-12-27) it is the payment due before
+        // work begins, deductible or not.
+        if (plan.mode === 'insurance' && plan.rule !== 'insurance-schedule') {
           if (plan.deductibleCents == null) return '';
           var _ded = Math.min(plan.deductibleCents, plan.totalCents);
           // Ohio ORC 4722.04 (2026-10-11): a capped deductible is the signing
@@ -310,18 +325,29 @@
   // all four still hold.
   function depositBasisOf(plan) {
     if (!plan || !(plan.totalCents > 0)) return null;
-    return {
+    var basis = {
       totalCents: plan.totalCents,
       mode: plan.mode || 'cash',
       deductibleCents: plan.deductibleCents == null ? null : plan.deductibleCents,
       acvCents: plan.acvValueCents == null ? null : plan.acvValueCents
     };
+    // Terms typed against the old insurance schedule never reload onto the
+    // contract's (2026-12-27), or the other way round.
+    if (plan.rule === 'insurance-schedule') basis.rule = plan.rule;
+    return basis;
   }
   function sameDepositBasis(saved, now) {
     if (!saved || typeof saved !== 'object' || !now) return false;
     var n = function (v) { return (v == null || v === '') ? null : Number(v); };
-    return n(saved.totalCents) === now.totalCents && String(saved.mode) === now.mode
+    return n(saved.totalCents) === now.totalCents && String(saved.mode) === now.mode && (saved.rule || '') === (now.rule || '')
       && n(saved.deductibleCents) === now.deductibleCents && n(saved.acvCents) === now.acvCents;
+  }
+
+  // Is the first payment of this plan due before work begins, not on a date?
+  function firstDueBeforeWork(plan) {
+    var R = window.NBDDepositRule;
+    return !!(plan && plan.totalCents > 0 && R && typeof R.dueBeforeWork === 'function' && R.dueBeforeWork(plan) &&
+      (plan.rule === 'insurance-schedule' || plan.depositCents > 0));
   }
 
   function resolveDepositField(field, ctx) {
@@ -401,7 +427,13 @@
     }
 
     if (typeof src === 'string' && src.indexOf('lead.') === 0) {
-      return getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      var _lv = getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      // Grok QA 2026-12-20: Roofing Contract "Description of Work" and
+      // Proposal "Project Description" (required) opened blank when the lead
+      // had no scopeOfWork, though an estimate was attached. Fill them from
+      // that estimate: its own description, else its line names, one a line.
+      if (!_lv && src === 'lead.scopeOfWork') _lv = estimateScopeText(ctx.estimate);
+      return _lv;
     }
 
     if (typeof src === 'string' && src.indexOf('estimate.') === 0) {
@@ -438,6 +470,17 @@
    * customer.html; the local fallback below only runs if that ever stops being
    * true, and handles the classic shape exactly as before.
    */
+  // The estimate's scope as text for a description field: est.description,
+  // else the customer line names (the same rows the document prints), one a
+  // line, up to 12. '' with no estimate. No prices.
+  function estimateScopeText(est) {
+    if (!est) return '';
+    if (typeof est.description === 'string' && est.description.trim()) return est.description.trim();
+    var names = mapEstimateLineItems(est).map(function (it) { return String((it && (it.name || it.description)) || '').trim(); })
+      .filter(function (n) { return n && n !== 'Line item'; });
+    return names.slice(0, 12).join('\n');
+  }
+
   function mapEstimateLineItems(est) {
     if (!est) return [];
     var api = (typeof window !== 'undefined') && window.NBDCustomerEstimateRows;
@@ -581,7 +624,7 @@
   }
 
   // The quote's rule on a new line sum: tax at the estimate's saved rate,
-  // total to the nearest step, then the job minimum the estimate was floored
+  // total UP to the next step, then the job minimum the estimate was floored
   // to (estimate-builder-v2.js resolveEstimate). The floor is only known when
   // the estimate was floored — its saved grandTotal is that floor.
   function quoteTotalsCents(est, subtotalCents) {
@@ -589,7 +632,7 @@
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
     var step = quoteRoundStepCents();
-    var totalCents = Math.round((subtotalCents + taxCents) / step) * step;
+    var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
       floorCents = est.minJobCharge != null && Number(est.minJobCharge) > 0
@@ -638,7 +681,7 @@
       case 'today':
         return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       case 'todayISO':
-        return toDateInput(new Date());
+        return _nbdTenantTodayYmd();
       case 'jobValue': {
         // The estimate being documented wins over lead.jobValue (review
         // R2-2-4, 2026-10-06): a revised estimate's contract prefilled the
@@ -796,6 +839,14 @@
       beyond:  '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply).'
     })[tier] || 'Written workmanship (labor) warranty per your package — see your estimate.';
   }
+  // A roof that is not GAF shingles (tenant-rules.js) drops the System Plus part.
+  function roofTakesSystemPlus(est) {
+    var TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    return !(TR && typeof TR.gafSystemPlusFits === 'function') || TR.gafSystemPlusFits(manufacturerItems(est));
+  }
+  function warrantyForRoof(sentence, est) {
+    return roofTakesSystemPlus(est) ? sentence : window.NBDTenantRules.withoutSystemPlus(sentence);
+  }
 
   var DOC_SCHEMAS = {
 
@@ -893,8 +944,8 @@
           id: 'payment', title: 'Payment & Schedule', collapsed: false,
           fields: [
             // Deposit rule (2026-09-25): both prefill from deposit-rule.js —
-            // cash under $2,000 no deposit, $2,000+ 50%, insurance the
-            // deductible + the ACV payment. A Deposit Amount the rep edits is
+            // cash $2,000 or less no deposit, over it 50%, Ohio insurance the
+            // agreement's schedule. A Deposit Amount the rep edits is
             // a rep override: the contract's schedule honors it (never below
             // an insurance deductible). Were "Typically 50%" + a 50% literal.
             // Both follow the Contract Price until edited, and save only when
@@ -1028,7 +1079,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Insurance Damage Report',
+      title: 'Roof Damage Report',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,
@@ -1519,7 +1570,7 @@
     // The per-tier prices come from the estimate itself (hydrateDerivedFields),
     // never from a field the rep retypes.
     proposal_options: {
-      title: 'Good-Better-Best Options',
+      title: 'Roof System Options',
       subtitle: 'One page comparing every priced package on the estimate.',
       sections: [
         CUSTOMER_SECTION,
@@ -1853,12 +1904,13 @@
             // balance as the final payment so the schedule foots.
             { key: 'payment1Amount', label: 'Payment 1 Amount', type: 'currency', required: true,
               source: 'computed.depositPayment1', persist: PERSIST.DOCUMENT,
-              help: 'Due at signing, from the deposit rule: the deductible on an insurance job, the deposit on a cash job.' },
+              help: 'From the deposit rule: the deposit on a cash job. An insurance job outside Kentucky: what the note below says is due first.' },
             { key: 'payment1Date', label: 'Payment 1 Date', type: 'date', required: true,
-              source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
+              source: 'computed.todayISO', persist: PERSIST.DOCUMENT,
+              help: 'If the note below says “before work begins”, leave this as filled in to print “Before work begins”. A date you enter prints as the due date.' },
             { key: 'payment2Amount', label: 'Payment 2 Amount', type: 'currency',
               source: 'computed.depositPayment2', persist: PERSIST.DOCUMENT,
-              help: 'Insurance: the ACV check, due when the carrier releases it (leave the date blank). On an Ohio job over $25,000: the payment due when materials are delivered or work begins. The balance prints as the final payment.' },
+              help: 'An ACV check due when the carrier releases it (leave the date blank), if the note below has one. On an Ohio job over $25,000: the payment due when materials are delivered or work begins. The balance prints as the final payment.' },
             { key: 'payment2Date', label: 'Payment 2 Date', type: 'date',
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'paymentTerms', label: 'Terms', type: 'textarea', rows: 2,
@@ -1902,6 +1954,9 @@
     //                 is untouched, so it follows the price,
     //     dropped:  [{key,label,value}] saved figures that no longer apply }
     deposit: null,
+    // Payment Agreement: did the rep enter Payment 1 Date (2026-12-27)? The
+    // prefill, saved on every agreement, printed as the next one's due date.
+    payment1DateEntered: false,
     // Call to Close P1 (2026-11-09), proposal only: what a filed call said
     // the work includes that this proposal leaves out (saidVsProposal), and
     // the lead's briefs it was read from. Shown, never applied by itself.
@@ -2479,7 +2534,7 @@
           '<div class="dpf-warranty-tag">' + (work ? 'Workmanship warranty' : 'No workmanship warranty') + '</div>' +
           '<div class="dpf-warranty-desc">' + (work
             ? esc(work)
-            : 'None set for this package in Settings, so the document prints no workmanship warranty.') + '</div>' +
+            : 'No workmanship warranty is set for this package, so the document prints none.') + '</div>' +
         '</div>';
       }).join('');
       return '<div class="dpf-warranty-grid">' + tcards + '</div>';
@@ -2488,9 +2543,9 @@
     // Five tiers since 2026-10-02; written labor years by package (Jo, 2026-10-06).
     var tiers = [
       { id: 'economy', name: 'Economy', tag: '1-Year Labor',              desc: '1-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
-      { id: 'good',   name: 'Good',   tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
-      { id: 'better', name: 'Better', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
-      { id: 'best',   name: 'Best',   tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
+      { id: 'good',   name: 'Standard',  tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
+      { id: 'better', name: 'Preferred', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
+      { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
       { id: 'beyond', name: 'Beyond', tag: '20-Year Labor + HailGuard',   desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. TAMKO HailGuard shingles with TAMKO\'s hail warranty.' }
     ];
     var cur = (value || 'better').toLowerCase();
@@ -2871,6 +2926,7 @@
         else if (el.type === 'number') v = el.value === '' ? '' : parseFloat(el.value);
         else v = el.value;
         state.values[key] = v;
+        if (key === 'payment1Date') state.payment1DateEntered = true;
         updateFieldMissingState(key);
         said.refresh();
         // Deposit rule (2026-09-25): an untouched deposit follows the price;
@@ -2986,7 +3042,7 @@
   // shows the words that were said and "Copy into scope", which only adds a
   // fixed phrase to the visible scope list: nothing is written until the
   // person presses Generate, and nothing here ever stops Generate (Q10).
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=3';
   function saidProposal() {
     var v = state.values || {};
     return { projectDescription: v.projectDescription, scopeItems: v.scopeItems, termsNote: v.termsNote, lineItems: v.lineItems };
@@ -3125,6 +3181,27 @@
       }
     }
     return ests[0];
+  }
+
+  /**
+   * The estimate's own created day as YYYY-MM-DD (CRM-046 follow-up,
+   * Lincoln's third look, 2026-12-14): its createdAt (a Firestore Timestamp,
+   * a Date, an ISO string or epoch ms) read as a local calendar day, the
+   * rule estimate-view.js applies to the same createdAt. null when absent.
+   */
+  function estimateIssuedYmd(est) {
+    var c = est && est.createdAt;
+    if (c == null || c === '') return null;
+    // A bare day is taken as written: new Date('2026-11-20') is UTC midnight,
+    // which reads as Nov 19 in the evening hours of a US time zone.
+    if (typeof c === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c)) return c;
+    var d = null;
+    if (typeof c.toDate === 'function') d = c.toDate();
+    else if (typeof c.seconds === 'number') d = new Date(c.seconds * 1000);
+    else if (Object.prototype.toString.call(c) === '[object Date]' || typeof c === 'string' || typeof c === 'number') d = new Date(c);
+    if (!d || typeof d.getTime !== 'function' || isNaN(d.getTime())) return null;
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
   /**
@@ -3336,7 +3413,12 @@
         depDefaults[field.key] = depositFieldDefault(field.source, depPlan);
       });
       state.deposit = { ctx: { lead: lead, estimate: estimate }, defaults: depDefaults, dropped: ctx.depositDropped };
+      // A saved Payment 1 Date nobody marked as entered is an old prefill.
+      if (fieldIndex.payment1Date && firstDueBeforeWork(depPlan) && overrides.payment1DateEntered !== true) {
+        values.payment1Date = resolveFieldValue(fieldIndex.payment1Date, Object.assign({}, ctx, { overrides: {} }));
+      }
     }
+    state.payment1DateEntered = !!fieldIndex.payment1Date && overrides.payment1DateEntered === true;
 
     state.open = true;
     state.type = type;
@@ -3410,7 +3492,29 @@
   /**
    * Validate, persist, and fire the document generator.
    */
+  // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
+  var SCOPE_JS = 'js/estimate-scope-standard.js?v=14';
+
   async function submit() {
+    // A money or number box holding something that isn't a number reads as
+    // blank to the page, so a typo silently became $0 on a signed change order
+    // (Grok QA 2026-12-20). Name the box and stop instead.
+    var notNumbers = [];
+    var _root = document.getElementById(MODAL_ID);
+    if (_root && _root.querySelectorAll) {
+      Array.prototype.forEach.call(_root.querySelectorAll('input[type="number"][data-field]'), function (el) {
+        if (el.validity && el.validity.badInput) {
+          var fk = el.getAttribute('data-field');
+          var fdef = state.fieldIndex[fk];
+          notNumbers.push((fdef && fdef.label) || fk);
+        }
+      });
+    }
+    if (notNumbers.length) {
+      toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
     // Validate required fields
     var missing = [];
     Object.keys(state.fieldIndex).forEach(function (k) {
@@ -3514,6 +3618,12 @@
         if (state.fieldIndex.paymentSchedule && !_dpTouched.paymentSchedule) mergedData.paymentSchedule = _dpPlan.summary;
       }
 
+      if (state.fieldIndex.payment1Date) {
+        if (state.payment1DateEntered) docOverrides.payment1DateEntered = true;
+        else if (firstDueBeforeWork(_dpRule)) delete docOverrides.payment1Date;
+        _dpTouched.payment1Date = state.payment1DateEntered;
+      }
+
       if (state.type === 'payment_agreement' && _dpRule && _dpRule.totalCents > 0) {
         applyPaymentAgreementPlan(mergedData, _dpRule, _dpTouched);
       }
@@ -3576,6 +3686,27 @@
       return;
     }
 
+    // The contract states the roof details picked on its estimate (valleys, pipe boot color, drip edge color) in the
+    // quote's words, from the estimate builder's file, loaded only here. No wording, no contract: never one that
+    // quietly leaves them out.
+    if (state.type === 'contract' && state.estimate && state.estimate.roofDetails) {
+      if (!window.NBDEstimateScope && window.ScriptLoader) await window.ScriptLoader.load(SCOPE_JS);
+      if (!window.NBDEstimateScope) {
+        toast('The roof details on this estimate did not load. Check your connection and try again.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
+        return;
+      }
+      mergedData.roofDetails = state.estimate.roofDetails;
+    }
+
+    // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
+    // files the document on leads/{id}/documents only when it knows the lead:
+    // data.leadId, data.customer.id, else window._customerId, which only the
+    // customer page sets. Opened from the dashboard (Documents window, a
+    // pipeline card), mergedData carried none of them, so "Save to Customer"
+    // filed nothing and the invoice was gone after a reload.
+    if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
+
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {
       try {
@@ -3610,7 +3741,22 @@
    * already carries is kept.
    */
   function applyPaymentAgreementPlan(data, plan, touched) {
-    var ins = plan.mode === 'insurance';
+    // The contract's schedule (2026-12-27): a deposit due before work begins,
+    // not a deductible due the day the paper is made.
+    // A cash deposit is due then too; its balance keeps the cash words.
+    var schedule = plan.rule === 'insurance-schedule';
+    var ins = plan.mode === 'insurance' && !schedule;
+    if (firstDueBeforeWork(plan)) {
+      // Payment 1 Date prefills with today; a date the rep entered prints as
+      // entered, today's included.
+      if (data.depositDue == null && (isEmpty(data.payment1Date) || !(touched && touched.payment1Date))) {
+        data.depositDue = 'Before work begins';
+      }
+      if (!isEmpty(data.payment2Amount) && data.progressDue == null && !data.payment2Date) {
+        data.progressDue = 'When your materials are delivered or work begins';
+      }
+      if (schedule && data.finalDue == null) data.finalDue = 'When the work is complete';
+    }
     if (data.depositLabel == null) data.depositLabel = ins ? 'Your deductible' : 'Deposit';
     if (ins && !(touched && touched.payment2Amount) && !isEmpty(data.payment2Amount)) {
       if (data.progressLabel == null) data.progressLabel = 'Insurance ACV payment (your carrier’s first check)';
@@ -3690,6 +3836,7 @@
     // Job-type warranty (2026-09-25) wins over the tier bridges below: its
     // sentence, or null for none so contract.hbs drops the section instead of
     // printing a promise. warrantyTier is '' here, so neither bridge fires.
+    if (data.warrantyTier && !roofTakesSystemPlus(state.estimate)) data.gafSystemPlus = false;                        // the on-screen warranty box (renderWarrantyBadge)
     if (data.warranty == null && typeof data.workmanshipWarranty === 'string') data.warranty = data.workmanshipWarranty || null;
     if (data.warranty == null && data.warrantyTier) {                                                                // contract (renderer's "5 · Warranty"
       // section is dropped entirely when warranty is null/empty). Mirrors
@@ -3705,7 +3852,7 @@
       var _wLines = (_wTR && typeof _wTR.warrantyLines === 'function')
         ? _wTR.warrantyLines({ tier: data.warrantyTier, isNbd: !_wTenant, lineItems: manufacturerItems(_wEst), extendedWarranty: (_wEst && _wEst.extendedWarranty) || data.extendedWarranty || null })
         : null;
-      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : tierWarrantySentence(data.warrantyTier);
+      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : warrantyForRoof(tierWarrantySentence(data.warrantyTier), _wEst);
       if (data.manufacturerWarranty == null && _wLines) data.manufacturerWarranty = _wLines.manufacturer;
       if (_wLines) data.warrantyIsPledge = !_wTenant && !!_wLines.isPledge;
       // NBD's Pledge (a promise, every tier) prints as its own block (2026-10-06).
@@ -3723,6 +3870,19 @@
     var _est = state.estimate || null;
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
+    }
+    // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
+    // saved valid-through date (YYYY-MM-DD), not a second "date + 30".
+    if (state.type === 'proposal' && data.validThrough == null && _est && /^\d{4}-\d{2}-\d{2}$/.test(String(_est.validThrough || ''))) {
+      data.validThrough = _est.validThrough;
+    }
+    // Lincoln's third look (2026-12-14): an older estimate with no saved date
+    // gives the proposal its own created day, so the proposal and the
+    // homeowner estimate page (estimate-view.js, same rule) count 30 days from
+    // the same day; only without it does the proposal count from its own date.
+    if (state.type === 'proposal' && data.validThrough == null && data.estimateIssuedYmd == null) {
+      var _issued = estimateIssuedYmd(_est);
+      if (_issued) data.estimateIssuedYmd = _issued;
     }
     // Good-Better-Best options: every tier price the estimate saved (dollars,
     // estimate-v2-ui.js `prices`) and the tier it was quoted at.
@@ -3752,7 +3912,7 @@
     // dashboard.html), so this needs the same local fallback pattern used
     // elsewhere (_v2TierLabel() etc.) rather than assuming the config global.
     if (data.warranty == null && data.warrantyTier) {
-      data.warranty = tierWarrantySentence(data.warrantyTier);
+      data.warranty = warrantyForRoof(tierWarrantySentence(data.warrantyTier), state.estimate);
     }
 
     // Currency display version of totalPrice when supplied as number
@@ -3780,8 +3940,9 @@
     // cents-rounded here so both renderers print the same figure. While the
     // lines and the rate are still the estimate's own, the invoice carries
     // the quote's rounding / job-minimum row so it totals the estimate's
-    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). A gap wider
-    // than a rounding step is not rounding, so it is never labelled as one.
+    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). The quote rounds
+    // UP to the next step (#3568), so any gap under one whole step is rounding;
+    // a wider one is not, so it is never labelled as one.
     if (data.taxRatePct !== undefined) {
       var _pct = parseFloat(data.taxRatePct);
       if (!isFinite(_pct) || _pct < 0) _pct = 0;
@@ -3796,7 +3957,7 @@
         var _grandC = estimateGrandCents(_invEst);
         var _adjC = _grandC - _subC - _taxC;
         var _isFloor = !!_invEst.minJobApplied && _adjC > 0;
-        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) * 2 <= quoteRoundStepCents())) {
+        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) < quoteRoundStepCents())) {
           data.roundingAdjustment = _adjC / 100;
           data.roundingLabel = _isFloor ? 'Minimum job charge adjustment' : 'Rounding';
         }
@@ -3921,6 +4082,7 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,
     _said: said

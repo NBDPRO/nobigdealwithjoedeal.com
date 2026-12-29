@@ -58,7 +58,20 @@
   const DEFAULT_PRODUCTS = window.NBD_PRODUCTS || [];
 
   const TIERS = ['good', 'better', 'best'];
-  const TIER_LABELS = { good: 'Good', better: 'Better', best: 'Best' };
+  const TIER_LABELS = (function () {
+    // Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads
+    // (Standard / Preferred / Elite for NBD; another company's own labels). Read live, since
+    // the estimate config and company rules can load after this file. Keys stay good/better/best.
+    var NBD = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+    var o = {};
+    ['good','better','best'].forEach(function (k) {
+      Object.defineProperty(o, k, { enumerable: true, get: function () {
+        var c = window.NBD_ESTIMATE_CONFIG;
+        return (c && typeof c.tierLabel === 'function' && c.tierLabel(k)) || NBD[k];
+      } });
+    });
+    return o;
+  })();
   const TIER_COLORS = { good: '#6b7280', better: '#3b82f6', best: '#BD5728' };
 
   // ============================================================================
@@ -595,6 +608,10 @@
     // A read picks up the company library when the view opens (the load-time
     // read can run before sign-in finishes).
     if (!cloudLoaded) cloudHydrate();
+    // The browse-and-compare view (J-073, 2026-12-26, flag productLibraryQxo): its own file,
+    // fetched only with the flag on. "Classic view" on it comes back to everything below.
+    const catalog = window.NBDProductCatalog;
+    if (catalog && catalog.active()) return catalog.html();
     const editable = canEditLibrary();
     const results = getFilteredProducts();
     const activeCount = products.filter(p => p.isActive !== false).length;
@@ -742,7 +759,8 @@
             <button type="button" class="btn btn-ghost" data-prl-action="openUnlinked" title="Receipt items not linked to a product yet">Unlinked items</button>` : ''}${prlAdmin ? `
             <button type="button" class="btn btn-ghost" data-pri-action="open" title="A supplier's quote, price sheet or invoice as a CSV file">Import prices</button>
             <button type="button" class="btn btn-ghost" data-prc-action="open" title="Price moves and cheaper suppliers">Compare suppliers <span class="prc-count" data-prc-count hidden></span></button>` : ''}
-            <button type="button" data-pl-action="exportCSV" class="btn btn-ghost">Export CSV</button>
+            <button type="button" data-pl-action="exportCSV" class="btn btn-ghost">Export CSV</button>${catalog && catalog.available() ? `
+            <button type="button" class="btn btn-ghost" data-pct-action="modern">New view</button>` : ''}
             ${editable ? `<button type="button" data-pl-action="resetDefaults" class="btn btn-ghost plx-btn-reset">Reset</button>` : ''}
           </div>
         </div>

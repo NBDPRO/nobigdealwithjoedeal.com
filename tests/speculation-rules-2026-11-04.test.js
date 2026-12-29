@@ -69,7 +69,7 @@ console.log('\n3. which links get prerendered');
   }
   for (const u of ['/pro', '/pro/dashboard', '/pro/login?next=/pro', '/admin', '/admin/analytics', '/dev/x', '/sites/oaks', '/sites/t/acme',
     '/deal/abc', '/share/abc', '/report/abc/file', '/api/site-config', '/cspReport',
-    '/inspect', '/inspect?src=nav', '/inspect.html', '/book', '/book/', '/r', '/yardsign', '/guides/storm-checklist.pdf']) {
+    '/roof-health-report', '/roof-health-report?src=nav', '/roof-health-report.html', '/inspect', '/inspect?src=nav', '/inspect.html', '/book', '/book/', '/r', '/yardsign', '/guides/storm-checklist.pdf']) {
     ok('never prerenders ' + u, !prerendered(u));
   }
   ok('a page can opt a link out with data-no-prerender; download links are skipped', /\[data-no-prerender\]/.test(selector) && /\[download\]/.test(selector));
@@ -95,10 +95,9 @@ console.log('\n5. outbound link check workflow');
 {
   const wf = read('.github/workflows/link-check.yml');
   ok('runs weekly', /cron: '\d+ \d+ \* \* \d'/.test(wf));
-  ok('report-only (fail: false)', /^\s*fail: false\s*$/m.test(wf));
-  ok('caches .lycheecache', /--cache\b/.test(wf) && /path: \.lycheecache/.test(wf));
-  ok('checks docs/**/*.html and skips our own domain', /'docs\/\*\*\/\*\.html'/.test(wf) && /nobigdealwithjoedeal\\\.com/.test(wf));
-  ok('third-party actions pinned to a commit SHA', /lycheeverse\/lychee-action@[0-9a-f]{40}\b/.test(wf) && /actions\/cache@[0-9a-f]{40}\b/.test(wf));
+  ok('opens the outside links with check-site-look.js --links', /node scripts\/check-site-look\.js --links/.test(wf));
+  ok('report-only (a dead link never turns the run red)', /check-site-look\.js --links > link-report\.txt \|\| true/.test(wf));
+  ok('every action is pinned to a commit SHA', (wf.match(/uses: /g) || []).length > 0 && !/uses: (?!\S+@[0-9a-f]{40}\b)/.test(wf));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

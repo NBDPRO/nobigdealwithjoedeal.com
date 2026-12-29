@@ -27,7 +27,7 @@ const PLG = require('./public-lead-guard');
 
 const BOOKING_URL = 'https://cal.com/nobigdeal/roof-inspection';
 const PHONE_DISPLAY = '(859) 420-7382';
-const INSPECT_URL = 'https://nobigdealwithjoedeal.com/inspect';
+const INSPECT_URL = 'https://nobigdealwithjoedeal.com/roof-health-report';
 const FINANCING_URL = 'https://nobigdealwithjoedeal.com/services/financing';
 
 const SERVICE_LABELS = {

@@ -267,6 +267,10 @@ jobs:
       # and live-post filter as the blog index, deterministic timestamps).
       - name: Check feed drift (dry-run diff)
         run: node scripts/build-feed.mjs
+      # Queued-post noindex gate (2026-12-21): every blog post dated after today carries the marked robots
+      # noindex tag and no live post does (stamp-queued-posts.mjs; lag allowed, like the feed).
+      - name: Check queued blog posts carry noindex
+        run: node scripts/stamp-queued-posts.mjs
       # llms.txt drift gate: the SERVICES / AREAS / CASE-STUDIES / BLOG marker
       # regions in docs/llms.txt are generated from docs/services/, docs/areas/,
       # projects.json and the blog POSTS array; they move only when a page/project/
@@ -690,6 +694,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-cdocs-test 'node firestore-rules.company-docs.test.js'
+      # Template Builder (2026-12-22, J-055): companies/{cid}/docFormats. Own file (positive controls inside).
+      - name: Run template-builder rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-tplbuild-test 'node firestore-rules.template-builder.test.js'
       # Sub paperwork tracker (2026-10-19): companies/{cid}/subs paperwork fields + subs/{id}/papers pointers. Own file.
       - name: Run sub-paperwork rules tests under emulator
         run: |
@@ -1413,6 +1422,10 @@ jobs:
   #   esign-setup-void          — the rep's "Void this link" button: shown only
   #                               for a live (sent/viewed) link, calls
   #                               voidEsignEnvelope, hides itself once voided.
+  #   portal-page-polish        — the customer's project, estimate and signing
+  #                               pages on a phone (needs functions/ and Chromium).
+  #   portal-jump-bar           — the project page's Sign / Pay / Photos / Message bar
+  #                               and its folded photo gallery.
   esign-suites:
     name: E-sign suites (Chromium)
     runs-on: ubuntu-latest
@@ -1442,6 +1455,21 @@ jobs:
         run: |
           cd tests
           npx playwright install --with-deps chromium
+      # A GAF quote and a TAMKO quote (2026-12-22, J-059): the builder's own payload printed by
+      # render-pdf.js on real Handlebars and Chromium, read back page by page. It rides in this
+      # job because it needs the same two installs. The PDFs are kept a week; the customer and
+      # the job are made up.
+      - name: Print a GAF and a TAMKO quote
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/roof-brand-pdf" node roof-brand-real-pdf-2026-12-22.test.js
+      - name: Keep the printed quotes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roof-brand-pdf
+          path: tests/roof-brand-pdf/
+          retention-days: 7
       # Run from tests/ so `require('playwright')` resolves, and run each
       # explicitly — no glob, so a renamed file fails loudly here rather than
       # silently dropping out of the run.
@@ -1453,6 +1481,175 @@ jobs:
           node esign-setup-placement.test.js
           node esign-setup-void-2026-09-16.test.js
           node esign-signature-reachable.test.js
+          node portal-page-polish-2026-12-22.test.js
+          node portal-jump-bar-2026-12-22.test.js
+      # An estimate with the company's own pages around it (2026-12-22, J-055): renderPdf
+      # itself on real Handlebars, Chromium and pdf-lib, read back page by page. It rides in
+      # this job because it needs the same two installs. The PDFs are kept a week so a
+      # person can look at them; every name and price in them is made up.
+      - name: Print an estimate with the company's own pages
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/estimate-pages-pdf" node estimate-pages-real-pdf-2026-12-22.test.js
+      - name: Keep the printed estimates
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: estimate-pages-pdf
+          path: tests/estimate-pages-pdf/
+          retention-days: 7
+      # The paid-job packet (2026-12-26): the receipt, the certificate and the photos in one
+      # PDF, made from the rep's own dialog on a phone and a desktop. Kept a week; all made up.
+      - name: Print the paid-job packet
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/job-packet-pdf" node job-packet-real-pdf-2026-12-26.test.js
+      - name: Keep the printed packets
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: job-packet-pdf
+          path: tests/job-packet-pdf/
+          retention-days: 7
+      # Page one of all eight server PDFs (2026-12-22): render-pdf.js on real Handlebars and
+      # the function's own Chromium, read back page by page. It rides in this job because it
+      # needs the same two installs. The PDFs are kept a week; everything in them is made up.
+      - name: Print every server PDF and read page one
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/server-pdfs" node server-pdf-page-one-2026-12-22.test.js
+      - name: Keep the server PDFs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-pdfs
+          path: tests/server-pdfs/
+          retention-days: 7
+      # The one-file cost import (2026-12-27, J-085, flag bulkExpenseImport): the real Expenses page
+      # on a phone and a desktop, dark and light, with the real server module behind it. The
+      # pictures are kept a week so a person can look at them; every payee and amount is made up.
+      - name: Walk the cost import screen
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/expense-import-screens" node bulk-expense-import-ui-2026-12-27.test.js
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expense-import-screens
+          path: tests/expense-import-screens/
+          retention-days: 7
+      # The guided roof check list (2026-12-28, flag roofCheckPhotos): the Photos tab, the list and the camera with
+      # the part named on it, on Chromium's own made-up camera picture. Every job and photo is made up.
+      - name: Walk the guided roof check photos
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/roof-check-photo-screens" node roof-check-photos-ui-2026-12-28.test.js
+      - name: Keep the roof check pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roof-check-photo-screens
+          path: tests/roof-check-photo-screens/
+          retention-days: 7
+      # Edit and find an expense, and a $0 lead spend month (2026-12-28, J-094): the real Expenses page and
+      # Sunday review on a phone and a desktop, dark and light. Every payee and amount is made up.
+      - name: Walk the expense edit and the $0 spend month
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/expense-edit-screens" node expense-edit-ui-2026-12-28.test.js
+      - name: Keep the expense edit pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expense-edit-screens
+          path: tests/expense-edit-screens/
+          retention-days: 7
+      # The Sunday review keeps what is typed when the page redraws (2026-12-28, J-095): the real page on a
+      # phone and a desktop. Every customer and amount is made up.
+      - name: Walk the Sunday review while it redraws
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/review-typing-screens" node review-keeps-typing-ui-2026-12-28.test.js
+      - name: Keep the Sunday review pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-typing-screens
+          path: tests/review-typing-screens/
+          retention-days: 7
+      # The weekly note for customers waiting to start (2026-12-28, flag weeklyStartUpdate): the Home line and the
+      # Schedule list, on a phone and a desktop. Nothing can send from here. Every customer is made up.
+      - name: Walk the weekly start notes
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/weekly-start-screens" node weekly-start-update-ui-2026-12-28.test.js
+      - name: Keep the weekly start pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weekly-start-screens
+          path: tests/weekly-start-screens/
+          retention-days: 7
+      # The CPA year-end package (2026-12-27, J-086, flag cpaYearEndPackage): the button on Money, the real
+      # server module behind it, and the spreadsheet it downloads. Every name and amount is made up.
+      - name: Walk the year-end package screen
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/year-end-package-screens" node cpa-year-end-package-ui-2026-12-27.test.js
+      - name: Keep the year-end pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: year-end-package-screens
+          path: tests/year-end-package-screens/
+          retention-days: 7
+      # The TAMKO registration tracker (2026-12-28, J-090, flag tamkoRegistrations): the board button, the
+      # Home line, the list and the customer page block, on a phone and a desktop. Every job is made up.
+      - name: Walk the TAMKO registration screen
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/tamko-registration-screens" node tamko-registrations-ui-2026-12-28.test.js
+      - name: Keep the TAMKO registration pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tamko-registration-screens
+          path: tests/tamko-registration-screens/
+          retention-days: 7
+      # The shingle color check (2026-12-28, flag shingleColorCheck): the wrapper photo beside the ordered color on the
+      # customer page, and the line in Tomorrow's installs, on a phone and a desktop. Every job and photo is made up.
+      - name: Walk the shingle color check
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/shingle-color-screens" node shingle-color-check-ui-2026-12-28.test.js
+      - name: Keep the shingle color pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shingle-color-screens
+          path: tests/shingle-color-screens/
+          retention-days: 7
+      # The subcontractor coverage warning (2026-12-28, flag subCoverage): what the company asks, each sub's answers and
+      # the warning on the job, on a phone and a desktop. Every company, sub and amount is made up.
+      - name: Walk the sub coverage warning
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/sub-coverage-screens" node sub-coverage-ui-2026-12-28.test.js
+      - name: Keep the sub coverage pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sub-coverage-screens
+          path: tests/sub-coverage-screens/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no
@@ -1662,6 +1859,12 @@ jobs:
         run: |
           cd tests
           node phone-toast-top-2026-12-15.test.js
+      # Quick Quote and Log Estimate on the sample customer page (2026-12-27): what the rep types
+      # reads at 4.5:1 or better on its box, in the default theme and three others. Same server.
+      - name: Run the Quick Quote field contrast check
+        run: |
+          cd tests
+          node quick-quote-field-contrast-2026-12-27.test.js
       # The CRM's self-built dialogs and small controls on the same sample account
       # (overnight pass 2026-10-26): eight dialogs close on Escape, take focus in, keep
       # Tab inside and give focus back; hot-lead actions and the photo Share pill have

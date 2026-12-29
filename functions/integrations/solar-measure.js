@@ -37,7 +37,10 @@
  *     (server-only; firestore.rules' catch-all deny covers it);
  *   - a per-company daily cap in `solar_measure_usage/` (default 40/day,
  *     NBD_SOLAR_DAILY_CAP overrides). A cache hit does not count. At the cap
- *     the call is REFUSED — not handed to Instant Roofer, which costs more.
+ *     the call is REFUSED — not handed to Instant Roofer, which costs more;
+ *   - a count of every company's calls this month, in the same collection.
+ *     Nothing is refused on it: health-digest.js reads it and warns the owner
+ *     at SOLAR_MONTHLY_WARN calls, before Google's free monthly calls run out.
  *
  * KEY: SOLAR_API_KEY (Secret Manager). Server-side only; never sent to a
  * client. Create a key restricted to solar.googleapis.com and set it:
@@ -66,6 +69,7 @@ const CACHE_COLLECTION = 'solar_measure_cache';
 const USAGE_COLLECTION = 'solar_measure_usage';
 const CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 const DEFAULT_DAILY_CAP = 40;
+const SOLAR_MONTHLY_WARN = 8000;
 
 const ACCURACY_NOTE = 'Satellite estimate — confirm on site';
 const COMPLEX_SEGMENT_THRESHOLD = 8;     // more than this → manual check
@@ -433,16 +437,30 @@ function dailyCap(env) {
   return isFinite(n) && n > 0 ? n : DEFAULT_DAILY_CAP;
 }
 
+// The whole platform's Solar calls in one UTC month. A tenant's scope always
+// starts 'c_' or 'u_', so no company or user id can land on this document.
+function monthlyUsageId(nowMs) { return 'platform_' + new Date(nowMs).toISOString().slice(0, 7); }
+
+/** This month's platform-wide Solar calls, for the health digest. */
+async function readMonthlyUsage(db, nowMs) {
+  const snap = await db.collection(USAGE_COLLECTION).doc(monthlyUsageId(nowMs)).get();
+  return { month: new Date(nowMs).toISOString().slice(0, 7), calls: snap.exists ? num((snap.data() || {}).count) || 0 : 0 };
+}
+
 // Atomically take one unit of today's (UTC) allowance. false at the cap.
 async function reserveDailyQuota(db, scope, nowMs, cap) {
   if (!db || !scope) return { ok: false, reason: 'no-scope' };
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const ref = db.collection(USAGE_COLLECTION).doc(scope + '_' + day);
+  const monthRef = db.collection(USAGE_COLLECTION).doc(monthlyUsageId(nowMs));
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    const monthSnap = await tx.get(monthRef);
     const count = snap.exists ? Number((snap.data() || {}).count) || 0 : 0;
     if (count >= cap) return { ok: false, reason: 'daily-cap', count, cap };
     tx.set(ref, { scope, day, count: count + 1, cap, updatedAtMs: nowMs }, { merge: true });
+    const monthCount = monthSnap.exists ? num((monthSnap.data() || {}).count) || 0 : 0;
+    tx.set(monthRef, { scope: 'platform', month: day.slice(0, 7), count: monthCount + 1, updatedAtMs: nowMs }, { merge: true });
     return { ok: true, count: count + 1, cap };
   });
 }
@@ -564,6 +582,8 @@ module.exports = {
   runSunAnalysis,
   mapSunExposure,
   requestSolar,
+  readMonthlyUsage,
+  SOLAR_MONTHLY_WARN,
   mapBuildingInsights,
   PROVIDER,
   ACCURACY_NOTE,
@@ -571,7 +591,7 @@ module.exports = {
     degreesToRise, riseToPitch, m2ToSqft, sqftToSquares, azimuthToCompass,
     imageryDateString, haversineM, suggestWastePct, complexityIndex,
     classifyHttpError, buildUrl, cacheScope, cacheDocId, readCache, writeCache,
-    reserveDailyQuota, dailyCap,
+    reserveDailyQuota, dailyCap, monthlyUsageId,
     CACHE_COLLECTION, USAGE_COLLECTION, CACHE_TTL_MS, DEFAULT_DAILY_CAP,
     COMPLEX_SEGMENT_THRESHOLD, ENDPOINT, RESPONSE_FIELDS
   }

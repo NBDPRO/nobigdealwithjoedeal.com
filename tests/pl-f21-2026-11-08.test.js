@@ -198,7 +198,8 @@ const labelFrom = (meta) => (k) => (meta[k] || {}).label || k;
     const types = jt ? [...jt[1].matchAll(/:\s*'([a-z_]+)'/g)].map((x) => x[1]) : [];
     const metaBlock = (STAGES.match(/export const JOB_TYPE_META = \{([\s\S]*?)\n\};/) || [])[1] || '';
     const label = (t) => ((metaBlock.match(new RegExp('\\b' + t + ":\\s*\\{\\s*label:\\s*'([^']+)'")) || [])[1]);
-    ok('control: JOB_TYPES parsed from crm-stages.js (5 types incl. warranty/service)', types.length === 5 && types.includes('warranty') && types.includes('service'), types.join());
+    // Six since 2026-12-20 (Repair).
+    ok('control: JOB_TYPES parsed from crm-stages.js (6 types incl. warranty/service)', types.length === 6 && types.includes('warranty') && types.includes('service'), types.join());
     const opts = (selectOptions('bulkJobTypeSelect') || []).filter((o) => o[0]);
     ok('#bulkJobTypeSelect offers exactly the JOB_TYPES values', JSON.stringify(opts.map((o) => o[0]).sort()) === JSON.stringify(types.slice().sort()), JSON.stringify(opts));
     ok('…each with its JOB_TYPE_META label', opts.length > 0 && opts.every((o) => label(o[0]) === o[1]), JSON.stringify(opts));

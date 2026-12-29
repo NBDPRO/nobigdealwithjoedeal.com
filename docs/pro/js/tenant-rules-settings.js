@@ -63,6 +63,9 @@
         '</div></div>';
     }).join('');
     var d = r.deposit || {};
+    // NBD's deposit is due before work begins and its Ohio insurance jobs follow the same rule (deposit-rule.js
+    // INSURANCE_SCHEDULE, 2026-12-27). Every other company keeps the deductible terms.
+    var nbd = typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant();
     // Proposals (2026-12-16, Joe): the order the homeowner sees the packages
     // in and which of them show. Prices and the engine's own order never change.
     var pr = r.proposal || { order: 'standard', show: null };
@@ -94,10 +97,12 @@
         '<div class="tr-h">Cash deposit rule</div>' +
         '<div class="tr-grid">' +
           '<label class="tr-field"><span>No deposit at or under ($)</span><input type="number" min="0" step="50" data-tr="depUnder" value="' + esc(Math.round((Number(d.CASH_NO_DEPOSIT_UNDER_CENTS) || 0) / 100)) + '"></label>' +
-          '<label class="tr-field"><span>Deposit at signing (%)</span><input type="number" min="0" max="100" step="5" data-tr="depPct" value="' + esc(Number(d.CASH_DEPOSIT_PCT) || 0) + '"></label>' +
+          '<label class="tr-field"><span>Deposit ' + (nbd ? 'before work begins' : 'at signing') + ' (%)</span><input type="number" min="0" max="100" step="5" data-tr="depPct" value="' + esc(Number(d.CASH_DEPOSIT_PCT) || 0) + '"></label>' +
           '<label class="tr-field"><span>Round deposit to ($)</span><input type="number" min="1" step="1" data-tr="depRound" value="' + esc(Math.round((Number(d.CASH_DEPOSIT_ROUND_TO_CENTS) || 2500) / 100)) + '"></label>' +
         '</div>' +
-        '<p class="tr-muted">Insurance jobs: the homeowner’s deductible plus the insurance ACV payment, as always.</p>' +
+        '<p class="tr-muted">' + (nbd
+          ? 'Ohio insurance jobs follow this same rule. Kentucky insurance jobs: nothing is due at signing; the deductible and the ACV payment are due after the insurer’s written coverage decision and the 5-business-day cancellation window.'
+          : 'Insurance jobs: the homeowner’s deductible plus the insurance ACV payment, as always.') + '</p>' +
       '</div>' +
       '<div class="tr-actions"><button type="button" class="btn btn-orange" id="tenantRulesSave">Save business rules</button>' +
       '<span id="tenantRulesMsg" class="tr-msg" role="status"></span></div>';
@@ -111,8 +116,22 @@
       host.removeAttribute('data-readonly');
     }
     host.setAttribute('data-state', 'ready');
+    relabelTierRates(r, TR);
     _paintedKey = loadedKey();
     return true;
+  }
+
+  // SWP-030 (Lincoln, 2026-12-21): another company's Tier Rates name each tier the way its customers see it
+  // (the top tier is "Premium" for them, "Beyond" for NBD). NBD's labels stay exactly as they are.
+  var RATE_IDS = { economy: 'v2rateEconomy', good: 'v2rateGood', better: 'v2rateBetter', best: 'v2rateBest', beyond: 'v2rateBeyond' };
+  function relabelTierRates(r, TR) {
+    if (typeof TR.isPlatformTenant !== 'function' || TR.isPlatformTenant()) return;
+    Object.keys(RATE_IDS).forEach(function (t) {
+      var input = $(RATE_IDS[t]);
+      var lab = input && input.parentNode && input.parentNode.querySelector ? input.parentNode.querySelector('label') : null;
+      var name = r && r.tiers && r.tiers[t] && r.tiers[t].label;
+      if (lab && name) lab.textContent = name + ' Tier ($/SQ)';
+    });
   }
 
   // Who may save business rules: owner, company_admin, platform admin; never a

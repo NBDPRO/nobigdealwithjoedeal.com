@@ -53,6 +53,7 @@ function pipelineFor(salesStages) {
     window: { _companyProfile: { pipelines: {} } },
     _resolvePipelineConfig: () => ({ views: { insurance: { stages: salesStages }, jobs: { stages: JOBS } }, stageMeta: META }),
     _stageRole: (k) => (k === 'lost' ? 'lost' : 'active'),
+    _trackOf: (jt) => (jt === 'repair' ? 'service' : jt), // crm-stages.js trackOf (2026-12-20)
   });
   vm.runInContext(extractFn(BOOT, 'function _pipelineFor(') + '\nglobalThis.f = _pipelineFor;', ctx);
   return ctx.f({ jobType: 'insurance' }).pipeline;

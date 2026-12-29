@@ -28,7 +28,7 @@ const isAlreadyExists = (e) => !!e && (e.code === 6 || /already exists/i.test(St
 async function zoneFor(db, companyId) {
   try {
     const s = await db.doc('companyProfile/' + companyId).get();
-    const tz = s.exists ? String((s.data() || {}).timezone || '') : '';
+    const tz = s.exists ? String((s.data() || {}).timezone || (s.data() || {}).timeZone || '') : ''; // Settings writes timeZone (J-052)
     if (tz) { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; }
   } catch (_) { /* unreadable or not an IANA name: Eastern */ }
   return L.DEFAULT_TZ;

@@ -38,7 +38,7 @@ console.log('inspect / intake — never claim photos arrived when they did not\n
 
 const SRC = read('docs/assets/js/intake-extras.js');
 const JS = read('docs/assets/js/inspect-form.js');
-const HTML = read('docs/inspect.html');
+const HTML = read('docs/roof-health-report.html');
 
 // Minimal DOM: afterSubmit builds one wrapper, sets innerHTML, then finds the
 // status line by attribute and updates textContent/innerHTML.

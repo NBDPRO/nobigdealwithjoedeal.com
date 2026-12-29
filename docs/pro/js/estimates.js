@@ -89,7 +89,8 @@ const _toCents   = (d) => Math.round(d * 100);
 const _fromCents = (c) => c / 100;
 const _roundUpTo = (cents, step) => Math.ceil(cents / step) * step;
 const _applyJobMin = (cents) => Math.max(cents, JOB_MINIMUM_CENTS);
-const _roundNearest25 = (cents) => Math.round(cents / ROUND_TO_CENTS) * ROUND_TO_CENTS;
+// Rounds UP to the next $25 since 2026-12-20 (Joe: a total never drops below its subtotal).
+const _roundNearest25 = (cents) => _roundUpTo(cents, ROUND_TO_CENTS);
 
 // ── Deprecation telemetry (Rock 2 PR 2) ─────────────────────────
 // Every classic pricing-math function below is duplicated by
@@ -222,8 +223,7 @@ function recommendedWasteForPitch(pitchFactor) {
     return V2.wasteFactorForPitch(ratio);
   }
   _warnDeprecatedOnce('recommendedWasteForPitch', 'EstimateBuilderV2.wasteFactorForPitch');
-  if (pf <= 1.054) return 1.10;  // 4/12 and below
-  if (pf <= 1.118) return 1.12;  // 5/12 – 6/12
+  if (pf <= 1.118) return 1.15;  // 6/12 and below: 15% floor (Joe 2026-12-19)
   if (pf <= 1.202) return 1.15;  // 7/12 – 8/12
   if (pf <= 1.302) return 1.18;  // 9/12 – 10/12
   return 1.22;                   // 11/12+
@@ -903,7 +903,16 @@ async function exportEstimate() {
   // estData.rows is only ever set by this classic builder (buildReview →
   // getLineItems, retail tier rates) — saved V2 docs never flow into estData,
   // so rate/total here are customer prices and print verbatim safely.
-  const rows=d.rows||getLineItems();
+  const rows=(d.rows||getLineItems()).slice();
+  // The tax row the review screen prints, then the rest of the way to the
+  // total (rounding up to $25, or the job minimum), so the PDF's lines add up
+  // to its total (2026-12-22).
+  let restC=_toCents(d.grandTotal)-rows.reduce((s,r)=>s+_toCents(r.total),0);
+  if(d.mode==='cash'&&d.taxAmount>0){
+    rows.push({code:'TAX',desc:'Sales tax'+(d.county?' — '+d.county+' County':'')+' ('+((d.taxRate||0)*100).toFixed(2)+'%)',qty:'',rate:'',total:d.taxAmount});
+    restC-=_toCents(d.taxAmount);
+  }
+  if(restC) rows.push({code:'',desc:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
   const dateStr=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // Escape every user-typed interpolation. This HTML is written to
   // a brand-new window via document.write — if any field contains

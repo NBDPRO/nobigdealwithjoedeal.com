@@ -6,7 +6,7 @@
  * <script> plus inline onclick/ondrop-style handler attributes. The
  * production CSP (script-src-elem 'self' …, script-src-attr 'none')
  * blocks BOTH — the customer-facing tier picker, financing options,
- * signature pad, and ACCEPT & SCHEDULE submit were inert when served
+ * signature pad, and ACCEPT submit were inert when served
  * first-party. This file is that logic, externalized:
  *
  *   - Config (tier prices, financing rates) rides in a JSON data island:
@@ -50,7 +50,46 @@ function formatCurrency(n) {
 
 function checkReady() {
   const btn = document.getElementById('submitBtn');
-  if (btn) btn.disabled = !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
+  if (btn) btn.disabled = accepted || !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
+  sayMissing();
+}
+
+// What the page says beside the button. `sayMissing` names what is still to do
+// while the button is off (a screen reader hears each change); `say` shows a
+// result or a problem where the homeowner is looking, not in a browser alert.
+let accepted = false;
+let lastMissing = null;
+function noteBox(id, role) {
+  let box = document.getElementById(id);
+  const btn = document.getElementById('submitBtn');
+  if (!box && btn && btn.parentNode && btn.parentNode.insertBefore && document.createElement) {
+    box = document.createElement('div');
+    box.id = id;
+    box.setAttribute('role', role);
+    btn.parentNode.insertBefore(box, btn);
+  }
+  return box;
+}
+function sayMissing() {
+  const todo = accepted ? [] : [
+    selectedTier ? '' : 'choose a package',
+    sigHasContent ? '' : 'sign in the white box',
+    (!consentBox || consentBox.checked) ? '' : 'tick the box to sign electronically',
+  ].filter(Boolean);
+  const text = todo.length ? 'Still to do: ' + todo.join(', ') + '.' : '';
+  if (text === lastMissing) return;
+  lastMissing = text;
+  const box = noteBox('dealTodo', 'status');
+  if (!box) return;
+  box.style.cssText = 'margin:14px auto 0;max-width:520px;font-size:14px;line-height:1.5;color:#c9ccd2;';
+  box.textContent = text;
+}
+function say(text) {
+  const box = noteBox('dealMsg', 'alert');
+  if (!box) { if (text && typeof alert === 'function') alert(text); return; }
+  box.style.cssText = text ? 'margin:14px auto 0;max-width:520px;padding:14px 16px;border-radius:10px;border:2px solid #BD5728;background:#fff7f2;color:#222;text-align:left;font-size:15px;line-height:1.5;' : '';
+  box.textContent = text || '';
+  if (text && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 (function addConsent() {
@@ -58,7 +97,7 @@ function checkReady() {
   if (!btn || !btn.parentNode || document.getElementById('dealConsent')) return;
   const label = document.createElement('label');
   label.className = 'deal-consent';
-  label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;line-height:1.45;margin:14px auto 0;max-width:520px;cursor:pointer;';
+  label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:15px;line-height:1.45;min-height:44px;margin:14px auto 0;max-width:520px;cursor:pointer;';
   consentBox = document.createElement('input');
   consentBox.type = 'checkbox';
   consentBox.id = 'dealConsent';
@@ -68,14 +107,18 @@ function checkReady() {
   label.appendChild(consentBox);
   label.appendChild(span);
   btn.parentNode.insertBefore(label, btn);
-  consentBox.addEventListener('change', checkReady);
+  consentBox.addEventListener('change', function () { changedSinceSend(); checkReady(); });
 })();
 
 function selectTier(tier) {
+  if (accepted) return;
   selectedTier = tier;
+  changedSinceSend();
   document.querySelectorAll('.tier').forEach(t => t.classList.remove('selected'));
   const el = document.getElementById('tier-' + tier);
   if (el) el.classList.add('selected');
+  markTiers();
+  drawChoices();
   updateFinancing();
   // After a price-changed answer the button names the confirmed price — only
   // for that package (showPriceChanged).
@@ -95,7 +138,8 @@ function selectTier(tier) {
 function updateFinancing() {
   const container = document.getElementById('financeOpts');
   if (!container || !selectedTier) return;
-  const price = CONFIG.prices[selectedTier];
+  const extra = pickedTotal();
+  const price = extra ? extra.total / 100 : CONFIG.prices[selectedTier];
   container.innerHTML =
     '<div class="finance-opt selected" data-idx="-1"><span class="finance-label">💰 Pay in Full</span><span class="finance-payment">' + formatCurrency(price) + '</span></div>' +
     '';
@@ -107,6 +151,161 @@ function selectFinancing(idx, el) {
   if (el) el.classList.add('selected');
   selectedFinance = idx;
   checkReady();
+}
+
+// ── Add-ons and color (2026-12-25) ────────────────────────────
+// getDealRoom puts the rep's offers and every possible total on the page as a
+// data block (functions/deal-choices.js); this only looks totals up. Nothing is
+// ticked to start with. Accepting sends the ids and the total shown, and the
+// server works the total out again and refuses any difference.
+let CHOICES = null;
+try {
+  const block = document.getElementById('nbd-deal-choices');
+  if (block) CHOICES = JSON.parse(block.textContent);
+} catch (e) { CHOICES = null; }
+let pickedIds = [];
+let pickedColor = '';
+let addOnsOff = false;   // the estimate moved: the totals on this page are old
+
+function tierChoices() { return (CHOICES && CHOICES.tiers && selectedTier && CHOICES.tiers[selectedTier]) || {}; }
+/** The add-ons that count for the package on screen. */
+function livePicks() { return !addOnsOff && tierChoices().combos ? CHOICES.addOns.filter(function (a) { return pickedIds.indexOf(a.id) !== -1; }) : []; }
+/** { total, label, due, next } in cents for what is ticked, or null when nothing is. */
+function pickedTotal() {
+  const picks = livePicks();
+  if (!picks.length) return null;
+  let bits = 0;
+  CHOICES.addOns.forEach(function (a, i) { if (picks.indexOf(a) !== -1) bits |= 1 << i; });
+  return tierChoices().combos[bits] || null;
+}
+function el(tag, css, text) {
+  const n = document.createElement(tag);
+  if (css) n.style.cssText = css;
+  if (text) n.textContent = text;
+  return n;
+}
+const SMALL = 'display:block;font-size:13px;line-height:1.5;color:#c9ccd2;margin-top:4px;';
+function sectionTitle(text) {
+  const t = el('div', '', text);
+  t.className = 'section-title';
+  t.setAttribute('role', 'heading');
+  t.setAttribute('aria-level', '2');
+  return t;
+}
+/** The sentence above the signature names the add-ons while any are ticked. */
+let signLine = null;
+function saySignLine() {
+  const line = document.querySelector('.sign-lead');
+  if (!line) return;
+  if (signLine === null) signLine = line.textContent;
+  line.textContent = livePicks().length ? signLine.replace(/\.\s*$/, ' and the add-ons you ticked.') : signLine;
+}
+function sayTotal() {
+  saySignLine();
+  const box = document.getElementById('dealAddOnTotal');
+  if (!box) return;
+  const t = pickedTotal();
+  // The add-on prices are before sales tax; say so only where tax is charged.
+  const added = t ? t.total - Math.round(CONFIG.prices[selectedTier] * 100) : 0;
+  const taxed = added > livePicks().reduce(function (s, a) { return s + a.cents; }, 0);
+  box.textContent = !t ? 'No add-ons ticked.'
+    : 'Total with your add-ons' + (taxed ? ' and their sales tax' : '') + ': ' + formatCurrency(t.total / 100) + '.'
+      + (t.due ? ' ' + t.label + ': ' + (t.due === 'No deposit' ? '$0.00' : t.due) + '.' : '')
+      + (t.next ? ' Then ' + formatCurrency(t.next / 100) + ' when your materials are delivered or work begins.' : '')
+      + ' Signing below includes the add-ons you ticked.';
+}
+function choicesChanged() {
+  changedSinceSend();
+  sayTotal();
+  updateFinancing();
+  checkReady();
+}
+function tickAddOn(a, on) {
+  if (accepted) return;
+  // One of a kind: ticking a second gutter guard unticks the first.
+  pickedIds = pickedIds.filter(function (id) {
+    const other = CHOICES.addOns.find(function (x) { return x.id === id; });
+    return id !== a.id && !(on && a.group && other && other.group === a.group);
+  });
+  if (on) pickedIds.push(a.id);
+  CHOICES.addOns.forEach(function (x) {
+    const input = document.getElementById('addon-' + x.id);
+    if (input) input.checked = pickedIds.indexOf(x.id) !== -1;
+  });
+  choicesChanged();
+}
+function drawChoices() {
+  const cards = document.querySelector('.tier-cards');
+  if (!CHOICES || !cards || !cards.parentNode || !cards.parentNode.insertBefore) return;
+  let host = document.getElementById('dealChoices');
+  if (!host) {
+    host = el('div');
+    host.id = 'dealChoices';
+    cards.parentNode.insertBefore(host, cards.nextSibling);
+  }
+  host.textContent = '';
+  const row = tierChoices();
+  const colors = row.colors || [];
+  if (colors.indexOf(pickedColor) === -1) pickedColor = '';
+
+  if (CHOICES.addOns && CHOICES.addOns.length && !addOnsOff) {
+    host.appendChild(sectionTitle('Optional add-ons'));
+    if (!selectedTier) host.appendChild(el('p', SMALL, 'Choose a package first.'));
+    else if (!row.combos) host.appendChild(el('p', SMALL, 'Ask your rep about add-ons with this package.'));
+    else {
+      CHOICES.addOns.forEach(function (a) {
+        const label = el('label', 'display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:14px;margin-bottom:8px;background:#1e2028;border:2px solid #2a2d35;border-radius:10px;cursor:pointer;');
+        const input = el('input', 'width:22px;height:22px;flex:0 0 auto;margin:1px 0 0;');
+        input.type = 'checkbox';
+        input.id = 'addon-' + a.id;
+        input.checked = pickedIds.indexOf(a.id) !== -1;
+        input.disabled = accepted;
+        input.addEventListener('change', function () { tickAddOn(a, input.checked); });
+        const words = el('span', 'flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.45;');
+        words.appendChild(el('strong', '', a.name));
+        if (a.detail) words.appendChild(el('span', SMALL, a.detail));
+        if (a.installer) words.appendChild(el('span', SMALL, a.installer));
+        if (a.notCovered) words.appendChild(el('span', SMALL, a.notCovered));
+        label.appendChild(input);
+        label.appendChild(words);
+        label.appendChild(el('span', 'flex:0 0 auto;font-weight:700;font-size:15px;', '+' + formatCurrency(a.cents / 100)));
+        host.appendChild(label);
+      });
+      const total = el('p', 'margin-top:10px;font-size:15px;line-height:1.5;font-weight:600;');
+      total.id = 'dealAddOnTotal';
+      total.setAttribute('role', 'status');
+      host.appendChild(total);
+      sayTotal();
+    }
+  }
+  if (colors.length) {
+    host.appendChild(sectionTitle('Shingle color'));
+    const label = el('label', 'display:block;font-size:14px;line-height:1.5;color:#c9ccd2;margin-bottom:8px;',
+      (row.colorLine ? row.colorLine + '. ' : '') + 'Pick your color now, or decide later with your rep.');
+    label.htmlFor = 'dealColor';
+    const select = el('select', 'width:100%;min-height:44px;padding:10px 12px;font:inherit;font-size:16px;background:#1e2028;color:#e5e7eb;border:1px solid #2a2d35;border-radius:8px;');
+    select.id = 'dealColor';
+    [''].concat(colors).forEach(function (c) {
+      const o = el('option', '', c || 'Decide later');
+      o.value = c;
+      o.selected = c === pickedColor;
+      select.appendChild(o);
+    });
+    select.disabled = accepted;
+    select.addEventListener('change', function () { pickedColor = select.value; choicesChanged(); });
+    host.appendChild(label);
+    host.appendChild(select);
+    host.appendChild(el('p', SMALL, 'Colors look different on a screen. Ask to see a sample before you decide.'));
+  }
+  saySignLine();
+}
+/** The add-on totals on this page are old: take the add-ons off it. */
+function dropAddOns() {
+  if (!CHOICES || addOnsOff) return;
+  addOnsOff = true;
+  pickedIds = [];
+  drawChoices();
+  updateFinancing();
 }
 
 // ── Signature pad ─────────────────────────────────────────────
@@ -126,15 +325,23 @@ if (canvas && ctx) {
     return { x: t.clientX - rect.left, y: t.clientY - rect.top };
   };
   canvas.addEventListener('mousedown', e => { sigDrawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); });
-  canvas.addEventListener('mousemove', e => { if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); sigHasContent = true; checkReady(); });
+  canvas.addEventListener('mousemove', e => { if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); drawn(); });
   canvas.addEventListener('mouseup', () => { sigDrawing = false; });
   canvas.addEventListener('touchstart', e => { e.preventDefault(); sigDrawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); }, { passive: false });
-  canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); sigHasContent = true; checkReady(); }, { passive: false });
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); drawn(); }, { passive: false });
   canvas.addEventListener('touchend', () => { sigDrawing = false; });
+}
+
+function drawn() {
+  changedSinceSend();
+  sigHasContent = true;
+  checkReady();
 }
 
 function clearSig() {
   if (!canvas || !ctx) return;
+  if (accepted) return;
+  changedSinceSend();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   sigHasContent = false;
   checkReady();
@@ -142,7 +349,7 @@ function clearSig() {
 
 // ── The price changed since this page was made (review R6-2-5, 2026-10-07) ──
 // submitDealAcceptance refuses an old price with 409 { code: 'price_changed',
-// tier, tierPrice, currentPrices, depositDue }. The homeowner sees the
+// tier, tierPrice, currentPrices, depositDue, depositBeforeWork }. The homeowner sees the
 // CURRENT price here before anything is accepted; Accept then sends that
 // price back as confirmPrice and the server checks it against its own.
 let confirmed = null;
@@ -158,6 +365,7 @@ function showPriceChanged(j) {
     box.style.cssText = 'margin:14px auto 0;max-width:520px;padding:14px 16px;border-radius:10px;border:2px solid #BD5728;background:#fff7f2;color:#222;text-align:left;font-size:14px;line-height:1.5;';
     btn.parentNode.insertBefore(box, btn);
   }
+  dropAddOns();
   const prices = (j && j.currentPrices) || {};
   Object.keys(prices).forEach(function (t) { if (Number(prices[t]) > 0) CONFIG.prices[t] = Number(prices[t]); });
   const has = j && j.tierPrice != null && Number(j.tierPrice) > 0;
@@ -168,9 +376,10 @@ function showPriceChanged(j) {
     const p = document.createElement('p');
     p.style.margin = '6px 0 0';
     if (has) {
+      const when = j.depositBeforeWork === true ? 'before work begins' : 'at signing';
       const due = (j.depositDue != null && Number(j.depositDue) > 0)
-        ? ' ' + formatCurrency(j.depositDue) + ' is due at signing.'
-        : (j.depositDue != null ? ' Nothing is due at signing.' : '');
+        ? ' ' + formatCurrency(j.depositDue) + ' is due ' + when + '.'
+        : (j.depositDue != null ? ' Nothing is due ' + when + '.' : '');
       p.textContent = 'Your rep changed this estimate after this page was made. The package you picked is now '
         + formatCurrency(j.tierPrice) + '.' + due + ' Tap Accept again to agree to the new price, or call your rep with questions.';
     } else {
@@ -196,8 +405,43 @@ function readMeta(name) {
   return m ? m.content : null;
 }
 
+// ── Accept ────────────────────────────────────────────────────
+// A dropped connection or a server error says nothing about whether the
+// acceptance was recorded: the answer may be what was lost. The same request
+// is safe to send again (submitDealAcceptance answers a repeat of the
+// recorded acceptance with a plain yes and records nothing), so the page asks
+// again before it says anything, and "Check again" sends exactly what was
+// sent before.
+const SEND_TIMEOUT_MS = 30000;
+const RECHECK_MS = 2000;
+let unconfirmed = null;   // the request whose answer never came
+let submitText = null;    // the button's own words, while it says something else
+
+// A new package, signature or tick is a new request, never a check of the old.
+function changedSinceSend() {
+  if (!unconfirmed) return;
+  unconfirmed = null;
+  say('');
+  const btn = document.getElementById('submitBtn');
+  if (btn && submitText != null) btn.textContent = submitText;
+}
+
+/** → { ok:true } | { refused: {…} } | null when there is no answer to go by. */
+async function postAcceptance(url, body) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(function () { ctl.abort(); }, SEND_TIMEOUT_MS) : null;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, signal: ctl ? ctl.signal : undefined });
+    if (r.ok) return { ok: true };
+    if (r.status >= 500) return null;
+    return { refused: await r.json().catch(function () { return {}; }) || {} };
+  } catch (e) {
+    return null;
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 async function submitDeal() {
-  if (!selectedTier || !sigHasContent || !canvas) return;
+  if (accepted || !selectedTier || !sigHasContent || !canvas) return;
   if (consentBox && !consentBox.checked) return;
   const sigData = canvas.toDataURL('image/png');
   const schedDate = (document.getElementById('schedDate') || {}).value || '';
@@ -209,31 +453,108 @@ async function submitDeal() {
   const token = readMeta('nbd-deal-token') || window.__NBD_DEAL_TOKEN;
   const url = readMeta('nbd-deal-submit') || window.__NBD_DEAL_SUBMIT_URL;
   if (token && url) {
-    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Submitting...';
-    try {
-      const r = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: token, tier: selectedTier, financing: selectedFinance, signature: sigData, scheduledDate: schedDate, consent: !!(consentBox && consentBox.checked),
-          // Only after the server said the price changed AND the homeowner saw
-          // the new one (showPriceChanged) — for that package only.
-          confirmPrice: (confirmed && confirmed.tier === selectedTier) ? confirmed.price : null })
-      });
-      if (!r.ok) {
-        const j = await r.json().catch(function () { return {}; });
-        btn.disabled = false; btn.textContent = orig;
-        if (j && j.code === 'price_changed') { showPriceChanged(j); return; }
-        alert((j && j.error) || 'Could not submit your acceptance. Please try again.');
-        return;
-      }
-    } catch (e) {
-      btn.disabled = false; btn.textContent = orig;
-      alert('Network error. Please check your connection and try again.');
+    if (!unconfirmed) submitText = btn.textContent;
+    const body = unconfirmed || JSON.stringify({ token: token, tier: selectedTier, financing: selectedFinance, signature: sigData, scheduledDate: schedDate, consent: !!(consentBox && consentBox.checked),
+      // Only after the server said the price changed AND the homeowner saw
+      // the new one (showPriceChanged) — for that package only.
+      confirmPrice: (confirmed && confirmed.tier === selectedTier) ? confirmed.price : null,
+      addOns: livePicks().map(function (a) { return a.id; }),
+      shownTotalCents: (pickedTotal() || {}).total || null,
+      color: pickedColor || null });
+    say('');
+    btn.disabled = true; btn.textContent = unconfirmed ? 'Checking...' : 'Submitting...';
+    let res = await postAcceptance(url, body);
+    if (!res) {
+      btn.textContent = 'Checking...';
+      await new Promise(function (done) { setTimeout(done, RECHECK_MS); });
+      res = await postAcceptance(url, body);
+    }
+    if (!res) {
+      unconfirmed = body;
+      btn.disabled = false; btn.textContent = 'Check again';
+      if (btn.focus) btn.focus({ preventScroll: true });   // it lost focus while it was off
+      say('We could not confirm that your acceptance went through. Check your connection, then tap Check again. It will not be recorded twice.');
       return;
     }
+    unconfirmed = null;
+    btn.disabled = false; btn.textContent = submitText;
+    if (!res.ok) {
+      const j = res.refused;
+      if (j.code === 'price_changed') { showPriceChanged(j); return; }
+      if (j.code === 'already_accepted') { accepted = true; checkReady(); }
+      if (j.code === 'choices_changed') dropAddOns();
+      say(j.error || 'Could not submit your acceptance. Please try again.');
+      return;
+    }
+    accepted = true;
+    drawChoices();
+    checkReady();
   }
-  const overlay = document.getElementById('successOverlay');
-  if (overlay) overlay.classList.add('show');
+  showAccepted();
 }
+
+function showAccepted() {
+  const overlay = document.getElementById('successOverlay');
+  if (!overlay) return;
+  overlay.classList.add('show');
+  if (!overlay.setAttribute) return;
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Your acceptance was received');
+  overlay.setAttribute('tabindex', '-1');
+  // The page behind it is finished: nothing there takes focus any more.
+  document.querySelectorAll('.hero, .container').forEach(function (el) { el.inert = true; });
+  if (overlay.focus) overlay.focus();
+}
+
+// ── Packages by keyboard and screen reader ────────────────────
+// The cards are plain boxes in the stored page, so this is added here, where
+// it also reaches pages made before 2026-12-22: one group of choices, arrow
+// keys to move, Space or Enter to pick. The page's titles become headings.
+function markTiers() {
+  const cards = Array.prototype.slice.call(document.querySelectorAll('[data-deal-tier]'));
+  cards.forEach(function (c, i) {
+    if (!c.setAttribute) return;
+    const on = c.dataset.dealTier === selectedTier;
+    c.setAttribute('role', 'radio');
+    c.setAttribute('aria-checked', on ? 'true' : 'false');
+    c.setAttribute('tabindex', on || (!selectedTier && i === 0) ? '0' : '-1');
+  });
+  return cards;
+}
+(function a11y() {
+  const cards = markTiers();
+  const group = cards.length && cards[0].parentNode;
+  if (group && group.setAttribute) {
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', 'Packages');
+    group.addEventListener('keydown', function (ev) {
+      const at = cards.indexOf(document.activeElement);
+      if (at < 0) return;
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+      if (step == null && ev.key !== ' ' && ev.key !== 'Enter') return;
+      ev.preventDefault();
+      const next = cards[(at + (step || 0) + cards.length) % cards.length];
+      selectTier(next.dataset.dealTier);
+      next.focus();
+    });
+  }
+  document.querySelectorAll('.section-title, .logo').forEach(function (t) {
+    if (!t.setAttribute) return;
+    t.setAttribute('role', 'heading');
+    t.setAttribute('aria-level', t.classList.contains('logo') ? '1' : '2');
+  });
+  const date = document.getElementById('schedDate');
+  if (date && date.setAttribute && !(date.labels && date.labels.length)) date.setAttribute('aria-label', 'Preferred installation date');
+  if (canvas && canvas.setAttribute && !canvas.getAttribute('aria-label')) {
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Signature box. Draw your signature with a finger or a mouse.');
+  }
+  drawChoices();
+  checkReady();
+  // One price is not a choice: it is already picked.
+  if (cards.length === 1 && cards[0].dataset) selectTier(cards[0].dataset.dealTier);
+})();
 
 // ── Time on page (2026-10-02): "12 min read" on the rep's Close Board ──
 // Counts only while the page is visible; reports on hide / close with

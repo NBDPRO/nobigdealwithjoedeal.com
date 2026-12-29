@@ -20,6 +20,7 @@
 'use strict';
 
 const KyLaw = require('./ky-insurance-law');
+const { latinize } = require('./pdf-latin');
 
 let _pdfLib = null;
 function pdfLib() {
@@ -35,7 +36,7 @@ const BODY = 10.5;
 // The standard fonts are WinAnsi: map the few typographic characters the
 // copy uses to plain ones rather than let one glyph fail the whole stamp.
 function winAnsi(s) {
-  return String(s == null ? '' : s)
+  return latinize(s)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');
@@ -93,6 +94,32 @@ class Writer {
   }
 }
 
+// FAIL CLOSED (2026-12-19): a cancellation notice is never made with a blank or
+// sample homeowner, property, contract date or last day to cancel. A blank date
+// is no longer read as "today"; the caller passes the signing time.
+const SAMPLE_RE = /\bsample\b/i;
+// A placeholder, not a person or street really called Sample ("Robin Sample",
+// "1420 Sample Ridge Rd", 2026-12-22). document-generator-library.js has the twin.
+const PLACEHOLDER_RE = /^sample$|\bsample\s+(?:customer|client|homeowner|owner|name|person|address|property|date|data|text|value)s?\b|^(?:123\d{0,2}\s+)?sample\s+(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane)\b|\(sample\)|\bsample(?::|\s+[-–—]\s)/i;
+function _blankOrSample(v) {
+  const t = String(v == null ? '' : v).trim();
+  return t === '' || t === '-' || PLACEHOLDER_RE.test(t) || /^\[.*\]$/.test(t);
+}
+/** -> [] when the notice can be made, else the missing fields by name. */
+function cancelNoticeBlockers(opts) {
+  const o = opts || {};
+  const out = [];
+  if (_blankOrSample(o.homeownerName)) out.push('homeownerName');
+  if (_blankOrSample(o.propertyAddress)) out.push('propertyAddress');
+  const tz = o.timeZone || KyLaw.DEFAULT_TIME_ZONE;
+  const tx = o.transactionDate;
+  const t = (tx == null || tx === '' || (typeof tx === 'string' && SAMPLE_RE.test(tx))) ? null : KyLaw.toUtcDay(tx, tz);
+  if (t == null) out.push('transactionDate');
+  const end = t != null ? KyLaw.addBusinessDays(t, 3) : null;
+  if (end == null || _blankOrSample(KyLaw.formatDay(end))) out.push('lastDayToCancel');
+  return out;
+}
+
 /**
  * Append the notice + forms to `pdfBytes`.
  * opts: { transactionDate, timeZone, sellerName, sellerAddress, email, fax,
@@ -101,6 +128,13 @@ class Writer {
  */
 async function appendCancelNotice(pdfBytes, opts) {
   const o = opts || {};
+  const blockers = cancelNoticeBlockers(o);
+  if (blockers.length) {
+    const err = new Error('cancellation notice refused: missing or sample ' + blockers.join(', '));
+    err.code = 'CANCEL_NOTICE_INCOMPLETE';
+    err.blockers = blockers;
+    throw err;
+  }
   const { PDFDocument, StandardFonts } = pdfLib();
   const doc = await PDFDocument.load(pdfBytes);
   const before = doc.getPageCount();
@@ -181,4 +215,4 @@ async function appendCancelNotice(pdfBytes, opts) {
   return { bytes, cancelBy: endT != null ? KyLaw.isoDay(endT) : '', pagesAdded: doc.getPageCount() - before };
 }
 
-module.exports = { appendCancelNotice };
+module.exports = { appendCancelNotice, cancelNoticeBlockers };

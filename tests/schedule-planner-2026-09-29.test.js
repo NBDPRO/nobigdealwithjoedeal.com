@@ -180,6 +180,41 @@ console.log('\n3e. weeks everywhere — the iPhone feed, the customer page, the 
       && +((dash.match(/crm-leads\.js\?v=(\d+)/) || [])[1] || 0) >= 5 && +((dash.match(/crm-portal-bridge\.js\?v=(\d+)/) || [])[1] || 0) >= 6);
 }
 
+console.log('\n3f. a row has no length input, so saving it must not erase the length the job already has (SCH-5, 2026-12-16)');
+{
+  // NBD-0308: Edit Info and the stage-gate sheet write scheduledDurationMin; the
+  // Plan Jobs row never did, and fieldsFor always wrote null, so moving only the
+  // day or the crew on a 90-minute job turned "2:30–4:00 pm" into "2:30 pm".
+  const lead = () => ({ id: 'LD1', scheduledDate: '2026-12-18', scheduledStart: '14:30', scheduledDurationMin: 90 });
+  const edit = (over) => Object.assign(P.inputsOf(lead()), over);
+  const label = (f) => W.timeLabel(W.check(f).window);
+  const dateOnly = P.fieldsFor(edit({ date: '2026-12-19' }), lead());
+  ok('changing only the DATE keeps the 90-minute length', dateOnly.ok && dateOnly.fields.scheduledDate === '2026-12-19' && dateOnly.fields.scheduledStart === '14:30' && dateOnly.fields.scheduledDurationMin === 90, JSON.stringify(dateOnly));
+  ok('...so the homeowner and Google still read "2:30–4:00 pm"', dateOnly.ok && label(dateOnly.fields) === '2:30–4:00 pm', dateOnly.ok && label(dateOnly.fields));
+  const same = P.fieldsFor(edit({}), lead());
+  ok('saving a row with nothing changed (a crew-only change) keeps the length too', same.ok && same.fields.scheduledDurationMin === 90 && same.fields.scheduledEndDate === null, JSON.stringify(same));
+  ok('...and what is written passes the shared validator', W.check(dateOnly.fields).ok && W.check(same.fields).ok);
+  ok('the saved start is read as the row shows it (a seconds-long time input still matches)', P.fieldsFor(edit({ date: '2026-12-19', start: '14:30:00' }), lead()).fields.scheduledDurationMin === 90);
+
+  const cleared = P.fieldsFor(edit({ date: '2026-12-19', start: '' }), lead());
+  ok('clearing the start time clears the length (a length needs a start)', cleared.ok && cleared.fields.scheduledStart === null && cleared.fields.scheduledDurationMin === null, JSON.stringify(cleared));
+  const later = P.fieldsFor(edit({ start: '16:00' }), lead());
+  ok('a different start time does not carry a length that was set for the old one', later.ok && later.fields.scheduledStart === '16:00' && later.fields.scheduledDurationMin === null, JSON.stringify(later));
+  const multi = P.fieldsFor(edit({ days: 2 }), lead());
+  ok('making it a multi-day job clears the length (a length or a last day, not both)', multi.ok && multi.fields.scheduledEndDate === '2026-12-19' && multi.fields.scheduledDurationMin === null && W.check(multi.fields).ok, JSON.stringify(multi));
+  ok('clearing the date or planning to a week clears everything, length included',
+    P.fieldsFor({ date: '', week: '' }, lead()).fields.scheduledDurationMin === null && P.fieldsFor({ week: '2026-12-21' }, lead()).fields.scheduledDurationMin === null);
+
+  const noLen = Object.assign(lead(), { scheduledDurationMin: null });
+  ok('a job with no length still saves with none (the fresh date-only pin above)', P.fieldsFor(edit({ date: '2026-12-19' }), noLen).fields.scheduledDurationMin === null
+    && P.fieldsFor({ date: '2026-12-19', start: '14:30', days: 1 }, { scheduledDate: '2026-12-18', scheduledStart: '14:30' }).fields.scheduledDurationMin === null);
+  ok('with no lead passed (the crew board and the production panel) nothing changes', P.fieldsFor(edit({ date: '2026-12-19' })).fields.scheduledDurationMin === null
+    && P.fieldsFor(edit({ date: '2026-12-19' }), '2026-12-16').fields.scheduledDurationMin === null);
+  const junk = [0, -5, 90.5, 99999, 'abc', '', NaN];
+  ok('a stored length the shared validator would refuse is dropped, never blocks the save',
+    junk.every((v) => { const o = P.fieldsFor(edit({ date: '2026-12-19' }), Object.assign(lead(), { scheduledDurationMin: v })); return o.ok && o.fields.scheduledDurationMin === null; }));
+}
+
 console.log('\n4. wiring');
 {
   const dash = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'dashboard.html'), 'utf8');
@@ -289,6 +324,32 @@ console.log('\n7. the planner warns before double-booking (2026-10-02)');
   rows.R1.inputs['.sp-date'].value = '';
   await U._checkBusy('R1');
   ok('clearing the day clears the warning', rows.R1.conflict.innerHTML === '');
+
+  // SCH-5: the REAL Save button (the delegated click handler → save()) must carry
+  // the lead's arrival length into the patch it writes to leads/{id}.
+  console.log('\n7b. Save on a row keeps the length the row has no input for');
+  const writes = [];
+  win.db = {}; win.doc = (db, c, id) => c + '/' + id;
+  win.updateDoc = async (ref, patch) => { writes.push([ref, patch]); };
+  const clickSave = async (leadDoc, typed) => {
+    win._leads = leadDoc ? [leadDoc] : [];
+    const inputs = { '.sp-week-in': mkInput(''), '.sp-date': mkInput(typed.date), '.sp-start': mkInput(typed.start), '.sp-days': mkInput(typed.days || '1'), '.sp-msg': { textContent: '' } };
+    const row = { dataset: { id: 'LS1' }, querySelector: (q) => inputs[q] || null, querySelectorAll: () => [] };
+    const button = { dataset: { spAction: 'save' }, closest: () => row };
+    writes.length = 0;
+    listeners.filter(([t]) => t === 'click').forEach(([, fn]) => fn({ target: { closest: () => button } }));
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+    return writes[0] && writes[0][1];
+  };
+  const timedLead = (extra) => Object.assign({ id: 'LS1', stage: 'crew_scheduled', scheduledDate: '2026-12-18', scheduledStart: '14:30', scheduledDurationMin: 90 }, extra);
+  const moved = await clickSave(timedLead(), { date: '2026-12-19', start: '14:30' });
+  ok('a date-only change writes the day and keeps scheduledDurationMin: 90', !!moved && moved.scheduledDate === '2026-12-19' && moved.scheduledStart === '14:30' && moved.scheduledDurationMin === 90, JSON.stringify(moved));
+  const restart = await clickSave(timedLead(), { date: '2026-12-18', start: '16:00' });
+  ok('a new start time writes no length (it was set for the old one)', !!restart && restart.scheduledStart === '16:00' && restart.scheduledDurationMin === null, JSON.stringify(restart));
+  const fresh = await clickSave(timedLead({ scheduledDurationMin: null }), { date: '2026-12-19', start: '14:30' });
+  ok('a job with no length still saves with none', !!fresh && fresh.scheduledDurationMin === null && fresh.scheduledDate === '2026-12-19', JSON.stringify(fresh));
+  const unknown = await clickSave(null, { date: '2026-12-19', start: '14:30' });
+  ok('a row whose lead is not in the loaded list saves as before (no length, no error)', !!unknown && unknown.scheduledDurationMin === null && unknown.scheduledDate === '2026-12-19', JSON.stringify(unknown));
 
   const ui = strip(fs.readFileSync(path.join(JS, 'schedule-planner.js'), 'utf8'));
   ok('the date, start and days inputs trigger it (debounced), on input and change',

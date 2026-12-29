@@ -89,6 +89,7 @@ html { -webkit-text-size-adjust: 100%; }
 }
 .ui-input {
   background: var(--s2);
+  color: var(--t);
   border: 1px solid var(--br);
   border-radius: var(--r-input, 6px);
 }

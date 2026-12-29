@@ -373,7 +373,7 @@ const C = sb.__out;
       /status: 'completed'[\s\S]*await spineAfterEsign\(db, env, tok\.envelopeId, /.test(es));
     const da = strip(read('functions/deal-acceptance.js'));
     ok('deal-acceptance.js calls spineAfterDealAccept after the acceptance commits',
-      /fillLeadInstallDate\(db, info[\s\S]*await spineAfterDealAccept\(db, info, tier\)/.test(da));
+      /noteRequestedInstallDate\(db, info[\s\S]*await spineAfterDealAccept\(db, info, tier\)/.test(da));
     const cc = strip(read('functions/integrations/calcom.js'));
     ok('calcom.js calls spineAfterBooking on BOOKING_CREATED with the linked lead',
       /trigger === 'BOOKING_CREATED' && leadId\)[\s\S]{0,200}spineAfterBooking\(db, \{ leadId/.test(cc));

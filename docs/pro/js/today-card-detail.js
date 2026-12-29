@@ -120,9 +120,12 @@
     var head = [text ? 'Texts' : c.direction === 'outbound' ? 'You called' : c.direction === 'inbound' ? 'They called' : 'Call', when(c.startedAtMs), text ? '' : dur(c.durationSec)].filter(Boolean).join(' · ');
     var tags = (c.urgent ? '<b class="tp-hot">urgent</b> ' : '') + (c.handledAtMs ? '<span class="tdd-done">handled</span> ' : '');
     var proms = (c.promises || []).filter(function (x) { return x && x.text; });
+    // Stored promises carry `due` (call-center-logic.js sanitizeNotes); `dueYmd`
+    // is kept for older shapes. "them" promises are the caller's, not yours.
+    var pdue = function (x) { return x.due || x.dueYmd || ''; };
     return '<div class="tdd-call" data-tdd-call="' + esc(c.id) + '"><div class="tdd-call-hd">' + tags + esc(head) + '</div>' +
       (c.summary ? '<div class="tdd-sum">' + esc(c.summary) + '</div>' : (c.status === 'noted' ? '' : '<div class="tdd-sum tp-dim">Notes are not ready yet.</div>')) +
-      (proms.length ? '<ul class="tdd-proms">' + proms.map(function (x) { return '<li>' + esc(x.text) + (x.dueYmd ? ' <span class="tp-dim">by ' + esc(x.dueYmd) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
+      (proms.length ? '<ul class="tdd-proms">' + proms.map(function (x) { return '<li>' + (x.who === 'them' ? '<span class="tp-dim">They said:</span> ' : '') + esc(x.text) + (pdue(x) ? ' <span class="tp-dim">by ' + esc(pdue(x)) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
       (!text && c.storagePath ? '<button type="button" class="tp-btn" data-tdd="play" data-id="' + esc(c.id) + '">▶ Play</button><div class="tdd-audio" data-tdd-audio="' + esc(c.id) + '"></div>' : '') +
       (c.transcript ? '<details class="tdd-tx"><summary>Transcript</summary><div class="tdd-tx-body">' + esc(c.transcript) + '</div></details>' : '') +
       '</div>';

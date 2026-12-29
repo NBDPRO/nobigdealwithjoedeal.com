@@ -276,35 +276,35 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', 'nbd-snooze-title');
     overlay.style.cssText = `
-      position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
-      display:flex; align-items:center; justify-content:center; padding:20px;
-      font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
+position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
+display:flex; align-items:center; justify-content:center; padding:20px;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
 
     const presets = buildPresets();
     overlay.innerHTML = `
-      <div class="lsm-bgs-ct-bd1pxsolid">
-        <div class="lsx-dflex-aicenter-gap10px">
-          <span class="lsx-fs24px" aria-hidden="true">💤</span>
-          <h2 id="nbd-snooze-title" class="lsx-fs17px-m0">Snooze lead</h2>
-        </div>
-        <p class="lsx-fs12px-cm-m0014px">
-          ${leadNameHint ? escapeHtml(leadNameHint) + ' ' : ''}will hide from the kanban + Hot Leads + Needs Attention until the snooze expires.
-        </p>
-        <!-- W73: reason picker. Optional. Single-select chips. -->
-        <div class="lsx-mb14px">
-          <label class="lsx-dblock-fs11px-cm">
-            Why? <span class="lsx-ttnone-w500-opa07">(optional)</span>
-          </label>
-          <div id="nbd-snooze-reasons" class="lsx-dflex-flewrap-gap5px">
-            ${SNOOZE_REASONS.map((r) => `
-              <button data-reason="${escapeHtml(r)}" type="button" class="lsm-bgs2-cm-bd1pxsolid">
-                ${escapeHtml(r)}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-        <div id="nbd-snooze-presets" class="lsx-dflex-flecolumn-gap6px">
-          ${presets.map((p, i) => {
+<div class="lsm-bgs-ct-bd1pxsolid">
+<div class="lsx-dflex-aicenter-gap10px">
+<span class="lsx-fs24px" aria-hidden="true">💤</span>
+<h2 id="nbd-snooze-title" class="lsx-fs17px-m0">Snooze lead</h2>
+</div>
+<p class="lsx-fs12px-cm-m0014px">
+${leadNameHint ? escapeHtml(leadNameHint) + ' ' : ''}will hide from the kanban + Hot Leads + Needs Attention until the snooze expires.
+</p>
+<!-- W73: reason picker. Optional. Single-select chips. -->
+<div class="lsx-mb14px">
+<label class="lsx-dblock-fs11px-cm">
+Why? <span class="lsx-ttnone-w500-opa07">(optional)</span>
+</label>
+<div id="nbd-snooze-reasons" class="lsx-dflex-flewrap-gap5px">
+${SNOOZE_REASONS.map((r) => `
+<button data-reason="${escapeHtml(r)}" type="button" class="lsm-bgs2-cm-bd1pxsolid">
+${escapeHtml(r)}
+</button>
+`).join('')}
+</div>
+</div>
+<div id="nbd-snooze-presets" class="lsx-dflex-flecolumn-gap6px">
+${presets.map((p, i) => {
             // W78: ⭐ pin button on each preset. Pinned preset
             // gets a subtle purple-tinted border + reorders to
             // top via buildPresets(). Click ⭐ to pin; click
@@ -314,49 +314,49 @@
             const star = isDefault ? '⭐' : '☆';
             const starColor = isDefault ? 'var(--purple)' : 'var(--m)';
             return `
-            <div class="lsx-dflex-gap6px-aistretch">
-              <button data-snooze-i="${i}" type="button" style="
-                flex:1; text-align:left; padding:10px 13px; border-radius:8px;
-                background:var(--s2); color:var(--t);
-                border:1px solid ${presetBorder};
-                font: inherit; font-size:13px; font-weight:600;
-                cursor:pointer; -webkit-tap-highlight-color:transparent;
-                display:flex; justify-content:space-between; align-items:center;">
-                <span>${escapeHtml(p.label)}</span>
-                <span class="lsx-fs10px-cm-w500">
-                  ${escapeHtml(p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}
-                </span>
-              </button>
-              <button data-snooze-pin="${escapeHtml(p.label)}" type="button"
-                title="${isDefault ? 'Unpin default' : 'Pin as default'}"
-                aria-label="${isDefault ? `Unpin ${escapeHtml(p.label)} as default` : `Pin ${escapeHtml(p.label)} as default preset`}"
-                aria-pressed="${isDefault ? 'true' : 'false'}"
-                style="
-                  width:36px; flex-shrink:0;
-                  background:transparent; color:${starColor};
-                  border:1px solid var(--br); border-radius:8px;
-                  font: inherit; font-size:14px; cursor:pointer;
-                  -webkit-tap-highlight-color:transparent;
-                  display:flex; align-items:center; justify-content:center;
-                  transition:color var(--t-fast,.12s), border-color var(--t-fast,.12s);">
-                <span aria-hidden="true">${star}</span>
-              </button>
-            </div>`;
+<div class="lsx-dflex-gap6px-aistretch">
+<button data-snooze-i="${i}" type="button" style="
+flex:1; text-align:left; padding:10px 13px; border-radius:8px;
+background:var(--s2); color:var(--t);
+border:1px solid ${presetBorder};
+font: inherit; font-size:13px; font-weight:600;
+cursor:pointer; -webkit-tap-highlight-color:transparent;
+display:flex; justify-content:space-between; align-items:center;">
+<span>${escapeHtml(p.label)}</span>
+<span class="lsx-fs10px-cm-w500">
+${escapeHtml(p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}
+</span>
+</button>
+<button data-snooze-pin="${escapeHtml(p.label)}" type="button"
+title="${isDefault ? 'Unpin default' : 'Pin as default'}"
+aria-label="${isDefault ? `Unpin ${escapeHtml(p.label)} as default` : `Pin ${escapeHtml(p.label)} as default preset`}"
+aria-pressed="${isDefault ? 'true' : 'false'}"
+style="
+width:36px; flex-shrink:0;
+background:transparent; color:${starColor};
+border:1px solid var(--br); border-radius:8px;
+font: inherit; font-size:14px; cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+display:flex; align-items:center; justify-content:center;
+transition:color var(--t-fast,.12s), border-color var(--t-fast,.12s);">
+<span aria-hidden="true">${star}</span>
+</button>
+</div>`;
           }).join('')}
-        </div>
-        <div class="lsx-bt1pxsolid-pad12px-mb14px">
-          <label class="lsx-dblock-fs11px-cm">
-            Or pick a date
-          </label>
-          <div class="lsx-dflex-gap8px">
-            <input type="date" id="nbd-snooze-custom" class="lsm-fx1-bgs2-ct">
-            <button id="nbd-snooze-custom-go" type="button" class="lsm-bgorange-caccentfg-bdnone">Go</button>
-          </div>
-        </div>
-        <div class="lsx-dflex-jcflexend">
-          <button id="nbd-snooze-cancel" type="button" class="lsm-bgtranspar-cm-bd1pxsolid">Cancel</button>
-        </div>
-      </div>`;
+</div>
+<div class="lsx-bt1pxsolid-pad12px-mb14px">
+<label class="lsx-dblock-fs11px-cm">
+Or pick a date
+</label>
+<div class="lsx-dflex-gap8px">
+<input type="date" id="nbd-snooze-custom" class="lsm-fx1-bgs2-ct">
+<button id="nbd-snooze-custom-go" type="button" class="lsm-bgorange-caccentfg-bdnone">Go</button>
+</div>
+</div>
+<div class="lsx-dflex-jcflexend">
+<button id="nbd-snooze-cancel" type="button" class="lsm-bgtranspar-cm-bd1pxsolid">Cancel</button>
+</div>
+</div>`;
     document.body.appendChild(overlay);
 
     // Default the custom input to one week out so power users don't
@@ -498,36 +498,36 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', 'nbd-bulk-snooze-title');
     overlay.style.cssText = `
-      position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
-      display:flex; align-items:center; justify-content:center; padding:20px;
-      font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
+position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
+display:flex; align-items:center; justify-content:center; padding:20px;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
 
     const presets = buildPresets();
     overlay.innerHTML = `
-      <div class="lsm-bgs-ct-bd1pxsolid">
-        <div class="lsx-dflex-aicenter-gap10px">
-          <span class="lsx-fs24px" aria-hidden="true">💤</span>
-          <h2 id="nbd-bulk-snooze-title" class="lsx-fs17px-m0">Snooze ${leadIds.length} lead${leadIds.length === 1 ? '' : 's'}</h2>
-        </div>
-        <p class="lsx-fs12px-cm-m0014px">
-          All selected leads will hide from the kanban + Hot Leads + Needs Attention until the snooze date.
-        </p>
-        <!-- W73: reason picker for bulk snooze. Same chips as the
-             single-lead modal — applies to ALL selected leads. -->
-        <div class="lsx-mb14px">
-          <label class="lsx-dblock-fs11px-cm">
-            Why? <span class="lsx-ttnone-w500-opa07">(optional · applies to all)</span>
-          </label>
-          <div id="nbd-bulk-snooze-reasons" class="lsx-dflex-flewrap-gap5px">
-            ${SNOOZE_REASONS.map((r) => `
-              <button data-reason="${escapeHtml(r)}" type="button" class="lsm-bgs2-cm-bd1pxsolid">
-                ${escapeHtml(r)}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-        <div id="nbd-bulk-snooze-presets" class="lsx-dflex-flecolumn-gap6px">
-          ${presets.map((p, i) => {
+<div class="lsm-bgs-ct-bd1pxsolid">
+<div class="lsx-dflex-aicenter-gap10px">
+<span class="lsx-fs24px" aria-hidden="true">💤</span>
+<h2 id="nbd-bulk-snooze-title" class="lsx-fs17px-m0">Snooze ${leadIds.length} lead${leadIds.length === 1 ? '' : 's'}</h2>
+</div>
+<p class="lsx-fs12px-cm-m0014px">
+All selected leads will hide from the kanban + Hot Leads + Needs Attention until the snooze date.
+</p>
+<!-- W73: reason picker for bulk snooze. Same chips as the
+single-lead modal — applies to ALL selected leads. -->
+<div class="lsx-mb14px">
+<label class="lsx-dblock-fs11px-cm">
+Why? <span class="lsx-ttnone-w500-opa07">(optional · applies to all)</span>
+</label>
+<div id="nbd-bulk-snooze-reasons" class="lsx-dflex-flewrap-gap5px">
+${SNOOZE_REASONS.map((r) => `
+<button data-reason="${escapeHtml(r)}" type="button" class="lsm-bgs2-cm-bd1pxsolid">
+${escapeHtml(r)}
+</button>
+`).join('')}
+</div>
+</div>
+<div id="nbd-bulk-snooze-presets" class="lsx-dflex-flecolumn-gap6px">
+${presets.map((p, i) => {
             // W79: ⭐ pin button on each bulk preset, same shape
             // as the W78 per-lead modal. Shared DEFAULT_PRESET_KEY
             // so pinning in either modal reflects in the other.
@@ -537,49 +537,49 @@
             const star = isDefault ? '⭐' : '☆';
             const starColor = isDefault ? 'var(--purple)' : 'var(--m)';
             return `
-            <div class="lsx-dflex-gap6px-aistretch">
-              <button data-bsnooze-i="${i}" type="button" style="
-                flex:1; text-align:left; padding:10px 13px; border-radius:8px;
-                background:var(--s2); color:var(--t);
-                border:1px solid ${presetBorder};
-                font: inherit; font-size:13px; font-weight:600;
-                cursor:pointer; -webkit-tap-highlight-color:transparent;
-                display:flex; justify-content:space-between; align-items:center;">
-                <span>${escapeHtml(p.label)}</span>
-                <span class="lsx-fs10px-cm-w500">
-                  ${escapeHtml(p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}
-                </span>
-              </button>
-              <button data-bsnooze-pin="${escapeHtml(p.label)}" type="button"
-                title="${isDefault ? 'Unpin default' : 'Pin as default'}"
-                aria-label="${isDefault ? `Unpin ${escapeHtml(p.label)} as default` : `Pin ${escapeHtml(p.label)} as default preset`}"
-                aria-pressed="${isDefault ? 'true' : 'false'}"
-                style="
-                  width:36px; flex-shrink:0;
-                  background:transparent; color:${starColor};
-                  border:1px solid var(--br); border-radius:8px;
-                  font: inherit; font-size:14px; cursor:pointer;
-                  -webkit-tap-highlight-color:transparent;
-                  display:flex; align-items:center; justify-content:center;
-                  transition:color var(--t-fast,.12s), border-color var(--t-fast,.12s);">
-                <span aria-hidden="true">${star}</span>
-              </button>
-            </div>`;
+<div class="lsx-dflex-gap6px-aistretch">
+<button data-bsnooze-i="${i}" type="button" style="
+flex:1; text-align:left; padding:10px 13px; border-radius:8px;
+background:var(--s2); color:var(--t);
+border:1px solid ${presetBorder};
+font: inherit; font-size:13px; font-weight:600;
+cursor:pointer; -webkit-tap-highlight-color:transparent;
+display:flex; justify-content:space-between; align-items:center;">
+<span>${escapeHtml(p.label)}</span>
+<span class="lsx-fs10px-cm-w500">
+${escapeHtml(p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}
+</span>
+</button>
+<button data-bsnooze-pin="${escapeHtml(p.label)}" type="button"
+title="${isDefault ? 'Unpin default' : 'Pin as default'}"
+aria-label="${isDefault ? `Unpin ${escapeHtml(p.label)} as default` : `Pin ${escapeHtml(p.label)} as default preset`}"
+aria-pressed="${isDefault ? 'true' : 'false'}"
+style="
+width:36px; flex-shrink:0;
+background:transparent; color:${starColor};
+border:1px solid var(--br); border-radius:8px;
+font: inherit; font-size:14px; cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+display:flex; align-items:center; justify-content:center;
+transition:color var(--t-fast,.12s), border-color var(--t-fast,.12s);">
+<span aria-hidden="true">${star}</span>
+</button>
+</div>`;
           }).join('')}
-        </div>
-        <div class="lsx-bt1pxsolid-pad12px-mb14px">
-          <label class="lsx-dblock-fs11px-cm">
-            Or pick a date
-          </label>
-          <div class="lsx-dflex-gap8px">
-            <input type="date" id="nbd-bulk-snooze-custom" class="lsm-fx1-bgs2-ct">
-            <button id="nbd-bulk-snooze-custom-go" type="button" class="lsm-bgorange-caccentfg-bdnone">Go</button>
-          </div>
-        </div>
-        <div class="lsx-dflex-jcflexend">
-          <button id="nbd-bulk-snooze-cancel" type="button" class="lsm-bgtranspar-cm-bd1pxsolid">Cancel</button>
-        </div>
-      </div>`;
+</div>
+<div class="lsx-bt1pxsolid-pad12px-mb14px">
+<label class="lsx-dblock-fs11px-cm">
+Or pick a date
+</label>
+<div class="lsx-dflex-gap8px">
+<input type="date" id="nbd-bulk-snooze-custom" class="lsm-fx1-bgs2-ct">
+<button id="nbd-bulk-snooze-custom-go" type="button" class="lsm-bgorange-caccentfg-bdnone">Go</button>
+</div>
+</div>
+<div class="lsx-dflex-jcflexend">
+<button id="nbd-bulk-snooze-cancel" type="button" class="lsm-bgtranspar-cm-bd1pxsolid">Cancel</button>
+</div>
+</div>`;
     document.body.appendChild(overlay);
 
     const customEl = overlay.querySelector('#nbd-bulk-snooze-custom');

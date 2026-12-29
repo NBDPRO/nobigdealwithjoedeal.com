@@ -304,16 +304,41 @@ async function loadDocs(){
     if (!_duid) { wrap.innerHTML='<div class="empty"><div class="empty-icon">📁</div>No documents yet.</div>'; return; }
     const snap = await getDocs(query(collection(window._db,'documents'), window.where('userId','==',_duid)));
     const docs = snap.docs.map(d=>({id:d.id,...d.data()}));
+    // 2026-12-18: customer-page uploads (signed-doc upload, drag-and-drop,
+    // generated docs) live in leads/{leadId}/documents, not in this old
+    // top-level list, so they never showed here. List both, for EVERY
+    // customer (an older customer's file counts too), reading 25 customers
+    // at a time so a big book never fires hundreds of reads at once.
+    const _t = (v) => { if(!v) return 0; if(typeof v.toMillis==='function') return v.toMillis(); if(typeof v.seconds==='number') return v.seconds*1000; const n=Date.parse(v); return isNaN(n)?0:n; };
+    const leads = (Array.isArray(window._leads) ? window._leads : [])
+      .filter(l => l && l.id && !l.deleted);
+    for (let i = 0; i < leads.length; i += 25) {
+      const perLead = await Promise.all(leads.slice(i, i + 25).map(l =>
+        getDocs(collection(window._db,'leads',l.id,'documents'))
+          .then(s => s.docs.map(d => ({ id:d.id, ...d.data(), _lead:l })))
+          .catch(e => { console.warn('loadDocs: customer documents unreadable', l.id, e && e.message); return []; })));
+      perLead.forEach(rows => rows.forEach(d => { if (!d.deleted) docs.push(d); }));
+    }
     if(!docs.length){ wrap.innerHTML='<div class="empty"><div class="empty-icon">📁</div>No uploaded documents yet.</div>'; return; }
+    docs.sort((a,b) => _t(b.uploadedAt||b.createdAt) - _t(a.uploadedAt||a.createdAt));
     const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])));
+    const btn = 'class="btn btn-ghost" style="font-size:11px;padding:5px 10px;"';
     wrap.innerHTML = docs.map(d=>{
       // Only allow http(s) URLs — prevents javascript: and data: schemes.
       const safeUrl = /^https?:/i.test(d.url || '') ? d.url : '#';
+      const l = d._lead;
+      const custHref = l ? '/pro/customer.html?id=' + encodeURIComponent(l.id) + '#documentsTab' : '';
+      const who = l ? ((((l.firstName||'') + ' ' + (l.lastName||'')).trim()) || l.name || 'Customer') : '';
+      const sub = l ? who + (d.source ? ' · ' + String(d.source).replace(/_/g, ' ') : '') : (d.category || '') + ' · ' + (d.fileName || '');
+      const open = (l && safeUrl === '#')
+        ? `<a href="${esc(custHref)}" ${btn}>Open</a>`
+        : `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" ${btn}>Open</a>`;
+      const cust = l && safeUrl !== '#' ? `<a href="${esc(custHref)}" ${btn}>Customer</a>` : '';
       return `
       <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--br);">
         <div style="font-size:20px;">📄</div>
-        <div style="flex:1;"><div style="font-weight:600;font-size:13px;">${esc(d.name)}</div><div style="font-size:10px;color:var(--m);">${esc(d.category)} · ${esc(d.fileName||'')}</div></div>
-        <a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="font-size:11px;padding:5px 10px;">Open</a>
+        <div style="flex:1;"><div style="font-weight:600;font-size:13px;">${esc(d.name || d.title || d.fileName || 'Document')}</div><div style="font-size:10px;color:var(--m);">${esc(sub)}</div></div>
+        ${open}${cust}
       </div>`;
     }).join('');
   } catch(e){

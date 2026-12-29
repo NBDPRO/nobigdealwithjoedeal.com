@@ -71,7 +71,7 @@ ok('REPORT_URL_BASE matches report-sharing.js', /const REPORT_URL_BASE = 'https:
 
 console.log('\n3. wiring');
 const fn = stripComments(read('functions/portal.js'));
-ok('appointments read by leadId, tenant-filtered', /db\.collection\('appointments'\)\.where\('leadId', '==', tok\.leadId\)\.limit\(10\)\.get\(\)/.test(fn)
+ok('appointments read by leadId, tenant-filtered', /db\.collection\('appointments'\)\.where\('leadId', '==', tok\.leadId\)\.limit\(PORTAL_READ_LIMIT\)\.get\(\)/.test(fn)
   && /filter\(\(a\) => recordInPortalTenant\(a, \['userId', 'repUid'\], tenant\)\)/.test(fn));
 ok('a failed appointments read never breaks the portal', /let _booking = null;\s*try \{[\s\S]{0,400}\} catch \(e\) \{\s*logger\.warn\('portal booking read failed'/.test(fn));
 ok('the view sends booking', /booking: _booking,/.test(fn));

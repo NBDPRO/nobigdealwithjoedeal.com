@@ -535,6 +535,8 @@ const DISPOSITIONS_FOLLOW_UP = { ins_has_claim: 2, ins_needs_file: 1, storm_dama
 // like the CRM's payments[] (collected-revenue.js sums it that way).
 function addWave4({ S, ROWS, docs, add }) {
   const R = require(DEPOSIT_RULE);
+  // The sample company is not NBD: its own deposit rule, never NBD's contract dates.
+  const own = Object.assign({}, R.DEFAULTS, { INSURANCE_SCHEDULE: 0 });
   const KY = require(KY_LAW);
   const lead = (n) => docs['leads/sample-lead-' + String(n).padStart(2, '0')];
   const id = (n) => 'sample-lead-' + String(n).padStart(2, '0');
@@ -583,7 +585,7 @@ function addWave4({ S, ROWS, docs, add }) {
     const L = lead(n);
     const invId = 'sample-inv-' + String(k + 1).padStart(2, '0');
     const insurance = L.jobType === 'insurance';
-    const plan = R.fromEstimate({ total, mode: insurance ? 'insurance' : 'cash' }, { totalCents: total * 100, lead: Object.assign({}, L, { carrierDecisionAt: null }) });
+    const plan = R.fromEstimate({ total, mode: insurance ? 'insurance' : 'cash' }, { totalCents: total * 100, config: own, lead: Object.assign({}, L, { carrierDecisionAt: null }) });
     const ky = !!plan.kyHold;
     if (insurance && L.state === 'KY' && (!ky || plan.depositCents !== 0)) throw new Error('build-demo-seed: ' + invId + ' is a Kentucky insurance job; the deposit rule must ask nothing at signing');
     const depositDollars = plan.depositCents / 100;
@@ -648,11 +650,11 @@ function addWave4({ S, ROWS, docs, add }) {
   const subName = (sid) => SUBS.find((s) => s[0] === sid)[1];
   const PROD = [
     // [lead, permit ['filed'|'none'|null, days, number, city], sub, start days, end days|null, orders [[store, ordered, delivery, status, number]]]
-    [17, ['filed', -6, 'BA-2026-0412', 'Blue Ash'], 'sample-sub-01', 4, 5, [['Gulf Eagle Supply', -3, 2, 'ordered', 'GE-55120']]],
+    [17, ['filed', -6, 'BA-2026-0412', 'Blue Ash'], 'sample-sub-01', 4, 5, [['ABC Supply', -3, 2, 'ordered', 'SO-55120']]],
     [18, ['none', -9, '', 'Hebron'], 'sample-sub-01', 2, null, [['ABC Supply', -6, -1, 'delivered', 'ABC-90314'], ['Home Depot', -2, 1, 'ordered', 'HD-4471']]],
-    [19, ['filed', -14, 'MT-2026-0988', 'Montgomery'], 'sample-sub-01', -1, 1, [['Gulf Eagle Supply', -9, -3, 'delivered', 'GE-54987']]],
+    [19, ['filed', -14, 'MT-2026-0988', 'Montgomery'], 'sample-sub-01', -1, 1, [['ABC Supply', -9, -3, 'delivered', 'SO-54987']]],
     [20, ['none', -38, '', 'Alexandria'], 'sample-sub-01', -25, null, [['ABC Supply', -30, -26, 'delivered', 'ABC-89977']]],
-    [21, ['filed', -60, 'LB-2026-0310', 'Lebanon'], 'sample-sub-01', -40, -39, [['Gulf Eagle Supply', -48, -42, 'delivered', 'GE-53880']]],
+    [21, ['filed', -60, 'LB-2026-0310', 'Lebanon'], 'sample-sub-01', -40, -39, [['ABC Supply', -48, -42, 'delivered', 'SO-53880']]],
     [16, [null], null, null, null, []]
   ];
   const ITEMS = [

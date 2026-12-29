@@ -577,3 +577,44 @@ Fix (`feat/calls-thumbtack-match`):
   writes the caller's number to the lead's empty `altPhone`
   (`phonePatchForLead`), so later calls from that number match by
   themselves.
+
+## Update 2026-12-26: calls that came in before the customer
+
+Prod check, read-only and counts only (owner tenant, 1,624 calls, 360 live leads).
+Of 1,283 calls with a number that sat on no customer:
+
+- **1,218: the number is on no customer.** Mostly a real gap, not a bug: the
+  caller is not in the CRM. All 18 numbers behind that day's 22 "No customer on
+  file" promises were in this group. One of them matched a Thumbtack lead by a
+  name spelled another way.
+- **65 (24 numbers): the number IS on one customer.** The ingest looks a number up
+  once, when the recording arrives. A customer added (or given the number) later
+  picked its earlier calls up only if somebody tapped "File on X". After leaving
+  out personal calls and Thursday projections, 57 calls (22 numbers) can link.
+- **One number was a call-forwarding line**: 222 calls, 68 caller names, five
+  different "Looks like X" suggestions. Filing one of them would have put all 222
+  on that customer. Every other number has three names or fewer.
+
+What changed:
+
+1. `onLeadNumberWrite` → `linkWaitingCalls`: a lead write that adds a number links
+   the calls waiting on it. Exactly one live lead must carry the number; a
+   forwarding line (`L.isRelayNumber`, four or more caller names), a number labeled
+   as anyone but a customer or prospect, a personal call, and a call carrying Joe's
+   own promise or a snooze are left alone. Such a call has `linkedByNumberAtMs` and
+   no `attachedBy`, like an ingest match. No task for a handled call or a kept promise.
+2. Attach on a forwarding line files that one call and leaves the number off the
+   customer.
+3. "Looks like X" (`SUGGEST_RULES_VERSION` 4): the Thumbtack first-name-and-initial
+   rule no longer fires when the phone holds a different last name, and a Thumbtack
+   lead whose whole name sounds like the caller's is suggested (Call Center only:
+   visit capture uses the same matcher to delete do-not-record audio). The re-check now
+   reads the newest 1,000 noted calls (it read 500 in no order).
+4. The 57 older calls are not touched by the trigger. `scripts/link-waiting-calls.js`
+   links them, a dry run by default; `--apply` needs Joe's OK for that run.
+
+Not changed: at ingest, a number on two customers still goes to the one touched
+last, with the other listed as an alternate (`matchLead`). Prod had no such call.
+Text days are not linked by the trigger; `attach` still files them.
+
+Tests: `tests/call-link-by-number-2026-12-26.test.js`.

@@ -9,6 +9,12 @@
  *   - Warranty certificate         (customer-bootstrap.module.js)
  *   - Generated documents' "Scheduled" row (document-generator.js toDate)
  * Found by the calendar Phase 0 build (2026-09-29).
+ * Two more, 2026-12-22:
+ *   - Estimate: the Itemized copy and every on-screen estimate preview
+ *     (estimate-finalization.js fmtDate; the builder hands it the company's
+ *     day as 'YYYY-MM-DD')
+ *   - Inspection report PDF cover, "Inspection Date"
+ *     (inspection-report-engine.js inspectionDateFmt)
  *
  * The real functions are lifted out of the source and run in a child Node
  * process pinned to America/New_York — the bug only exists west of UTC, so a
@@ -54,6 +60,14 @@ const bs = boot.indexOf('const _now = new Date();');
 const be = boot.indexOf('\n', boot.indexOf('const installDay'));
 const bootSnippet = bs > -1 && be > bs ? boot.slice(bs, be) : '';
 
+const fin = read('docs/pro/js/estimate-finalization.js');
+const fs1 = fin.indexOf('function fmtDate(d)');
+const finFn = fin.slice(fs1, fin.indexOf('{', fs1)) + block(fin, fin.indexOf('{', fs1));
+
+const insp = read('docs/pro/js/inspection-report-engine.js');
+const is1 = insp.indexOf('const inspectionDateFmt = (function () {');
+const inspSnippet = is1 > -1 ? insp.slice(is1, insp.indexOf('{', is1)) + block(insp, insp.indexOf('{', is1)) + ')();' : '';
+
 const probe = `
   'use strict';
   const out = {};
@@ -63,6 +77,15 @@ const probe = `
   ${genFn.replace('const toDate', 'const genToDate')}
   out.gen = genToDate('2026-10-06').toDateString();
   out.genNull = genToDate('') === null && genToDate('not a date') === null;
+  ${finFn.replace('function fmtDate', 'function finFmt')}
+  out.fin = finFmt('2026-12-22');
+  out.finTs = finFmt('2026-12-22T15:00:00Z');
+  out.finDate = finFmt(new Date(2026, 11, 22));
+  out.finNone = finFmt() === new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  function inspFmt(inspectionDateRaw) { ${inspSnippet} return inspectionDateFmt; }
+  out.insp = inspFmt('2026-12-22');
+  out.inspTs = inspFmt('2026-12-22T15:00:00Z');
+  out.inspJunk = inspFmt('last week');
   function cert(lead) { ${bootSnippet}; return installDay; }
   out.cert = cert({ scheduledDate: '2026-10-06' }).toDateString();
   const t = cert({}); const n = new Date();
@@ -84,6 +107,10 @@ ok('documents\' "Scheduled" row lands on the day itself', r.gen === 'Tue Oct 06 
 ok('documents: empty and junk still come back null', r.genNull === true);
 ok('warranty certificate completion date is the day itself', r.cert === 'Tue Oct 06 2026', r.cert);
 ok('warranty with no date falls back to TODAY here, not tomorrow-in-UTC', r.certToday === true);
+ok('the estimate prints the day it was given (Itemized copy and on-screen preview)', r.fin === 'December 22, 2026', r.fin);
+ok('the estimate still formats a full timestamp, a Date and no date', r.finTs === 'December 22, 2026' && r.finDate === 'December 22, 2026' && r.finNone === true, [r.finTs, r.finDate, r.finNone].join(' / '));
+ok('the inspection report cover prints the day that was picked', r.insp === 'December 22, 2026', r.insp);
+ok('the inspection report still formats a full timestamp and keeps free text as typed', r.inspTs === 'December 22, 2026' && r.inspJunk === 'last week', r.inspTs + ' / ' + r.inspJunk);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

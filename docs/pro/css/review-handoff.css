@@ -48,6 +48,10 @@ html.rh-open-html { overflow: hidden; }
 }
 .rh-open { background: var(--orange); color: var(--accent-fg, #FFFFFF); border: 0; margin-bottom: 10px; }
 .rh-done { background: transparent; color: var(--ui-accent-text, var(--t)); border: 1px solid var(--br); }
+/* "Print thank-you cards" (2026-12-16): a quiet text button for the rep, under the review link. */
+.rh-print { display: block; width: 100%; min-height: 44px; margin: 0 0 10px; background: transparent; border: 0;
+  color: var(--ui-accent-text, var(--t)); font: inherit; font-size: var(--ui-fs-body-sm, 14px); text-decoration: underline; cursor: pointer; }
+.rh-print:focus-visible { outline: none; box-shadow: var(--ui-focus-ring, 0 0 0 3px var(--orange)); }
 @media (max-width: 640px) {
   .rh-overlay { padding: 0; align-items: stretch; }
   .rh-card { max-width: none; min-height: 100%; border-radius: 0; border: 0; padding-top: 20px; }

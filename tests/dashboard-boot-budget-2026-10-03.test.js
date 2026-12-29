@@ -47,6 +47,10 @@ const CEILING = {
   templateScripts: 9,           // 2026-10-12: scripts inside <template> (hydrate with their view); also pinned by name below
   templateBytes: 136 * 1024,    // measured 130 KB LF
 };
+// +3 KB, deliberate (2026-12-19, Joe's locked template pricing): the Settings "Template Job Pricing" panel
+// (small-roof minimum, company line-item rates, crew day rates) is markup in dashboard.html, no script. Main sat
+// at 532478 of 532480 B; this PR measures ~535100, so the ceiling keeps ~0.4 KB of slack.
+CEILING.htmlBytes += 3 * 1024;
 // The <template>-contained script set, pinned by name: adding to it is a conscious change (edit here).
 const KNOWN_TEMPLATE_SCRIPTS = [
   'js/dashboard-accessory-panel-init.js', 'js/dashboard-billing-tab.js', 'js/dashboard-connect-tab.js',
@@ -291,6 +295,90 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // 44a1785e8: main 2666656 B, #3495 +1303 B, #3532 +801 B, #3519 +592 B, #3524 +85 B. Own line, so the #3480 raise
 // merges beside it.
 SHIPPED_CEILING.localBytes += 3 * 1024;
+// +1 KB shipped local, deliberate (2026-12-20, Joe: "Raise dashboard 1,024 B, Customer 256 B"): the waiting sweep PRs each fit alone but
+// not together. Main 2,675,976 B + #3506 +948 B + #3507 +330 B + #3510 +902 B = 2,678,156 B, 396 B over; the rest leaves room for the
+// Upgrade-buttons-hidden-from-reps fix. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
+// +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
+// and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
+// +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
+// 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
+SHIPPED_CEILING.localBytes += 256;
+// +653 B shipped local, deliberate (2026-12-21, Joe: "Yes" to raising it by exactly what #3543 adds): template job pricing
+// (#3543) adds the Template Job Pricing settings hooks in boot-loaded dashboard-bootstrap.module.js and the roof-package
+// rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
+// (+653 B, 440 B over). Own line.
+SHIPPED_CEILING.localBytes += 653;
+// +1691 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3576 SWP-007, neutral Company Profile defaults for
+// other companies (dashboard-bootstrap.module.js) and Lincoln's item 1 (company-profile.js: a signed-in company with no legal name gets
+// no NBD document defaults). Measured with the pinned esbuild: main de82378b5 2,680,504 B -> 2,682,195 B (+1,691 B). Own line.
+SHIPPED_CEILING.localBytes += 1691;
+// +168 B shipped local, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's
+// Dec 25 item 1 (documents of a company with no legal name print none of NBD's details; notPlatform read by every renderer).
+// Measured with the pinned esbuild: main e2bb90909 2,699,957 B -> 2,701,943 B (+1,986 B, 168 B over the line above). Own line.
+SHIPPED_CEILING.localBytes += 168;
+// +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
+// Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
+SHIPPED_CEILING.localBytes += 1447;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise it and add #3601"): #3605 keeps a lead with a signed
+// document in the Deleted bin (the signed-document check in boot-loaded dashboard-bootstrap.module.js and its toast
+// in crm-portal-bridge.js). Measured with the pinned esbuild: main b869d0b56 2,680,640 B, #3605 2,680,831 B (+191 B,
+// 114 B over). The rest leaves room for the next sweep merges. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
+// templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
+// dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
+// banner's grace (about 2.2 KB readable, less shipped). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3574 Call Center promise and label sheets
+// (J-043). today-home.js, today-plan.js and tenant-account-ui.js grow; main 2,679,851 B -> 2,681,789 B (+1,938),
+// 1,725 B over. call-settings.js rides the lazy bundles. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +9.5 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
+// Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
+// export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
+// 2,690,229 B (+9,614 B), 9,512 B over. Own line.
+SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
+// +2.75 KB shipped local, deliberate (2026-12-22, customer portal sweep, invoices): the message names the amount the pay link
+// charges (deposit-rule.js chargeDueNow, moved here from the server), honest portal-link copy and the failed-bank-payment
+// note (invoice-pipeline.js). 2,676 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
+// +6 KB shipped local, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its
+// money and privacy half), measured 2,704,760 B against 2,699,060 B. Own line.
+SHIPPED_CEILING.localBytes += 6 * 1024;
+// +4.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): the rule for
+// "no working link", the plain-words refusal and the Send Invoice choice (invoice-pipeline.js). 2,706,081 B, 4,461 B over
+// with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024 + 512;
+// +0.25 KB dashboard, +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): the Share button and
+// its rule on generated documents (customer-documents.js, dashboard-actions.js). 56 B and 533 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 256;
+// +1 KB shipped local, deliberate (2026-12-26, flat-price estimates save): the save drops no field silently and never sends
+// Firestore an undefined (dashboard-bootstrap.module.js), and the shared reader knows an estimate with no roof package
+// (customer-estimate-rows.js). +870 B by a whitespace-only minify of base and branch. Own line.
+SHIPPED_CEILING.localBytes += 1024;
+// +1 KB shipped local, deliberate (2026-12-26, small CRM fixes): the job value question's own buttons and the pipeline name
+// on a doubled stage (dashboard-bootstrap.module.js, standalone-compat.js). +0.8 KB by a whitespace-only minify. Own line.
+SHIPPED_CEILING.localBytes += 1024 * 1;
+// +4 KB shipped local, deliberate (2026-12-27, Joe: "Yes do both", to raising the limit by about 4 KB): #3755, the payment
+// terms NBD's signed agreements state (deposit-rule.js) and a typed deposit on the invoice. 3,438 B over, pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024;
+// +2 KB shipped local, deliberate (2026-12-27, needs Joe's OK with the merge): #3760, the customers saved on the device show
+// first, and Edit waits for the server's copy (dashboard-bootstrap.module.js, crm-portal-bridge.js). 1,423 B over in CI. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): a paid job is not billed
+// again (invoice-pipeline.js) and a new copy of an estimate is not hidden (customer-estimate-rows.js). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +6 KB shipped, deliberate (2026-12-28, needs Joe's OK with the merge): #3790, signed change orders on new invoices. The
+// rule both the invoice and the statement read (customer-estimate-rows.js), its bill lines (invoice-pipeline.js) and the
+// Catch up screen's "Signed by both". CI measured 5,333 B over. Own line.
+SHIPPED_CEILING.localBytes += 6 * 1024;
+// +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
+// takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -402,9 +490,13 @@ function measure(html, root) {
   out.tplDepthAtEof = tplDepth;
   return out;
 }
+// +1 KB dashboard.html, deliberate (2026-12-20, Joe: "Add both" on #3562): the lead modal's Warranty applies
+// checkbox and a Repair option in the three job-type selects (about 0.5 KB; main sat 15 B under 520 KB). Own line.
+CEILING.htmlBytes += 1 * 1024;
 console.log('\nDASHBOARD BOOT BUDGET');
 const m = measure(fs.readFileSync(path.join(PRO, 'dashboard.html'), 'utf8'), PRO);
 const kb = (n) => Math.round(n / 1024) + ' KB';
+const spare = (got, ceil) => ' (' + (ceil - got) + ' B to spare)'; // whole KB hides which side of the line a page is on
 // Readable-source byte gates: enforced only when the shipped gates cannot run (laptop without esbuild).
 const SHIPPED_GATES = !!ESBUILD;
 function srcBytes(name, got, ceil) {
@@ -432,9 +524,9 @@ if (!SHIPPED_GATES) {
   if (process.env.CI) ok('shipped-byte gates can run (pinned esbuild installed)', false, why);
   else console.log('  ! SKIPPED: ' + why + ' (the readable gates above were enforced instead)');
 } else {
-  ok('shipped blocking bytes: ' + kb(m.shippedBlockingBytes) + ' ≤ ' + kb(SHIPPED_CEILING.blockingBytes), m.shippedBlockingBytes <= SHIPPED_CEILING.blockingBytes);
+  ok('shipped blocking bytes: ' + kb(m.shippedBlockingBytes) + ' ≤ ' + kb(SHIPPED_CEILING.blockingBytes) + spare(m.shippedBlockingBytes, SHIPPED_CEILING.blockingBytes), m.shippedBlockingBytes <= SHIPPED_CEILING.blockingBytes);
   ok('shipped template-deferred bytes: ' + kb(m.shippedTemplateBytes) + ' ≤ ' + kb(SHIPPED_CEILING.templateBytes), m.shippedTemplateBytes <= SHIPPED_CEILING.templateBytes);
-  ok('shipped local script bytes: ' + kb(m.shippedLocalBytes) + ' ≤ ' + kb(SHIPPED_CEILING.localBytes), m.shippedLocalBytes <= SHIPPED_CEILING.localBytes);
+  ok('shipped local script bytes: ' + kb(m.shippedLocalBytes) + ' ≤ ' + kb(SHIPPED_CEILING.localBytes) + spare(m.shippedLocalBytes, SHIPPED_CEILING.localBytes), m.shippedLocalBytes <= SHIPPED_CEILING.localBytes);
   // Controls: the shipped measure really is the minified output, and minifying keeps what the CRM relies on.
   ok('control: shipped bytes are the minified bytes (well under the readable bytes)', m.shippedLocalBytes > 0 && m.shippedLocalBytes < m.localBytes * 0.8,
     kb(m.shippedLocalBytes) + ' vs ' + kb(m.localBytes));
@@ -474,6 +566,10 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-11 (1385 -> 1387 KB, PENDING Jo's OK): the live-test fixes in boot-loaded sentry-init, customer-checklist, offline-manager.
 // deliberate raise 2026-12-17 (Joe: "Raise to 197 KB"): customer.html htmlBytes 196 -> 197 KB. Main's lead-status
 // work and Quick Quote (#3480) each fit alone; merged they measure 201,386 B, 682 B over 196 KB.
+// deliberate raise 2026-12-20 (Joe: "Raise dashboard 1,024 B, Customer 256 B"): customer shipped local +256 B more (1,436,416 B). Main
+// 1,435,459 B + the calendar fix (#3506) +288 B + the reschedule fix (#3507) +552 B = 1,436,299 B, 139 B over the 512 B raise below.
+// deliberate raise 2026-12-20 (Joe: "Raise it by 512 bytes"): customer shipped local 1402 KB -> 1402 KB + 512 B (1,436,160 B). The
+// lost-job check production-logic.js needs for the calendar fix (#3506) adds 288 B; main sat 189 B under the old limit, so it measured 99 B over.
 // deliberate raise 2026-12-19 (Joe: "Yes to both"): customer shipped local 1399 -> 1402 KB. #3495, #3536 and #3544 merged
 // to main and #3480 measured 1,433,324 B, 748 B over 1399 KB; the extra 2 KB leaves room for the next merges.
 // deliberate raise 2026-12-19 (Joe: "Raise them"): customer shipped local 1395 -> 1399 KB; main grew after the 12-18 raise and
@@ -481,9 +577,80 @@ if (!SHIPPED_GATES) {
 // deliberate raise 2026-12-18 (Joe: "Raise both limits"): customer shipped local 1387 -> 1395 KB. #3480 Quick Quote and the
 // NBD-9417 quote fixes measured 1,427,934 B, 7,646 B over 1387 KB.
 const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197 * 1024,
-  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024, shippedBlockingBytes: 16 * 1024 };
+  localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024 + 768, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
+// +3 KB shipped, deliberate (2026-12-20, Joe: "Merge both and raise the limit"): Grok's Dec 20 CRM QA fixes. #3553
+// (+ New invoice on the customer page), #3554 (P1s: the typed-address merge, the company-day dates, the Edit Info
+// discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
+// files; one raise for the three, landing with the first to merge. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
+// +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
+// measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +0.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
+// "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 419 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +512 B shipped, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): Open invoice on an
+// unpaid row (customer-tasks-ui.js). 365 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
+// phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
+CUSTOMER_CEILING.htmlBytes += 512;
+// +681 B shipped, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 25
+// item 1 on the customer page (notPlatform in its renderers). Pinned esbuild: main e2bb90909 1,463,247 B -> 1,463,977 B (+730 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 681;
+// +7 B shipped, deliberate (2026-12-26, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 26
+// rows (the neutral secure-link sentence in customer-documents.js / doc-link-copy.js). Pinned esbuild: main 2f0db6728 1,466,551 B ->
+// 1,468,336 B (+1,785 B; the line above and main's spare cover all but 7 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 7;
+// +738 B shipped, deliberate (2026-12-26, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 26
+// recheck-2 fixes 1-6 (no NBD Pledge, seal, prefix or name on an unnamed company's papers) plus main's own growth. Pinned esbuild:
+// main e6b5bb29e 1,467,289 B (359 B spare) -> 1,469,074 B (+1,785 B; the two lines above and the spare cover all but 738 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 738;
+// +3 B shipped, deliberate (2026-12-26, same OKs as above): #3576 merged with main 9731ae00d, whose cache numbers moved again.
+// Pinned esbuild: main 1,467,292 B (356 B spare) -> 1,469,077 B (+1,785 B, as before; the lines above cover all but 3 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3;
+// +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
+// about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
+// (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +1.75 KB shipped, deliberate (2026-12-21, Joe: "Raise and merge all 3"): #3554, Grok's Dec 20 CRM QA P1 fixes, on the
+// customer page (the company-day dates and the typed-address merge). Measured with the pinned esbuild against main
+// 1,441,470 B: +1,613 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
+// +8.25 KB shipped, deliberate (Joe: "Raise for all" 2026-12-21 for 6 KB, then "Raise and merge all 3" 2026-12-21 for
+// 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
+// load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
+// +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
+// the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
+CUSTOMER_CEILING.localScripts += 1;
+// +10.25 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, "Yes to all three" for 9.5 KB, then "Raise and
+// merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
+// shipped with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
+// +0.5 KB customer page, deliberate (2026-12-22, customer portal sweep, questions on a quote): the thread names the quote a
+// question is about, and says when the customer has no project page. 338 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): see the dashboard line. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 768;
+// +2 KB shipped, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its money
+// and privacy half), measured 1,464,874 B against 1,463,296 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +4 KB customer page, deliberate (2026-12-27, Joe: "Yes do both"): #3755, see the dashboard line. 3,774 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
+// +1.5 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): Call and Text buttons
+// follow a phone edit (customer-edit-modal.js) and a new copy is not hidden (customer-estimate-rows.js). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+// +2.5 KB shipped, deliberate (2026-12-28, needs Joe's OK with the merge): #3790, see the dashboard line. CI measured
+// 2,241 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
+// +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
+// fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
@@ -495,7 +662,7 @@ srcBytes('customer blocking bytes', cm.blockingBytes, CUSTOMER_CEILING.blockingB
 srcBytes('customer local script bytes', cm.localBytes, CUSTOMER_CEILING.localBytes);
 if (SHIPPED_GATES) {
   ok('customer: shipped blocking bytes: ' + kb(cm.shippedBlockingBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedBlockingBytes), cm.shippedBlockingBytes <= CUSTOMER_CEILING.shippedBlockingBytes);
-  ok('customer: shipped local script bytes: ' + kb(cm.shippedLocalBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedLocalBytes), cm.shippedLocalBytes <= CUSTOMER_CEILING.shippedLocalBytes);
+  ok('customer: shipped local script bytes: ' + kb(cm.shippedLocalBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedLocalBytes) + spare(cm.shippedLocalBytes, CUSTOMER_CEILING.shippedLocalBytes), cm.shippedLocalBytes <= CUSTOMER_CEILING.shippedLocalBytes);
 }
 
 // Positive controls: the counter must see what it claims to count.

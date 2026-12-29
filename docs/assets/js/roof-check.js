@@ -17,7 +17,7 @@
  *
  * Compliance: storm DATA, not an insurance determination. The verdict is at
  * most "worth a free inspection"; never a claim outcome or a dollar figure.
- * Joe documents damage and meets the adjuster; the homeowner owns the claim.
+ * Joe documents damage; the homeowner owns the claim.
  */
 (function () {
   'use strict';
@@ -300,6 +300,11 @@
     S.data = { counts: { total: 0, hail: 0, wind: 0, tornado: 0, stormDays: 0 }, events: [], _err: true };
     renderTeaser();
   }
+  // Counted by the server over every report; the events sent here are only the newest 200.
+  function hailWithin10() {
+    var n = S.data && S.data.counts && S.data.counts.hailNear;
+    return typeof n === 'number' ? n : nearWithin(10).filter(function (e) { return e.type === 'hail'; }).length;
+  }
   function nearWithin(mi) { return ((S.data && S.data.events) || []).filter(function (e) { return e.distanceMi <= mi; }); }
   function renderTeaser() {
     var c = S.data.counts || {};
@@ -310,17 +315,17 @@
       $('rc-teaser-chips').innerHTML = '';
       $('rc-retry').hidden = !(S.lat != null && S.lon != null);
     } else {
-      $('rc-retry').hidden = !S.data.partial;
-      var h10 = nearWithin(10).filter(function (e) { return e.type === 'hail'; }).length;
+      $('rc-retry').hidden = !(S.data.partial || S.data.stale);
+      var h10 = hailWithin10();
       $('rc-teaser-headline').textContent = (c.total > 0)
-        ? 'We found ' + c.total + ' storm events near this address'
-        : 'No major storm reports logged near this address';
+        ? 'We found ' + c.total + (c.total === 1 ? ' storm report' : ' storm reports') + ' near this address'
+        : 'No hail, wind or tornado reports found near this address';
       $('rc-teaser-sub').textContent = (c.total > 0)
         ? 'Over the last ' + (S.data.years || 5) + ' years within ' + (S.data.radiusMi || 30) + ' miles: ' +
           (c.hail || 0) + ' hail, ' + (c.wind || 0) + ' wind, ' + (c.tornado || 0) + ' tornado' +
           (S.data.maxHail ? ' · hail up to ' + S.data.maxHail + '″' : '') + '.' +
-          (S.data.partial ? ' Some of the records couldn’t be checked just now, so there may be more.' : '')
-        : 'That doesn’t rule out damage. A free inspection is the only way to be sure.';
+          (S.data.partial ? ' Some of the records couldn’t be checked just now, so there may be more.' : '') + staleLine()
+        : 'That doesn’t rule out damage. A free inspection is the only way to be sure.' + staleLine();
       $('rc-teaser-chips').innerHTML =
         chip((c.hail || 0) + ' hail') + chip((c.wind || 0) + ' wind') +
         chip((c.tornado || 0) + ' tornado') + chip((c.stormDays || 0) + ' storm days') +
@@ -330,6 +335,14 @@
     show('rc-teaser', PROGRESS[2]);
     trackStep('form_step_view', 2, { lookup_failed: !!S.data._err });
     gtagEvent('roof_check_history', { events: S.data._err ? -1 : (c.total || 0), lookup_failed: !!S.data._err });
+  }
+  // The lookup failed and the server sent the last good result it kept: say how old it is.
+  function staleLine() {
+    var d = S.data || {}, at = Number(d.reportsThrough || d.fetchedAt) || 0;
+    if (!d.stale) return '';
+    var day = at ? fmtDate(new Date(at).toISOString()) : '—';
+    return (day !== '—' ? ' These records were last checked ' + day + '.' : ' These records may be out of date.') +
+      ' We couldn’t check for newer ones just now.';
   }
   function chip(t) { return '<span class="rc-chip">' + t + '</span>'; }
 
@@ -375,13 +388,12 @@
     var signs = S.signs.filter(function (s) { return s !== 'none'; });
     var hasSigns = signs.length > 0;
     var stain = signs.indexOf('leak') !== -1;
-    var near = nearWithin(10);
-    var hailNear = near.filter(function (e) { return e.type === 'hail'; }).length;
+    var hailNear = hailWithin10();
     var severe = (d.events || []).some(function (e) { return e.severity === 'severe'; });
     var stormy = !d._err && !!(c.hail || c.tornado || c.wind > 3);
     var dataLine = '';
     if (!d._err && c.total > 0) {
-      dataLine = 'Official records show ' + c.total + ' storm event' + (c.total > 1 ? 's' : '') + ' within ' + (d.radiusMi || 30) +
+      dataLine = 'NWS records show ' + c.total + ' storm report' + (c.total === 1 ? '' : 's') + ' within ' + (d.radiusMi || 30) +
         ' miles of you in the last ' + (d.years || 5) + ' years (' + (c.hail || 0) + ' hail' + (d.maxHail ? ', up to ' + d.maxHail + '″' : '') +
         ')' + (hailNear ? ', ' + hailNear + ' hail report' + (hailNear > 1 ? 's' : '') + ' within 10 miles' : '') + '.';
     }
@@ -394,7 +406,7 @@
     } else if (stormy && (oldRoof || hasSigns || ((hailNear || c.tornado) && severe))) {
       headline = 'Storm activity near you is worth a free inspection.';
       detail = 'Documented storms near your home plus ' + (hasSigns ? 'the signs you described' : (oldRoof ? 'your roof’s age' : 'how severe they were')) +
-        ' is a good reason to get a trained eye on the roof. Only an inspection can show whether there’s real damage. Joe documents anything he finds and writes the estimate; if you file, he meets your adjuster on the roof. The claim stays yours.';
+        ' is a good reason to get a trained eye on the roof. Only a roof check can show whether there’s real damage. Joe documents anything he finds with dated photos and writes the estimate. The claim stays yours.';
     } else if (stormy || hasSigns) {
       headline = 'It’s worth a free inspection.';
       detail = 'There’s enough here to get a trained eye on it. Joe will get on the roof, document what he finds and tell you straight, so you can decide what to do next. No pressure.';
@@ -413,7 +425,7 @@
      Structured answers only (2026-11-14, AI audit F5): the server builds the
      prompt (functions/public-funnel-ai-logic.js) and refuses free text. */
   function joesTake() {
-    var fb = (S.firstName ? S.firstName + ', ' : '') + 'I’ll get on your roof, document anything I find, and meet your adjuster on the roof if you file. No pressure either way.';
+    var fb = (S.firstName ? S.firstName + ', ' : '') + 'I’ll get on your roof and document anything I find, with dated photos and a line-item estimate. No pressure either way.';
     try {
       var aiRequest = { kind: 'stormCheck', firstName: S.firstName || '', roofAge: S.roofAge, signs: S.signs };
       var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -605,7 +617,7 @@
     var d = S.data || { counts: {}, events: [], _err: true };
     var c = d.counts || {}, failed = d._err === true;
     $('rc-rep-summary').innerHTML = failed ? '' :
-      stat(c.total || 0, 'storm events') + stat(c.hail || 0, 'hail') + stat(c.wind || 0, 'wind') +
+      stat(c.total || 0, c.total === 1 ? 'storm report' : 'storm reports') + stat(c.hail || 0, 'hail') + stat(c.wind || 0, 'wind') +
       stat(c.tornado || 0, 'tornado') + stat((Number(d.maxHail) || 0) + '″', 'max hail');
     // notable events: hail + tornado + severe/significant wind, newest first, cap 25
     var notable = (d.events || []).filter(function (e) { return e.type !== 'wind' || e.severity !== 'minor'; }).slice(0, 25);
@@ -619,7 +631,8 @@
     renderGusts();
     $('rc-rep-source').textContent = failed ? 'Storm records for this address could not be checked just now.' :
       'Source: ' + (d.source || 'NWS Local Storm Reports (NOAA)') + '. Report range: ' + (d.years || 5) + ' years within ' + (d.radiusMi || 30) + ' miles.' +
-      (d.partial ? ' Some years could not be checked just now, so this list may be incomplete.' : '');
+      ((c.total || 0) > notable.length && notable.length ? ' The list shows ' + notable.length + ' of the ' + c.total + ' reports.' : '') +
+      (d.partial ? ' Some of the records could not be checked just now, so there may be more.' : '') + staleLine();
     // No map of an address we could not look up: an empty one reads as "nothing nearby".
     ['rc-map', 'rc-map-legend'].forEach(function (id) { var m = $(id); if (m) m.style.display = failed ? 'none' : ''; });
   }

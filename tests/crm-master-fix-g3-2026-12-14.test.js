@@ -46,7 +46,7 @@ function boot(state) {
 section('CRM-017: a slow read is "Still loading…", an error is "Data not loaded"');
 {
   const slow = boot({ _leadsLoaded: false, _leads: [], _loadLeadsLastError: null });
-  slow.clock.tick(10000);
+  slow.clock.tick(13000);
   ok('past the grace with no answer, the pill is up', !!slow.pill());
   ok('…and reads "Still loading…"', /Still loading/.test(slow.text()), slow.text());
   ok('…not "Data not loaded"', !/Data not loaded/.test(slow.text()));
@@ -57,7 +57,7 @@ section('CRM-017: a slow read is "Still loading…", an error is "Data not loade
   ok('a read that answered with an error reads "Data not loaded"', /Data not loaded/.test(err.text()), err.text());
 
   const done = boot({ _leadsLoaded: false, _leads: [], _loadLeadsLastError: null, _loadLeadsExhausted: true });
-  done.clock.tick(10000);
+  done.clock.tick(13000);
   ok('retries used up with no answer reads "Data not loaded"', /Data not loaded/.test(done.text()), done.text());
 
   const m = DASH.match(/dashboard-load-status-banner\.js\?v=(\d+)/);

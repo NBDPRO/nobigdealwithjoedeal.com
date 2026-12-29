@@ -177,7 +177,7 @@ console.log('\n8. Homeowner portal warranty card');
 {
   const pj = read('docs/pro/js/portal.js');
   ok('an Economy card never falls back to a lifetime title (NBD: the Pledge + 1-year labor)',
-    /const pledgeTitle = w\.tier === 'economy'\s*\? \(isNbdCompany \? 'Economy — NBD Pledge · 1-Year Labor Warranty' : 'Economy — 1-Year Labor Warranty'\)/.test(pj) && /esc\(w\.tierLabel \|\| pledgeTitle\)/.test(pj) && !/Lifetime Pledge'/.test(pj));
+    /const pledgeTitle = \(w\.tier === 'economy' && isNbdCompany\)\s*\? 'Economy — NBD Pledge · 1-Year Labor Warranty'/.test(pj) && /esc\(w\.tierLabel \|\| pledgeTitle\)/.test(pj) && !/Lifetime Pledge'/.test(pj));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

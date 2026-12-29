@@ -173,8 +173,14 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   {
     const leadF = { id: 'L7', firstName: 'Flow', lastName: 'Cust', phone: '(513) 555-0707' };
     const rowsF = [call('cube_FLOW01', { leadId: 'L7', phoneDigits: '5135550707', bucket: 'customer', urgent: true, summary: 'flow call' })];
+    // Pin the clock to 10 AM today: a promise saved after end of day (5 PM) rolls to
+    // tomorrow (J-043 due times), which is not a Today row. The flow under test is
+    // the same-day save, so the test must not depend on the hour CI runs at.
+    const T10 = (() => { const d = new Date(NOW); d.setHours(10, 0, 0, 0); return d.getTime(); })();
+    class MorningDate extends Date { constructor(...a) { super(...(a.length ? a : [T10])); } static now() { return T10; } }
     const haF = { lastRows: rowsF, lastCounts: {}, groupNeeds: HA.groupNeeds, callerKey: HA.callerKey, hiddenPeople: HA.hiddenPeople, render() {} };
     const env = sandbox({
+      Date: MorningDate,
       _user: { uid: 'u1' }, _userClaims: {}, _leads: [leadF], _leadsLoaded: true, _taskCache: {}, showToast() {},
       NBDTasks: { loaded: () => true }, NBDTodayPlan: TP, NBDHomeAttention: haF,
       _functions: {}, _httpsCallable: () => async () => ({ data: { ok: true, on: 'task', taskId: 'promise-cube_FLOW01', dueDate: TODAY } }),
@@ -203,7 +209,7 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   console.log('\nM1. Home reads by date (45 days), is bounded, and says when capped');
   async function homeStrip(data, claims) {
     const fb = fakeFirestore(data);
-    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: claims || {}, db: {} }, fb));
+    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: claims || { role: 'admin' }, db: {} }, fb));
     env.els.homeAttention = fakeEl('homeAttention');
     load(env, 'docs/pro/js/home-attention.js');
     const api = env.win.NBDHomeAttention;
@@ -261,16 +267,17 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   console.log('\nM2. failed reads are never an all-clear');
   async function callCenter(data, claims) {
     const fb = fakeFirestore(data);
+    const calls = [];
     const env = sandbox(Object.assign({
       _user: { uid: 'u1' }, _userClaims: claims || {}, db: {}, _leads: [], CSS: { escape: (s) => String(s) },
-      _functions: {}, _httpsCallable: (_f, name) => async () => ({ data: name === 'callPromisesList' ? { items: [], counts: {} } : { ok: true } }),
+      _functions: {}, _httpsCallable: (_f, name) => async () => (calls.push(name), { data: name === 'callPromisesList' ? { items: [], counts: {} } : { ok: true } }),
     }, fb));
     const target = fakeEl('scroll');
     env.doc.querySelector = (sel) => (sel === '#view-calls .view-scroll' ? target : null);
     load(env, 'docs/pro/js/home-attention.js');
     load(env, 'docs/pro/js/call-center-view.js');
     await env.win.NBDCallCenter.reload();
-    return { CC: env.win.NBDCallCenter, html: () => target.innerHTML, env };
+    return { CC: env.win.NBDCallCenter, html: () => target.innerHTML, env, calls };
   }
   const handledCall = call('cube_DONE1', { handledAtMs: NOW - 1000, contactName: 'Done Person', phoneDigits: '5135550301' });
   const okCC = await callCenter({ phone_calls: [handledCall], phone_text_days: [] });
@@ -280,6 +287,16 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   const noCompany = await callCenter({ phone_calls: [handledCall], phone_text_days: [], __fail: (q) => q.col.name === 'phone_calls' && q.cs.some((c) => c.f === 'companyId') },
     { role: 'company_admin', companyId: 'co1' });
   ok('the team (company) read failing is shown too', /NOT an all-clear/.test(noCompany.html()) && !/Nothing needs you/.test(noCompany.html()), noCompany.html().slice(0, 500));
+  // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps).
+  const ccInit = async (claims) => { const cc = await callCenter({ phone_calls: [handledCall], phone_text_days: [] }, claims); cc.CC.init(); for (let i = 0; i < 6; i++) await flush(); return cc; };
+  const ownerCC = await ccInit();
+  ok('SWP-027: the owner reads the pipeline health and the said-you\'d-do list', ownerCC.calls.includes('callPipelineHealth') && ownerCC.calls.includes('callPromisesList'), ownerCC.calls.join());
+  const soloCC = await ccInit({ role: 'company_admin', companyId: 'u1' });
+  ok('SWP-027: a company\'s own owner (company_admin, companyId is their uid) reads both', soloCC.calls.includes('callPipelineHealth') && soloCC.calls.includes('callPromisesList'), soloCC.calls.join());
+  for (const role of ['company_admin', 'manager', 'sales_rep']) {
+    const team = await ccInit({ role, companyId: 'co1' });
+    ok('SWP-027: a ' + role + ' never calls the owner-only callables (they refuse it every time)', !team.calls.includes('callPipelineHealth') && !team.calls.includes('callPromisesList'), team.calls.join());
+  }
   const noCalls = await callCenter({ phone_calls: [], phone_text_days: [], __fail: (q) => q.col.name === 'phone_calls' });
   ok('calls failed with nothing else: the error, not "No calls yet"', /Could not load/.test(noCalls.html()) && !/No calls yet/.test(noCalls.html()));
   const withNeeds = await callCenter({ phone_calls: [call('cube_NEED1', { urgent: true, contactName: 'Needs Jo', phoneDigits: '5135550302' })], phone_text_days: [], __fail: (q) => q.col.name === 'phone_text_days' });

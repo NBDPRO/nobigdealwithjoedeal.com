@@ -114,7 +114,7 @@ async function gatherPageRevenue(db, companyId, nowMs) {
   try {
     let tz = 'America/New_York';
     const prof = await db.doc('companyProfile/' + companyId).get();
-    const ptz = prof.exists ? String((prof.data() || {}).timezone || '') : '';
+    const ptz = prof.exists ? String((prof.data() || {}).timezone || (prof.data() || {}).timeZone || '') : ''; // Settings writes timeZone (J-052)
     if (ptz && AM.validTimeZone(ptz)) tz = ptz;
     const [leads, invoices] = await Promise.all([
       companyDocs(db, 'leads', companyId, ['companyId', 'userId']),

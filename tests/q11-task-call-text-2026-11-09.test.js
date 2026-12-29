@@ -256,7 +256,7 @@ function memDb(seed) {
   const tasksJs = read('docs/pro/js/tasks.js');
   const cust = read('docs/pro/js/customer-bootstrap.module.js');
   ok('tasks.js lays the call text over the one task load (lazy, never for a viewer)', /NBDTaskCallText/.test(tasksJs) && /task-call-text\.js\?v=\d+/.test(tasksJs));
-  ok('the customer page lays it over both task reads (timeline + report)', (cust.match(/_overlayCallText\(/g) || []).length >= 3 && /task-call-text\.js\?v=\d+/.test(cust));
+  ok('the customer page lays it over its task read (the customer report prints no tasks since 2026-12-22)', (cust.match(/_overlayCallText\(/g) || []).length >= 2 && /task-call-text\.js\?v=\d+/.test(cust));
   ok('the browser file is not a boot tag (lazy only)', !/task-call-text\.js/.test(read('docs/pro/dashboard.html')) && !/task-call-text\.js/.test(read('docs/pro/customer.html')));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -41,7 +41,7 @@ test.describe('accessibility: homepage and /inspect (axe)', () => {
   test.use({ bypassCSP: true });
   for (const [label, url, ready] of [
     ['homepage', '/', 'h1'],
-    ['inspect', '/inspect', '#inspectSubmit'],
+    ['inspect', '/roof-health-report', '#inspectSubmit'],
   ]) {
     for (const [w, h] of [[1280, 800], [390, 844]]) {
       test(`${label} at ${w}px has no serious or critical axe violations`, async ({ page, baseURL }, testInfo) => {

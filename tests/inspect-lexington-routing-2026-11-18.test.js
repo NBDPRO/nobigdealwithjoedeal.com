@@ -21,7 +21,7 @@ ok('Covington KY page stays Cincinnati', base('1 A St', 'https://nobigdealwithjo
 ok('no referrer', base('1 A St', '') === C);
 console.log('C. wiring');
 const form = fs.readFileSync(path.join(__dirname, '../docs/assets/js/inspect-form.js'), 'utf8');
-const page = fs.readFileSync(path.join(__dirname, '../docs/inspect.html'), 'utf8');
+const page = fs.readFileSync(path.join(__dirname, '../docs/roof-health-report.html'), 'utf8');
 ok('form passes the base to calendarUrl', /calendarBase\(data\.address, document\.referrer\)/.test(form) && /calendarUrl\(\{[^}]*\}, cal\)/.test(form));
 ok('page loads inspect-region.js before inspect-form.js', page.indexOf('<script src="/assets/js/inspect-region.js"') > 0 && page.indexOf('<script src="/assets/js/inspect-region.js"') < page.indexOf('<script src="/assets/js/inspect-form.js'));
 ok('default href stays Cincinnati (no-JS fallback)', /id="insPickTime" href="https:\/\/cal\.com\/nobigdeal\/roof-inspection"/.test(page));

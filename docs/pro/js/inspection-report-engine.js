@@ -32,9 +32,9 @@
     try { if (typeof window._brand === 'function') return window._brand() || {}; } catch (e) { /* fall through */ }
     return {};
   }
-  function _isNbdBrand(b) { return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions'; }
+  function _isNbdBrand(b) { return !b || ((!b.legalName || b.legalName === 'No Big Deal Home Solutions') && !b.notPlatform); }
   const BRAND = {
-    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || 'No Big Deal Home Solutions'); },
+    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || ''); },
     // Non-NBD branch falls back to '' (NOT the NBD literal): _resolveBrand()
     // blanks an unset tenant contact field to '', so `|| NBD-literal` would
     // re-leak Joe's number/email/site onto a stranger's cover. NBD unchanged.
@@ -183,7 +183,11 @@
         const reportDoc = {
           leadId,
           templateId,
-          type: this.getTemplate(templateId)?.name,
+          // A caller with no engine template (the Roof Health Report, 'roof-health')
+          // names its own type. Firestore refuses an undefined field outright, so
+          // an unnamed type and the optional metadata fall back to null, never
+          // undefined (callers that pass them are unchanged).
+          type: this.getTemplate(templateId)?.name || reportData.type || null,
           status: 'complete',
           createdAt: serverTimestamp(),
           // The /reports security rule keys ownership off `userId`
@@ -202,9 +206,9 @@
           data: reportData.data,
           photoIds: reportData.photoIds || [],
           metadata: {
-            propertyAddress: reportData.propertyAddress,
-            inspectorName: reportData.inspectorName,
-            inspectionDate: reportData.inspectionDate
+            propertyAddress: reportData.propertyAddress === undefined ? null : reportData.propertyAddress,
+            inspectorName: reportData.inspectorName === undefined ? null : reportData.inspectorName,
+            inspectionDate: reportData.inspectionDate === undefined ? null : reportData.inspectionDate
           }
         };
 
@@ -708,7 +712,7 @@
             ` : ''}
 
             <!-- INTERIOR DAMAGE -->
-            ${Object.keys(interiorDamage).length > 0 ? `
+            ${this._hasAny(interiorDamage) ? `
             <div class="page">
               <h1>Interior Damage Assessment</h1>
 
@@ -736,7 +740,7 @@
             ` : ''}
 
             <!-- COLLATERAL DAMAGE -->
-            ${Object.keys(collateralDamage).length > 0 ? `
+            ${this._hasAny(collateralDamage) ? `
             <div class="page">
               <h1>Collateral Damage Evidence</h1>
 
@@ -778,7 +782,8 @@
             <div class="page">
               <h1>Findings &amp; Next Steps</h1>
 
-              <p>${this._stormFindingSentence(recommendations, stormType)}</p>
+              <p>${this._stormFindingSentence(recommendations, stormType,
+                [roofDamage, sidingDamage, gutterDamage, windowDamage, screenDamage].some(s => s && s.found) || Number(testSquare.hits) > 0)}</p>
 
               ${recommendations.estimatedScope ? `
               <h2 style="margin-top: 20px;">Estimated Scope</h2>
@@ -1070,7 +1075,7 @@
             </div>
 
             <!-- MATERIALS USED -->
-            ${materials && Object.keys(materials).length > 0 ? `
+            ${this._hasAny(materials) ? `
             <div class="page">
               <h1>Materials Used</h1>
 
@@ -1156,7 +1161,7 @@
             </div>
 
             <!-- WARRANTY INFORMATION -->
-            ${warrantyInfo && Object.keys(warrantyInfo).length > 0 ? `
+            ${this._hasAny(warrantyInfo) ? `
             <div class="page">
               <h1>Warranty Information</h1>
 
@@ -1218,6 +1223,15 @@
     },
 
     /**
+     * True when any field in a wizard group was filled in. The wizard always
+     * sends the whole group, blank keys included, so counting keys printed a
+     * heading over an empty page. Pure.
+     */
+    _hasAny(group) {
+      return Object.values(group || {}).some(v => String(v == null ? '' : v).trim());
+    },
+
+    /**
      * Render a damage assessment section (helper for storm damage)
      */
     _renderDamageSection(title, damageData) {
@@ -1267,27 +1281,41 @@
 
         .report-container {
           width: 8.5in;
-          height: 11in;
           margin: auto;
         }
 
+        /* At least one sheet; a section that needs more runs onto the next.
+           It was a fixed 11in with the overflow hidden, so everything past
+           the first sheet of a section was cut off. */
         .page {
           width: 8.5in;
-          height: 11in;
+          min-height: 11in;
           padding: 0.5in;
           page-break-after: always;
-          display: flex;
-          flex-direction: column;
           border: 1px solid #ddd;
           background: white;
-          overflow: hidden;
         }
+
+        .photo-item, .page tr { page-break-inside: avoid; break-inside: avoid; }
+        h1, h2 { page-break-after: avoid; break-after: avoid; }
+
+        /* Download PDF (nbd-doc-viewer-export.js) lays the report out in
+           html2pdf's own box, 10mm narrower and shorter each side than a
+           sheet, so an 8.5 x 11in page was cut at the right and ran over. */
+        .html2pdf__container .page { width: 100%; min-height: 0; border: none; page-break-after: auto; }
+        /* Before, not after: html2pdf sizes an after-break before it has moved
+           the photos inside the page, and the sections drift down. */
+        .html2pdf__container .page:not(.cover-page) { page-break-before: always; }
+        /* Its page cut can land a few px off; keep that off the photo. */
+        .html2pdf__container .photo-item { padding-top: 8px; }
+        .html2pdf__container .report-container { width: 100%; }
+        .html2pdf__container .cover-page { min-height: 258mm; }
 
         .cover-page {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: 1in;
+          padding: 0.75in 1in;
           background: linear-gradient(135deg, ${BRAND.colors.navy} 0%, #2c4a8d 100%);
           color: white;
         }
@@ -1316,7 +1344,7 @@
         }
 
         .cover-section {
-          margin-bottom: 30px;
+          margin-bottom: 18px;
           background: rgba(255,255,255,0.1);
           padding: 15px;
           border-radius: 5px;
@@ -1438,15 +1466,25 @@
           color: #383d41;
         }
 
+        /* Two across. Not a CSS grid: html2pdf moves a photo that would be
+           cut to the next page by putting a spacer before it, and in a grid
+           that spacer takes a photo's place. */
         .photo-grid {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 15px;
           margin-bottom: 15px;
         }
 
         .photo-item {
+          display: inline-block;
+          vertical-align: top;
+          width: calc(50% - 3px);
+          padding: 0 7px;
+          margin-bottom: 15px;
           text-align: center;
+        }
+
+        .photo-pair .photo-item {
+          width: auto;
+          padding: 0;
         }
 
         .photo-item img {
@@ -2541,7 +2579,9 @@
         scaleNote: this._scaleNote(p),
         // aiCaption is a phantom field — Claude Vision writes aiSuggestion.caption
         // (photo-vision.js). Read the real key so AI captions reach the report.
-        description: p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || p.description || '',
+        // What the rep typed (`description`, the Photo description box) wins
+        // over the AI suggestion, as in photo-report.js.
+        description: p.caption || p.description || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
         aiAnalysis: p.aiAnalysis || null,
         // "Oct 4, 2026 · 2:14 PM · On-site" (2026-10-04) — never coordinates.
         stamp: this._photoStamp(this._stampSource(p))
@@ -2882,13 +2922,12 @@
      * place that knows the doc structure.
      */
     _buildInspectionPayload(state) {
-      const lead = this._getLead(state.leadId);
-      if (!lead) return null;
       const d = state.data || {};
+      // The address and owner as the rep corrected them on the property step.
+      const lead = this._effectiveLead(state.leadId, d);
+      if (!lead) return null;
 
-      const leadName = (lead.name && String(lead.name).trim())
-        || ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()
-        || 'Customer';
+      const leadName = (lead.name && String(lead.name).trim()) || 'Customer';
       const reportNumber = 'INS-' + Date.now().toString().slice(-6);
 
       // Components → findings rows (only those with a recorded condition).
@@ -2918,14 +2957,15 @@
       if (d.totalSquares)  property.push({ label: 'Total Squares',  value: d.totalSquares });
       if (d.slopes)        property.push({ label: 'Slopes',         value: String(d.slopes) });
 
-      // Photo evidence — pulled from PhotoEngine if available. We map
-      // to the inspection.hbs photo shape: { url, caption, area, severity }.
+      // Photo evidence, in the inspection.hbs photo shape: { url, caption,
+      // area, severity }. The photos the rep picked on the photo step
+      // (d.photos, always set once that step has shown) and no others; with
+      // no picks recorded, every photo on the lead.
       const photos = [];
-      // Same fix as _loadPhotosForSelection above: this guard could never
-      // pass, so every generated report's photo-evidence section (and the
-      // D-2.7 before/after pairs below) shipped empty.
       const photoPool = (state.leadId && window._photoCache && window._photoCache[state.leadId]) || [];
-      photoPool.slice(0, 24).forEach((p) => {
+      const picked = Array.isArray(d.photos) ? new Set(d.photos.map((p) => p && p.url)) : null;
+      const chosen = picked ? photoPool.filter((p) => picked.has(this._reportImageUrl(p))) : photoPool;
+      chosen.forEach((p) => {
         // thumb/med/full — see urlOf above; `lg`/`md` never existed. Never
         // an original that may carry EXIF (GPS), 2026-12-17.
         const url = this._reportImageUrl(p);
@@ -2933,8 +2973,9 @@
         photos.push({
           url,
           scaleNote: this._scaleNote(p),
-          // aiSuggestion.caption is the real Claude-Vision field; aiCaption never written.
-          caption:  p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
+          // The rep's typed caption first; aiSuggestion.caption is the real
+          // Claude-Vision field, aiCaption never written.
+          caption:  p.caption || p.description || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
           area:     p.location || p.area || p.phase || '',
           severity: p.severity || '',
           // Date, time and on-site from capture (2026-10-04). Coordinates
@@ -2943,13 +2984,13 @@
         });
       });
 
-      // D-2.7: build before/after pairs from the same photo pool.
+      // D-2.7: build before/after pairs from the same picked photos.
       // Pairing rule: same `location`, one `Before` + one `After`,
       // most-recent of each wins. Empty array when nothing pairs.
       const imgUrl = (p) => this._reportImageUrl(p);
       const photoPairs = (function () {
         const byLoc = new Map();
-        photoPool.forEach((p) => {
+        chosen.forEach((p) => {
           const loc = (p.location || '').trim();
           if (!loc) return;
           const phase = String(p.phase || '').toLowerCase();
@@ -3015,7 +3056,7 @@
       // would still read "No Big Deal Home Solutions · (859) 420-7382". NBD keeps
       // the exact literals → byte-identical. Mirrors customer-photo-report-generator.js.
       const _b = (window._brand && window._brand()) || null;
-      const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+      const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
       const _bc = (_b && _b.contact) || {};
 
       const inspectorName = d.inspectorName
@@ -3026,7 +3067,11 @@
       const inspectionDateFmt = (function () {
         let dt;
         if (inspectionDateRaw instanceof Date) dt = inspectionDateRaw;
-        else if (typeof inspectionDateRaw === 'string') dt = new Date(inspectionDateRaw);
+        else if (typeof inspectionDateRaw === 'string') {
+          // The date field gives 'YYYY-MM-DD', a calendar day; new Date() would read midnight UTC (the day before in the US).
+          const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inspectionDateRaw);
+          dt = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : new Date(inspectionDateRaw);
+        }
         else dt = new Date();
         return isNaN(dt.getTime())
           ? String(inspectionDateRaw)
@@ -3045,7 +3090,7 @@
         name:  inspectorName,
         role:  'Inspector · ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
         phone: isNbd ? '(859) 420-7382' : (_bc.phone || ''),
-        email: isNbd ? 'jd@nobigdealwithjoedeal.com' : (_bc.email || ''),
+        email: isNbd ? 'info@nobigdealwithjoedeal.com' : (_bc.email || ''),
       };
       const projectMeta = [
         { label: 'Inspection Date', value: inspectionDateFmt },
@@ -3178,7 +3223,7 @@
           window.NBDDocViewer.open({
             html:     report.html,
             title:    report.title || ('Inspection Report' + (report.leadName ? ' — ' + report.leadName : '')),
-            filename: (report.title || 'inspection-report') + '.html',
+            filename: (report.title || 'inspection-report') + '.pdf',
           });
         } else {
           const blob = new Blob([report.html], { type: 'text/html' });
@@ -3397,11 +3442,13 @@
      * insurance. Observation only — never a recommendation to file, never a
      * promise about the claim. `damageObserved` is the wizard checkbox
      * ("Storm damage observed"); `fileClaim` is the same checkbox's old key,
-     * still read so saved drafts keep their answer.
+     * still read so saved drafts keep their answer. `found` is true when the
+     * report itself lists damage ("Damage Found: Yes", or hits in the test
+     * square): it can't list damage and then say none was observed.
      */
-    _stormFindingSentence(recommendations, stormType) {
+    _stormFindingSentence(recommendations, stormType, found) {
       const r = recommendations || {};
-      const observed = r.damageObserved != null ? !!r.damageObserved : !!r.fileClaim;
+      const observed = !!found || (r.damageObserved != null ? !!r.damageObserved : !!r.fileClaim);
       const t = String(stormType || '').trim().toLowerCase();
       const kind = (t === 'hail' || t === 'wind' || t === 'tornado') ? t : 'storm';
       return observed

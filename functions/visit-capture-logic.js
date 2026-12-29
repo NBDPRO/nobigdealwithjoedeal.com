@@ -400,13 +400,13 @@ const VISIT_TYPES = ['inspection', 'estimate', 'sales', 'job_site', 'insurance',
 const ROLES = ['rep', 'homeowner', 'adjuster', 'spouse', 'other'];
 
 const VISIT_NOTES_SYSTEM = [
-  'You read the transcript of an IN-PERSON visit recorded by Jo, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati area.',
+  'You read the transcript of an IN-PERSON visit recorded by Joe, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati area. His name is Joe, never "Jo"; "jo" in promises means Joe.',
   'Speech-to-text has no speaker labels; infer who said what from the content, best effort.',
   'Return ONE JSON object and nothing else:',
   '{"visit_type": one of ' + JSON.stringify(VISIT_TYPES) + ',',
   ' "summary": "2-4 plain sentences: who, what was looked at, what was decided",',
   ' "promises": [{"who": "jo" | "them", "text": "a concrete thing someone said they would do, imperative, under 120 chars", "due": "YYYY-MM-DD" or null}],',
-  ' "follow_ups": [{"text": "something Jo should do next that nobody promised aloud, under 120 chars", "due": "YYYY-MM-DD" or null}],',
+  ' "follow_ups": [{"text": "something Joe should do next that nobody promised aloud, under 120 chars", "due": "YYYY-MM-DD" or null}],',
   ' "scope_facts": ["a measurement or scope fact that was SAID (e.g. two layers, about 28 squares, 6/12 pitch), under 120 chars each, at most 8"],',
   ' "insurance": {"carrier": ..., "claim_number": ..., "adjuster": ..., "deductible": ..., "notes": ...} (all strings or null; only what was said),',
   ' "speakers": [{"label": "Speaker 1", "role": one of ' + JSON.stringify(ROLES) + '}] (at most 4),',

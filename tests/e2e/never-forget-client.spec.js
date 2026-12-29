@@ -97,6 +97,12 @@ test.describe('never-forget client findings @shard2', () => {
       await db.doc('phone_calls/' + body.id).set({ handledAtMs: Date.now(), promiseTaskId: taskId }, { merge: true });
       await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: { ok: true, on: 'task', taskId, dueDate: body.dueYmd } }) });
     });
+    // A Call back starts on "End of day" (5 PM), which rolls to tomorrow once 5 PM
+    // has passed (J-043, #3574), so after 5 PM on the runner's clock (12 PM ET on a
+    // UTC runner) the promise is rightly NOT due today. Pin the page's clock to noon
+    // today from 4 PM on; the clock only ever moves back, so tokens never look stale.
+    const noon = new Date(); noon.setHours(12, 0, 0, 0);
+    if (new Date().getHours() >= 16) await page.clock.setFixedTime(noon);
     await boot(page);
     const plan = page.locator('#view-home #todayPlan');
     const row = plan.locator('[data-tp-sec="promised"] [data-tp-row], [data-tp-sec="promises"] [data-tp-row], [data-tp-sec="calls"] [data-tp-row]', { hasText: 'ZZNFProm Cust' + s });

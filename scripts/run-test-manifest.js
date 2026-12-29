@@ -511,7 +511,7 @@ const RUNNABLE = ['node', 'smoke'];
 //   2026-12-10  1315/75/1483 -> 1315/75/1484: the installed iPhone app's Share PDF / Preview PDF walk adds installed-iphone-file-handoff-2026-12-10 (a browser suite, wired individually in ci.yml: disk only). MEASURED via --check.
 //   2026-12-10  1315/75/1484 -> 1316/75/1485: the installed iPhone app's "View" on a filed PDF adds installed-iphone-open-buttons-2026-12-10 (node). MEASURED via --check.
 //   2026-12-14  1317/75/1486 -> 1318/75/1487: the apt guard adds ci-apt-ready-2026-12-10 (node), merged onto main. MEASURED via --check.
-const FLOORS = { node: 1318, smoke: 75, disk: 1487 };
+const FLOORS = { node: 1441, smoke: 76, disk: 1621 };
 //   2026-11-27  1239/75/1404 -> 1244/75/1409: #3145 merged onto main adds sweep-leftovers-2026-11-17 and sw-sweep-lows-2026-11-17 (node); main was stale by 3. MEASURED via --check.
 //   2026-11-27  1244/75/1409 -> 1248/75/1413: stranger-shard flake adds site-publish-panel-stale-read-2026-11-27 (node), merged onto main's three newer suites. MEASURED via --check.
 //   2026-11-26  1235/75/1400 -> 1239/75/1404: storm-tips email adds storm-tips-email-2026-11-26 (node); main already held three more than its floor. MEASURED via --check.
@@ -812,13 +812,13 @@ const queue = buckets[RUN_BUCKET];
 if (!queue.length) die('RUNNER ERROR: bucket "' + RUN_BUCKET + '" is empty — refusing to report success over zero suites.');
 
 const PER_SUITE_TIMEOUT_MS = 60000;    // slowest measured suite is 18.7s
-// CI: the job cap is 14 min (ci.yml 'Unit suites (manifest)'), so fail with a report at 11, not a kill.
+// CI: the job cap is 14 min (ci.yml 'Unit suites (manifest)'), so fail with a report at 13, not a kill.
 // A local run has no job cap, and a Windows machine spawns ~1,100 node processes much
 // slower than CI (2026-11-17: 762 of 1,050 suites in 8 min, none hanging), so
 // it gets 40 min. NBD_TEST_BUDGET_MIN overrides either.
 const BUCKET_BUDGET_MS = (Number(process.env.NBD_TEST_BUDGET_MIN) > 0
   ? Number(process.env.NBD_TEST_BUDGET_MIN)
-  : (process.env.GITHUB_ACTIONS ? 11 : 40)) * 60000;   // Raised from 8 min 2026-11-18: normal runs took ~6.5 min and one queue run timed out at 8.9 min as suites were added
+  : (process.env.GITHUB_ACTIONS ? 13 : 40)) * 60000;   // Raised from 8 min 2026-11-18: normal runs took ~6.5 min and one queue run timed out at 8.9 min as suites were added; from 11 on 2026-12-26 (1,534 suites, two runs stopped 4 and 9 short)
 const MAX_BUFFER = 32 * 1024 * 1024;   // default 1 MiB turns a chatty PASS into ENOBUFS
 
 const gh = !!process.env.GITHUB_ACTIONS;
@@ -892,4 +892,8 @@ if (gh) {
 console.log('\n' + (results.length - failures.length) + '/' + results.length + ' ' + RUN_BUCKET
   + ' suites passed (' + ((Date.now() - started) / 1000).toFixed(1) + 's)');
 if (budgetExhausted) die('RUNNER ERROR: wall-clock budget (' + (BUCKET_BUDGET_MS / 1000) + 's) exhausted after ' + results.length + '/' + queue.length + ' suites — a suite may be hanging, or this machine is slow (raise NBD_TEST_BUDGET_MIN).');
-if (failures.length) die('FAILED: ' + failures.map((r) => r.f).join(', '));
+// GitHub's log loses queued stdout when die() exits, so the reason rides on the one line that survives.
+if (failures.length) die('FAILED: ' + failures.map((r) => {
+  const said = r.out.split('\n').filter((l) => /^\s*(FAILED:|✗|not ok)/.test(l)).pop();
+  return r.f + (said ? ' (' + said.trim().slice(0, 400) + ')' : '');
+}).join(', '));

@@ -282,7 +282,7 @@ section('DATA VALIDATION — ' + TPLS.length + ' templates');
 const SPEC_CATEGORIES = [
   'roof_repair', 'leak_flashing', 'gutters_repair', 'gutters_install',
   'soffit_fascia', 'ventilation', 'roof_replacement', 'specialty_roofing',
-  'storm_emergency', 'exterior', 'maintenance',
+  'storm_emergency', 'exterior', 'interior', 'maintenance',
 ];
 const JOB_TYPES = ['repair', 'replacement', 'install', 'maintenance', 'inspection', 'emergency'];
 // Read the whitelist straight off the engine export (estimate-logic-engine.js).
@@ -388,7 +388,9 @@ TPLS.forEach(function (t, idx) {
       // estimate. Every other custom line needs a real quantity.
       if (it.adder === true) {
         if (!Number.isFinite(qty) || qty < 0) eCustom.push(label + ' adder qty must be >= 0 (got ' + c.qty + ')');
-        if (!(Number(c.fixedRetail) > 0)) eCustom.push(label + ' adder needs a fixedRetail price');
+        // ownPrice (2026-12-26): no price ships with it. The company sets its own, and a
+        // quote with the line on and no price can't be saved (isUnpriced), so it is never $0.
+        if (!(Number(c.fixedRetail) > 0) && c.ownPrice !== true) eCustom.push(label + ' adder needs a fixedRetail price');
       } else if (!Number.isFinite(qty) || qty <= 0) eCustom.push(label + ' custom qty must be > 0 (got ' + c.qty + ')');
       // 2026-08-18: this assertion is INVERTED from what it used to be.
       //
@@ -576,6 +578,9 @@ function checkPayload(label, built) {
     // may sit below its modelled cost. Its own test is in estimate-pricing.
     const _fx = (XACT && typeof XACT.find === 'function') ? XACT.find(r.code) : null;
     if (_fx && _fx.fixedRetail != null) return;
+    // A full-roof template's scope line rides inside the roof package price
+    // (fixedRetail 0 on the saved row, Joe 2026-12-19): priced on purpose.
+    if (r.fixedRetail != null) return;
     if (markup > 0 &&
         Number.isFinite(r.materialTotal) && r.materialTotal > 0 &&
         Number.isFinite(r.laborTotal) && Number.isFinite(r.total)) {
@@ -597,8 +602,11 @@ function checkPayload(label, built) {
 
 // Representative picks.
 const repairA = TPLS.find(function (t) { return t && t.jobType === 'repair'; });
-const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement'; }) ||
-                 TPLS.find(function (t) { return t && t.jobType === 'replacement'; });
+// The cost-plus payload contract needs a cost-plus replacement: the jt_fr_*
+// roofs price on the tier rates since 2026-12-19 (pricing 'tierRates', their
+// own suite: nbd-doc-templates-2026-12-19), so the pick skips them.
+const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement' && t.pricing !== 'tierRates'; }) ||
+                 TPLS.find(function (t) { return t && t.jobType === 'replacement' && t.pricing !== 'tierRates'; });
 // For the pair, prefer two repairs that EACH carry LAB MOB so the dedupe
 // assertion ("exactly one") is well-posed.
 const repairsWithMob = TPLS.filter(function (t) {
@@ -1049,7 +1057,8 @@ if (customPick) {
   TPLS.forEach(function (t) {
     if (!t || !Array.isArray(t.items) || !t.items.some(function (x) { return x && x.custom; })) return;
     let res;
-    try { res = JT.resolveSelection([{ templateId: t.id }], smokeOpts(t)); } catch (e) { return; }
+    // Every line ticked: an optional line starts unticked since 2026-12-22.
+    try { res = JT.resolveSelection([{ templateId: t.id, itemChoices: t.items.map(function () { return { include: true }; }) }], smokeOpts(t)); } catch (e) { return; }
     (res.lines || []).forEach(function (l) {
       if (!l || !/^JT /.test(String(l.code))) return;
       nJtLines++;

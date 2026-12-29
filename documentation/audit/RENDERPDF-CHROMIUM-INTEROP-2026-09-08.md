@@ -205,3 +205,26 @@ Related: [DEPLOY-RETRY-FILTER-2026-09-07](DEPLOY-RETRY-FILTER-2026-09-07.md)
 (the other recent case of a deploy-shaped failure nothing was watching) and
 [SUITE-COUNT-FLOORS-2026-09-08](SUITE-COUNT-FLOORS-2026-09-08.md) (the ratchet
 whose floors this session raised).
+
+## Update 2026-12-25: 153 -> 158, printed first (J-062)
+
+`@sparticuz/chromium` 153.0.0 -> 158.0.1 and `puppeteer-core` 25.11.0 -> 26.3.0
+(Dependabot #3590 and #3587) were printed before being proposed.
+
+- All eight document types, NBD and another company, 20 PDFs and 80 pages: same page
+  count, same text, and no pixel different at 80 dpi between the old pair and the new.
+- 158 drops `--single-process`, so Chromium now runs as three processes. One browser
+  used about the same memory in a small print (163 MB before, 171 MB after).
+- #3590's own checks were green but ran before
+  `tests/server-pdf-page-one-2026-12-22.test.js` existed, so they proved nothing here.
+
+**Found on the way: every PDF left a browser running.** `getBrowser()` asked for
+`_browser.isConnected()`, which puppeteer has replaced with a `connected` getter. The
+check was always false, so each print started a new browser and never closed the last.
+Fifteen small prints on one server reached 670 MB on the old pair and 917 MB on the new
+one (the function has 2 GB). Reading `connected` keeps one browser, at about 170 MB.
+Pinned by section R of `tests/render-pdf-chromium-interop.test.js` and by "one browser
+printed all of them" in the page-one suite.
+
+**Not proven here:** the deployed function itself. After the deploy, print one estimate
+and look for `[renderPdf] ok` in the logs.

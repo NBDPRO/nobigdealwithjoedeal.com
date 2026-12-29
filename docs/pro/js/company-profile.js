@@ -31,12 +31,12 @@
     const R = (typeof window !== 'undefined') && window.NBDDepositRule;
     if (R && typeof R.policyText === 'function') return R.policyText();
     return 'Cash jobs of $2,000 or less: no deposit — payment in full on completion. ' +
-      'Cash jobs over $2,000: 50% deposit at contract signing, balance on completion. ' +
-      'Ohio jobs over $25,000: the deposit at signing is limited to 10% of the contract price ' +
+      'Cash jobs over $2,000: 50% deposit before work begins; balance on completion. ' +
+      'Ohio jobs over $25,000: the deposit before work begins is limited to 10% of the contract price ' +
       '(plus up to 75% of any special-order, non-returnable materials); a second payment of 40% is due when ' +
       'materials are delivered or work begins; the balance is due on completion. ' +
-      'Insurance claims: the homeowner’s deductible is due at signing and the insurance ACV payment (the carrier’s first check) ' +
-      'is due as soon as the carrier releases it; the balance is due on completion. ' +
+      'Ohio insurance claims over $2,000: 50% of the contract price is due before work begins and the balance is due when the work is complete. ' +
+      'Ohio insurance claims of $2,000 or less: the full contract price is due when the work is complete. ' +
       'Kentucky insurance claims: nothing is due at signing; the deductible and the ACV payment are due after the insurer’s ' +
       'written coverage decision and the 5-business-day cancellation window. ' +
       'The deductible is the homeowner’s responsibility and is never waived or reduced.';
@@ -87,9 +87,9 @@
     /* ── SALES LINKS (2026-10-03) ──────────────────────────────
        How many days a Close Board accept link (/deal/<token>) lives.
        functions/deal-acceptance.js + estimate-send.js read
-       salesLinks.dealLinkDays (1–90); absent = 14, the old fixed value. */
+       salesLinks.dealLinkDays (1–90); absent = 30, the days an estimate is good for (14 before 2026-12-28). */
     salesLinks: {
-      dealLinkDays: 14
+      dealLinkDays: 30
     },
 
     /* ── LEGAL TEXT ────────────────────────────────────────────── */
@@ -113,7 +113,7 @@
 
     // Deposit terms (2026-09-25): the deposit rule's own statement
     // (deposit-rule.js policyText — cash $2,000 or less none, over $2,000 50%
-    // at signing, insurance the deductible + the ACV payment, the deductible
+    // at signing, Ohio insurance on the agreement's own schedule, the deductible
     // never waived). These defaulted to a flat "Fifty percent (50%)" that
     // contradicted every insurance job and every small cash job. A job with a
     // price prints its own computed terms instead; this is the boilerplate
@@ -140,7 +140,7 @@
        clause-set.js NBD_PAYMENT_TERMS_DEFAULTS. Other tenants get them blank (_resolveLegal). */
     paymentTerms: {
       lateGraceDays: 15, lateInterestPct: 8, disputeDays: 10, finalPaymentDays: 7, punchListDays: 3,
-      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 0, deckingPerSheetCents: null,
+      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 3, deckingPerSheetCents: null,
       deckingSheetsBeforeChangeOrder: 10, atticFreeCheckDays: 3, claimNoticeDays: 30
     },
 
@@ -168,7 +168,7 @@
       { icon: '⛈️', name: 'Storm Damage',    desc: 'Damage inspection, photo documentation and a detailed repair estimate for your claim' }
     ],
     valueProps: [
-      { icon: '🛡️', title: 'Warranty Protection',  desc: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.' },
+      { icon: '🛡️', title: 'Warranty Protection',  desc: 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.' },
       { icon: '📋',  title: 'Storm Damage Documentation', desc: 'We document the damage and give you a detailed repair estimate. You manage your claim, and we can meet your adjuster after you file.' },
       { icon: '⭐',  title: '5-Star Service',        desc: 'Exceptional service from first contact through final walkthrough and beyond.' },
       { icon: '💰',  title: 'Flexible Financing',    desc: 'Affordable monthly payments through our partnership with Acorn Finance.' }
@@ -197,14 +197,14 @@
       // (flag docEvidenceFoundation) a contract is refused while entityName is blank.
       entityName:  'No Big Deal Solutions LLC',
       dbaName:     'No Big Deal Home Solutions',
-      signerTitle: 'Manager',
+      signerTitle: 'Managing Member',
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —
       // seriously, it's in the name.", which matched neither the document
       // generator's literal nor the stored companyProfile — stale default.
       tagline:     "No Big Deal — We've Got You Covered",
-      smsSignOff:  'Joe from No Big Deal Roofing',
+      smsSignOff:  'Joe with No Big Deal Home Solutions',
       logoUrl:     'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png',
       colors: {
         // NBD DOCUMENT STANDARD, locked 2026-09-07. These are MEASURED off the
@@ -830,16 +830,23 @@
   function _resolveBrand() {
     const profile = window._companyProfile || NBD_COMPANY_PROFILE_DEFAULTS;
     const merged = profile.brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
-    if (_isNbdBrand(merged)) return merged; // NBD / unconfigured → full defaults
+    // NBD / pre-sign-in → full defaults. A signed-in company that is not NBD
+    // falls through even with no legalName of its own (Lincoln, 2026-12-22).
+    if (_isNbdBrand(merged) && !_knownNonPlatform()) return merged;
     // Non-NBD tenant: keep only what the tenant set itself (raw override),
     // blank the rest of the identity surface.
     const raw = _brandOverrideRaw || {};
     const rawContact = raw.contact || {};
     const out = Object.assign({}, merged);
-    out.displayName = ('displayName' in raw) ? merged.displayName : (merged.legalName || '');
+    // No legal name of its own: the deep-merged one is NBD's, so blank it.
+    if (_isNbdBrand(merged)) out.legalName = '';
+    out.displayName = ('displayName' in raw) ? merged.displayName : (out.legalName || '');
     _IDENTITY_TOP.forEach(function (k) { if (!(k in raw)) out[k] = ''; });
     out.contact = Object.assign({}, merged.contact);
     _IDENTITY_CONTACT.forEach(function (k) { if (!(k in rawContact)) out.contact[k] = ''; });
+    // Renderers read a blank legalName as NBD; this marks the brand as another
+    // company's. Non-enumerable, so it is never copied into a save.
+    Object.defineProperty(out, 'notPlatform', { value: true });
     return out;
   }
 
@@ -876,7 +883,7 @@
   window._brandLogoSrc = function () {
     try {
       const b = _resolveBrand() || {};
-      if (_isNbdBrand(b) && typeof window !== 'undefined' && window.NBD_LOGO_DATA_URI) {
+      if (_isNbdBrand(b) && !b.notPlatform && typeof window !== 'undefined' && window.NBD_LOGO_DATA_URI) {
         return window.NBD_LOGO_DATA_URI;
       }
       return b.logoUrl || '';
@@ -923,23 +930,35 @@
     'materialsWarrantyDisclaimer', 'limitationOfLiability'
   ];
 
+  const _NO_NAME_PARTY = {
+    changeOrderClause:
+      'Any changes to the original scope of work must be documented in writing and signed by both parties before work proceeds. All change orders will specify: description of work, cost adjustments, and timeline impacts. The Contractor reserves the right to adjust pricing and completion dates based on scope changes.',
+    materialsWarrantyDisclaimer:
+      "Material warranties are provided by manufacturers and are separate from the Contractor's workmanship warranty. See warranty section below.",
+    limitationOfLiability:
+      "The Contractor's total liability shall not exceed the contract price. This proposal is valid for 30 days from date of issue."
+  };
+
   function _resolveLegal() {
     const profile = window._companyProfile || NBD_COMPANY_PROFILE_DEFAULTS;
     const brand = profile.brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
-    if (_isNbdBrand(brand)) return profile; // NBD / unconfigured → untouched (byte-identical)
+    // SWP-007 (Lincoln, 2026-12-21): a signed-in company that never set brand.legalName looks like NBD by brand,
+    // so it got NBD's own legal and marketing defaults ("NBD Pledge", "up to 20 years", "Damage inspection").
+    // Once the identity is known, only the NBD platform tenant keeps them; before sign-in nothing changes.
+    if (_isNbdBrand(brand) && !_knownNonPlatform()) return profile; // NBD / pre-auth → untouched (byte-identical)
     const D = NBD_COMPANY_PROFILE_DEFAULTS;
-    const tenantName = (brand && brand.legalName) || '';
+    // The merged legal name of a company that never set its own is NBD's (#3693's finding, 2026-12-26).
+    const tenantName = (brand && brand.legalName && brand.legalName !== D.brand.legalName) ? brand.legalName : '';
     const out = Object.assign({}, profile);
     // Jurisdiction neutralization — only where the tenant kept the NBD default.
     Object.keys(_NEUTRAL_LEGAL).forEach(function (k) {
       if (out[k] === D[k]) out[k] = _NEUTRAL_LEGAL[k];
     });
     // Party-name substitution — only where the tenant kept the NBD default.
-    if (tenantName) {
-      _PARTY_NAME_CLAUSES.forEach(function (k) {
-        if (out[k] === D[k]) out[k] = String(D[k]).replace(/\bNBD\b/g, tenantName);
-      });
-    }
+    // No name of its own: the clause names "the Contractor", the contract's own word for that party.
+    _PARTY_NAME_CLAUSES.forEach(function (k) {
+      if (out[k] === D[k]) out[k] = tenantName ? String(D[k]).replace(/\bNBD\b/g, tenantName) : _NO_NAME_PARTY[k];
+    });
     // NBD's MARKETING defaults (2026-10-04, tenant-ready): the Acorn Finance
     // partnership, NBD's six services, its value props ("Lifetime workmanship
     // warranty on every tier") and its tagline are NBD's own claims. A tenant
@@ -968,6 +987,15 @@
     return out;
   }
   const _NBD_ONLY_MARKETING = ['financePartner', 'services', 'valueProps', 'tagline'];
+  // A signed-in identity (claims or a current user) that is not the NBD platform tenant.
+  function _knownNonPlatform() {
+    try {
+      const claims = window._userClaims || null;
+      const cur = (window.auth && window.auth.currentUser) || window._user || null;
+      const known = !!(cur && cur.uid) || !!(claims && claims.companyId);
+      return known && !_isNbdPlatformTenant();
+    } catch (_) { return false; }
+  }
   function _sameValue(a, b) {
     if (a === b) return true;
     try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }
@@ -1149,4 +1177,19 @@
   // consumer or a provisioning check see exactly which brand fields the tenant
   // has actually set, with no NBD defaults mixed in (review M1).
   window._brandOverride = function () { return _brandOverrideRaw; };
+
+  // The brand a rep's text or email may print (2026-12-22). _brand() hands a
+  // signed-in company that never set its name NBD's whole identity, so its
+  // homeowners got NBD's sign-off, NBD's phone and NBD's
+  // calendar. Such a company gets only what it set itself, and `notPlatform`
+  // tells a caller that the blank name is not NBD's. NBD, a named company and
+  // a page whose claims have not loaded get the full brand as is.
+  window._msgBrand = function () {
+    const cl = window._userClaims || {}, raw = (window._companyProfile || {}).brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
+    // _brand() drops NBD's name as soon as someone is signed in; a rep's message waits for the claims.
+    if (!(cl.user_id || cl.companyId) && _isNbdBrand(raw)) return raw;
+    const b = _resolveBrand();
+    if (!_isNbdBrand(b) || _isNbdPlatformTenant()) return b;
+    return Object.assign({ contact: {} }, _brandOverrideRaw, { legalName: '', notPlatform: true });
+  };
 })();

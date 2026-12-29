@@ -100,8 +100,11 @@ const ENTRIES = Object.freeze({
   callCenterSweep: none(['env:CALL_CENTER_SWEEP_ENABLED'], CALL_CENTER_WHY + " (the \"you said you'd\" email)"),
   callWatch: none(['env:CALL_WATCH_ENABLED'], 'reads Twilio Messages.json (GET) and emails the owner'),
   companyDocExpiryWatch: none(['env:COMPANY_DOC_EXPIRY_ENABLED']),
+  // supplier price ledger slice 6 (2026-12-20): store shelf prices into the ledger; mails and texts no one
+  priceRetailRefresh: none(['env:PRICE_REFRESH_ENABLED']),
   subPaperworkWatch: none(['env:SUB_PAPERWORK_WATCH_ENABLED']),
   ownerWeeklyDigest: none(['env:OWNER_WEEKLY_DIGEST_ENABLED'], CALL_CENTER_WHY),
+  mondayMoneyEmail: none(['env:MONDAY_MONEY_ENABLED'], 'one email to the platform owner\'s own address on their user doc; never a customer, a rep or another company'),
   officePlanner: none(['env:OFFICE_PLANNER_ENABLED']),
   leaderboardAggregate: none(['env:LEADERBOARD_AGGREGATE_ENABLED']),
   messagingWatch: none(['flag:messagingControlCenter']),

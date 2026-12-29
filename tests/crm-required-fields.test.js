@@ -52,7 +52,8 @@ ok('module surface present',
 // ── the crew_scheduled hole ─────────────────────────────────────────────
 console.log('\n  crew_scheduled gates scheduledDate on every track');
 const TRACKS = Object.keys(REQUIRED_FIELDS_BY_TYPE);
-ok('all five job types are present', TRACKS.length === 5, JSON.stringify(TRACKS));
+// Six since 2026-12-20: Repair (Service track, no warranty certificate).
+ok('all six job types are present', TRACKS.length === 6 && TRACKS.includes('repair'), JSON.stringify(TRACKS));
 
 for (const track of TRACKS) {
   ok(`${track}: crew_scheduled requires scheduledDate`,

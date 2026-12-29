@@ -480,7 +480,7 @@ ok('demo-mode.js: wraps fetch, XHR, sendBeacon, WebSocket and EventSource', /win
     const l = leadOfInv(i);
     if (isKyIns(l)) return !(i.depositAmount === 0 && /^Nothing is due at signing/.test(i.depositTerms) && i.kyInsuranceHold === true);
     const want = i.total < 2000 ? 0 : Math.round(i.total * 0.5 / 25) * 25;
-    const plan = R.fromEstimate({ total: i.total, mode: 'cash' }, { totalCents: Math.round(i.total * 100), lead: l });
+    const plan = R.fromEstimate({ total: i.total, mode: 'cash' }, { totalCents: Math.round(i.total * 100), config: Object.assign({}, R.DEFAULTS, { INSURANCE_SCHEDULE: 0 }), lead: l });
     return i.depositAmount !== want || plan.depositCents !== want * 100 || !/due at signing/.test(i.depositTerms);
   });
   ok('deposits follow the rule: cash under $2,000 none, $2,000+ 50% at signing; Kentucky insurance nothing at signing', ruleBad.length === 0, ruleBad.map((i) => i.id + ' ' + i.depositAmount).join(', '));
@@ -546,7 +546,7 @@ ok('demo-mode.js: wraps fetch, XHR, sendBeacon, WebSocket and EventSource', /win
     smsAns.status === 403 && mailAns.status === 403 && smsAns.body.code === 'sample_account' && /nothing was sent/.test(smsAns.body.error) && /nothing was sent/.test(mailAns.body.error));
   const nc = stripComments(read('docs/pro/js/nbd-comms.js'));
   ok('…nbd-comms.js really treats a 403 as a final refusal with no handoff (the contract the answer relies on)',
-    /if \(plat\.status === 403 \|\| plat\.status === 401\) \{[\s\S]{0,400}return \{ success: false, mode: 'platform'/.test(nc) && /if \(plat\.status === 403 \|\| \(plat\.status >= 500/.test(nc));
+    /if \(plat\.status === 403 \|\| plat\.status === 401\) \{[\s\S]{0,400}return _refused\(/.test(nc) && /if \(plat\.status === 403 \|\| \(plat\.status >= 500/.test(nc));
   const unk = await ans('stripeWebhook', {});
   ok('any other function name is not answered (404)', unk.status === 404);
 

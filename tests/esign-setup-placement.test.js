@@ -104,6 +104,19 @@ async function buildRotatedForm() {
   return doc.save();
 }
 
+/** The usual two-party form: lines DRAWN, not typed, one row for the homeowner and one for the company (2026-12-26). */
+async function buildDrawnForm() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([612, 792]);
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const T = (t, x, y, s) => page.drawText(t, { x, y, size: s || 8, font: helv, color: rgb(0.1, 0.1, 0.18) });
+  const L = (x, y, w) => page.drawLine({ start: { x, y }, end: { x: x + w, y }, thickness: 0.7 });
+  T('WORK AUTHORIZATION', 62, 720, 16);
+  L(62, 260, 230); T('Homeowner signature', 62, 248); L(400, 260, 120); T('Date', 400, 248);
+  L(62, 200, 230); T('Company representative', 62, 188); L(400, 200, 120); T('Date', 400, 188);
+  return doc.save();
+}
+
 (async () => {
   console.log('\nesign-setup-placement — the rep places the fields\n');
 
@@ -297,6 +310,31 @@ async function buildRotatedForm() {
       try { fs.unlinkSync(rotTmp); } catch (_) {}
     }
     ok('rotated (90°) page: no JS errors', errs2.length === 0, errs2.join(' | '));
+
+    // ── drawn lines, and the company's own row ──────────────────────────────
+    const drawnTmp = path.join(os.tmpdir(), `nbd-esign-drawn-${process.pid}.pdf`);
+    fs.writeFileSync(drawnTmp, Buffer.from(await buildDrawnForm()));
+    try {
+      const page3 = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      for (const [file, body] of Object.entries(STUBS)) {
+        await page3.route(`**/${file}`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body }));
+      }
+      await page3.goto(`http://127.0.0.1:${port}/pro/esign-setup.html?lead=LEAD3`);
+      await page3.waitForSelector('#suDrop', { state: 'visible', timeout: 20000 });
+      await page3.setInputFiles('#suFile', drawnTmp);
+      await page3.waitForSelector('.es-page canvas', { timeout: 25000 });
+      await page3.waitForFunction('(globalThis.__calls || []).some(c => c.name === "createEsignEnvelope")', null, { timeout: 15000 });
+      await page3.click('#suAuto');
+      await page3.waitForFunction('document.querySelectorAll(".su-field").length > 0', null, { timeout: 20000 });
+      const got = await page3.evaluate(() => window.__peekFields());
+      ok('drawn lines are found: the homeowner signs and dates the homeowner row, and only that row',
+        JSON.stringify(got.map((f) => f.type).sort()) === '["date","signature"]' && got.every((f) => f.y > 250), JSON.stringify(got));
+      const said = await page3.textContent('#suStatus');
+      ok('the rep is told the company line was skipped', /Skipped the line for your company/.test(said), said);
+      await page3.close();
+    } finally {
+      try { fs.unlinkSync(drawnTmp); } catch (_) {}
+    }
 
     ok('no JS errors across the whole session', errs.length === 0, errs.join(' | '));
   } finally {

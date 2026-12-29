@@ -53,7 +53,7 @@
         'Request the adjuster\'s supervisor or a second adjuster if stonewalled',
         'If denied again, escalate to public adjuster or attorney referral'
       ],
-      codeRefs: ['OBC R905.2', 'IRC R905.2.4', 'NRCA Damage Assessment Guidelines'],
+      codeRefs: ['RCO R905.2', 'IRC R905.2.4', 'NRCA Damage Assessment Guidelines'],
       relatedScenarios: ['partial-approval', 'supplement-denied', 'reinspection-request']
     },
     {
@@ -77,7 +77,7 @@
         'Submit to adjuster via email (keep email trail)',
         'Mark supplement as "submitted" in the CRM for follow-up tracking'
       ],
-      codeRefs: ['OBC R905', 'OBC R903'],
+      codeRefs: ['RCO R905', 'RCO R903'],
       relatedScenarios: ['adjuster-denied-scope', 'supplement-denied', 'discovered-damage']
     },
     {
@@ -94,13 +94,13 @@
 3. Decide if this is worth escalating to the carrier's supervisor or state insurance commissioner
 4. Suggest the exact next step with ROI analysis`,
       playbook: [
-        'Review denial reason against OH residential code (OBC) + policy language',
+        'Review denial reason against OH residential code (RCO) + policy language',
         'Gather additional photo evidence if available',
         'Write a formal rebuttal citing the specific code section',
         'If escalating: email supervisor + CC state insurance commissioner',
         'Track approval rate over time — if a carrier consistently denies fair scopes, consider filing a bad-faith claim'
       ],
-      codeRefs: ['OBC R905', 'OBC R903.2', 'OBC R1003.20 (crickets)', 'OBC R806 (ventilation)'],
+      codeRefs: ['RCO R905', 'RCO R903.2', 'RCO R1003.20 (crickets)', 'RCO R806 (ventilation)'],
       relatedScenarios: ['partial-approval', 'bad-faith-claim', 'adjuster-escalation']
     },
     {
@@ -125,7 +125,7 @@
         'Follow up by phone within 2 hours if no email response',
         'Document all attempts to contact in the customer timeline'
       ],
-      codeRefs: ['OBC R802 (framing)', 'OBC R803 (sheathing)', 'OBC R905.1 (substrate)'],
+      codeRefs: ['RCO R802 (framing)', 'RCO R803 (sheathing)', 'RCO R905.2.1 (solid deck)'],
       relatedScenarios: ['partial-approval', 'supplement-letter', 'structural-repair']
     },
     {
@@ -144,11 +144,11 @@
         'Sit down with the customer and the policy declaration',
         'Show them: "You paid for RCV coverage, so insurance owes you full replacement value"',
         'Explain: "ACV is what the roof is worth TODAY. RCV is new. Depreciation is the difference."',
-        'Reassure: "We get ACV now to start work. After completion, we submit final invoice and you get depreciation check."',
+        'Reassure: "Your payments follow the payment schedule in your agreement. After completion, we send the final invoice. Your insurer decides whether it will release any recoverable depreciation."',
         // 2026-09-25 (deposit rule, deposit-rule.js): was "the 50/50 deposit
         // structure" — not the insurance rule.
-        'Walk them through the signed agreement so they see the payment schedule: deductible at signing, the ACV check as soon as it is released, the balance on completion',
-        'Set expectation: "You\'ll get 2 checks from insurance and need to endorse both to us"'
+        'Walk them through the signed agreement so they see the payment schedule. In Ohio: over $2,000, 50% before work begins and the balance when the work is complete; $2,000 or less, all of it when the work is complete. For Ohio jobs over $25,000, show the customer the separate payment schedule for that job. In Kentucky, nothing at signing.',
+        'Set expectation: "Your insurer decides how many checks to send and who they are payable to. You pay according to the payment schedule in your agreement."'
       ],
       codeRefs: [],
       relatedScenarios: ['customer-deductible-waiver', 'two-check-process']
@@ -179,17 +179,16 @@
     {
       id: 'two-check-process',
       title: 'Explaining the two-check process',
-      tagline: 'Customer needs to endorse both insurance checks',
-      situation: 'Customer is getting 2 checks from insurance (ACV + depreciation) and is confused about why they need to endorse both to NBD.',
+      tagline: 'Customer got two insurance checks and has questions',
+      situation: 'The insurer sent more than one check, and the customer is unsure what each one is for.',
       priority: 'low',
       timeToResolve: 'minutes',
-      prompt: 'Help me explain the two-check insurance process to a customer in simple terms. Include: why they get 2 checks, why they endorse both to NBD, what happens if the mortgage company is on the check, and what to do if the second check is delayed.',
+      prompt: 'Help me explain to a customer, in simple terms, why an insurer may send more than one check and what to do if the mortgage company is on a check. The customer pays according to the payment schedule in their agreement.',
       playbook: [
-        'First check (ACV) comes when adjuster approves scope',
-        'Customer endorses to NBD — deposits into our account for material + labor',
-        'Second check (depreciation / RCV) comes after we submit final invoice to insurance',
-        'If mortgage company is on the check: send to mortgage company, they inspect + release funds',
-        'Our signed work order already authorizes this — reference section 4'
+        'The insurer decides how many checks to send, when, and who they are payable to',
+        'The customer pays according to the payment schedule in their agreement',
+        'After completion, we send the customer the final invoice. The insurer decides whether it will release any recoverable depreciation',
+        'If the mortgage company is on a check, the customer asks the mortgage company what it needs to release the money'
       ],
       codeRefs: [],
       relatedScenarios: ['acv-vs-rcv', 'customer-deductible-waiver']
@@ -319,13 +318,13 @@
 
 1. Ask questions to isolate whether it's the overall cost, scope difference, or comparing apples to oranges
 2. Draft a scope comparison script showing WHERE the difference is (material tier, labor, warranty, code upgrades)
-3. Offer tier alternatives (Good / Better / Best) so they feel in control
+3. Offer tier alternatives (Standard / Preferred / Elite) so they feel in control
 4. Handle the "I saw the same work for half the price" objection without bashing the competitor`,
       playbook: [
         'Ask: "Can I see the other estimate so I can make sure we\'re comparing apples to apples?"',
         'Look for gaps: missing ice & water shield, cheaper shingles, no permit, no warranty',
         'Say: "Let me show you exactly what you\'re getting for the difference"',
-        'Offer to drop to the "Good" tier to match the competing price (same profit for you)',
+        'Offer to drop to the "Standard" tier to match the competing price (same profit for you)',
         'Warn about too-good-to-be-true prices: "If it sounds too cheap, there\'s a reason"',
         'Use the "3 quotes" rule: "If our number is in the middle of 3 real quotes, we\'re fair"',
         'If they won\'t budge, walk away — don\'t damage your brand chasing low margins'
@@ -408,7 +407,7 @@
         'Time: 2 people full-time for 5-7 days plus planning + disposal',
         'Offer compromise: "Hire us for the critical parts (underlayment, flashing, ridge) and save on labor"'
       ],
-      codeRefs: ['OBC R105 (Permits)', 'OBC R109 (Inspection)'],
+      codeRefs: ['RCO R105 (Permits)', 'RCO R108 (Inspection)'],
       relatedScenarios: ['financing-objection', 'warranty-importance']
     },
     {
@@ -622,7 +621,7 @@
       prompt: 'I failed a roof inspection at [property]. Inspector noted: [issue]. Help me: (1) Understand the code reference they cited, (2) Decide if the fix is easy or structural, (3) Schedule the re-inspection ASAP, (4) Inform the customer without damaging trust.',
       playbook: [
         'Get the specific code reference from the inspection report',
-        'Look up the code in OBC or KRC to confirm the inspector\'s interpretation',
+        'Look up the code in RCO or KRC to confirm the inspector\'s interpretation',
         'If the inspector is wrong: politely request a supervisor review (rare but happens)',
         'If the inspector is right: schedule the fix immediately',
         'Call the customer: "We\'re addressing one small item the inspector flagged"',
@@ -630,7 +629,7 @@
         'Request the re-inspection within 3 business days',
         'Update your QC checklist to catch this issue going forward'
       ],
-      codeRefs: ['OBC R109', 'KRC R109'],
+      codeRefs: ['RCO R108', 'KRC R109'],
       relatedScenarios: ['crew-quality-issue', 'warranty-claim']
     },
     {
@@ -674,7 +673,7 @@
         'If the competitor is cutting real scope: refuse to match, educate the customer instead',
         'If the competitor is legit and just priced tight: match or meet in the middle',
         'Never match below your cost basis (see Settings → Estimates for your floor)',
-        'If matching: get a written acknowledgment that you\'re dropping to Good tier'
+        'If matching: get a written acknowledgment that you\'re dropping to Standard tier'
       ],
       codeRefs: [],
       relatedScenarios: ['price-objection', 'tier-downsell']
@@ -682,18 +681,18 @@
     {
       id: 'tier-downsell',
       title: 'Customer wants cheaper option',
-      tagline: 'Budget-conscious customer — downsell to Good tier',
-      situation: 'Customer can\'t afford Better/Best tier. Need to downsell to Good without losing the sale.',
+      tagline: 'Budget-conscious customer — downsell to Standard tier',
+      situation: 'Customer can\'t afford Preferred/Elite tier. Need to downsell to Standard without losing the sale.',
       priority: 'medium',
       timeToResolve: 'minutes',
-      prompt: 'A customer is interested but can\'t afford my Better tier. Help me present the Good tier as a respectable option without bashing the Better tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
+      prompt: 'A customer is interested but can\'t afford my Preferred tier. Help me present the Standard tier as a respectable option without bashing the Preferred tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
       playbook: [
-        'Never say "cheap" — say "Good tier" or "Standard tier"',
+        'Never say "cheap" — say "Standard tier"',
         'Explain what they get: 30-year shingle, standard warranty, full code compliance',
         'Explain what they\'re giving up: impact rating, extended warranty, designer look',
         'Show the total price difference in absolute dollars, not %',
-        'Offer to upgrade specific items: "We can do Good tier shingles but upgrade the underlayment"',
-        'Never pressure — the Good tier is still a professional installation'
+        'Offer to upgrade specific items: "We can do Standard tier shingles but upgrade the underlayment"',
+        'Never pressure — the Standard tier is still a professional installation'
       ],
       codeRefs: [],
       relatedScenarios: ['price-match', 'financing-objection']

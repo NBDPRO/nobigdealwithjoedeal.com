@@ -195,7 +195,7 @@ ok('under tenant warranty: NOT "Authorized NBD Representative"', !/Authorized NB
 ok('under tenant warranty: NOT "No Big Deal"', !/No Big Deal/.test(underDoc));
 const dgnb = loadFullDocGen({ legalName: 'No Big Deal Home Solutions', seal: 'NBD' });
 const nbdDoc = dgnb.renderWarrantyCertificate(Object.assign({}, WARRANTY));
-ok('NBD warranty: SHOWS "Authorized NBD Representative" (byte-identical)', /Authorized NBD Representative/.test(nbdDoc));
+ok('NBD warranty: SHOWS its named signer, Jonathan Deal, Managing Member (Joe 2026-12-19)', /Jonathan Deal, Managing Member, No Big Deal Solutions LLC/.test(nbdDoc));
 
 // ════════════════════════════════════════════════════════════════════
 // 5. Server .hbs source guards — the two contact templates must not hardcode

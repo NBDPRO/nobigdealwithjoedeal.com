@@ -97,8 +97,10 @@ function pdfText(bytes) {
   const { PDFDocument } = require(path.join(ROOT, 'functions/node_modules/pdf-lib'));
   const blank = await (async () => { const d = await PDFDocument.create(); d.addPage(); return d.save(); })();
   const { appendCancelNotice } = require(path.join(ROOT, 'functions/cancel-notice-pdf.js'));
-  const kyN = pdfText((await appendCancelNotice(blank, { state: 'KY', sellerName: SELLER, sellerAddress: ADDR })).bytes);
-  const ohN = pdfText((await appendCancelNotice(blank, { state: 'OH', sellerName: SELLER, sellerAddress: ADDR })).bytes);
+  // A real homeowner, property and contract date: the notice fails closed without them (2026-12-19).
+  const JOB = { homeownerName: 'Jane Smith', propertyAddress: '1 Elm St, Covington, KY 41011', transactionDate: '2026-10-16' };
+  const kyN = pdfText((await appendCancelNotice(blank, Object.assign({ state: 'KY', sellerName: SELLER, sellerAddress: ADDR }, JOB))).bytes);
+  const ohN = pdfText((await appendCancelNotice(blank, Object.assign({ state: 'OH', sellerName: SELLER, sellerAddress: ADDR }, JOB))).bytes);
   ok('envelope notice (KY): caption printed', kyN.includes(CAPTION));
   ok('envelope notice (KY): "The notice must be mailed to:" and the address printed', /mailed to:/.test(kyN) && kyN.includes('Campton'));
   ok('envelope notice (OH): no Kentucky caption', !ohN.includes(CAPTION));

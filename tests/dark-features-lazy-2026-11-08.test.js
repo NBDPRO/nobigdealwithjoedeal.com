@@ -43,7 +43,16 @@ const FEATURES = {
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
+  weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
+  qualifyLeads: ['qualifyleads', 'docs/pro/js/lead-qualify.js'], // 2026-12-21 (J-045): the four first-call questions and the lead sort
+  rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
+  productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
+  roofCheckPhotos: ['roofcheck', 'docs/pro/js/roof-check-photos.js'], // 2026-12-28: the photos a roof check needs, by slope and part
+  quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
+  tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
+  shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
+  subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -84,7 +93,7 @@ console.log('\nDARK FEATURES: the loader');
   w.flags.followUpBoard = true;
   w.dispatch('nbd:flags-loaded');
   ok('a flag turned on later loads its bundle on the next flags read', w.loads.slice(2).join() === 'followupboard', w.loads);
-  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 10);
+  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === Object.keys(FEATURES).length);
 }
 {
   const w = run(makeWindow({ flags: { bulkCloseStaleLeads: true }, loaded: true }));
@@ -140,9 +149,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   ok('control: script-loader.js itself does not carry the seven bundles (it is a blocking script at its byte ceiling)', !ctx.window.ScriptLoader.bundles.followupboard && !ctx.window.ScriptLoader.bundles.reputation);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
   const B = ctx.window.ScriptLoader && ctx.window.ScriptLoader.bundles;
-  ok('dark-features.js registers exactly ten bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 10);
+  ok('dark-features.js registers exactly one bundle per feature on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + Object.keys(FEATURES).length);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
-  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 10);
+  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + Object.keys(FEATURES).length);
   const base = (s) => String(s).split('?')[0];
   Object.keys(FEATURES).forEach((flag) => {
     const [bundle, file] = FEATURES[flag];
@@ -153,7 +162,21 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-17: the Touch cadence logic and section (flag leadCadence) join at the end of the bundle.
   const order = ['js/estimate-follow-board.js', 'js/follow-up-board-logic.js', 'js/follow-up-board.js', 'js/opp-approval-logic.js', 'js/opp-approval.js', 'js/lead-cadence-logic.js', 'js/lead-cadence.js'];
   ok('followupboard loads the estimate board, then the logic, then the screen, then the Thumbtack logic and cards, then the touch cadence logic and section, in that order', fub.join() === order.join(), fub);
-  ok('no feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  // 2026-12-26: productcatalog brings its own sheet, first, so a page with the flag off never fetches it.
+  const pc = (B.productcatalog || []).map(base);
+  ok('productcatalog loads its sheet, then the logic, then the screen', pc.join() === 'css/product-catalog.css,js/product-catalog-logic.js,js/product-catalog.js', pc);
+  // 2026-12-26: supplierpricing brings the item pictures' own sheet, for the same reason.
+  const sp = (B.supplierpricing || []).map(base);
+  ok('supplierpricing loads the materials list, then the item pictures with their one sheet', sp.join() === 'js/price-materials.js,css/item-photos.css,js/item-photos.js,js/item-photos-bulk.js', sp);
+  // 2026-12-28: tamko is one short loader (boot budget); it brings the sheet, then the roof lineup and the finished-job rule the screen reads.
+  const now = { then(fn) { fn(); return now; } }; // a promise that settles at once, so this stays a plain test
+  const lw = { loads: [], NBDFlags: { enabled: (n) => n === 'tamkoRegistrations' }, setTimeout() {}, Promise: { resolve: () => now } };
+  lw.ScriptLoader = { load(src) { lw.loads.push(base(src)); return now; } };
+  lw.window = lw;
+  vm.runInNewContext(read('docs/pro/js/tamko-load.js'), lw);
+  const tr = lw.loads;
+  ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
+  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');

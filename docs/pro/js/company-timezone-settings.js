@@ -110,7 +110,7 @@
     if (!host || !host.parentNode) return;
     if (!cssAsked && W.ScriptLoader && typeof W.ScriptLoader.load === 'function') {
       cssAsked = true;
-      try { W.ScriptLoader.load('css/company-timezone-settings.css?v=1'); } catch (e) { /* unstyled still works */ }
+      try { W.ScriptLoader.load('css/company-timezone-settings.css?v=2'); } catch (e) { /* unstyled still works */ }
     }
     if (!panel || !panel.parentNode) {
       panel = doc.createElement('div');

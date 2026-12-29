@@ -51,7 +51,7 @@
       if (q) {
         if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
         else cell += ch;
-      } else if (ch === '"') q = true;
+      } else if (ch === '"' && cell.trim() === '') { q = true; cell = ''; } // opens only at a cell's start (J-052)
       else if (ch === ',') { row.push(cell); cell = ''; }
       else if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && s[i + 1] === '\n') i++;
@@ -447,6 +447,19 @@
     return list.filter((e) => e && e.externalRef).map((e) => e.externalRef);
   }
 
+  // Receipts already imported, read fresh (J-052). The in-memory list stays
+  // empty until the Expenses view has opened (the Sunday review's Import
+  // button opens this without it), so every receipt looked new and was
+  // imported a second time. null: could not check (the read failed).
+  async function freshImportedKeys() {
+    const E = window.Expenses;
+    if (!E || typeof E.refresh !== 'function') return null;
+    await E.refresh();
+    if (typeof E.loadFailed === 'function' && E.loadFailed()) return null;
+    return importedKeys();
+  }
+  const NOT_CHECKED = 'Could not check which receipts are already imported (your saved expenses did not load), so nothing was imported. Try again in a moment.';
+
   function modalEl() {
     let m = document.getElementById('hdImportModal');
     if (!m) {
@@ -556,7 +569,9 @@
     _state.summaryText = summaryText;
     _state.detailsText = detailsText;
     _state.aliases = await loadAliases();
-    _state.rows = plan(summaryText, detailsText, leadsList(), _state.aliases, importedKeys());
+    const done = await freshImportedKeys();
+    if (!done) { if (msg) msg.textContent = NOT_CHECKED; return; }
+    _state.rows = plan(summaryText, detailsText, leadsList(), _state.aliases, done);
     if (!_state.rows.length) { if (msg) msg.textContent = 'No purchases found in that file.'; return; }
     renderReview();
   }
@@ -654,7 +669,7 @@
   window.NBDHdImport = {
     open, close,
     // pure — exported for tests
-    parseCsv, kindOf, parseSummary, parseDetails, unitCentsOf, lineItems, reviewStateOf, mergeAliases, cleanAliases, loadAliases, saveAliases, attachDetails, suggestCategory, matchJob, plan, expenseDoc, receiptKey,
+    freshImportedKeys, NOT_CHECKED, parseCsv, kindOf, parseSummary, parseDetails, unitCentsOf, lineItems, reviewStateOf, mergeAliases, cleanAliases, loadAliases, saveAliases, attachDetails, suggestCategory, matchJob, plan, expenseDoc, receiptKey,
     SOURCE,
   };
 })();

@@ -70,8 +70,15 @@ Thumbs.db
 # Claude Code session data. The power-stack skills under .claude/skills/ are
 # committed on purpose (vetted, pinned copies: .claude/skills/THIRD-PARTY.md);
 # everything else in .claude/ (settings.local.json etc.) stays ignored.
+# The read-only code-reviewer agent, the secret-scanner hook and the
+# project settings.json that wires the hook are committed too (2026-12-20,
+# .claude/skills/THIRD-PARTY.md).
 .claude/*
 !.claude/skills/
+!.claude/agents/
+!.claude/hooks/
+!.claude/settings.json
+.claude/hooks/__pycache__/
 
 # Private catalog cost book. scripts/extract-catalog-costs.js rebuilds the
 # wholesale-cost + labor overlay here so scripts/import-catalog-costs.js can
@@ -108,3 +115,6 @@ scratch-*.log
 # Session scratch only; never commit it (this repo is public).
 .planning/
 .superpowers/
+
+# Artemis real-phone run results (may hold screenshots of test-account screens)
+tests/real-phone/results/

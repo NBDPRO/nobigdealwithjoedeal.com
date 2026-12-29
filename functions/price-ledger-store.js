@@ -11,6 +11,8 @@
  *   recomputeLatest(db, companyId, offerId, nowMs)  the only writer of an offer's `latest`
  *   writeAudit(db, companyId, entry)
  *   saveOps.<op>(db, companyId, data, caller, nowMs)  the priceLedgerSave operations
+ *     (importStart, importRows, importFinish and importUndo live in price-ledger-import.js,
+ *     which works through the helpers this file hands it)
  *
  * An append is not atomic across rows, by design (500 rows and their summaries do not
  * fit one transaction). Every step is idempotent instead: a retry finds the rows that
@@ -33,6 +35,7 @@ const GET_ALL_CHUNK = 100;
 const WRITE_PARALLEL = 20;
 const RECOMPUTE_PARALLEL = 10;
 const MAX_REVISIONS = 9;
+const MAX_RECHECK = 20;
 const ID_RE = /^[A-Za-z0-9_-]{1,140}$/;
 
 const base = (companyId) => 'priceBook/' + companyId;
@@ -49,6 +52,8 @@ const costBookRef = (db, companyId) => db.doc('catalogCosts/' + companyId);
 const libraryRef = (db, companyId) => db.doc('productLibrary/' + companyId);
 const profileRef = (db, companyId) => db.doc('companyProfile/' + companyId);
 const PRODUCT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+// Product Library Phase 1 (J-073): a product only a supplier file knows, cp_<hash>.
+const catalogRef = (db, companyId, productId) => db.doc(base(companyId) + '/canonicalProducts/' + productId);
 // The fields an approval or an undo owns on a productLinks doc; anything else there (a later slice's photo) is kept.
 const LINK_FIELDS = ['productId', 'preferredOfferId', 'applied', 'updatedAt', 'updatedBy'];
 // Product photos (2026-11-18): the fields a photo save owns on a productLinks doc, the size cap and the long edge.
@@ -57,6 +62,8 @@ const PHOTO_LINK_FIELDS = ['productId', 'photo', 'updatedAt', 'updatedBy'];
 const CODE_LINK_FIELDS = ['productId', 'estimateCodes', 'estimateCodesSet', 'updatedAt', 'updatedBy'];
 // The fields a code-ratio save owns (2026-11-18).
 const RATIO_LINK_FIELDS = ['productId', 'codeRatios', 'updatedAt', 'updatedBy'];
+// Which estimate codes an approval moved in new quotes, for its Undo (2026-12-25).
+const QUOTE_LINK_FIELDS = ['productId', 'quoted', 'updatedAt', 'updatedBy'];
 const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
 const PHOTO_EDGE = 640;
 /** The bytes of a data: URL for a raster image (PNG, JPEG, WebP, GIF), or null. */
@@ -106,6 +113,33 @@ function rowOf(snap) {
  * a manager's typed row is stored as `manual` with the kind they asked for kept in
  * `claimedKind`, unattested, so it never ranks above paperwork.
  */
+/**
+ * One shelf-price row from a retail adapter (slice 6), in the shape the
+ * sanitizer gives every row: { ok, value } or { ok: false, reason }.
+ * kind live_shelf, priceType shelf or promo, a whole-cent price, no unit unless
+ * the provider named one (kept in uomRaw), taxIncluded false, doc type api.
+ */
+function sanitizeShelfRow(row, nowMs) {
+  row = row || {};
+  const no = (reason) => ({ ok: false, reason });
+  if (typeof row.offerId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(row.offerId)) return no('bad_offer');
+  if (row.kind !== 'live_shelf') return no('bad_kind');
+  if (!Number.isSafeInteger(row.priceMicros) || row.priceMicros <= 0 || row.priceMicros % 10000 !== 0 || row.priceMicros > 1e12) return no('bad_price');
+  if (row.priceType !== 'shelf' && row.priceType !== 'promo') return no('bad_price_type');
+  if (typeof row.observedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.observedOn)) return no('bad_date');
+  const on = Date.parse(row.observedOn + 'T00:00:00Z');
+  if (!Number.isFinite(on) || on > nowMs + 24 * HOUR_MS) return no('bad_date');
+  const clip = (v, n) => (v == null ? '' : String(v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, n));
+  const ref = clip(row.doc && row.doc.ref, 80);
+  if (!ref) return no('needs_doc_ref');
+  return { ok: true, value: {
+    offerId: row.offerId, kind: 'live_shelf', priceMicros: row.priceMicros, per: 1, statedUnit: null,
+    uomRaw: clip(row.uomRaw, 20), qty: null, extCents: null, priceType: row.priceType, taxIncluded: false, delivered: false,
+    locationId: null, observedOn: row.observedOn, validThroughOn: null,
+    doc: { type: 'api', ref, importId: null }, note: clip(row.note, 200), storeNumber: null, offer: null,
+  } };
+}
+
 function deriveObservation(clean, offer, account, ctx) {
   const role = ctx.actor && ctx.actor.role;
   // The one-time copy of the legacy price book: what it holds was read from the
@@ -113,11 +147,16 @@ function deriveObservation(clean, offer, account, ctx) {
   // here, so it is unattested. Keeping the kind is also what gives a copied row and
   // the same receipt line imported later one id (the id is hashed after the kind).
   const migration = ctx.origin === 'migration';
-  const trusted = !migration && (role === 'owner' || role === 'company_admin' || role === 'admin');
-  const kind = (trusted || migration) ? clean.kind : 'manual';
-  const claimedKind = (!trusted && !migration && clean.kind !== 'manual') ? clean.kind : null;
+  // A shelf price a retail adapter read (slice 6): kind live_shelf, written as read.
+  // It is never paperwork, so the ladder ranks it last and it never proposes a cost.
+  const adapter = ctx.origin === 'adapter';
+  const trusted = !migration && !adapter && (role === 'owner' || role === 'company_admin' || role === 'admin');
+  const kind = (trusted || migration || adapter) ? clean.kind : 'manual';
+  const claimedKind = (!trusted && !migration && !adapter && clean.kind !== 'manual') ? clean.kind : null;
   const known = L.validPack(offer.pack);
   const channel = ctx.channel || 'manual';
+  // A lookup by the offer's exact SKU prices the offer's purchase unit, once a person has confirmed the pack.
+  if (adapter && clean.statedUnit === null && known && offer.pack.verified === true) clean.statedUnit = offer.pack.purchaseUnit;
   const conv = L.catalogMicrosFor({ priceMicros: clean.priceMicros, per: clean.per, statedUnit: clean.statedUnit, channel }, offer);
   const observedAtMs = dateMs(clean.observedOn) + 12 * HOUR_MS;
   const validThroughMs = clean.validThroughOn ? dateMs(clean.validThroughOn) + 36 * HOUR_MS : null;
@@ -126,7 +165,7 @@ function deriveObservation(clean, offer, account, ctx) {
   if (conv.flag) flags.push(conv.flag);
   const ref = offer.latest && offer.latest.best && offer.latest.best.catalogMicros;
   if (conv.micros !== null && L.suspectUnitSwap(conv.micros, ref, offer.pack, null)) flags.push('unit_suspect');
-  return {
+  const doc = {
     v: 1, offerId: clean.offerId, supplierId: offer.supplierId, productId: offer.productId || null, match: offer.match || 'exact',
     locationId: clean.locationId, kind, claimedKind,
     priceMicros: clean.priceMicros, per: clean.per, statedUnit: clean.statedUnit, uomRaw: clean.uomRaw,
@@ -138,11 +177,14 @@ function deriveObservation(clean, offer, account, ctx) {
     validThroughOn: clean.validThroughOn, validThroughMs,
     levelAtWrite: L.evidenceLevel({ kind, observedAtMs, validThroughMs }, ctx.nowMs, quoteDays),
     doc: { type: clean.doc.type, ref: clean.doc.ref, importId: clean.doc.importId || null, expenseId: null, storagePath: null, leadId: null },
-    source: { channel, adapter: null, actor: { type: migration ? 'script' : 'user', uid: ctx.actor.uid, role, fn: ctx.actor.fn || null } },
-    attested: trusted, compare: true, flags, supersedes: null,
+    source: { channel, adapter: adapter ? (ctx.adapter || null) : null, actor: { type: adapter ? 'adapter' : (migration ? 'script' : 'user'), uid: ctx.actor.uid, role, fn: ctx.actor.fn || null } },
+    attested: trusted || adapter, compare: true, flags, supersedes: null,
     voided: false, voidedBy: null, voidedAtMs: null, voidReason: null,
     note: clean.note,
   };
+  // What a supplier's site showed on the day it was looked at: only a sweep row carries it.
+  if (channel === L.SWEEP_CHANNEL) Object.assign(doc, { priceStatus: clean.priceStatus, availability: clean.availability, discontinued: clean.discontinued });
+  return doc;
 }
 
 /**
@@ -209,6 +251,8 @@ async function recomputeLatest(db, companyId, offerId, nowMs) {
 async function appendObservations(db, companyId, rows, ctx) {
   assertCompany(companyId);
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_ROWS_PER_CALL) throw new HttpsError('invalid-argument', 'Send 1 to ' + MAX_ROWS_PER_CALL + ' rows');
+  // A sweep is stored as what the supplier's site showed, never as a note, so a manager can not send one.
+  if (ctx.channel === L.SWEEP_CHANNEL && ['owner', 'company_admin', 'admin'].indexOf(ctx.actor && ctx.actor.role) === -1) throw new HttpsError('permission-denied', 'Owner or admin access required');
   const nowMs = ctx.nowMs;
   const n = rows.length;
 
@@ -228,7 +272,9 @@ async function appendObservations(db, companyId, rows, ctx) {
   const results = new Array(n);
   const clean = new Array(n);
   for (let i = 0; i < n; i++) {
-    const s = L.sanitizeObservation(rows[i], { origin: ctx.origin, channel: ctx.channel, nowMs });
+    // A retail price check (slice 6) is the only server adapter so far: its rows come
+    // from price-retail-check.js, never from a caller, and are checked by their own sanitizer.
+    const s = ctx.origin === 'adapter' ? sanitizeShelfRow(rows[i], nowMs) : L.sanitizeObservation(rows[i], { origin: ctx.origin, channel: ctx.channel, nowMs });
     if (s.ok) clean[i] = s.value; else results[i] = { i, status: 'rejected', reason: s.reason };
   }
 
@@ -305,7 +351,7 @@ async function appendObservations(db, companyId, rows, ctx) {
       results[w.i] = Object.assign({ i: w.i }, r);
       if (r.status === 'written') {
         touched.add(w.doc.offerId);
-        if (w.doc.catalogMicros === null) results[w.i].needsUnit = true;
+        if (w.doc.catalogMicros === null && w.doc.priceMicros !== null) results[w.i].needsUnit = true;
       }
     }
   });
@@ -355,6 +401,21 @@ function productOf(productId, library) {
   const pricing = {};
   ['good', 'better', 'best'].forEach((t) => { pricing[t] = { sell: pub.sell ? pub.sell[t] : null }; });
   return { id: productId, unit: pub.unit, pricing };
+}
+
+/**
+ * A product the company knows, by its one id: its library (its own rows, then the
+ * published catalog), or the list its supplier files built (canonicalProducts). The
+ * second kind has a unit and no sells. Null when neither has it, or it was archived.
+ */
+async function knownProduct(db, companyId, productId) {
+  if (!L.isCatalogProductId(productId)) {
+    const lib = await libraryRef(db, companyId).get();
+    return productOf(productId, lib.exists ? (lib.data() || {}) : null);
+  }
+  const snap = await catalogRef(db, companyId, productId).get();
+  const d = snap.exists ? (snap.data() || {}) : null;
+  return d && d.status !== 'archived' ? { id: productId, unit: d.catalogUnit || null, pricing: {} } : null;
 }
 
 async function readOffer(db, companyId, offerId) {
@@ -467,6 +528,30 @@ const saveOps = {
     return { ok: true, id: snap.id };
   },
 
+  /**
+   * Product Library Phase 2 (J-073): flag items for a new look, or take the flag off.
+   * data: { offerIds: [1..20], on, reason }. `seen` is what the item showed when it was
+   * flagged, so the screen can tell when a newer verified price has answered it. Writes the
+   * `recheck` field and nothing else about the item: an owner, admin or manager may call it.
+   */
+  async flagRecheck(db, companyId, data, caller, nowMs) {
+    assertCompany(companyId);
+    data = data || {};
+    const ids = Array.isArray(data.offerIds) ? [...new Set(data.offerIds)] : [];
+    if (!ids.length || ids.length > MAX_RECHECK || !ids.every((id) => typeof id === 'string' && ID_RE.test(id))) return bad('bad_offer');
+    const snaps = await getMany(db, ids.map((id) => offerRef(db, companyId, id)));
+    if (snaps.some((s) => !s.exists)) return bad('not_found');
+    const reason = String(data.reason == null ? '' : data.reason).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    await inPool(snaps, WRITE_PARALLEL, async (s) => {
+      const lt = (s.data() || {}).latest || {}, br = lt.branches || {};
+      const seen = Object.keys(br).map((k) => br[k] && br[k].obsId).concat(lt.best ? lt.best.obsId : null).filter((x) => typeof x === 'string');
+      // A day of slack: a file dates a look by the supplier's day, this server by UTC.
+      const recheck = data.on === true ? { flagged: true, reason, by: caller.uid, atMs: nowMs, on: utcDay(nowMs - 24 * HOUR_MS), seen: [...new Set(seen)].slice(0, 50) } : null;
+      await s.ref.update({ recheck });
+    });
+    return { ok: true, id: ids[0], result: { count: ids.length } };
+  },
+
   async archiveOffer(db, companyId, data, caller) {
     assertCompany(companyId);
     data = data || {};
@@ -511,6 +596,14 @@ const saveOps = {
    * or none. It writes `catalogCosts.costs.<productId>.cost.<tier>` and nothing else in
    * that document, one audit row, and productLinks/{productId}.applied.<tier> (what
    * tells the company's other devices). Never a sell, never labor, never another map.
+   *
+   * New quotes (Joe, 2026-12-25): `quotes: [{ code, unit, fromCents, toCents,
+   * laborDollars }]` also puts the price on the estimate codes linked to the product,
+   * at `catalogCosts.xactCosts.<code>.materialCost`. The labor there is never changed;
+   * a code the company has no cost for yet gets an entry with the labor its quotes use
+   * now (laborDollars). `lines` may then be empty: a cost approved earlier can be put
+   * to quotes by itself. productLinks/{productId}.quoted.<code> keeps what Undo needs.
+   * Saved, sent and signed estimates hold their own costs and are not touched.
    */
   async approveCost(db, companyId, data, caller, nowMs) {
     assertCompany(companyId);
@@ -519,12 +612,19 @@ const saveOps = {
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
     if (typeof data.offerId !== 'string' || !ID_RE.test(data.offerId) || typeof data.obsId !== 'string' || !ID_RE.test(data.obsId)) return bad('changed');
     const asked = Array.isArray(data.lines) ? data.lines : [];
-    if (asked.length < 1 || asked.length > 3) return bad('no_lines');
+    const askedQuotes = Array.isArray(data.quotes) ? data.quotes : [];
+    if ((asked.length < 1 && !askedQuotes.length) || asked.length > 3) return bad('no_lines');
     const tiersAsked = new Set();
     for (const a of asked) {
       if (!a || ['good', 'better', 'best'].indexOf(a.tier) === -1 || tiersAsked.has(a.tier)) return bad('no_lines');
       if (!(a.fromCents === null || Number.isSafeInteger(a.fromCents)) || !Number.isSafeInteger(a.toCents)) return bad('changed');
       tiersAsked.add(a.tier);
+    }
+    const codes = L.sanitizeEstimateCodes(askedQuotes.map((q) => q && q.code));
+    if (!codes.ok || codes.value.length !== askedQuotes.length) return bad('bad_codes');
+    for (const q of askedQuotes) {
+      if (typeof q.unit !== 'string' || !(q.fromCents === null || Number.isSafeInteger(q.fromCents)) || !Number.isSafeInteger(q.toCents)) return bad('changed');
+      if (q.fromCents === null && !(typeof q.laborDollars === 'number' && q.laborDollars >= 0 && q.laborDollars <= 1000000)) return bad('changed');
     }
     const note = String(data.note == null ? '' : data.note).replace(/\s+/g, ' ').trim().slice(0, 200);
     const confirm = { confirmBelowFloor: data.confirmBelowFloor === true, confirmAboveSell: data.confirmAboveSell === true };
@@ -536,6 +636,7 @@ const saveOps = {
       const libSnap = await tx.get(libraryRef(db, companyId));
       const profSnap = await tx.get(profileRef(db, companyId));
       const linkSnap = await tx.get(linkRef(db, companyId, productId));
+      const linksSnap = askedQuotes.length ? await tx.get(db.collection(base(companyId) + '/productLinks')) : null;
       if (!offerSnap.exists || !obsSnap.exists) return bad('changed');
       const offer = offerSnap.data() || {};
       if (offer.productId !== productId || offer.active === false) return bad('changed');
@@ -551,11 +652,12 @@ const saveOps = {
       const profile = profSnap.exists ? (profSnap.data() || {}) : {};
       const terms = acctSnap.exists ? ((acctSnap.data() || {}).terms || null) : null;
       const book = bookSnap.exists ? (bookSnap.data() || {}) : null;
-      const built = L.proposalLines({
+      const input = {
         product, offer, row, book, nowMs,
         taxBps: L.supplierCompareSettings(profile).taxBps, floorTenths: L.marginFloorTenths(profile),
         quoteValidDays: terms && terms.quoteValidDays,
-      });
+      };
+      const built = L.proposalLines(input);
       const refused = [], accepted = [];
       for (const a of asked) {
         const line = built.lines.find((l) => l.tier === a.tier);
@@ -566,6 +668,15 @@ const saveOps = {
         else reason = L.costGuardRefusal(line, confirm);
         if (reason) refused.push({ tier: a.tier, reason }); else accepted.push(line);
       }
+      const quoteBuilt = askedQuotes.length ? L.quoteLines(Object.assign({}, input, {
+        links: linksSnap.docs.map((d) => Object.assign({}, d.data() || {}, { id: d.id })),
+        codes: askedQuotes.map((q, i) => ({ code: codes.value[i], unit: q.unit })),
+      })) : [];
+      quoteBuilt.forEach((line, i) => {
+        const q = askedQuotes[i];
+        const reason = line.blocked || (line.fromCents !== q.fromCents || line.toCents !== q.toCents ? 'changed' : null);
+        if (reason) refused.push({ code: line.code, reason });
+      });
       if (refused.length) return { ok: false, reason: refused[0].reason, refused };
 
       const dollarsOf = (cents) => L.microsToCostBookDollars(L.centsToMicros(cents));
@@ -578,12 +689,24 @@ const saveOps = {
         applied[l.tier] = { atMs: nowMs, dollars, fromDollars, created: l.created, auditId: audit.id, offerId: data.offerId, obsObservedAtMs: obs.observedAtMs, undo: false };
         out.push({ tier: l.tier, dollars, fromDollars, created: l.created });
       });
-      tx.update(bookSnap.ref || costBookRef(db, companyId), patch);
+      const bRef = bookSnap.ref || costBookRef(db, companyId);
+      if (out.length) tx.update(bRef, patch);
+      // A code has spaces in it, so the write is a merge (its keys are taken as they are), never a dotted path.
+      const xact = {}, quoted = {}, quotedOut = [];
+      quoteBuilt.forEach((l, i) => {
+        const own = L.quoteEntry(book, l.code);
+        const dollars = dollarsOf(l.toCents), fromDollars = own ? own.material : null, labor = own ? own.labor : askedQuotes[i].laborDollars;
+        xact[l.code] = own ? { materialCost: dollars } : { materialCost: dollars, laborCost: labor };
+        quoted[l.code] = { atMs: nowMs, dollars, fromDollars, laborDollars: labor, created: !own, auditId: audit.id, offerId: data.offerId, undo: false };
+        quotedOut.push({ code: l.code, dollars, fromDollars, laborDollars: labor, created: !own });
+      });
+      if (quotedOut.length) tx.set(bRef, { xactCosts: xact }, { merge: true });
       tx.set(audit, {
         v: 1, type: 'cost_change_applied', targetType: 'product', targetId: productId,
         detail: {
           offerId: data.offerId, obsId: data.obsId, supplierId: offer.supplierId || null,
-          patch: out.map((o) => ({ path: 'costs.' + productId + '.cost.' + o.tier, fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created })),
+          patch: out.map((o) => ({ path: 'costs.' + productId + '.cost.' + o.tier, fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created }))
+            .concat(quotedOut.map((o) => ({ path: 'xactCosts.' + o.code + '.materialCost', fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created }))),
           guard: accepted.map((l) => ({ tier: l.tier, belowFloor: l.guard.belowFloor, aboveSell: l.guard.aboveSell, marginBefore: l.guard.marginBefore, marginAfter: l.guard.marginAfter, laborKnown: l.guard.laborKnown })),
           confirmBelowFloor: confirm.confirmBelowFloor, confirmAboveSell: confirm.confirmAboveSell, note,
         },
@@ -591,11 +714,13 @@ const saveOps = {
         createdAt: FieldValue.serverTimestamp(),
       });
       const prior = (linkSnap.exists && (linkSnap.data() || {}).applied) || {};
-      tx.set(linkSnap.ref || linkRef(db, companyId, productId), {
+      const link = {
         productId, preferredOfferId: data.offerId, applied: Object.assign({}, prior, applied),
         updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid,
-      }, { mergeFields: LINK_FIELDS });
-      return { ok: true, id: audit.id, applied: out };
+      };
+      if (quotedOut.length) link.quoted = Object.assign({}, (linkSnap.exists && (linkSnap.data() || {}).quoted) || {}, quoted);
+      tx.set(linkSnap.ref || linkRef(db, companyId, productId), link, { mergeFields: quotedOut.length ? LINK_FIELDS.concat('quoted') : LINK_FIELDS });
+      return { ok: true, id: audit.id, applied: out, quoted: quotedOut };
     });
   },
 
@@ -646,6 +771,43 @@ const saveOps = {
   },
 
   /**
+   * Undo an approval on one estimate code (2026-12-25), so new quotes go back to the
+   * cost they used before: only while that approval is the last one and the book still
+   * holds its numbers. An entry the approval created is removed.
+   * data: { productId, code, auditId }.
+   */
+  async undoQuoteCost(db, companyId, data, caller, nowMs) {
+    assertCompany(companyId);
+    data = data || {};
+    const productId = data.productId, code = data.code;
+    if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
+    if (typeof code !== 'string' || typeof data.auditId !== 'string' || !ID_RE.test(data.auditId)) return bad('changed');
+    return db.runTransaction(async (tx) => {
+      const lref = linkRef(db, companyId, productId);
+      const linkSnap = await tx.get(lref);
+      const bookSnap = await tx.get(costBookRef(db, companyId));
+      const quoted = (linkSnap.exists && (linkSnap.data() || {}).quoted) || {};
+      const a = Object.prototype.hasOwnProperty.call(quoted, code) ? quoted[code] : null;
+      if (!a || a.undo === true || a.auditId !== data.auditId || !bookSnap.exists) return bad('changed');
+      const own = L.quoteEntry(bookSnap.data() || {}, code);
+      if (!own || own.material !== a.dollars || (a.created === true && own.labor !== a.laborDollars)) return bad('changed');
+      const back = a.created === true ? null : a.fromDollars;
+      tx.set(bookSnap.ref || costBookRef(db, companyId), { xactCosts: { [code]: back === null ? FieldValue.delete() : { materialCost: back } } }, { merge: true });
+      const audit = auditCol(db, companyId).doc();
+      tx.set(audit, {
+        v: 1, type: 'cost_change_undone', targetType: 'product', targetId: productId,
+        detail: { undoes: data.auditId, path: 'xactCosts.' + code + '.materialCost', fromDollars: a.dollars, toDollars: back, removed: back === null },
+        actor: { uid: caller.uid, role: caller.role },
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      const next = Object.assign({}, quoted);
+      next[code] = { atMs: nowMs, dollars: back, fromDollars: a.dollars, laborDollars: own.labor, created: false, auditId: audit.id, undoes: data.auditId, undo: true };
+      tx.set(lref, { productId, quoted: next, updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid }, { mergeFields: QUOTE_LINK_FIELDS });
+      return { ok: true, id: audit.id, applied: [], quoted: [{ code, dollars: back, fromDollars: a.dollars, laborDollars: own.labor, undo: true }] };
+    });
+  },
+
+  /**
    * Product photos (2026-11-18, Jo: owner and admins add them; shown on the product
    * card and the Stores & prices sheet, inside the CRM only). data: { target:
    * 'product' | 'offer', id, image: 'data:image/...;base64,...' } to add or replace,
@@ -668,8 +830,7 @@ const saveOps = {
       if (!snap) return bad('not_found');
       ref = snap.ref; prev = (snap.data() || {}).photo || null;
     } else {
-      const lib = await libraryRef(db, companyId).get();
-      if (!productOf(id, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+      if (!(await knownProduct(db, companyId, id))) return bad('bad_product');
       ref = linkRef(db, companyId, id);
       const cur = await ref.get();
       prev = cur.exists ? ((cur.data() || {}).photo || null) : null;
@@ -713,8 +874,7 @@ const saveOps = {
     data = data || {};
     const productId = data.productId;
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
-    const lib = await libraryRef(db, companyId).get();
-    if (!productOf(productId, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+    if (!(await knownProduct(db, companyId, productId))) return bad('bad_product');
     let codes = [];
     if (data.reset !== true) {
       const s = L.sanitizeEstimateCodes(data.codes);
@@ -742,8 +902,7 @@ const saveOps = {
     const productId = data.productId;
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
     const code = String(data.code == null ? '' : data.code).replace(/\s+/g, ' ').trim().toUpperCase();
-    const lib = await libraryRef(db, companyId).get();
-    if (!productOf(productId, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+    if (!(await knownProduct(db, companyId, productId))) return bad('bad_product');
     const ref = linkRef(db, companyId, productId);
     const prev = await ref.get();
     const ratios = Object.assign({}, (prev.exists && (prev.data() || {}).codeRatios) || {});
@@ -809,8 +968,14 @@ const saveOps = {
   },
 };
 
+// A price file that covers several suppliers (J-073): saved and undone through the same helpers.
+Object.assign(saveOps, require('./price-ledger-import')({
+  accountRef, offerRef, catalogRef, obsCol, getMany, inPool, alreadyExists, productOf,
+  appendObservations, recomputeLatest, writeAudit, MAX_ROWS_PER_CALL, WRITE_PARALLEL, RECOMPUTE_PARALLEL,
+}));
+
 module.exports = {
   appendObservations, recomputeLatest, writeAudit, saveOps,
   DAILY_ROW_CAP, MAX_ROWS_PER_CALL,
-  _internal: { deriveObservation, createObservation, rowOf, productOf },
+  _internal: { deriveObservation, createObservation, rowOf, productOf, knownProduct, sanitizeShelfRow },
 };

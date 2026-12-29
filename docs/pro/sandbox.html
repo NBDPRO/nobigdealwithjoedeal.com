@@ -25,23 +25,44 @@
        and statutory text) and deposit-rule.js (what is due when), loaded
        before the story. landing-page.js owns the one Book-a-demo URL and the
        Start free wiring. No Firebase, no analytics, no network calls. -->
-  <script defer src="/pro/js/ky-insurance-law.js?v=8"></script>
-  <script defer src="/pro/js/deposit-rule.js?v=7"></script>
+  <script defer src="/pro/js/ky-insurance-law.js?v=12"></script>
+  <script defer src="/pro/js/deposit-rule.js?v=10"></script>
   <script defer src="/pro/js/landing-page.js?v=3"></script>
-  <script defer src="/pro/js/sandbox-story.js?v=2"></script>
+  <script defer src="/pro/js/sandbox-story.js?v=3"></script>
+<script defer src="/assets/js/ga-loader.js" data-gtag="https://www.googletagmanager.com/gtag/js?id=G-8PG7N9Q3DL"></script>
+<script defer src="/assets/js/inline/2a90205f1b.js"></script>
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body class="sx">
   <a class="pl-skip" href="#sx-stage">Skip to the demo</a>
 
-  <header class="pl-nav">
-    <nav class="pl-wrap pl-nav-in" aria-label="NBD Pro">
-      <a href="/pro/" class="pl-logo">NBD <span>PRO</span></a>
-      <div class="pl-nav-links">
-        <span class="sx-badge">Sample data</span>
-        <a class="pl-btn pl-btn-primary pl-btn-sm" href="/pro/register.html" data-pl-action="goRegister">Start free</a>
-      </div>
-    </nav>
-  </header>
+  <!-- nbd:partial nav-pro cta_href="/pro/register" cta_attr="data-pl-action=goRegister" cta_text="Start free" -->
+<header class="nph">
+  <nav class="nph-in" aria-label="NBD Pro">
+    <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+    <ul class="nph-links">
+      <li><a href="/pro/">Overview</a></li>
+      <li><a href="/pro/pricing">Pricing</a></li>
+      <li><a href="/pro/sandbox">Live demo</a></li>
+      <li><a href="/pro/how-to">How it works</a></li>
+      <li><a href="/pro/blog">Blog</a></li>
+      <li><a href="/pro/login">Log in</a></li>
+    </ul>
+    <a class="nph-cta" href="/pro/register" data-pl-action=goRegister>Start free</a>
+    <details class="nph-menu">
+      <summary aria-label="Menu"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 7h18"/><path d="M4 13h18"/><path d="M4 19h18"/></svg></summary>
+      <ul>
+        <li><a href="/pro/">Overview</a></li>
+        <li><a href="/pro/pricing">Pricing</a></li>
+        <li><a href="/pro/sandbox">Live demo</a></li>
+        <li><a href="/pro/how-to">How it works</a></li>
+        <li><a href="/pro/blog">Blog</a></li>
+        <li><a href="/pro/login">Log in</a></li>
+      </ul>
+    </details>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro -->
 
   <main id="main">
     <section class="sx-intro pl-wrap" aria-labelledby="sx-h1">
@@ -124,7 +145,7 @@
           <h2 id="sign-h" tabindex="-1">Signed on their phone, Kentucky rules built in.</h2>
           <p class="sx-tip" data-sx-mode="ky">A Kentucky insurance job: nothing is due at signing. Flip to Retail to compare.</p>
           <p class="sx-tip" data-sx-mode="retail" hidden>A retail (cash) job: a normal deposit at signing. Flip back to compare.</p>
-          <p class="sx-real">In the app: every contract carries the Notice of Right to Cancel and the cancellation forms, links expire after 14 days, and each signature records consent, IP, browser and time.</p>
+          <p class="sx-real">In the app: every contract carries the Notice of Right to Cancel and the cancellation forms, new contract signing links expire after 30 days, and each signature records consent, IP, browser and time.</p>
         </div>
         <div class="sx-screen" data-sx-screen="sign"></div>
       </section>
@@ -172,7 +193,7 @@
           <p class="sx-plan-note" id="sx-free-note">The Free plan: 10 new leads a month, 1 user. No card, no timer.</p>
           <a class="sx-next-phase" href="/pro/explore">
             <span class="sx-next-title">Explore the sample account</span>
-            <span class="sx-next-sub">Click around a sample company's dashboard and customer cards, right in your browser. Nothing leaves it.</span>
+            <span class="sx-next-sub">Click around a sample company's dashboard and customer cards, right in your browser. Nothing you enter is saved.</span>
           </a>
           <p class="sx-end-links"><button type="button" class="sx-linkbtn" data-sx-nav="restart">Watch the story again</button> · <a href="/pro/pricing.html">See every plan</a></p>
         </div>
@@ -189,10 +210,22 @@
     <noscript><p class="sx-noscript pl-wrap">The demo needs JavaScript. You can still <a href="/pro/register.html">start free</a> or <a href="https://cal.com/nobigdeal">book a demo</a>.</p></noscript>
   </main>
 
-  <footer class="sx-foot">
-    <div class="pl-wrap">
-      <p>Sample company, customer, photos and prices for the demo only: nothing you do here is stored or sent. · <a href="/pro/">NBD Pro</a> · <a href="/pro/pricing.html">Pricing</a> · <a href="/pro/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></p>
-    </div>
-  </footer>
+  <p class="sx-note pl-wrap">Sample company, customer, photos and prices for the demo only: nothing you do here is stored or sent.</p>
+  <!-- nbd:partial footer-pro -->
+<footer class="npf">
+  <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <ul>
+    <li><a href="/pro/">Overview</a></li>
+    <li><a href="/pro/pricing">Pricing</a></li>
+    <li><a href="/pro/sandbox">Live demo</a></li>
+    <li><a href="/pro/how-to">How it works</a></li>
+    <li><a href="/pro/blog">Blog</a></li>
+    <li><a href="/pro/playbook" data-nbd-freeguide="v2">Free marketing playbook</a></li>
+    <li><a href="/pro/login">Log in</a></li>
+  </ul>
+  <p>Questions? <a href="mailto:info&#64;nobigdealwithjoedeal&#46;com">info&#64;nobigdealwithjoedeal&#46;com</a><a href="tel:+18594207382">(859) 420-7382</a></p>
+  <p>&copy; 2026 No Big Deal Home Solutions<a href="/pro/terms">Terms</a><a href="/privacy">Privacy</a></p>
+</footer>
+<!-- /nbd:partial footer-pro -->
 </body>
 </html>

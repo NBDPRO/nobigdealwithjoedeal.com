@@ -35,7 +35,7 @@ function ok(name, cond, detail) {
 
 const mobile = compact(read('assets/css/nbd-mobile.css'));
 const qlfCss = compact(read('assets/css/quick-lead-form.css'));
-const inspect = read('inspect.html');
+const inspect = read('roof-health-report.html');
 
 // 1. Typing hides the bar, but a tap on a radio or checkbox does not.
 ok('the bar hides while a text field has focus, never for radios or checkboxes',

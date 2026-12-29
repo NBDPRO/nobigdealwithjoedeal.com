@@ -7,7 +7,8 @@
 //
 //   - STANDARD SCOPE LINES: preparation, tear-off, underlayment, flashings,
 //     nailing, magnetic sweeps (a stated number), ventilation, permit,
-//     cleanup, gutters, and a real measured quantity. A stored
+//     cleanup, gutters, and the roof quantity (called measured only when a
+//     measurement report supplied it, see isReportMeasured). A stored
 //     estimateScope.lines.<key> rewords or removes a line, but Settings has no
 //     screen for that yet: a company can change the sweep count and the
 //     not-included list, and the other sentences are platform wording.
@@ -19,6 +20,9 @@
 //     once). Extra layer and fascia are new: estimateScope.changeOrderRates.
 //     A blank rate is never invented: the clause prints only the rates that are
 //     set and otherwise promises a written change order first.
+//   - ROOF DETAILS (2026-12-28): how the valleys are done, the pipe boot color
+//     and the drip edge color, picked per estimate. Nothing is assumed: a detail
+//     nobody picked prints no line, and roofDetailGaps() tells the rep instead.
 //   - "SUBJECT TO CONFIRMATION" box and the INSURANCE additions (date and cause
 //     of loss, "repair estimate" wording, claimed amount, roof age).
 //
@@ -80,9 +84,134 @@
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
 
-  // Added to the standard underlayment line only on a document that shows package cards (ctx.packages). An
-  // estimate priced by line and a single-price copy have no package table to point at.
-  const UNDERLAYMENT_PACKAGE_NOTE = 'The product for your package is named in the package table.';
+  // New NBD quotes (counting rules 5, 2026-12-28): the crews lay no underlayment under the ice and water at the eaves and
+  // in the valleys, and the quote does not charge for it. A quote saved before keeps its sentence and its count.
+  const ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves, valleys and other vulnerable areas, and underlayment covers the rest of the deck.';
+  const NON_SHINGLE_ICE_ALONE_TEXT = 'The underlayment or base layers your roof system calls for are installed on the deck before the new roofing goes on.';
+
+  // ── roof details picked per estimate (2026-12-28) ──────────────────────
+  // Stored on the estimate as roofDetails { valley, boot, drip }. They price nothing.
+  // valley is one of these keys; 'none' (this roof has no valleys) prints no line. Joe does all of them, by the job
+  // and the customer's pick (2026-12-28). California style is not closed-cut: a row of shingles laid along the valley
+  // makes the straight edge, and nothing is cut there (GAF bulletin R-148; Professional Roofing, "Technical Elements").
+  const VALLEY_TYPES = Object.freeze({
+    closed: { name: 'Closed-cut',
+      text: 'Closed-cut. Shingles from one side of the roof run across the valley, and the shingles on the other side are cut in a straight line.' },
+    open: { name: 'Open metal',
+      text: 'Open metal. The valley is lined with metal, and the shingles are cut back on both sides so the metal shows.' },
+    california: { name: 'California style',
+      text: 'California style. Shingles from one side of the roof run across the valley. On the other side, a row of shingles is laid along the valley, and the rest are laid over it to a straight edge.' },
+    woven: { name: 'Woven',
+      text: 'Woven. Shingles from both sides of the roof are laced over each other across the valley.' }
+  });
+  const ROOF_DETAIL_COLOR_MAX = 40;
+
+  // A color in the rep's own words: one line, no control characters, no closing period, 40 characters at most.
+  function _colorText(v) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, ROOF_DETAIL_COLOR_MAX).replace(/[\s.]+$/, '');
+  }
+
+  /** The picked details as { valley, boot, drip } ('' = not picked), or null when nothing is picked. */
+  function cleanRoofDetails(raw) {
+    if (!_isObj(raw)) return null;
+    const v = String(raw.valley || '');
+    const out = {
+      valley: (v === 'none' || Object.prototype.hasOwnProperty.call(VALLEY_TYPES, v)) ? v : '',
+      boot: _colorText(raw.boot),
+      drip: _colorText(raw.drip)
+    };
+    return (out.valley || out.boot || out.drip) ? out : null;
+  }
+
+  // A valley's name inside a sentence or after a label: "closed-cut", "California style".
+  function _valleyWords(key) {
+    const n = VALLEY_TYPES[key].name;
+    return key === 'california' ? n : n.toLowerCase();
+  }
+
+  /** One "What Is Included" line per picked detail; [] when nothing is picked. */
+  function roofDetailLines(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push({ key: 'valleys', label: 'Valleys', text: VALLEY_TYPES[d.valley].text });
+    if (d.boot) out.push({ key: 'pipeBoots', label: 'Pipe boots', text: 'New pipe boots. Color: ' + d.boot + '.' });
+    if (d.drip) out.push({ key: 'dripEdge', label: 'Drip edge', text: 'New drip edge. Color: ' + d.drip + '.' });
+    return out;
+  }
+
+  /** The contract's line under those details, only when a color is on it (Joe, 2026-12-28; Lincoln's words). */
+  const CONTRACT_COLOR_TEXT = 'Pipe boot and drip edge colors are subject to confirmation. A change to either is documented as a written change order.';
+  function contractColorLine(raw) {
+    const d = cleanRoofDetails(raw);
+    return d && (d.boot || d.drip) ? CONTRACT_COLOR_TEXT : '';
+  }
+
+  /** The same details as short names, for the homeowner deal page's What's Included list. */
+  function roofDetailNames(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push('Valleys: ' + _valleyWords(d.valley));
+    if (d.boot) out.push('New pipe boots: ' + d.boot);
+    if (d.drip) out.push('New drip edge: ' + d.drip);
+    return out;
+  }
+
+  /** The same details for the crew sheet and the material order (signed-paperwork.js): [{ key, text }]. */
+  function roofDetailsForCrew(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push({ key: 'valley', text: 'Valleys: ' + _valleyWords(d.valley) });
+    if (d.boot) out.push({ key: 'boot', text: 'Pipe boots: ' + d.boot });
+    if (d.drip) out.push({ key: 'drip', text: 'Drip edge: ' + d.drip });
+    return out;
+  }
+
+  /**
+   * What the rep should look at before the quote goes out. For the builder's screen only, never on paper.
+   * facts: { valleyLf, metalPriced, dripPriced, wovenPriced }: valley feet on the roof; is valley metal, drip edge or
+   * a woven valley line on this estimate. true / false, or undefined when the builder cannot tell (then nothing is said).
+   * shingle and pitch: the shingle's catalog code and the rise per 12, for _valleyMakerNote.
+   */
+  function roofDetailGaps(raw, facts) {
+    const d = cleanRoofDetails(raw) || { valley: '', boot: '', drip: '' }, f = facts || {}, out = [];
+    const missing = [];
+    if (!d.valley) missing.push('how the valleys are done');
+    if (!d.boot) missing.push('pipe boot color');
+    if (!d.drip) missing.push('drip edge color');
+    if (missing.length) {
+      const list = missing.length > 1 ? missing.slice(0, -1).join(', ') + ' and ' + missing[missing.length - 1] : missing[0];
+      out.push('Not picked yet: ' + list + '. ' + (missing.length > 1 ? 'They stay' : 'It stays') + ' off the quote until you pick.');
+    }
+    if (d.valley === 'none' && _posNum(f.valleyLf) !== null) out.push('You picked no valleys, but the measurements show ' + Math.round(Number(f.valleyLf)) + ' ft of valley.');
+    if (d.valley === 'open' && f.metalPriced === false) out.push('Open metal valleys are picked, but no valley metal is priced on this estimate.');
+    if (VALLEY_TYPES[d.valley] && d.valley !== 'open' && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
+    if (VALLEY_TYPES[d.valley] && d.valley !== 'woven' && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
+    if (d.drip && f.dripPriced === false) out.push('A drip edge color is picked, but no drip edge is on this estimate.');
+    const maker = _valleyMakerNote(d.valley, f);
+    if (maker) out.push(maker);
+    return out;
+  }
+
+  // What the shingle's own maker says about the picked valley (Joe, 2026-12-28): a reminder, never a block.
+  //   GAF bulletin R-136: no woven valleys with laminated shingles like Timberline (they tend to crack); California
+  //   valleys on Timberline at 4:12 or steeper; open and closed-cut with any shingle.
+  //   TAMKO Heritage instructions (sheet 2919810): they show California style, and send any other valley to TAMKO
+  //   Technical Services. No sheet for the other TAMKO shingles was found, so the words name Heritage.
+  // A shingle these two do not cover, or none on the estimate yet, says nothing.
+  function _valleyMakerNote(valley, f) {
+    const code = String((f && f.shingle) || '');
+    if (!VALLEY_TYPES[valley]) return '';
+    if (/^RFG (240-GAF-|ARM-GAF$)/.test(code)) {
+      if (valley === 'woven') return 'GAF says not to weave the valleys on Timberline shingles, because they tend to crack.';
+      const pitch = _posNum(f.pitch);
+      if (valley === 'california' && pitch !== null && pitch < 4) return 'GAF accepts California style valleys on Timberline at 4/12 or steeper, and this roof is entered as ' + pitch + '/12.';
+    }
+    if (/TAMKO/.test(code) && valley !== 'california') {
+      return 'TAMKO\'s Heritage instructions show California style valleys. Check with TAMKO Technical Services before doing ' + _valleyWords(valley) + ' valleys on this shingle.';
+    }
+    return '';
+  }
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
   // this one: the count alone, no made-up schedule.
@@ -101,7 +230,7 @@
 
   // Wording of the box near the total.
   const SUBJECT_TO_CONFIRMATION_TEXT =
-    'Subject to confirmation: final measurements, shingle color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
+    'Subject to confirmation: final measurements, shingle color, pipe boot color, drip edge color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
 
   // The same box for a roof that is not shingles.
   const NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT =
@@ -255,10 +384,12 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
-   *                          { packages } true when the document shows package cards (see UNDERLAYMENT_PACKAGE_NOTE)
+   *                          { iceAlone } true when no underlayment goes under the ice and water (see ICE_ALONE_TEXT)
+   *                          { roofDetails } the details picked on this estimate (roofDetailLines), after the flashings line
+   *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
-   *   blanks a line by saving an empty string for its key. The measured-quantity
-   *   line is added only when a real squares figure exists: it is never guessed.
+   *   blanks a line by saving an empty string for its key. The quantity line is
+   *   added only when a real squares figure exists: it is never guessed.
    */
   function resolveScopeLines(profile, ctx) {
     ctx = ctx || {};
@@ -273,7 +404,7 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
-      if (def === std && def.key === 'underlayment' && ctx.packages === true) template += ' ' + UNDERLAYMENT_PACKAGE_NOTE;
+      if (def.key === 'underlayment' && ctx.iceAlone === true) template = ctx.covering === 'other' ? NON_SHINGLE_ICE_ALONE_TEXT : ICE_ALONE_TEXT;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }
@@ -282,10 +413,15 @@
       const text = _fill(template, tokens).replace(/\s+/g, ' ').trim();
       if (text) out.push({ key: def.key, label: def.label, text: text });
     });
+    const details = roofDetailLines(ctx.roofDetails);
+    if (details.length) {
+      const at = out.findIndex(function (l) { return l.key === 'flashings'; });
+      out.splice.apply(out, [at === -1 ? out.length : at + 1, 0].concat(details));
+    }
     const sq = _posNum(ctx.squares);
     if (sq !== null) {
-      out.unshift({ key: 'quantity', label: 'Measured quantity',
-        text: roofQuantityText(sq) });
+      const measured = ctx.measured === true;
+      out.unshift({ key: 'quantity', label: measured ? 'Measured quantity' : 'Quantity', text: roofQuantityText(sq, measured) });
     }
     return out;
   }
@@ -298,13 +434,29 @@
     return raw === null ? null : Math.round(raw) / 100;
   }
 
-  function roofQuantityText(squares) {
+  // True only when the roof area on the estimate is the area a measurement report returned: the builder stamps
+  // reportSqft where a report enters it, and a typed figure, a template default, a drawn area or a hand edit stops
+  // matching it. Compared to the square foot, as squaresFromMeasurements rounds.
+  function isReportMeasured(m) {
+    const raw = _posNum(m && m.rawSqft), rep = _posNum(m && m.reportSqft);
+    return raw !== null && rep !== null && Math.round(raw) === Math.round(rep);
+  }
+
+  // True when every labor line the sentence names carries the measured squares, not the waste-padded ones
+  // (insurance scopes since 2026-12-28). Older saved scopes keep their quantities, so the lines decide, not the date.
+  function laborOnMeasured(lines, m) {
+    const sq = squaresFromMeasurements(m);
+    const labor = sq === null ? [] : (Array.isArray(lines) ? lines : []).filter(function (l) { return !!l && /^LAB (TO\d|TO-|ADR-(2S|SS|VS|CU)|INST-(SH|MT|MB))\b/.test(l.code) && Number(l.quantity) > 0; });
+    return labor.length > 0 && labor.every(function (l) { return Math.abs(l.quantity - sq) < 0.02; });
+  }
+
+  function roofQuantityText(squares, measured) {
     const sq = _posNum(squares);
     if (sq === null) return '';
     // 28 -> "28", 28.5 -> "28.5", 28.456 -> "28.46": one decimal place at most
     // two, never "28.00".
     const txt = String(Math.round(sq * 100) / 100);
-    return txt + '-square roof replacement (measured).';
+    return txt + '-square roof replacement' + (measured === true ? ' (measured).' : '.');
   }
 
   // The Itemized copy lists ORDER quantities: a line figured from roof area carries the waste factor (28.5
@@ -313,10 +465,10 @@
   function itemizedQuantityNote(ctx) {
     const sq = _posNum(ctx && ctx.squares);
     if (sq === null) return '';
-    let text = 'Measured roof area: ' + String(Math.round(sq * 100) / 100) + ' squares.';
+    let text = (ctx.measured === true ? 'Measured roof area: ' : 'Roof area used for this estimate: ') + String(Math.round(sq * 100) / 100) + ' squares.';
     const waste = _posNum(ctx && ctx.waste);
     const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
-    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.';
+    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.' + (ctx.laborMeasured === true ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted on the squares without waste.' : '');
     return text;
   }
 
@@ -409,9 +561,19 @@
     SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,
     resolveNotIncluded: resolveNotIncluded,
+    VALLEY_TYPES: VALLEY_TYPES,
+    ROOF_DETAIL_COLOR_MAX: ROOF_DETAIL_COLOR_MAX,
+    cleanRoofDetails: cleanRoofDetails,
+    roofDetailLines: roofDetailLines,
+    contractColorLine: contractColorLine,
+    roofDetailNames: roofDetailNames,
+    roofDetailsForCrew: roofDetailsForCrew,
+    roofDetailGaps: roofDetailGaps,
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
+    laborOnMeasured: laborOnMeasured,
     squaresFromMeasurements: squaresFromMeasurements,
+    isReportMeasured: isReportMeasured,
     oneLineScope: oneLineScope,
     sweepPasses: sweepPasses,
     changeOrderRates: changeOrderRates,

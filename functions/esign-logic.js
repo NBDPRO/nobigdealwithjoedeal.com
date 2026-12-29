@@ -112,6 +112,23 @@ function nextPendingSigner(env) {
   return normalizeSigners(env).find((s) => s.status !== 'signed') || null;
 }
 
+/**
+ * When the price an estimate envelope prints was fixed (ms): pricedAtMs, stamped with the snapshot; an envelope
+ * sent before that field existed has its first send, else its creation. 0 = no time on record.
+ */
+function envelopeOfferMs(env) {
+  const e = env || {};
+  const c = e.createdAt;
+  return Number(e.pricedAtMs) || Number(e.sentAtMs) || (c && typeof c.toMillis === 'function' ? c.toMillis() : Number(c)) || 0;
+}
+
+/** What a homeowner reads on a signing link we retired: why it was retired, never "already signed" ('' = no reason on record). */
+function replacedLinkMessage(why) {
+  if (why === 'new_link') return 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+  if (why === 'contract_signed') return 'This signing link was closed because another contract from your contractor has since been signed. Contact your rep with any questions.';
+  return '';
+}
+
 /** The signer a token belongs to (tokens minted before multi-signer carry no signerId). */
 function signerForToken(env, tok) {
   const signers = normalizeSigners(env);
@@ -312,6 +329,7 @@ function linkEmail(o) {
   // p.tenantKey: the envelope's companyId || ownerUid (see senderName).
   const brand = escHtml(senderName(p.brand, p.tenantKey));
   const title = escHtml(p.title || 'a document');
+  const days = Number(p.ttlDays) || 30;
   const lead = p.reminder
     ? (brand
       ? `A friendly reminder: <strong>${title}</strong> from ${brand} is still waiting for your signature.`
@@ -328,7 +346,7 @@ function linkEmail(o) {
             <p style="text-align:center;margin:28px 0;">
               <a href="${escHtml(p.link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
             </p>
-            <p style="font-size:12px;color:#666;">This secure link expires in ${Number(p.ttlDays) || 14} days and can only be used once.
+            <p style="font-size:12px;color:#666;">This secure link expires in ${days} day${days === 1 ? '' : 's'} and can only be used once.
                If you'd rather not sign, the page has a Decline option. If you weren't expecting this, you can ignore this email.</p>
           </div>`,
   };
@@ -373,12 +391,78 @@ function recipientOnRecord(lead, email) {
   return emailsOnRecord(lead).indexOf(email.trim().toLowerCase()) !== -1;
 }
 
+// ── How long a signing link lasts (Joe, 2026-12-28) ──────────────────────
+// A link never outlives the quote it is for, even inside its own 30 days, so
+// nobody signs an expired price. The quote's last day is the date it prints: the
+// saved validThrough, or 30 days from the day it was made (estimate-view.js,
+// estimate-v2-ui.js _v2ValidThrough). It counts to the end of that day where the
+// company is. A quote already signed holds its price, so it sets no limit.
+const LINK_DAY_MS = 86_400_000;
+const QUOTE_DAYS = 30;
+
+function toMs(v) {
+  if (v == null || v === '') return NaN;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (typeof v.seconds === 'number') return v.seconds * 1000;
+  return new Date(v).getTime();
+}
+
+/** The wall clock of an instant in a zone, read as if it were UTC. */
+function wallMs(ms, zone) {
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    .formatToParts(new Date(ms)).forEach((x) => { p[x.type] = +x.value; });
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+/** → { endMs, label } or null when the quote sets no limit (none, no date, or signed). */
+function quoteLastDay(est, timeZone) {
+  if (!est || est.signatureStatus === 'signed' || require('./customer-estimate-rows').hasSignedPrice(est)) return null;
+  const zone = require('./ky-insurance-law').resolveTimeZone({ timeZone });
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(est.validThrough || ''));
+  let day = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+  if (m && new Date(day).toISOString().slice(0, 10) !== m[0]) day = NaN;   // not a real calendar day
+  if (!Number.isFinite(day)) {
+    const made = toMs(est.createdAt);
+    if (!Number.isFinite(made)) return null;
+    const w = new Date(wallMs(made, zone));
+    day = Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate() + QUOTE_DAYS);
+  }
+  const midnight = day + LINK_DAY_MS;            // the start of the next day, on the company's clock
+  let end = midnight;
+  for (let i = 0; i < 2; i++) end = midnight - (wallMs(end, zone) - end);   // twice: the offset can change that week
+  return {
+    endMs: end - 1000,
+    label: new Date(day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
+/**
+ * When a link made now for `days` ends: that, or the quote's last day if it is
+ * sooner. → { ms, days, refuse }: refuse is the words for the rep when the quote
+ * has already run out ('' otherwise), and no link should be made.
+ */
+function linkEnd(o) {
+  const last = quoteLastDay(o.est, o.timeZone);
+  const full = o.nowMs + (Number(o.days) || QUOTE_DAYS) * LINK_DAY_MS;
+  const ms = last ? Math.min(full, last.endMs) : full;
+  return {
+    ms,
+    days: Math.max(1, Math.ceil((ms - o.nowMs) / LINK_DAY_MS)),
+    refuse: !last || last.endMs > o.nowMs ? '' : 'This quote was good through ' + last.label
+      + '. Open the estimate, pick a new "Estimate valid through" date and save it, then make the link again. Nothing was sent.',
+  };
+}
+
 module.exports = {
+  quoteLastDay, linkEnd,
   SIGN_EMAIL_DAILY_CAP, SIGN_LINK_ONLY_DAILY_CAP, SIGN_EMAIL_NOT_ON_RECORD, emailsOnRecord, recipientOnRecord,
   MAX_SIGNERS, DEFAULT_SIGNER_ID, CONSENT_TEXT, REMINDER_EVERY_MS, REMINDER_MAX, REQUIRED_EVIDENCE, EMAIL_RE,
   normalizeSigners, fieldsForSigner, nextPendingSigner, signerForToken, sanitizeSignerInput,
-  validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor,
+  validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor, envelopeOfferMs, replacedLinkMessage,
   utcStamp, zonedStamp, certificateLines, escHtml, linkEmail, signedCopyEmail, senderName,
+  // From display name + Reply-To for a company's signing mail (tenant-ops-logic.js; NBD unchanged).
+  senderFor: require('./tenant-ops-logic').senderFor,
   cleanLabel: AR.cleanLabel,
   // Team access (2026-12-10): a company_admin / manager of a record's company. Defined in portal-authz.js.
   staffOfRecord: PA.staffOfRecord,

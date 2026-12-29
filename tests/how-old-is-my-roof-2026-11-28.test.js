@@ -4,7 +4,7 @@
  *
  * Checks the page's structure (one H1, canonical, FAQPage JSON-LD whose
  * questions are the visible FAQ questions), that it ends at /roof-check (what
- * /roof-score redirects to) and /inspect, that the three pages that should
+ * /roof-score redirects to) and /roof-health-report, that the three pages that should
  * point at it do, that it is in the sitemap, and the claim rules: no
  * "licensed", no insurance-outcome promise, no claim about which towns
  * require a re-roof permit, and only the lifespan ranges the site already
@@ -56,8 +56,8 @@ for (const [label, re] of [
 T.section('links out and in');
 const hrefs = doc.$$('main a').map((a) => a.attrs.href);
 ok('links to /roof-check (the /roof-score redirect target)', hrefs.includes('/roof-check'));
-ok('links to /inspect', hrefs.includes('/inspect'));
-ok('final CTA points at /inspect', doc.$$('.final-cta a').some((a) => a.attrs.href === '/inspect'));
+ok('links to /roof-health-report', hrefs.includes('/roof-health-report'));
+ok('final CTA points at /roof-health-report', doc.$$('.final-cta a').some((a) => a.attrs.href === '/roof-health-report'));
 for (const rel of ['docs/repair-or-replace.html', 'docs/services/roof-replacement.html', 'docs/services/real-estate-roof-inspection.html']) {
   ok(rel + ' links to the guide', K.parseTags(K.read(rel)).$$('a').some((a) => a.attrs.href === '/services/how-old-is-my-roof'));
 }

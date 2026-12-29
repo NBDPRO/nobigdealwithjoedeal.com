@@ -51,7 +51,9 @@ ok('no dashboard stylesheet sets an OS font stack on body or a view root', offen
 const phoneFloor = /@media \(max-width:600px\)\{[^@]*\.view :is\(button, \.btn, a\.btn, \[role="button"\], select\)[^{]*\{ min-height:44px; \}[^@]*#view-money \.btn, #view-crm \.btn-sm:not\(\.k-card \*\)\{ min-height:44px; \}/;
 ok('dashboard-app.css: phone tap-target floor for every button-like control in a view, outranking the 24px id rule', phoneFloor.test(app));
 ok('money-dashboard.css: the Collections row button is 44px on a phone', /@media \(max-width:600px\)\{ \.mdx-btn-xs(\.mdx-btn-xs){3} \{ min-height: 44px; \} \}/.test(read('docs/pro/css/money-dashboard.css')));
-ok('dashboard-app.css: at phone width the wordmark keeps only PRO beside the NBD mark', /@media \(max-width:480px\)\{\s*\.logo\{font-size:0;[^}]*\}\s*\.logo span\{font-size:14px;[^}]*\}/.test(app));
+// 2026-12-25: the roof mark replaced the tile + wordmark pair, so both phone steps live with the mark.
+const mark = read('docs/pro/css/nbd-pro-chrome.css');
+ok('the header name steps down at phone width', /@media\(max-width:480px\)\{\.nbdp--app \.nbdp-t\{font-size:16px!important\}\}/.test(mark));
 ok('dashboard.html loads money-dashboard.css?v=3 or later', (() => { const m = /money-dashboard\.css\?v=(\d+)/.exec(html); return m && +m[1] >= 3; })());
 
 // 320 px (same sweep): header button rows wrap, a Photos job card stacks its button, Schedule's link fields shrink.
@@ -61,7 +63,7 @@ ok("dashboard-app.css: Schedule's two read-only link fields may shrink below the
   /#calFeedUrl, #calBookingUrl\{min-width:0;\}/.test(app));
 
 // Cache-busters moved with the fix.
-ok('under 380 px the wordmark text is hidden (the mark alone says NBD; audit row 12 at 360, 390 keeps it)', /@media \(max-width:380px\)\{\s*\.logo span\{font-size:0;\}/.test(app));
+ok('under 380 px the mark shows the roof over NBD alone; PRO stays for screen readers (audit row 12 at 360, 390 keeps it)', /@media\(max-width:380px\)\{[^@]*\.nbdp--app \.nbdp-t b\{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\)\}/.test(mark));
 ok('dashboard.html loads dashboard-app.css?v=25 or later', (() => { const m = /dashboard-app\.css\?v=(\d+)/.exec(html); return m && +m[1] >= 25; })());
 ok('dashboard.html loads product-library.css?v=6 or later', (() => { const m = /product-library\.css\?v=(\d+)/.exec(html); return m && +m[1] >= 6; })());
 

@@ -40,9 +40,13 @@ const TODAY = '2026-10-12';
 
 (async () => {
   console.log('\n1. promise-logic (client)');
-  ok('six chips, in the order Jo named them', J(PL.KIND_KEYS) === J(['callback', 'estimate', 'text', 'order', 'permit', 'waiting']));
-  ok('chip labels are the words on the sheet', PL.KINDS.callback.label === 'Call back' && PL.KINDS.estimate.label === 'Send estimate' && PL.KINDS.text.label === 'Text by 5pm'
-    && PL.KINDS.order.label === 'Order materials' && PL.KINDS.permit.label === 'Check on permit' && PL.KINDS.waiting.label === 'Waiting on them');
+  // J-043 (Joe, 2026-12-20): Come out today, Send invoice, Send photos/docs and a typed Other
+  // joined; Text by 5pm and Check on permit left the chips (still read as legacy kinds).
+  ok('the chips, in the order Joe approved (J-043)', J(PL.KIND_KEYS) === J(['callback', 'visit', 'estimate', 'invoice', 'docs', 'order', 'waiting', 'other']));
+  ok('chip labels are the words on the sheet', PL.KINDS.callback.label === 'Call back' && PL.KINDS.visit.label === 'Come out today' && PL.KINDS.estimate.label === 'Send estimate'
+    && PL.KINDS.invoice.label === 'Send invoice' && PL.KINDS.docs.label === 'Send photos/docs' && PL.KINDS.order.label === 'Order materials'
+    && PL.KINDS.waiting.label === 'Waiting on them' && PL.KINDS.other.label === 'Other');
+  ok('old kinds still read (no chip): Text by 5pm, Check on permit', PL.isKind('text') && PL.isKind('permit') && PL.KINDS.text.legacy && PL.KINDS.permit.legacy && PL.KIND_KEYS.indexOf('text') === -1 && PL.KIND_KEYS.indexOf('permit') === -1);
   ok('"Nothing owed" is not a task kind (no task for it)', !PL.isKind('none') && !PL.isKind('nothing'));
   ok('isKind refuses prototype keys', !PL.isKind('__proto__') && !PL.isKind('constructor') && !PL.isKind('toString'));
   ok('due chips: today / tomorrow / +3 / +1 week', J(PL.DUE_CHIPS.map((c) => PL.dueFromChip(c.id, TODAY))) === J(['2026-10-12', '2026-10-13', '2026-10-15', '2026-10-19']));
@@ -67,7 +71,12 @@ const TODAY = '2026-10-12';
     return w.waitingOn === 'adjuster' && w.waitingSince === TODAY && w.nudgeCount === 0 && w.dueDate === '2026-10-15' && w.text === 'Waiting on the adjuster';
   })());
   ok('buildTask: unknown waitingOn falls back to customer, never undefined', PL.buildTask({ kind: 'waiting', waitingOn: 'wizard', todayYmd: TODAY }).waitingOn === 'customer');
-  ok('buildTask: "Text by 5pm" carries dueBy 17:00', PL.buildTask({ kind: 'text', todayYmd: TODAY }).dueBy === '17:00' && PL.buildTask({ kind: 'callback', todayYmd: TODAY }).dueBy === null);
+  ok('buildTask: "Text by 5pm" carries dueBy 17:00', PL.buildTask({ kind: 'text', todayYmd: TODAY }).dueBy === '17:00');
+  ok('buildTask (J-043): every promise has a time, end of day by default; waiting has none', PL.buildTask({ kind: 'callback', todayYmd: TODAY }).dueBy === '17:00'
+    && PL.buildTask({ kind: 'callback', todayYmd: TODAY, endOfDay: '18:00' }).dueBy === '18:00' && PL.buildTask({ kind: 'visit', todayYmd: TODAY, dueBy: '14:30' }).dueBy === '14:30'
+    && PL.buildTask({ kind: 'visit', todayYmd: TODAY, dueBy: '25:00' }).dueBy === '17:00' && PL.buildTask({ kind: 'waiting', todayYmd: TODAY, dueBy: '14:30' }).dueBy === null);
+  ok('buildTask (J-043): Other needs the typed promise and its text is that promise', !!PL.buildTask({ kind: 'other', todayYmd: TODAY }).error
+    && PL.buildTask({ kind: 'other', why: 'Drop off a shingle sample', todayYmd: TODAY }).text === 'Drop off a shingle sample' && PL.taskText('other', '') === 'Promise');
   ok('buildTask refuses a bad kind / a past date (no half task)', !!PL.buildTask({ kind: 'none', todayYmd: TODAY }).error && !!PL.buildTask({ kind: 'callback', dueYmd: '2026-10-01', todayYmd: TODAY }).error);
   ok('why: markup and control characters stripped, 140 cap', PL.cleanWhy('<b>hi</b>\n\tthere<script>') === 'hi there' && PL.cleanWhy('x'.repeat(300)).length === 140);
 
@@ -122,13 +131,18 @@ const TODAY = '2026-10-12';
   function WAITING_IDX(k) { return PL.WAITING_ON_KEYS.indexOf(k); }
 
   console.log('\n2. server twin parity');
-  ok('same kinds, due rules and labels as the client', PL.KIND_KEYS.every((k) => SPL.KINDS[k] && SPL.KINDS[k].task === PL.KINDS[k].task && !!SPL.KINDS[k].dueBy === !!PL.KINDS[k].dueBy) && Object.keys(SPL.KINDS).length === PL.KIND_KEYS.length);
+  ok('same kinds, due rules and labels as the client', PL.KIND_KEYS.every((k) => SPL.KINDS[k] && SPL.KINDS[k].task === PL.KINDS[k].task && !!SPL.KINDS[k].dueBy === !!PL.KINDS[k].dueBy) && J(Object.keys(SPL.KINDS).sort()) === J(Object.keys(PL.KINDS).sort()));
   const table = [
     { kind: 'callback', todayYmd: TODAY, uid: 'u', source: 'call', sourceCallId: 'cube_AAAAA' },
     { kind: 'estimate', why: 'quoted <b>14k</b>', todayYmd: TODAY, uid: 'u', source: 'today' },
     { kind: 'text', dueYmd: '2026-10-12', todayYmd: TODAY, uid: 'u', source: 'text', sourceCallId: 'txt_20261012' },
     { kind: 'order', dueYmd: '2026-12-01', todayYmd: TODAY },
     { kind: 'permit', todayYmd: TODAY, source: 'bogus' },
+    { kind: 'visit', dueBy: '15:45', todayYmd: TODAY },
+    { kind: 'invoice', endOfDay: '18:30', todayYmd: TODAY },
+    { kind: 'docs', dueBy: 'nope', todayYmd: TODAY },
+    { kind: 'other', why: 'Bring the <b>sample</b>', todayYmd: TODAY },
+    { kind: 'other', todayYmd: TODAY },
     { kind: 'waiting', waitingOn: 'supplier', waitingDays: 5, todayYmd: TODAY, uid: 'u' },
     { kind: 'waiting', waitingOn: 'bogus', todayYmd: TODAY },
     { kind: 'none', todayYmd: TODAY },
@@ -276,7 +290,14 @@ const TODAY = '2026-10-12';
   ok('...riding the follow-up date rule needs-you already reads, snoozed until then', uc.followUpDate === '2026-10-14' && uc.snoozeUntilYmd === '2026-10-14');
   ok('...and needs-you (the shared rule) says so on that date, not before', HA.callNeedsYou(Object.assign({}, uc, { startedAtMs: Date.parse('2026-10-12T14:00:00Z') }), Date.parse('2026-10-14T15:00:00Z'), { reachedAt: new Map() }) === true
     && HA.callNeedsYou(Object.assign({}, uc, { bucket: 'x', startedAtMs: Date.parse('2026-10-12T14:00:00Z') }), Date.parse('2026-10-13T15:00:00Z'), { reachedAt: new Map() }) === false);
-  ok('"waiting" needs a customer: refused for an unfiled call', (await run(fakeDb(seed()), owner, { id: 'cube_BBBBB2', action: 'promise', kind: 'waiting' })).e.code === 'failed-precondition');
+  // J-043 (Joe, 2026-12-20): Waiting on them works on an unfiled call too: it rides on the call,
+  // which hides until the nudge date and comes back then.
+  ok('"waiting" on an unfiled call rides on the call, hidden until its nudge date (J-043)', await (async () => {
+    const dw = fakeDb(seed());
+    const r = await run(dw, owner, { id: 'cube_BBBBB2', action: 'promise', kind: 'waiting', waitingOn: 'customer', waitingDays: 3 });
+    const c = dw.docs.get('phone_calls/cube_BBBBB2') || {};
+    return r.r && r.r.ok && r.r.on === 'call' && c.promise && c.promise.promiseKind === 'waiting' && c.promise.dueBy === null && c.snoozeUntilYmd === c.promise.dueDate && c.handledAtMs === null;
+  })());
   ok('promise due today on an unfiled call is not snoozed', await (async () => {
     const d4 = fakeDb(seed());
     await run(d4, owner, { id: 'cube_BBBBB2', action: 'promise', kind: 'callback', dueYmd: '2026-10-12' });
@@ -313,7 +334,7 @@ const TODAY = '2026-10-12';
   ok('Nudge only ever hands off to the phone composer (NBDPhoneShare), never a send call', /NBDPhoneShare\.share\(opts\)/.test(ui) && !/phoneTextAction|sendSms|sendEmail|fetch\(/.test(ui));
   ok('Nudge is recorded only after "shared"', /if \(res && res\.shared\) \{[\s\S]{0,200}nudgePatch/.test(ui));
   ok('a failed write rolls the cached task back (never shown as saved)', /Object\.assign\(t, prev\);[\s\S]{0,120}changed\(\);\s*return false;/.test(ui));
-  ok('the bundle: css + logic before ui, in the lazy loader (no eager boot bytes)', /bundles\.promise = \['css\/promise\.css\?v=2', 'js\/promise-logic\.js\?v=2', 'js\/promise-ui\.js\?v=5'\]/.test(home)
+  ok('the bundle: css + logic before ui, in the lazy loader (no eager boot bytes)', /bundles\.promise = \['css\/promise\.css\?v=\d+', 'js\/promise-logic\.js\?v=\d+', 'js\/call-settings\.js\?v=\d+', 'js\/promise-ui\.js\?v=\d+'\]/.test(home)
     && !/promise: \[/.test(loader) &&!/promise-(logic|ui)\.js/.test(read('docs/pro/dashboard.html')));
   ok('customer page: a Promise button + the sheet scripts', /data-promise-open/.test(cust) && /js\/promise-logic\.js/.test(cust) && /js\/promise-ui\.js/.test(cust) && /css\/promise\.css/.test(cust));
   ok('an open promise cannot be deleted from the task list', /_t\.kind==='promise'&&_t\.done!==true\)\{[^}]*can't be deleted/.test(tasks));

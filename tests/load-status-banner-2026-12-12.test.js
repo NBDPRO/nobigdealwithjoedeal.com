@@ -72,13 +72,13 @@ const flush = () => new Promise((r) => setImmediate(r));
   section('2. a board painted from the device cache is "loaded, refreshing", not "Data not loaded"');
   {
     const h = boot({ _leadsLoaded: false, _leadsFromCache: true, _leads: [{ id: 'a' }, { id: 'b' }], _loadLeadsLastError: null });
-    h.clock.tick(10000);
-    ok('past the 6 s grace, no pill while the cache-painted board waits for the server', !h.pill());
+    h.clock.tick(13000);
+    ok('past the 12 s grace, no pill while the cache-painted board waits for the server', !h.pill());
     const e = boot({ _leadsLoaded: false, _leadsFromCache: true, _leads: [], _loadLeadsLastError: { code: 'unavailable', message: 'x' } });
     e.clock.tick(1000);
     ok('a real error still shows it (cache or not)', e.visible());
     const n = boot({ _leadsLoaded: false, _leads: [] });
-    n.clock.tick(7000);
+    n.clock.tick(13000);
     ok('a load that never answered still shows it after the grace', n.visible());
   }
 

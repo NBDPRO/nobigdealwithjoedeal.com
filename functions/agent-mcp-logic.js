@@ -194,7 +194,7 @@ const TOOLS = {
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 12 } }, additionalProperties: false },
   },
   closes_this_week: {
-    description: 'What closes this week: open estimates and deals ranked by likelihood x projected value (job value, else the latest estimate total; customer-facing, never cost or margin), each with the plain reason and ONE next action (call, text draft, send the estimate again, check rate, book an inspection). Likelihood is a transparent heuristic (stage, days since last touch, estimate-opened alerts, prequal / deposit status, follow-up overdue), not AI. Read-only. No phone or email.',
+    description: 'What closes this week: open estimates and deals ranked by likelihood x projected value (job value, else the latest estimate total; customer-facing, never cost or margin), each with the plain reason and ONE next action (call, text draft, send the estimate again, check rate, book an inspection). Likelihood is a transparent heuristic (stage, days since last touch, estimate-opened alerts, prequal / deposit status, follow-up overdue), not AI. stale: true marks a deal nobody has heard from in the company\'s own number of days (30 unless set); it is a label, the deal is still open and still listed. Read-only. No phone or email.',
     inputSchema: { type: 'object', properties: {
       limit: { type: 'integer', minimum: 1, maximum: 50, description: 'How many rows (default 10).' },
     }, additionalProperties: false },
@@ -281,8 +281,8 @@ function quinnLabel(item) {
   if (!quinnGated(item)) return null;
   const s = quinnState(item);
   if (s === 'passed') return null;
-  if (s === 'flagged') return 'Quinn flagged: ' + clean((item.quinn && item.quinn.reason) || item.quinnNote || 'see the note', 500);
-  return 'Not checked by Quinn';
+  if (s === 'flagged') return CHECKER_NAME + ' flagged: ' + clean((item.quinn && item.quinn.reason) || item.quinnNote || 'see the note', 500);
+  return 'Not checked by ' + CHECKER_NAME;
 }
 /** The owner's send: null when it may go, else the failed-precondition message. */
 function sendGateProblem(item, confirmUnverified) {
@@ -323,21 +323,26 @@ const FILE = ['file_note', 'file_reminder', 'file_report'];
 
 // ── Bots → tools ───────────────────────────────────────────────────────
 // Nova is deliberately absent: no NBD key can be made for her.
+// `name` is a label only: Joe's Legends names since 2026-12-27. The ids (cos,
+// marcus, quinn…) are what keys, inbox items, audit rows, pauses and the office
+// planner store, so an id never changes when a bot is renamed.
 const BOTS = {
-  cos:    { name: 'Chief of Staff', tools: ['crm_summary', 'schedule', 'overdue_followups', 'collected_revenue', 'lead_sources', 'inbox_pending', 'team_activity', 'closes_this_week', 'file_report'] },
-  marcus: { name: 'Marcus · NBD Ops', tools: READ.concat(['estimates_status', 'closes_this_week', 'storm_near_customers', 'match_photo_location', 'rules_reference', 'review_sprint'], FILE, ['draft_text', 'draft_email']) },
-  quinn:  { name: 'Quinn · Fact & Compliance', tools: READ.concat(['estimates_status', 'collected_revenue', 'rules_reference', 'storm_near_customers', 'inbox_pending', 'verify_item', 'file_report']) },
-  tucker: { name: 'Tucker · Customer Care', tools: ['post_job', 'list_leads', 'lead_detail', 'overdue_followups', 'estimates_status', 'rules_reference', 'review_sprint', 'file_note', 'file_reminder', 'draft_text', 'draft_email'] },
-  dana:   { name: 'Dana · Marketing', tools: ['crm_summary', 'lead_sources', 'rules_reference', 'file_report', 'file_social_draft'] },
-  frank:  { name: 'Frank · Finance', tools: ['crm_summary', 'collected_revenue', 'job_profit', 'margin_review', 'lead_sources', 'estimates_status', 'closes_this_week', 'post_job', 'file_report', 'file_reminder'] },
-  priya:  { name: 'Priya · Product Manager', tools: ['team_activity', 'file_report', 'file_social_draft'] },
-  theo:   { name: 'Theo · Venture Scout', tools: ['crm_summary', 'lead_sources', 'file_report'] },
+  cos:    { name: 'JFK · Chief of Staff', tools: ['crm_summary', 'schedule', 'overdue_followups', 'collected_revenue', 'lead_sources', 'inbox_pending', 'team_activity', 'closes_this_week', 'file_report'] },
+  marcus: { name: 'Henry Ford · NBD Ops', tools: READ.concat(['estimates_status', 'closes_this_week', 'storm_near_customers', 'match_photo_location', 'rules_reference', 'review_sprint'], FILE, ['draft_text', 'draft_email']) },
+  quinn:  { name: 'Lincoln · Fact & Compliance', tools: READ.concat(['estimates_status', 'collected_revenue', 'rules_reference', 'storm_near_customers', 'inbox_pending', 'verify_item', 'file_report']) },
+  tucker: { name: 'Dale Carnegie · Customer Care', tools: ['post_job', 'list_leads', 'lead_detail', 'overdue_followups', 'estimates_status', 'rules_reference', 'review_sprint', 'file_note', 'file_reminder', 'draft_text', 'draft_email'] },
+  dana:   { name: 'Ogilvy · NBD Marketing', tools: ['crm_summary', 'lead_sources', 'rules_reference', 'file_report', 'file_social_draft'] },
+  frank:  { name: 'Ben Franklin · Business Finance', tools: ['crm_summary', 'collected_revenue', 'job_profit', 'margin_review', 'lead_sources', 'estimates_status', 'closes_this_week', 'post_job', 'file_report', 'file_reminder'] },
+  priya:  { name: 'Priya · Product Manager (dormant until NBD Pro launch)', tools: ['team_activity', 'file_report', 'file_social_draft'] },
+  theo:   { name: 'Edison · New Opportunities', tools: ['crm_summary', 'lead_sources', 'file_report'] },
   // Personal side (Jo, 2026-10-02): these read ONLY the key owner's own
   // tracker (userSettings/{ownerUid}.dsSnapshot / dsReviews) — never the CRM.
   // Their keys are made with scope 'personal' and checked on every call.
   coach:  { name: 'Coach · Personal', scope: 'personal', tools: ['my_today', 'my_week', 'my_reviews'] },
   board:  { name: 'Finance Board · Personal', scope: 'personal', tools: ['my_money', 'my_week', 'my_reviews'] },
 };
+// The fact checker's short name, for the owner's send warnings (the Quinn gate).
+const CHECKER_NAME = BOTS.quinn.name.split(' · ')[0];
 const PERSONAL_TOOLS = ['my_today', 'my_week', 'my_reviews', 'my_money'];
 function isPersonalBot(botId) { return Object.prototype.hasOwnProperty.call(BOTS, botId) && BOTS[botId].scope === 'personal'; }
 function isPersonalTool(name) { return PERSONAL_TOOLS.indexOf(name) !== -1; }
@@ -561,11 +566,12 @@ function isoDay(v, tz) { return dayOf(v, tz); }
 // (closes-week-logic.js, byte-identical to docs/pro/js/closes-week-logic.js),
 // shaped for a bot: lead id, name, stage, projected value, likelihood, reason,
 // next action. Never a phone or an email.
-function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz) {
+function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz, profile) {
   const a = args || {};
   const lim = Math.min(50, Math.max(1, Math.floor(Number(a.limit)) || 10));
-  const rows = require('./closes-week-logic').rank(activeLeads(leads), {
-    nowMs, tz, estimates: estimates || [], deals: deals || [], views: views || [], limit: lim,
+  const CW = require('./closes-week-logic');
+  const rows = CW.rank(activeLeads(leads), {
+    nowMs, tz, staleDays: CW.staleDaysOf(profile), estimates: estimates || [], deals: deals || [], views: views || [], limit: lim,
   });
   return rows.map((r) => ({
     lead_id: r.leadId,
@@ -574,6 +580,8 @@ function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz) {
     projected_value: r.projectedValue,
     likelihood_pct: r.likelihoodPct,
     score: r.score,
+    stale: r.stale,
+    quiet_days: r.quietDays,
     reason: r.reason,
     next_action: r.nextAction.label,
   }));
@@ -626,24 +634,32 @@ function estimatesStatus(estimates, deals, leads, args, nowMs, tz) {
 }
 
 // ── Rules reference (Quinn + anyone writing copy) ──────────────────────
-// Mirrors docs/pro/js/estimate-config.js (TIER_RATES, TIER_DISPLAY,
+// Mirrors docs/pro/js/estimate-config.js (TIER_DISPLAY,
 // WORKMANSHIP_WARRANTY, DEPOSIT_RULE) — tests/agent-mcp-roles-v2 loads that
 // file and fails on any drift. Kentucky lines come from the server's own
 // copy of the jurisdiction module.
+// No prices here (2026-12-26): this repo is public and a typed copy goes stale.
+// rulesReference reads them from the company's Settings.
 const TIERS = [
-  { key: 'economy', label: 'Economy', ratePerSq: 440, warranty: '1-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
+  { key: 'economy', label: 'Economy', warranty: '1-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
   // GAF System Plus (Standard and up, Jo 2026-10-05) is GAF's MANUFACTURER
   // warranty, included in the tier price — never sold as a separate line,
   // never described as workmanship.
-  { key: 'good', label: 'Standard', ratePerSq: 550, warranty: '5-year written workmanship (labor) warranty; not transferable; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'better', label: 'Preferred', ratePerSq: 660, warranty: '10-year written workmanship (labor) warranty; transferable to one later owner within 30 days of sale; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'best', label: 'Elite', ratePerSq: 770, warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'beyond', label: 'Beyond', ratePerSq: 880, warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
+  { key: 'good', label: 'Standard', warranty: '5-year written workmanship (labor) warranty; not transferable; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'better', label: 'Preferred', warranty: '10-year written workmanship (labor) warranty; transferable to one later owner within 30 days of sale; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'best', label: 'Elite', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'beyond', label: 'Beyond', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
 ];
 // The NBD Pledge (Jo, 2026-10-06): a PROMISE on every NBD job, every tier —
 // never call it (or anything) a "lifetime warranty". Same text as
 // docs/pro/js/estimate-config.js PLEDGE_PROMISE (pinned by test).
 const PLEDGE_PROMISE = 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
+// Joe, 2026-12-25: the sentence estimates, proposals and outreach print after "NBD Pledge:".
+// Same text as estimate-config.js ESTIMATE_WARRANTY (pinned by test).
+const ESTIMATE_WARRANTY = 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.';
+// On a certificate (warranty-cert.js WC_PLEDGE / WC_PLEDGE_JOB, pinned by test).
+const CERT_PLEDGE = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
+const CERT_PLEDGE_JOB = 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.';
 // Siding replacement (Jo, 2026-10-15): labor years BY PACKAGE, the roof
 // tiers' terms (estimate-config.js WORKMANSHIP_WARRANTY.siding.byPackage).
 const WORKMANSHIP_YEARS = { gutter_system: 5, guard_only: 2, install_default: 2, repair: 1, none: 0, siding: { standard: 5, preferred: 10, elite: 20 } };
@@ -676,18 +692,27 @@ const LAW_LINES = {
   financing: 'Financing: a monthly payment, number of payments, term or down payment may be stated only with the APR (using that term), the repayment terms and the down payment (12 CFR 1026.24(d)). Safest: no figures; point to the lender.',
 };
 
-function rulesReference() {
+// The company's per-SQ prices from Settings (companyProfile.pricing.tierRates).
+function settingsTierRates(profile) {
+  const rates = profile && profile.pricing && profile.pricing.tierRates;
+  return (rates && typeof rates === 'object') ? rates : {};
+}
+function retailRate(v) { return Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null; }
+function rulesReference(profile) {
+  const rates = settingsTierRates(profile);
   const msg = (KY && KY.MSG) || {};
   return {
-    tiers: TIERS.map((t) => Object.assign({}, t)),
-    tier_note: 'Per-SQ retail rates exclude delivery and add-ons. Economy and Beyond are CRM-only (not on the public site). Older jobs keep the year and "priced in <year>" context.',
+    tiers: TIERS.map((t) => Object.assign({}, t, { ratePerSq: retailRate(rates[t.key]) })),
+    tier_note: 'Per-SQ retail rates are the ones in Settings today, for new quotes. A null price is not set: ask Joe, never guess or use an old number. Rates exclude delivery and add-ons. Economy and Beyond are CRM-only (not on the public site). Older jobs keep the year and "priced in <year>" context.',
     workmanship_warranty_years: Object.assign({}, WORKMANSHIP_YEARS, { siding: Object.assign({}, WORKMANSHIP_YEARS.siding) }),
     siding_replacement_packages: SIDING_PACKAGES.map((p) => Object.assign({}, p)),
     siding_note: 'Siding replacement carries a labor warranty by package (Standard / Preferred / Elite), the same terms as the roof tiers; the package changes no price and is locked at contract signing. Siding has no Economy or Beyond package, and no GAF System Plus or shingle warranty.',
     repair_warranty_note: 'Repairs (siding repair included) carry 1 year only when the rep ticks the box.',
-    pledge: PLEDGE_PROMISE,
-    pledge_note: 'The NBD Pledge is a promise on every NBD job, every tier. It is not a warranty term: the written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
-    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
+    pledge: 'NBD Pledge: ' + ESTIMATE_WARRANTY,
+    pledge_on_contracts: PLEDGE_PROMISE,
+    pledge_on_certificates: { package: CERT_PLEDGE, gutter_or_repair_job: CERT_PLEDGE_JOB },
+    pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates carry their own lines, above. The written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
+    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% before work begins', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {
       never_say: KY_NEVER_SAY.slice(),
@@ -1650,9 +1675,11 @@ function accessDecision(o) {
 
 // ── Timezone ───────────────────────────────────────────────────────────
 // The company profile's IANA zone (timezone / timeZone, or the brand's).
-// America/New_York is the default ONLY for NBD (Cincinnati + Northern KY);
-// any other company without one runs on UTC until the owner sets it (the
-// Bots & API page sets it from the owner's browser when the first bot is made).
+// One company time zone everywhere (Joe, 2026-12-22, J-006 SWP-031): a company
+// that has not set one counts days in Eastern time (America/New_York), the same
+// default the team numbers use, not UTC. set stays false so Settings still asks
+// the owner to pick one (the Bots & API page also sets it from the owner's
+// browser when the first bot is made).
 function validTimeZone(z) {
   if (!z || typeof z !== 'string' || z.length > 64) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: z }).format(0); return true; } catch (_) { return false; }
@@ -1664,7 +1691,7 @@ function companyTimeZone(profile, isNbd, settingsZone) {
   const b = p.brand || {};
   const c = [p.timezone, p.timeZone, b.timezone, b.timeZone, settingsZone].find(validTimeZone);
   if (c) return { tz: c, set: true };
-  return { tz: isNbd ? 'America/New_York' : 'UTC', set: false };
+  return { tz: 'America/New_York', set: false };
 }
 function dayInZone(t, tz) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: validTimeZone(tz) ? tz : 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
@@ -1691,7 +1718,7 @@ function rulesReferenceFor(o) {
   if (x.isNbd) {
     // NBD keeps its built-in rules and also gets the house rules typed in
     // bot settings (they used to be saved but never read for NBD).
-    const r = rulesReference();
+    const r = rulesReference(x.profile);
     const typed = houseRuleLines(x.houseRules);
     if (typed.length) r.house_rules = r.house_rules.concat(typed);
     return r;
@@ -1699,13 +1726,13 @@ function rulesReferenceFor(o) {
   const p = x.profile || {};
   const br = (p.businessRules && typeof p.businessRules === 'object') ? p.businessRules : {};
   const t = (br.tiers && typeof br.tiers === 'object') ? br.tiers : {};
-  const rates = (p.pricing && p.pricing.tierRates && typeof p.pricing.tierRates === 'object') ? p.pricing.tierRates : {};
+  const rates = settingsTierRates(p);
   const enabled = Array.isArray(t.enabled) ? TIER_KEYS.filter((k) => t.enabled.indexOf(k) !== -1) : null;
   const keys = enabled || TIER_KEYS.filter((k) => Number(rates[k]) > 0);
   const tiers = keys.map((k) => ({
     key: k,
     label: clean(t.labels && t.labels[k], 40) || null,
-    retail_per_sq: Number(rates[k]) > 0 ? Math.round(Number(rates[k]) * 100) / 100 : null,
+    retail_per_sq: retailRate(rates[k]),
     warranty: clean(t.warranty && t.warranty[k], 400) || null,
   }));
   const dep = (br.deposit && typeof br.deposit === 'object') ? br.deposit : null;
@@ -1933,7 +1960,7 @@ module.exports = {
   teamActivity, annotationsFor, WRITES,
   FILING_TOOLS, DEDUPE_KEY_MAX, dedupeKeyOf, dedupeLockId, dedupeOpen, dedupeDecision,
   quinnState, quinnGated, quinnLabel, sendGateProblem, verifyDecision, withdrawDecision, isHouseChecker, socialWordingProblem, gateText, SOCIAL_HONESTY_RULES,
-  TIERS, WORKMANSHIP_YEARS, DEPOSIT, PLEDGE_PROMISE, rulesReference, postJob, completedMs, leadSources, expenseSignedCents, jobProfit, marginReview, stormNearCustomers, haversineMi, roleOf,
+  TIERS, WORKMANSHIP_YEARS, DEPOSIT, PLEDGE_PROMISE, ESTIMATE_WARRANTY, rulesReference, postJob, completedMs, leadSources, expenseSignedCents, jobProfit, marginReview, stormNearCustomers, haversineMi, roleOf,
   reviewSprint, reviewSprintAsk, reviewDraftWaiting, isReviewAskDraft, sprintAsked, SPRINT_FROM_MS,
   PHOTO_MATCH, photoTimeMs, validatePhotoMatch, photoVisits, matchPhotoLocation, townOf, shortName,
   botFor, CUSTOM_TOOLS, ROUTE_TO, MAX_CUSTOM_BOTS, customBotKey, customBotIdFromKey, normalizeBotInput, customBotView,

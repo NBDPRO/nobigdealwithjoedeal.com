@@ -26,6 +26,8 @@
             statusEl.textContent = _failed ? 'UNAVAILABLE' : 'LOADING';
             statusEl.style.background = 'var(--m)';
           }
+          var noteLoading = document.getElementById('billingPlanChangeNote');
+          if (noteLoading) noteLoading.hidden = true;
           var cardsLoading = document.getElementById('billingPlanCards');
           if (cardsLoading) {
             // One wrapper (no new inline styles: inline-style ratchet).
@@ -67,6 +69,21 @@
         // An owner is never billing-gated and can't self-checkout a tier — hide
         // per-card actions for them (they're enterprise/uncapped by claim).
         var isOwner = !!(window._userClaims && window._userClaims.owner === true);
+        // Who may start a plan checkout (Jo 2026-12-16): the company owner, a
+        // company_admin and a platform admin, the same people createCheckoutSession
+        // and the billing portal now let through (billingPortalRefusal,
+        // functions/shared.js). A rep or manager is not offered a button the
+        // server would refuse; they get a short note instead. This mirrors the
+        // claims half of that rule only: the server also reads
+        // companies/{id}.ownerId, which the browser has no claim for, so it stays
+        // the authority. Claims not loaded yet reads as a solo owner (the old
+        // behaviour); the server still refuses.
+        var _cl = window._userClaims || {};
+        var _role = typeof _cl.role === 'string' ? _cl.role.trim().toLowerCase() : '';
+        var _me = window._user || (window.auth && window.auth.currentUser) || {};
+        var canChangePlan = _role === 'admin' || _role === 'company_admin'
+          || ((!_cl.companyId || _cl.companyId === _me.uid) && ['member', 'manager', 'sales_rep', 'viewer'].indexOf(_role) < 0);
+        var upgradeWithheld = false;
         // DOUBLE-BILL GUARD. createCheckoutSession mints a BRAND-NEW Stripe
         // subscription with no dedupe, and its webhook overwrites this tenant's
         // stripeSubscriptionId — so a one-click "Upgrade" for anyone who already
@@ -105,6 +122,8 @@
             } else if (!isOwner && !isEnterprise) {
               if (key === 'enterprise') {
                 action = '<a href="mailto:jd@nobigdealwithjoedeal.com?subject=NBD%20Pro%20Enterprise" style="' + btnCss + 'display:block;background:var(--s3);color:var(--t);text-decoration:none;box-sizing:border-box;">Contact sales</a>';
+              } else if (PAID[key] && !hasLiveSub && !canChangePlan) {
+                upgradeWithheld = true;
               } else if (PAID[key] && !hasLiveSub) {
                 action = '<button type="button" data-billing-action="checkout" data-plan="' + key + '" style="' + btnCss + 'background:var(--orange);color:var(--accent-fg);">Upgrade</button>';
               } else if (PAID[key] && hasLiveSub) {
@@ -121,6 +140,18 @@
               + '</div>';
           }).join('');
         }
+        // Shown in place of the Upgrade buttons for a rep or manager (only the owner, a company_admin and a
+        // platform admin may start a checkout; Jo 2026-12-16). Built here, not in dashboard.html: that page sits
+        // at its boot-byte ceiling, and an owner never needs the element at all.
+        var changeNote = document.getElementById('billingPlanChangeNote');
+        if (!changeNote && upgradeWithheld && cards && cards.parentNode) {
+          changeNote = document.createElement('p');
+          changeNote.id = 'billingPlanChangeNote';
+          changeNote.className = 'meta-12-mb14';
+          changeNote.textContent = 'Ask the owner or an admin to change the plan.';
+          cards.parentNode.insertBefore(changeNote, cards.nextSibling);
+        }
+        if (changeNote) changeNote.hidden = !upgradeWithheld;
       }
       // Auto-render when billing tab is shown. DOMContentLoaded guard
       // for the same reason as the Appearance/Team blocks above — the

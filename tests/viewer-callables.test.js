@@ -357,7 +357,13 @@ const CASES = [
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
   { fn: 'sendEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', signerName: 'Sam', signerEmail: 'sam@example.com' } },
   { fn: 'voidEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456' } },
+  // 2026-12-18: uploaded PDF templates write a template / a filled envelope.
+  { fn: 'createPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', sourcePath: 'doc-templates/u/tpl-123456/template.pdf', title: 'Agreement' } },
+  { fn: 'savePdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', fields: [] } },
+  { fn: 'fillPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', leadId: 'lead-1' } },
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
+  { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
+  { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   // 2026-11-18: paper certification (a viewer is refused before anything else).
@@ -394,11 +400,17 @@ const CASES = [
   { fn: 'extractReceiptData', file: 'receipt-vision.js', kind: 'call', data: { storagePath: 'receipts/u-rep/r1.jpg' } },
   // 2026-11-04: the Receipt inbox reader (its own path check rejects a caller who is not 'u-rep', after the guard, the kill switch and the limiter ran).
   { fn: 'submitInboxReceipt', file: 'receipt-inbox.js', kind: 'call', data: { storagePath: 'receipts/u-rep/inbox/r1.jpg' } },
+  // 2026-12-27: the one-file cost import (assertNotViewer runs before the flag read and before any row is read).
+  { fn: 'expenseImport', file: 'expense-import.js', kind: 'call', data: { action: 'list' } },
+  // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
+  { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
   // 2026-11-18: the supplier document reader (slice 9): priceCaller refuses a viewer before anything is read or paid.
   { fn: 'priceDocRead', file: 'price-doc-read.js', kind: 'call', data: { file: 'data:application/pdf;base64,JVBERg==', fileName: 'q.pdf' } },
+  // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
+  { fn: 'priceCheckRetail', file: 'price-retail-check.js', kind: 'call', data: { offerIds: ['homedepot_TEST-0001'] } },
   { fn: 'resolveAddress', file: 'handlers/geocode.js', kind: 'call', data: { mode: 'forward', address: '123 Main St, Cincinnati OH' } },
 ];
 
@@ -447,6 +459,8 @@ const COMPLETE_CASES = [
 // public       — no signed-in caller: homeowner token, webhook, public site
 const VERDICTS = {
   // callables
+  expenseImport: 'refused',
+  yearEndPackage: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
@@ -474,6 +488,8 @@ const VERDICTS = {
   createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
   recordInPersonSignature: 'refused',
+  // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
+  cancelSignRequest: 'refused', countersignDocument: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',
@@ -485,7 +501,7 @@ const VERDICTS = {
   getJobWeather: 'role-gated',
   createTeamMember: 'role-gated', deactivateUser: 'role-gated', dictate: 'read-paid',
   exportMyData: 'self', extractReceiptData: 'refused', submitInboxReceipt: 'refused', getAdjusterTacticBoard: 'read',
-  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused',
+  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused', priceCheckRetail: 'refused',
   getAdminAnalytics: 'role-gated', getAiTextingStats: 'read', getAiUsageAnalytics: 'role-gated',
   getConnectStatus: 'read', getDocumentHtml: 'read', getDocumentPdfUrl: 'read', getEsignEnvelopeForOwner: 'read',
   getHailHistory: 'read-paid',
@@ -567,6 +583,9 @@ const VERDICTS = {
   listStormOutreach: 'role-gated',
   fileStormOutreachDrafts: 'role-gated',
   voidEsignEnvelope: 'refused',
+  // Uploaded PDF templates (2026-12-18): writes refused, the owner's own reads allowed.
+  createPdfTemplate: 'refused', savePdfTemplate: 'refused', fillPdfTemplate: 'refused',
+  listPdfTemplates: 'read', getPdfTemplateForOwner: 'read',
   // Thursday (Bland receptionist, #1783/#1787, classified when #1780 landed
   // 2026-09-27): the recording stream reads only; the inbox action refuses
   // a viewer in its own loadCallForCaller({ write: true }) before any write,
@@ -640,7 +659,7 @@ const VERDICTS = {
   submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
-  thumbtackWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
+  thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup
   // (Bland's bearer token, no signed-in user).
   thursdayCallerLookup: 'public', thursdayWebhook: 'public',

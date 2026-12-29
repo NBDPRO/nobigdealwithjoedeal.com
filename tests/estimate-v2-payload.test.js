@@ -277,6 +277,32 @@ st._reopenedClean = true;   // restore for later assertions
 ok('3B rehydrate: unknown id → false', T.rehydrateFromSaved('nope') === false);
 
 // ════════════════════════════════════════════════════════════════════
+// reportSqft — the area a measurement report returned (stamped where the report enters the builder). The scope block says
+// "(measured)" only while the estimate's area still equals it, so it has to survive save -> rehydrate (and old docs have none).
+// ════════════════════════════════════════════════════════════════════
+console.log('\nV2 PAYLOAD — reportSqft (the report\'s own area) round-trips');
+const rsEst = Object.assign(estimateFixtureFixed(), { context: Object.assign({}, estimateFixtureFixed().context, { rawSqft: 2850.4 }) });
+const rsSaved = T.buildSavePayload(rsEst, Object.assign(stateFixture(), { measurements: { pitch: 6, rawSqft: 2850.4, reportSqft: 2850.4 } }));
+ok('save: reportSqft persisted beside raw, whole square feet (2850.4 -> 2850)', rsSaved.raw === 2850 && rsSaved.reportSqft === 2850, JSON.stringify([rsSaved.raw, rsSaved.reportSqft]));
+ok('save: no report stamp -> reportSqft 0 (never undefined, never NaN)', [undefined, null, 0, 'abc', NaN].every(v =>
+  T.buildSavePayload(rsEst, Object.assign(stateFixture(), { measurements: { pitch: 6, rawSqft: 2850, reportSqft: v } })).reportSqft === 0)
+  && T.buildSavePayload(rsEst, stateFixture()).reportSqft === 0);
+const rsDoc = Object.assign({}, rsSaved, { id: 'est_rs', builder: 'v2' });
+V2WIN._estimates = [rsDoc];
+ok('rehydrate(report stamp): returns true', T.rehydrateFromSaved('est_rs') === true);
+ok('rehydrate(report stamp): reportSqft restored beside rawSqft', T.getState().measurements.reportSqft === 2850 && T.getState().measurements.rawSqft === 2850, JSON.stringify(T.getState().measurements));
+ok('a saved stamp that is junk restores as 0, not NaN', ['abc', null, undefined, NaN].every(v => {
+  V2WIN._estimates = [Object.assign({}, rsDoc, { reportSqft: v })]; T.rehydrateFromSaved('est_rs'); return T.getState().measurements.reportSqft === 0; }));
+V2WIN._estimates = [Object.assign({}, rsDoc)]; delete V2WIN._estimates[0].reportSqft;
+T.rehydrateFromSaved('est_rs');
+ok('rehydrate(doc saved before the stamp existed): reportSqft is 0, so nothing is called measured', T.getState().measurements.reportSqft === 0 && T.getState().measurements.rawSqft === 2850);
+// A stamp left on the builder by an earlier estimate does not bleed into a reopened one.
+T.getState().measurements.reportSqft = 4000;
+V2WIN._estimates = [Object.assign({}, rsDoc, { reportSqft: 0 })];
+T.rehydrateFromSaved('est_rs');
+ok('rehydrate: an earlier estimate\'s stamp does not bleed into the reopened one', T.getState().measurements.reportSqft === 0);
+
+// ════════════════════════════════════════════════════════════════════
 // REGRESSION — complexity/add-on measurement block + county + per-line
 // qty overrides must SURVIVE save→rehydrate. Before this fix the save
 // payload dropped them and rehydrate reset them to defaults, so the FIRST
@@ -476,6 +502,12 @@ console.log('\nV2 PAYLOAD — the server-rendered Retail Quote prints its cents'
   ok('rendered: the Estimate tile prints $6,988.13 (got ' + (tileM && tileM[1]) + ')', !!tileM && tileM[1] === '$6,988.13');
   ok('rendered: Tax prints $488.13 (got ' + (taxM && taxM[1]) + ')', !!taxM && taxM[1] === '$488.13');
   ok('rendered: a whole-dollar Subtotal keeps the house style, $6,500 (got ' + (subM && subM[1]) + ')', !!subM && subM[1] === '$6,500');
+  // The photos picked on the estimate reach the downloaded PDF too, not only the screen (2026-12-22).
+  const picked = T.buildEstimatePayload('retail-quote', upgEst, Object.assign({}, metaNoTiers, { photos: [{ id: 'a', url: 'https://photos.example/a.jpg?x=1&y="><b>' }, { id: 'b', url: 'javascript:alert(1)' }, null] }));
+  const pickedTree = require('./lib/src-kit').parseTags('<div>' + tpl(Object.assign({ company: { footerName: 'NBD Co', seal: 'Estimate' } }, picked)) + '</div>');
+  ok('rendered: a picked photo prints once, its address stays an address, and a bad one is dropped',
+    pickedTree.$$('.est-photos img').length === 1 && pickedTree.$$('.est-photos b').length === 0);
+  ok('rendered: no photos picked, no photo section', html.indexOf('est-photos') === -1 && html.indexOf('Photo Documentation') === -1);
   // The Customer Total copy lists the work by name (Joe, 2026-12-09): no unit price and no line total on it.
   // The cents rule for a unit price is checked on the itemized server copy (the Internal View) instead.
   const rqCells = require('./lib/src-kit').parseTags('<div>' + html + '</div>').$$('table.estimate-lines tbody td').map((c) => c.text.replace(/\s+/g, ' ').trim());

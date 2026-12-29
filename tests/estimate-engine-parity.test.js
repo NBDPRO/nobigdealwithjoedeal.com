@@ -61,7 +61,7 @@ function classicWaste(pitchFactor) {
 console.log('\nENGINE PARITY — D-2 waste-from-pitch (classic delegates to V2)');
 // [classic slope factor, rise/run label, expected V2 waste]
 const PITCHES = [
-  [1.000, 'flat', 1.12],
+  [1.000, 'flat', 1.15],   // 15% floor (Joe 2026-12-19)
   [1.054, '4/12', 1.15],
   [1.118, '6/12', 1.15],
   [1.202, '8/12', 1.17],
@@ -129,13 +129,13 @@ ok('V2 exposes calcDeposit', typeof V2.calcDeposit === 'function');
   const cash = V2.calcDeposit(16375, 'cash', {});
   ok('D-5 cash 50% of $16,375 rounds to $8,200 (not $8,187.50)', cash.pct === 50 && cash.amount === 8200);
   ok('D-5 remainder = total − amount', near(cash.remainder, 16375 - 8200));
-  // Insurance (deposit rule, 2026-09-25): the deductible (+ the ACV payment)
-  // — $0 only while no deductible is entered, and then the plan says so.
+  // Insurance outside Kentucky (2026-12-27): the contract's exact 50%, with
+  // or without a deductible on file.
   const ins = V2.calcDeposit(16375, 'insurance', {});
-  ok('D-5 insurance with no deductible entered → $0 and a needsDeductible plan', ins.pct === 0 && ins.amount === 0
-    && ins.plan && ins.plan.needsDeductible === true);
+  ok('D-5 insurance with no deductible entered → 50%, exact', ins.pct === 50 && ins.amount === 8187.5
+    && ins.plan && ins.plan.needsDeductible === false);
   const insD = V2.calcDeposit(16375, 'insurance', { deductible: 2500 });
-  ok('D-5 insurance with a deductible → the deductible at signing', insD.amount === 2500 && insD.remainder === 13875);
+  ok('D-5 insurance with a deductible → the same 50%', insD.amount === 8187.5 && insD.remainder === 8187.5);
   // Override honored on either mode.
   const ovr = V2.calcDeposit(10000, 'insurance', { overridePct: 25 });
   ok('D-5 override 25% honored on insurance', ovr.pct === 25 && ovr.amount === 2500);

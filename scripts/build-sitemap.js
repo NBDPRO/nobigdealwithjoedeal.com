@@ -105,7 +105,8 @@ const CORE_PAGES = [
   ['storm-alerts', 'storm-alerts.html',     '0.7',  'monthly'],
   ['visualizer',   'visualizer.html',       '0.7',  'monthly'],
   ['estimate',     'estimate.html',         '0.9',  'weekly'],
-  ['inspect',      'inspect.html',          '0.9',  'weekly'],
+  // 2026-12-22: /inspect renamed /roof-health-report (Joe, Dec 19); /inspect 301s there.
+  ['roof-health-report', 'roof-health-report.html', '0.9', 'weekly'],
   // 2026-11-25: /storm-check, /roof-score and /storm-report merged into /roof-check (301s in firebase.json).
   ['roof-check',   'roof-check.html',       '0.9',  'weekly'],
   // 2026-11-28: the five-question repair-or-replace check.
@@ -233,7 +234,9 @@ const KNOWN_NOINDEXED = new Set([
 const isNoindexed = (file) => {
   const html = fs.readFileSync(file, 'utf8');
   const headEnd = html.indexOf('</head>');
-  return NOINDEX_RE.test(headEnd === -1 ? html : html.slice(0, headEnd));
+  // The queued-post tag (scripts/stamp-queued-posts.mjs) is the date gate's, not a page's own choice: the POSTS
+  // date below decides those posts, so the tag must not drop them a second time on a future --live-on render.
+  return NOINDEX_RE.test((headEnd === -1 ? html : html.slice(0, headEnd)).replace(/<meta [^>]*data-nbd-queued>/g, ''));
 };
 
 const listHtml = (dir) =>

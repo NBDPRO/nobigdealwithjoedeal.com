@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script defer src="/assets/js/ga-loader.js" data-gtag="https://www.googletagmanager.com/gtag/js?id=G-8PG7N9Q3DL"></script>
+<script defer  src="/assets/js/inline/2a90205f1b.js"></script>
+<title>Free Roof Inspection | No Big Deal Home Solutions</title>
+<meta name="description" content="Free roof inspection from Joe Deal, the owner. Reply within 24 hours, usually the same day. You get photos and a straight answer.">
+<link rel="canonical" href="https://nobigdealwithjoedeal.com/roof-health-report">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Service","name":"Free roof inspection","serviceType":"Roof Inspection","url":"https://nobigdealwithjoedeal.com/roof-health-report","provider":{"@id":"https://nobigdealwithjoedeal.com/#org"},"offers":[{"@type":"Offer","price":"0","priceCurrency":"USD","description":"On-roof inspection with photos"}]}
+</script>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Free Roof Inspection | Joe Deal, No Big Deal">
+<meta property="og:description" content="Joe Deal, owner. 7+ years on roofs across Greater Cincinnati and Northern Kentucky. You get photos and a straight answer.">
+<meta property="og:url" content="https://nobigdealwithjoedeal.com/roof-health-report">
+<meta property="og:image" content="https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png" sizes="180x180">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/images/home-icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/assets/images/home-icon-512.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="No Big Deal">
+<link rel="stylesheet" href="/assets/css/nbd-fonts.css">
+<link rel="preload" href="/assets/fonts/bebas-neue-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/montserrat-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+:root{
+  --navy:#1a3057;--navy-dark:#12223d;--navy-mid:#1a3260;
+  /* --orange-dark was #a14a22 (2026-08-18): its only two uses are the hover
+     state of .phone-cta and .submit-btn, both of which rest at #BD5728 with
+     white text. #a14a22 is LIGHTER than that resting colour, so hovering made
+     both buttons less legible (4.24:1, under AA) — backwards for a token named
+     "dark". #a04800 is genuinely darker and clears AA at 6.14:1. */
+  --orange:#bd5728;--orange-light:#dd875f;--orange-dark:#a04800;
+  --white:#fff;--off-white:#f5f3ef;--gray:#5d6673;--gray-sub:#4a4a4a;
+  --light-gray:#e8e5e0;--success:#22a06b;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Montserrat',sans-serif;color:#1a1a1a;background:var(--white);line-height:1.5}
+a{text-decoration:none;color:inherit}
+img{max-width:100%;height:auto;display:block}
+
+/* Minimal top bar — logo only, no nav (QR funnel: keep them on the page) */
+.topbar{position:sticky;top:0;z-index:1000;background:var(--navy-dark);padding:0 16px;height:70px;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--orange)}
+.topbar .logo{display:flex;align-items:center;gap:10px;color:#fff}
+.topbar .logo img{height:60px;width:auto;border-radius:6px}
+.topbar .call-btn{color:#fff;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid rgba(255,255,255,.25);border-radius:6px;transition:background .2s,border-color .2s}
+.topbar .call-btn:hover{background:#BD5728;border-color:var(--orange)}
+
+/* Hero / form section */
+.hero{background:linear-gradient(135deg,var(--navy-dark) 0%,var(--navy-mid) 100%);position:relative;padding:48px 5% 56px;overflow:hidden}
+.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 80% 20%,rgba(189,87,40,.18) 0%,transparent 55%);pointer-events:none}
+.hero-grid{position:relative;max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 1.05fr;gap:48px;align-items:start}
+
+.hero-left{color:#fff}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(189,87,40,.18);border:1px solid rgba(189,87,40,.45);color:var(--orange-light);font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:6px 14px;border-radius:20px;margin-bottom:18px}
+h1{font-family:'Bebas Neue',sans-serif;font-size:clamp(2.4rem,5.4vw,3.8rem);line-height:1;letter-spacing:.02em;margin-bottom:14px}
+h1 span{color:#BD5728}
+.subhead{font-size:1.02rem;color:rgba(255,255,255,.82);line-height:1.65;margin-bottom:28px;max-width:480px}
+.subhead strong{color:#fff}
+
+.trust-row{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:28px}
+.trust-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px 14px;border-radius:20px;font-size:.78rem;font-weight:600;color:rgba(255,255,255,.88)}
+/* CRO #5 (2026-10-06): four proof pills fit two rows on a 375px phone */
+@media(max-width:480px){.trust-row{gap:6px}.trust-pill{padding:6px 10px;gap:6px;font-size:.74rem}}
+
+.owner-line{font-size:.88rem;color:rgba(255,255,255,.7);line-height:1.6;margin-bottom:24px;padding:14px 16px;background:rgba(255,255,255,.04);border-left:3px solid var(--orange);border-radius:0 8px 8px 0}
+.owner-line strong{color:#fff}
+
+.phone-cta{display:inline-flex;align-items:center;gap:10px;background:#BD5728;color:#fff;padding:14px 22px;border-radius:8px;font-weight:800;font-size:1.02rem;letter-spacing:.02em;transition:background .2s,transform .15s}
+.phone-cta:hover{background:#A14A22;transform:translateY(-1px)}
+.phone-cta .ico{font-size:1.15rem}
+.cta-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.text-cta{display:inline-flex;align-items:center;padding:13px 20px;border-radius:8px;border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:800;font-size:1.02rem;letter-spacing:.02em;transition:background .2s,border-color .2s}
+.text-cta:hover{background:rgba(255,255,255,.12);border-color:#fff}
+.storm-line{font-size:.88rem;line-height:1.6;color:rgba(255,255,255,.82);margin:0 0 24px;max-width:480px}
+.storm-line strong{color:#fff}
+/* active-leak line (site power session 2026-12-03): a leak visitor sees call/text before the form */
+.leak-line{background:rgba(189,87,40,.16);border:1px solid rgba(189,87,40,.5);border-radius:10px;padding:12px 14px;margin:0 0 20px;max-width:480px}
+.leak-line p{font-size:.9rem;line-height:1.5;color:rgba(255,255,255,.88);margin:0 0 10px}
+.leak-line strong{color:#fff}
+.leak-btns{display:flex;flex-wrap:wrap;gap:8px}
+.leak-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:8px;background:#BD5728;color:#fff;font-weight:700;font-size:.9rem;text-decoration:none}
+.leak-btn:hover{background:#A14A22}
+.leak-btn-text{background:transparent;border:1px solid rgba(255,255,255,.55)}
+.leak-btn-text:hover{background:rgba(255,255,255,.1)}
+.phone-sub{display:block;font-size:.74rem;color:rgba(255,255,255,.55);margin-top:8px;letter-spacing:.04em}
+
+/* Form panel */
+.form-panel{background:#fff;border-radius:14px;padding:32px;box-shadow:0 12px 48px rgba(0,0,0,.18)}
+.form-panel h2{font-family:'Bebas Neue',sans-serif;font-size:1.7rem;color:var(--navy);letter-spacing:.03em;margin-bottom:6px;line-height:1.1}
+.form-panel .form-intro{font-size:.86rem;color:var(--gray);margin-bottom:22px;line-height:1.55}
+.form-row{margin-bottom:16px}
+.form-row label{display:block;font-size:.74rem;font-weight:700;color:var(--navy);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.form-row label .opt{color:var(--gray);font-weight:600;text-transform:none;letter-spacing:0;margin-left:6px}
+.form-row input[type=text],.form-row input[type=tel],.form-row input[type=email],.form-row textarea{width:100%;padding:12px 14px;border:1.5px solid #858d99;border-radius:8px;font:inherit;font-size:.95rem;color:#1a1a1a;background:#fff;transition:border-color .15s,box-shadow .15s}
+/* a11y pass 2026-11-27: the field edge was #e8e5e0 (1.2:1 on white, under the 3:1 WCAG 1.4.11 asks; #858d99 is 3.35:1) and
+   focus was a 12%-opacity glow. A solid orange outline (4.6:1 on white) also survives the aria-invalid inset shadow below. */
+.form-row input:focus,.form-row textarea:focus{outline:3px solid var(--orange);outline-offset:1px;border-color:var(--orange)}
+/* inspect-form.js sets aria-invalid on EVERY bad field on submit; until now only the focused one looked wrong. #7f1d1d is this page's existing error colour. */
+.form-row input[aria-invalid="true"],.form-row textarea[aria-invalid="true"]{border-color:#7f1d1d;box-shadow:inset 0 0 0 1px #7f1d1d}
+.form-row textarea{resize:vertical;min-height:90px;font-family:inherit}
+.form-row input[type=file]{width:100%;padding:10px;border:1.5px dashed var(--light-gray);border-radius:8px;font-size:.85rem;background:var(--off-white);cursor:pointer}
+.form-row input[type=file]:hover{border-color:var(--orange)}
+
+/* trust line above Submit (2026-10-03); rating hydrated live by google-reviews-widget.js */
+.nbd-trust-line{margin:4px 0 10px;font-size:.78rem;font-weight:600;color:#5b6572;text-align:center;line-height:1.4}
+.nbd-trust-line span[aria-hidden]{color:#b07d00}
+.submit-btn{width:100%;background:#BD5728;color:#fff;border:none;padding:16px;border-radius:8px;font-family:inherit;font-weight:800;font-size:1rem;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background .2s,transform .15s;margin-top:6px}
+.submit-btn:hover:not(:disabled){background:#A14A22;transform:translateY(-1px)}
+.submit-btn:disabled{opacity:.6;cursor:wait}
+
+.form-success{display:none;text-align:center;padding:24px 18px;background:rgba(34,160,107,.08);border:1.5px solid var(--success);border-radius:10px;color:var(--navy)}
+.form-success.visible{display:block}
+.form-success .check{font-family:'Bebas Neue',sans-serif;font-size:2.4rem;color:var(--success);line-height:1;margin-bottom:8px}
+.form-success h3{font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--navy);margin-bottom:8px}
+.form-success p{font-size:.9rem;color:var(--gray-sub);line-height:1.55}
+.form-success p strong{color:var(--navy)}
+/* Thank-you screen (2026-10-06): Pick My Time for a calendar choice, then the
+   optional "add details" step that used to sit on the form. */
+.ins-pick-time{display:block;width:100%;margin:14px 0 6px;background:#BD5728;color:#fff;text-decoration:none;padding:16px;border-radius:8px;font-weight:800;font-size:1rem;letter-spacing:.04em;text-transform:uppercase;text-align:center}
+.ins-pick-time:hover{background:#A14A22}
+.ins-pick-time[hidden]{display:none}
+.ins-pick-note{font-size:.8rem;color:var(--gray-sub);text-align:center;margin:0 0 6px}
+.ins-pick-note[hidden]{display:none}
+/* The panel is tall now: land on its headline, clear of the sticky top bar,
+   and let the one-column grid shrink to the phone (the file input inside
+   would otherwise widen the track past the screen). */
+#inspectSuccess{scroll-margin-top:84px}
+.ins-after{margin:16px 0 0;padding:14px 16px;background:#fff;border:1px solid rgba(26,48,87,.15);border-radius:8px;text-align:left}
+.ins-after h4{font-size:.95rem;font-weight:800;color:var(--navy);margin:0 0 6px}
+.ins-after ul{margin:0;padding-left:1.15em}
+.ins-after li{font-size:.88rem;color:var(--gray-sub);line-height:1.5;margin:0 0 5px}
+.nbd-videos[hidden]{display:none}
+.nbd-videos .nbd-videos-body{font-size:.88rem;color:var(--gray-sub);line-height:1.5;margin:0 0 8px}
+.nbd-videos .nbd-videos-link{font-weight:800;color:var(--navy)}
+.ins-after a{color:var(--navy);font-weight:700}
+/* The "Book free inspection" strip links to #inspectForm, which sits under the panel's headline and intro; keep both clear of the sticky top bar. */
+#inspectForm{scroll-margin-top:200px}
+.form-panel{min-width:0}
+.ins-details{margin-top:18px;padding-top:16px;border-top:1px solid rgba(26,48,87,.15);text-align:left;min-width:0}
+.ins-details[hidden]{display:none}
+.ins-details h4{font-size:.95rem;font-weight:800;color:var(--navy);margin-bottom:4px}
+.ins-details .ins-details-sub{font-size:.82rem;margin-bottom:12px}
+.ins-details input[type=file]{max-width:100%;min-width:0}
+.ins-details .submit-btn{margin-top:4px}
+.ins-details-status{font-size:.85rem;margin-top:8px;color:var(--gray-sub)}
+.ins-details-status.error{color:#7f1d1d}
+.ins-details-status a{color:inherit;font-weight:700}
+/* Phone fallback in a failed-send message (mobile booking pass 2026-11-28): the
+   number was an 18px-tall inline link at the moment the form let them down.
+   Padding cancelled by a negative margin gives a 44px tap area without
+   changing the line height of the sentence around it. */
+#inspectFormError a,.ins-details-status a{display:inline-block;padding:13px 2px;margin:-13px 0;color:inherit;font-weight:700;text-decoration:underline}
+/* newest Google review beside the form (CRO open item 4, 2026-11-26) */
+.ins-review{margin-top:18px;padding-top:16px;border-top:1px solid rgba(26,48,87,.15);min-width:0}
+.ins-review .gr-card{padding:16px!important}
+
+.fine-print{font-size:.72rem;color:var(--gray);margin-top:14px;line-height:1.55;text-align:center}
+/* consent (TCPA, 2026-10-03) — same markup as /roof-check's .rc-consent */
+.sc-consent{display:flex;gap:10px;align-items:flex-start;margin:4px 0 12px;font-size:.78rem;color:var(--gray-sub);line-height:1.4}
+.sc-consent input{margin-top:2px;width:18px;height:18px;flex-shrink:0;accent-color:var(--orange)}
+.sc-consent a{color:inherit;text-decoration:underline}
+
+/* QR kicker (CRO #7, 2026-10-06): one line for known QR sources, set by
+   inspect-form.js with textContent; hidden for everyone else. */
+.qr-kicker{font-size:.95rem;font-weight:700;color:var(--orange-light);margin:0 0 10px}
+.qr-kicker[hidden]{display:none}
+/* Referral code from ?ref= (CRO #8) */
+.ins-ref-note{font-size:.85rem;color:var(--navy);background:rgba(34,160,107,.08);border:1px solid rgba(34,160,107,.35);border-radius:8px;padding:10px 12px;margin:0 0 14px}
+.ins-ref-note[hidden]{display:none}
+.ins-ref{margin:0 0 14px}
+.ins-ref[hidden]{display:none}
+.ins-ref summary{cursor:pointer;font-size:.85rem;font-weight:700;color:var(--navy);padding:10px 0;min-height:44px;display:flex;align-items:center}
+.ins-ref .form-row{margin-top:4px}
+/* What happens + FAQ (CRO #6, 2026-10-06) */
+.ins-next{background:#fff;padding:48px 5% 40px;color:var(--navy)}
+.ins-next-inner{max-width:880px;margin:0 auto}
+.ins-next h2{font-family:'Bebas Neue',sans-serif;font-size:clamp(1.6rem,4vw,2.2rem);letter-spacing:.02em;margin-bottom:18px;color:var(--navy)}
+.ins-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 36px;padding:0;counter-reset:step}
+.ins-steps li{counter-increment:step;background:var(--light-gray);border-radius:10px;padding:18px 16px;font-size:.92rem;line-height:1.55;color:var(--gray-sub)}
+.ins-steps li::before{content:counter(step);display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--orange);color:#fff;font-weight:800;margin-bottom:8px}
+.ins-steps strong{display:block;color:var(--navy);margin-bottom:4px}
+.ins-faq details{border-top:1px solid rgba(26,48,87,.15)}
+.ins-faq details:last-child{border-bottom:1px solid rgba(26,48,87,.15)}
+.ins-faq summary{cursor:pointer;font-weight:700;padding:14px 0;min-height:44px;display:flex;align-items:center;color:var(--navy)}
+.ins-faq details p{padding:0 0 14px;font-size:.92rem;line-height:1.6;color:var(--gray-sub)}
+@media(max-width:720px){.ins-steps{grid-template-columns:minmax(0,1fr)}}
+/* Other visit types (2026-11-25): /book folded in here; /book 301s to #other-visits. */
+.ins-visits{background:var(--light-gray);padding:44px 5% 40px;color:var(--navy);scroll-margin-top:16px}
+.ins-visits-inner{max-width:880px;margin:0 auto}
+.ins-visits h2{font-family:'Bebas Neue',sans-serif;font-size:clamp(1.6rem,4vw,2.2rem);letter-spacing:.02em;margin-bottom:6px;color:var(--navy)}
+.ins-visits-lede{margin:0 0 18px}
+.ins-visit-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ins-visit{display:block;height:100%;background:#fff;border:1px solid rgba(26,48,87,.15);border-radius:10px;padding:16px;text-decoration:none;color:var(--navy);min-height:44px}
+.ins-visit:hover,.ins-visit:focus-visible{border-color:var(--orange)}
+.ins-visit strong{display:block;font-size:1rem;margin-bottom:2px}
+.ins-visit .ins-visit-meta{display:block;font-size:.78rem;font-weight:700;color:#a14a22;margin-bottom:6px}
+.ins-visit .ins-visit-desc{display:block;font-size:.88rem;line-height:1.55;color:var(--gray-sub)}
+.ins-visit .ins-visit-cta{display:block;margin-top:8px;font-size:.85rem;font-weight:700;color:#a14a22;text-decoration:underline}
+.ins-visits-note{margin:18px 0 0;font-size:.9rem}
+.ins-visits-note a{color:var(--navy);font-weight:700;text-decoration:underline}
+.ins-visits-more{margin:14px 0 0;font-size:.9rem;line-height:1.7}
+.ins-visits-more a{color:var(--navy);text-decoration:underline}
+@media(max-width:720px){.ins-visit-list{grid-template-columns:minmax(0,1fr)}}
+
+/* Tagline footer */
+.tagline-bar{background:var(--navy-dark);color:#fff;text-align:center;padding:36px 5%;font-family:'Bebas Neue',sans-serif;font-size:clamp(1.1rem,2.6vw,1.55rem);letter-spacing:.04em}
+.tagline-bar span{color:var(--orange-light)}
+.tagline-bar .sub{display:block;font-family:'Montserrat',sans-serif;font-size:.78rem;color:rgba(255,255,255,.5);letter-spacing:.05em;margin-top:6px;font-weight:600}
+
+
+@media(max-width:880px){
+  .hero{padding:32px 5% 40px}
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:0}
+  /* Phones (2026-11-17): the form panel comes right after the subhead; the trust pills, owner line, storm line and call button follow it. */
+  .hero-left{display:contents}
+  .hero-left .trust-row,.hero-left .owner-line,.hero-left .storm-line,.hero-left .cta-row,.hero-left .phone-sub{order:2}
+  .form-panel{order:1;margin-bottom:28px}
+  .form-panel{padding:22px}
+  .topbar .logo img{height:50px}
+  .topbar .call-btn{font-size:.74rem;padding:6px 10px;min-height:44px;display:inline-flex;align-items:center}
+}
+</style>
+<link rel="stylesheet" href="/assets/css/nbd-mobile.css"><link rel="stylesheet" href="/assets/css/mobile-cta.css">
+<style>/* iOS-zoom fix (conversion audit): 16px inputs prevent Safari auto-zoom on focus */@media(max-width:600px){input,select,textarea{font-size:16px!important}}</style>
+<style>.nbd-skip{position:absolute;left:-9999px;top:0;z-index:100000;background:#BD5728;color:#fff;padding:10px 16px;font-weight:700;text-decoration:none;border-radius:0 0 6px 0}.nbd-skip:focus{left:0}</style>
+<style>
+/* typography normalize (injected) */
+body{font-family:'Montserrat','Segoe UI',-apple-system,sans-serif;color:#1a1a1a;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:'Bebas Neue','Montserrat',sans-serif;letter-spacing:.03em;line-height:1.1}
+h1{font-size:clamp(2.5rem,4.8vw,4.5rem);line-height:1.04;letter-spacing:.02em}
+h2{font-size:clamp(1.8rem,3.1vw,2.75rem)}
+h3{font-size:clamp(1.05rem,1.4vw,1.3rem);line-height:1.25}
+p{font-size:.95rem;line-height:1.72;color:#4a4a4a}
+.prose p,.post-body p,article p{font-size:.95rem;line-height:1.72}
+.nav-links > li > a,.nav-links a{font-size:.8rem;letter-spacing:.08em;font-weight:600}
+a.nav-cta,nav .nav-cta{font-size:.8rem!important;letter-spacing:.05em;font-weight:700!important;white-space:nowrap!important;display:inline-flex!important;align-items:center;gap:6px}
+nav{gap:clamp(18px,2.2vw,40px)}
+nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
+</style>
+<link rel="stylesheet" href="/assets/css/nbd-icons.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nobigdealwithjoedeal.com/"},{"@type":"ListItem","position":2,"name":"Free Roof Inspection","item":"https://nobigdealwithjoedeal.com/roof-health-report"}]}</script>
+<!-- nbd:partial schema-entity -->
+<!-- #org address: the Google Business Profile is a SERVICE-AREA business with no published address ("No location; deliveries and home services only", checked 2026-10-06). So the schema carries locality + region only (Goshen, OH: the warehouse, Jo 2026-08-18), no streetAddress, no postalCode, and geo is the Goshen-area point. If the GBP ever publishes an address, GBP wins: change address and geo together. tests/schema-entity-address-2026-10-06.test.js pins this. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "RoofingContractor",
+      "@id": "https://nobigdealwithjoedeal.com/#org",
+      "name": "No Big Deal Home Solutions",
+      "alternateName": "No Big Deal with Joe Deal",
+      "url": "https://nobigdealwithjoedeal.com",
+      "telephone": "+18594207382",
+      "email": "info@nobigdealwithjoedeal.com",
+      "description": "Honest roofing, siding, gutter and storm damage repair serving Greater Cincinnati, Northern Kentucky, and the Lexington, KY area. Fully insured, locally owned. Call Joe directly.",
+      "image": "https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg",
+      "logo": "https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png",
+      "address": {"@type": "PostalAddress", "addressLocality": "Goshen", "addressRegion": "OH", "addressCountry": "US"},
+      "geo": {"@type": "GeoCoordinates", "latitude": "39.2", "longitude": "-84.15"},
+      "priceRange": "$$",
+      "openingHoursSpecification": [
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+          "opens": "07:00",
+          "closes": "18:00"
+        }
+      ],
+      "founder": {"@id": "https://nobigdealwithjoedeal.com/#joe"},
+      "sameAs": [
+        "https://g.page/r/CXzIjLwvtRPdEBM",
+        "https://www.facebook.com/people/No-Big-Deal-Home-Solutions/61577416645584/",
+        "https://www.instagram.com/nbdhomesolutions",
+        "https://www.gaf.com/en-us/roofing-contractors/residential/usa/oh/goshen/no-big-deal-home-solutions-1162011",
+        "https://www.youtube.com/@nobigdealhomesolutions",
+        "https://www.tiktok.com/@nobigdealhomesolutions",
+        "https://www.pinterest.com/nobigdealhomesolutions/",
+        "https://www.threads.com/@nbdhomesolutions",
+        "https://www.houzz.com/pro/webuser_74770817020",
+        "https://nextdoor.com/pages/no-big-deal-home-solutions-cincinnati-oh/",
+        "https://x.com/NBDHomeSolution",
+        "https://bsky.app/profile/nbdhomesolutions.bsky.social"
+      ],
+      "hasCredential": [
+        {
+          "@type": "EducationalOccupationalCredential",
+          "credentialCategory": "certification",
+          "name": "GAF Certified Residential Roofing Contractor",
+          "recognizedBy": {"@type": "Organization", "name": "GAF Materials LLC", "url": "https://www.gaf.com"},
+          "identifier": "1162011"
+        },
+        {
+          "@type": "EducationalOccupationalCredential",
+          "credentialCategory": "certification",
+          "name": "TAMKO Pro Gold Certified Roofing Contractor",
+          "recognizedBy": {"@type": "Organization", "name": "TAMKO Building Products LLC", "url": "https://www.tamko.com"},
+          "identifier": "181382"
+        }
+      ],
+      "memberOf": [
+        {"@type": "Organization", "name": "James Hardie Alliance"},
+        {"@type": "Organization", "name": "American Operator", "url": "https://www.americanoperator.com", "description": "Locally Owned & Operated member badge"}
+      ],
+      "areaServed": [
+        {"@type": "City", "name": "Amelia", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Anderson Township", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Batavia", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Bethel", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Blanchester", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Blue Ash", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Cincinnati", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Clarksville", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Fairfield", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Fayetteville", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Franklin", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Goshen", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Indian Hill", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Lebanon", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Liberty Township", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Loveland", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Madeira", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Maineville", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Mason", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Miamisburg", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Milford", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Monroe", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Montgomery", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Mt. Orab", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "New Richmond", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Newtown", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Norwood", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Sharonville", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Springboro", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Sycamore Township", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "West Chester", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Wilmington", "containedInPlace": {"@type": "State", "name": "Ohio"}},
+        {"@type": "City", "name": "Covington", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Erlanger", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Florence", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Fort Mitchell", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Fort Thomas", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Georgetown", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Independence", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Lexington", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Newport", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Nicholasville", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Richmond", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Union", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Versailles", "containedInPlace": {"@type": "State", "name": "Kentucky"}},
+        {"@type": "City", "name": "Winchester", "containedInPlace": {"@type": "State", "name": "Kentucky"}}
+      ],
+      "hasOfferCatalog": {
+        "@type": "OfferCatalog",
+        "name": "Home Services",
+        "itemListElement": [
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Roof Replacement"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Roof Repair"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Commercial Roofing"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Siding Replacement"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Gutter Replacement"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Storm Damage Inspection & Documentation"}},
+          {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Interior Drywall and Ceiling Repair"}}
+        ]
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://nobigdealwithjoedeal.com/#joe",
+      "name": "Joe Deal",
+      "jobTitle": "Owner & Operator, No Big Deal Home Solutions",
+      "url": "https://nobigdealwithjoedeal.com/about",
+      "image": "https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg",
+      "telephone": "+18594207382",
+      "email": "info@nobigdealwithjoedeal.com",
+      "description": "Joe Deal is the owner and operator of No Big Deal Home Solutions in Greater Cincinnati. Raised in eastern Kentucky near the Red River Gorge; lived in Lexington before Cincinnati. 7+ years in insurance restoration roofing and 300+ roofs in his career, most of them with other roofing companies before he started No Big Deal Home Solutions in 2026. Every customer dealt with personally.",
+      "worksFor": {"@id": "https://nobigdealwithjoedeal.com/#org"},
+      "knowsAbout": [
+        "Roofing",
+        "Commercial Roofing",
+        "Insurance Restoration Roofing",
+        "Hail Damage Roof Inspection",
+        "Storm Damage Roof Repair",
+        "Xactimate Estimating",
+        "GAF Shingle Installation",
+        "TAMKO Impact-Resistant Shingle Installation",
+        "Impact-Resistant Shingle Installation",
+        "Siding Replacement",
+        "Gutter Installation",
+        "Interior Drywall and Ceiling Repair",
+        "Insurance Claim Damage Documentation",
+        "Storm Damage Assessment"
+      ],
+      "memberOf": [{"@type": "Organization", "name": "James Hardie Alliance"}]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://nobigdealwithjoedeal.com/#website",
+      "url": "https://nobigdealwithjoedeal.com/",
+      "name": "No Big Deal Home Solutions",
+      "inLanguage": "en-US",
+      "publisher": {"@id": "https://nobigdealwithjoedeal.com/#org"}
+    }
+  ]
+}
+</script>
+<!-- /nbd:partial schema-entity -->
+<script defer src="/assets/js/clarity-loader.js"></script>
+<script defer src="/assets/js/inspect-analytics.js"></script>
+</head>
+<body><a class="nbd-skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a href="/" class="logo">
+    <picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt="No Big Deal Home Solutions"></picture>
+  </a>
+  <a href="tel:+18594207382" class="call-btn">
+    <span aria-hidden="true"><svg class="nbd-ic nbd-ic-solo" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.36 2.3.56 3.6.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.56 3.6a1 1 0 0 1-.25 1z"/></svg></span> (859) 420-7382
+  </a>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="hero-grid">
+    <div class="hero-left">
+      <p class="qr-kicker" id="insKicker" hidden></p>
+      <div class="hero-badge">Reply within 24 hours, usually the same day</div>
+      <h1>Free <span>Roof Check</span></h1>
+      <p class="subhead"><strong>Photos and a straight answer. Hiring me is up to you.</strong> Joe Deal, owner. 7+ years on Cincinnati roofs, now under my own name.</p>
+      <div class="leak-line" role="note"><p><strong>Water coming in right now?</strong> Don&rsquo;t wait on this form. Call or text Joe; active leaks jump the line.</p><div class="leak-btns"><a href="tel:+18594207382" class="leak-btn"><span aria-hidden="true"><svg class="nbd-ic nbd-ic-solo" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.36 2.3.56 3.6.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.56 3.6a1 1 0 0 1-.25 1z"/></svg></span> Call (859) 420-7382</a><a href="sms:+18594207382" class="leak-btn leak-btn-text">Text Joe</a></div></div>
+      <p class="storm-line"><strong>Worried about hail or wind?</strong> Joe gets on the roof, photographs what he finds and tells you straight what he sees. What you do next is your call.</p>
+
+      <div class="trust-row">
+        <span class="trust-pill"><span aria-hidden="true">&#9733;</span><span><span data-nbd-gr-rating-wrap hidden><span data-nbd-gr-rating></span> on Google</span><span data-nbd-gr-rating-fallback>Real Google reviews</span><span data-nbd-gr-total-wrap hidden> (<span data-nbd-gr-total></span> reviews)</span></span></span>
+        <span class="trust-pill">GAF Certified</span>
+        <span class="trust-pill">TAMKO Pro Gold</span>
+        <span class="trust-pill">Fully insured</span>
+      </div>
+
+      <div class="owner-line">
+        <strong>Owner on every job.</strong> Joe gets on every roof himself, and you deal with him from start to finish.
+      </div>
+
+      <div class="cta-row">
+        <a href="tel:+18594207382" class="phone-cta">
+          <span class="ico" aria-hidden="true"><svg class="nbd-ic nbd-ic-solo" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.36 2.3.56 3.6.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.56 3.6a1 1 0 0 1-.25 1z"/></svg></span> Call (859) 420-7382
+        </a>
+        <a href="sms:+18594207382" class="text-cta">Text Joe</a>
+      </div>
+      <span class="phone-sub">Faster than the form. If Joe&rsquo;s on a roof, he calls back, usually the same day.</span>
+    </div>
+
+    <aside class="form-panel">
+      <h2>Get Your Free Roof Check</h2>
+      <p class="form-intro">Your name, the address, a phone number and how you&rsquo;d like to schedule is all it takes; the text-message box is optional. Joe gets back to you, usually the same day.</p>
+
+      <form id="inspectForm" novalidate>
+        <input type="hidden" name="utm_source" id="utm_source" value="">
+        <input type="hidden" name="utm_medium" id="utm_medium" value="">
+        <input type="hidden" name="utm_campaign" id="utm_campaign" value="">
+        <!-- ?ref=CODE (CRO #8): stamped by inspect-form.js, posted with the submit. -->
+        <input type="hidden" name="referralCode" id="insRefCode" value="">
+        <p class="ins-ref-note" id="insRefNote" hidden>Referred by a neighbor? Your code <strong id="insRefNoteCode"></strong> is applied.</p>
+
+        <div class="form-row">
+          <label for="f-name">Your Name</label>
+          <input type="text" id="f-name" name="name" autocomplete="name" required>
+        </div>
+        <div class="form-row">
+          <label for="f-address">Property Address</label>
+          <input type="text" id="f-address" name="address" autocomplete="street-address" required>
+        </div>
+        <div class="form-row">
+          <label for="f-phone">Mobile phone</label>
+          <input type="tel" id="f-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="(859) 555-1234" required>
+        </div>
+        <!-- Scheduling choice (required) — js/intake-extras.js. Shorter form
+             (Jo, 2026-10-06): email, "What happened?", referral code, photos,
+             best time, insurance and how heard moved to the thank-you screen
+             (#insDetails), saved onto the same lead via updatePublicLeadIntake. -->
+        <div data-nbd-intake="ins" data-extras="false" data-cal-hint="Pick your time on the next screen."></div>
+
+        <div style="position:absolute;left:-9999px;" aria-hidden="true"><label for="f-nbd-hp">Leave blank</label><input type="text" id="f-nbd-hp" name="nbd_hp" tabindex="-1" autocomplete="off"></div>
+        <label class="sc-consent"><input type="checkbox" id="ins-consent"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>
+        <p class="nbd-trust-line"><span aria-hidden="true">&#9733;</span> <span data-nbd-gr-rating-wrap hidden><span data-nbd-gr-rating></span> on Google</span><span data-nbd-gr-rating-fallback>Real Google reviews</span> &middot; Fully insured &middot; Joe on every roof</p>
+        <button type="submit" class="submit-btn" id="inspectSubmit">Request Free Roof Check</button>
+        <p class="fine-print">Takes 45 minutes to an hour. Being home is preferred so Joe can check the attic, but it&rsquo;s not required. Joe replies within 24 hours, usually the same day.</p>
+      </form>
+
+      <div class="form-success" id="inspectSuccess">
+        <div role="status" aria-live="polite">
+        <div class="check" aria-hidden="true">&#10003;</div>
+        <!-- Headline + next step follow the scheduling choice (inspect-form.js,
+             textContent only). Default = "contact me". -->
+        <h3 id="insThanksTitle">Joe will reply within 24 hours, usually the same day</h3>
+        <p id="insThanksText">He&rsquo;ll call or text to set a time. If it&rsquo;s urgent, call or text <a href="tel:+18594207382"><strong>(859) 420-7382</strong></a>.</p>
+        </div>
+        <a class="ins-pick-time" id="insPickTime" href="https://cal.com/nobigdeal/roof-inspection" target="_blank" rel="noopener" hidden>Pick My Time</a>
+        <p class="ins-pick-note" id="insPickNote" hidden>Opens in a new tab. Come back here to add details.</p>
+
+        <!-- What happens next (2026-11-27, no-show pass): the visit spelled out
+             on the confirmation itself. The first line follows the scheduling
+             choice (inspect-form.js, textContent only). -->
+        <div class="ins-after" aria-labelledby="insAfterTitle">
+          <h4 id="insAfterTitle">What happens next</h4>
+          <ul>
+            <li id="insAfterReach">Joe calls or texts you within 24 hours, usually the same day, to set a time.</li>
+            <li>Joe gets on the roof himself. A standard home takes 45 minutes to an hour.</li>
+            <li>He photographs every concern and shows or texts you the photos, free. There&rsquo;s no deposit to look at your roof.</li>
+            <li>Being home is preferred so Joe can check the attic, but it&rsquo;s not required.</li>
+            <li>Need to change the time or ask something first? Call or text <a href="tel:+18594207382">(859) 420-7382</a>.</li>
+          </ul>
+        </div>
+
+        <!-- "Before we meet" videos (2026-12-17): hidden until a playlist link is
+             set in /assets/data/homeowner-videos.json; filled by
+             homeowner-videos.js (text nodes + one link out, no embed). -->
+        <div class="ins-after nbd-videos" data-nbd-videos hidden></div>
+
+        <!-- Optional "add details" step: shown only when the lead was saved and
+             the gateway handed back its one-time grant. -->
+        <div class="ins-details" id="insDetails" hidden>
+          <h4>Add details <span class="opt">(optional)</span></h4>
+          <p class="ins-details-sub">Your request is already with Joe. Anything here helps him show up ready, or skip it.</p>
+          <div class="form-row">
+            <label for="f-story">What happened? <span class="opt">(optional)</span></label>
+            <textarea id="f-story" rows="3" maxlength="1500" placeholder="Storm, leak, age, just want a checkup..."></textarea>
+          </div>
+          <div id="insXIntake"></div>
+          <div class="form-row">
+            <label for="f-email">Email <span class="opt">(optional)</span></label>
+            <input type="email" id="f-email" autocomplete="email" maxlength="200">
+          </div>
+          <details class="ins-ref" id="insRefWrap">
+            <summary>Have a referral code?</summary>
+            <div class="form-row">
+              <label for="f-referral">Referral code <span class="opt">(optional, if a friend referred you)</span></label>
+              <input type="text" id="f-referral" placeholder="e.g. JOHN-AB12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="32">
+            </div>
+          </details>
+          <button type="button" class="submit-btn" id="insDetailsSave">Send to Joe</button>
+          <div class="ins-details-status" id="insDetailsStatus" role="status" aria-live="polite"></div>
+        </div>
+        <!-- Photo upload result (intake-extras afterSubmit). -->
+        <div id="insIntakeAfter"></div>
+      </div>
+      <!-- The newest real Google review, with its date, filled live by
+           google-reviews-widget.js (compact: one card, no rating pills). -->
+      <div class="ins-review" data-nbd-google-reviews data-nbd-gr-limit="1" data-nbd-gr-compact></div>
+    </aside>
+  </div>
+</section>
+
+<section class="ins-next" aria-labelledby="insNextTitle">
+  <div class="ins-next-inner">
+    <h2 id="insNextTitle">What happens next</h2>
+    <ol class="ins-steps">
+      <li><strong>You pick a time, or Joe calls to set one.</strong> Book it on the next screen, or he calls or texts you, usually the same day.</li>
+      <li><strong>Joe gets on the roof himself.</strong> Free, with no deposit to look at your roof. He photographs every concern. A standard home takes 45 minutes to an hour. Being home is preferred so Joe can check the attic, but it&rsquo;s not required.</li>
+      <li><strong>You get a straight answer.</strong> What needs fixing now, what can wait, and what doesn&rsquo;t need anything. Joe shows or texts you the photos, free.</li>
+    </ol>
+    <h2>Questions people ask</h2>
+    <div class="ins-faq">
+      <details><summary>Is it really free?</summary><p>Yes. No deposit, nothing to pay to have Joe look at your roof. The inspection, the photos Joe shows or texts you, and his rundown cost nothing. If you want a formal written report too, just ask Joe.</p></details>
+      <details><summary>Do I need to be home?</summary><p>Being home is preferred so Joe can check the attic, but it&rsquo;s not required. You&rsquo;re welcome to walk it with Joe.</p></details>
+      <details><summary>Who shows up?</summary><p>Joe Deal, the owner. He gets on every roof himself. No salesmen.</p></details>
+      <details><summary>Will Joe try to sell me a roof?</summary><p>No. He tells you what needs fixing now, what can wait and what doesn&rsquo;t need anything, and shows you the photos. Hiring him is up to you.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="ins-visits" id="other-visits" aria-labelledby="insVisitsTitle">
+  <div class="ins-visits-inner">
+    <h2 id="insVisitsTitle">Need a different kind of visit?</h2>
+    <p class="ins-visits-lede">Not every question needs someone on your roof. Pick a time on Joe&rsquo;s calendar. The confirmation comes straight from him, not a call center.</p>
+    <ul class="ins-visit-list">
+      <li><a class="ins-visit" href="https://cal.com/nobigdeal/roof-question-call" target="_blank" rel="noopener noreferrer"><strong>15-minute roof question call</strong><span class="ins-visit-meta">15 min &middot; Phone &middot; Free</span><span class="ins-visit-desc">A quote you want a second opinion on, or a question before anyone gets on your roof. Joe calls you.</span><span class="ins-visit-cta">Ask Joe a question &rarr;</span></a></li>
+      <li><a class="ins-visit" href="https://cal.com/nobigdeal/estimate-walkthrough" target="_blank" rel="noopener noreferrer"><strong>Estimate walkthrough</strong><span class="ins-visit-meta">30 min &middot; Phone &middot; Free</span><span class="ins-visit-desc">You have Joe&rsquo;s estimate and want to understand it: line items, materials, timeline, warranty, financing. Nothing to sign.</span><span class="ins-visit-cta">Walk through my estimate &rarr;</span></a></li>
+      <li><a class="ins-visit" href="https://cal.com/nobigdeal/gutter-siding-estimate" target="_blank" rel="noopener noreferrer"><strong>Gutters &amp; siding estimate</strong><span class="ins-visit-meta">30 min &middot; At your home &middot; Free</span><span class="ins-visit-desc">Gutters, gutter guards, siding or wood trim, no roof work needed. Joe measures, photographs and leaves you a written number.</span><span class="ins-visit-cta">Book a gutters or siding visit &rarr;</span></a></li>
+      <li><a class="ins-visit" href="https://cal.com/nobigdeal/interior-repair-estimate" target="_blank" rel="noopener noreferrer"><strong>Interior repair estimate</strong><span class="ins-visit-meta">30 min &middot; At your home &middot; Free</span><span class="ins-visit-desc">Drywall and ceiling repair, including leak damage. If a roof leak caused it, Joe fixes the roof first, then the ceiling.</span><span class="ins-visit-cta">Book an interior visit &rarr;</span></a></li>
+    </ul>
+    <p class="ins-visits-note"><strong>Water coming in right now?</strong> Don&rsquo;t book a slot. Call or text Joe at <a href="tel:+18594207382">(859) 420-7382</a>; emergencies jump the line.</p>
+    <p class="ins-visits-more">Want to read up first? See <a href="/services/roof-inspection">what the roof inspection covers</a>, <a href="/services/roof-leak-repair">how roof leaks get traced and fixed</a>, <a href="/services/emergency-roof-tarping">emergency tarping</a>, or <a href="/areas">the towns Joe serves</a>. Joe is a roofing contractor, not a home inspector.</p>
+  </div>
+</section>
+
+<!-- nbd:partial reviews-strip -->
+<!-- Recent Google reviews with their dates, on every homeowner page (2026-10-24).
+     Cards come from google-reviews-widget.js; no rating or count is written here. -->
+<link rel="stylesheet" href="/assets/css/reviews-strip.css">
+<section class="reviews-strip" aria-labelledby="reviews-strip-title">
+  <div class="reviews-strip-inner">
+    <div class="reviews-strip-head">
+      <p class="reviews-strip-eyebrow">What homeowners say</p>
+      <h2 id="reviews-strip-title" class="reviews-strip-title">Recent Google reviews</h2>
+      <p class="reviews-strip-lede">The newest reviews from our Google Business Profile, each with its date. Nothing is picked or edited.</p>
+    </div>
+    <div data-nbd-google-reviews></div>
+    <div class="reviews-strip-more">
+      <a href="/review" class="reviews-strip-all">Read all our Google reviews &rarr;</a>
+    </div>
+  </div>
+</section>
+<script src="/assets/js/google-reviews-widget.js" defer></script>
+<!-- /nbd:partial reviews-strip -->
+<section class="tagline-bar">
+  &hellip;seriously, it&rsquo;s in the <span>name</span>.
+  <span class="sub">No Big Deal Home Solutions &middot; Greater Cincinnati</span>
+</section>
+</main>
+
+<!-- nbd:partial footer-extended -->
+<footer class="nf">
+  <link rel="stylesheet" href="/assets/css/nbd-footer.css">
+  <div class="nf-grid">
+    <div class="nf-brand">
+      <a href="/" class="nf-logo" aria-label="No Big Deal Home Solutions — home"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt="No Big Deal Home Solutions" style="height:60px;width:auto;border-radius:6px;display:block"></picture></a>
+      <p class="nf-desc">Roofing, siding, gutters, storm damage, and interior drywall repair serving Greater Cincinnati, Northern Kentucky &amp; the Lexington area. Honest assessments, fair pricing, and quality work backed by the NBD Pledge.</p>
+      <span class="nf-badge">Fully insured</span>
+    </div>
+    <div class="nf-col">
+      <h2 class="nf-title">Services</h2>
+      <ul>
+        <li><a href="/services/roof-replacement">Roof Replacement</a></li>
+        <li><a href="/services/roof-repair">Roof Repair</a></li>
+        <li><a href="/services/roof-inspection">Free Roof Check</a></li>
+        <li><a href="/services/emergency-roof-tarping">Emergency Tarping</a></li>
+        <li><a href="/services/storm-damage">Storm Damage</a></li>
+        <li><a href="/services/siding-replacement">Siding</a></li>
+        <li><a href="/services/gutter-replacement">Gutters</a></li>
+        <li><a href="/services/interior-repair">Interior Repair</a></li>
+        <li><a href="/services/commercial-roofing">Commercial Roofing</a></li>
+        <li><a href="/services/financing">Financing</a></li>
+        <li><a href="/services">All Services</a></li>
+      </ul>
+    </div>
+    <div class="nf-col nf-build">
+      <h2 class="nf-title">How I Build</h2>
+      <ul>
+        <li><a href="/the-pledge">The NBD Pledge</a></li>
+        <li><a href="/services/the-nbd-guarantee">The NBD Guarantee</a></li>
+        <li><a href="/services/the-nbd-build">The NBD Build</a></li>
+        <li><a href="/services/gaf-timberline">GAF Timberline</a></li>
+        <li><a href="/services/tamko-impact-resistant-shingles">TAMKO Shingles</a></li>
+        <li><a href="/services/lumanail">LumaNail™</a></li>
+        <li><a href="/services/roofivent">Roofivent</a></li>
+        <li><a href="/services/gaf-pivot-boot">GAF Pivot Boot</a></li>
+      </ul>
+    </div>
+    <div class="nf-col">
+      <h2 class="nf-title">Company</h2>
+      <ul>
+        <li><a href="/about">About Joe</a></li>
+        <li><a href="/credentials">Credentials</a></li>
+        <li><a href="/review">Reviews</a></li>
+        <li><a href="/our-work">Our Work</a></li>
+        <li><a href="/areas">Service Areas</a></li>
+        <li><a href="/blog">Blog</a></li>
+        <li><a href="/free-tools">Free Tools</a></li>
+        <li><a href="/estimate">Instant Estimate</a></li>
+        <li><a href="/storm-alerts">Storm Alerts</a></li>
+        <li><a href="/careers">Careers</a></li>
+        <li><a href="/partners">Partners</a></li>
+      </ul>
+    </div>
+    <div class="nf-col nf-contact">
+      <h2 class="nf-title">Contact</h2>
+      <ul>
+        <li><a href="tel:+18594207382" class="nf-phone">(859) 420-7382</a></li>
+        <li><a href="mailto:info&#64;nobigdealwithjoedeal&#46;com">info&#64;nobigdealwithjoedeal&#46;com</a></li>
+        <li><a href="/roof-health-report">Free Roof Check</a></li>
+        <li>Greater Cincinnati, OH</li>
+        <li>Mon–Sat 7AM–6PM</li>
+        <li>Sunday available</li>
+        <li>Active leaks: call or text 24/7</li>
+      </ul>
+    </div>
+  </div>
+  <div class="nf-certs" data-nbd-certbar="v1">
+    <a class="nf-cert" href="https://www.gaf.com/en-us/roofing-contractors/residential" target="_blank" rel="noopener"><img src="/assets/gaf/gaf-certified-badge-120.png" alt="GAF Certified™ Residential Roofing Contractor" width="40" height="40" loading="lazy"><span>GAF Certified™ Contractor<br><small>Verify on GAF.com →</small></span></a>
+    <a class="nf-cert" href="https://www.tamko.com/locate-a-contractor" target="_blank" rel="noopener"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/tamko/tamko-pro-gold-badge-120.webp 1x"><img src="/assets/tamko/tamko-pro-gold-badge-120.png" alt="TAMKO Pro Gold™ Certified Roofing Contractor badge" width="36" height="40" loading="lazy"></picture><span>TAMKO Pro Gold™ Certified<br><small>Verify on TAMKO.com →</small></span></a>
+    <a class="nf-operator" href="https://www.americanoperator.com/" target="_blank" rel="noopener"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/american-operator/american-operator-banner-dark-520.webp"><img src="/assets/american-operator/american-operator-banner-dark-520.png" alt="Locally Owned &amp; Operated — certified by American Operator" width="260" height="44" loading="lazy"></picture></a>
+    <p class="nf-legal"><span data-nosnippet>Independent Contractor. Not an employee or agent of GAF Materials LLC or TAMKO Building Products LLC. Contractors enrolled in GAF or TAMKO certification programs are not employees or agents of those manufacturers, and neither controls or otherwise supervises these independent businesses. GAF® and GAF Certified™ are either registered trademarks or trademarks of BMIC LLC in the United States and/or other countries. GAF ID 1162011. TAMKO®, TAMKO Pro™, ProShield® and HailGuard™ are trademarks or registered trademarks of TAMKO Building Products LLC. TAMKO Pro ID 181382.</span></p>
+  </div>
+  <div class="nf-bottom">
+    <p><b class="nf-copy">&copy; 2026 No Big Deal Home Solutions. All rights reserved.</b> <span aria-hidden="true">·</span> <a href="/privacy" data-nbd-privacy="1">Privacy</a> <span aria-hidden="true">·</span> <a href="/terms" data-nbd-terms="1">Terms</a> <span aria-hidden="true">·</span> <a href="/sms-program" data-nbd-sms="1">Text Messages</a> <span aria-hidden="true">·</span> <a href="/free-roof" data-nbd-freeroof-footer="v1">Free Roof Program</a> <span aria-hidden="true">·</span> <a href="/pro">Are you a contractor? → NBD Pro</a></p>
+    <span class="nbd-social" data-nbd-social="v1">
+  <a class="s-fb" href="https://www.facebook.com/people/No-Big-Deal-Home-Solutions/61577416645584/" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 22v-8h2.6l.4-3H13V9.1c0-.9.2-1.5 1.4-1.5H16V5c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V11H7v3h2.6v8H13z"/></svg></a>
+  <a class="s-ig" href="https://www.instagram.com/nbdhomesolutions" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg></a>
+  <a class="s-gg" href="https://share.google/dHlqknguidMfhTFS9" target="_blank" rel="noopener" aria-label="Google Business Profile"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 12.23c0-.68-.06-1.34-.17-1.98H12v3.75h5.4a4.62 4.62 0 0 1-2 3.03v2.52h3.24c1.9-1.74 3-4.3 3-7.32zM12 22c2.7 0 4.97-.9 6.63-2.44l-3.24-2.52c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.6-4.13H3.05v2.6A10 10 0 0 0 12 22zm-5.6-7.13A6 6 0 0 1 6.08 12c0-.99.17-1.95.44-2.87V6.53H3.05A10 10 0 0 0 2 12c0 1.6.39 3.14 1.05 4.47l3.35-2.6zM12 5.88c1.47 0 2.8.5 3.84 1.5l2.88-2.88A10 10 0 0 0 12 2 10 10 0 0 0 3.05 7.53l3.35 2.6C7.18 7.63 9.39 5.88 12 5.88z"/></svg></a>
+  <a class="s-yt" href="https://www.youtube.com/@nobigdealhomesolutions" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4a2.5 2.5 0 0 0-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.8a2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg></a>
+  <a class="s-tt" href="https://www.tiktok.com/@nobigdealhomesolutions" target="_blank" rel="noopener" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.3 2.2 1.6 3.6 3.8 3.8v3.1c-1.4.1-2.6-.3-3.8-1v6c0 3.4-2.6 5.6-5.6 5.6A5.5 5.5 0 0 1 5.5 15c0-3.3 2.9-5.8 6.3-5.3v3.2c-1.6-.4-3.2.6-3.2 2.2 0 1.3 1 2.4 2.4 2.4 1.5 0 2.4-1 2.4-2.6V3h3.2z"/></svg></a>
+  <a class="s-pin" href="https://www.pinterest.com/nobigdealhomesolutions/" target="_blank" rel="noopener" aria-label="Pinterest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10.2 21l2.1-9"/><path d="M8.4 14.2C7.4 10 10 6.5 13.4 6.5c2.8 0 4.6 2 4.6 4.6 0 3-1.8 5.4-4.3 5.4-1.3 0-2.2-.8-2-1.9"/></svg></a>
+  <a class="s-th" href="https://www.threads.com/@nbdhomesolutions" target="_blank" rel="noopener" aria-label="Threads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><path d="M15.4 12v1.4a2.4 2.4 0 0 0 4.8 0V12a8.2 8.2 0 1 0-3.3 6.6"/></svg></a>
+  <a class="s-hz" href="https://www.houzz.com/pro/webuser_74770817020" target="_blank" rel="noopener" aria-label="Houzz"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 2v20h5.2v-6h3.6v6H19V10.4L9.4 7.6V2H5z"/></svg></a>
+  <a class="s-nd" href="https://nextdoor.com/pages/no-big-deal-home-solutions-cincinnati-oh/" target="_blank" rel="noopener" aria-label="Nextdoor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M7.5 20v-5.5a4.5 4.5 0 0 1 9 0V20"/></svg></a>
+  <a class="s-x" href="https://x.com/NBDHomeSolution" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></a>
+  <a class="s-bsky" href="https://bsky.app/profile/nbdhomesolutions.bsky.social" target="_blank" rel="noopener" aria-label="Bluesky"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.3 4.2C8.6 6 11.1 9.5 12 11.4c.9-1.9 3.4-5.4 5.7-7.2 1.7-1.3 4.3-2.2 4.3.8 0 .6-.3 5-.5 5.7-.7 2.5-3.2 3.1-5.5 2.7 4 .7 5 3 2.8 5.2-4.2 4.3-6-1.1-6.5-2.5l-.3-.7-.3.7c-.5 1.4-2.3 6.8-6.5 2.5-2.2-2.2-1.2-4.5 2.8-5.2-2.3.4-4.8-.2-5.5-2.7C2.3 10 2 5.6 2 5c0-3 2.6-2.1 4.3-.8z"/></svg></a>
+</span>
+  </div>
+</footer>
+<!-- /nbd:partial footer-extended -->
+
+<script src="/assets/js/public-lead-submit.js" defer></script>
+<script src="/assets/js/intake-extras.js?v=6" defer></script>
+<script src="/assets/js/inspect-region.js" defer></script>
+<script src="/assets/js/inspect-form.js?v=17" defer></script>
+<script src="/assets/js/booking-clicks.js" defer></script>
+<script src="/assets/js/homeowner-videos.js" defer></script>
+<!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->
+<!-- nbd:partial mobile-cta book_href="#inspectForm" -->
+<div class="mobile-cta-strip mobile-cta-bookfirst" role="region" aria-label="Quick contact options">
+  <a href="#inspectForm" class="mobile-cta-book">Free Roof Check</a>
+  <a href="tel:+18594207382" class="mobile-cta-call mobile-cta-icon" aria-label="Call Joe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg><span>Call</span></a>
+  <a href="sms:+18594207382" class="mobile-cta-text mobile-cta-icon" aria-label="Text Joe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg><span>Text</span></a>
+</div>
+<!-- /nbd:partial mobile-cta -->
+</body>
+</html>

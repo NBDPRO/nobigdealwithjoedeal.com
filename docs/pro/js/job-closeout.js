@@ -7,11 +7,20 @@
      invoice  — a final invoice exists (anything not draft / void / cancelled)
      paid     — paid in full (ReviewEngine.paidInFullFor: the one shared rule,
                 so this card, the review ask and the referral credit agree)
-     warranty — the certificate is filed (lead.warrantyCertFiledAt)
+     warranty — the certificate is filed (lead.warrantyCertFiledAt). Left off
+                when the job carries no warranty (ctx.warrantyRequired false,
+                from crm-stages.js warrantyCertRequired, 2026-12-20).
      review   — a review was asked (lead.reviewRequested)
+   Plus one row that does not count toward the five (2026-12-16):
+     reviewReceived — the customer left one (lead.reviewReceived / reviewRating,
+                the fields catchup.js "Review received?" already writes, or
+                reviewReceivedAt, the manual tick on this card). A customer may
+                never leave one, so it never holds a job open.
 
    Pure part: evaluate(). Browser part: render(), called from
    customer-checklist.js. Shows only once the job is installed or finished.
+   The one write: "Mark review received" stamps reviewReceived +
+   reviewReceivedAt on the lead (a tick by the rep; nothing is sent).
 
    Costs logged (2026-12-17, flag closeoutCostsCheck in feature_flags/_default,
    absent = off): a sixth counted row. Done once materials AND crew / sub cost
@@ -24,6 +33,8 @@
    Kinds and sums come from job-cost-audit-logic.js (loaded on demand through
    ScriptLoader while the flag is on); the margin is the profit scoreboard's
    (#3494) math. Its one write: the "none on this job" tick.
+
+   TAMKO days left (flag tamkoRegistrations): see tamkoHtml.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -31,6 +42,13 @@
   var NOT_FINAL = { draft: 1, void: 1, voided: 1, cancelled: 1, canceled: 1 };
   var FINISHED = { install_complete: 1, final_photos: 1, deductible_collected: 1, final_payment: 1, closed: 1, warranty_claim: 1, collections: 1, invoiced: 1 };
   var ALIAS = { complete: 'closed', 'closed won': 'closed', closed_won: 'closed', 'closed-won': 'closed', won: 'closed' };
+
+  // A review is on file: catchup.js "Review received?" (reviewReceived / a 1-5
+  // reviewRating) or this card's tick (reviewReceivedAt).
+  function reviewReceived(lead) {
+    var l = lead || {};
+    return l.reviewReceived === true || Number(l.reviewRating) > 0 || !!l.reviewReceivedAt;
+  }
 
   function stageKey(lead) {
     var raw = String((lead && (lead._stageKey || lead.stage)) || '').trim().toLowerCase();
@@ -43,15 +61,18 @@
   }
 
   /**
-   * ctx: { photos: array|null, invoices: array|null, paidInFull: boolean }
+   * ctx: { photos: array|null, invoices: array|null, paidInFull: boolean,
+   *        warrantyRequired: boolean|undefined }
    * null photos / invoices = not loaded yet: the row is "unknown", never "done".
+   * warrantyRequired false = a repair or small job with no warranty: no
+   * certificate row. Anything else keeps the row.
    */
   function baseEvaluate(lead, ctx) {
     ctx = ctx || {};
     lead = lead || {};
     var photos = Array.isArray(ctx.photos) ? ctx.photos : null;
     var invoices = Array.isArray(ctx.invoices) ? ctx.invoices : null;
-    function row(key, label, state, hint) { return { key: key, label: label, state: state, hint: hint }; }
+    function row(key, label, state, hint, optional) { return { key: key, label: label, state: state, hint: hint, optional: optional === true }; }
 
     var afterCount = photos ? photos.filter(function (p) { return p && String(p.phase || '').toLowerCase() === 'after'; }).length : 0;
     var finalInv = invoices ? invoices.filter(function (i) { return i && i.deleted !== true && !NOT_FINAL[String(i.status || '').toLowerCase()]; }).length : 0;
@@ -61,10 +82,12 @@
       row('invoice', 'Final invoice sent', invoices === null ? 'unknown' : (finalInv > 0 ? 'done' : 'todo'), 'Create and send the final invoice'),
       row('paid', 'Balance collected', invoices === null ? 'unknown' : (ctx.paidInFull === true ? 'done' : 'todo'), 'Record the final payment'),
       row('warranty', 'Warranty certificate filed', lead.warrantyCertFiledAt ? 'done' : 'todo', 'Generate the warranty certificate'),
-      row('review', 'Review asked', (lead.reviewRequested === true || lead.reviewRequestedAt) ? 'done' : 'todo', 'Send the review ask once paid in full')
-    ];
-    var done = rows.filter(function (r) { return r.state === 'done'; }).length;
-    return { rows: rows, done: done, total: rows.length, complete: done === rows.length, next: rows.filter(function (r) { return r.state === 'todo'; })[0] || null };
+      row('review', 'Review asked', (lead.reviewRequested === true || lead.reviewRequestedAt) ? 'done' : 'todo', 'Send the review ask once paid in full'),
+      row('reviewReceived', 'Review received', reviewReceived(lead) ? 'done' : 'todo', 'Tick it when the review shows up', true)
+    ].filter(function (r) { return !(r.key === 'warranty' && ctx.warrantyRequired === false); });
+    var counted = rows.filter(function (r) { return !r.optional; });
+    var done = counted.filter(function (r) { return r.state === 'done'; }).length;
+    return { rows: rows, done: done, total: counted.length, complete: done === counted.length, next: counted.filter(function (r) { return r.state === 'todo'; })[0] || null };
   }
 
   // ── Costs logged (2026-12-17) ──────────────────────────────────────────
@@ -224,7 +247,10 @@
     ]
   };
 
-  var api = { evaluate: evaluate, isFinishedJob: isFinishedJob, CREDENTIALS: CREDENTIALS, WARRANTY_PROMPT: WARRANTY_PROMPT };
+  // The tick's patch: the same reviewReceived catchup.js writes, plus when.
+  function reviewReceivedPatch(stamp) { return { reviewReceived: true, reviewReceivedAt: stamp }; }
+
+  var api = { evaluate: evaluate, isFinishedJob: isFinishedJob, reviewReceived: reviewReceived, reviewReceivedPatch: reviewReceivedPatch, CREDENTIALS: CREDENTIALS, WARRANTY_PROMPT: WARRANTY_PROMPT };
   Object.assign(api, {
     costsCheck: costsCheck, costNonePatch: costNonePatch, gmBand: gmBand, COSTS_FLAG: COSTS_FLAG,
     REQUIRED_KINDS: REQUIRED_KINDS, OPTIONAL_LINES: OPTIONAL_LINES, GM_BANDS: GM_BANDS, BAND_LABEL: BAND_LABEL
@@ -257,8 +283,10 @@
     if (panel.__jcoBound) return;
     panel.__jcoBound = true;
     panel.addEventListener('click', function (ev) {
-      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy]') : null;
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got],[data-jco-packet]') : null;
       if (!t) return;
+      if (t.hasAttribute('data-jco-review-got')) { markReviewReceived(t); return; }
+      if (t.hasAttribute('data-jco-packet')) { root.ScriptLoader.load('/pro/js/job-packet.js?v=1').then(function () { if (root.NBDJobPacket) root.NBDJobPacket.open(); }); return; }
       if (t.hasAttribute('data-jco-copy')) {
         var ta = root.document.getElementById(t.getAttribute('data-jco-copy'));
         if (!ta) return;
@@ -272,6 +300,30 @@
       }
       buildDraft(t.getAttribute('data-jco-draft'));
     });
+  }
+
+  // Read-only roles (viewer) get no tick: the same guard catchup.js uses.
+  function canWrite() { return !(root.NBDRole && typeof root.NBDRole.guard === 'function' && !root.NBDRole.guard()); }
+
+  async function markReviewReceived(btn) {
+    var lead = root._currentLead;
+    var id = lead && (root._customerId || lead.id);
+    if (!id || reviewReceived(lead) || !canWrite()) return;
+    if (!root.db || typeof root.updateDoc !== 'function' || typeof root.doc !== 'function') return;
+    var stamp = typeof root.serverTimestamp === 'function' ? root.serverTimestamp() : new Date();
+    var patch = reviewReceivedPatch(stamp);
+    btn.disabled = true;
+    try {
+      await root.updateDoc(root.doc(root.db, 'leads', id), Object.assign({ updatedAt: stamp }, patch));
+    } catch (e) {
+      btn.disabled = false;
+      if (typeof root.showToast === 'function') root.showToast('Could not save: ' + ((e && (e.code || e.message)) || 'error'), 'error');
+      return;
+    }
+    // The page's copy shows it at once; the saved stamp is the server's time.
+    Object.assign(lead, { reviewReceived: true, reviewReceivedAt: Date.now() });
+    if (typeof root.showToast === 'function') root.showToast('Marked review received. Nothing was sent.', 'success');
+    api.render(lead);
   }
 
   async function buildDraft(kind) {
@@ -347,6 +399,18 @@
       root.__jcoLogicLoaded = true;
       if (root._currentLead) api.render(root._currentLead);
     }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
+  }
+
+  // TAMKO registration block (flag tamkoRegistrations, absent = off), drawn by tamko-registrations.js, which
+  // tamko-load.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
+  function tamkoHtml(lead, paid, paidKnown) {
+    var F = root.NBDFlags, T = root.NBDTenantRules, SL = root.ScriptLoader;
+    if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
+    if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
+      root.__jcoTamko = 1;
+      Promise.resolve(SL.load('js/tamko-load.js?v=2')).catch(function () { root.__jcoTamko = 0; });
+    }
+    return '';
   }
 
   function money0(cents) { var CA = costLogic(); return CA ? CA.money(cents) : '$' + Math.round((Number(cents) || 0) / 100); }
@@ -441,13 +505,18 @@
       } catch (e) { colBy = null; }
       costCtx = { costsCheck: true, costs: costsFor(panel, lead.id), collectedCents: colBy ? Math.round((Number(colBy[lead.id]) || 0) * 100) : null };
     }
-    var res = evaluate(lead, Object.assign({ photos: Array.isArray(root._customerPhotos) && (root._customerPhotos.length || (opts && opts.photosLoaded)) ? root._customerPhotos : null, invoices: inv, paidInFull: paid }, costCtx));
+    var warrantyRequired;
+    try { warrantyRequired = typeof root.warrantyCertRequired === 'function' ? !!root.warrantyCertRequired(lead) : undefined; } catch (e) { warrantyRequired = undefined; }
+    var res = evaluate(lead, Object.assign({ photos: Array.isArray(root._customerPhotos) && (root._customerPhotos.length || (opts && opts.photosLoaded)) ? root._customerPhotos : null, invoices: inv, paidInFull: paid, warrantyRequired: warrantyRequired }, costCtx));
     var costsBlock = res.costs && res.costs.state !== 'unknown' && canSeeCosts() ? costsHtml(res.costs, true) : '';
     if (res.costs && !canSeeCosts()) res.rows.forEach(function (r) { if (r.key === 'costs') r.hint = 'The owner logs this job’s costs'; });
 
     var rows = res.rows.map(function (r) {
       var mark = r.state === 'done' ? '✓' : (r.state === 'unknown' ? '…' : '○');
       var tail = r.state === 'todo' ? ' <span class="jco-hint">— ' + esc(r.hint) + '</span>' : '';
+      if (r.key === 'reviewReceived' && r.state === 'todo' && canWrite()) {
+        tail += ' <button type="button" class="jco-btn jco-tick" data-jco-review-got>Mark review received</button>';
+      }
       return '<div class="jco-row' + (r.state === 'done' ? ' jco-done' : '') + '"><span class="jco-mark" aria-hidden="true">' + mark + '</span><span><span class="jco-sr">' + (r.state === 'done' ? 'Done: ' : (r.state === 'unknown' ? 'Loading: ' : 'To do: ')) + '</span>' + esc(r.label) + tail + '</span></div>';
     }).join('');
     var prompt = '';
@@ -456,7 +525,8 @@
         WARRANTY_PROMPT.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></div>';
     }
     // Drafts (post-job-drafts-logic.js): shown, never sent.
-    var drafts = '';
+    // The paid-job packet (js/job-packet.js, loaded on the tap).
+    var drafts = paid && canWrite() ? '<div class="jco-drafts"><button type="button" class="jco-btn" data-jco-packet>Paid-job packet</button></div>' : '';
     var PD = root.PostJobDrafts;
     if (PD) {
       var mo = PD.moments(lead, { paidInFull: paid });
@@ -470,7 +540,7 @@
     }
     panel.innerHTML =
       '<div class="jco-head"><div class="panel-title">Finished-job check</div>' +
-        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + drafts;
+        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + tamkoHtml(lead, paid, inv !== null) + drafts;
     bind(panel);
     if (costsBlock) bindCosts(panel);
     panel.hidden = false;

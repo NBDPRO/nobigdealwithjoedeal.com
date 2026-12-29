@@ -17,6 +17,12 @@ window.NBDDocGen = {
   // SECTION 1: CONSTANTS & CONFIGURATION
   // ============================================================================
 
+  // NBD's company signer on every document it signs (contracts, liens, work
+  // authorizations, change orders, payment agreements, notices). Joe 2026-12-19:
+  // the LLC signs through its Managing Member, never "Owner". Other tenants keep
+  // "Authorized <seal> Representative".
+  NBD_REP_SIGNER: 'Jonathan Deal, Managing Member, No Big Deal Solutions LLC',
+
   /**
    * Company branding and contact information
    */
@@ -75,15 +81,18 @@ window.NBDDocGen = {
     const base = platform ? this.COMPANY : Object.assign({}, this.COMPANY, { zelleEmail: '', zellePhone: '' });
     try {
       const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
-      if (b && b.legalName) {
-        const isNbd = b.legalName === base.name;
+      // A signed-in company that never set a legal name is still another
+      // company (notPlatform, company-profile.js): it takes the tenant
+      // branch with blank fallbacks, never NBD's base (Lincoln, 2026-12-25).
+      if (b && (b.legalName || b.notPlatform)) {
+        const isNbd = !b.notPlatform && b.legalName === base.name;
         const c = b.colors || {};
         const contact = b.contact || {};
         const fb = isNbd
           ? base
           : { phone: '', email: '', website: '', tagline: '', address: '', zelleEmail: '', zellePhone: '' };
         return {
-          name:    b.legalName,
+          name:    b.legalName || b.displayName || '',
           phone:   contact.phone   || fb.phone,
           email:   contact.email   || fb.email,
           // Where Zelle goes. A tenant that set none gets '' and the
@@ -239,7 +248,22 @@ window.NBDDocGen = {
     }
     const g = AA.gate({ scope, signedForm, override });
     if (g.satisfied) return true;
-    if (typeof showToast === 'function') showToast(g.message + ' Open Attic check in the document menu.', 'error'); else console.error(g.message);
+    // Grok QA 2026-12-20: the refusal named no way forward. It now carries a
+    // button: on this customer's page it opens the Attic check panel, anywhere
+    // else (the dashboard) it opens the customer's page, where the panel lives.
+    if (typeof showToast === 'function') {
+      const onPage = window._customerId === leadId && window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function';
+      showToast({
+        message: g.message,
+        type: 'error',
+        duration: 12000,
+        undoText: 'Open Attic check',
+        undoAction: () => {
+          if (onPage) { window.NBDAtticPanel.open(); return; }
+          window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId) + '#attic';
+        },
+      });
+    } else console.error(g.message);
     return false;
   },
 
@@ -419,7 +443,7 @@ window.NBDDocGen = {
     if (this._clauseV1On()) {
       try {
         const g = this._nbdGate();
-        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd).nameLine;
+        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd, { state: (j && j.state) || '', kind: 'cancelNotice' }).nameLine;
         if (pn) sellerName = pn;
       } catch (_) { /* keep the legalName */ }
     }
@@ -438,6 +462,16 @@ window.NBDDocGen = {
       // before the signatures on a KY insurance job (_statutoryBlocks).
       kyNoticesInDocument: !!(j && j.kyInsurance)
     };
+  },
+
+  /**
+   * A saved payment note without what it says about a card fee: the aside in parentheses when that is where the fee
+   * is, else the whole sentence. A decimal point ("3.5%") does not end a sentence.
+   */
+  _withoutCardFee(text) {
+    const fee = (s) => /\bcards?\b/i.test(s) && /\b(fees?|surcharges?)\b|\d\s*%|\bpercent\b/i.test(s);
+    const s = String(text == null ? '' : text).replace(/\s*\([^()]*\)/g, (m) => (fee(m) ? '' : m));
+    return (s.match(/(?:[^.!?]|[.!?](?!\s|$))+[.!?]*\s*/g) || []).filter((x) => !fee(x)).join('').trim();
   },
 
   /**
@@ -510,6 +544,22 @@ window.NBDDocGen = {
   /** A user-supplied string with its "{{" separated (zero-width space): it cannot be read as an unfilled token or merged later. */
   _noTok(v) { return String(v == null ? '' : v).split('{{').join('{\u200b{'); },
 
+  /**
+   * The contract's roof details: the valley, pipe boot and drip edge picks saved on the estimate (doc-preflight.js
+   * passes them), in the words the quote prints (estimate-scope-standard.js). [] when nothing is picked.
+   */
+  _roofDetailRows(data) {
+    const S = window.NBDEstimateScope;
+    return (data && data.roofDetails && S && typeof S.roofDetailLines === 'function')
+      ? S.roofDetailLines(data.roofDetails).map((l) => ({ label: l.label, text: l.text })) : [];
+  },
+
+  /** The line under them when a color is picked: it can still change, by written change order. '' otherwise. */
+  _roofColorLine(data) {
+    const S = window.NBDEstimateScope;
+    return (data && data.roofDetails && S && typeof S.contractColorLine === 'function') ? S.contractColorLine(data.roofDetails) : '';
+  },
+
   /** Clause text to HTML: escaped, with the packet's **bold** lead-ins. */
   _clauseHtml(text) {
     return this._escHtml(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -540,7 +590,7 @@ window.NBDDocGen = {
     const jt = J && typeof J.normJobType === 'function' ? J.normJobType(merged.jobType || lead.jobType) : '';
     const state = j.state || '';
     const source = state ? (j.insurance ? 'insurance' : (jt === 'finance' ? 'financed' : 'cash')) : '';
-    const party = CS.partyFor(g.brand || {}, g.isNbd);
+    const party = CS.partyFor(g.brand || {}, g.isNbd, { state: state, kind: 'contract' });
     // Review 2026-11-18, item 1: a by-reference clause is recorded only when its block is in this document. The cancel
     // packet is how a v1 contract carries CANC-1; with no packet the contract is not built.
     if (!stat.cancelPacket) throw new Error('The cancellation notice did not load. Reload the page and try again.');
@@ -625,6 +675,20 @@ window.NBDDocGen = {
   },
 
   /**
+   * YYYY-MM-DD in the company's own time zone (Settings, NBDCompanyTimeZone), else the
+   * device's. SWP-024 (Joe, 2026-12-20): a document's file name carries the day it was
+   * made and, once the homeowner signs in person, the day they signed. A UTC date
+   * (toISOString) named an evening ET contract for tomorrow.
+   */
+  _fileDay(d) {
+    const when = (d && typeof d.getTime === 'function' && !isNaN(d.getTime())) ? d : new Date();
+    let tz;
+    try { tz = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(window._companyProfile)) || undefined; } catch (_) { tz = undefined; }
+    try { return when.toLocaleDateString('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    catch (_) { return when.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
+  },
+
+  /**
    * Doc-number / filename prefix for the active tenant (brand.docPrefix).
    * 'NBD' for NBD — byte-identical. Phase B-2.
    */
@@ -639,14 +703,16 @@ window.NBDDocGen = {
       // _deriveCustPrefix / onboarding.js deriveSeal / functions/customer-id.js
       // deriveCustPrefix (same pattern as _custIdSalt), so a later
       // reserveCompanyPrefix stamps the SAME prefix — no doc renumbering.
-      if (b && b.legalName && b.legalName !== this.COMPANY.name) {
-        const words = String(b.legalName).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+      if (b && (b.notPlatform || (b.legalName && b.legalName !== this.COMPANY.name))) {
+        const words = String(b.legalName || b.displayName || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
         let seal = words.map(function (w) { return w[0]; }).join('').slice(0, 4);
         if (seal.length < 2 && words[0]) seal = words[0].slice(0, 3);
         if (!seal || seal === 'NBD') seal = 'CUS';
         return seal;
       }
     } catch (_) { /* ignore */ }
+    // A company with no name of its own never gets NBD's prefix (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return 'CUS'; } catch (_) {}
     return 'NBD';
   },
 
@@ -661,30 +727,65 @@ window.NBDDocGen = {
     let b = null;
     try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    return { isNbd, brand: b };
+    // notPlatform: the marker #3576 (J-006) puts on another company's resolved brand; absent until it lands.
+    const looksNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
+    // Lincoln 2026-12-22 (J-053, same root cause as SWP-007): a signed-in company that never set its Legal / Company
+    // Name looks like NBD by brand, so it printed NBD's signer ("Jonathan Deal, Managing Member, No Big Deal Solutions
+    // LLC"). Once the account is known, only the NBD platform account counts as NBD; before sign-in nothing changes.
+    return { isNbd: looksNbd && !this._knownNonNbdAccount(), brand: b };
+  },
+
+  /** A signed-in account (a user or a companyId claim) that is not the NBD platform account. False when unknown. */
+  _knownNonNbdAccount() {
+    try {
+      if (typeof window === 'undefined' || typeof window._isNbdPlatformTenant !== 'function') return false;
+      const claims = window._userClaims || null;
+      const cur = (window.auth && window.auth.currentUser) || window._user || null;
+      const known = !!(cur && cur.uid) || !!(claims && claims.companyId);
+      return known && !window._isNbdPlatformTenant();
+    } catch (_) { return false; }
   },
 
   /**
-   * Tenant-aware "Authorized <X> Representative" signer label. NBD →
-   * 'Authorized NBD Representative' (byte-identical). A non-NBD tenant → their
-   * seal, falling back to legalName when the seal is unset ('' guarded).
+   * The company's own signer line from Settings > Company Profile > Legal name & d/b/a (J-053):
+   * "<signer>, <title>, <legal name>". NBD's blanks are its own (NBD_REP_SIGNER exactly); '' when
+   * another company has not set all three, or the clause registry did not load (callers keep their
+   * fallback). Never a d/b/a: the legal entity signs.
+   */
+  _companySignerLine(gate) {
+    try {
+      const CS = (typeof window !== 'undefined') && window.NBDClauseSet;
+      if (!CS || typeof CS.signerLineFor !== 'function') return '';
+      const g = gate || this._nbdGate();
+      return CS.signerLineFor(g.brand || {}, g.isNbd) || '';
+    } catch (_) { return ''; }
+  },
+
+  /**
+   * Tenant-aware company signer label. NBD → its named signer,
+   * NBD_REP_SIGNER (Joe 2026-12-19: Jonathan Deal signs as Managing Member of
+   * the LLC, never "Owner"). A non-NBD tenant → "Authorized <seal>
+   * Representative", falling back to legalName when the seal is unset ('' guarded).
    */
   _repSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Authorized NBD Representative';
+    const line = this._companySignerLine(g);
+    if (line) return line;
+    if (g.isNbd) return this.NBD_REP_SIGNER;
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     return 'Authorized ' + who + ' Representative';
   },
 
   /**
    * Tenant-aware "Contractor - <X>" signer label for the contract execution
-   * block. NBD → 'Contractor - NBD Home Solutions' (byte-identical). A non-NBD
+   * block. NBD → 'Contractor - ' + NBD_REP_SIGNER (Joe 2026-12-19). A non-NBD
    * tenant → their legalName.
    */
   _contractorSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Contractor - NBD Home Solutions';
+    const line = this._companySignerLine(g);
+    if (line) return 'Contractor - ' + line;
+    if (g.isNbd) return 'Contractor - ' + this.NBD_REP_SIGNER;
     return 'Contractor - ' + ((g.brand && g.brand.legalName) || '');
   },
 
@@ -701,7 +802,12 @@ window.NBDDocGen = {
   _deBrandSignerLabel(label) {
     const s = String(label == null ? '' : label);
     const g = this._nbdGate();
-    if (g.isNbd) return s;
+    // NBD keeps every label but its own rep line, which names the signer.
+    if (g.isNbd) {
+      if (s === 'Authorized NBD Representative') return this.NBD_REP_SIGNER;
+      if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
+      return s;
+    }
     if (s === 'Authorized NBD Representative') return this._repSignerLabel();
     if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
     // Inspection-doc signer labels that embed the literal 'NBD' as the company
@@ -750,12 +856,12 @@ window.NBDDocGen = {
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
                                { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
-    inspectionHomeowner:   { name: 'Inspection Report (Homeowner)',   template: 'renderInspectionHomeowner',
+    inspectionHomeowner:   { name: 'Roof Condition Report (Homeowner)', template: 'renderInspectionHomeowner',
                              defaultSigners: [
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
                                { role: 'rep',       label: 'NBD Inspector',                   required: true },
                              ] },
-    inspectionInsurance:   { name: 'Inspection Report (Insurance)',   template: 'renderInspectionInsurance' },
+    inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
     // document-generator-templates.js. Each produces a fully branded,
     // professional document specific to its purpose. Falls back to
@@ -998,7 +1104,9 @@ window.NBDDocGen = {
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
     const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
-    if (SERVER_TYPE_MAP[type] && !hasSigners) {
+    // A blank form to fill by hand: the server templates have no line to write
+    // an amount on, so it prints from the page (see getHTML).
+    if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
       try {
         const ok = await this._tryServerRender(SERVER_TYPE_MAP[type], type, data);
         if (ok) return;
@@ -1070,7 +1178,7 @@ window.NBDDocGen = {
       // filename is PERSISTED to leads/{id}/documents (:489) and rendered by
       // customer-documents.js, so a wrong brand sticks. _docPrefix() itself
       // stays synchronous for the template layer; only the filename moves.
-      const _fnBase = slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      const _fnBase = slug + '-' + this._fileDay(new Date()) + '.pdf';
       const _filename = window._tenantFileName ? await window._tenantFileName(_fnBase) : _fnBase;
       // Hoisted so onPersistFinalized (called after the user signs in
       // the viewer) can re-upload to the same Storage path and update
@@ -1078,6 +1186,7 @@ window.NBDDocGen = {
       let _htmlPath = null;
       let _docMetaRef = null;
       let _persistPromise = null;
+      const _once = this._signOnce();
       // A blank preview (the doc-template ⓘ icon, or the Can't-Generate
       // modal's "Preview blank template" escape hatch) must never persist:
       // it's a look-before-you-generate, not a real document. Without this
@@ -1133,6 +1242,10 @@ window.NBDDocGen = {
                   : null,
                 // The estimate an attic form was generated for (flag docAtticAckV1; attic types only, so every other row is unchanged).
                 ...((type === 'attic_acknowledgment' || type === 'attic_not_inspected') && typeof data.estimateId === 'string' && data.estimateId ? { estimateId: data.estimateId } : {}),
+                // A deposit the rep typed on this contract: the draft deposit
+                // invoice made when it is signed asks for the same (deposit-draft.js).
+                ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
+                  ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null
@@ -1191,17 +1304,7 @@ window.NBDDocGen = {
           if (_persistPromise) { try { await _persistPromise; } catch (_) {} }
           const docId = _docMetaRef && _docMetaRef.id;
           if (!docId) throw new Error('Document is still saving — try again in a moment.');
-          if (!window._functions || !window._httpsCallable) {
-            const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-            window._functions = window._functions || mod.getFunctions();
-            window._httpsCallable = window._httpsCallable || mod.httpsCallable;
-          }
-          const fn = window._httpsCallable(window._functions, 'createSignRequest');
-          const payload = { leadId: _leadIdEarly, docId, signerEmail, signerName: (data.customer && data.customer.name) || '' };
-          // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
-          if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
-          const res = await fn(payload);
-          return res && res.data;
+          return this._requestSignature(_leadIdEarly, docId, data.customer && data.customer.name, signerEmail, sendOpts);
         }) : null,
         signerEmailDefault: (data.customer && data.customer.email) || '',
         signerPhoneDefault: (data.customer && data.customer.phone) || '',
@@ -1224,6 +1327,15 @@ window.NBDDocGen = {
           if (typeof showToast === 'function') {
             if (attemptedPersist && !attachedToLead) {
               showToast('\u26a0 Document generated but NOT saved to the customer \u2014 Print or Download PDF to keep a copy, then try again', 'error');
+            } else if (!attachedToLead) {
+              // No customer was known (Grok QA 2026-12-20): the green "generated"
+              // toast read as saved. Nothing was filed, so say that.
+              showToast('\u26a0 Not saved to a customer: open this document from the customer, or Print or Download PDF to keep a copy', 'error');
+            } else if (type === 'invoice') {
+              // The Invoice document is paper filed under Documents. Billing,
+              // Total Owed and the pay link live on invoice records, made from
+              // the customer's Invoices & Payments panel (+ New invoice).
+              showToast('\u2713 Invoice saved to the customer\u2019s documents. To bill it, use + New invoice in Invoices & Payments', 'success');
             } else {
               showToast('\u2713 Document generated \u2014 use Print or Download PDF to save a copy', 'success');
             }
@@ -1244,161 +1356,10 @@ window.NBDDocGen = {
             return;
           }
           if (_persistPromise) { try { await _persistPromise; } catch (_) {} }
-          let _signedSaved = false;
-          // The Notice of Right to Cancel is dated the day the homeowner
-          // signs (the viewer re-dates it on finalize; this is the belt for
-          // any other caller), and that packet's "last day to cancel" is
-          // recorded as cancelBy on the document AND the lead — the customer
-          // page shows it and stage moves that start work warn inside it.
-          // 2026-10-08 (review R4 D9): the re-date is tried twice, cancelBy
-          // is ALWAYS counted from this signing (never read back from a
-          // packet that kept the generation date), and a packet that could
-          // not be re-dated — or a signed copy that could not be stored —
-          // flags the document and the lead (cancelPacketStale) so the rep
-          // sees "Cancel forms need a new date" on the customer page. The
-          // signature itself is never blocked.
-          const _Jc = window.NBDJurisdiction;
-          const _signedAt = new Date();
-          const _hadPacket = !!(_Jc && typeof _Jc.hasCancelPacket === 'function' && _Jc.hasCancelPacket(signedHtml));
-          let _cxl = null;
-          if (_hadPacket && typeof _Jc.signingCancelBy === 'function') {
-            const _orig = signedHtml;
-            for (let _try = 1; _try <= 2; _try++) {
-              try {
-                const _next = _Jc.restampCancelPacket(_orig, _signedAt);
-                _cxl = _Jc.signingCancelBy(_next, _signedAt);
-                if (!_cxl.stale) { signedHtml = _next; break; }
-              } catch (e) {
-                console.warn('Cancel packet re-date failed (attempt ' + _try + ' of 2):', e && e.message);
-                _cxl = null;
-              }
-            }
-            if (!_cxl || _cxl.stale) _cxl = Object.assign(_Jc.signingCancelBy(_orig, _signedAt), { stale: true });
-          } else if (_hadPacket) {
-            // An older cached ky-insurance-law.js without signingCancelBy.
-            try { signedHtml = _Jc.restampCancelPacket(signedHtml, _signedAt); } catch (_) {}
-            const _pc = typeof _Jc.packetCancelBy === 'function' ? _Jc.packetCancelBy(signedHtml) : '';
-            if (_pc) _cxl = { cancelBy: _pc, signedOn: '', stale: false };
-          }
-          const _cancelBy = _cxl ? _cxl.cancelBy : '';
-          let _recordStored = false;
-          for (let _try = 1; _try <= 2 && !_recordStored; _try++) {
-            try {
-              if (_htmlPath && window.storage && window.ref && window.uploadBytes) {
-                const sRef = window.ref(window.storage, _htmlPath);
-                const blob = new Blob([signedHtml], { type: 'text/html' });
-                // signed:'true' locks the object: storage.rules refuses any
-                // later client overwrite or delete of a signed record (2026-09-29).
-                await window.uploadBytes(sRef, blob, { contentType: 'text/html', customMetadata: { signed: 'true' } });
-                _recordStored = true;
-              } else {
-                break;
-              }
-            } catch (e) {
-              console.warn('Signed HTML upload failed (attempt ' + _try + ' of 2):', e && e.message);
-            }
-          }
-          // The stored copy still carries the contract's generation date.
-          if (_cxl && _htmlPath && !_recordStored) _cxl.stale = true;
-          const _stalePatch = (_cxl && _cxl.stale) ? { cancelPacketStale: true, cancelPacketSignedOn: _cxl.signedOn || '' } : {};
-          if (_cxl && _cxl.stale && typeof showToast === 'function') {
-            showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
-          }
-          try {
-            if (_docMetaRef && window.updateDoc) {
-              await window.updateDoc(_docMetaRef, {
-                status: 'signed',
-                signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-                // Keep the doc metadata lean: strip the PNG dataURLs (they
-                // live in the signed HTML in Storage and in the per-role
-                // signatures store written below — no need to duplicate
-                // tens of KB of base64 onto every documents/{id} doc).
-                signedSigners: Array.isArray(signedSigners)
-                  ? signedSigners.map(s => ({ role: s.role, label: s.label || null, signedAt: s.signedAt || null }))
-                  : null,
-                ...(_cancelBy ? Object.assign({ cancelBy: _cancelBy }, _stalePatch) : {}),
-              });
-              _signedSaved = true;
-            }
-          } catch (e) {
-            console.warn('Signed metadata update failed:', e && e.message);
-          }
-          try {
-            if (_cancelBy && _leadIdEarly && window.db && window.doc && window.updateDoc) {
-              const _leadPatch = Object.assign({ cancelBy: _cancelBy },
-                (_cxl && _cxl.stale) ? Object.assign({ cancelPacketStaleSource: 'in_person' }, _stalePatch) : { cancelPacketStale: false });
-              await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), _leadPatch);
-              [window._currentLead, window._leadDoc].forEach((o) => { if (o && (!o.id || o.id === _leadIdEarly)) Object.assign(o, _leadPatch); });
-              if (window.NBDCancelWindow && typeof window.NBDCancelWindow.render === 'function') window.NBDCancelWindow.render();
-            }
-          } catch (e) {
-            console.warn('Lead cancelBy stamp failed:', e && e.message);
-          }
-          // 2026-09-15 (Paperwork Filing) — auto-derive the lead-level *FiledAt
-          // gate field (crm-stages.js's REQUIRED_FIELDS_BY_TYPE) from this real
-          // signing event, so a rep who just e-signed a contract/AOB/COC never
-          // has to separately tick a manual "filed" checkbox for the same fact.
-          // Best-effort, its own try/catch — a failure here must not make the
-          // signature persistence above look like it failed.
-          try {
-            const filedField = this.FILED_FIELD_BY_DOC_TYPE[type];
-            if (filedField && _leadIdEarly && window.db && window.doc && window.updateDoc) {
-              await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), {
-                [filedField]: new Date().toISOString(),
-              });
-            }
-          } catch (e) {
-            console.warn('Lead filed-stamp failed:', e && e.message);
-          }
-          // 2026-10-03 — an in-person signature MOVES THE CARD. Remote, e-sign
-          // and deal-room signings reach the job spine on the server; this
-          // one was saved only from the browser, so the card stayed put and
-          // no deposit invoice was drafted. recordInPersonSignature re-reads
-          // the saved contract (it trusts only the ids), then records
-          // contract_signed — idempotent per document. The contract is
-          // already saved above: a failure here never blocks signing, it only
-          // logs and tells the rep to move the card by hand.
-          if (type === 'contract' && _signedSaved && _docMetaRef && _leadIdEarly) {
-            await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, consentTick: true } : { presentedSha256: _presentedSha });
-          } else if ((_evidenceOn || _consent) && _signedSaved && _docMetaRef && _leadIdEarly) {
-            // Any other signed document (flag docEvidenceFoundation): the server records the
-            // signing evidence only; it never moves the card for a non-contract.
-            await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, evidenceOnly: true, consentTick: true } : { presentedSha256: _presentedSha, evidenceOnly: true });
-          }
-          // Repaint so the row picks up its '✓ Signed' state immediately.
-          if (window.NBDCustomerDocs) {
-            try { await window.NBDCustomerDocs.refresh(); }
-            catch (e) { console.warn('Documents refresh failed:', e && e.message); }
-          }
-
-          // PR3a — saved-signature reuse store. Persist each captured
-          // signature to leads/{leadId}/signatures/{role} keyed by role so
-          // a future doc for the same lead can offer "Use saved" (PR3b)
-          // instead of re-drawing. Best-effort; merge so re-signing
-          // refreshes the stored image. PNGs are small (white-bg canvas)
-          // and well under Firestore's 1MB doc ceiling.
-          try {
-            if (_leadIdEarly && window.db && window.setDoc && window.doc
-                && Array.isArray(signedSigners)) {
-              const _sigUid = window.auth?.currentUser?.uid || window._user?.uid || null;
-              for (const s of signedSigners) {
-                if (!s || !s.role || !s.png) continue;
-                await window.setDoc(
-                  window.doc(window.db, 'leads', _leadIdEarly, 'signatures', String(s.role)),
-                  {
-                    role: s.role,
-                    label: s.label || null,
-                    png: s.png,
-                    userId: _sigUid,
-                    updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-                  },
-                  { merge: true }
-                );
-              }
-            }
-          } catch (e) {
-            console.warn('Signature reuse-store save failed:', e && e.message);
-          }
+          await _once.run(signedSigners, (signers) => this._fileSignedCopy({
+            leadId: _leadIdEarly, docRef: _docMetaRef, htmlPath: _htmlPath, type, slug,
+            consent: _consent, presentedSha: _presentedSha, evidenceOn: _evidenceOn,
+          }, signedHtml, signers));
         }
       });
       // In-person consent bar (flag docClauseSetV1, Q62), mounted over the viewer that just opened.
@@ -1430,6 +1391,295 @@ window.NBDDocGen = {
     const injected = html.replace('</body>', actionBar + '</body>');
     win.document.write(injected);
     win.document.close();
+  },
+
+  /**
+   * The viewer options that let a SAVED, unsigned document be signed or sent after it is opened again from the customer
+   * (customer-documents.js viewGeneratedDoc). Until 2026-12-26 a reopened document showed live signature pads and nothing
+   * behind Save: both people signed, and the signatures were gone. Same save, consent and send as a new document's.
+   * row: a customer-documents.js row. Resolves null when the document has no open pad or cannot be saved from here (the
+   * caller then shows it with its pads closed), else { opts, opened() } where opened() runs once the viewer is up.
+   */
+  async storedDocHooks(leadId, row, html) {
+    const uid = window.auth?.currentUser?.uid || window._user?.uid || null;
+    if (!leadId || !uid || !row || !row.id || row.legacy || !row.htmlPath || !window.db || !window.doc || !window.updateDoc) return null;
+    const signers = (String(html || '').match(/<div\b[^>]*\bdata-nbd-sig="[^"]*"[^>]*>/gi) || [])
+      .filter((t) => !/\bdata-nbd-sig-finalized="1"/i.test(t))
+      .map((t) => ({ role: (/\bdata-nbd-sig="([^"]*)"/i.exec(t) || [])[1] || 'signer' }));
+    if (!signers.length) return null;
+    const type = row.docType || '';
+    const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
+    const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
+    const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
+    const consent = this._inPersonConsentFor(type, signers);
+    let consentState = null;
+    if (consent && !window.NBDPaperCert && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('js/paper-cert.js?v=1'); } catch (_) { /* fail closed below */ }
+    }
+    const evidenceOn = this._docEvidenceOn();
+    const presentedSha = evidenceOn ? await this._sha256Hex(html) : null;
+    // storage.rules: a person writes only in their own folder. A teammate's document gets its signed copy in this
+    // person's folder, and the row is pointed at it (firestore.rules documentHtmlPathOk).
+    const own = String(row.htmlPath).split('/')[1] === uid;
+    const htmlPath = own ? row.htmlPath
+      : `documents/${uid}/${leadId}/d-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.html`;
+    const docRef = window.doc(window.db, 'leads', leadId, 'documents', row.id);
+    const once = this._signOnce();
+    const repOnly = this._signEaseOn() && signers.every((s) => s.role === 'rep');
+    return {
+      opts: {
+        leadId,
+        docLabel: typeName,
+        savedSigs: await this._fetchSavedSignatures(leadId),
+        ...(consent ? { consent } : {}),
+        signerEmailDefault: lead.email || '',
+        signerPhoneDefault: lead.phone || '',
+        signerNameDefault: name,
+        onSendForSignature: repOnly ? null : (signerEmail, sendOpts) => this._requestSignature(leadId, row.id, name, signerEmail, sendOpts),
+        onPersistFinalized: (signedHtml, signedSigners) => {
+          if (consent && !(consentState && consentState.agreed === true)) {
+            if (typeof showToast === 'function') showToast('Not saved as signed: the homeowner must tick "I agree to sign electronically" first.', 'error');
+            return null;
+          }
+          return once.run(signedSigners, (drawn) => this._fileSignedCopy({
+            leadId, docRef, htmlPath, type, consent, presentedSha, evidenceOn, moved: !own, mustStore: true,
+            slug: (name || typeName).replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40),
+          }, signedHtml, drawn));
+        },
+        // The viewer asks the pad for the signed copy first, so the save above is already under way.
+        onSave: async () => {
+          await once.filing;
+          return once.filed ? true : { notSaved: true };
+        },
+      },
+      opened: () => {
+        if (!consent) return;
+        consentState = (window.NBDPaperCert && typeof window.NBDPaperCert.mountConsent === 'function')
+          ? window.NBDPaperCert.mountConsent(document, document.getElementById('nbdv-iframe'), consent)
+          : { agreed: false };
+      },
+    };
+  },
+
+  /**
+   * One signed copy per open document. Save, Print and Download each ask the pad for it, and the pad hands each signature
+   * over only the first time. The second time used to file it again over the locked copy: that failed, and the failure told
+   * the rep the Notice of Cancellation had the wrong date (2026-12-26). A save that failed is tried again with the
+   * signatures already drawn.
+   */
+  _signOnce() {
+    let drawn = [];
+    let busy = false;
+    const once = {
+      filed: false, filing: null,
+      run(signers, file) {
+        const fresh = signers || [];
+        if (busy || once.filed) {
+          if (fresh.length && typeof showToast === 'function') showToast('This document is already saved and locked. The last signature was not added.', 'error');
+          return once.filing;
+        }
+        drawn = drawn.concat(fresh);
+        busy = true;
+        once.filing = file(drawn).then((ok) => { busy = false; once.filed = ok === true; return ok; }, (e) => { busy = false; throw e; });
+        return once.filing;
+      },
+    };
+    return once;
+  },
+
+  /** Ask the server for a signing link (createSignRequest). sendOpts.sendEmail === false: a link with no email. */
+  async _requestSignature(leadId, docId, signerName, signerEmail, sendOpts) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const payload = { leadId, docId, signerEmail, signerName: signerName || '' };
+    // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
+    if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
+    const res = await window._httpsCallable(window._functions, 'createSignRequest')(payload);
+    return res && res.data;
+  },
+
+  /**
+   * File the signed copy of a document on its customer: the HTML over the draft in Storage, the row stamped signed, the
+   * cancel-by date, the card move and the signing record. One path for a document just generated (generate()) and for a
+   * saved one reopened later (storedDocHooks). Resolves true when the row now reads signed.
+   * ctx: { leadId, docRef, htmlPath, type, slug, consent, presentedSha, evidenceOn, moved, mustStore }
+   *   moved      htmlPath is a new path (the first copy is in a teammate's folder): the row is pointed at it
+   *   mustStore  the row is stamped signed only when the signed copy really was stored
+   */
+  async _fileSignedCopy(ctx, signedHtml, signedSigners) {
+    const { leadId: _leadIdEarly, docRef: _docMetaRef, htmlPath: _htmlPath, type, slug, consent: _consent,
+      presentedSha: _presentedSha, evidenceOn: _evidenceOn } = ctx;
+    let _signedSaved = false;
+    // The Notice of Right to Cancel is dated the day the homeowner
+    // signs (the viewer re-dates it on finalize; this is the belt for
+    // any other caller), and that packet's "last day to cancel" is
+    // recorded as cancelBy on the document AND the lead — the customer
+    // page shows it and stage moves that start work warn inside it.
+    // 2026-10-08 (review R4 D9): the re-date is tried twice, cancelBy
+    // is ALWAYS counted from this signing (never read back from a
+    // packet that kept the generation date), and a packet that could
+    // not be re-dated — or a signed copy that could not be stored —
+    // flags the document and the lead (cancelPacketStale) so the rep
+    // sees "Cancel forms need a new date" on the customer page. The
+    // signature itself is never blocked.
+    const _Jc = window.NBDJurisdiction;
+    const _signedAt = new Date();
+    const _hadPacket = !!(_Jc && typeof _Jc.hasCancelPacket === 'function' && _Jc.hasCancelPacket(signedHtml));
+    let _cxl = null;
+    if (_hadPacket && typeof _Jc.signingCancelBy === 'function') {
+      const _orig = signedHtml;
+      for (let _try = 1; _try <= 2; _try++) {
+        try {
+          const _next = _Jc.restampCancelPacket(_orig, _signedAt);
+          _cxl = _Jc.signingCancelBy(_next, _signedAt);
+          if (!_cxl.stale) { signedHtml = _next; break; }
+        } catch (e) {
+          console.warn('Cancel packet re-date failed (attempt ' + _try + ' of 2):', e && e.message);
+          _cxl = null;
+        }
+      }
+      if (!_cxl || _cxl.stale) _cxl = Object.assign(_Jc.signingCancelBy(_orig, _signedAt), { stale: true });
+    } else if (_hadPacket) {
+      // An older cached ky-insurance-law.js without signingCancelBy.
+      try { signedHtml = _Jc.restampCancelPacket(signedHtml, _signedAt); } catch (_) {}
+      const _pc = typeof _Jc.packetCancelBy === 'function' ? _Jc.packetCancelBy(signedHtml) : '';
+      if (_pc) _cxl = { cancelBy: _pc, signedOn: '', stale: false };
+    }
+    const _cancelBy = _cxl ? _cxl.cancelBy : '';
+    let _recordStored = false;
+    for (let _try = 1; _try <= 2 && !_recordStored; _try++) {
+      try {
+        if (_htmlPath && window.storage && window.ref && window.uploadBytes) {
+          const sRef = window.ref(window.storage, _htmlPath);
+          const blob = new Blob([signedHtml], { type: 'text/html' });
+          // signed:'true' locks the object: storage.rules refuses any
+          // later client overwrite or delete of a signed record (2026-09-29).
+          await window.uploadBytes(sRef, blob, { contentType: 'text/html', customMetadata: { signed: 'true' } });
+          _recordStored = true;
+        } else {
+          break;
+        }
+      } catch (e) {
+        console.warn('Signed HTML upload failed (attempt ' + _try + ' of 2):', e && e.message);
+      }
+    }
+    if (ctx.mustStore && !_recordStored) {
+      if (typeof showToast === 'function') showToast('Signature not saved. Check your signal, keep this document open and tap Save to Customer again.', 'error');
+      return false;
+    }
+    // The stored copy still carries the contract's generation date.
+    if (_cxl && _htmlPath && !_recordStored) _cxl.stale = true;
+    const _stalePatch = (_cxl && _cxl.stale) ? { cancelPacketStale: true, cancelPacketSignedOn: _cxl.signedOn || '' } : {};
+    if (_cxl && _cxl.stale && typeof showToast === 'function') {
+      showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
+    }
+    // SWP-024 (Joe, 2026-12-20): the signed copy is named for the day the homeowner signed.
+    let _signedFilename = null;
+    try {
+      const _sb = slug + '-' + this._fileDay(_signedAt) + '.pdf';
+      _signedFilename = window._tenantFileName ? await window._tenantFileName(_sb) : _sb;
+    } catch (_) { _signedFilename = null; }
+    try {
+      if (_docMetaRef && window.updateDoc) {
+        await window.updateDoc(_docMetaRef, {
+          status: 'signed',
+          ...(ctx.moved ? { htmlPath: _htmlPath } : {}),
+          ...(_signedFilename ? { filename: _signedFilename } : {}),
+          signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+          // Keep the doc metadata lean: strip the PNG dataURLs (they
+          // live in the signed HTML in Storage and in the per-role
+          // signatures store written below — no need to duplicate
+          // tens of KB of base64 onto every documents/{id} doc).
+          signedSigners: Array.isArray(signedSigners)
+            ? signedSigners.map(s => ({ role: s.role, label: s.label || null, signedAt: s.signedAt || null }))
+            : null,
+          ...(_cancelBy ? Object.assign({ cancelBy: _cancelBy }, _stalePatch) : {}),
+        });
+        _signedSaved = true;
+      }
+    } catch (e) {
+      console.warn('Signed metadata update failed:', e && e.message);
+    }
+    try {
+      if (_cancelBy && _leadIdEarly && window.db && window.doc && window.updateDoc) {
+        const _leadPatch = Object.assign({ cancelBy: _cancelBy },
+          (_cxl && _cxl.stale) ? Object.assign({ cancelPacketStaleSource: 'in_person' }, _stalePatch) : { cancelPacketStale: false });
+        await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), _leadPatch);
+        [window._currentLead, window._leadDoc].forEach((o) => { if (o && (!o.id || o.id === _leadIdEarly)) Object.assign(o, _leadPatch); });
+        if (window.NBDCancelWindow && typeof window.NBDCancelWindow.render === 'function') window.NBDCancelWindow.render();
+      }
+    } catch (e) {
+      console.warn('Lead cancelBy stamp failed:', e && e.message);
+    }
+    // 2026-09-15 (Paperwork Filing) — auto-derive the lead-level *FiledAt
+    // gate field (crm-stages.js's REQUIRED_FIELDS_BY_TYPE) from this real
+    // signing event, so a rep who just e-signed a contract/AOB/COC never
+    // has to separately tick a manual "filed" checkbox for the same fact.
+    // Best-effort, its own try/catch — a failure here must not make the
+    // signature persistence above look like it failed.
+    try {
+      const filedField = this.FILED_FIELD_BY_DOC_TYPE[type];
+      if (filedField && _leadIdEarly && window.db && window.doc && window.updateDoc) {
+        await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), {
+          [filedField]: new Date().toISOString(),
+        });
+      }
+    } catch (e) {
+      console.warn('Lead filed-stamp failed:', e && e.message);
+    }
+    // 2026-10-03 — an in-person signature MOVES THE CARD. Remote, e-sign
+    // and deal-room signings reach the job spine on the server; this
+    // one was saved only from the browser, so the card stayed put and
+    // no deposit invoice was drafted. recordInPersonSignature re-reads
+    // the saved contract (it trusts only the ids), then records
+    // contract_signed — idempotent per document. The contract is
+    // already saved above: a failure here never blocks signing, it only
+    // logs and tells the rep to move the card by hand.
+    if (type === 'contract' && _signedSaved && _docMetaRef && _leadIdEarly) {
+      await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, consentTick: true } : { presentedSha256: _presentedSha });
+    } else if ((_evidenceOn || _consent) && _signedSaved && _docMetaRef && _leadIdEarly) {
+      // Any other signed document (flag docEvidenceFoundation): the server records the
+      // signing evidence only; it never moves the card for a non-contract.
+      await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, evidenceOnly: true, consentTick: true } : { presentedSha256: _presentedSha, evidenceOnly: true });
+    }
+    // Repaint so the row picks up its '✓ Signed' state immediately.
+    if (window.NBDCustomerDocs) {
+      try { await window.NBDCustomerDocs.refresh(); }
+      catch (e) { console.warn('Documents refresh failed:', e && e.message); }
+    }
+
+    // PR3a — saved-signature reuse store. Persist each captured
+    // signature to leads/{leadId}/signatures/{role} keyed by role so
+    // a future doc for the same lead can offer "Use saved" (PR3b)
+    // instead of re-drawing. Best-effort; merge so re-signing
+    // refreshes the stored image. PNGs are small (white-bg canvas)
+    // and well under Firestore's 1MB doc ceiling.
+    try {
+      if (_leadIdEarly && window.db && window.setDoc && window.doc
+          && Array.isArray(signedSigners)) {
+        const _sigUid = window.auth?.currentUser?.uid || window._user?.uid || null;
+        for (const s of signedSigners) {
+          if (!s || !s.role || !s.png) continue;
+          await window.setDoc(
+            window.doc(window.db, 'leads', _leadIdEarly, 'signatures', String(s.role)),
+            {
+              role: s.role,
+              label: s.label || null,
+              png: s.png,
+              userId: _sigUid,
+              updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+            },
+            { merge: true }
+          );
+        }
+      }
+    } catch (e) {
+      console.warn('Signature reuse-store save failed:', e && e.message);
+    }
+    return _signedSaved;
   },
 
   /**
@@ -1482,7 +1732,7 @@ window.NBDDocGen = {
     const slug = customerName.replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
     // render-pdf.js takes this verbatim — tenant-resolved, never a wrong brand.
     const _srvBase = (this.DOCUMENT_TYPES[type]?.name || type).replace(/\s+/g, '-')
-      + '-' + slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      + '-' + slug + '-' + this._fileDay(new Date()) + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_srvBase) : _srvBase;
 
     const fn = window._httpsCallable(window._functions, 'renderPdf');
@@ -1594,6 +1844,13 @@ window.NBDDocGen = {
     return prefix + '-' + h.toString().padStart(n, '0').slice(-n);
   },
 
+  /** One document line in cents: its saved total, else qty × rate. */
+  _lineTotalCents(i) {
+    const own = [i.lineTotal, i.total, i.amount].find(v => v != null && v !== '' && isFinite(Number(v)));
+    if (own !== undefined) return Math.round(Number(own) * 100);
+    return Math.round((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0) * 100);
+  },
+
   /**
    * D-5: Map NBDDocGen legacy data to the new template payload shape.
    * Centralizes the conversion so the templates stay the only place
@@ -1626,9 +1883,11 @@ window.NBDDocGen = {
       name:  (window._user && window._user.displayName) || (_pbNbd ? 'Joe Deal' : _pbCo.name),
       role:  _pbNbd ? 'Project Owner · No Big Deal Home Solutions' : ('Project Owner · ' + _pbCo.name),
       phone: _pbNbd ? '(859) 420-7382' : (_pbCo.phone || ''),
-      email: _pbNbd ? 'jd@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
+      email: _pbNbd ? 'info@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    // A date box hands over "2026-12-22"; print "December 22, 2026", same day.
+    const day = (v) => this._longDateText(v);
 
     // ── Per-template payload shaping ──
     if (template === 'invoice') {
@@ -1638,16 +1897,18 @@ window.NBDDocGen = {
         quantity:    i.qty || i.quantity || 1,
         unit:        i.unit || 'ea',
         unitPrice:   Number(i.rate || i.unitPrice || 0),
-        lineTotal:   Number(i.lineTotal || ((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0))),
+        // The line's own total when it has one: qty × a rate already rounded
+        // to the cent drifts off the quote (2026-12-22).
+        lineTotal:   this._lineTotalCents(i) / 100,
       }));
-      const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-      const tax = Number(data.tax || (subtotal * (data.taxRate || 0)));
+      const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
+      const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
       const rounding = Number(data.roundingAdjustment) || 0;
-      const total = subtotal + tax + rounding;
-      const balanceDue = total - paymentsReceived;
+      const total = Math.round((subtotal + tax + rounding) * 100) / 100;
+      const balanceDue = Math.round((total - paymentsReceived) * 100) / 100;
       const roundingRow = rounding ? {
         rounding, roundingLabel: data.roundingLabel || 'Rounding',
         roundingSign: rounding < 0 ? '−' : '', roundingAbs: Math.abs(rounding),
@@ -1655,14 +1916,14 @@ window.NBDDocGen = {
       // Blank due date → the ONE invoice due-date rule (deposit-rule.js
       // INVOICE_DUE_DAYS, 7 days), not "Upon receipt".
       const _drInv = window.NBDDepositRule;
-      const dueStr = data.dueDate || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
+      const dueStr = day(data.dueDate) || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
         coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Invoice Date', value: data.invoiceDate || todayStr },
+          { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
           { label: 'Invoice No.',  value: data.invoiceNumber || this._seededDocNumber('INV', [data.leadId, fullName, data.invoiceDate || todayStr]) },
           { label: 'Due',          value: dueStr },
         ],
@@ -1671,7 +1932,7 @@ window.NBDDocGen = {
           body: data.notes || null,
         },
         invoice: {
-          number: data.invoiceNumber, date: data.invoiceDate || todayStr, dueDate: dueStr, status: data.status || 'due',
+          number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
         lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
@@ -1716,12 +1977,14 @@ window.NBDDocGen = {
         coverSub:     'A complete agreement covering scope, price, schedule, payment terms, and warranty. Both parties sign at the foot.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Contract Date', value: data.contractDate || todayStr },
+          { label: 'Contract Date', value: day(data.contractDate) || todayStr },
           { label: 'Contract No.',  value: data.contractNumber || this._seededDocNumber('CT', [data.leadId, fullName, data.contractDate || todayStr]) },
-          { label: 'Start',         value: data.startDate || 'Upon execution' },
+          { label: 'Start',         value: day(data.startDate) || 'Upon execution' },
         ],
-        contract: { number: data.contractNumber, date: data.contractDate || todayStr, startDate: data.startDate, completionDate: data.completionDate },
+        contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
+        roofDetails: this._roofDetailRows(data),
+        roofColorLine: this._roofColorLine(data),
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
           stage: p.stage || p.label,
@@ -1785,22 +2048,32 @@ window.NBDDocGen = {
       }));
       const addedTotal = itemsAdded.reduce((s, x) => s + x.lineTotal, 0);
       const removedTotal = itemsRemoved.reduce((s, x) => s + x.lineTotal, 0);
-      const netChange = addedTotal - removedTotal;
-      const originalTotal = Number(data.originalTotal || 0);
-      const newTotal = originalTotal + netChange;
+      // Same rule as the client renderer (renderChangeOrder), in cents: the
+      // pre-flight collects one Change Amount and an optional New Total with no
+      // item rows, so without items those figures drive the math; a typed New
+      // Total wins, blank means original + change. Non-numbers count as 0, never
+      // NaN (Grok QA 2026-12-20).
+      const _c = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) : 0; };
+      const _hasCoItems = itemsAdded.length > 0 || itemsRemoved.length > 0;
+      const _netC = _hasCoItems ? Math.round((addedTotal - removedTotal) * 100) : _c(data.changeAmount);
+      const _origC = _c(data.originalTotal);
+      const _repNewC = _c(data.newTotal);
+      const netChange = _netC / 100;
+      const originalTotal = _origC / 100;
+      const newTotal = ((!_hasCoItems && _repNewC !== 0) ? _repNewC : _origC + _netC) / 100;
       return {
         coverTagline: 'Scope changed.<br>Amended in writing.',
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'CO Date',         value: data.changeOrderDate || todayStr },
+          { label: 'CO Date',         value: day(data.changeOrderDate) || todayStr },
           { label: 'CO No.',          value: data.changeOrderNumber || this._seededDocNumber('CO', [data.leadId, fullName, data.changeOrderDate || todayStr, data.originalContractNumber]) },
           { label: 'Original Contract', value: data.originalContractNumber || '—' },
         ],
         changeOrder: {
           number: data.changeOrderNumber,
           originalContractNumber: data.originalContractNumber,
-          originalDate: data.originalContractDate,
+          originalDate: day(data.originalContractDate),
         },
         description: data.changesDescription || data.description || 'Additional work identified during project execution.',
         itemsAdded, itemsRemoved,
@@ -1810,29 +2083,34 @@ window.NBDDocGen = {
     }
 
     if (template === 'receipt') {
-      const amount = Number(data.amount || data.paymentAmount || 0);
+      // amountPaid is the pre-flight's field (same order as renderReceipt).
+      const amount = Number(data.amountPaid || data.amount || data.paymentAmount || 0);
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
+      const balanceRemaining = contractTotal ? Math.max(0, Math.round((contractTotal - priorPayments - amount) * 100) / 100) : null;
+      // Same rule as renderReceipt: a known contract total decides, else the
+      // rep's "settles the job in full" box.
+      const paidInFull = contractTotal ? balanceRemaining === 0 : data.paidInFull === true;
       return {
-        coverTagline: 'Payment<br>received.',
+        coverTagline: paidInFull ? 'Paid<br>in full.' : 'Payment<br>received.',
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Receipt Date', value: data.paymentDate || todayStr },
-          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, data.amount]) },
-          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { maximumFractionDigits: 0 }) },
+          { label: 'Receipt Date', value: day(data.paymentDate) || todayStr },
+          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, amount]) },
+          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
         ],
         payment: {
           number: data.receiptNumber,
-          date:   data.paymentDate || todayStr,
+          date:   day(data.paymentDate) || todayStr,
           method: data.paymentMethod || 'Check',
           reference: data.paymentReference || data.checkNumber || '—',
         },
         amount,
         contractTotal: contractTotal || null,
         priorPayments,
-        balanceRemaining: contractTotal ? Math.max(0, contractTotal - priorPayments - amount) : null,
-        appliedTo: data.appliedTo || (data.projectDescription) || null,
+        balanceRemaining,
+        appliedTo: data.appliedTo || data.workPerformed || data.projectDescription || null,
       };
     }
 
@@ -1868,7 +2146,14 @@ window.NBDDocGen = {
         ? _profileSrc
         : (window.NBD_COMPANY_PROFILE_DEFAULTS || {});
     }
-    const html = template.call(this, data);
+    let html = template.call(this, data);
+    // A blank form (generateBlank): an amount nobody typed is a line to write
+    // on, the one totalPrice prints there, not "$0.00" (2026-12-22). The dark
+    // Balance Due / Amount Received bands go white: a pen does not show on them.
+    if (data._handFill && typeof html === 'string') {
+      html = html.replace(/>[^<]+</g, (t) => t.replace(/[+−-]?\$0(?:\.00)?(?![\d.,]*\d)/g, '$$__________'))
+        .replace('</head>', '<style>.inv-balance,.rct-paid{background:#fff!important;color:#12223D!important;border:2px solid #12223D;}</style></head>');
+    }
     // Strip CSS comments from every <style> block before the document leaves
     // here. printCSS() already strips its own, but the per-renderer blocks in
     // this file shipped theirs ("NBD DOCUMENT STANDARD (locked …)" and other
@@ -1885,7 +2170,32 @@ window.NBDDocGen = {
    * @param {string} type - Document type
    */
   fillAndGenerate(type) {
+    // 2026-12-18: an uploaded PDF template can stand in for the built-in
+    // Roofing Contract (/pro/pdf-templates). Any failure keeps the built-in.
+    if (type === 'contract' && !this._ptChecked) {
+      this._ptChecked = true;
+      return this._pdfTemplateFor('contract').then((id) => {
+        if (id) { location.href = '/pro/pdf-templates?use=' + encodeURIComponent(id); return; }
+        this.renderFillFormModal(type);
+      }, () => this.renderFillFormModal(type));
+    }
+    if (type === 'contract' && this._ptContract) {
+      location.href = '/pro/pdf-templates?use=' + encodeURIComponent(this._ptContract);
+      return;
+    }
     this.renderFillFormModal(type);
+  },
+
+  async _pdfTemplateFor(builtin) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const r = await window._httpsCallable(window._functions, 'listPdfTemplates')({});
+    const t = ((r && r.data && r.data.templates) || []).find((x) => x && x.replaces === builtin);
+    this._ptContract = t ? t.id : '';
+    return this._ptContract;
   },
 
   /**
@@ -1917,6 +2227,7 @@ window.NBDDocGen = {
 
     // Build blank data with underline placeholders for hand-fill
     const blankData = {
+      _handFill: true,
       homeownerName: '________________________________',
       address: '________________________________',
       phone: '________________',
@@ -1963,6 +2274,63 @@ window.NBDDocGen = {
   // interpolation (matches the escaped termsNote at the proposal terms block).
   _escClause(s) {
     return this._escHtml(s).replace(/\n/g, '<br/>');
+  },
+
+  // CRM-046 follow-up (Lincoln's second look, 2026-12-14): the proposal's
+  // valid-through date as "January 13, 2027" (the label estimate-v2-ui.js
+  // _v2ValidThrough prints). The estimate's saved validThrough ('YYYY-MM-DD',
+  // bridged by doc-preflight.js) wins, so the proposal and the estimate cannot
+  // disagree; without one, 30 days from the estimate's own created day
+  // (issuedYmd, YYYY-MM-DD from doc-preflight.js, the day the homeowner
+  // estimate page counts from too, Lincoln's third look); only without that,
+  // 30 days from the proposal date, read as YYYY-MM-DD or long form
+  // ("December 14, 2026", what pre-flight and the default fill).
+  // Lives here so the Documents path needs no estimate UI. null = no real date.
+  _validThroughLabel(savedYmd, dateStr, issuedYmd) {
+    const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+      'august', 'september', 'october', 'november', 'december'];
+    const utc = (y, m, d) => {
+      const t = Date.UTC(y, m - 1, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d) ? t : null;
+    };
+    const parse = (v) => {
+      const s = String(v == null ? '' : v).trim();
+      let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (m) return utc(+m[1], +m[2], +m[3]);
+      m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
+      if (!m) return null;
+      const w = m[1].toLowerCase();
+      const mi = MONTHS.findIndex((n) => n.indexOf(w) === 0);
+      return mi < 0 ? null : utc(+m[3], mi + 1, +m[2]);
+    };
+    let t = /^\d{4}-\d{2}-\d{2}$/.test(String(savedYmd || '')) ? parse(savedYmd) : null;
+    if (t == null) {
+      let from = /^\d{4}-\d{2}-\d{2}$/.test(String(issuedYmd || '')) ? parse(issuedYmd) : null;
+      if (from == null) from = parse(dateStr);
+      if (from != null) t = from + 30 * 86400000;
+    }
+    return t == null ? null : new Date(t).toLocaleDateString('en-US',
+      { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  },
+
+  // A typed money figure as people read it (Grok QA 2026-12-20: the proposal
+  // printed a raw "12000"). Plain numbers, with or without $ and commas, become
+  // "$12,000.00"; anything else ("TBD", blank) passes through untouched.
+  _moneyText(v) {
+    if (typeof v === 'number') return isFinite(v) ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    const s = String(v == null ? '' : v).trim();
+    if (!/^-?\$?\s*-?[\d,]*\.?\d+$/.test(s)) return s;
+    const n = Number(s.replace(/[$,\s]/g, ''));
+    return isFinite(n) ? (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : s;
+  },
+
+  // A date-input value ("2026-12-28") written out ("December 28, 2026").
+  // Anything else passes through.
+  _longDateText(v) {
+    const s = String(v == null ? '' : v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return s;
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   },
 
   mergeFields(template, data = {}) {
@@ -2014,7 +2382,7 @@ window.NBDDocGen = {
         }
 
         html, body {
-          font-family: 'Georgia', serif;
+          font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: #333;
           line-height: 1.6;
           background: white;
@@ -2106,7 +2474,7 @@ window.NBDDocGen = {
           margin: 0.08in 0 0 0;
         }
         .header-tagline {
-          font: italic 400 11px/1.3 Georgia, serif;
+          font: italic 400 11px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: ${this._resolveCompany().colors.accent};
           margin-top: 2px;
         }
@@ -2681,8 +3049,10 @@ window.NBDDocGen = {
    */
   renderHeader(data = {}) {
     const L = this._letterhead(data);
-    const address = data.address || L.address;
-    // Escape: `address` originates from public lead intake and this header is
+    // The COMPANY's address. data.address is the customer's property, and it
+    // printed here as if it were ours (2026-12-22).
+    const address = L.address;
+    // Escape: `address` is free text and this header is
     // rendered into an <iframe srcdoc> (allow-scripts) by NBDDocViewer — an
     // unescaped value is stored XSS. Matches the escaped sibling at the
     // proposal title row (this._escHtml(merged.address)).
@@ -2924,13 +3294,17 @@ window.NBDDocGen = {
       const yrs = (cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[tier] && cfg.TIER_DISPLAY[tier].warranty && cfg.TIER_DISPLAY[tier].warranty.workmanshipYears)
         || (cfg && cfg.TIER_LABOR_YEARS && cfg.TIER_LABOR_YEARS[tier])
         || ({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier] || 0;
-      const warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
+      let warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
         ? cfg.tierWarrantyText(tier)
         : (tier === 'economy'
           ? '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
           : (yrs ? yrs + '-year written workmanship (labor) warranty.' : 'Written workmanship (labor) warranty per your package — see your estimate.'));
+      // A roof that is not GAF shingles carries no GAF System Plus (tenant-rules.js, 2026-12-22).
+      if (TR && typeof TR.gafSystemPlusFits === 'function' && data && (data.gafSystemPlus === false || !TR.gafSystemPlusFits(data.estimateLineItems))) warrantyText = TR.withoutSystemPlus(warrantyText);
       const work = yrs ? (yrs + '-Year Workmanship') : 'Workmanship';
-      const pledge = lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
+      // A proposal prints Joe's Dec 25 2026 estimate sentence; a contract keeps the Pledge promise.
+      const pledge = (opts && opts.estimate) ? 'NBD Pledge: ' + ((cfg && cfg.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
+        : lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
       if (opts && opts.v1) {
         // Clause set v1 (flag docClauseSetV1): WAR-6 is the one definition of the NBD Pledge, so the old broad sentence
         // does not print in this box. The tier, labor and manufacturer lines stay.
@@ -3056,7 +3430,7 @@ window.NBDDocGen = {
     lineItemsHTML += `
       <tr class="total-row">
         <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
-        <td class="price-column"><span class="total-price">${merged.totalPrice}</span></td>
+        <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
 
@@ -3082,6 +3456,17 @@ window.NBDDocGen = {
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
+    // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
+    // date (_validThroughLabel: the estimate's saved validThrough, else 30
+    // days from the estimate's created day, else from this proposal's date).
+    // Render-time only: the stored clause
+    // and the default stay as they are, a clause the company reworded prints
+    // as written, and with no usable date it prints as before.
+    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date, merged.estimateIssuedYmd);
+    const liabilityClause = _vtLabel
+      ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
+        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vtLabel + '.')
+      : cp.limitationOfLiability;
 
     // Standard terms — all rep-editable via Settings → Company Profile.
     const termsHTML = `
@@ -3095,7 +3480,7 @@ window.NBDDocGen = {
         <br/><br/>
         <strong>Warranty Disclaimer:</strong> ${this._escClause(cp.materialsWarrantyDisclaimer)}
         <br/><br/>
-        <strong>Limitation of Liability:</strong> ${this._escClause(cp.limitationOfLiability)}
+        <strong>Limitation of Liability:</strong> ${this._escClause(liabilityClause)}
         ${stat.lien ? `<br/><br/><strong>Mechanic's Liens:</strong> ${this._escHtml(stat.lien)}` : ''}
       </div>
     `;
@@ -3150,7 +3535,7 @@ window.NBDDocGen = {
             ${this._jobWarrantyText(merged) === '' ? '' : `<!-- WARRANTY -->
             <div class="section">
               <div class="section-title">Warranty Coverage</div>
-              ${this.renderWarrantyFor(merged)}
+              ${this.renderWarrantyFor(merged, { estimate: true })}
             </div>`}
 
             <!-- PHOTOS -->
@@ -3224,7 +3609,9 @@ window.NBDDocGen = {
     // The contract form supplies `contractPrice`, but the template uses the
     // {{totalPrice}} token — thread it through so a binding contract shows the
     // rep-entered price, never the $0.00 mergeFields placeholder.
-    merged.totalPrice = merged.contractPrice || merged.totalPrice || data.total || '';
+    merged.totalPrice = this._moneyText(merged.contractPrice || merged.totalPrice || data.total || '');
+    merged.startDate = this._longDateText(merged.startDate);
+    merged.estimatedCompletion = this._longDateText(merged.estimatedCompletion);
 
     // Itemized scope & pricing: the contract collects line items (required in the
     // pre-flight modal) — render them so the binding contract states exactly what
@@ -3257,6 +3644,13 @@ window.NBDDocGen = {
               </div>`;
     }
 
+    const roofDetailRows = this._roofDetailRows(data), roofColorLine = this._roofColorLine(data);
+    const roofDetailsHTML = roofDetailRows.length ? `
+              <div style="margin: 0.1in 0; margin-top: 0.12in;">
+                <strong>Roof Details:</strong><br/>
+                ${roofDetailRows.map((l) => this._escHtml(this._noTok(l.label + ': ' + l.text))).join('<br/>')}${roofColorLine ? '<br/>' + this._escHtml(roofColorLine) : ''}
+              </div>` : '';
+
     // Kentucky SB 153 (2026-09-27). For a Kentucky insurance job — or an
     // insurance job whose state is unknown (fail closed) — the contract
     // carries the contractor's mailing address (KRS 367.624(1)), the two
@@ -3269,7 +3663,9 @@ window.NBDDocGen = {
     // pay, no co-payee language anywhere.
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
-    const paymentMethodsText = _J ? _J.stripAssignmentSentences(cp.paymentMethodsNoCash) : cp.paymentMethodsNoCash;
+    const savedMethods = _J ? _J.stripAssignmentSentences(cp.paymentMethodsNoCash) : cp.paymentMethodsNoCash;
+    // No card fee on a Kentucky insurance job (card-fee.js isKyInsurance), so its contract never quotes one.
+    const paymentMethodsText = (stat.j && stat.j.kyInsurance) ? this._withoutCardFee(savedMethods) : savedMethods;
     // Clause set v1 (flag docClauseSetV1, default off): null when off, and every slot below prints the original markup.
     const v1 = this._clauseV1On() ? this._clauseSetV1(data, merged, cp, stat) : null;
     this._lastClauseSet = v1 ? { refs: v1.refs, missing: v1.missing, variant: v1.variant } : null;
@@ -3318,7 +3714,7 @@ window.NBDDocGen = {
                 <strong>Description of Work:</strong><br/>
                 {{projectDescription}}
               </div>
-              ${lineItemsTableHTML}
+              ${lineItemsTableHTML}${roofDetailsHTML}
               <div style="margin: 0.1in 0; margin-top: 0.08in;">
                 <strong>Contract Price:</strong> {{totalPrice}}<br/>
                 <strong>Start Date:</strong> {{startDate}}<br/>
@@ -3517,12 +3913,12 @@ window.NBDDocGen = {
 
           <div class="document-content" style="font-size: 10px;">
             <!-- OVERALL CONDITION -->
-            <div class="section">
+            ${merged.overallDescription ? `<div class="section">
               <div class="section-title">Overall Condition</div>
               <div class="summary-text">
                 {{overallDescription}}
               </div>
-            </div>
+            </div>` : ''}
 
             <!-- ROOF CONDITION -->
             ${merged.roofCondition ? `<div class="section">
@@ -3614,6 +4010,11 @@ window.NBDDocGen = {
     // Re-resolve after spread, in case `data` carried explicit null/empty.
     merged.codeCycle = data.codeCycle || cp.codeCycle;
     merged.codeJurisdiction = data.codeJurisdiction || cp.codeJurisdiction;
+    // Grok QA 2026-12-20: no form field is named claimantName and the cost the
+    // rep types is estimatedRepairCost, so the report printed a blank claimant
+    // and $0.00. The homeowner is the claimant; the typed cost is the cost.
+    if (!merged.claimantName) merged.claimantName = merged.homeownerName || '';
+    const _repairCostText = this._moneyText(merged.estimatedRepairCost || merged.totalPrice || '');
 
     // Restoration scope — render the assessor's scope items (array or newline
     // text); never the old hardcoded 7-item list.
@@ -3634,7 +4035,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Insurance Claim Report</title>
+        <title>${this._docTitleCompany()} - Roof Damage Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -3645,7 +4046,7 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Insurance Damage Report</div>
+          <div class="document-title">Roof Damage Report</div>
 
           <div class="document-subtitle">
             <div><strong>Claim Number:</strong> {{claimNumber}}</div>
@@ -3669,7 +4070,7 @@ window.NBDDocGen = {
               <div class="section-title">Damage Assessment & Cause</div>
               <div style="margin: 0.1in 0;">
                 ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
-                <strong>Estimated Repair Cost:</strong> {{totalPrice}}
+                <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
               </div>
               ${merged.damageNotes ? `<div class="summary-text" style="margin-top: 0.1in;">
                 {{damageNotes}}
@@ -3846,7 +4247,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   renderCustomerReport(data = {}) {
     const cp = data.companyProfile || (window._legal ? window._legal() : (window.NBD_COMPANY_PROFILE_DEFAULTS || {}));
     const C = this._resolveCompany();
-    const L = this._letterhead(data);
+    const L = this._letterhead(data); // every field but the address comes back escaped
     const esc = (s) => String(s == null ? '' : s)
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -3871,14 +4272,13 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       if (v == null || v === '') return null;
       const n = parseFloat(String(v).replace(/[^0-9.\-]/g,''));
       if (!isFinite(n)) return null;
-      return '$' + n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+      return '$' + n.toLocaleString(undefined, { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
     };
 
     const customer = data.customer || {};
     const project = data.project || {};
     const timeline = Array.isArray(data.timeline) ? data.timeline : [];
     const estimates = Array.isArray(data.estimates) ? data.estimates : [];
-    const notes = Array.isArray(data.notes) ? data.notes : [];
 
     const fullName = customer.name
       || ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
@@ -3896,7 +4296,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     // fallback for a load order this file can't otherwise guarantee.
     const STAGE_LABELS = {
       new: 'New', contacted: 'Contacted', inspected: 'Inspected',
-      claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Meeting',
+      claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Mtg',
       adjuster_inspection_done: 'Adjuster Done', scope_received: 'Scope Received',
       estimate_submitted: 'Estimate Submitted', supplement_requested: 'Supplement Requested',
       supplement_approved: 'Supplement Approved', contract_signed: 'Contract Signed',
@@ -3907,7 +4307,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [
@@ -3961,7 +4361,10 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 
     const estimateRowsHtml = estimates.map(e => {
       const title = e.title || e.name || 'Estimate';
-      const amount = (e.amount != null && e.amount !== '') ? (fmtMoney(e.amount) || 'Draft') : 'Draft';
+      // The price is in grandTotal (V2) or total / amount (Classic). Reading
+      // `amount` alone printed every V2 estimate as "Draft".
+      const price = [e.grandTotal, e.total, e.amount].find((v) => v != null && v !== '');
+      const amount = parseFloat(String(price).replace(/[^0-9.\-]/g, '')) > 0 ? fmtMoney(price) : 'Draft';
       const created = e.createdAt ? fmtDate(e.createdAt) : '—';
       const note = e.notes || e.description || '';
       return `
@@ -3969,15 +4372,8 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
         ${note ? `<tr class="est-note"><td colspan="3">${esc(note)}</td></tr>` : ''}`;
     }).join('');
 
-    const notesBlocksHtml = notes.map(n => `
-      <div class="note-card">
-        <div class="note-meta">${esc(n.createdBy || 'Note')} &middot; ${esc(n.createdAt ? fmtDateTime(n.createdAt) : '')}</div>
-        <div class="note-body">${esc(n.text || '').replace(/\n/g, '<br>')}</div>
-      </div>`).join('');
-
     const serviceArea = esc(cp.serviceArea || '');
-    const tagline = esc(L.tagline);
-    const disclaimer = cp.cancellationProposalShort ? esc(cp.cancellationProposalShort) : '';
+    // No right-to-cancel line in the footer: this report is not an agreement.
     const customerRowsFinal = customerRowsHtml || `<tr><td class="kv-k">Customer</td><td class="kv-v">${esc(fullName)}</td></tr>`;
 
     return `<!DOCTYPE html>
@@ -3997,7 +4393,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   .doc-hdr-contact{font:600 10.5px/1.5 Barlow,sans-serif;text-align:right;color:rgba(255,255,255,.92);letter-spacing:.02em;}
   .doc-hdr-contact > div + div{margin-top:1px;}
   .doc-hdr-co{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin-top:10px;}
-  .doc-hdr-tag{font:italic 400 12px/1.3 Georgia,serif;color:${C.colors.accent};margin-top:2px;}
+  .doc-hdr-tag{font:italic 400 12px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;color:${C.colors.accent};margin-top:2px;}
   .doc-hdr-row{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.18);font:600 10.5px/1.4 Barlow,sans-serif;color:rgba(255,255,255,.86);letter-spacing:.02em;}
 
   .doc-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:2px;font-size:26px;color:${C.colors.secondary};text-align:center;margin:18px 36px 4px 36px;padding-bottom:10px;border-bottom:3px solid ${C.colors.accent};}
@@ -4026,13 +4422,8 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   table.est td.num{text-align:right;font-weight:700;color:${C.colors.accent};font-family:'Barlow Condensed',sans-serif;font-size:14px;}
   table.est tr.est-note td{background:#fafafa;color:#666;font-size:11px;font-style:italic;padding-top:6px;padding-bottom:10px;}
 
-  .note-card{background:#fafbfc;border-left:3px solid ${C.colors.accent};border-radius:0 6px 6px 0;padding:10px 14px;margin-bottom:8px;page-break-inside:avoid;break-inside:avoid;}
-  .note-meta{font:600 10px/1.3 Barlow,sans-serif;color:#666;margin-bottom:4px;}
-  .note-body{font:500 12px/1.5 Barlow,sans-serif;color:#12223d;word-wrap:break-word;}
-
   .doc-ftr{margin-top:24px;padding:14px 36px 18px 36px;background:linear-gradient(180deg,${C.colors.secondary} 0%,${C.colors.primary} 100%);color:rgba(255,255,255,.92);border-top:4px solid ${C.colors.accent};text-align:center;font:600 10px/1.5 Barlow,sans-serif;letter-spacing:.04em;}
   .doc-ftr .ftr-brand{display:block;font:800 11px/1.2 Barlow,sans-serif;color:#fff;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px;}
-  .doc-ftr .ftr-disc{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-top:6px;line-height:1.4;font-style:italic;}
   /* Credential badge row — same markup/asset lookup as affiliateRow() in
      document-generator-templates.js (window.NBD_BADGE_ASSETS), re-skinned
      to this template's palette since it doesn't share a stylesheet. */
@@ -4049,7 +4440,8 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     body{padding:0;}
     .page{max-width:none;margin:0;box-shadow:none;border-radius:0;}
     h2{page-break-after:avoid;break-after:avoid;}
-    .tl-row,.note-card{page-break-inside:avoid;break-inside:avoid;}
+    .tl-row{page-break-inside:avoid;break-inside:avoid;}
+    .doc-ftr{margin-top:12px;padding:10px 36px 12px 36px;page-break-inside:avoid;break-inside:avoid;page-break-before:avoid;break-before:avoid;}
     @page{size:letter;margin:0.4in;}
   }
 </style></head>
@@ -4057,20 +4449,20 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 <div class="page">
   <div class="doc-hdr">
     <div class="doc-hdr-top">
-      ${logoSrc ? `<img class="doc-hdr-logo" src="${logoSrc}" alt="${esc(L.name)}"/>` : ''}
+      ${logoSrc ? `<img class="doc-hdr-logo" src="${logoSrc}" alt="${L.name}"/>` : ''}
       <div class="doc-hdr-contact">
-        ${L.phone ? `<div>${esc(L.phone)}</div>` : ''}
-        ${L.email ? `<div>${esc(L.email)}</div>` : ''}
-        ${L.website ? `<div>${esc(L.website)}</div>` : ''}
+        ${L.phone ? `<div>${L.phone}</div>` : ''}
+        ${L.email ? `<div>${L.email}</div>` : ''}
+        ${L.website ? `<div>${L.website}</div>` : ''}
       </div>
     </div>
-    <div class="doc-hdr-co">${esc(L.name)}</div>
-    <div class="doc-hdr-tag">${tagline}</div>
-    <div class="doc-hdr-row">${[esc(L.phone), esc(L.email), esc(L.website), L.address && esc(L.address), serviceArea].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
+    <div class="doc-hdr-co">${L.name}</div>
+    <div class="doc-hdr-tag">${L.tagline}</div>
+    <div class="doc-hdr-row">${[L.phone, L.email, L.website, L.address && esc(L.address), serviceArea].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
   </div>
 
   <div class="doc-title">Customer Report</div>
-  <div class="doc-sub">Prepared by ${esc(L.name)} &middot; ${esc(today)}</div>
+  <div class="doc-sub">Prepared by ${L.name} &middot; ${esc(today)}</div>
 
   <div class="section">
     <h2>Customer</h2>
@@ -4097,18 +4489,11 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     </table>
   </div>` : ''}
 
-  ${notes.length ? `
-  <div class="section">
-    <h2>Notes</h2>
-    ${notesBlocksHtml}
-  </div>` : ''}
-
   ${this.affiliateRow ? this.affiliateRow() : ''}
 
   <div class="doc-ftr">
-    <span class="ftr-brand">${esc(L.name)}</span>
-    <span>${[esc(L.phone), esc(L.email), esc(L.website)].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
-    ${disclaimer ? `<span class="ftr-disc">${disclaimer}</span>` : ''}
+    <span class="ftr-brand">${L.name}</span>
+    <span>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
   </div>
 </div>
 </body></html>`;
@@ -4466,3 +4851,66 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) { console.error('[doc-generator] dispatch ' + action + ' failed:', e); }
   });
 })();
+
+// "Your PDF Templates" (/pro/pdf-templates, 2026-12-18): one row under the
+// Library's Roofing Contract. Built here, in the lazy docgen bundle, because
+// dashboard.html and the boot scripts sit at their size ceilings
+// (tests/dashboard-boot-budget). Runs when this bundle loads and again from
+// dashboard-ui.js _injectBlankButtons when the Library opens. Idempotent.
+window._injectPdfTemplatesRow = function () {
+  Promise.resolve().then(window._injectTemplateBuilderRow); // goes in above this row, so it runs after it
+  var c = document.querySelector('.tl-doc-row[data-target="contract"]'), p = c && c.parentNode;
+  if (!p || p.querySelector('a[href="/pro/pdf-templates"]')) return;
+  // [tag, class, text, parent index]: built with textContent, no markup strings.
+  var made = [];
+  [['a', 'tl-doc-row'], ['div', 'tl-doc-icon chip-green', '\uD83D\uDCCE', 0], ['div', 'tl-doc-info', '', 0],
+   ['div', 'tl-doc-name', 'Your PDF Templates', 2],
+   ['div', 'tl-doc-desc', 'Upload your own contract PDF, fill it for a customer, and make a signing link to share yourself', 2],
+   ['div', 'tl-doc-arrow', '\u2192', 0]].forEach(function (s) {
+    var n = document.createElement(s[0]);
+    n.className = s[1];
+    if (s[2]) n.textContent = s[2];
+    if (made.length) made[s[3]].appendChild(n);
+    made.push(n);
+  });
+  made[0].setAttribute('href', '/pro/pdf-templates');
+  p.insertBefore(made[0], p.children[[].indexOf.call(p.children, c) + 1] || null);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  var count = p.querySelectorAll('.tl-doc-row').length;
+  if (n) n.textContent = count + ' docs';
+  // The filter chips count the same rows (J-006 SWP-022: "Contracts 5" sat
+  // over a section reading "6 docs", and All stayed one short).
+  var cat = p.closest && p.closest('.tl-category');
+  var key = cat ? cat.getAttribute('data-cat') : '';
+  var chip = key && document.querySelector('.tl-filter-btn[data-arg="' + key + '"] .tl-filter-count');
+  if (chip) chip.textContent = String(count);
+  var all = document.querySelector('.tl-filter-btn[data-arg="all"] .tl-filter-count');
+  if (all) all.textContent = String(document.querySelectorAll('#tlCategories .tl-doc-row').length);
+};
+try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }
+
+// Template Builder (2026-12-22, J-055): the Library row for /pro/template-builder,
+// above Your PDF Templates. Only with the templateBuilder switch on (off by
+// default), so nothing shows until it is turned on. Idempotent.
+window._injectTemplateBuilderRow = function () {
+  if (!(window.NBDFlags && window.NBDFlags.enabled('templateBuilder'))) return;
+  var pdf = document.querySelector('a.tl-doc-row[href="/pro/pdf-templates"]'), p = pdf && pdf.parentNode;
+  if (!p || p.querySelector('a[href="/pro/template-builder"]')) return;
+  var row = pdf.cloneNode(true);
+  row.setAttribute('href', '/pro/template-builder');
+  row.querySelector('.tl-doc-icon').textContent = '\uD83E\uDDF1';
+  row.querySelector('.tl-doc-name').textContent = 'Template Builder';
+  row.querySelector('.tl-doc-desc').textContent = 'Start from a ready-made format, make it yours, pick a look, and fill it in for a customer';
+  p.insertBefore(row, pdf);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  var count = p.querySelectorAll('.tl-doc-row').length;
+  if (n) n.textContent = count + ' docs';
+  // The filter chips count this row too, as they do for the one below it.
+  var cat = p.closest && p.closest('.tl-category');
+  var chip = cat && document.querySelector('.tl-filter-btn[data-arg="' + cat.getAttribute('data-cat') + '"] .tl-filter-count');
+  if (chip) chip.textContent = String(count);
+  var all = document.querySelector('.tl-filter-btn[data-arg="all"] .tl-filter-count');
+  if (all) all.textContent = String(document.querySelectorAll('#tlCategories .tl-doc-row').length);
+};
+if (window.addEventListener) window.addEventListener('nbd:flags-loaded', window._injectTemplateBuilderRow);
+window._injectTemplateBuilderRow();

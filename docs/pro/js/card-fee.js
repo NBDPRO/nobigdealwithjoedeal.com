@@ -97,7 +97,9 @@
   /** The pay-page / invoice sentence, or '' unless every condition holds (never while CHARGING_LIVE is false). */
   function disclosureLine(o) {
     o = o || {};
-    if (o.flagOn !== true || !CHARGING_LIVE) return '';
+    // Joe 2026-12-19 "Print it now": the sentence prints while CHARGING_LIVE is still false. Card payments are
+    // taken by hand until a funding-aware charge path exists, so the sentence states the rule the person applies.
+    if (o.flagOn !== true) return '';
     var pct = _pct(o.cardFeePct);
     if (pct === 0 || o.contractHasClause !== true || isKyInsurance(o.state, o.paymentSource)) return '';
     return 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a ' + _pctText(pct) + '% fee; debit and prepaid cards do not.';

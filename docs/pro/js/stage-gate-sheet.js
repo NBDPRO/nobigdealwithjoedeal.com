@@ -30,15 +30,18 @@
 
   const JOB_TYPES = [
     { value: 'insurance', label: 'Insurance' },
-    { value: 'cash', label: 'Cash' },
+    { value: 'cash', label: 'Retail' },
     { value: 'finance', label: 'Finance' },
     { value: 'warranty', label: 'Warranty' },
     { value: 'service', label: 'Service' },
+    { value: 'repair', label: 'Repair' },
   ];
 
   // How each gate field is asked for. Anything not listed is a text box.
   const KIND = {
     jobType: 'jobType',
+    // J-041: Funding and Work Type are one pick each, Trades any number.
+    fundingType: 'choice', workType: 'choice', trades: 'multi',
     insCarrier: 'text', claimNumber: 'text', policyNumber: 'text', financeCompany: 'text',
     dateOfLoss: 'date',
     // NBD-0308 (2026-12-15): the job schedule — a day plus an optional start
@@ -58,6 +61,13 @@
   };
 
   const str = (v) => String(v == null ? '' : v).trim();
+  // J-041 lists from job-classification.js (window.NBDJobClass).
+  const JC = () => (root && root.NBDJobClass) || null;
+  function choicesFor(field) {
+    const jc = JC();
+    if (!jc) return [];
+    return field === 'fundingType' ? jc.FUNDING : field === 'workType' ? jc.WORK_TYPES : field === 'trades' ? jc.TRADES : [];
+  }
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function _estValue(est) {
@@ -126,6 +136,21 @@
     for (const f of fields || []) {
       const raw = v[f.field];
       switch (f.kind) {
+        case 'choice': {
+          const t = str(raw);
+          if (!choicesFor(f.field).some((o) => o.value === t)) return { ok: false, field: f.field, error: 'Pick ' + f.label + '.' };
+          patch[f.field] = t;
+          break;
+        }
+        case 'multi': {
+          const allowed = choicesFor(f.field).map((o) => o.value);
+          const picked = (Array.isArray(raw) ? raw : []).filter((x) => allowed.includes(x));
+          if (!picked.length) return { ok: false, field: f.field, error: 'Pick at least one of ' + f.label + '.' };
+          // Trades are only ever added: keep what the job already lists.
+          const have = Array.isArray((lead || {})[f.field]) ? lead[f.field] : [];
+          patch[f.field] = have.concat(picked.filter((x) => !have.includes(x)));
+          break;
+        }
         case 'jobType': {
           const t = str(raw).toLowerCase();
           if (!JOB_TYPES.some((j) => j.value === t)) return { ok: false, field: f.field, error: 'Pick the job type.' };
@@ -181,6 +206,13 @@
         }
       }
     }
+    // J-041: Funding / Work Type set the pipeline track (jobType), as the
+    // lead modal does, unless the rep picked a job type here.
+    if ((patch.fundingType || patch.workType) && !patch.jobType && JC()) {
+      const l = lead || {};
+      const t = JC().deriveTrack(patch.fundingType || l.fundingType, patch.workType || l.workType, l.jobType || '');
+      if (t && t !== l.jobType) patch.jobType = t;
+    }
     // Re-check against the real gate: the sheet can never let a move through
     // that the kanban would refuse.
     if (typeof c.missingFn === 'function') {
@@ -198,6 +230,13 @@
       return '<div class="sgs-field" data-sgs-field="jobType"><span class="sgs-label">' + esc(f.label) + '</span>' +
         '<div class="sgs-choices">' + JOB_TYPES.map((j) =>
           '<button type="button" class="sgs-choice" data-sgs="pick" data-field="jobType" data-value="' + j.value + '" aria-pressed="false">' + esc(j.label) + '</button>').join('') +
+        '</div></div>';
+    }
+    if (f.kind === 'choice' || f.kind === 'multi') {
+      const act = f.kind === 'multi' ? 'toggle' : 'pick';
+      return '<div class="sgs-field" data-sgs-field="' + esc(f.field) + '"><span class="sgs-label">' + esc(f.label) + '</span>' +
+        '<div class="sgs-choices">' + choicesFor(f.field).map((c) =>
+          '<button type="button" class="sgs-choice" data-sgs="' + act + '" data-field="' + esc(f.field) + '" data-value="' + esc(c.value) + '" aria-pressed="false">' + esc(c.label) + '</button>').join('') +
         '</div></div>';
     }
     if (f.kind === 'permit') {
@@ -270,8 +309,9 @@
           if (!(i.dataset.field in typed)) return;
           if (i.type === 'checkbox') i.checked = !!typed[i.dataset.field]; else i.value = typed[i.dataset.field];
         });
-        box.querySelectorAll('[data-sgs="pick"]').forEach((b) => {
-          const on = picks[b.dataset.field] === b.dataset.value;
+        box.querySelectorAll('[data-sgs="pick"], [data-sgs="toggle"]').forEach((b) => {
+          const p = picks[b.dataset.field];
+          const on = Array.isArray(p) ? p.includes(b.dataset.value) : p === b.dataset.value;
           b.classList.toggle('is-on', on);
           b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
@@ -296,6 +336,13 @@
         if (!t || busy) return;
         const act = t.dataset.sgs;
         if (act === 'cancel') { close(null); return; }
+        if (act === 'toggle') {
+          const cur = Array.isArray(picks[t.dataset.field]) ? picks[t.dataset.field] : [];
+          picks[t.dataset.field] = cur.includes(t.dataset.value) ? cur.filter((x) => x !== t.dataset.value) : cur.concat(t.dataset.value);
+          err.textContent = '';
+          render();
+          return;
+        }
         if (act === 'pick') {
           picks[t.dataset.field] = t.dataset.value;
           // A job type decides which fields the stage needs — re-plan.

@@ -721,7 +721,7 @@
    * → { subtotalCents, taxCents, grandTotalCents, minJobApplied,
    *     subtotal, tax, grandTotal }
    *
-   * Upgrades add at face AFTER the engine's nearest-$25 rounding. The one
+   * Upgrades add at face AFTER the engine's $25 rounding (up). The one
    * exception is the job minimum: when the base scope was floored (a $200
    * cleaning billed at a $350 minimum), stacking a $2,880 guard on the
    * FLOORED figure would bill the $150 floor gap on a job that is no longer
@@ -755,9 +755,10 @@
       if (minCharge == null) {
         throw new Error('[NBDUpgrades] base.minJobCharge is required when the job minimum applied');
       }
-      var roundTo = num(base.roundTo) || 25;
-      var unfloored = Math.round((sub + tax) / roundTo) * roundTo;   // resolveEstimate's own rounding
-      var combined = Math.round(unfloored * 100) + upg + upgTax;
+      var stepCents = Math.round((num(base.roundTo) || 25) * 100);
+      // resolveEstimate's own rounding: UP to the next step, in cents (2026-12-20)
+      var unflooredCents = Math.ceil((Math.round(sub * 100) + Math.round(tax * 100)) / stepCents) * stepCents;
+      var combined = unflooredCents + upg + upgTax;
       var minCents = Math.round(minCharge * 100);
       if (combined < minCents) { grandCents = minCents; minApplied = true; } else { grandCents = combined; }
     } else {

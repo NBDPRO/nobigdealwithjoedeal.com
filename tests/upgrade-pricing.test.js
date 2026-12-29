@@ -415,8 +415,10 @@ test('K5 new gutters → Alu-Rex DoublePro; cleaning (existing gutters) → Gutt
   eq(offerMap(U.offeredFor(K5, ctxFor(K5, k5, { newGutters: false }))).alurex.name, 'Alu-Rex Gutter Clean Pro gutter guard', 'ctx.newGutters override');
 });
 
-test('silent pre-tick guard: K5\'s pre-ticked RFG GAPR hides the apron upgrade; untick it and the upgrade returns', () => {
-  const on = offerMap(U.offeredFor(K5, ctxFor(K5, k5)));
+// RFG GAPR is an optional line: it starts unticked since 2026-12-22.
+test('K5\'s RFG GAPR line, ticked, hides the apron upgrade; unticked (as it starts) the upgrade is offered', () => {
+  truthy(!k5.lines.some((l) => l.code === 'RFG GAPR'), 'fixture: apron starts unticked');
+  const on = offerMap(U.offeredFor(K5, ctxFor(K5, resolve(K5, { 1: { qty: 137 }, 7: { include: true } }))));
   eq(on.gutter_apron.state, 'hidden', 'apron with RFG GAPR in scope');
   truthy(/base scope/.test(on.gutter_apron.reason), 'reason names the base scope');
   const off = resolve(K5, { 1: { qty: 137 }, 7: { include: false } });
@@ -450,12 +452,12 @@ test('6" aluminum K-style is eligible; K6 already has 3x4 downspouts → step-up
   truthy(/already 3x4/.test(m.downspout_3x4_step_up.reason), 'step-up reason');
 });
 
-test('Guards Package: guard is the base → leaf group hidden; its pre-ticked drain hides the drain upgrade', () => {
+test('Guards Package: guard is the base → leaf group hidden; its drain line, ticked, hides the drain upgrade', () => {
   const id = 'jt_gi_gutters_guards_package';
-  const r = resolve(id);
+  const r = resolve(id, { 8: { include: true } });
   const m = offerMap(U.offeredFor(id, ctxFor(id, r)));
   LEAF.forEach((l) => { eq(m[l].state, 'hidden', l); truthy(/base scope/.test(m[l].reason), l + ' reason'); });
-  eq(m.underground_drain.state, 'hidden', 'drain pre-ticked');
+  eq(m.underground_drain.state, 'hidden', 'drain ticked');
   const r2 = resolve(id, { 8: { include: false } });
   eq(offerMap(U.offeredFor(id, ctxFor(id, r2))).underground_drain.state, 'needs_price', 'drain offered once unticked');
 });
@@ -757,7 +759,7 @@ test('emitter without a drain is refused; with a priced drain, or a drain alread
   eq(both.upgradeCents, 40 * 1000 + 2 * 2500, 'both cents');
   eq(both.rows.map((r) => r.upgradeId).join(','), 'underground_drain,popup_emitter', 'library order, not pick order');
   const gp = 'jt_gi_gutters_guards_package';
-  const inBase = U.price([{ id: 'popup_emitter', qty: 2 }], ctxFor(gp, resolve(gp)), ov);
+  const inBase = U.price([{ id: 'popup_emitter', qty: 2 }], ctxFor(gp, resolve(gp, { 8: { include: true } })), ov);
   eq(inBase.errors.length, 0, 'drain in base satisfies the emitter');
   const drainBad = U.price([{ id: 'popup_emitter', qty: 2 }, { id: 'underground_drain', qty: 0 }], ctxFor(K5, k5), ov);
   eq(drainBad.rows.length, 0, 'an invalid drain cannot carry the emitter');
@@ -984,28 +986,28 @@ test('a $720 guard on a floored job: the floor gap is NOT billed on top — the 
   const priced = U.price([{ id: 'amerimax_lockin_mesh', qty: 120 }], ctxFor(RESEAL, small, { taxRate: smallPayload.taxRate }));
   eq(priced.upgradeCents, 72000, 'quote');
   const est = U.applyToEstimate(smallPayload, priced, { minJobCharge: small.minJobCharge });
-  const unfloored = Math.round((smallPayload.subtotal + smallPayload.tax) / 25) * 25;
+  const unfloored = Math.ceil((smallPayload.subtotal + smallPayload.tax) / 25) * 25;   // the engine rounds UP (2026-12-20)
   truthy(unfloored < 350, 'fixture: the engine total sits under the floor');
   eq(cents(est.grandTotal), cents(unfloored) + 72000 + priced.taxCents, 'grand total = engine total + quote');
   truthy(cents(est.grandTotal) < 35000 + 72000 + priced.taxCents, 'the floor gap was billed on top');
   eq(est.minJobApplied, false, 'minJobApplied cleared');
 });
 
-test('the floor unwind rounds exactly as the engine does (a total that rounds DOWN to the $25)', () => {
+test('the engine rounds UP to the $25 (2026-12-20), and upgrades add on top of exactly that', () => {
   // Mobilization + two end caps: $333.36 before rounding. (Both start at 0
   // since 2026-12-14, so the counts are given here.)
-  // The engine (estimate-logic-engine.js) rounds that to $325 and floors it
-  // to $350; a Math.ceil unwind would say $350 and bill $25 that the engine
-  // never charged. The fixture above ($321 → $325) cannot tell the two apart.
+  // UPDATED 2026-12-20 (Joe): totals round UP to the next $25. The engine now
+  // quotes $350 (was nearest: $325, then floored to $350), which meets the
+  // $350 floor, so the job is not floored and the upgrade adds on top of $350.
   const r = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { qty: 2 }, 3: { include: false } });
-  const pay = JT.buildEstimatePayload(r, { name: 'floored, rounds down' });
-  eq(pay.minJobApplied, true, 'fixture floored');
+  const pay = JT.buildEstimatePayload(r, { name: 'rounds up to the floor' });
   const raw = pay.subtotal + pay.tax;
-  eq(Math.round(raw / 25) * 25, 325, 'fixture: engine rounds down to 325');
-  truthy(Math.ceil(raw / 25) * 25 !== 325, 'fixture: ceil would disagree');
+  eq(Math.ceil(raw / 25) * 25, 350, 'fixture: engine rounds up to 350');
+  eq(cents(pay.grandTotal), 35000, 'the saved total is the rounded-up $350');
+  eq(pay.minJobApplied, false, 'meets the floor, so not floored');
   const priced = U.price([{ id: 'amerimax_lockin_mesh', qty: 120 }], ctxFor(RESEAL, r, { taxRate: pay.taxRate }));
   const est = U.applyToEstimate(pay, priced, { minJobCharge: r.minJobCharge });
-  eq(cents(est.grandTotal), 32500 + 72000 + priced.taxCents, 'grand total = the engine\'s own $325 + quote');
+  eq(cents(est.grandTotal), 35000 + 72000 + priced.taxCents, 'grand total = the engine\'s own $350 + quote');
 });
 
 test('applyToEstimate refuses a payload that does not match the quote', () => {

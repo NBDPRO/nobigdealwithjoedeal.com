@@ -5,7 +5,7 @@
  * covers the plan, the caps, dark, softFail and the opt-out; this one runs the
  * real run against the real crmMcp filing path (runTool -> fileItemOnce):
  * each lane files once, the second run dedupes, a decided item is not
- * re-filed inside its window (counted from the decision), drafts land "Not checked by Quinn", every item
+ * re-filed inside its window (counted from the decision), drafts land "Not checked by Lincoln", every item
  * carries keyPlatform 'server' and its dedupe key, an opted-out company is
  * untouched, and no review ask is ever drafted.
  * Emulator bucket (tests/ci-manifest.json "emulator"; ci.yml emulator steps).
@@ -68,7 +68,7 @@ const L = require(path.join(ROOT, 'functions', 'agent-mcp-logic.js'));
     Object.keys(want).every((k) => byKey[k] && byKey[k].kind === want[k][0] && byKey[k].botId === want[k][1] && byKey[k].status === 'pending'));
   ok('every item is stamped keyPlatform "server" and the server key id', first.every((i) => i.keyPlatform === 'server' && i.keyId === P.SERVER_KEY_ID.slice(0, 12)));
   const drafts = first.filter((i) => i.kind === 'draft_text');
-  ok('post-job drafts land "Not checked by Quinn" (the step-8 gate)', drafts.length === 2 && drafts.every((i) => L.quinnState(i) === 'unchecked' && L.quinnLabel(i) === 'Not checked by Quinn'));
+  ok('post-job drafts land "Not checked by Lincoln" (the step-8 gate)', drafts.length === 2 && drafts.every((i) => L.quinnState(i) === 'unchecked' && L.quinnLabel(i) === 'Not checked by Lincoln'));
   ok('the owner cannot send one without the extra confirm tap', drafts.every((i) => !!L.sendGateProblem(i, false) && L.sendGateProblem(i, true) === null));
   ok('drafts carry the company name and the STOP line, and are never a review ask',
     drafts.every((i) => /Acme Roofing/.test(i.text) && L.hasStopLine(i.text) && i.purpose !== 'review_ask' && !L.isReviewAskDraft(i)));

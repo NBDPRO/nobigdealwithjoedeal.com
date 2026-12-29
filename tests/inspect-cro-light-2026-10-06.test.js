@@ -25,7 +25,7 @@ function ok(name, cond, detail) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const raw = fs.readFileSync(path.join(ROOT, 'docs', 'inspect.html'), 'utf8').replace(/\r\n/g, '\n');
+const raw = fs.readFileSync(path.join(ROOT, 'docs', 'roof-health-report.html'), 'utf8').replace(/\r\n/g, '\n');
 // Comments stripped so a commented-out line can't satisfy (or trip) a check.
 const html = raw.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
 // Visible text only: the JSON-LD schema-entity partial is owned elsewhere (#2203).
@@ -36,7 +36,7 @@ ok('no "within the hour" anywhere on /inspect', !/within\s+the\s+hour/i.test(htm
 ok('the hero phone line says "usually the same day"',
   /class="phone-sub"[^>]*>[^<]*usually the same day/i.test(html));
 // Jo, 2026-10-14: the headline drops "24-Hour" (it read as a 24-hour inspection); the badge keeps the reply promise.
-ok('the headline is "Free Roof Inspection" (Jo, 2026-10-14)', /<h1>\s*Free\s*<span>Roof Inspection<\/span>\s*<\/h1>/.test(html));
+ok('the headline is "Free Roof Check" (Joe, 2026-12-25; was "Free Roof Inspection" 2026-10-14)', /<h1>\s*Free\s*<span>Roof Check<\/span>\s*<\/h1>/.test(html));
 ok('the badge keeps the 24-hour reply promise', /class="hero-badge">Reply within 24 hours, usually the same day</.test(html));
 
 console.log('#5 proof pills');

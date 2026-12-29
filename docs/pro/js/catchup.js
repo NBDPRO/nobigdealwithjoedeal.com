@@ -342,7 +342,7 @@
         const w = e.wrote || {};
         const list = Array.isArray(cur.changeOrders) ? cur.changeOrders : [];
         const last = list[list.length - 1];
-        if (cur.jobValue !== w.jobValue || cur.originalJobValue !== w.originalJobValue || list.length !== w.count || !last || last.at !== w.lastAt) {
+        if (cur.jobValue !== w.jobValue || cur.originalJobValue !== w.originalJobValue || (w.signed != null && L().signedCount(list) !== w.signed) || list.length !== w.count || !last || last.at !== w.lastAt) {
           _progress.log = L().popLog(_progress.log);
           await saveProgress();
           toast('Can\'t undo "' + e.label + '": the job price or its change orders were changed since. Removed from the Undo list.', 'error');
@@ -530,11 +530,13 @@
     // Change orders: the sold price stays on record; each change order is a dated line on top of it.
     const cos = Ln.changeOrdersOf(l);
     secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
-      (cos.length ? '<ul class="cu-list">' + cos.map((c) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + '</li>').join('') + '</ul>' : '') +
+      (cos.length ? '<ul class="cu-list">' + cos.map((c, i) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + (c.signed === true ? ' <span class="cu-dim cu-small">Approved in writing</span>'
+        : ' <button type="button" class="cu-btn" data-cu="co-signed" data-i="' + i + '" data-at="' + esc(c.at) + '" data-cents="' + esc(c.cents) + '" data-id="' + esc(l.id) + '">Mark approved in writing</button>') + '</li>').join('') + '</ul>' : '') +
       '<div class="cu-row"><input type="text" class="cu-date" data-cu="co-label" maxlength="80" placeholder="What changed" aria-label="Change order description">' +
       '<input type="number" inputmode="decimal" step="0.01" class="cu-date" data-cu="co-amt" placeholder="$ amount (− for a credit)" aria-label="Change order amount in dollars">' +
+      '<label class="cu-small"><input type="checkbox" data-cu="co-both"> Approved in writing</label>' +
       '<button type="button" class="cu-btn" data-cu="add-co" data-id="' + esc(l.id) + '">Add</button></div>' +
-      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record.</div></section>';
+      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record. New invoices and the statement include a change order once it is marked approved in writing (signed by both, or the customer\'s email or text approval that you keep).</div></section>';
     return '<article class="cu-card" data-cu-card="job" data-id="' + esc(l.id) + '">' +
       '<div class="cu-card-h"><a class="cu-name" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(leadName(l)) + '</a>' +
         '<span class="cu-booked">' + (item.bookedCents ? money(item.bookedCents) + ' booked <span class="cu-proj">projected</span>' : 'no job value') + '</span></div>' +
@@ -614,7 +616,7 @@
       '<label class="cu-dim cu-small" for="cuCsvFile">Thumbtack › Billing › Download — any CSV with a date and an amount column.</label>' +
       '<input type="file" id="cuCsvFile" accept=".csv,text/csv" class="cu-file" data-key="' + esc(s.key) + '">' +
       (_csv ? '<div class="cu-csv"><strong>' + _csv.rows.length + ' charges</strong>' + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') +
-        '<ul class="cu-list">' + Object.keys(_csv.byMonth).sort().reverse().map((m) => '<li>' + esc(m) + ': ' + esc(exact(_csv.byMonth[m])) + '</li>').join('') + '</ul>' +
+        '<ul class="cu-list">' + Object.keys(_csv.byMonth).sort().reverse().map((m) => { const was = Number(((((_data && _data.spend && _data.spend.months) || {})[m]) || {})[_csv.key]) || 0; return '<li>' + esc(m) + ': ' + esc(exact(_csv.byMonth[m])) + (was && was !== _csv.byMonth[m] ? ' <span class="cu-dim">replaces ' + esc(exact(was)) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
         '<div class="cu-row"><button type="button" class="cu-btn cu-btn-ghost" data-cu="csv-cancel">Cancel</button>' +
         '<button type="button" class="cu-btn cu-btn-primary" data-cu="csv-save">Save these months</button></div></div>' : '') +
       '</div>';
@@ -859,16 +861,29 @@
         const row = b.parentNode;
         const lab = row.querySelector('[data-cu="co-label"]');
         const amt = row.querySelector('[data-cu="co-amt"]');
+        const both = row.querySelector('[data-cu="co-both"]');
         const lead = leadById(id);
         if (!lead || !canWrite()) return;
         // Build on the job as saved now: its price or change orders may have been edited on another page or phone.
         try { await refreshLead(lead, CO_FIELDS); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
-        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now());
+        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now(), !!(both && both.checked));
         if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
         const co = r.patch.changeOrders;
-        const wrote = { jobValue: r.patch.jobValue, originalJobValue: r.patch.originalJobValue, count: co.length, lastAt: co[co.length - 1].at };
+        const wrote = { jobValue: r.patch.jobValue, originalJobValue: r.patch.originalJobValue, count: co.length, lastAt: co[co.length - 1].at, signed: L().signedCount(co) };
         if (await writeLead(id, r.patch, 'Change order ' + lab.value.trim() + ' — ' + leadName(leadById(id)), { kind: 'co', wrote })) { toast('Change order added ✓', 'success'); render(); }
+        return;
+      }
+      if (a === 'co-signed') {
+        const lead = leadById(id);
+        if (!lead || !canWrite()) return;
+        try { await refreshLead(lead, CO_FIELDS); }
+        catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
+        const r = L().markChangeOrderSigned(lead, Number(b.dataset.i), b.dataset.at, b.dataset.cents, Date.now());
+        if (!r.ok) { toast('The change orders on this job changed. Check the list and tap again.', 'info'); render(); return; }
+        const co = r.patch.changeOrders;
+        const wrote = { jobValue: lead.jobValue, originalJobValue: lead.originalJobValue, count: co.length, lastAt: co[co.length - 1].at, signed: L().signedCount(co) };
+        if (await writeLead(id, r.patch, 'Change order signed: ' + co[Number(b.dataset.i)].label + ' — ' + leadName(lead), { kind: 'co', wrote })) { toast('Marked signed ✓', 'success'); render(); }
         return;
       }
       if (a === 'not-win') {

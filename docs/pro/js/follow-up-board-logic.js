@@ -131,6 +131,7 @@
    *   { sections:[{key,label,rows,valueCents}] (always 4, in rank order),
    *     total, valueCents, held:{dnc,snoozed} }
    * opts.waitingDraftIds: { leadId: true } for rows that already have a draft waiting.
+   * opts.cadence: 'touches14' runs the quiet section on the day 1/3/7/14 proposal touches (flag proposalTouches).
    */
   function buildFollowUps(leads, nowMs, opts) {
     var o = opts || {};
@@ -165,7 +166,7 @@
 
     // quiet: the existing board, unchanged, over the leads not already placed above.
     var restForQuiet = live.filter(function (l) { return !used[l.id]; });
-    var board = eb().buildBoard(restForQuiet, now, { waitingDraftIds: waitingIds, minDays: o.minDays });
+    var board = eb().buildBoard(restForQuiet, now, { waitingDraftIds: waitingIds, minDays: o.minDays, cadence: o.cadence });
     out.held.dnc += board.held;
     board.groups.forEach(function (g) {
       g.rows.forEach(function (br) {

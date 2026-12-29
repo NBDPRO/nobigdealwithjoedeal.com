@@ -25,7 +25,7 @@
  * leads/{thumbtack_leads__<id>}, which the Cal.com filter skipped. So the
  * busiest lead channel paged nobody: 74 real leads, 0 alert_outbox rows. The
  * same leads/{leadId} trigger now alerts on the bridge's create as well; see
- * planThumbtack below.
+ * planMarketplace below. Yelp leads take the same road since 2026-12-27.
  *
  * Push + honest SMS status (2026-10-07). The Twilio number is still not A2P
  * registered, so every alert text is carrier-blocked (30034) — yet the outbox
@@ -49,6 +49,7 @@ let _twilioSdk = null;
 const _twilio = () => (_twilioSdk = _twilioSdk || require('twilio'));
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLeadSettled } = require('./lead-bridge-alias');
 const C = require('./tcpa-consent');
 // Homeowner-ack text: the checks every send path makes (2026-10-05).
 const OptOut = require('./sms-optout');
@@ -336,7 +337,7 @@ function ackEmailHtml(collection, firstName, d) {
       <p style="margin:0 0 14px">${hi}</p>
 ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t)}</p>`).join('\n')}
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">Joe Deal<br><span style="color:#6b7280;font-size:13px">Owner &amp; Operator, No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
@@ -344,7 +345,7 @@ ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t
 
 function ackEmailText(collection, firstName, d) {
   const first = ackFirstLine(collection, d);
-  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal\nOwner & Operator, No Big Deal Home Solutions`;
+  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
 }
 
 async function ackHomeowner(collection, d, leadId, target) {
@@ -464,7 +465,12 @@ async function recordAlertOutbox(collection, leadId, d, target, outcomes) {
 async function pushLeadAlert(target, collection, d, leadId, label, s, notice) {
   if (!target || !target.pushUid) return 'skipped:no-target';
   try {
-    const crmLeadId = collection === 'leads' ? String(leadId || '') : L.bridgeDocId(collection, leadId);
+    // requestId names this request (one notification each); crmLeadId is the card the
+    // link opens: the one the bridge made, or the customer's card a repeat request
+    // was attached to (lead-bridge-alias.js). The bridge runs on the same create
+    // event, so when it has not reached this request yet, wait a moment for it.
+    const requestId = collection === 'leads' ? String(leadId || '') : L.bridgeDocId(collection, leadId);
+    const crmLeadId = collection === 'leads' ? requestId : (await resolveCrmLeadSettled(getFirestore(), collection, leadId, { tries: 3, waitMs: 1500 })).id;
     const title = (notice && notice.subject ? `⚠ ${notice.subject} — ` : '🔔 ') + `New lead — ${label}`;
     const body = [s.name, s.phone, s.address].filter(Boolean).join(' · ').slice(0, 180);
     const r = await require('./push-functions').sendCustomNotification(target.pushUid, title, body, {
@@ -472,7 +478,7 @@ async function pushLeadAlert(target, collection, d, leadId, label, s, notice) {
       leadId: crmLeadId,
       phone: String(d.phone || d.phoneNumber || '').replace(/[^\d+]/g, ''),
       clickUrl: `/pro/dashboard.html?tab=leads&leadId=${encodeURIComponent(crmLeadId)}`,
-      notificationId: `lead-alert-${crmLeadId}`,
+      notificationId: `lead-alert-${requestId}`,
       requireInteraction: 'true',
     });
     if (r && r.sent > 0) return 'sent';
@@ -528,7 +534,7 @@ async function alertJoe(collection, d, leadId, opts = {}) {
   // more message.
   // Origin (2026-10-13): collection 'leads' is only alerted for rows an
   // authenticated webhook minted (Cal.com, Thumbtack bridge — see the id checks
-  // in planCalcom / isBridgedThumbtackLead). Everything else arrives from an
+  // in planLeadsDoc / bridgedMarketplace). Everything else arrives from an
   // anonymous public form. They get SEPARATE buckets so a public-form flood
   // cannot starve a real booking alert.
   const trusted = collection === 'leads';
@@ -769,7 +775,7 @@ async function ackHomeownerSms(collection, d, leadId, target) {
   try {
     // The instant ack of the homeowner's own request (seconds after they asked;
     // it keeps its own 8am-9pm check above): exempt from the automations' window.
-    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional' });
+    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
     const firstName = String(d.firstName || '').trim();
     const msg = await client.messages.create({
       to,
@@ -888,12 +894,12 @@ function onStormAlert() {
 
 // Cal.com bookings land in `leads` directly (integrations/calcom.js M-2), so
 // this trigger sees EVERY lead create. It must stay silent for all but a
-// webhook-created booking or a bridged Thumbtack lead (planThumbtack):
+// webhook-created booking or a bridged marketplace lead (planMarketplace):
 //  - a manual CRM lead (no publicLeadKind) is Joe's own entry;
 //  - a bridged web-form lead (publicLeadKind 'inspect', 'estimate', ...)
 //    already paged him from its public collection. Alerting here would fire
-//    twice. Thumbtack is the one bridged kind with no public-collection alert;
-//    it alerts here instead;
+//    twice. Thumbtack and Yelp are the bridged kinds with no public-collection
+//    alert; they alert here instead;
 //  - a booking re-created by scripts/backfill-calcom-dropped-leads.js is a
 //    PAST booking being repaired, not a new one to act on.
 // No homeowner ack: Cal.com already emails every booker, a third message is
@@ -910,7 +916,8 @@ function onCalcomLeadAlert() {
 }
 
 function planLeadsDoc(data, leadId) {
-  if (isBridgedThumbtackLead(data, leadId)) return planThumbtack(data, leadId);
+  const marketplace = bridgedMarketplace(data, leadId);
+  if (marketplace) return planMarketplace(marketplace, data, leadId);
   if (data.publicLeadKind !== 'calcom_booking' || data.webLead !== true) return { alert: false };
   if (data.backfilledBy) {
     return { alert: false, log: ['leadAlertCalcom: backfilled booking — not a new lead, no alert', { leadId }] };
@@ -921,7 +928,7 @@ function planLeadsDoc(data, leadId) {
   // be a booking (any signed-in tenant can write any field onto a lead it
   // creates) must not page anyone: the alert goes out on NBD's Resend/Twilio
   // senders, so a forged one is a free relay. Same idea as
-  // isBridgedThumbtackLead above; firestore.rules also refuses these fields
+  // bridgedMarketplace above; firestore.rules also refuses these fields
   // and ids from a client create.
   const bookingId = data.calcomBookingId;
   if (bookingId == null || bookingId === '' || String(leadId || '') !== L.bridgeDocId('calcom', bookingId)) {
@@ -970,28 +977,31 @@ function planLeadsDoc(data, leadId) {
 //
 // No homeowner ack: Thumbtack already messaged the customer, and Thumbtack
 // never passes their email. Logs carry the lead id only.
-function isBridgedThumbtackLead(data, leadId) {
-  const coll = 'thumbtack_leads';
-  return data.publicLeadKind === L.BRIDGE_KINDS[coll].kind
+//
+// Yelp leads (2026-12-27, integrations/yelp.js) take the same road from
+// yelp_leads, under the same id check. Returns the collection, or ''.
+function bridgedMarketplace(data, leadId) {
+  return L.EXTERNAL_SOURCE_COLLECTIONS.find((coll) => data.publicLeadKind === L.BRIDGE_KINDS[coll].kind
     && data.publicLeadCollection === coll
     && !!data.publicLeadId
-    && String(leadId || '') === L.bridgeDocId(coll, data.publicLeadId);
+    && String(leadId || '') === L.bridgeDocId(coll, data.publicLeadId)) || '';
 }
 
-function planThumbtack(data, leadId) {
+function planMarketplace(coll, data, leadId) {
+  const label = L.BRIDGE_KINDS[coll].label;
   if (data.backfilledBy) {
-    return { alert: false, log: ['leadAlertThumbtack: backfilled lead — not a new lead, no alert', { leadId }] };
+    return { alert: false, log: ['leadAlert' + label + ': backfilled lead — not a new lead, no alert', { leadId }] };
   }
   // notes is thumbtack-logic leadNotes(): the service, the description, the
   // lead cost and the questionnaire answers, which is what Joe needs for the
-  // first call. The label already says Thumbtack, so leave the header's
+  // first call (yelp-logic leadNotes() for Yelp). The label already names the marketplace, so leave the header's
   // "from" line empty rather than repeat it.
   return {
     alert: true,
     collection: 'leads',
     data: { ...data, message: String(data.notes || '') },
-    opts: { label: L.BRIDGE_KINDS.thumbtack_leads.label, source: '', ack: false },
-    log: ['leadAlertThumbtack: bridged lead created', { leadId }],
+    opts: { label, source: '', ack: false },
+    log: ['leadAlert' + label + ': bridged lead created', { leadId }],
   };
 }
 
@@ -1007,7 +1017,7 @@ exports.leadAlertEstimate = onDocumentCreated({ ...TRIGGER_OPTS, document: 'esti
 exports.leadAlertInspect  = onDocumentCreated({ ...TRIGGER_OPTS, document: 'inspect_leads/{leadId}' },     onLeadAlert('inspect_leads'));
 exports.leadAlertFreeRoof = onDocumentCreated({ ...TRIGGER_OPTS, document: 'free_roof_entries/{leadId}' }, onLeadAlert('free_roof_entries'));
 exports.leadAlertStorm    = onDocumentCreated({ ...TRIGGER_OPTS, document: 'storm_alert_subscribers/{leadId}' }, onStormAlert());
-// leadAlertCalcom also alerts on bridged Thumbtack leads (planThumbtack).
+// leadAlertCalcom also alerts on bridged Thumbtack and Yelp leads (planMarketplace).
 // The name was kept on purpose: a renamed export deploys as a NEW function and
 // leaves the old one live, because the deploy never deletes retired functions.
 // Both would then fire on every lead create and page Joe twice.

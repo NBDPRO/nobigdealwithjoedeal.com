@@ -135,7 +135,7 @@ function runInspect({ name, address, phone, response }) {
   mk('f-name', { value: name }); mk('f-address', { value: address }); mk('f-phone', { value: phone });
   // TCPA consent box (2026-10-03) — ticked, so these cases test the phone rule.
   mk('ins-consent', { checked: true });
-  mk('inspectSubmit', { textContent: 'Request Free Inspection' }); mk('inspectSuccess');
+  mk('inspectSubmit', { textContent: 'Request Free Roof Check' }); mk('inspectSuccess');
   const document = {
     readyState: 'complete',
     getElementById: (id) => els[id] || null,
@@ -184,7 +184,7 @@ function runInspect({ name, address, phone, response }) {
 
   console.log('\nMARKUP');
   {
-    const html = read('docs/inspect.html');
+    const html = read('docs/roof-health-report.html');
     ok('/inspect labels the field "Mobile phone"', /<label for="f-phone">Mobile phone<\/label>/.test(html));
     ok('/inspect phone input is type=tel with a placeholder', /<input type="tel" id="f-phone"[^>]*placeholder="\(859\) 555-1234"/.test(html));
     ok('/inspect carries the nbd_hp honeypot, keyboard-invisible, autocomplete off', /<input type="text" id="f-nbd-hp" name="nbd_hp" tabindex="-1" autocomplete="off">/.test(html));

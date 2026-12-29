@@ -32,45 +32,24 @@ section('Push-1: public lead forms use submitPublicLead');
   }
 }
 
-section('Quick Measure import: modal markup + wiring + V2 apply path');
+section('QuickMeasure import: every button opens the one on-demand reader');
 {
-  // The parser (handleQMFile → renderQMPreview → applyQMData) shipped
-  // WITHOUT its modal, so the button threw a null-lookup on every click
-  // (QA wiring audit). The markup now exists; these pin the full contract.
-  const dash = read(path.join(ROOT, 'docs/pro/dashboard.html'));
+  // 2026-12-25: the reader and its dialog left tools.js / dashboard.html for
+  // js/quickmeasure-import.js. Behaviour is in tests/quickmeasure-import-2026-12-25.test.js.
   const tools = read(path.join(PRO_JS, 'tools.js'));
-
-  // 1. Every id the parser reaches for must exist in the markup.
-  for (const id of ['qmImportModal', 'qmDropZone', 'qmFileInput', 'qmStatus',
-                    'qmStatusText', 'qmPreview', 'qmPreviewGrid', 'qmApplyBtn']) {
-    assert('dashboard.html defines #' + id, new RegExp('id="' + id + '"').test(dash));
-  }
-  // 2. Modal buttons dispatch CSP-safely and resolve: openQMImportModal is
-  //    allowlisted; close/apply are registered on the call registry.
-  assert('modal ✕ + Apply dispatch via data-action="call"',
-    /data-action="call" data-fn="closeQMImportModal"/.test(dash)
-    && /data-action="call" data-fn="applyQMData"/.test(dash));
-  assert('close + apply registered on __NBD_CALL_REGISTRY',
-    /Object\.assign\(window\.__NBD_CALL_REGISTRY, \{\s*closeQMImportModal: closeQMImportModal,\s*applyQMData: applyQMData\s*\}\)/.test(tools));
-  assert('drop zone opens the file picker via the clickProxy delegate',
-    /id="qmDropZone" data-action="clickProxy" data-target="qmFileInput"/.test(dash));
-  // 3. Drag/drop + file input are bound imperatively (dashboard.html has no
-  //    change/dragover delegate) and only once.
-  assert('_qmWireDropZone binds drop + change once (idempotent)',
-    /function _qmWireDropZone\(\)[\s\S]{0,900}dataset\.qmWired !== '1'[\s\S]{0,900}addEventListener\('drop'[\s\S]{0,600}addEventListener\('change'/.test(tools));
-  assert('openQMImportModal wires the zone on open', /_qmWireDropZone\(\);/.test(tools));
-  // 4. Guards survive: a page without the modal must not crash (the legacy twin, retired 2026-09-02, was that page).
-  assert('openQMImportModal still guards a missing modal with a toast',
-    /const modal = document\.getElementById\('qmImportModal'\);\s*if \(!modal\)/.test(tools)
-    && /Quick Measure import isn\\?'t available on this page/.test(tools));
-  // 5. V2 is the live builder — imports must land there, not only classic.
-  assert('applyQMData maps QM fields to V2 measurement state',
-    /function _qmToV2Measurements\(d\)[\s\S]{0,700}rawSqft: num\(d\.roofArea\)[\s\S]{0,400}ridgeLf: num\(d\.ridges\)/.test(tools));
-  assert('applyQMData pushes into an OPEN V2 builder',
-    /EstimateV2UI\.applyImportedMeasurements === 'function'[\s\S]{0,200}applyImportedMeasurements\(v2Meas\)/.test(tools));
-  assert('applyQMData opens V2 with the import staged when no builder is open',
-    /openEstimateV2Builder\(\{ importMeasurements: v2Meas \}\)/.test(tools));
+  const qm = read(path.join(PRO_JS, 'quickmeasure-import.js'));
   const v2 = read(path.join(PRO_JS, 'estimate-v2-ui.js'));
+  const jt = read(path.join(PRO_JS, 'job-templates-ui.js'));
+  for (const id of ['qmDropZone', 'qmFileInput', 'qmStatus', 'qmStatusText', 'qmPreview', 'qmPreviewGrid', 'qmApplyBtn', 'qmClose']) {
+    assert('the reader builds #' + id, new RegExp('id="' + id + '"').test(qm));
+  }
+  assert('no inline handlers in the dialog', !/ on(click|change|drop)=/.test(qm));
+  assert('dashboard.html no longer carries the dialog', !/id="qmImportModal"/.test(read(path.join(ROOT, 'docs/pro/dashboard.html'))));
+  for (const [name, src] of [['the classic button', tools], ['the builder', v2], ['Job Templates', jt]]) {
+    assert(name + ' loads it on first tap', /ScriptLoader\.load\('js\/quickmeasure-import\.js\?v=\d+'\)/.test(src));
+  }
+  assert('the builder has the button', /data-action="import-quickmeasure"/.test(v2) && /case 'import-quickmeasure':/.test(v2));
+  assert('Job Templates has the button', /data-jt-action="import-qm"/.test(jt) && /case 'import-qm':/.test(jt));
   assert('V2 exposes applyImportedMeasurements + re-renders',
     /applyImportedMeasurements: \(imp\) => \{ applyImportedMeasurements\(imp \|\| \{\}\); render\(\); \}/.test(v2));
 }
@@ -177,8 +156,9 @@ section('CRM API Analytics (2026-09-30, Jo: "the api analytics page seems extrem
   //    bar grows with its wrapped links instead of covering the title.
   const page = read(path.join(ROOT, 'docs/pro/analytics.html'));
   const embedMode = read(path.join(PRO_JS, 'pages/pro-embed-mode.js'));
-  assert('framed → html.nbd-embedded hides the page nav', /window\.self !== window\.top\) root\.classList\.add\('nbd-embedded'\)/.test(embedMode) && /html\.nbd-embedded \.topbar\{display:none\}/.test(page));
-  assert('the standalone top bar is not a fixed 56px (wrapped links covered the title)', /\.topbar\{min-height:56px;flex-wrap:wrap;/.test(page) && !/\.topbar\{height:56px/.test(page));
+  const chrome = read(path.join(ROOT, 'docs/pro/css/nbd-pro-chrome.css')); // the one bar every tool shares (2026-12-25)
+  assert('framed → html.nbd-embedded hides the page nav', /window\.self !== window\.top\) root\.classList\.add\('nbd-embedded'\)/.test(embedMode) && /html\.nbd-embedded \.ntb\{display:none\}/.test(chrome));
+  assert('the standalone top bar grows with its links instead of covering the title', /header\.ntb\{[^}]*min-height:58px;height:auto/.test(chrome) && /header\.ntb\{flex-wrap:wrap/.test(chrome));
   // 3. Haiku 4.5 at its published $1/$5 (was Haiku 3.5's $0.80/$4) — page,
   //    pricing card, and the server's vision spend constants.
   const js = read(path.join(PRO_JS, 'pages/pro-analytics.js'));
@@ -219,20 +199,16 @@ section('AI tool panes inside the dashboard (2026-10-26 overnight audit: crm-1)'
   assert('pro-embed-mode.js marks a framed page, including when reading window.top throws',
     /try \{ if \(window\.self !== window\.top\) root\.classList\.add\('nbd-embedded'\); \} catch \(_\) \{ root\.classList\.add\('nbd-embedded'\); \}/.test(embed));
   assert('the analytics gate no longer carries its own copy of the detection', !/nbd-embedded/.test(gate.replace(/\/\/.*$/gm, '')));
-  const css = {
-    'docs/pro/analytics.html': /html\.nbd-embedded \.topbar\{display:none\}/,
-    'docs/pro/understand.html': /html\.nbd-embedded \.tb-back,html\.nbd-embedded \.tb-brand\{display:none\}/,
-    'docs/pro/project-codex.html': /html\.nbd-embedded \.topbar\{display:none\}/,
-    'docs/pro/ai-tree.html': /html\.nbd-embedded #nbd-pro-nav,\s*html\.nbd-embedded #nbd-nav-drawer,\s*html\.nbd-embedded \.back-link \{ display: none; \}/,
-  };
-  for (const [p, re] of Object.entries(css)) {
+  const chromeCss = read(path.join(ROOT, 'docs/pro/css/nbd-pro-chrome.css'));
+  assert('the shared tool bar hides under html.nbd-embedded', /html\.nbd-embedded \.ntb\{display:none\}/.test(chromeCss));
+  for (const p of ['docs/pro/analytics.html', 'docs/pro/understand.html', 'docs/pro/project-codex.html', 'docs/pro/ai-tree.html']) {
     const src = read(path.join(ROOT, p));
     assert(p + ' loads pro-embed-mode.js as an external deferred script (strict CSP: no inline script)',
       /<script src="\/pro\/js\/pages\/pro-embed-mode\.js" defer><\/script>/.test(src));
-    assert(p + ' hides its standalone chrome under html.nbd-embedded', re.test(src));
+    assert(p + ' carries only the shared bar, which hides when framed', /<header class="ntb"/.test(src) && /href="\/pro\/css\/nbd-pro-chrome\.css/.test(src) && (src.match(/<header class="ntb"[\s\S]*?<\/header>/) || [''])[0].match(/\/pro\/dashboard/g).length === (src.match(/href="\/pro\/dashboard(?:\.html)?"/g) || []).length);
   }
-  assert('Understand keeps its Saved button when framed (only the Back link and the brand are hidden)',
-    !/html\.nbd-embedded[^{]*\.tb-saved/.test(read(path.join(ROOT, 'docs/pro/understand.html'))));
+  assert('Understand keeps its Saved button when framed (it sits by the title, outside the bar)',
+    /<div class="hero" id="heroView">\s*<button type="button" class="tb-saved"/.test(read(path.join(ROOT, 'docs/pro/understand.html'))));
 }
 
 };

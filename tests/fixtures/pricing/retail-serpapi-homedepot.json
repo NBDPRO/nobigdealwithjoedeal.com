@@ -1,0 +1,26 @@
+{
+  "_comment": "Hand-built in the shape of SerpApi's Home Depot Product API answer (engine=home_depot_product). TEST- ids, fictional titles, synthetic prices. Not a recorded response.",
+  "priced": {
+    "search_metadata": { "status": "Success" },
+    "product_results": {
+      "product_id": "TEST-HD-0001",
+      "title": "Test Brand Synthetic Drip Edge 10 ft",
+      "price": 12.98,
+      "unit": "each",
+      "model_number": "TEST-MODEL-1",
+      "fulfillment": { "store": "Test Store", "store_id": "9901", "quantity": 14 },
+      "stock_information": { "store_stock": 14, "store_stock_status": "In Stock" }
+    }
+  },
+  "promo": {
+    "product_results": {
+      "product_id": "TEST-HD-0002",
+      "title": "Test Brand Synthetic Roof Coil Nails",
+      "price": 39.0,
+      "promotion": { "save": 6.0, "percentage": 13, "original": 45.0 },
+      "stock_information": { "store_stock_status": "Out of Stock" }
+    }
+  },
+  "spent": { "error": "Your account has run out of searches." },
+  "none": { "error": "Home Depot hasn't returned any results for this query." }
+}

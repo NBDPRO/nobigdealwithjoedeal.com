@@ -30,6 +30,43 @@
   // Data model
   // ═════════════════════════════════════════════════════════
 
+  // Why a line is on the supplement (2026-12-25). The rep picks one per line and
+  // the letter prints it. The letter used to say every line was "discovered"
+  // and "not visible" at the first inspection, which was not true of a line the
+  // first scope simply left off. says = the sentence the adjuster reads.
+  const KINDS = {
+    missed:   { label: 'Left off the first scope', says: 'This is part of the repair and is not on the original scope.' },
+    found:    { label: 'Found during the work', says: 'Found during the work. It could not be seen at the first inspection.' },
+    quantity: { label: 'More of it than the scope has', says: 'The measured quantity is more than the original scope has.' },
+    code:     { label: 'Building code', says: 'The building code section cited here calls for it.' },
+    price:    { label: 'Price changed', says: 'The price changed after the original scope was written.' }
+  };
+  const kindOf = (item) => (Object.prototype.hasOwnProperty.call(KINDS, item && item.kind) ? KINDS[item.kind] : null);
+
+  /**
+   * The code section a line may cite on a letter for this address: a typed
+   * codeRef, else the catalog's for that state (all of them when the address
+   * names neither Ohio nor Kentucky). '' = none on file.
+   */
+  function codeRefFor(item, address) {
+    if (item && item.codeRef) return String(item.codeRef);
+    const refs = (item && item.codeRefs) || {};
+    const st = (String(address || '').match(/\b(OH|Ohio|KY|Kentucky)\b/gi) || []).pop();
+    if (!st) return Object.values(refs).filter(Boolean).join(' · ');
+    return refs[/^o/i.test(st) ? 'oh' : 'ky'] || '';
+  }
+
+  /** What stops this supplement from going out: one plain line each, [] = nothing. */
+  function reasonProblems(supplement, address) {
+    const out = [];
+    ((supplement && supplement.addedItems) || []).concat((supplement && supplement.modifiedItems) || []).forEach((it) => {
+      const name = it.name || it.code || it.originalCode || 'A line';
+      if (!kindOf(it)) out.push(name + ': pick why it is on the supplement.');
+      else if (it.kind === 'code' && !codeRefFor(it, address)) out.push(name + ': there is no code section on file for this address. Pick another reason.');
+    });
+    return out;
+  }
+
   /**
    * Create a new supplement from a parent estimate.
    *
@@ -164,6 +201,7 @@
       photos: itemData.photos || [],
       requiresPhoto: !!itemData.requiresPhoto,
       reason: itemData.reason || itemData.justification || '',
+      kind: KINDS[itemData.kind] ? itemData.kind : '',   // why it is on the supplement; the rep picks (KINDS)
       addedAt: new Date().toISOString(),
       source: itemData.source || 'manual'  // manual | catalog | ai-suggested
     };
@@ -309,8 +347,12 @@
   // Delta calculator — rolls up added + modified items
   // ═════════════════════════════════════════════════════════
 
+  function settingsOf(supplement) {
+    return supplement.settingsSnapshot || ((typeof window !== 'undefined' && window.EstimateBuilderV2) ? window.EstimateBuilderV2.loadSettings() : null) || {};
+  }
+
   function calculateDelta(supplement) {
-    const s = supplement.settingsSnapshot || ((typeof window !== 'undefined' && window.EstimateBuilderV2) ? window.EstimateBuilderV2.loadSettings() : null) || {};
+    const s = settingsOf(supplement);
 
     // Added items total
     let addedMat = 0, addedLab = 0;
@@ -348,12 +390,17 @@
     // Supplements in insurance mode skip tax
     supplement.supplementTax = 0;
 
-    // Grand total (rounded to the nearest increment, default $25). Never collapse
-    // a POSITIVE supplement to $0 — a small adjuster-approved supplement must still
-    // bill at least one increment (nearest-rounding of a <$12.50 subtotal → $0
-    // silently dropped approved revenue).
+    // Grand total, default step $25. A POSITIVE supplement rounds UP to the next
+    // step, in cents (Joe, 2026-12-20: totals always round up, as the estimate
+    // engines do since #3568), so it is never below its own line items and never
+    // collapses to $0. A zero or negative delta (a credit) keeps today's
+    // nearest-step rounding, unchanged: which way a credit should round is Joe's call.
     const roundTo = Number(s.roundTo || 25);
-    const rounded = Math.round(supplement.supplementSubtotal / roundTo) * roundTo;
+    const stepCents = Math.round(roundTo * 100) || 2500;
+    const subCents = Math.round(supplement.supplementSubtotal * 100);
+    const rounded = subCents > 0
+      ? (Math.ceil(subCents / stepCents) * stepCents) / 100
+      : Math.round(supplement.supplementSubtotal / roundTo) * roundTo;
     supplement.supplementTotal = supplement.supplementSubtotal > 0
       ? Math.max(roundTo, rounded)
       : rounded;
@@ -419,6 +466,21 @@
   // Formal supplement letter (HTML output)
   // ═════════════════════════════════════════════════════════
 
+  // One line of the letter, in cents, priced as the original scope prices it:
+  // material marked up at the parent estimate's rate, labor as is. The stored
+  // materialCostPerUnit is OUR cost and never goes to a carrier (2026-12-22).
+  function lineRetailCents(supplement, item) {
+    const s = settingsOf(supplement);
+    const mk = 1 + Number(s.materialMarkupPct != null ? s.materialMarkupPct : 0.25);
+    const qty = Number(item.deltaQuantity != null ? item.deltaQuantity : item.quantity) || 0;
+    const unitMaterial = (Number(item.materialCostPerUnit) || 0) * mk;
+    const material = Math.round(qty * unitMaterial * 100);
+    let labor = Math.round(qty * (Number(item.laborCostPerUnit) || 0) * 100);
+    // An old line saved with no material / labor split keeps its own total.
+    if (!material && !labor) labor = Math.round((Number(item.deltaLineTotal != null ? item.deltaLineTotal : item.lineTotal) || 0) * 100);
+    return { unitMaterial, material, labor, total: material + labor };
+  }
+
   function formatSupplementLetter(supplement, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -440,7 +502,7 @@
     const _TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
     const isNbd = (_TR && typeof _TR.isPlatformTenant === 'function')
       ? _TR.isPlatformTenant()
-      : (!_rawBrand.legalName || _rawBrand.legalName === 'No Big Deal Home Solutions');
+      : ((!_rawBrand.legalName && !_rawBrand.notPlatform) || _rawBrand.legalName === 'No Big Deal Home Solutions');
     if (!isNbd && _rawBrand.legalName === 'No Big Deal Home Solutions') _rawBrand = {};
     const _bc = _rawBrand.contact || {};
     const _b = {
@@ -476,6 +538,11 @@
     const fmtQty = EF ? EF.fmtQty : (n => Number(n).toFixed(2));
     const fmtDate = EF ? EF.fmtDate : (d => new Date(d).toLocaleDateString());
     const baseCSS = EF ? EF.BASE_CSS : '';
+    // "2026-05-01" → "May 1, 2026", the same calendar day in every time zone.
+    const _longDay = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+      return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : v;
+    };
 
     // KY claim wording (2026-10-18): the rep's free text (reason, per-line
     // justifications, line names, code refs) goes to the carrier's adjuster on
@@ -510,12 +577,20 @@
       ).join('') + `</div>`;
     };
 
+    const whyHtml = (it) => { const k = kindOf(it); return k ? `<div class="reason"><strong>Why:</strong> ${escape(k.says)}</div>` : ''; };
+    const allItems = supplement.addedItems.concat(supplement.modifiedItems);
+    const foundCount = allItems.filter((it) => it.kind === 'found').length;
+    const hasPhotos = allItems.some((it) => it.photos && it.photos.length);
+
     // Added items table
     const addedRows = supplement.addedItems.map((item, i) => {
+      const line = lineRetailCents(supplement, item);
       const photoFlag = item.photos && item.photos.length
         ? `<span style="display:inline-block;font-size:8px;font-weight:700;color:#065f46;background:#ecfdf5;padding:2px 6px;border-radius:2px;letter-spacing:.08em;margin-left:6px;">${item.photos.length} PHOTO${item.photos.length > 1 ? 'S' : ''}</span>`
         : '';
-      const codeRefText = cw('Added item ' + (i + 1) + ' code reference', item.codeRef || (item.codeRefs && Object.values(item.codeRefs).filter(Boolean).join(' · ')) || '');
+      // A code section prints only on a line whose reason IS the code. A typed
+      // codeRef on an older supplement still prints.
+      const codeRefText = cw('Added item ' + (i + 1) + ' code reference', item.kind === 'code' ? codeRefFor(item, customer.address) : (item.codeRef || ''));
       const codeRef = codeRefText
         ? `<div class="code-refs">${escape(codeRefText)}</div>`
         : '';
@@ -525,14 +600,15 @@
           <td class="code">${escape(item.code || '')}</td>
           <td>
             <strong>${escape(cw('Added item ' + (i + 1) + ' name', item.name || ''))}</strong>${photoFlag}
+            ${whyHtml(item)}
             <div class="reason">${escape(cw('Added item ' + (i + 1) + ' justification', item.justification || item.reason || ''))}</div>
             ${codeRef}
             ${photoStripHtml(item.photos)}
           </td>
           <td class="num">${fmtQty(item.quantity, item.unit)} ${escape(item.unit)}</td>
-          <td class="num">${fmtMoney(item.materialCostPerUnit)}</td>
+          <td class="num">${fmtMoney(line.unitMaterial)}</td>
           <td class="num">${fmtMoney(item.laborCostPerUnit)}</td>
-          <td class="num"><strong>${fmtMoney(item.lineTotal)}</strong></td>
+          <td class="num"><strong>${fmtMoney(line.total / 100)}</strong></td>
         </tr>
       `;
     }).join('');
@@ -548,21 +624,21 @@
           <td class="code">${escape(mod.originalCode || '')}</td>
           <td>
             <strong>${escape(cw('Quantity adjustment ' + (i + 1) + ' name', mod.name || ''))}</strong>${photoFlag}
+            ${whyHtml(mod)}
             <div class="reason">${escape(cw('Quantity adjustment ' + (i + 1) + ' justification', mod.justification || ''))}</div>
             ${photoStripHtml(mod.photos)}
           </td>
           <td class="num">${fmtQty(mod.originalQuantity, mod.unit)} → <strong>${fmtQty(mod.newQuantity, mod.unit)}</strong></td>
           <td class="num">+${fmtQty(mod.deltaQuantity, mod.unit)} ${escape(mod.unit)}</td>
-          <td class="num"><strong>${fmtMoney(mod.deltaLineTotal)}</strong></td>
+          <td class="num"><strong>${fmtMoney(lineRetailCents(supplement, mod).total / 100)}</strong></td>
         </tr>
       `;
     }).join('');
 
     const addedTable = supplement.addedItems.length ? `
-      <h2>Newly Discovered Items</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:8px;">The following items were discovered during the work
-      and were not visible during the original adjuster inspection. Each includes photo documentation and
-      code references where applicable.</p>
+      <h2>Added Items</h2>
+      <p style="font-size:11px;color:#555;margin-bottom:8px;">These items are not on the original scope.
+      The reason is with each one.</p>
       <table>
         <thead>
           <tr>
@@ -581,9 +657,8 @@
 
     const modifiedTable = supplement.modifiedItems.length ? `
       <h2>Quantity Adjustments</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:8px;">The following line items required more material
-      or labor than the original scope specified. Each adjustment includes justification and photo
-      documentation.</p>
+      <p style="font-size:11px;color:#555;margin-bottom:8px;">These items are on the original scope at a
+      different quantity. The reason is with each one.</p>
       <table>
         <thead>
           <tr>
@@ -599,13 +674,21 @@
       </table>
     ` : '';
 
-    // Financial summary
+    // Financial summary, in cents from the lines above, so the rows add up to
+    // the total; the round-up to the next step is its own row.
+    const _lines = supplement.addedItems.concat(supplement.modifiedItems).map((it) => lineRetailCents(supplement, it));
+    const _matC = _lines.reduce((sum, l) => sum + l.material, 0);
+    const _labC = _lines.reduce((sum, l) => sum + l.labor, 0);
+    const _ovhC = Math.round((Number(supplement.supplementOverhead) || 0) * 100);
+    const _proC = Math.round((Number(supplement.supplementProfit) || 0) * 100);
+    const _rndC = Math.round((Number(supplement.supplementTotal) || 0) * 100) - _matC - _labC - _ovhC - _proC;
     const summaryRows = [
       ['Original Estimate Total', fmtMoney(supplement.originalTotal)],
-      ['Supplement — Material', fmtMoney(supplement.supplementMatRetail || supplement.supplementMaterial)],
-      ['Supplement — Labor', fmtMoney(supplement.supplementLabor)],
-      ['Supplement — Overhead', fmtMoney(supplement.supplementOverhead)],
-      ['Supplement — Profit', fmtMoney(supplement.supplementProfit)],
+      ['Supplement — Material', fmtMoney(_matC / 100)],
+      ['Supplement — Labor', fmtMoney(_labC / 100)],
+      ['Supplement — Overhead', fmtMoney(_ovhC / 100)],
+      ['Supplement — Profit', fmtMoney(_proC / 100)],
+      ...(_rndC ? [['Rounding', fmtMoney(_rndC / 100)]] : []),
       ['SUPPLEMENT TOTAL', fmtMoneyBig(supplement.supplementTotal), 'grand'],
       ['NEW GRAND TOTAL', fmtMoneyBig(supplement.newGrandTotal), 'grand']
     ];
@@ -668,7 +751,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escape(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escape(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escape(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escape(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escape(_longDay(claim.dateOfLoss) || '—')}</div></div>
         <div class="field"><label>Original Est. Amount</label><div class="v">${fmtMoneyBig(supplement.originalTotal)}</div></div>
         <div class="field"><label>Supplement Reason</label><div class="v">${escape(cw('Supplement reason', supplement.reason) || 'Additional work required')}</div></div>
       </div>
@@ -680,16 +763,15 @@
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        During the course of repair work at the above property, additional damage or
-        conditions were discovered that were not visible or accessible during the original
-        inspection. This supplement request documents those findings with photo evidence,
-        code references where applicable, and line-item pricing consistent with the original
-        scope methodology.
+        This supplement asks for the lines below for the repair of the above property. Each line
+        says why it is requested.${foundCount ? ' ' + (foundCount === allItems.length
+          ? (foundCount === 1 ? 'It was' : 'They were') + ' found during the work and could not be seen at the first inspection.'
+          : foundCount + ' of the ' + allItems.length + (foundCount === 1 ? ' was' : ' were') + ' found during the work and could not be seen at the first inspection.') : ''}
+        Pricing follows the same method as the original scope.
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        We respectfully request approval of the itemized supplement below. All items are
-        priced at industry-standard rates for the ${isNbd ? 'Cincinnati/Northern Kentucky' : 'local'} market.
-        Photo documentation is available upon request.
+        We respectfully request approval of the itemized supplement below.
+        ${hasPhotos ? 'Photos are shown with the lines they support.' : ''}
       </p>
     `;
 
@@ -712,10 +794,9 @@
       </div>
 
       <div class="terms">
-        <strong>Supplement Terms:</strong> This supplement is submitted in good faith based on
-        conditions discovered during active repair work. Pricing is consistent with the original
-        estimate methodology and reflects current market rates. Photo documentation for each
-        line item is available for inspection upon request. Thank you for your timely review.
+        <strong>Supplement Terms:</strong> This supplement is submitted in good faith.
+        Pricing is consistent with the original estimate methodology and reflects current market
+        rates. Thank you for your timely review.
       </div>
 
       <div class="footer">
@@ -1026,6 +1107,9 @@ ${signBlock}
     markSubmitted,
     recordResponse,
     formatSupplementLetter,
+    KINDS,                 // why a line is on the supplement
+    reasonProblems,        // lines still missing a true reason
+    lineRetailCents,       // one line at the letter's price (never our cost)
     saveToFirestore,
     loadForEstimate,
     updateResponse,        // NEW: persists carrier response → billable status

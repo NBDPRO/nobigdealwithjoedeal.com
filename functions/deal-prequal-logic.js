@@ -26,8 +26,8 @@ const JSL = require('./job-spine-logic');
 const roles = require('./stage-roles');
 
 const TARGET = 'prequal_sent';
-// The Finance board's columns before Pre-Qual Sent (crm-stages.js VIEW_FINANCE).
-const BEFORE_TARGET = new Set(['new', 'contacted', 'inspected']);
+// The Finance board's columns before Pre-Qual Sent (crm-stages.js VIEW_FINANCE), plus Qualified (J-045).
+const BEFORE_TARGET = new Set(['new', 'contacted', 'qualified', 'inspected']);
 const DEDUPE_MS = 24 * 60 * 60 * 1000;
 const ACTIVITY_TYPE = 'financing_prequal_started';
 const ACTIVITY_LABEL = 'Financing prequal started';

@@ -56,8 +56,16 @@ console.log('A. registry rules');
     && LG.buildDoc({ digits: '5550142222', kind: 'sub', companyId: 'co-a' }) === null);
   const long = LG.buildDoc(Object.assign({ digits: '5550142222', kind: 'sub', name: 'n'.repeat(200), note: 'x'.repeat(500) }, ownerOpts));
   ok('buildDoc: name capped at 80, note at 200', long.name.length === 80 && long.note.length === 200);
-  ok('buildDoc carries ONLY the keys the rules allow (ackAtMs only when set)', Object.keys(d).sort().join() === LG.DOC_KEYS.filter((k) => k !== 'ackAtMs' && k !== 'capture').sort().join()
+  ok('buildDoc carries ONLY the keys the rules allow (ackAtMs / capture / leadId only when set)', Object.keys(d).sort().join() === LG.DOC_KEYS.filter((k) => k !== 'ackAtMs' && k !== 'capture' && k !== 'leadId').sort().join()
     && LG.buildDoc(Object.assign({ digits: '5550142222', kind: 'spam', ackAtMs: 5 }, ownerOpts)).ackAtMs === 5);
+  // J-043 (Joe, 2026-12-20): four new kinds, and a customer's number can point at the customer.
+  ok('new kinds: Realtor, Property manager, Inspector, Vendor rep, with their usual choices', ['realtor', 'property_manager', 'inspector', 'vendor_rep'].every((k) => LG.isKind(k) && LG.KIND_LABEL[k])
+    && LG.KIND_LABEL.property_manager === 'Property manager' && LG.KIND_LABEL.vendor_rep === 'Vendor rep'
+    && LG.defaultPolicy('realtor') === 'surface' && LG.defaultPolicy('property_manager') === 'surface' && LG.defaultPolicy('inspector') === 'surface' && LG.defaultPolicy('vendor_rep') === 'quiet');
+  ok('leadId: kept on a customer / prospect label, dropped on any other kind or a bad id', LG.buildDoc(Object.assign({ digits: '5550142222', kind: 'customer', leadId: 'L_1' }, ownerOpts)).leadId === 'L_1'
+    && !('leadId' in LG.buildDoc(Object.assign({ digits: '5550142222', kind: 'insurance', leadId: 'L_1' }, ownerOpts)))
+    && !('leadId' in LG.buildDoc(Object.assign({ digits: '5550142222', kind: 'customer', leadId: 'a/b' }, ownerOpts)))
+    && LG.indexLabels([{ id: '5550142222', data: { kind: 'prospect', leadId: 'L_2' } }])['5550142222'].leadId === 'L_2');
 
   const idx = LG.indexLabels([
     { id: '5550142222', data: { kind: 'sub', policy: 'hide' } },

@@ -454,6 +454,10 @@ section('D3. createFromEstimate — carries the estimate id, reuses its open dea
   ok('same estimate again → same deal, refreshed price', d2.id === d1.id && d2.tiers.better.price === 14000 && CB.getDeals().length === 1);
   const d3 = CB.createFromEstimate({ id: 'est_9', prices: { better: 1 } }, { id: 'L1', name: 'Pat', insuranceClaim: true });
   ok('an insurance job with no carrier yet is still flagged insurance', d3.insuranceClaim === true);
+  const NOTE = 'Minimum pricing applies: priced at 14 roofing squares.';
+  const page = (packet, roofMinNote) => CB.generatePageHTML(CB.createFromEstimate({ id: 'est_min', prices: { better: 9000 }, packet, roofMinNote }, { id: 'L2', name: 'Pat' }));
+  ok('a roof billed at the minimum squares says so on the deal page, in either packet', ['full', 'paperwork'].every(p => page(p, NOTE).split(NOTE).length === 2));
+  ok('...and the note goes when the minimum does', !page('full', '').includes('Minimum pricing'));
 });
 
 section('F. V3 wizard — skip Customer when prefilled; one primary on Finish', () => {

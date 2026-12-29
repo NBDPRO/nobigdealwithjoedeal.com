@@ -108,7 +108,7 @@ ok('no other opt-out wording than "Reply STOP to opt out"', !hits.length, hits.s
   ok('sample 2 is functions/storm-watch.js\'s storm alert, word for word', !!tpl && sw.indexOf(tpl) !== -1, tpl);
   ok('sample 3 is the START reply', samples[2] === K.startReply(K.NBD_BRAND));
   const consent = 'Reply STOP to opt out, HELP for help.';
-  ok('packet: the consent wording the pages show keeps "' + consent + '"', packet.indexOf(consent) !== -1 && read('docs/inspect.html').indexOf(consent) !== -1);
+  ok('packet: the consent wording the pages show keeps "' + consent + '"', packet.indexOf(consent) !== -1 && read('docs/roof-health-report.html').indexOf(consent) !== -1);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
