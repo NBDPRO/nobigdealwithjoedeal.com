@@ -1,6 +1,8 @@
 # Dependencies — don't commit, rebuild in CI
 functions/node_modules
 functions/node_modules/
+# The Estimate Builder's files, copied in at deploy time (scripts/copy-estimate-engine.js)
+functions/estimate-engine/
 docs/pro/js/node_modules/
 tests/node_modules
 tests/node_modules/

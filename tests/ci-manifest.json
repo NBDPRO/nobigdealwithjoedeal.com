@@ -889,6 +889,7 @@
     "crm-search-not-sticky-2026-10-02.test.js",
     "public-invoker-2026-10-02.test.js",
     "settings-desktop-tab-rail-2026-11-07.test.js",
+    "henry-draft-estimate-2026-12-29.test.js",
     "source-pin-ratchet.test.js",
     "slack-alerts-nbd-only-2026-12-25.test.js",
     "text-inbox-logic-2026-10-01.test.js",
