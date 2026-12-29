@@ -641,7 +641,7 @@ function estimatesStatus(estimates, deals, leads, args, nowMs, tz) {
 // No prices here (2026-12-26): this repo is public and a typed copy goes stale.
 // rulesReference reads them from the company's Settings.
 const TIERS = [
-  { key: 'economy', label: 'Economy', warranty: '1-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
+  { key: 'economy', label: 'Economy', warranty: '2-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
   // GAF System Plus (Standard and up, Jo 2026-10-05) is GAF's MANUFACTURER
   // warranty, included in the tier price — never sold as a separate line,
   // never described as workmanship.
@@ -711,7 +711,7 @@ function rulesReference(profile) {
     pledge: 'NBD Pledge: ' + ESTIMATE_WARRANTY,
     pledge_on_contracts: PLEDGE_PROMISE,
     pledge_on_certificates: { package: CERT_PLEDGE, gutter_or_repair_job: CERT_PLEDGE_JOB },
-    pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates carry their own lines, above. The written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
+    pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates carry their own lines, above. The written labor warranty is by package (2 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
     deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% before work begins', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {

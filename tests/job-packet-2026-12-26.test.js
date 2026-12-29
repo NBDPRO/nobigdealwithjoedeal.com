@@ -115,7 +115,7 @@ const money = (invoices, more) => J.money(Object.assign({ lead: { companyId: 'co
   const words = (win, est) => { win._customerEstimates = [est]; return win._wcForPacket({ id: 'l', damageType: 'Hail' }, est); };
   const HAIL = { code: 'RFG 240-TAMKO-HAIL', name: 'TAMKO HailGuard (Class 4, tested beyond)' }, HDZ = { code: 'RFG 240-GAF-HDZ', name: 'GAF Timberline HDZ' }, EPDM = { code: 'RFG EPDM 60', name: 'EPDM Rubber Roofing 60mil' };
   const R = (tier, ...rows) => E({ tier, rows: rows.length ? rows : [tier === 'beyond' ? HAIL : HDZ] });
-  for (const [tier, years] of [['economy', 1], ['good', 5], ['better', 10], ['best', 20], ['beyond', 20]]) {
+  for (const [tier, years] of [['economy', 2], ['good', 5], ['better', 10], ['best', 20], ['beyond', 20]]) {
     const a = words(page(false, nbd), R(tier)), b = words(page(true, nbd), R(tier));
     ok(`${tier}: ${years} year${years > 1 ? 's' : ''}, the same on the customer page as where the price settings load`, a.laborYears === years && JSON.stringify(a) === JSON.stringify(b) && a.workmanshipLine.includes(String(years)), JSON.stringify([a, b]));
   }

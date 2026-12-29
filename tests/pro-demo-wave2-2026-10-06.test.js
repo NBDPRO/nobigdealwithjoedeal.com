@@ -215,7 +215,7 @@ for (const f of fs.readdirSync(mediaDir)) {
     ok(where + ': the sample company\'s contract promises no lifetime workmanship', !/lifetime/i.test(b), b);
     ok(where + ': it prints the company\'s own warranty sentence (System Plus) and package name', /System Plus/.test(b) && /Preferred/.test(b), b);
     const e = plain(w.NBDDocGen.renderWarrantyBadge('economy'));
-    ok(where + ': no NBD "1-year labor" Economy term for a company that never set one either', !/lifetime|1-Year Workmanship/i.test(e), e);
+    ok(where + ': no NBD "2-year labor" Economy term for a company that never set one either', !/lifetime|[12]-Year Workmanship/i.test(e), e);
   }
   // NBD itself: byte-identical to before (the platform tenant keeps its ladder).
   const nbdProfile = { brand: { legalName: 'No Big Deal Home Solutions' } };

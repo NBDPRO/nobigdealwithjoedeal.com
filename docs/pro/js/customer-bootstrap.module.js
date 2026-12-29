@@ -4124,7 +4124,7 @@ window.generateCertFromEstimate = async function(estimateId) {
   const installDay = _sd ? new Date(+_sd[1], +_sd[2] - 1, +_sd[3]) : new Date(_now.getFullYear(), _now.getMonth(), _now.getDate());
   // GBB audit, 2026-09-09: was a hardcoded `warrantyYears = 5` regardless of
   // which tier the estimate underneath was actually sold at. Jo, 2026-10-06
-  // (final): each package carries a WRITTEN labor warranty — Economy 1,
+  // (final): each package carries a WRITTEN labor warranty — Economy 2,
   // Standard 5, Preferred 10, Elite 20 years (estimate-config.js
   // TIER_LABOR_YEARS, read through TIER_DISPLAY) — and every NBD job also
   // carries the NBD Pledge, a promise that is never a "lifetime warranty".
@@ -4143,9 +4143,12 @@ window.generateCertFromEstimate = async function(estimateId) {
   // Economy: the shingle maker's standard limited warranty, NO system
   // warranty. Beyond adds TAMKO's HailGuard hail warranty.
   const _tierW = (_cfg && _cfg.TIER_DISPLAY && _cfg.TIER_DISPLAY[_tierKey] && _cfg.TIER_DISPLAY[_tierKey].warranty)
-    || ({ economy: { workmanshipYears: 1, systemWarranty: false }, good: { workmanshipYears: 5 }, better: { workmanshipYears: 10 },
+    || ({ economy: { workmanshipYears: 2, systemWarranty: false }, good: { workmanshipYears: 5 }, better: { workmanshipYears: 10 },
       best: { workmanshipYears: 20 }, beyond: { workmanshipYears: 20, hailWarranty: true } })[_tierKey] || {};
-  const _tierYears = Number(_tierW.workmanshipYears) > 0 ? Number(_tierW.workmanshipYears) : 0;
+  // An Economy roof signed before 2026-12-29 keeps the 1 year it was signed with.
+  const _tierYears = (_tierKey === 'economy' && _spApi?.economyLaborYears?.(est))
+    || (Number(_tierW.workmanshipYears) > 0 ? Number(_tierW.workmanshipYears) : 0);
+  if (_tierKey === 'economy') warrantyBlurb = warrantyBlurb.replace(/^2-year labor/, _tierYears + '-year labor');
   // NBD's Pledge and years are NBD's own (Jo, 2026-10-06). Another company
   // prints ITS OWN configured warranty sentence, or no workmanship line at
   // all — never NBD's terms.

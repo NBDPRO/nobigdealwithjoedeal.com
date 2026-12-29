@@ -12,15 +12,21 @@
 // promise on top of these written terms, never a "lifetime warranty".
 var WC_LABOR_YEARS = WC_LABOR_YEARS || (function () {
   var c = (typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG) || null;
-  var y = (c && c.TIER_LABOR_YEARS) || { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
+  var y = (c && c.TIER_LABOR_YEARS) || { economy: 2, good: 5, better: 10, best: 20, beyond: 20 };
   return { economy: y.economy, standard: y.good, preferred: y.better, elite: y.best, beyond: y.beyond };
 })();
 function _wcYears(n) { return n === 1 ? 'one (1) year' : n + ' years'; }
+// An Economy roof signed before 2026-12-29 is certified for the 1 year it was signed
+// with (customer-estimate-rows.js economyLaborYears); every other tier has one term.
+function _wcLaborYears(tier) {
+  var fx = _wcCurrentJob.fixed;
+  return (tier === 'economy' && fx && fx.economyYears) || WC_LABOR_YEARS[tier];
+}
 var WC_TIER_DESCS = WC_TIER_DESCS || {
   standard: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.standard) + ' from the installation date (written workmanship warranty). Does not transfer on sale of property.',
   preferred: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.preferred) + ' from the installation date (written workmanship warranty). Transferable to one subsequent owner within 30 days of sale.',
   elite: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.elite) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy inspection included.',
-  // Five tiers (Jo, 2026-10-02). Economy is a 1-YEAR labor warranty plus the
+  // Five tiers (Jo, 2026-10-02). Economy is a 2-YEAR labor warranty plus the
   // shingle manufacturer's standard limited warranty — never a system
   // warranty. Beyond is Elite's workmanship terms on TAMKO HailGuard, the one
   // shingle with a manufacturer hail warranty.
@@ -122,7 +128,9 @@ function _wcFromEstimate(lead) {
   var name = String(est.name || est.title || '').trim();
   if (!w || w.kind === 'roof') {
     var t = toCert(w ? w.wordingTier : (est.tier || est.selectedTier || est.tierName));
-    return t ? { tier: t, product: 'roof', jobText: '', years: 0, name: name } : null;
+    if (!t) return null;
+    return { tier: t, product: 'roof', jobText: '', years: 0, name: name,
+      economyYears: (t === 'economy' && rows && typeof rows.economyLaborYears === 'function') ? rows.economyLaborYears(est) : 0 };
   }
   if (!w.text) return { none: true };
   if (w.kind === 'siding' && rows && typeof rows.warrantyPackageOf === 'function') {
@@ -144,6 +152,7 @@ function _wcTierDesc(tier) {
   var fx = _wcCurrentJob.fixed;
   if (tier === 'workmanship') return (fx && fx.jobText) || '';
   var d = WC_TIER_DESCS[tier] || '', roof = _wcRoof();
+  if (tier === 'economy') d = d.replace(_wcYears(WC_LABOR_YEARS.economy), _wcYears(_wcLaborYears(tier)));
   if (tier === 'economy' && roof.other) d = d.replace('The shingles carry', 'The installed materials carry');
   if (tier === 'beyond' && !roof.hail) d = d.replace(/ The TAMKO HailGuard shingles also carry .*$/, '');
   return d;
@@ -162,11 +171,12 @@ function _wcLines(tier, isNbd) {
   const TR = window.NBDTenantRules;
   if (TR && typeof TR.warrantyLines === 'function') {
     const l = TR.warrantyLines({ tier, isNbd, lineItems: _wcCurrentJob.lineItems, extendedWarranty: _wcCurrentJob.extendedWarranty, listed: _wcCurrentJob.listed });
+    if (isNbd && tier === 'economy' && l.workmanship) l.workmanship = l.workmanship.replace(/: \d+ years? from the installation date$/, ': ' + (_wcLaborYears(tier) === 1 ? '1 year' : _wcLaborYears(tier) + ' years') + ' from the installation date');
     return Object.assign(l, { pledge: l.pledge ? WC_PLEDGE : null });
   }
   const eco = tier === 'economy';
   const own = isNbd ? '' : _wcOwnWorkmanship(tier);
-  const _y = WC_LABOR_YEARS[tier] || WC_LABOR_YEARS.standard;
+  const _y = _wcLaborYears(tier) || WC_LABOR_YEARS.standard;
   return {
     pledge: isNbd ? WC_PLEDGE : null,
     workmanship: isNbd ? ('Written workmanship (labor) warranty: ' + _y + (_y === 1 ? ' year' : ' years') + ' from the installation date') : (own || null),
@@ -308,7 +318,7 @@ function updateCertPreview() {
 // One source for the wizard's certificate and the paid-job packet's.
 function _wcTerms(tier, fx, isNbd) {
   const isJobType = tier === 'workmanship';
-  const _lab = (k) => 'NBD Pledge · ' + WC_LABOR_YEARS[k] + '-Year Labor Warranty';
+  const _lab = (k) => 'NBD Pledge · ' + _wcLaborYears(k) + '-Year Labor Warranty';
   const lines = isJobType ? _wcJobLines(isNbd, fx) : _wcLines(tier, isNbd);
   const _cfgW = window.NBD_ESTIMATE_CONFIG;
   const _pkg = (k, fb) => (_cfgW && typeof _cfgW.tierLabel === 'function') ? (_cfgW.tierLabel(k) || fb) : fb;
@@ -339,7 +349,7 @@ function _wcTerms(tier, fx, isNbd) {
   const isEconomy = _flags.isEconomy, isBeyond = _flags.isBeyond && _roof.hail;
   const isElite = isNbd && _flags.isElite, isPreferred = isNbd && _flags.isPreferred;
   return { lines, tierLabel, tierDesc, isEconomy, isBeyond, isElite, isPreferred, noShingles: _roof.other,
-    laborYears: isNbd ? (isJobType ? _jobYears : (WC_LABOR_YEARS[tier] || 0)) : 0 };
+    laborYears: isNbd ? (isJobType ? _jobYears : (_wcLaborYears(tier) || 0)) : 0 };
 }
 
 // The warranty page of the paid-job packet (js/job-packet.js, 2026-12-26): the
@@ -367,7 +377,7 @@ function _wcForPacket(lead, est) {
   } finally { _wcCurrentJob = was; }
   if (!isNbd && fx.tier === 'workmanship' && !t.lines.workmanship) return { none: true, noWarranty: true };
   // The customer page loads no estimate-config.js, so tenant-rules.js can't name NBD's years there.
-  const years = WC_LABOR_YEARS[fx.tier];
+  const years = fx.economyYears || WC_LABOR_YEARS[fx.tier];
   const work = isNbd && years && /see your estimate/.test(t.lines.workmanship || '')
     ? 'Written workmanship (labor) warranty: ' + years + (years === 1 ? ' year' : ' years') + ' from the installation date' : (t.lines.workmanship || '');
   return {
@@ -435,7 +445,7 @@ async function generateWarrantyCertPDF() {
   // guarantee descriptions name.
   const brandSeal = isNbd ? 'NBD' : (_b.seal || _b.legalName || '');
   const { lines, tierLabel, tierDesc, isEconomy, isBeyond, isElite, isPreferred, laborYears, noShingles } = _wcTerms(tier, _fxJob, isNbd);
-  // Legacy-fallback wording that differs by tier. Economy: a 1-year labor
+  // Legacy-fallback wording that differs by tier. Economy: a 2-year labor
   // warranty + the manufacturer's standard limited warranty, no system
   // warranty. Beyond: the HailGuard hail warranty is TAMKO's.
   const certTitle = 'Warranty Certificate';
@@ -725,7 +735,7 @@ async function _tryServerRender(payload) {
       isElite:        payload.isElite,
       isPreferred:    payload.isPreferred,
       // Five tiers (2026-10-02): warranty.hbs swaps the Pledge copy
-      // for 1-year labor wording on Economy, and names TAMKO HailGuard's hail
+      // for plain labor wording on Economy, and names TAMKO HailGuard's hail
       // warranty on Beyond (the shingle is HailGuard by rule, so TAMKO).
       isEconomy:      !!payload.isEconomy,
       isBeyond:       !!payload.isBeyond,

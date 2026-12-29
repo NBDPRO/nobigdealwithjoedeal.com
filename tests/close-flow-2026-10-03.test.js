@@ -11,7 +11,7 @@
  *      contract" (both carry the notices) are offered. KY insurance, KY cash
  *      and OH insurance leads.
  *   B. Economy warranty. A flat "Lifetime Workmanship Warranty" badge sat
- *      above every tier; Economy is 1-year labor + the manufacturer's limited
+ *      above every tier; Economy is 2-year labor + the manufacturer's limited
  *      warranty, no system warranty. Each tier card now prints its own
  *      tierWarrantyText; no deal-wide badge.
  *   C. Financing (Reg Z). The deal page printed "~$X/mo" at 7.99% / 60 mo and
@@ -366,13 +366,13 @@ function tierBlock(html, t) {
   return a < 0 ? '' : html.slice(a, b < 0 ? html.indexOf('</div>\n  </div>', a) : b);
 }
 
-section('B. Warranty — each tier its own; Economy is 1-year labor, no lifetime badge', () => {
+section('B. Warranty — each tier its own; Economy is 2-year labor, no lifetime badge', () => {
   const { CB, win } = loadCB(true, true);
   const cfg = win.NBD_ESTIMATE_CONFIG;
   const html = CB.generatePageHTML(DEAL5);
   ok('no deal-wide "Lifetime Workmanship Warranty" badge', !/warranty-badge/.test(html) && !/Lifetime Workmanship Warranty/.test(html));
   const eco = tierBlock(html, 'economy');
-  ok('Economy card: its own 1-year labor + manufacturer limited warranty, no system warranty', eco.indexOf(cfg.tierWarrantyText('economy').replace(/'/g, '&#39;')) !== -1, eco);
+  ok('Economy card: its own 2-year labor + manufacturer limited warranty, no system warranty', eco.indexOf(cfg.tierWarrantyText('economy').replace(/'/g, '&#39;')) !== -1, eco);
   ok('Economy card never says "Lifetime"', !/lifetime/i.test(eco), eco);
   for (const t of ['good', 'better', 'best', 'beyond']) {
     const blk = tierBlock(html, t);

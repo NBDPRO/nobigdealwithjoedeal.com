@@ -39,7 +39,7 @@ const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** Mirror of docs/pro/js/estimate-config.js TIER_LABOR_YEARS (test-pinned). */
-const TIER_LABOR_YEARS = Object.freeze({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 });
+const TIER_LABOR_YEARS = Object.freeze({ economy: 2, good: 5, better: 10, best: 20, beyond: 20 });
 const TIER_LABEL = Object.freeze({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' });
 
 /**
@@ -276,12 +276,13 @@ function _sign(brand) {
 }
 function _hi(lead) { const f = firstNameOf(lead); return f ? 'Hi ' + f + ',' : 'Hi,'; }
 
-/** The warranty email's two separate warranty lines. → { labor, manufacturer } */
-function warrantyLines(tier, isNbd) {
+/** economyYears: what an Economy roof was SIGNED with (1 before 2026-12-29).
+ * The warranty email's two separate warranty lines. → { labor, manufacturer } */
+function warrantyLines(tier, isNbd, economyYears) {
   const t = String(tier || '').toLowerCase();
   // Own-property reads only: a tier of 'constructor' / '__proto__' / 'toString'
   // must never reach the text as a function.
-  const years = Object.prototype.hasOwnProperty.call(TIER_LABOR_YEARS, t) ? TIER_LABOR_YEARS[t] : undefined;
+  const years = Object.prototype.hasOwnProperty.call(TIER_LABOR_YEARS, t) ? ((t === 'economy' && Number(economyYears)) || TIER_LABOR_YEARS[t]) : undefined;
   let labor;
   if (isNbd && years) {
     labor = 'Workmanship (labor) warranty: ' + years + (years === 1 ? ' year' : ' years') + ' from the installation date, as written in your signed paperwork.';
@@ -331,7 +332,7 @@ function build(kind, ctx) {
   }
   if (kind === 'warranty') {
     const tier = String((ctx && ctx.tier) || '').toLowerCase();
-    const wl = warrantyLines(tier, !!brand.isNbd);
+    const wl = warrantyLines(tier, !!brand.isNbd, ctx && ctx.economyYears);
     const pkg = Object.prototype.hasOwnProperty.call(TIER_LABEL, tier) ? 'Your package: ' + TIER_LABEL[tier] + '.\n\n' : '';
     return {
       subject: 'Your warranty summary — ' + co,
@@ -381,7 +382,7 @@ function decide(ctx) {
   const lead = ctx.lead;
   const brand = brandOf(ctx.profile, ctx.tenantKey);
   const tier = trustedTier(ctx.signedTier);
-  const text = build(kind, { lead, brand, event: ctx.event, paidCents: ctx.paidCents, tier });
+  const text = build(kind, { lead, brand, event: ctx.event, paidCents: ctx.paidCents, tier, economyYears: ctx.economyYears });
   if (!text) return { action: 'skip', reason: 'no_template' };
   const channel = channelFor(lead);
   const id = draftId(leadId, kind, jobKeyFor(lead, ctx.jobId, ctx.nowMs));

@@ -88,7 +88,7 @@
 
   // Each tier's OWN warranty sentence (2026-10-03). The page used to put a
   // flat "Lifetime Workmanship Warranty" badge above every tier, but Economy
-  // is a 1-year labor warranty plus the shingle maker's limited warranty, with
+  // is a 2-year labor warranty plus the shingle maker's limited warranty, with
   // no system warranty (Jo, 2026-10-02) — so the badge promised an Economy
   // buyer a lifetime warranty the paperwork does not give. The badge is gone;
   // each card prints estimate-config.js tierWarrantyText(tier), the sentence
@@ -98,7 +98,7 @@
     const cfg = window.NBD_ESTIMATE_CONFIG;
     if (cfg && typeof cfg.tierWarrantyText === 'function') return cfg.tierWarrantyText(key);
     return ({
-      economy: '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
+      economy: '2-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
       good: '5-year written workmanship (labor) warranty; does not transfer on sale of property; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
       better: '10-year written workmanship (labor) warranty; transferable to one subsequent owner within 30 days of sale; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
       best: '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
@@ -576,7 +576,7 @@
       selectedProducts: opts.selectedProducts || [],
       shingleColor: opts.shingleColor || '',
       // No deal-wide warranty (2026-10-03): the tiers differ in DURATION
-      // since Economy (1-year labor), so the page prints each tier's own
+      // since Economy (2-year labor), so the page prints each tier's own
       // warranty on its card (tierDisplayWarrantyText). The field is kept
       // for an explicitly passed value only; nothing renders it.
       warranty: opts.warranty || '',

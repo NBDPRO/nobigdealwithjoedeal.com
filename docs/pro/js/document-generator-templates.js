@@ -672,13 +672,13 @@
     // at all. Colors/label pulled from the shared config; the tier-specific
     // fallback below matches it exactly if the config fails to load.
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
-    // Five tiers (Jo, 2026-10-02): Economy is a 1-YEAR labor warranty + the
+    // Five tiers (Jo, 2026-10-02): Economy is a 2-YEAR labor warranty + the
     // shingle maker's standard limited warranty, NO system warranty; Beyond is
     // Elite's terms + TAMKO's HailGuard hail warranty. Written labor years by
     // package (Jo, 2026-10-06): estimate-config TIER_LABOR_YEARS. The fallback
     // copies TIER_DISPLAY for a page that didn't load the config.
     const _fallbackWarranty = {
-      economy: { workmanshipYears: 1, systemWarranty: false, transferable: false },
+      economy: { workmanshipYears: 2, systemWarranty: false, transferable: false },
       good: { workmanshipYears: 5, transferable: false }, better: { workmanshipYears: 10, transferable: true, transferWindowDays: 30 }, best: { workmanshipYears: 20, transferable: true, inspection: true },
       beyond: { workmanshipYears: 20, transferable: true, inspection: true, hailWarranty: true }
     };
@@ -690,7 +690,9 @@
     // An unknown/legacy tier gets the neutral Preferred colours — never Best's
     // gold, which read as the top tier on a cert nobody sold at that level.
     const t = { label: String(label).toUpperCase(), color: tierColors[d.warrantyTier] || tierColors.better, bg: tierBgs[d.warrantyTier] || tierBgs.better };
-    const termYears = Number(w.workmanshipYears) > 0 ? Number(w.workmanshipYears) : 0;
+    // An Economy roof signed at the old 1 year says 1 (doc-preflight.js, economyLaborYears).
+    const signedYears = d.warrantyTier === 'economy' ? Number(d.economyLaborYears) : 0;
+    const termYears = signedYears > 0 ? signedYears : Number(w.workmanshipYears) > 0 ? Number(w.workmanshipYears) : 0;
     d.expirationDate = termYears
       ? termYears + (termYears === 1 ? ' year' : ' years') + ' from issue date'
       : 'See your estimate';

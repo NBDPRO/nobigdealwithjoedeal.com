@@ -96,7 +96,7 @@
   const REPAIR_PRESETS = ['small-repair', 'shingle-patch'];
 
   const TIER_NOTES = {
-    economy: 'Builder-grade shingle · 1-yr labor warranty',
+    economy: 'Builder-grade shingle · 2-yr labor warranty',
     good: 'Architectural shingle',
     better: 'Upgraded system · most popular',
     best: 'Premium system',

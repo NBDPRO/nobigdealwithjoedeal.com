@@ -811,14 +811,14 @@
   ];
 
   // Jo, 2026-10-06 (final): each package carries a WRITTEN labor warranty —
-  // Economy 1, Good/Standard 5, Better/Preferred 10, Best/Elite 20 years
+  // Economy 2, Good/Standard 5, Better/Preferred 10, Best/Elite 20 years
   // (estimate-config.js TIER_LABOR_YEARS; Beyond = Elite's 20) —
   // plus the NBD Pledge (a promise, never a "lifetime warranty").
-  // Five tiers (Jo, 2026-10-02): Economy is a 1-YEAR labor warranty + the
+  // Five tiers (Jo, 2026-10-02): Economy is a 2-YEAR labor warranty + the
   // shingle maker's standard limited warranty, NO system warranty; Beyond is
   // Best's terms + TAMKO's HailGuard hail warranty.
   var WARRANTY_TIER_OPTIONS = [
-    { value: 'economy', label: 'Economy — 1-Year Labor + Mfr Standard Limited (no system warranty)' },
+    { value: 'economy', label: 'Economy — 2-Year Labor + Mfr Standard Limited (no system warranty)' },
     { value: 'good',   label: 'Good — 5-Year Labor + Mfr per package' },
     { value: 'better', label: 'Better — 10-Year Labor + Mfr per package (transferable)' },
     { value: 'best',   label: 'Best — 20-Year Labor + Mfr per package (fully transferable + inspection)' },
@@ -832,7 +832,7 @@
     var cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     if (cfg && typeof cfg.tierWarrantyText === 'function') return cfg.tierWarrantyText(tier);
     return ({
-      economy: '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
+      economy: '2-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
       good:    '5-year written workmanship (labor) warranty; does not transfer on sale of property; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
       better:  '10-year written workmanship (labor) warranty; transferable to one subsequent owner within 30 days of sale; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
       best:    '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
@@ -2542,7 +2542,7 @@
     // GBB audit, 2026-09-09: was 5/10/20-year — see WARRANTY_TIER_OPTIONS above.
     // Five tiers since 2026-10-02; written labor years by package (Jo, 2026-10-06).
     var tiers = [
-      { id: 'economy', name: 'Economy', tag: '1-Year Labor',              desc: '1-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
+      { id: 'economy', name: 'Economy', tag: '2-Year Labor',              desc: '2-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
       { id: 'good',   name: 'Standard',  tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
       { id: 'better', name: 'Preferred', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
       { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
@@ -3870,6 +3870,10 @@
     var _est = state.estimate || null;
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
+    }
+    // An Economy roof signed before 2026-12-29 is certified for the 1 year it was signed with.
+    if (state.type === 'warranty_certificate' && data.warrantyTier === 'economy' && window.NBDCustomerEstimateRows?.economyLaborYears) {
+      data.economyLaborYears = window.NBDCustomerEstimateRows.economyLaborYears(_est);
     }
     // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
     // saved valid-through date (YYYY-MM-DD), not a second "date + 30".

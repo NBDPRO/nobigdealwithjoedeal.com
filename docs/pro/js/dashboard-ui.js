@@ -1590,7 +1590,7 @@ const DOC_TEMPLATES = {
 </div>
 <h2>Guarantee Terms</h2>
 <div class="doc-check-grid">
-  <div class="doc-check-item"><span class="doc-checkbox"></span>Economy — 1-year written labor warranty (non-transferable)</div>
+  <div class="doc-check-item"><span class="doc-checkbox"></span>Economy — 2-year written labor warranty (non-transferable)</div>
   <div class="doc-check-item"><span class="doc-checkbox"></span>Standard — 5-year written labor warranty (non-transferable)</div>
   <div class="doc-check-item"><span class="doc-checkbox"></span>Preferred — 10-year written labor warranty (transferable to 1 subsequent owner within 30 days of sale)</div>
   <div class="doc-check-item"><span class="doc-checkbox"></span>Elite — 20-year written labor warranty (fully transferable + annual courtesy inspection)</div>

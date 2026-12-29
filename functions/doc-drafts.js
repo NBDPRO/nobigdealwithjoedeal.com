@@ -32,24 +32,26 @@ function _deps(deps) {
 }
 
 /**
- * The tier on the estimate the homeowner SIGNED, or ''. estimates/{id}.signedPrice
+ * The tier on the estimate the homeowner SIGNED ('' = none), and the labor
+ * years an Economy roof was signed with. estimates/{id}.signedPrice
  * is server-stamped (functions/signed-price.js) and client-unwritable, so it —
  * not lead.soldTier — is what may put a warranty year in a customer email.
  */
 async function signedTierOf(db, lead, leadId) {
   const id = lead && lead.primaryEstimateId;
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return '';
+  const none = { tier: '', economyYears: 0 };
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return none;
   const es = await db.collection('estimates').doc(id).get();
   const est = es.exists ? (es.data() || null) : null;
-  if (!est || est.deleted === true || !CER.hasSignedPrice(est)) return '';
+  if (!est || est.deleted === true || !CER.hasSignedPrice(est)) return none;
   // lead.primaryEstimateId is rep-editable, so the estimate must itself say it
   // belongs to THIS customer and tenant; anything unproven is no evidence.
-  if (!est.leadId || String(est.leadId) !== String(leadId)) return '';
+  if (!est.leadId || String(est.leadId) !== String(leadId)) return none;
   const sameUser = !!(lead.userId && est.userId && String(est.userId) === String(lead.userId));
   const sameCo = !!(lead.companyId && est.companyId && String(est.companyId) === String(lead.companyId));
-  if (!sameUser && !sameCo) return '';
+  if (!sameUser && !sameCo) return none;
   const sv = CER.signedView(est);
-  return D.trustedTier(String(sv.selectedTier || sv.tier || '').toLowerCase());
+  return { tier: D.trustedTier(String(sv.selectedTier || sv.tier || '').toLowerCase()), economyYears: CER.economyLaborYears(est) };
 }
 
 function _alreadyExists(e) {
@@ -130,10 +132,10 @@ async function draftDocsForEvent(db, args, deps) {
 
     // The warranty email's tier comes from the SIGNED estimate only (never
     // lead.soldTier, which a rep can edit). Any miss -> '' -> a placeholder.
-    let signedTier = '';
+    let signedTier = '', economyYears = 0;
     if (planned.indexOf('warranty') !== -1) {
       try {
-        signedTier = await signedTierOf(db, lead, leadId);
+        ({ tier: signedTier, economyYears } = await signedTierOf(db, lead, leadId));
       } catch (e) {
         logger.warn('[docDrafts] signed tier read failed (placeholder used)', { leadId, err: e && e.message });
       }
@@ -163,7 +165,7 @@ async function draftDocsForEvent(db, args, deps) {
 
     for (const kind of planned) {
       try {
-        const d = D.decide({ leadId, event, kind, lead, profile, tenantKey, jobId, paidCents, signedTier, sourceId: args.sourceId, nowMs });
+        const d = D.decide({ leadId, event, kind, lead, profile, tenantKey, jobId, paidCents, signedTier, economyYears, sourceId: args.sourceId, nowMs });
         if (d.action !== 'create') { out.skipped.push({ kind, reason: d.reason }); continue; }
         try {
           await leadRef.collection('doc_drafts').doc(d.id).create(Object.assign({}, d.doc, {

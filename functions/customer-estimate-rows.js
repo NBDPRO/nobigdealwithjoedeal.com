@@ -892,6 +892,21 @@
     return (sp && typeof sp === 'object' && sp.fields && typeof sp.fields === 'object') ? sp : null;
   }
 
+  // Economy's written labor years on a full roof: 2 since 2026-12-29 (Joe), 1
+  // before (estimate-config.js TIER_LABOR_YEARS.economy, pinned equal by test).
+  // Paperwork signed, or sent and then signed, before that day keeps its 1 year:
+  // the stamp's mintedAtMs is when the signed offer went out.
+  const ECONOMY_LABOR_YEARS = 2;
+  const ECONOMY_TWO_YEARS_SINCE = Date.UTC(2026, 11, 29, 5); // Dec 29 2026, midnight Eastern
+  function economyLaborYears(est) {
+    const sp = _signed(est);
+    if (!est || !(sp || est.signedAt || est.signatureStatus === 'signed' || est.status === 'signed')) return ECONOMY_LABOR_YEARS;
+    // Signed as another package: Economy is a change they have not signed yet.
+    if (sp && ![sp.fields.tier, sp.fields.selectedTier, sp.fields.tierName].some(function (t) { return /^economy$/i.test(t || ''); })) return ECONOMY_LABOR_YEARS;
+    const at = (sp && (Number(sp.mintedAtMs) || _ms(sp.at))) || _ms(est.signedAt) || _ms(est.createdAt);
+    return at && at < ECONOMY_TWO_YEARS_SINCE ? 1 : ECONOMY_LABOR_YEARS;
+  }
+
   /** Has this estimate been signed (a server-stamped signed price)? */
   function hasSignedPrice(est) { return !!_signed(est); }
 
@@ -1044,6 +1059,7 @@
     pricedFingerprint: pricedFingerprint,
     hasSignedPrice: hasSignedPrice,
     signedView: signedView,
+    economyLaborYears: economyLaborYears,
     hasUnsignedChanges: hasUnsignedChanges,
     signedTotalCents: signedTotalCents,
   };

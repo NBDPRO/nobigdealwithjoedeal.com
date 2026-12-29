@@ -77,7 +77,7 @@
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
-      economy: { workmanshipYears: 1 },
+      economy: { workmanshipYears: 2 },
       good:    { workmanshipYears: 5, systemPlus: true },
       better:  { workmanshipYears: 10, systemPlus: true },
       best:    { workmanshipYears: 20, systemPlus: true },
@@ -1295,7 +1295,7 @@ ${footer}
       // labor years (estimate-config.js TIER_DISPLAY) — the material
       // differentiator half matches TIER_RATES' own comments there.
       // Five tiers since 2026-10-02: every tier in TIER_ORDER that the data
-      // carries gets a card; Economy says 1-year labor, Beyond says HailGuard.
+      // carries gets a card; Economy says 2-year labor, Beyond says HailGuard.
       // The grid wraps (auto-fit) so five cards print 3 + 2 on a letter page
       // instead of squeezing five big prices into one row.
       // "As low as" line: the company's own switch, partner and APR (estimate-scope-standard.js monthlyLine), off by default.
@@ -1405,7 +1405,7 @@ ${footer}
       <p style="font-size:12px;color:#444;">
         <strong>Materials:</strong> Manufacturer warranty per product (see scope details).<br>
         ${_b.isNbd ? `<strong>NBD Pledge:</strong> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.<br>
-        <strong>Workmanship:</strong> Written labor warranty by package — 1 to 20 years; length and transferability are listed on each option above.<br>` : `<strong>Workmanship:</strong> Workmanship warranty terms as stated in your written agreement.<br>`}
+        <strong>Workmanship:</strong> Written labor warranty by package — 2 to 20 years; length and transferability are listed on each option above.<br>` : `<strong>Workmanship:</strong> Workmanship warranty terms as stated in your written agreement.<br>`}
         <strong>System Warranty:</strong> Available with ${escapeHtml(((estimate.lines || []).find(l => /warranty/i.test(l.name)) || {}).name || 'Better/Best tier upgrades')}.
       </p>
     ` : `

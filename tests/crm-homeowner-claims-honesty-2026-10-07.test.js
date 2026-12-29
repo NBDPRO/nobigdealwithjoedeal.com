@@ -265,7 +265,7 @@ async function main() {
     ok('a caller passing no job type (older builders): tier wording, as before', legacy.jobWarranty === null && /10-year/.test(CB.generatePageHTML(legacy)));
     const econ = CB.generatePageHTML(baseDeal());
     const econCard = cardWarranties(econ)[0] || '';
-    ok('Economy card: 1-year labor, no system warranty, no System Plus', /1-year/.test(econCard) && /no system warranty/.test(econCard) && !/System Plus/.test(econCard), econCard);
+    ok('Economy card: 2-year labor, no system warranty, no System Plus', /2-year/.test(econCard) && /no system warranty/.test(econCard) && !/System Plus/.test(econCard), econCard);
 
     const { CB: CB2 } = loadCB({ cer: false });
     const failClosed = CB2.createFromEstimate(est({ workKind: 'repair', priceMode: 'line-item' }, 'est_rep3'), lead);
