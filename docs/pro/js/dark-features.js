@@ -55,6 +55,10 @@
  *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
+ *   shareToCrm          → sharephotos         (js/share-photos.js: photos shared from the phone's gallery, and a
+ *                                              folder of drone photos onto a job, 2026-12-29). Also fetched with
+ *                                              the flag OFF when a share is waiting (sw.js): the phone's share
+ *                                              list cannot see the flag, so the screen says it is not turned on.
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -99,7 +103,8 @@
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
-    subcoverage: ['js/sub-coverage.js?v=2']
+    subcoverage: ['js/sub-coverage.js?v=2'],
+    sharephotos: ['js/share-photos.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -120,7 +125,8 @@
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
-    subCoverage: 'subcoverage'
+    subCoverage: 'subcoverage',
+    shareToCrm: 'sharephotos'
   };
   var requested = {};
 
@@ -151,7 +157,19 @@
     return started;
   }
 
+  /** Photos shared from the phone's gallery are waiting (or the share failed): fetch their screen whatever the flag says. */
+  function sharedIn() {
+    var asked = /[?&]shared=/.test((window.location || {}).search || '');
+    Promise.resolve(asked || (window.caches && window.caches.has('nbd-shared-v1'))).then(function (yes) {
+      var sl = yes && loader();
+      return sl && sl.loadBundle('sharephotos').then(function () {
+        if (asked && !window.NBDSharePhotos && window.showToast) window.showToast('The photos you shared are waiting on this phone. Open NBD Pro again with signal to put them on a job.', 'warning');
+      });
+    }).catch(function () {});
+  }
+
   loader();
+  sharedIn();
   window.addEventListener('nbd:flags-loaded', sync);
   if (window.NBDFlags && typeof window.NBDFlags.isLoaded === 'function' && window.NBDFlags.isLoaded()) sync();
 

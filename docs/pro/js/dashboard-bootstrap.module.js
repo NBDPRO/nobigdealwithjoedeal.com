@@ -1648,6 +1648,7 @@
     ['nbd_ds_photos', 'nbd-myskin'].forEach((name) => {
       try { if (window.indexedDB) window.indexedDB.deleteDatabase(name); } catch (_) { /* best-effort */ }
     });
+    try { window.caches.delete('nbd-shared-v1').catch(() => {}); } catch (_) { /* best-effort */ }
     _dropSmsOutbox();
   }
   // `pending` is the promise the callback's own purge call returned (purgeAccountStorage
