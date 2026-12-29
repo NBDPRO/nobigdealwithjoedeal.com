@@ -4540,7 +4540,10 @@
         // userId / category / phase / damageType / tags rank the deal packet's
         // inspection photos (deal-packet.js candidates); url is the rep's own
         // thumbnail here and never goes to the homeowner.
-        if (p.url && !p.deleted) list.push({ id: d.id, url: p.url, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
+        // The stripped copy when there is one: the original file can carry the
+        // house's GPS position, and this link prints on paper that leaves the office.
+        const link = (p.urls && (p.urls.full || p.urls.med)) || p.url;
+        if (link && !p.deleted) list.push({ id: d.id, url: link, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
       });
       list.sort((a, b) => b._ms - a._ms);
       state._leadPhotos = { _leadId: leadId, list: list.slice(0, 60) };
