@@ -1622,6 +1622,20 @@ jobs:
           name: shingle-color-screens
           path: tests/shingle-color-screens/
           retention-days: 7
+      # The subcontractor coverage warning (2026-12-28, flag subCoverage): what the company asks, each sub's answers and
+      # the warning on the job, on a phone and a desktop. Every company, sub and amount is made up.
+      - name: Walk the sub coverage warning
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/sub-coverage-screens" node sub-coverage-ui-2026-12-28.test.js
+      - name: Keep the sub coverage pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sub-coverage-screens
+          path: tests/sub-coverage-screens/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no

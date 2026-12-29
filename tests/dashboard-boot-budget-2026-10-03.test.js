@@ -645,9 +645,15 @@ CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 // +1.5 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): Call and Text buttons
 // follow a phone edit (customer-edit-modal.js) and a new copy is not hidden (customer-estimate-rows.js). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+<<<<<<< ready-co
 // +2.5 KB shipped, deliberate (2026-12-28, needs Joe's OK with the merge): #3790, see the dashboard line. CI measured
 // 2,241 B over. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
+=======
+// +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
+// fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 256;
+>>>>>>> ready-ul
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
