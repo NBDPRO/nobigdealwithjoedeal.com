@@ -1,7 +1,7 @@
 /**
  * sign-link-panel-2026-11-18.test.js - signing-ease lane (Jo's Q48, Q59, Q60), flag docSignPanelV1 (default OFF, per person):
  *   A. server: createSignRequest mints a link WITHOUT an email (sendEmail:false), flag on only; every gate still runs;
- *      14-day expiry only with the flag; a new link retires the old one; flag off is unchanged
+ *      30-day expiry on a contract (14 on other documents) only with the flag; a new link retires the old one; flag off is unchanged
  *   B. the registry / flag plumbing (FIRESTORE_FLAGS row, strict gate read, same flag name on server and client)
  *   C. the panel module (docs/pro/js/sign-link-panel.js) in a small fake DOM: QR, Text link, Copy link, Email it, Make a new link
  *   D. the viewer wiring: flag on shows the panel and never calls window.prompt; flag off keeps the old prompt; lazy load, versions
@@ -111,9 +111,11 @@ const DAY = 86400000;
 
     // expiry
     r = await mint(world({ [FLAG]: true }), { sendEmail: false });
-    ok('flag on: the link lasts 14 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 14 * DAY)) < 60000 && Math.abs((tokens(r.db)[0] || {}).expiresAt.toMillis() - (r.t0 + 14 * DAY)) < 60000);
+    ok('flag on: a contract link lasts 30 days, as long as the estimate behind it (Joe, 2026-12-28)', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 30 * DAY)) < 60000 && Math.abs((tokens(r.db)[0] || {}).expiresAt.toMillis() - (r.t0 + 30 * DAY)) < 60000);
+    r = await mint(world({ [FLAG]: true }, { type: 'certificate_of_completion' }), { sendEmail: false });
+    ok('flag on: any other document keeps 14 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 14 * DAY)) < 60000, r.e && r.e.message);
     r = await mint(world({ [FLAG]: true }, { lead: { email: 'dana@example.test' } }), { signerEmail: 'dana@example.test' });
-    ok('flag on, emailed: also 14 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 14 * DAY)) < 60000);
+    ok('flag on, emailed: also 30 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 30 * DAY)) < 60000);
     r = await mint(world({ docClauseSetV1: true, docEvidenceFoundation: true, docAtticAckV1: true }), { signerEmail: 'x@y.test' });
     ok('other flags on, this one off: still 7 days (the expiry follows this flag only)', !(r.v && r.v.expiresAt > r.t0 + 8 * DAY));
   }
@@ -143,7 +145,7 @@ const DAY = 86400000;
     ok('the rate limits (per-minute and daily) run before the flag branch and are unchanged', at("callableRateLimit(request, 'createSignRequest', 20, 60_000)") !== -1 && at("callableRateLimit(request, 'signLinkEmailDaily'") !== -1
       && at("callableRateLimit(request, 'signLinkEmailDaily'") < at('const emailShapeOk'));
     ok('the email block is skipped by a flag, not removed (the email path is the old code)', rx(/if \(!noEmailMint\)/, rs) && rx(/Resend\(RESEND_API_KEY\.value\(\)\)/, rs));
-    ok('the email copy states the real expiry (7 stays 7)', rx(/expires in \$\{ttlDays\} days/, rs) && !rx(/expires in 7 days/, rs));
+    ok('the email copy states the real expiry (7 stays 7, 1 is "1 day")', rx(/expires in \$\{ttlDays\} day\$\{ttlDays === 1 \? '' : 's'\}/, rs) && !rx(/expires in 7 days/, rs));
   }
 
   // ─── security review 2026-11-18, item 3: a bearer link records HOW it was delivered

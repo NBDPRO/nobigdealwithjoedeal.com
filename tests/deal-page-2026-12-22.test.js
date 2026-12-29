@@ -41,7 +41,7 @@ const stamp = (ms) => ({ toMillis: () => ms });
 const day = (ms, tz) => new Date(ms).toLocaleDateString('en-US', { timeZone: tz || 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
 const GOOD = '<html><head></head><body><div class="footer">This estimate is valid until Jan 2, 2020</div></body></html>';
 const REAL = ['./job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './await-briefly', './portal-after-signing', './signed-price',
-  './customer-estimate-rows', './doc-send-checks', './deal-view-logic', './estimate-send-logic', './deal-date-request', './cancel-window',
+  './customer-estimate-rows', './doc-send-checks', './deal-view-logic', './estimate-send-logic', './esign-logic', './deal-date-request', './cancel-window',
   './ky-insurance-law', './doc-evidence', './cancel-notice-pdf', './doc-link-logic'];
 
 function load(db, st, opts) {

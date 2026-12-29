@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=49'
+      'js/close-board.js?v=50'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -192,9 +192,9 @@
     // view. numbers-logic / numbers-data / the lost-reason picker and
     // invoice-pipeline.js (Record payment) are eager on the dashboard.
     catchup: [
-      'js/catchup-logic.js?v=8',
+      'js/catchup-logic.js?v=9',
       'css/catchup.css?v=2',
-      'js/catchup.js?v=7'
+      'js/catchup.js?v=8'
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
