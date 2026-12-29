@@ -208,6 +208,7 @@
     "e2e-retry-hygiene-2026-10-25.test.js",
     "pro-demo-game-card-2026-10-25.test.js",
     "toast-style-leak-2026-10-25.test.js",
+    "decision-cards-homeowner-decides-2026-12-29.test.js",
     "draw-tools-drawer-2026-10-25.test.js",
     "crm-strip-one-row-2026-10-25.test.js",
     "price-change-approve-2026-11.test.js",
