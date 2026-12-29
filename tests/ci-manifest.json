@@ -655,6 +655,7 @@
     "price-logic-2026-11.test.js",
     "nbd-os-stack-2026-11-09.test.js",
     "nbd-os-p1-widgets-2026-11-09.test.js",
+    "offline-stage-moves-2026-12-29.test.js",
     "nbd-os-urgency-frecency-2026-11-09.test.js",
     "nbd-os-company-defaults-2026-11-09.test.js",
     "nbd-os-company-home-2026-11-09.test.js",

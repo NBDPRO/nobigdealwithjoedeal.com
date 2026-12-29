@@ -642,7 +642,7 @@ async function saveLead(){
             _lostFields = _choice.fields;
           }
         }
-        _stageMove = { from: _existing.stage, to: _leadPayload.stage, isLost: _isLost, lostFields: _lostFields };
+        _stageMove = { lead: Object.assign({}, _existing), from: _existing.stage, to: _leadPayload.stage, isLost: _isLost, lostFields: _lostFields };
         delete _leadPayload.stage;
         delete _leadPayload.stageRole;
       }
@@ -656,6 +656,8 @@ async function saveLead(){
           lostFields: _stageMove.lostFields || null,
           jobType: _leadPayload.jobType || null,
           actorLabel: window._currentUser?.email,
+          // No signal: kept on this phone and made once when it is back.
+          canWait: true, lead: Object.assign({}, _stageMove.lead, _leadPayload),
         });
       } catch (stageErr) {
         const m = stageErr && stageErr.message;
