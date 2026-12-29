@@ -196,7 +196,7 @@ const POSTS = [
     tag: "Reader Questions",
     title: "OC Duration vs. TAMKO HailGuard — and the $9,000 Question",
     meta: "By Joe Deal · August 2026 · 8 min read",
-    excerpt: "A Colorado Springs homeowner was quoted $9,000 more for HailGuard over Duration and asked if that's reasonable. The itemization test, the insurance math, and when a Class 4 upsell is fair vs. padding.",
+    excerpt: "A Colorado Springs homeowner was quoted $9,000 more for HailGuard over Duration and asked if that's reasonable. The itemization test, what the extra money buys, and when a Class 4 upsell is fair vs. padding.",
     published: "2026-08-17",
   },
   {
@@ -220,7 +220,7 @@ const POSTS = [
     tag: "Roofing",
     title: "How to Choose a Roofer After a Storm (Before the Trucks Show Up)",
     meta: "By Joe Deal · July 2026 · 7 min read",
-    excerpt: "Storm-chaser season survival guide from Joe Deal: the five-minute background check, the questions that expose a bad roofer, and the deductible line that should end any conversation.",
+    excerpt: "Storm-chaser season survival guide from Joe Deal: the five-minute background check, and the questions that expose a bad roofer.",
     published: "2026-07-14",
   },
   {
@@ -228,7 +228,7 @@ const POSTS = [
     tag: "Storm Damage",
     title: "Hail Season Prep: The 20-Minute Walkaround That Documents Your Roof Before the Storm",
     meta: "By Joe Deal · July 2026 · 8 min read",
-    excerpt: "Before the next Cincinnati hail storm: the photos to take now, the policy lines to read, and the walkaround Joe Deal wishes every homeowner did each spring.",
+    excerpt: "Before the next Cincinnati hail storm: the photos to take now and the walkaround Joe Deal wishes every homeowner did each spring.",
     published: "2026-07-13",
   },
   {
