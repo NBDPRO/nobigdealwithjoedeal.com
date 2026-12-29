@@ -29,10 +29,10 @@
  *     required defensively: a no-op until the spine is on main).
  *   freshEstimateLink { leadId, dealId? }
  *       → { kind: 'deal'|'review', url, expiresAt }
- *     Stuck leads outlive their links (deal links 14 days, review links 30;
+ *     Stuck leads outlive their links (both kinds last 30 days unless the company set its own;
  *     stuck median 46). Re-mints the newest open deal room's accept link
  *     (TTL = the company setting companyProfile.salesLinks.dealLinkDays,
- *     default 14) or the shared PDF's review link, and REVOKES the old
+ *     default 30) or the shared PDF's review link, and REVOKES the old
  *     link(s) with the same flip revokePortalToken uses (expiry into the past
  *     + revokedAt/revokedBy) — so the homeowner can't be holding two live
  *     links and the old one says "expired — ask your rep for a fresh one".

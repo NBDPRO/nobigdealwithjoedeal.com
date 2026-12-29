@@ -25,7 +25,7 @@ const PIF = require('./paid-in-full');
 const { owedDollarsOf } = require('./invoice-owed');
 const { reversalPairs } = require('./reversal-pairs');
 const { cleanText } = require('./claim-wording-filter');
-const { signedTotalCents } = require('./customer-estimate-rows');
+const { signedTotalCents, changeOrderPlan } = require('./customer-estimate-rows');
 const { photoAllowed, join } = require('./estimate-pages');
 const { fmtDate, footedInvoice, PREPARED_BY, METHOD_LABEL } = require('./money-paper-logic');
 
@@ -153,7 +153,7 @@ function money(d) {
   const paidCents = payments.reduce((s, p) => s + p.cents, 0);
   if (!(totalCents > 0) || !payments.length) return no('There’s no payment on this job to put on a receipt.');
 
-  const sold = signed && signed.cents + (many ? 0 : (Array.isArray(lead.changeOrders) ? lead.changeOrders : []).reduce((s, c) => s + (Math.round(Number(c && c.cents)) || 0), 0));
+  const sold = signed && signed.cents + changeOrderPlan(lead, { est: signed.e, jobs }).cents;
   if (sold && sold !== totalCents) warnings.push(`The signed estimate${sold === signed.cents ? '' : ' with its change orders'} is ${dollars(sold)} and the invoices add up to ${dollars(totalCents)}. Check that before you hand this over.`);
   const est = list.map((i) => mineEst.find((e) => e.id === i.estimateId)).filter(Boolean)[0] || (signed && signed.e) || null;
   const last = list.slice().sort((a, b) => ms(b.paidAt) - ms(a.paidAt))[0];
