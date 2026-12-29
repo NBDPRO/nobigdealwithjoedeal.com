@@ -761,7 +761,7 @@
       (c.summary ? '<div class="pc-summary">' + esc(c.summary) + '</div>' : '') + nextStepRow(c, lead) + promises +
       (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') +
       (status ? '<div class="pc-meta">' + esc(status) + '</div>' : '') + (thu && !isViewer() ? thuNotes(c) + THU_NOTE : '') +
-      fileRow(c) + suggestRow(c) + mergeRow(c) +
+      fileRow(c) + suggestRow(c) + mergeRow(c) + outcomeRow(c) +
       '<div class="pc-actions">' + actions + '</div>' +
       '<div class="cc-attach" data-cc-attach="' + esc(c.id) + '" hidden></div>' +
       '<div class="pc-audio" data-cc-audio="' + esc(c.id) + '"></div>' +
@@ -773,6 +773,8 @@
   // The "Transcript" expander, shared by the single-call card and each call
   // in a grouped card (a native <details>: no handler, CSP-safe). Text days
   // have no transcript and never show one.
+  // "How did the call go?" (js/call-outcomes.js): '' until flag callOutcomes loads it.
+  function outcomeRow(c) { return window.NBDCallOutcomes ? window.NBDCallOutcomes.row(c, render) : ''; }
   function transcriptBlock(c) {
     if (!c || c.channel === 'text' || !c.transcript) return '';
     return '<details class="pc-transcript"><summary>Transcript</summary><div class="pc-transcript-body">' + esc(c.transcript) + '</div></details>';
@@ -801,7 +803,7 @@
       return '<li class="cc-group-call" data-call-id="' + esc(c.id) + '">' +
         '<div class="pc-meta">' + esc(when) + ' · ' + esc(kind) + (c.durationSec ? ' · ' + esc(fmtDur(c.durationSec)) : '') + (c.urgent ? ' · <b>urgent</b>' : '') + '</div>' +
         (c.summary ? '<div class="pc-summary">' + esc(c.summary) + '</div>' : '') + promises +
-        (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') + mergeRow(c) +
+        (c.followUpDate ? '<div class="pc-meta pc-follow">Follow up ' + esc(c.followUpDate) + '</div>' : '') + mergeRow(c) + outcomeRow(c) +
         (c.storagePath ? '<div class="pc-actions"><button type="button" class="btn btn-ghost pc-play" data-cc="play" data-id="' + esc(c.id) + '">▶ Play</button></div>' +
           '<div class="pc-audio" data-cc-audio="' + esc(c.id) + '"></div><div class="pc-meta pc-status" data-cc-status="' + esc(c.id) + '"></div>' : '') +
         // 2026-12-01: each call in a group gets its own transcript, as a single-call card has (left out when groups were added in #2049).
@@ -2214,6 +2216,7 @@
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('nbd:labels-changed', function () { labelsVer++; if (state.loaded) render(); });
     window.addEventListener('nbd:thursday-handled-changed', function () { if (state.loaded) render(); });
+    window.addEventListener('nbd:call-outcomes-ready', function () { if (state.loaded) render(); });
     window.addEventListener('nbd:suggestions-changed', function () { if (state.loaded) render(); });
   }
   document.addEventListener('input', function (e) {
