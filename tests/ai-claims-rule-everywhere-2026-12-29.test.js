@@ -45,7 +45,7 @@ function page(file, opts) {
   return { w, sent, run: (code) => vm.runInContext(code, w) };
 }
 const NO_MATCH = /Never argue, draft or suggest that the insurer owes a match or a uniform look/;
-const YES = /whether a compatible shingle is still available, and whether the damaged area can be repaired/;
+const YES = /whether a compatible shingle is available, and whether the damaged area can be repaired/;
 const OWNER = /The insurance claim belongs to the homeowner/;
 
 const RUNS = {
@@ -80,13 +80,17 @@ const RUNS = {
   ok('Ask Joe falls back to a short rule that still bars matching', bare.sent.length === 1 && /Never argue that the insurer owes a match/.test(bare.sent[0].system));
   ok('so does the CRM\'s Ask Joe', /Never argue that the insurer owes a match/.test(read('js/ai.js')));
 
+  const lone = page('js/pages/ask-joe-main.js', { noRules: true });
+  vm.runInContext(read('js/ask-joe-rules.js'), lone.w);
+  await lone.run('sendMessage()');
+  ok('no deposit rule loaded: it is told to quote no deposit', lone.sent.length === 1 && /Do not quote a deposit/.test(lone.sent[0].system) && !/50%/.test(lone.sent[0].system));
   console.log('\npages and prompts');
   for (const [html, js] of [['understand.html', 'js/pages/understand.js'], ['ai-tree.html', 'js/pages/ai-tree.js'], ['project-codex.html', 'js/project-codex-page.js']]) {
     const h = read(html);
     ok(html + ' loads the deposit rule, then the rules, then its own code', h.indexOf('js/deposit-rule.js') > 0 && h.indexOf('js/ask-joe-rules.js') > h.indexOf('js/deposit-rule.js') && h.indexOf(js) > h.indexOf('js/ask-joe-rules.js'));
   }
   const all = read('js/pages/understand.js') + read('js/pages/ai-tree.js');
-  ok('nothing offers claim appeals, carrier strategies or fighting for approval', !/claim appeals|claims consultant|claim strategies|carrier-specific strateg|fighting for approval|meeting tactics/i.test(all));
+  ok('nothing offers claim appeals, carrier strategies or fighting for approval', !/claim appeals|claims consultant|insurance law and regulations|claim strategies|carrier-specific strateg|fighting for approval|meeting tactics/i.test(all));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
