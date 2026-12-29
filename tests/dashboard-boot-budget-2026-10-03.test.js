@@ -379,6 +379,9 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +4 KB dashboard, deliberate (2026-12-29, needs Joe's OK with the merge): #3833, invoices show only the line numbers their quote
+// showed (invoice-pipeline.js, the same rule the server uses). CI measured 3,459 B over. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
