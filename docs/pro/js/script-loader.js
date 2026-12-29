@@ -235,8 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=87',
-      'js/document-generator-templates.js?v=49',
+      'js/claim-wording-filter.js?v=2', // before the generator: claim papers use it
+      'js/document-generator.js?v=88',
+      'js/document-generator-templates.js?v=50',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=61',
       // Mobile job-detail Documents tab (dashboard-actions.js
@@ -354,7 +355,7 @@
       'js/form-numbers.js?v=7',
       // What the homeowner sees on each line (2026-12-29), before the finalizer and the builder.
       'js/estimate-line-view.js?v=1',
-      'js/estimate-finalization.js?v=51',
+      'js/estimate-finalization.js?v=53',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=176',
@@ -363,9 +364,9 @@
       'js/estimate-v3-wizard.js?v=21',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
-      'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=12',
-      'js/supplement-ui.js?v=13',
+      'js/claim-wording-filter.js?v=2',
+      'js/estimate-supplement.js?v=13',
+      'js/supplement-ui.js?v=14',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -420,7 +421,7 @@
       'js/photo-queue-recovery.js?v=4',
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
-      'js/claim-wording-filter.js?v=1',
+      'js/claim-wording-filter.js?v=2',
       'js/inspection-report-engine.js?v=16',
       'js/photo-report.js?v=12'
     ],

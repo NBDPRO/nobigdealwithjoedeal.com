@@ -660,6 +660,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 256;
 // +3 KB customer page, deliberate (2026-12-29, Joe's OK that day): #3824, add-ons on a package quote. customer-estimate-rows.js
 // carries their rows on every customer paper. CI measured 2,064 B over. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
+// +4 KB shipped, deliberate (2026-12-29, #3807): the customer page's claim-wording filter now also catches
+// a matching argument (claim-wording-filter.js). CI measured 2,623 B
+// over for the first version; Lincoln's stricter word list adds the rest. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

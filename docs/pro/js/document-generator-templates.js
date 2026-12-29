@@ -821,6 +821,27 @@
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 2: SUPPLEMENT REQUEST
   // ═══════════════════════════════════════════════════════════════
+  // Claim papers go to the insurer on the contractor's letterhead, so the rep's
+  // own words pass the claim-wording filter first (2026-12-29): no matching
+  // argument, no promise about the claim. No filter, no paper.
+  function claimText(text, field) {
+    const s = String(text == null ? '' : text);
+    if (!s.trim()) return s;
+    const CW = (typeof window !== 'undefined') ? window.NBDClaimWording : null;
+    if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; claim paper not generated');
+    return CW.cleanPaperText(s, field);
+  }
+
+  // A priced line is never printed with its words taken out: stop, and ask the
+  // rep to reword it (generate() shows the message).
+  function claimLine(text, n) {
+    const s = String(text == null ? '' : text);
+    if (claimText(s, 'line ' + n) === s) return s;
+    const err = new Error('Line ' + n + ' ("' + s.slice(0, 60) + '") has claim wording that can\'t go to an insurer. Reword it and print again.');
+    err.nbdStop = true;
+    throw err;
+  }
+
   DG.renderSupplementRequest = function(data) {
     const d = Object.assign({ homeownerName:'[Homeowner Name]', address:'[Property Address]',
       claimNumber:'[Claim #]', policyNumber:'[Policy #]', insuranceCompany:'[Insurance Company]',
@@ -829,7 +850,7 @@
       justification:'' }, data);
 
     let suppTotal = 0;
-    const rows = d.supplementItems.map(i => {
+    const rows = d.supplementItems.map((i, n) => {
       // Accept either the renderer's native {item,price} shape OR the estimate /
       // normalized line-item shapes ({description,rate} from mapEstimateLineItems,
       // {description,unitPrice} from hydrateDerivedFields) — otherwise supplement
@@ -837,9 +858,10 @@
       const price = (i.price != null ? i.price : (i.unitPrice != null ? i.unitPrice : i.rate)) || 0;
       const lineTotal = (i.qty||0) * price;
       suppTotal += lineTotal;
-      return `<tr><td>${esc(i.item || i.description)}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
+      return `<tr><td>${esc(claimLine(i.item || i.description, n + 1))}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
         <td>${esc(i.unit)}</td><td class="right">${money(price)}</td><td class="right">${money(lineTotal)}</td></tr>`;
     }).join('');
+    const justification = claimText(d.justification, 'the justification');
 
     return page('Supplement Request', `
       ${letterhead()}
@@ -878,9 +900,9 @@
         </table>
       </div>
 
-      ${String(d.justification || '').trim() ? `<div class="section">
+      ${justification.trim() ? `<div class="section">
         <div class="section-title">Justification</div>
-        <p style="font-size:14px;">${esc(d.justification)}</p>
+        <p style="font-size:14px;">${esc(justification)}</p>
       </div>` : ''}
 
       <div class="section">

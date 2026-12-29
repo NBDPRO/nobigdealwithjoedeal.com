@@ -734,6 +734,9 @@ exports.sendEstimateEnvelope = onCall(
     // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).
     const lapsed = ESL.linkEnd({ nowMs: Date.now(), days: 1, est, timeZone }).refuse;
     if (lapsed) throw new HttpsError('failed-precondition', lapsed);
+    // The company's own price floor and house minimum: a rep or manager cannot send under them (quote-floor.js).
+    const floorMsg = await require('./quote-floor').refusalAtSend(db, { est, sender: { uid, token: request.auth.token }, companyId: lead.companyId || lead.userId, profile });
+    if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     const address = est.addr || est.address || lead.address || '';
     const title = ('Roofing Contract — ' + (address || signers[0].name)).slice(0, 200);
 

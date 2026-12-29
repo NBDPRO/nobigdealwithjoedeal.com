@@ -28,7 +28,8 @@
  *                    returned as-is, byte for byte).
  *   cleanDeep(v)   — cleanText over every string in an object/array (URL /
  *                    id / path keys skipped); returns a copy, never mutates.
- *   scanText(s)    — [{ rule, sentence }] for tests and audits.
+ *   scanText(s)    — [{ rule, sentence }] for tests and audits; pass PAPER_RULES
+ *                    to see what cleanText would drop from a paper.
  *
  * Dropping, not rewriting: a rewritten sentence would put words in the rep's
  * (or the model's) mouth; the report template itself carries the one
@@ -197,6 +198,19 @@
   // does. Each is the contractor (or its software) advising the insured on
   // the claim or promising its outcome.
   var NOT_ADVICE_AGAINST = /\b(no contractor|cannot|can't|can not|illegal|unlawful|fraud)\b/i;
+  // ── Matching arguments (2026-12-29) ───────────────────────────────────
+  // Joe's firm rule: claims work never argues "matching". It argues shingle
+  // compatibility, availability and repairability. Two layers:
+  //   - the matching-* rules below catch the ARGUMENT anywhere (a law or
+  //     carrier owes matching, new won't match so replace more, "uniform
+  //     appearance", "line of sight", like kind and quality for undamaged areas);
+  //   - PAPER_RULES catches the WORD itself, whatever it is about, on papers,
+  //     reports and photo captions (Lincoln, 2026-12-29: let nothing through).
+  // PLAIN is a sentence that only compares figures or records, or tells a cash
+  // customer what to expect. It never excuses a sentence that also names an
+  // insurer, a law, a duty or a wider replacement, and it never reaches a paper.
+  var LOOK = /\b(shingles?|roof\w*|slopes?|siding|gutters?|elevations?|colou?rs?|repairs?|profiles?|panels?|soffits?|fascia|materials?)\b/i;
+  var PLAIN = /^(?!.*\b(insur\w*|carriers?|adjusters?|claims?|polic(y|ies)|laws?|codes?|statutes?|regulations?|rules?|requir\w*|entitle\w*|ow(e|es|ed)|obligat\w*|replac\w*|full|whole|entire|every|undamaged)\b).*\b(measure\w*|quantit\w*|invoices?|pric\w*|costs?|counts?|receipts?|orders?|exact\w*|perfect\w*|expectations?)\b/i;
   const REPORT_RULES = [
     { id: 'recommend-filing', why: '(1)(a)1 advising the insured to file',
       re: /\b(recommend\w*|advis\w*|suggest\w*|urg\w*|encourag\w*|should|must|needs? to|ought to)\b[^.;!?]{0,40}\b(file|files|filed|filing|open|opening|submit\w*)\b[^.;!?]{0,30}\b(insurance )?claims?\b/i },
@@ -215,8 +229,41 @@
       unless: NOT_ADVICE_AGAINST },
     { id: 'free-roof', why: '(1)(a)1 / (2) promising the claim outcome',
       re: /\bfree (new )?roof\b/i },
+    { id: 'matching-law', why: 'Joe: never argue matching (as a law, a rule or coverage)',
+      re: /\bmatching (statutes?|laws?|rules?|regulations?|requirements?|claims?|coverage|codes?|provisions?|arguments?|issues?)\b/i },
+    { id: 'matching-required', why: 'Joe: never argue matching (someone owes it)',
+      re: /\b(laws?|codes?|statutes?|regulations?|rules?|requir\w*|entitle\w*|ow(e|es|ed)|obligat\w*|insur\w*|carriers?|polic(y|ies)|adjusters?)\b[^.;!?]{0,80}\bmatch(es|ed|ing)?\b|\bmatch(es|ed|ing)?\b[^.;!?]{0,60}\b(is|are|be) (required|owed|covered|mandatory)\b/i,
+      ctx: LOOK },
+    // "Weathered gutters will not match new stock exactly" is a fair heads-up
+    // to a cash customer and passes; the same line used to widen a replacement
+    // does not.
+    { id: 'matching-wont', why: 'Joe: never argue matching (new will not match, so replace more)',
+      re: /\b(not|won't|can't|cannot|don't|doesn't|didn't|never|no longer|unable to|impossible to)\b[^.;!?,]{0,30}\bmatch(es|ed|ing)?\b|\bno (match|matching)\b/i,
+      ctx: LOOK, unless: PLAIN },
+    { id: 'matching-replace-all', why: 'Joe: never argue matching (replacing undamaged material for looks)',
+      re: /\breplac\w*\b[^.;!?]{0,60}\b(whole|full|entire|all|both|every|undamaged|other)\b[^.;!?]{0,60}\bmatch(es|ed|ing)?\b|\bmatch(es|ed|ing)?\b[^.;!?]{0,60}\b(full|whole|entire|complete) (roof|slope|siding|elevation|replacement)\b/i,
+      ctx: LOOK },
+    { id: 'matching-mismatch', why: 'Joe: never argue matching (mismatched look)',
+      re: /\bmis-?match\w*\b/i, ctx: LOOK, unless: PLAIN },
+    { id: 'matching-uniform', why: 'Joe: never argue matching (uniform appearance / line of sight)',
+      re: /\buniform appearance\b/i },
+    { id: 'matching-line-of-sight', why: 'Joe: never argue matching (uniform appearance / line of sight)',
+      re: /\bline[- ]of[- ]sight\b|\b3901-1-54\b/i, ctx: /\b(match\w*|uniform\w*|replac\w*|slopes?|siding|shingles?|elevations?)\b/i },
+    { id: 'matching-same-look', why: 'Joe: never argue matching (replacing more so it looks the same)',
+      re: /\breplac\w*\b[^.;!?]{0,120}\b(consistent|similar|same|even|cohesive|uniform) (look|appearance|colou?r)\b|\b(consistent|similar|same|even|cohesive|uniform) (look|appearance|colou?r)\b[^.;!?]{0,120}\breplac\w*\b/i,
+      ctx: /\b(undamaged|whole|full|entire|all|both|every|other|adjacent|remaining|rest)\b/i },
+    { id: 'matching-like-kind', why: 'Joe: never argue matching (like kind and quality for undamaged areas)',
+      re: /\blike[- ]kind(,)? (and|&)( like)? quality\b/i,
+      ctx: /\b(undamaged|whole|full|entire|all|both|every|other|adjacent|remaining|rest|across)\b/i },
   ];
   const ALL_RULES = RULES.concat(REPORT_RULES);
+  // The word itself, on papers, reports and captions. No exceptions: "in the
+  // closest available color", "similar texture", "compatible hip and ridge"
+  // and "agrees with our measurements" say the same things without it.
+  const PAPER_RULES = ALL_RULES.concat([
+    { id: 'matching-word', why: 'Joe: never the word on a claim paper, report or caption',
+      re: /\b(mis-?)?match(es|ed|ing)?\b/i },
+  ]);
 
   // `win` is the sentence with its neighbours; only `near` rules read it.
   function checkSentence(s, win, rules) {
@@ -258,7 +305,7 @@
     const kept = [];
     for (let i = 0; i < cs.length; i++) {
       const win = [flat[i - 1], flat[i], flat[i + 1]].filter(Boolean).join(' ');
-      if (flat[i] && checkSentence(flat[i], win, ALL_RULES).length) { dropped = true; continue; }
+      if (flat[i] && checkSentence(flat[i], win, PAPER_RULES).length) { dropped = true; continue; }
       kept.push(cs[i]);
     }
     return dropped ? kept.join('').trim() : text;
@@ -281,15 +328,33 @@
     return value;
   }
 
+  // A rep's free text on a claim paper: cleaned, and the rep is told what was
+  // taken out (never silent). `field` names the box, for the message.
+  const told = new Set();
+  function cleanPaperText(text, field) {
+    const s = String(text == null ? '' : text);
+    const out = cleanText(s);
+    if (out !== s && !told.has(s)) {
+      told.add(s);
+      const w = typeof window !== 'undefined' ? window : null;
+      if (w && typeof w.showToast === 'function') {
+        w.showToast('Claim wording: took a sentence out of ' + (field || 'this paper') + '. Reword it and print again.', 'error');
+      }
+    }
+    return out;
+  }
+
   return {
     CTX: CTX,
     THIRD_PARTY: THIRD_PARTY,
     RULES: RULES,
     REPORT_RULES: REPORT_RULES,
     ALL_RULES: ALL_RULES,
+    PAPER_RULES: PAPER_RULES,
     checkSentence: checkSentence,
     scanText: scanText,
     cleanText: cleanText,
+    cleanPaperText: cleanPaperText,
     cleanDeep: cleanDeep,
   };
 });
