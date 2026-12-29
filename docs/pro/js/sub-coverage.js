@@ -15,7 +15,8 @@
  */
 (function (root) {
   'use strict';
-  const FLAG = 'subCoverage', YMD = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+  var FLAG = 'subCoverage';
+  const YMD = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
   const MIN = 1000000, MAX = 10000000000; // cents: $10,000 (anything less is a missing zero) to $100 million
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const FIELDS = ['glLimitCents', 'coverageNamed', 'coverageWaiver', 'coverageToldOn'];
