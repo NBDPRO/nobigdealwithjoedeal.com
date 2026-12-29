@@ -845,7 +845,7 @@
       ${letterhead()}
       <h1 style="text-align:center;font-size:24px;color:${S};margin:24px 0 8px;">SUPPLEMENT REQUEST</h1>
       <p style="text-align:center;color:#666;font-size:13px;margin-bottom:28px;">Insurance Claim Supplemental Documentation</p>
-      <p style="font-size:14px;line-height:1.7;margin:0 0 24px;">This supplement documents the additional work and ${esc(C.name)}'s cost to perform it, including our overhead.</p>
+      <p style="font-size:14px;line-height:1.7;margin:0 0 24px;">This supplement documents the additional work and ${esc(C.name)}${/s$/i.test(C.name) ? "'" : "'s"} cost to perform it, including our overhead.</p>
 
       <div class="section">
         <div class="section-title">Claim Information</div>

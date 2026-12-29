@@ -33,7 +33,7 @@ function ok(label, cond, detail) {
 const PRE = "Here is our estimate for the work and what it costs. You may have insurance that can handle this, but it's up to you whether to submit it, and coverage depends on your policy.";
 const PRICE = "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us.";
 const SHORT = 'We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer.';
-const supp = (co) => 'This supplement documents the additional work and ' + co + "'s cost to perform it, including our overhead.";
+const supp = (co) => 'This supplement documents the additional work and ' + co + (/s$/i.test(co) ? "'" : "'s") + " cost to perform it, including our overhead.";
 
 // ── What nobody says to a homeowner ─────────────────────────────────────
 const BAD = [

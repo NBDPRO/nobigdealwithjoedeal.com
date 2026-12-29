@@ -763,7 +763,7 @@
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        This supplement documents the additional work and ${escape(company.name)}'s cost to perform it, including our overhead.
+        This supplement documents the additional work and ${escape(company.name)}${/s$/i.test(company.name) ? "'" : "'s"} cost to perform it, including our overhead.
         The lines below are for the repair of the above property. Each line
         says why it is needed.${foundCount ? ' ' + (foundCount === allItems.length
           ? (foundCount === 1 ? 'It was' : 'They were') + ' found during the work and could not be seen at the first inspection.'
