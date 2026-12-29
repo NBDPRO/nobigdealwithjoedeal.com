@@ -105,6 +105,7 @@ const GONE = { 'meet your adjuster': /(?:can|will|we'll) meet (?:with )?(?:your|
 Object.keys(GONE).forEach((w) => SWEPT.forEach((f) => ok(f + ': no offer of ' + w, !GONE[w].test(js(f)))));
 const guide = text(html('claim_guide'));
 ok('claim guide: no invented 48-72 hours or 30-60 days', guide.length > 400 && !/48-72|30-60 days/.test(guide) && OFFER.test(guide));
+ok('claim guide: step 4 is the adjuster’s visit, not a promise to meet them', /The Adjuster’s Visit/.test(guide) && !/meet the adjuster/i.test(guide));
 
 // D. the photo report, run end to end with the PDF server down, so it builds the page itself
 (async () => {
