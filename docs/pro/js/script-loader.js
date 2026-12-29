@@ -235,8 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      // The two claim papers below run the rep's words through it (2026-12-29).
-      'js/claim-wording-filter.js?v=2',
+      'js/claim-wording-filter.js?v=2', // before the generator: claim papers use it
       'js/document-generator.js?v=84',
       'js/document-generator-templates.js?v=49',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl

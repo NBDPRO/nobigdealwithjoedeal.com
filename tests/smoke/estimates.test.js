@@ -677,7 +677,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
 
   // ── Documents print the note. ──
   assert('insurance scope rows print the rep note (escaped, distinct from catalog reason)',
-    /line\.repNote/.test(fin) && /escapeHtml\(line\.repNote\)/.test(fin));
+    /let noteText = String\(line\.repNote \|\| ''\);/.test(fin) && /escapeHtml\(noteText\)/.test(fin));
   assert('retail bullets carry the note as an italic sub-line',
     /note: l\.repNote \|\| ''/.test(fin) && /escapeHtml\(b\.note\)/.test(fin));
 }
