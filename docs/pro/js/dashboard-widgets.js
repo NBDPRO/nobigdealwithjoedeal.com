@@ -1137,6 +1137,8 @@ function openCardDetailModal(leadId, jobId) {
   // fetched for (storm-integration.js) — drop it when a different card opens.
   const _stormWind = document.getElementById('cdStormWind');
   if (_stormWind && _stormWind.getAttribute('data-lead-id') !== leadId) _stormWind.remove();
+  const _stormFema = document.getElementById('cdStormFema'); // same rule: it belongs to the card it was read for
+  if (_stormFema && _stormFema.getAttribute('data-lead-id') !== leadId) _stormFema.remove();
 
   // Populate modal
   document.getElementById('cardDetailName').textContent =

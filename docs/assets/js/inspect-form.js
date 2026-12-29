@@ -75,6 +75,26 @@
     el.hidden = false;
   }
 
+  // A yard sign's own QR (/y/<code>, 2026-12-29): count the scan once per
+  // browser session. The count is all that is kept (functions/yard-sign-scan.js),
+  // and the answer is always empty. Every other visit sends nothing.
+  var SIGN_CODE_RE = /^YS[A-HJ-NP-Z2-9]{10}$/;
+  function countSignScan(utms) {
+    var code = String(utms.utm_campaign || '').toUpperCase();
+    if (utms.utm_source !== 'yard-sign' || !SIGN_CODE_RE.test(code)) return;
+    try {
+      var key = 'nbd_sign_scan_' + code;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+      var base = typeof window.nbdPublicFunctionsBase === 'function' ? window.nbdPublicFunctionsBase() : '';
+      if (!base) return;
+      fetch(base + '/yardSignScanned', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', mode: 'cors',
+        keepalive: true, body: JSON.stringify({ code: code })
+      }).catch(function () {});
+    } catch (e) { /* storage blocked or offline: the scan just is not counted */ }
+  }
+
   // ?ref=CODE (CRO #8): normalised exactly like the server
   // (public-lead-intake-spec.js / lead-bridge: upper-case, A-Z 0-9 and "-",
   // max 32). The code rides on the submit, so skipping the optional details
@@ -328,6 +348,7 @@
     var utms = readUtms();
     stampHiddenFields(utms);
     showKicker(utms);
+    countSignScan(utms);
     applyRef(readRef());
 
     var form = document.getElementById('inspectForm');

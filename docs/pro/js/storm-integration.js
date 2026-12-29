@@ -465,6 +465,7 @@
       var res = await fn({ leadId: leadId });
       var out = (res && res.data) || {};
       renderStormProofWind(leadId, out.windLine);
+      renderStormProofFema(leadId, out.fema);
       if (out.verified) {
         var sz = out.maxSizeInches ? (Math.round(out.maxSizeInches * 100) / 100) + '" hail' : (out.hitCount + ' reports');
         if (window.showToast) window.showToast('✅ Verified storm proof attached — ' + sz, 'ok');
@@ -504,6 +505,29 @@
     ctx.style.cssText = 'opacity:.75;margin-top:3px;';
     ctx.textContent = WIND_CONTEXT + ' Source: NOAA/NWS weather-station observations via the Iowa Environmental Mesonet (Iowa State University).';
     box.appendChild(title); box.appendChild(body); box.appendChild(ctx);
+    row.parentNode.insertBefore(box, row.nextSibling);
+  }
+
+  // The county's FEMA disaster declaration (flag stormAlertExtras; the server
+  // sends nothing while it is off). It says a declaration exists and no more:
+  // nothing about this roof or what an insurer pays. textContent only.
+  function renderStormProofFema(leadId, fema) {
+    var old = document.getElementById('cdStormFema');
+    if (old) old.remove();
+    if (!fema || typeof fema.line !== 'string' || window._cardDetailLeadId !== leadId) return;
+    var btn = document.querySelector('[data-fn="verifyStormProofForLead"]');
+    var row = btn && btn.closest('.cd-actions');
+    if (!row || !row.parentNode) return;
+    var box = document.createElement('div');
+    box.id = 'cdStormFema';
+    box.className = 'cd-storm-fema';
+    box.setAttribute('data-lead-id', leadId);
+    box.style.cssText = 'margin:8px 0 4px;padding:8px 10px;border:1px solid var(--br,rgba(127,127,127,.25));border-radius:8px;font-size:12px;line-height:1.45;color:var(--t,inherit);overflow-wrap:anywhere;';
+    var line = document.createElement('div');
+    line.textContent = fema.line;
+    var src = document.createElement('small');
+    src.textContent = (fema.notice || '') + (fema.readOn ? ' Read ' + fema.readOn + '.' : '');
+    box.appendChild(line); box.appendChild(src);
     row.parentNode.insertBefore(box, row.nextSibling);
   }
 

@@ -53,6 +53,7 @@ const FEATURES = {
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
   shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
   subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
+  yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────

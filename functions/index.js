@@ -1135,6 +1135,11 @@ exports.submitReferral = referrals.submitReferral;
 // session; counter only — no lead lookup result is ever returned.
 exports.referralLinkOpened = require('./referral-clicks').referralLinkOpened;
 
+// Scans of a yard sign's own QR code, counted per sign (2026-12-29,
+// functions/yard-sign-scan.js). Always an empty 204; no sign has a code while
+// the yardSignCodes flag is off, so nothing is counted.
+exports.yardSignScanned = require('./yard-sign-scan').yardSignScanned;
+
 // Referral-CODE redemption + $100 bonus crediting once paid in full. A single
 // leads/{leadId} onWrite trigger: attributes a redeemed code to its referrer,
 // then records the bonus as OWED when the referred job is paid in full. Self-
