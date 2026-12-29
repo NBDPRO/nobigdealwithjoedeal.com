@@ -87,6 +87,13 @@ Reports always go to Instant Roofer. Set the value as a non-secret line
 (`NBD_MEASUREMENT_PROVIDER=auto`) in `functions/.env.nobigdeal-pro` — only
 after `scripts/measure-compare.js` has been run on ~10 known roofs.
 
+**Update 2026-12-29:** the automatic orders (appointment set, lead reaches
+Inspected) run on `solar` and `auto` too; before this they stopped on any value
+but `instantroofer`. Solar calls from every company are counted per month in
+`solar_measure_usage/platform_YYYY-MM`, and the health email warns once a month
+at 8,000, ahead of Google's 10,000 free Building Insights calls (read on
+Google's price list 2026-12-29). Nothing is refused on that count.
+
 ## 3. Human-report webhook (needed before any `reportType:'human'` order)
 
 Their dashboard refuses a human order without a webhook destination, and

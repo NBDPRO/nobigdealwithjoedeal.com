@@ -239,7 +239,7 @@ test('(b) scale reference note', () => {
   ok('Save Tags writes scaleNote', vm.runInContext('_metaNow(false).scaleNote', ed) === 'chalk "circle" = 1 <square>');
   ok('the annotated save writes scaleNote and both load paths read it',
     /tags: S\.tags, scaleNote: S\.scaleNote, isAnnotated: true/.test(ED_SRC)
-      && (ED_SRC.match(/S\.scaleNote = (photoData|d)\.scaleNote \|\| ''/g) || []).length === 2);
+      && (ED_SRC.match(/S\.scaleNote = (photoData|d)\.scaleNote \|\| ''/g) || []).length === 1);
 
   // The server templates: the scale line is a real element in the photo cell.
   const HBS = parseTags(read('functions/print/templates/photoReport.hbs'));

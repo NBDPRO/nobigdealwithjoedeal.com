@@ -131,7 +131,8 @@ async function loadRaw() {
 
     rawData.leads = leadsSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => !l.deleted);
     rawData.knocks = knocksSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    rawData.invoices = invoicesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // A deleted invoice keeps its payments but is not income (Money skips it too).
+    rawData.invoices = invoicesSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(inv => inv.deleted !== true);
   } catch (e) {
     console.error('Leaderboard data load error:', e);
   }
