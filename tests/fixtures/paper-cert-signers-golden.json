@@ -1,14 +1,15 @@
 {
+  "_updated_2026_12_29": "supplement_request, inspectionInsurance and before_after_report regenerated on purpose: no empty photo boxes, page numbers counted by the printer. No signer line changed.",
   "_updated_2026_12_21": "supplement_request regenerated on purpose (J-053, Joe: \"Yes, match contracts\"): the contractor line reads Contractor \u2014 Jonathan Deal, Managing Member, No Big Deal Solutions LLC. That line is the only change from the old render.",
   "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
-  "supplement_request.plain": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
-  "supplement_request.signers": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
-  "inspectionInsurance.plain": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
-  "inspectionInsurance.signers": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
+  "supplement_request.plain": "5b426ed3907aaec0b1f8483262c650edf69b289b2bf819d97949d5efdb76f016",
+  "supplement_request.signers": "5b426ed3907aaec0b1f8483262c650edf69b289b2bf819d97949d5efdb76f016",
+  "inspectionInsurance.plain": "f6a35f897a278dff51e090c24a87aac9a4287aa3119e9b853faf6424fd77d101",
+  "inspectionInsurance.signers": "f6a35f897a278dff51e090c24a87aac9a4287aa3119e9b853faf6424fd77d101",
   "warranty_certificate.plain": "5bed79197ba6c486eb155c4b22cf1d2e03f46f5915a0883702cc09a0cd857b10",
   "warranty_certificate.signers": "819d03cb70b08cccec35ed6d8588710f487882c6fd2a1d84b2fd7e80493a50c0",
-  "before_after_report.plain": "e455f3e1696c488fc3fa2ca05e8bd0ff32ffe6fee5bf4ada2f117473c6a7eb5d",
-  "before_after_report.signers": "e455f3e1696c488fc3fa2ca05e8bd0ff32ffe6fee5bf4ada2f117473c6a7eb5d",
+  "before_after_report.plain": "a0eb17321f6b0071ba08b3b9938588dab2527bea6eae14b896a223f80ef6233b",
+  "before_after_report.signers": "a0eb17321f6b0071ba08b3b9938588dab2527bea6eae14b896a223f80ef6233b",
   "lien_waiver.plain": "dccaaac7000d21d2902f7e0a7d8eeec95b529bd672283feea05a27bcccf33cec",
   "lien_waiver.signers": "a2bbf08b273e0254cbc2150762957189eb9b5e37ecf725a5505276d45f070b15"
 }
