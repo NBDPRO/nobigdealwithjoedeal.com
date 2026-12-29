@@ -6,7 +6,7 @@
  * on every key until then, and is read from the key's own record on every call. A bot without it does not see the
  * tools and is refused if it asks for them by name.
  *
- * What a draft is: an Agent inbox item of kind 'draft_estimate'. It is NOT in the `estimates` collection, so nothing
+ * What a draft is: an Agent inbox item of kind 'estimate_draft'. It is NOT in the `estimates` collection, so nothing
  * that sends, signs, bills, counts or shares an estimate can pick it up. The owner opens it in the Estimate Builder,
  * where it is priced again, and saves it there: that save is the approval, and it is the owner's.
  */
@@ -16,7 +16,7 @@ const D = require('./estimate-agent-draft');
 const KyLaw = require('./ky-insurance-law');
 
 const GRANT = 'estimate_draft';
-const KIND = 'draft_estimate';
+const KIND = 'estimate_draft'; // not draft_*: the Messaging Control Center counts every draft_* item as a message waiting to go out
 const LABEL = 'DRAFT';
 // Which house bots a key's grant may be switched on for. A company's own bots: none.
 const GRANT_BOTS = { [GRANT]: ['marcus'] };

@@ -202,7 +202,7 @@ function browserPrices(o) {
   const a = await make({ measured_by: 'roof report', note: 'Check the back slope' });
   const id = a.json && a.json.draft_id;
   const it = id && at('agent_inbox/' + id);
-  ok('a draft is made on an existing lead', !a.isError && !!it && it.leadId === 'lead1' && it.kind === 'draft_estimate' && it.status === 'pending' && it.companyId === NBD, a.text);
+  ok('a draft is made on an existing lead', !a.isError && !!it && it.leadId === 'lead1' && it.kind === 'estimate_draft' && !/^draft_/.test(it.kind) && it.status === 'pending' && it.companyId === NBD, a.text);
   ok('it is labeled DRAFT everywhere: the answer, the item, its title and its text', a.json.label === 'DRAFT' && /^DRAFT/.test(a.json.status) && it.estimate.label === 'DRAFT' && it.estimate.state === 'draft' && /^DRAFT/.test(it.title) && /^DRAFT estimate, not approved/.test(it.text));
   ok('all five packages are priced, by the company\'s own names', a.json.packages.map((p) => p.name).join() === 'Economy,Standard,Preferred,Elite,Beyond' && a.json.packages.every((p) => p.total > 0));
   ok('what was not given is said, so the owner sees the assumptions', a.json.not_given.some((x) => /Pipe boots/.test(x)) && a.json.not_given.some((x) => /County/.test(x)));

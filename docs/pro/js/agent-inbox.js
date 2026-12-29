@@ -28,7 +28,7 @@
  *   social_draft → "Send to Social Studio" creates a Social Studio DRAFT
  *                  (companies/{id}/social_posts, status 'draft'); approving
  *                  and posting stay in Social Studio.
- *   draft_estimate → "Open in the Estimate Builder" (2026-12-29): the roof facts go into the owner's own builder and
+ *   estimate_draft → "Open in the Estimate Builder" (2026-12-29): the roof facts go into the owner's own builder and
  *                  are priced again there; saving it there is what makes it an estimate.
  * The recipient comes from agentDraftAction 'check' when the inbox opens,
  * which re-reads the Do-Not-Text / unsubscribe lists; a draft that fails it
@@ -58,7 +58,7 @@
   if (typeof window === 'undefined') return;
 
   const COLL = 'agent_inbox';
-  const KINDS = { note: '📝 Note', reminder: '⏰ Reminder', report: '📄 Report', draft_text: '💬 Text draft', draft_email: '✉️ Email draft', social_draft: '📣 Social draft', draft_estimate: '🧾 DRAFT estimate' };
+  const KINDS = { note: '📝 Note', reminder: '⏰ Reminder', report: '📄 Report', draft_text: '💬 Text draft', draft_email: '✉️ Email draft', social_draft: '📣 Social draft', estimate_draft: '🧾 DRAFT estimate' };
   const DRAFTS = ['draft_text', 'draft_email', 'social_draft'];
   const isDraft = (it) => !!it && DRAFTS.indexOf(it.kind) !== -1;
   // Said before the server's check answers. No bot name here: another company's
@@ -90,7 +90,7 @@
 
   /** Group + order pending items (pure): reminders by date, then notes, then reports. */
   function sortItems(items) {
-    const rank = { reminder: 0, draft_text: 1, draft_email: 2, draft_estimate: 2, note: 3, social_draft: 4, report: 5 };
+    const rank = { reminder: 0, draft_text: 1, draft_email: 2, estimate_draft: 2, note: 3, social_draft: 4, report: 5 };
     return (items || []).slice().sort((a, b) =>
       (rank[a.kind] ?? 6) - (rank[b.kind] ?? 6)
       || String(a.dueDate || '').localeCompare(String(b.dueDate || ''))
@@ -107,7 +107,7 @@
     const text = String(edited != null ? edited : item.text || '').trim().slice(0, 2000);
     if (!text) return { error: 'Empty text' };
     // A draft estimate writes nothing from here: the owner opens it in the Estimate Builder and saves it there.
-    if (item.kind === 'report' || item.kind === 'draft_estimate') return { path: null };
+    if (item.kind === 'report' || item.kind === 'estimate_draft') return { path: null };
     if (!item.leadId) return { error: 'No customer on this item' };
     if (item.kind === 'note') {
       return { path: ['notes'], data: { leadId: item.leadId, userId: uid, text: text + '\n— filed by ' + (item.bot || 'Agent'), createdBy: email || 'Agent inbox', source: 'agent_inbox', agentItemId: item.id } };
@@ -343,7 +343,7 @@
     const why = it.quinnNote ? '<div class="ai-qnote">' + esc((it.verified ? 'Fact check: ' : '⚠ Fact check: ') + it.quinnNote) + '</div>' : '';
     const line = (label, text) => (text ? '<div class="ai-qnote"><b>' + label + '</b> ' + esc(text) + '</div>' : '');
     return '<div class="ai-item" id="aiItem-' + id + '">' +
-      '<div class="ai-top"><span class="ai-kind">' + esc(KINDS.draft_estimate) + '</span><span class="ai-cust">' + esc(leadName(it.leadId)) + '</span></div>' +
+      '<div class="ai-top"><span class="ai-kind">' + esc(KINDS.estimate_draft) + '</span><span class="ai-cust">' + esc(leadName(it.leadId)) + '</span></div>' +
       '<div class="ai-meta">drafted by ' + esc(it.bot || 'Agent') + ' · full roof replacement · not approved, not sent</div>' + why +
       line('Packages:', (e.packages || []).map((p) => p.name + ' ' + usd(p.total) + (p.key === e.package ? ' (picked)' : '')).join(', ')) +
       line('Roof:', (e.facts || []).map((f) => f.label + ' ' + f.value).join(', ') + (e.county ? ', ' + e.county : '')) +
@@ -379,7 +379,7 @@
 
   function rowHtml(it) {
     if (isDraft(it)) return draftRowHtml(it, _checks[it.id], iosNow());
-    if (it.kind === 'draft_estimate') return estimateRowHtml(it);
+    if (it.kind === 'estimate_draft') return estimateRowHtml(it);
     const id = esc(it.id);
     const who = it.leadId ? '<span class="ai-cust">' + esc(leadName(it.leadId)) + '</span>' : '';
     const due = it.kind === 'reminder' && it.dueDate ? '<span class="ai-due">due ' + esc(it.dueDate) + '</span>' : '';
@@ -413,7 +413,7 @@
     // Only worth a second button when it differs from "Add all".
     if (bulkOk) { bulkOk.hidden = checked < 1 || checked === notesAndReminders; bulkOk.textContent = '✓ Add the ' + checked + ' fact-checked'; }
     // Drafts need their send buttons, so the deck takes the rest.
-    const deckable = pend.filter((i) => !isDraft(i) && i.kind !== 'draft_estimate').length;
+    const deckable = pend.filter((i) => !isDraft(i) && i.kind !== 'estimate_draft').length;
     const deckBtn = document.getElementById('aiDeck');
     if (deckBtn) { deckBtn.hidden = !(window.NBDTriageDeck && deckable > 1); deckBtn.textContent = 'One at a time (' + deckable + ')'; }
     const social = document.getElementById('aiSocialLink');
@@ -511,7 +511,7 @@
   function openDeck() {
     if (!window.NBDTriageDeck) return;
     const decideOrThrow = async (id, approve) => { if (!(await decide(id, approve))) throw new Error('That did not save — try again.'); };
-    const items = sortItems(_items).filter((it) => !isDraft(it)).filter((it) => it.kind !== 'draft_estimate').map((it) => Object.assign({}, it));
+    const items = sortItems(_items).filter((it) => !isDraft(it)).filter((it) => it.kind !== 'estimate_draft').map((it) => Object.assign({}, it));
     // The inbox overlay sits above the deck's layer: step out of it, and come
     // back (re-read) when the deck closes.
     close();
