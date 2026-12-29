@@ -925,8 +925,16 @@
         // Per-line rep note (V2 builder overrides.note → line.repNote).
         // Distinct styling from the catalog reason so the adjuster can
         // tell the field observation from the boilerplate justification.
-        const repNote = line.repNote
-          ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(line.repNote)}</div>`
+        // On an insurance scope the note reaches the insurer, so it passes the
+        // claim-wording filter first (2026-12-29). No filter, no paper.
+        let noteText = String(line.repNote || '');
+        if (insurance && noteText.trim()) {
+          const CW = window.NBDClaimWording;
+          if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; insurance scope not generated');
+          noteText = CW.cleanPaperText(noteText, 'the note on ' + (line.name || 'a line'));
+        }
+        const repNote = noteText
+          ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(noteText)}</div>`
           : '';
         const codeRefs = fmtCodeRefs(line.codeRefs, houseState);
         const codeRefsHtml = codeRefs

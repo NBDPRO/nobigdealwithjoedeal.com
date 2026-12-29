@@ -1407,6 +1407,7 @@ function validateFiling(tool, args, leadExists) {
 // Kentucky claim-wording guard on anything filed (the same lines the site
 // gate and Ask Joe rules hold): a filing that promises to handle / negotiate
 // / manage the insurance claim is refused outright.
+const { scanText } = require('./claim-wording-filter');
 const CLAIM_PROMISE = /\b(we|i|nbd|joe)\b[^.\n]{0,40}\b(handle|negotiate|manage|deal with|take care of|fight)\b[^.\n]{0,30}\b(claim|insurance|adjuster)\b/i;
 // KRS 367.628(1)(a)2 (2026 SB 153): never market the company or anyone in it
 // as a claims / insurance specialist or expert, or as affiliated with an
@@ -1415,6 +1416,7 @@ const CLAIM_TITLE = /(?<!\bnot (?:an? )?(?:insurance )?)\b(?:claims?|insurance(?
 function claimWordingProblem(text) {
   const t = String(text || '');
   if (CLAIM_PROMISE.test(t)) return 'Kentucky rule: we never handle, negotiate or manage the homeowner\'s insurance claim — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
+  if (scanText(t).some((h) => /^matching-/.test(h.rule))) return 'Joe\'s rule: claims work never argues matching. Say what is compatible, available or repairable instead.';
   if (CLAIM_TITLE.test(t)) return 'Kentucky rule (KRS 367.628(1)(a)2): never call us a "specialist" or "expert" in claims or insurance, or say we are approved by or affiliated with an insurer — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
   return null;
 }

@@ -4015,13 +4015,24 @@ window.NBDDocGen = {
     // and $0.00. The homeowner is the claimant; the typed cost is the cost.
     if (!merged.claimantName) merged.claimantName = merged.homeownerName || '';
     const _repairCostText = this._moneyText(merged.estimatedRepairCost || merged.totalPrice || '');
+    // This paper goes to the insurer, so the assessor's own words pass the
+    // claim-wording filter first (2026-12-29). No filter, no paper.
+    const _claimText = (text, field) => {
+      const s = String(text == null ? '' : text);
+      if (!s.trim()) return s;
+      const CW = window.NBDClaimWording;
+      if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; claim paper not generated');
+      return CW.cleanPaperText(s, field);
+    };
+    merged.damageType = _claimText(merged.damageType, 'the damage type');
+    merged.damageNotes = _claimText(merged.damageNotes, 'the damage notes');
 
     // Restoration scope — render the assessor's scope items (array or newline
     // text); never the old hardcoded 7-item list.
     const _scopeArr = Array.isArray(merged.scopeItems)
       ? merged.scopeItems
       : (merged.scopeItems ? String(merged.scopeItems).split(/\r?\n/) : []);
-    const scopeListHTML = _scopeArr.map(s => String(s).trim()).filter(Boolean)
+    const scopeListHTML = _scopeArr.map(s => _claimText(s, 'the scope').trim()).filter(Boolean)
       .map(s => `<li>${this._escHtml(s)}</li>`).join('')
       || '<li style="color:#888;">Restoration scope to be determined.</li>';
     // Real damage photos the assessor selected (never the 6 empty placeholders).

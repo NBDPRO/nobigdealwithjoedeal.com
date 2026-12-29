@@ -235,8 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=83',
-      'js/document-generator-templates.js?v=48',
+      // The two claim papers below run the rep's words through it (2026-12-29).
+      'js/claim-wording-filter.js?v=2',
+      'js/document-generator.js?v=84',
+      'js/document-generator-templates.js?v=49',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=58',
       // Mobile job-detail Documents tab (dashboard-actions.js
@@ -352,7 +354,7 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=45',
+      'js/estimate-finalization.js?v=46',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=165',
@@ -361,7 +363,7 @@
       'js/estimate-v3-wizard.js?v=20',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
-      'js/claim-wording-filter.js?v=1',
+      'js/claim-wording-filter.js?v=2',
       'js/estimate-supplement.js?v=12',
       'js/supplement-ui.js?v=12',
       // Job templates ride the estimates bundle: data is inert, the engine
@@ -414,7 +416,7 @@
       'js/photo-queue-recovery.js?v=4',
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
-      'js/claim-wording-filter.js?v=1',
+      'js/claim-wording-filter.js?v=2',
       'js/inspection-report-engine.js?v=15',
       'js/photo-report.js?v=11'
     ],

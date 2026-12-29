@@ -202,6 +202,16 @@
   // does. Each is the contractor (or its software) advising the insured on
   // the claim or promising its outcome.
   var NOT_ADVICE_AGAINST = /\b(no contractor|cannot|can't|can not|illegal|unlawful|fraud)\b/i;
+  // ── Matching arguments (2026-12-29) ───────────────────────────────────
+  // Joe's firm rule: claims work never argues "matching". It argues shingle
+  // compatibility, availability and repairability. These catch the ARGUMENT
+  // (a law or carrier owes matching, new won't match so replace more, "uniform
+  // appearance", "line of sight"), not everyday scope words: "paint to match",
+  // "texture match", "matches your measurements" and "matching hip and ridge"
+  // all pass. Seeing an old patch ("mismatched shingles from a past repair")
+  // passes too: it is what a roof check found, not a reason to replace more.
+  var LOOK = /\b(shingles?|roof\w*|slopes?|siding|gutters?|elevations?|colou?rs?|repairs?|profiles?|panels?|soffits?|fascia|materials?)\b/i;
+  var NOT_LOOK = /\bmatch\w*\b[^.;!?]{0,45}\b(measure\w*|quantit\w*|scopes?|estimates?|invoices?|pric\w*|costs?|counts?|records?|address\w*|photos?|reports?|warrant\w*|squares?|hip|ridge|starter|accessor\w*|receipts?|orders?|policy number)\b|\b(texture|price)[- ]match|\b(colou?r|paint\w*|stain\w*|shingled) to match\b/i;
   const REPORT_RULES = [
     { id: 'recommend-filing', why: '(1)(a)1 advising the insured to file',
       re: /\b(recommend\w*|advis\w*|suggest\w*|urg\w*|encourag\w*|should|must|needs? to|ought to)\b[^.;!?]{0,40}\b(file|files|filed|filing|open|opening|submit\w*)\b[^.;!?]{0,30}\b(insurance )?claims?\b/i },
@@ -220,6 +230,26 @@
       unless: NOT_ADVICE_AGAINST },
     { id: 'free-roof', why: '(1)(a)1 / (2) promising the claim outcome',
       re: /\bfree (new )?roof\b/i },
+    { id: 'matching-law', why: 'Joe: never argue matching (as a law, a rule or coverage)',
+      re: /\bmatching (statutes?|laws?|rules?|regulations?|requirements?|claims?|coverage|codes?|provisions?|arguments?|issues?)\b/i },
+    { id: 'matching-required', why: 'Joe: never argue matching (someone owes it)',
+      re: /\b(laws?|codes?|statutes?|regulations?|rules?|requir\w*|entitle\w*|ow(e|es|ed)|obligat\w*|insur\w*|carriers?|polic(y|ies)|adjusters?)\b[^.;!?]{0,80}\bmatch(es|ed|ing)?\b|\bmatch(es|ed|ing)?\b[^.;!?]{0,60}\b(is|are|be) (required|owed|covered|mandatory)\b/i,
+      ctx: LOOK, unless: NOT_LOOK },
+    // "Weathered gutters will not match new stock exactly" is a fair heads-up
+    // to a cash customer and passes; the same line used to widen a replacement
+    // does not.
+    { id: 'matching-wont', why: 'Joe: never argue matching (new will not match, so replace more)',
+      re: /\b(not|won't|can't|cannot|don't|doesn't|didn't|never|no longer|unable to|impossible to)\b[^.;!?,]{0,30}\bmatch(es|ed|ing)?\b|\bno (match|matching)\b/i,
+      ctx: LOOK, unless: new RegExp(NOT_LOOK.source + '|^(?!.*\\b(replac\\w*|full|whole|entire|all|claims?|insur\\w*|carriers?|adjusters?)\\b).*\\b(exact\\w*|perfect\\w*|expectations?)\\b', 'i') },
+    { id: 'matching-replace-all', why: 'Joe: never argue matching (replacing undamaged material for looks)',
+      re: /\breplac\w*\b[^.;!?]{0,60}\b(whole|full|entire|all|both|every|undamaged|other)\b[^.;!?]{0,60}\bmatch(es|ed|ing)?\b|\bmatch(es|ed|ing)?\b[^.;!?]{0,60}\b(full|whole|entire|complete) (roof|slope|siding|elevation|replacement)\b/i,
+      ctx: LOOK, unless: NOT_LOOK },
+    { id: 'matching-mismatch', why: 'Joe: never argue matching (mismatched look)',
+      re: /\bmis-?match\w*\b/i, ctx: LOOK, unless: /\b(pric\w*|quantit\w*|measure\w*|invoices?|names?|address\w*|counts?|totals?|vents?|nails?)\b|^(?!.*\breplac)(?=.*\b(past|prior|previous|earlier)\b)(?=.*\brepair).*/i },
+    { id: 'matching-uniform', why: 'Joe: never argue matching (uniform appearance / line of sight)',
+      re: /\buniform appearance\b/i },
+    { id: 'matching-line-of-sight', why: 'Joe: never argue matching (uniform appearance / line of sight)',
+      re: /\bline[- ]of[- ]sight\b|\b3901-1-54\b/i, ctx: /\b(match\w*|uniform\w*|replac\w*|slopes?|siding|shingles?|elevations?)\b/i },
   ];
   const ALL_RULES = RULES.concat(REPORT_RULES);
 

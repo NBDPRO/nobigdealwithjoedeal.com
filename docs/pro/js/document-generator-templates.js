@@ -821,6 +821,17 @@
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 2: SUPPLEMENT REQUEST
   // ═══════════════════════════════════════════════════════════════
+  // Claim papers go to the insurer on the contractor's letterhead, so the rep's
+  // own words pass the claim-wording filter first (2026-12-29): no matching
+  // argument, no promise about the claim. No filter, no paper.
+  function claimText(text, field) {
+    const s = String(text == null ? '' : text);
+    if (!s.trim()) return s;
+    const CW = (typeof window !== 'undefined') ? window.NBDClaimWording : null;
+    if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; claim paper not generated');
+    return CW.cleanPaperText(s, field);
+  }
+
   DG.renderSupplementRequest = function(data) {
     const d = Object.assign({ homeownerName:'[Homeowner Name]', address:'[Property Address]',
       claimNumber:'[Claim #]', policyNumber:'[Policy #]', insuranceCompany:'[Insurance Company]',
@@ -837,9 +848,10 @@
       const price = (i.price != null ? i.price : (i.unitPrice != null ? i.unitPrice : i.rate)) || 0;
       const lineTotal = (i.qty||0) * price;
       suppTotal += lineTotal;
-      return `<tr><td>${esc(i.item || i.description)}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
+      return `<tr><td>${esc(claimText(i.item || i.description, 'a line item'))}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
         <td>${esc(i.unit)}</td><td class="right">${money(price)}</td><td class="right">${money(lineTotal)}</td></tr>`;
     }).join('');
+    const justification = claimText(d.justification, 'the justification');
 
     return page('Supplement Request', `
       ${letterhead()}
@@ -878,9 +890,9 @@
         </table>
       </div>
 
-      ${String(d.justification || '').trim() ? `<div class="section">
+      ${justification.trim() ? `<div class="section">
         <div class="section-title">Justification</div>
-        <p style="font-size:14px;">${esc(d.justification)}</p>
+        <p style="font-size:14px;">${esc(justification)}</p>
       </div>` : ''}
 
       <div class="section">
