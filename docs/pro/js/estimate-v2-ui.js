@@ -8531,6 +8531,19 @@
     // customer card is up must not start a second request (repair F1).
     _signBusy = true;
     if (btn) btn.disabled = true;
+    // How long the quote is good for (Joe, 2026-12-28): asked when it is sent,
+    // and in person only when its own last day has passed. The save below puts
+    // the day on the quote, and the signing link ends that same day.
+    const term = _v2ValidThrough(state.validThrough);
+    if (window.NBDSendTerm && (!inPerson || term.days < 0)) {
+      const pick = await window.NBDSendTerm.ask({ lastDay: term.ymd, quote: true, send: inPerson ? 'Continue' : 'Send' });
+      if (!pick) { _signBusy = false; if (btn) btn.disabled = false; say('Nothing was sent.'); return 'cancel'; }
+      if (pick.validThrough) {
+        state.validThrough = pick.validThrough;
+        const box = document.getElementById('v2validThrough');
+        if (box) box.value = pick.validThrough;
+      }
+    }
     let w = null;
     const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
     try {

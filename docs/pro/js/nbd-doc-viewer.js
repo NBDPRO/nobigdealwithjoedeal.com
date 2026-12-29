@@ -394,9 +394,13 @@
       if (window.showToast) window.showToast("That doesn't look like a valid email.", 'error');
       return;
     }
-    flashStatus('Sending signing link…');
+    const ctx = currentContext;
     try {
-      const r = await currentContext.onSendForSignature(email);
+      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      const term = window.NBDSendTerm ? await window.NBDSendTerm.askForDocument({ leadId: ctx.leadId, type: ctx.signPanelOpts.docType }) : { validThrough: '' };
+      if (!term) return;
+      flashStatus('Sending signing link…');
+      const r = await ctx.onSendForSignature(email, term);
       if (r && r.emailed) flashStatus('✓ Signing link emailed');
       else if (r && r.signLink) flashStatus('Link created — email is still sending');
       else flashStatus('Could not send — try again');
