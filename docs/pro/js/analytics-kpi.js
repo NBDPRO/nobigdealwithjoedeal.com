@@ -532,7 +532,9 @@
    */
   function computeFullAnalytics(data) {
     var leads = data.leads || [];
-    var invoices = data.invoices || [];
+    // A deleted invoice keeps its payments but is not income (Money skips it
+    // too). Most are cleaned-up duplicates.
+    var invoices = (data.invoices || []).filter(function (inv) { return !!inv && inv.deleted !== true; });
     var knocks = data.knocks || [];
     var photos = data.photos || [];
     var estimates = data.estimates || [];
