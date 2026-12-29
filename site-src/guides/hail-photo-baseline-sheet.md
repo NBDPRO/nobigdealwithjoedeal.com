@@ -14,7 +14,7 @@ date: 2026-10-16
 compact: true
 compliance:
   - Ground-level only; never tells a homeowner to climb a ladder or get on the roof.
-  - No insurance-outcome promises. "Whether insurance covers it depends on your policy and the damage."
+  - No insurance advice. NBD documents damage and writes estimates; it does not advise on coverage or negotiate with insurers (Lincoln, 2026-12-29).
   - Companion to /blog/hail-season-prep-checklist (unchanged).
 ---
 
@@ -42,7 +42,6 @@ Before storm season, spend 20 minutes walking around your house with your phone.
 
 ## Paperwork to keep with the photos
 
-- [ ] Your insurance declarations page (shows your deductible and any wind or hail deductible). Date: ____
 - [ ] The year your roof was installed and the shingle brand, if you know it. Date: ____
 - [ ] Receipts for any roof, gutter or siding work. Date: ____
 
@@ -51,6 +50,6 @@ Before storm season, spend 20 minutes walking around your house with your phone.
 
 ## After a storm
 
-Take the same photos again from the same spots, and check your address's 5-year storm history with our free Roof Check at nobigdealwithjoedeal.com/roof-check. Then book a free in-person roof check at nobigdealwithjoedeal.com/roof-health-report or call or text (859) 420-7382. Whether insurance covers it depends on your policy and the damage. I document the damage with photos so you can decide whether to file a claim.
+Take the same photos again from the same spots, and check your address's 5-year storm history with our free Roof Check at nobigdealwithjoedeal.com/roof-check. Then book a free in-person roof check at nobigdealwithjoedeal.com/roof-health-report or call or text (859) 420-7382. I document the damage with dated photos and write you a line-item estimate.
 
 Joe Deal, No Big Deal Home Solutions

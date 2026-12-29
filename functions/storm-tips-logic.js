@@ -92,7 +92,7 @@ const ISSUES = Object.freeze([
       'Check the attic or top-floor ceilings for drips or stains. If water is coming in, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
       'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm claim guide explains how the process works in Kentucky and Ohio.',
     ],
-    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm claim guide (KY & OH)' },
+    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm damage guide (KY & OH)' },
   },
   {
     id: 'fall-gutters',
