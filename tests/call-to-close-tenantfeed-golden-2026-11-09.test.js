@@ -69,7 +69,7 @@
  * Storage call, model prompt and push is byte-identical.
  *
  * Changed 2026-12-29 with Joe's OK for the new missed-call words (PR #3821):
- * the one-tap reply draft's body. Nothing else in the fixture moved.
+ * the one-tap reply draft's body and its sms: link. Nothing else in the fixture moved.
  *
  * Run: node tests/call-to-close-tenantfeed-golden-2026-11-09.test.js
  */
