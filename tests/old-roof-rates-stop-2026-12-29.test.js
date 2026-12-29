@@ -27,8 +27,8 @@ const BASE = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js', 'p
 
 // The company's settings in the three states a browser can hold them in.
 const settings = {
-  read: () => ({ _companyProfileLoaded: true, _companyProfile: { pricing: { tierRates: Object.assign({}, OWN) } } }),
-  readNoRates: () => ({ _companyProfileLoaded: true, _companyProfile: { pricing: { tierRates: {} } } }),
+  loaded: () => ({ _companyProfileLoaded: true, _companyProfile: { pricing: { tierRates: Object.assign({}, OWN) } } }),
+  loadedNoRates: () => ({ _companyProfileLoaded: true, _companyProfile: { pricing: { tierRates: {} } } }),
   savedCopy: () => ({ _companyProfileLoaded: false, _companyProfile: { pricing: { tierRates: Object.assign({}, OWN) } } }),
   unread: () => ({ _companyProfileLoaded: false, _companyProfile: { pricing: { tierRates: {} } } }),
 };
@@ -54,20 +54,22 @@ function boot(profile, files, ids) {
   files.forEach((f) => vm.runInContext(read(JS + f), sb, { filename: f }));
   return { win, sb, nodes, toasts, asked, listeners, land: (p) => { Object.assign(win, p); (listeners['nbd:company-profile-loaded'] || []).forEach((f) => f()); } };
 }
+const warned = [];   // every warning a person was shown
 const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
 
 (async () => {
   console.log('THE RULE (estimate-builder-v2.js ratesStop)');
   {
     const stop = (p) => { const B = boot(p, BASE).win.EstimateBuilderV2; return typeof B.ratesStop === 'function' ? B.ratesStop() : null; };
-    ok('settings read, with rates: priced', stop(settings.read()) === '');
-    ok('settings read, no rates set: a company still gets the starters', stop(settings.readNoRates()) === '');
+    ok('settings read, with rates: priced', stop(settings.loaded()) === '');
+    ok('settings read, no rates set: a company still gets the starters', stop(settings.loadedNoRates()) === '');
     ok('not read, but this browser holds the company\'s own saved copy: priced (no signal in the field)', stop(settings.savedCopy()) === '');
     ok('not read and no saved copy: stopped, in plain words', UNREAD.test(stop(settings.unread()) || ''), stop(settings.unread()));
     for (const bad of [null, {}, { pricing: null }, { pricing: { tierRates: null } }, { pricing: { tierRates: { better: 0 } } }, { pricing: { tierRates: { better: 'abc' } } }]) {
       ok('a saved copy of ' + JSON.stringify(bad) + ' holds no rate: stopped', UNREAD.test(stop({ _companyProfileLoaded: false, _companyProfile: bad }) || ''));
     }
     ok('a page with no company settings at all is left alone', stop({ _loadCompanyProfile: undefined }) === '');
+    warned.push(stop(settings.unread()));
     const e = boot(settings.unread(), BASE);
     e.win.EstimateBuilderV2.ratesStop && e.win.EstimateBuilderV2.ratesStop();
     const quiet = e.asked.length;
@@ -102,17 +104,17 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
     }
     const v2src = read(JS + 'estimate-v2-ui.js'), at = v2src.indexOf('  function openPresentation()');
     ok('not read: Present stops before it reads a single package price', /_ratesStop\(estimate, true\);\s*if \(ratesOff\) \{[^}]*return; \}/.test(v2src.slice(at, v2src.indexOf('triTierTotals(estimate)', at))));
-    const sg = v2src.indexOf('  async function sendForSignature('), ref = v2src.indexOf('  function _unpricedRefusal(');
-    ok('not read: Send for signature stops before the customer card (the refusal Save and the deal link share)', /_ratesStop\(estimate, true\)/.test(v2src.slice(ref, ref + 400))
-      && v2src.indexOf('_unpricedRefusal(effectiveEstimate())', sg) > sg && v2src.indexOf('_unpricedRefusal(effectiveEstimate())', sg) < v2src.indexOf('_ensureCustomer(', sg));
+    e.made = 0; e.win._saveLead = async () => { e.made++; return 'L2'; };
+    const sent = await e.win.EstimateV2UI._test.sendForSignature();
+    ok('not read: Send for signature stops, says why, and makes no customer', sent === 'failed' && e.saved.length === 0 && e.made === 0 && UNREAD.test(e.nodes.v2signStatus.textContent), [sent, e.saved.length, e.nodes.v2signStatus.textContent]);
     ok('not read: Send to homeowner stops too', (await e.win.EstimateV2UI.sendToHomeowner()) === 'failed' && e.saved.length === 0 && UNREAD.test(e.nodes.v2shareStatus.textContent), e.nodes.v2shareStatus.textContent);
 
-    e.toasts.length = 0; e.land(settings.read());
+    e.toasts.length = 0; e.land(settings.loaded());
     ok('the settings land: the price comes back on its own, and it says so', !UNREAD.test(e.nodes.v2scopeList.innerHTML) && /^\$[\d,]+/.test(e.nodes.v2total.textContent) && /saved roof prices loaded/.test(said(e)), [e.nodes.v2total.textContent, said(e)]);
     const own = e.win.EstimateBuilderV2.calculatePerSq({ tier: 'better', rawSqft: 2000 }).rate;
     ok('...at the company\'s own rate', own === OWN.better, own);
 
-    e = roof(boot(settings.read(), V2, IDS)); p = paint(e);
+    e = roof(boot(settings.loaded(), V2, IDS)); p = paint(e);
     ok('read: nothing on screen changes', !/data-rates-off/.test(p.list) && /^\$[\d,]+/.test(p.total), p.total);
     await e.win.EstimateV2UI.save();
     ok('read: Save works as before', e.saved.length === 1, [e.saved.length, e.nodes.v2saveStatus.textContent]);
@@ -123,7 +125,7 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
     ok('an insurance scope is not stopped', !/data-rates-off/.test(p.list) && p.total !== '—', p.total);
 
     // Saved with the rates read, reopened in a browser that has not read them.
-    const src = roof(boot(settings.read(), V2, IDS)); paint(src); await src.win.EstimateV2UI.save();
+    const src = roof(boot(settings.loaded(), V2, IDS)); paint(src); await src.win.EstimateV2UI.save();
     const doc = JSON.parse(JSON.stringify(Object.assign({ id: 'est1' }, src.saved[0])));
     e = roof(boot(settings.unread(), V2, IDS));
     e.win._estimates = [doc];
@@ -148,7 +150,7 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
     };
     let r = await tryIt(settings.unread(), HOUSE);
     ok('not read: a roof template is refused and nothing is saved', !!r.err && UNREAD.test(r.err.ratesOff || '') && r.saved.length === 0, [r.err && r.err.message, r.saved.length]);
-    r = await tryIt(settings.read(), HOUSE);
+    r = await tryIt(settings.loaded(), HOUSE);
     ok('read: it saves', !r.err && r.saved.length === 1, r.err && r.err.message);
     r = await tryIt(settings.unread(), 'jt_rr_pipe_boot_1');
     ok('not read: a repair template uses no package rate and still saves', !r.err && r.saved.length === 1, r.err && r.err.message);
@@ -177,11 +179,13 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
       return e;
     };
     const starters = (e) => Object.assign({}, e.win.NBD_ESTIMATE_CONFIG.TIER_RATES);
-    let e = classic(settings.read());
+    let e = classic(settings.loaded());
     ok('company rates differ from the ones it knows: the review says so and shows no price', CLASSIC.test(e.nodes.estReviewBody.innerHTML) && !/\$\d/.test(e.nodes.estReviewBody.innerHTML), e.nodes.estReviewBody.innerHTML.slice(0, 200));
     ok('...nor on the package cards', TIERS.every((t) => (e.nodes['price-' + t] || {}).textContent === '—' && (e.nodes['rate-' + t] || {}).hidden === true), TIERS.map((t) => (e.nodes['price-' + t] || {}).textContent));
     await e.sb.saveEstimate(); await e.sb.exportEstimate();
     ok('...and it will not save or print', e.saved.length === 0 && e.shown.length === 0 && CLASSIC.test(said(e)), [e.saved.length, e.shown.length, said(e)]);
+
+    warned.push(said(e));
 
     e = classic(settings.unread());
     await e.sb.saveEstimate(); await e.sb.exportEstimate();
@@ -190,15 +194,15 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
     e.win.EstimateBuilderV2 = undefined; e.sb.buildReview();
     ok('...also when the new builder\'s engine did not load', CLASSIC.test(e.nodes.estReviewBody.innerHTML));
 
-    e = classic(settings.readNoRates());
+    e = classic(settings.loadedNoRates());
     ok('a company that set no rates still prices, on the review and the cards', /Estimate Total/.test(e.nodes.estReviewBody.innerHTML) && /^\$/.test(e.nodes['price-better'].textContent) && e.nodes['rate-better'].hidden === false);
     await e.sb.saveEstimate();
     ok('...and still saves', e.saved.length === 1, said(e));
-    const same = settings.read(); same._companyProfile.pricing.tierRates = starters(e);
+    const same = settings.loaded(); same._companyProfile.pricing.tierRates = starters(e);
     e = classic(same);
     await e.sb.saveEstimate();
     ok('a company whose saved rates are the ones it knows still saves', e.saved.length === 1, said(e));
-    const one = settings.read(); one._companyProfile.pricing.tierRates = { beyond: OWN.beyond };
+    const one = settings.loaded(); one._companyProfile.pricing.tierRates = { beyond: OWN.beyond };
     e = classic(one, 'better'); const b = classic(one, 'beyond');
     ok('only the package whose rate differs is stopped', /Estimate Total/.test(e.nodes.estReviewBody.innerHTML) && CLASSIC.test(b.nodes.estReviewBody.innerHTML));
     ok('reopening an old one does not then say "review and save"', /showEstStep\(4\);\n\s*if \(window\.classicRatesStop\?\.\(selectedTier\)\) return;/.test(read(JS + 'dashboard-widgets.js')));
@@ -206,8 +210,7 @@ const said = (e) => e.toasts.map((t) => t[0]).join(' | ');
 
   console.log('NO PRICE IN THE WORDS');
   {
-    const words = [read(JS + 'estimate-builder-v2.js').match(/RATES_STOP = '(.*)';/), read(JS + 'estimates.js').match(/CLASSIC_RATES_STOP = '(.*)';/)].map((m) => (m ? m[1] : ''));
-    ok('neither warning holds a figure', words.every((w) => w && !/\d/.test(w)), words);
+    ok('neither warning holds a figure', warned.length === 2 && warned.every((w) => w && !/\d/.test(w)), warned);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
