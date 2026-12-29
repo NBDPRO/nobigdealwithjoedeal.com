@@ -690,6 +690,7 @@
     "nbd-os-p3-integration-2026-11-09.test.js",
     "nbd-os-goals-editor-2026-11-09.test.js",
     "price-ledger-photos-2026-11.test.js",
+    "woven-only-when-picked-2026-12-28.test.js",
     "estimate-follow-callable-2026-10-19.test.js",
     "follow-up-board-2026-11-03.test.js",
     "proposal-touches-2026-12-21.test.js",

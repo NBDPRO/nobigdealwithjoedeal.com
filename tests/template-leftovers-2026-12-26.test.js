@@ -105,9 +105,9 @@ section('3. Drawing papers: a stray tap is not a valley');
   };
   const ROOF = [[0, 42], [4, 61], [5, 88]];
   const plain = await draw(ROOF), stray = await draw(ROOF.concat([[3, 0.2], [7, 0.3], [1, 0.1]])), real = await draw(ROOF.concat([[3, 18]]));
-  ok('scope of work reads the same with the stray taps as without', stray.scope === plain.scope && !/valley flashing/i.test(stray.scope), stray.scope.match(/.{40}valley.{60}/gi));
+  ok('scope of work reads the same with the stray taps as without', stray.scope === plain.scope && !/roof valleys|valley flashing/i.test(stray.scope), stray.scope.match(/.{40}valley.{60}/gi));
   ok('takeoff orders the same with the stray taps as without', JSON.stringify(stray.items) === JSON.stringify(plain.items) && !plain.items.some((m) => /Valley|Step/.test(m.name)), stray.items);
-  ok('a real valley still prints and still orders metal', /valley flashing \/ weave 18\.0 LF/i.test(real.scope) && real.items.some((m) => /Valley Metal/.test(m.name) && m.qty === 2), real.items);
+  ok('a real valley still prints and still orders metal', /Install roof valleys 18\.0 LF/i.test(real.scope) && real.items.some((m) => /Valley Metal/.test(m.name) && m.qty === 2), real.items);
 }
 
 section('4. Messages from a company or a rep with no name on file');
