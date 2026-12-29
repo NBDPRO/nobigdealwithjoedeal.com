@@ -1933,7 +1933,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     if (window.NBDDealChoices) return Promise.resolve(window.NBDDealChoices);
     if (!window.ScriptLoader) return Promise.reject(new Error('no loader'));
     if (!_choicesLoad) {
-      _choicesLoad = Promise.all(['css/deal-choices.css?v=1', 'js/upgrade-library.js?v=3', 'js/upgrade-pricing.js?v=3', 'js/shingle-colors.js?v=1', 'js/deal-choices.js?v=1']
+      _choicesLoad = Promise.all(['css/deal-choices.css?v=1', 'js/upgrade-library.js?v=3', 'js/upgrade-pricing.js?v=3', 'js/shingle-colors.js?v=1', 'js/deal-choices.js?v=2']
         .map((f) => window.ScriptLoader.load(f))).then(() => window.NBDDealChoices);
       _choicesLoad.catch(() => { _choicesLoad = null; });
     }

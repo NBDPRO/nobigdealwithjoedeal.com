@@ -1015,9 +1015,14 @@
     // and can follow the math to RCV. (B-8: replaces the old Material/Labor
     // aggregate rows, which showed retailed material yet didn't match the
     // cost-basis line totals.)
-    const summaryRows = byPackage ? [
+    // Add-ons accepted online are priced on their own, before the tax and rounding below.
+    const _R = window.NBDCustomerEstimateRows;
+    const _added = byPackage && _R && typeof _R.packageAddOns === 'function' ? _R.packageAddOns(estimate) : null;
+    const summaryRows = byPackage ? (_added ? [
+      [_added.name + (_added.taxed ? ' (before sales tax)' : ''), fmtMoney((Math.round((Number(estimate.subtotal) || 0) * 100) - _added.cents) / 100)]
+    ].concat(_added.items.map(i => [i.desc, fmtMoney(i.cents / 100)])) : []).concat([
       ['Subtotal', fmtMoney(estimate.subtotal)]
-    ] : showOhp ? [
+    ]) : showOhp ? [
       ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
       ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
       ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
@@ -1244,6 +1249,36 @@ ${footer}
     `;
   }
 
+  // Add-ons the homeowner accepted online with a per-square package (2026-12-29):
+  // the package at its own price, each add-on and the add-ons' tax, adding up to
+  // the total. null (nothing prints) on every other estimate.
+  const PACKAGE_PRICE_NOTE = 'Each package price above includes the upgrades listed here.';
+  function packagePriceRows(estimate) {
+    const R = window.NBDCustomerEstimateRows;
+    const p = R && typeof R.packageAddOns === 'function' ? R.packageAddOns(estimate) : null;
+    return p ? R.packageRows(p).map(r => ({ name: r.desc, value: fmtMoneyBig(r.total) })) : null;
+  }
+  function _packagePriceHtml(estimate, withPackages) {
+    const rows = packagePriceRows(estimate);
+    return rows ? `
+      <h2>Your Price</h2>
+      <table>
+        <tbody>
+          ${rows.map(r => `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+          <tr class="grand-row">
+            <td><strong>PROJECT TOTAL</strong></td>
+            <td class="num"><strong>${fmtMoneyBig(estimate.total)}</strong></td>
+          </tr>
+        </tbody>
+      </table>${withPackages ? `
+      <p>${escapeHtml(PACKAGE_PRICE_NOTE)}</p>` : ''}
+    ` : '';
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1374,7 +1409,7 @@ ${footer}
     const deposit = depositPlan ? depositPlan.depositCents / 100 : null;
     const balance = depositPlan ? depositPlan.balanceCents / 100 : null;
     const _planOk = !!(depositPlan && depositPlan.totalCents > 0);
-    const depositTerms = `
+    const depositTerms = _packagePriceHtml(estimate, !!tiers) + `
       <h2>Payment Terms</h2>
       <table>
         <tbody>
@@ -1822,6 +1857,8 @@ ${orderLines}
     formatSingleQuote,
     formatInternalView,
     optionRows,
+    packagePriceRows,
+    PACKAGE_PRICE_NOTE,
     openInNewWindow,
 
     // Helpers (exposed for reuse)

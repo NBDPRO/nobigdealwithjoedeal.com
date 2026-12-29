@@ -369,6 +369,19 @@
       }
     }
 
+    // Add-ons accepted online with a per-square package (2026-12-29): the
+    // package, each add-on and their tax, adding up to the total below.
+    if (Array.isArray(est.priceLines) && est.priceLines.length && !est.pricePending) {
+      html += '<h2 class="ev-section-title">Your price</h2>';
+      html += '<p class="ev-pay-terms">Each package price above includes the upgrades listed here.</p><ul class="ev-line-list">';
+      est.priceLines.forEach(function (l) {
+        html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>'
+          + (l.quantity ? '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + '</span>' : '')
+          + '<span class="ev-line-amt">' + money(l.lineTotal || 0) + '</span></li>';
+      });
+      html += '</ul>';
+    }
+
     // Photo embeds (2026-07): the rep-selected job photos ride the shared
     // view — "here's YOUR roof" right above the number. URL-only entries
     // from the server whitelist; print-safe grid.

@@ -637,6 +637,14 @@ function estimateLines(est) {
   return [];
 }
 
+// The sentence under the scope: the minimum-size note. A per-square package that
+// prints its add-ons as lines keeps the words its scope had without them
+// (estimate-esign-pdf.js), so the contract still points at the estimate.
+function scopeNoteOf(est, tierName) {
+  const CER = require('./customer-estimate-rows');
+  return [CER.packageAddOns(est) && tierName ? 'The ' + tierName + ' package, complete as described in your estimate.' : '', CER.minRoofNote(est)].filter(Boolean).join(' ');
+}
+
 exports.sendEstimateEnvelope = onCall(
   {
     region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true,
@@ -764,7 +772,7 @@ exports.sendEstimateEnvelope = onCall(
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
         lines: estimateLines(est),
-        scopeNote: require('./customer-estimate-rows').minRoofNote(est),
+        scopeNote: scopeNoteOf(est, tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null),
         roofDetails: est.roofDetails || null, // valley, pipe boot and drip edge picks; the builder checks and words them
         tierName: tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null,
         totalCents: Math.round(price * 100),

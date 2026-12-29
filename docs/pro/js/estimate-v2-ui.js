@@ -616,6 +616,7 @@
     const out = { upgrade: true };
     _UPGRADE_TAG_KEYS.forEach((k) => { out[k] = (src[k] === undefined) ? null : src[k]; });
     out.upgradeCents = _upgradeRowCents(src);
+    if (src.pickedOnline === true) out.pickedOnline = true;   // only where it is: other rows keep their shape
     return out;
   }
 
@@ -3785,15 +3786,22 @@
   function _upgradesOffReason(itemsCount) {
     if (!(state.upgrades || []).length) return null;
     if (state.jobMode === 'insurance') return 'upgrades are never part of an insurance claim';
-    if (_perSqOverlayApplies()) return 'a per-SQ quote prints no line items — switch to line-item to include them';
+    if (_perSqOverlayApplies()) return state.upgrades.every(_isPackageAddOn) ? null : 'a per-SQ quote prints no line items — switch to line-item to include them';
     if (!itemsCount) return 'upgrades add onto the job’s scope, and the scope is empty';
     return null;
+  }
+
+  // An add-on the homeowner accepted on the deal page, while the price is a
+  // per-square package: it is in the price, on top of the package, and the paper
+  // prints it (customer-estimate-rows.js packageAddOns, 2026-12-29).
+  function _isPackageAddOn(r) {
+    return !!r && r.pickedOnline === true && _perSqOverlayApplies();
   }
 
   // The scope list's warning while upgrades are out of the price ('' when
   // they are in it, or there are none).
   function _upgradesOffHtml(reason) {
-    const n = (state.upgrades || []).length;
+    const n = (state.upgrades || []).filter((r) => !_isPackageAddOn(r)).length;
     if (!n || !reason) return '';
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     return '<div class="v2-upg-off" role="status" data-upg-off>⚠ ' + n + ' upgrade' + (n === 1 ? '' : 's') +
@@ -3822,6 +3830,8 @@
   // Not on an insurance claim and not on a per-SQ quote: upgrades never go
   // inside a claim, and a per-SQ customer paper prints no lines. The rows
   // stay in state.upgrades (switching back restores them) but price nothing.
+  // One kind does go on a per-SQ package, after its price is set: the add-ons
+  // the homeowner accepted online (_applyPackageAddOns).
   //
   // Review of #1763 (2026-09-25): whether upgrades price is decided by
   // _upgradesOffReason — ONE rule for the price, the scope list's warning,
@@ -3832,16 +3842,9 @@
   function _applyUpgradeLines(estimate, itemsCount) {
     const ups = state.upgrades || [];
     if (!ups.length || !estimate) return;
-    if (_upgradesOffReason(itemsCount)) return;
+    if (_perSqOverlayApplies() || _upgradesOffReason(itemsCount)) return;
     const U = window.NBDUpgrades;
-    const rate = Number(estimate.taxRate) || 0;
-    let upgCents = 0;
-    ups.forEach((r) => { upgCents += _upgradeRowCents(r); });
-    const taxCents = (U && typeof U.taxCentsAt === 'function')
-      ? U.taxCentsAt(upgCents, rate)
-      // Same half-up integer rounding as upgrade-pricing.js taxOn — only
-      // reached if the upgrade files failed to load with this bundle.
-      : Math.floor((upgCents * Math.round(rate * 1e6) + 500000) / 1e6);
+    const { cents: upgCents, taxCents } = _upgradeMoney(ups, estimate.taxRate);
     if (U && typeof U.totalsWithUpgrades === 'function') {
       const t = U.totalsWithUpgrades({
         subtotal: estimate.subtotal, tax: estimate.tax, grandTotal: estimate.total,
@@ -3856,6 +3859,36 @@
       estimate.tax = (Math.round((Number(estimate.tax) || 0) * 100) + taxCents) / 100;
       estimate.total = (Math.round((Number(estimate.total) || 0) * 100) + upgCents + taxCents) / 100;
     }
+    _pushUpgradeLines(estimate, ups, upgCents, taxCents);
+  }
+  // What a list of upgrade rows adds: their cents, and the tax on all of them, rounded once.
+  function _upgradeMoney(ups, taxRate) {
+    const U = window.NBDUpgrades;
+    const rate = Number(taxRate) || 0;
+    const cents = ups.reduce((s, r) => s + _upgradeRowCents(r), 0);
+    return { cents, taxCents: (U && typeof U.taxCentsAt === 'function')
+      ? U.taxCentsAt(cents, rate)
+      // Same half-up integer rounding as upgrade-pricing.js taxOn — only
+      // reached if the upgrade files failed to load with this bundle.
+      : Math.floor((cents * Math.round(rate * 1e6) + 500000) / 1e6) };
+  }
+  // The add-ons a homeowner accepted online, on top of the per-SQ package price
+  // just set: the same cents functions/deal-choices.js wrote when they accepted,
+  // so a reopen that changes nothing keeps the total. Every package's price goes
+  // up alike, as it does for a pass-through fee. The job minimum is the
+  // package's own and never takes an accepted add-on in.
+  function _applyPackageAddOns(estimate, tiers) {
+    const ups = (state.upgrades || []).filter(_isPackageAddOn);
+    if (!ups.length) return;
+    const { cents, taxCents } = _upgradeMoney(ups, estimate.taxRate);
+    const plus = (n, c) => (Math.round((Number(n) || 0) * 100) + c) / 100;
+    estimate.subtotal = plus(estimate.subtotal, cents);
+    estimate.tax = plus(estimate.tax, taxCents);
+    estimate.total = plus(estimate.total, cents + taxCents);
+    _v2Tiers().forEach((k) => { if (tiers[k]) tiers[k].total = plus(tiers[k].total, cents + taxCents); });
+    _pushUpgradeLines(estimate, ups, cents, taxCents);
+  }
+  function _pushUpgradeLines(estimate, ups, upgCents, taxCents) {
     estimate.lines = estimate.lines || [];
     ups.forEach((r) => {
       const cents = _upgradeRowCents(r);
@@ -4102,6 +4135,7 @@
         // as "Rounding" and the Internal View said "Min job applied: No".
         estimate.minJobApplied = !!chosen.minJobApplied;
         estimate.minJobCharge  = Number(chosen.minJobCharge) || 0;   // floor in force, like resolveEstimate
+        _applyPackageAddOns(estimate, tiers);
         // The deposit is stamped on the ALL-IN customer total at the end of
         // getCurrentEstimate (_stampDeposit → deposit-rule.js). This line used
         // to be its own "cash 50% / insurance 0%" copy (2026-09-25).
@@ -5070,7 +5104,7 @@
     (state.upgrades || []).forEach(r => {
       rows.push({
         code: r.code, name: r.desc || 'Upgrade', qty: Number(r.quantity) || 1, unit: r.unit || '',
-        total: upOff ? null : _upgradeRowCents(r) / 100, overridden: false, upgradeOff: upOff
+        total: upOff && !_isPackageAddOn(r) ? null : _upgradeRowCents(r) / 100, overridden: false, upgradeOff: _isPackageAddOn(r) ? null : upOff
       });
     });
 
@@ -7026,6 +7060,8 @@
       total:    Number(estimate.total || 0),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
+      // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.
+      ...((_EF && _EF.packagePriceRows && _EF.packagePriceRows(estimate)) ? { priceRows: _EF.packagePriceRows(estimate), priceNote: tierList ? _EF.PACKAGE_PRICE_NOTE : null } : {}),
       // Subtotal + Tax never foots to Total by itself: the engine rounds the
       // total to the nearest $25 (either way) and lifts it to the shop
       // minimum. Print the difference as its own row so the ladder adds up.

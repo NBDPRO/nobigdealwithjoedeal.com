@@ -71,7 +71,7 @@ const { reencodePhoto } = require('./photo-reencode');
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -2949,6 +2949,9 @@ exports.getEstimateForView = onRequest(
     // said "Signed $14,500" and this page said $16,200.
     const priced = portalPriced(est);
     const displayRows = buildDisplayRows(priced);
+    // A per-square package with add-ons accepted online: its rows go in
+    // priceLines below, beside the package cards (estimate-view.js).
+    const withAddOns = !!packageAddOns(priced);
     // buildDisplayRows reads est.rows and nothing else. A doc whose scope
     // lives only in est.lineItems therefore yields [], and estimate-view.js
     // falls through to "Detailed line items will be reviewed in person." —
@@ -3005,7 +3008,7 @@ exports.getEstimateForView = onRequest(
           unit:      r.unit || '',
           lineTotal: r.total,
         }))
-        : displayRows.map(r => ({
+        : (withAddOns ? [] : displayRows).map(r => ({
         name:      r.desc || r.code || 'Line item',
         // buildDisplayRows' qty is a display string that may embed the unit
         // ('20.00 SQ') — pass it whole, leave unit empty.
@@ -3039,6 +3042,7 @@ exports.getEstimateForView = onRequest(
         ? est.photos.filter(p => p && typeof p.url === 'string').map(p => ({ url: p.url }))
         : [],
     };
+    if (withAddOns && !safeEstimate.pricePending) safeEstimate.priceLines = displayRows.map(r => ({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.total }));
     // "See what's included" on an estimate priced per square (2026-12-22): its
     // rows are internal cost lines, so no line is listed and the page showed
     // package prices and nothing else. The line NAMES are what the homeowner
@@ -3046,6 +3050,7 @@ exports.getEstimateForView = onRequest(
     // (close-board.js scopeSummary).
     if (safeEstimate.tiers && !safeEstimate.lines.length) {
       safeEstimate.included = [...new Set((Array.isArray(priced.rows) ? priced.rows : [])
+        .filter(r => !(withAddOns && r && r.pickedOnline === true))   // priced below, by name
         .map(r => String((r && (r.desc || r.description)) || '').replace(/\s+/g, ' ').trim().slice(0, 80))
         .filter(n => n && !n.includes('$')))].slice(0, 15);
     }

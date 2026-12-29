@@ -24,6 +24,7 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
+    priceRows[]: { name, value }, priceNote (optional, a per-square package with add-ons accepted online)
     options: { note, rows[]: { name, value, picked, tag } } (optional, "Option 1 or Option 2")
     photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
@@ -186,6 +187,20 @@
 {{/if}}
 
 {{!-- ─────────── 5. HEADLINE TOTAL (the yes/no number) ─────────── --}}
+{{#if priceRows.length}}
+<section class="avoid-break" style="margin-top: var(--s-5);">
+  <h2>Your Price</h2>
+  <div class="kv-grid">
+    {{#each priceRows}}
+    <div class="kv">
+      <div class="kv-label">{{this.name}}</div>
+      <div class="kv-value">{{this.value}}</div>
+    </div>
+    {{/each}}
+  </div>
+  {{#if priceNote}}<p style="margin-top: var(--s-3); line-height:1.6;">{{priceNote}}</p>{{/if}}
+</section>
+{{/if}}
 <section class="avoid-break total-block">
   <div class="total-eyebrow">Project Total</div>
   <div class="total-amount">{{money total}}</div>

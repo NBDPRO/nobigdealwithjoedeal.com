@@ -19,7 +19,9 @@
  * plus the same two structural rules:
  *   - per-SQ docs return NO rows: their rows are the internal cost basis and
  *     can never foot to the selected-tier grandTotal (the invoice bills these
- *     as one summary line; the server quote suppresses lines the same way)
+ *     as one summary line; the server quote suppresses lines the same way).
+ *     One exception (2026-12-29): with add-ons the homeowner accepted online,
+ *     the package, each add-on and the add-ons' tax come back (packageAddOns)
  *   - V2 docs with an O&P ladder have the Overhead & Profit amount SPREAD into
  *     the line prices (in proportion, to the cent), so the printed lines foot
  *     to the subtotal with no O&P row. Joe 2026-12-14: O&P is internal only;
@@ -85,6 +87,67 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  // Customer-facing label, not the raw internal good/better/best key
+  // (GBB audit 2026-09-09 §9 — this line was still printing "Better
+  // tier" on invoices/receipts after every other surface moved to
+  // Standard/Preferred/Elite). No shared-config import: this file ships
+  // as a byte-identical mirror to BOTH docs/pro/js/ (browser, has
+  // estimate-config.js) and functions/ (server, no window/DOM, no
+  // estimate-config.js) — a 3-entry literal map is the simplest thing
+  // that stays correct in both runtimes. Unknown/future tier keys fall
+  // back to the old capitalize-first-letter behavior rather than
+  // printing blank.
+  const TIER_LABELS = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+  function packageName(est) {
+    const rawTier = String(est.selectedTier || est.tier || '');
+    const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
+    return 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '');
+  }
+
+  /**
+   * The add-ons a homeowner accepted on the deal page, on a PER-SQUARE package
+   * (functions/deal-choices.js fold; 2026-12-29). Its other rows are internal
+   * cost lines, so only a row carrying both `upgrade` and `pickedOnline` is a
+   * customer line. The price is the package's own, tax inside it, plus the
+   * add-ons, plus the tax on the add-ons (rounded once on all of them, as the
+   * builder does), so whole cents foot to the total:
+   *   packageCents + cents + taxCents === total
+   * Reads a saved estimate (rows, grandTotal) and the builder's live one
+   * (lines, total). null = no such add-on: the paper is the one line it was.
+   */
+  function packageAddOns(est) {
+    if (!est || est.priceMode !== 'per-sq') return null;
+    const list = Array.isArray(est.rows) ? est.rows : (Array.isArray(est.lines) ? est.lines : []);
+    const items = list.filter(function (r) { return r && r.upgrade === true && r.pickedOnline === true; }).map(function (r) {
+      const c = Number.isSafeInteger(r.upgradeCents) && r.upgradeCents >= 0 ? r.upgradeCents
+        : Math.round((Number(r.retailTotal != null ? r.retailTotal : r.total) || 0) * 100);
+      const q = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+      return { code: String(r.code || ''), desc: String(r.desc || r.name || 'Upgrade'), quantity: q, unit: String(r.unit || 'EA'),
+        qty: q.toFixed(2) + String(r.unit || 'EA'), unitPrice: round2(c / 100 / q), cents: c };
+    });
+    if (!items.length) return null;
+    const rate = Number(est.taxRate);
+    const taxed = est.taxRate != null && est.taxRate !== '' && rate > 0 && rate < 1;
+    const cents = items.reduce(function (s, i) { return s + i.cents; }, 0);
+    const taxCents = taxed ? Math.floor((cents * Math.round(rate * 1e6) + 500000) / 1e6) : 0;
+    const packageCents = Math.round(estimateValue(est) * 100) - cents - taxCents;
+    if (!(packageCents > 0)) return null;
+    return {
+      name: packageName(est), taxed: taxed, items: items, packageCents: packageCents, cents: cents, taxCents: taxCents,
+      taxName: 'Sales tax on upgrades' + (taxed ? ' (' + String(Math.round(rate * 100000) / 1000) + '%)' : '')
+    };
+  }
+  /** packageAddOns as printed rows: the package, each add-on, their tax. [] for null. */
+  function packageRows(p) {
+    if (!p) return [];
+    const plain = function (code, desc, cents) { return { code: code, desc: desc, qty: '', rate: '', total: cents / 100 }; };
+    // Its price has always had the tax inside; beside a tax line, it says so.
+    return [plain('', p.name + (p.taxed ? ' (sales tax included)' : ''), p.packageCents)]
+      .concat(p.items.map(function (i) { return { code: i.code, desc: i.desc, qty: i.qty, rate: '$' + i.unitPrice.toFixed(2), total: i.cents / 100 }; }))
+      // Not 'TAX': that is the whole job's tax, which readers strip and bill apart.
+      .concat(p.taxCents ? [plain('UPGTAX', p.taxName, p.taxCents)] : []);
+  }
+
   /**
    * @param {object} est saved estimate doc (classic or V2 shape)
    * @returns {Array<{code:string,desc:string,qty:string,rate:string,total:number}>}
@@ -93,7 +156,7 @@
     if (!est) return [];
     // Per-SQ: rows are internal cost lines; the tier price is the only
     // customer number. Same detection as InvoicePipeline.createInvoiceFromEstimate.
-    if (est.priceMode === 'per-sq' || est.prices != null) return [];
+    if (est.priceMode === 'per-sq' || est.prices != null) return packageRows(packageAddOns(est));
 
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
@@ -260,7 +323,9 @@
    *                            (the rows are internal cost lines that cannot
    *                            foot to the tier price) — but a CONTRACT with no
    *                            scope is the bug being fixed, so summarise
-   *                            rather than emit nothing.
+   *                            rather than emit nothing. With add-ons accepted
+   *                            online: that line at the package's own price, each
+   *                            add-on, and the add-ons' tax (packageAddOns).
    *   - row-based V2/classic → buildDisplayRows, i.e. the retail ladder + O&P
    *
    * Emits both naming conventions on purpose: `description`/`qty`/`rate` for
@@ -319,21 +384,17 @@
     if (isPerSq) {
       const grand = estimateValue(est);
       if (!grand) return [];
-      // Customer-facing label, not the raw internal good/better/best key
-      // (GBB audit 2026-09-09 §9 — this line was still printing "Better
-      // tier" on invoices/receipts after every other surface moved to
-      // Standard/Preferred/Elite). No shared-config import: this file ships
-      // as a byte-identical mirror to BOTH docs/pro/js/ (browser, has
-      // estimate-config.js) and functions/ (server, no window/DOM, no
-      // estimate-config.js) — a 3-entry literal map is the simplest thing
-      // that stays correct in both runtimes. Unknown/future tier keys fall
-      // back to the old capitalize-first-letter behavior rather than
-      // printing blank.
-      const TIER_LABELS = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
-      const rawTier = String(est.selectedTier || est.tier || '');
-      const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
+      const note = minRoofNote(est) ? '. ' + minRoofNote(est) : '';
+      const priced = packageAddOns(est);
+      if (priced) {
+        return packageRows(priced).map(function (r, i) {
+          const item = priced.items[i - 1];
+          if (item) return shape({ code: item.code, desc: item.desc, unit: item.unit, qty: item.quantity, rate: item.unitPrice, total: r.total });
+          return footShape(i === 0 ? Object.assign({}, r, { desc: r.desc + note }) : r);
+        });
+      }
       return [shape({
-        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '') + (minRoofNote(est) ? '. ' + minRoofNote(est) : ''),
+        code: '', desc: packageName(est) + note,
         unit: 'ea', qty: 1, rate: grand, total: grand,
       })];
     }
@@ -1020,6 +1081,8 @@
     buildDocLineItems: buildDocLineItems,
     minRoofNote: minRoofNote,
     buildDisplayRows: buildDisplayRows,
+    packageAddOns: packageAddOns,
+    packageRows: packageRows,
     footingRows: footingRows,
     spreadCents: spreadCents,
     isFaceValueRow: isFaceValueRow,

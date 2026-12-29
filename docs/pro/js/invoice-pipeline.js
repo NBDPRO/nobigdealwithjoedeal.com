@@ -1625,6 +1625,18 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         unitPrice: subtotal,
         total: subtotal
       }];
+      // Add-ons the homeowner accepted with the package (2026-12-29): each its
+      // own line, and the package line at what it would bill without them.
+      // This paper prints the tax apart, so all of the add-ons' tax is in it.
+      const _cer = _footingApi();
+      const _added = (_cer && typeof _cer.packageAddOns === 'function') ? _cer.packageAddOns(Object.assign({}, est, { grandTotal: total })) : null;
+      if (_added) {
+        const _pkgC = Math.round((taxRate > 0 ? (_added.packageCents / (1 + taxRate)) : _added.packageCents));
+        items[0].unitPrice = items[0].total = _pkgC / 100;
+        _added.items.forEach(function (i) { items.push({ description: i.desc, quantity: i.quantity, unitPrice: i.unitPrice, total: i.cents / 100 }); });
+        subtotal = (_pkgC + _added.cents) / 100;
+        tax = (_totC - _pkgC - _added.cents) / 100;
+      }
     } else {
       // Row-based (classic builder + V2 line-item/insurance). Line items map
       // at the CUSTOMER price — incl. the retail derivation for older V2 docs
