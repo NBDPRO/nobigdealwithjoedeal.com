@@ -66,6 +66,7 @@ const PRep = require('./portal-rep');
 const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const { reencodePhoto } = require('./photo-reencode');
+const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
 // of docs/pro/js/customer-estimate-rows.js (Functions deploys only functions/;
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
@@ -215,8 +216,8 @@ function _pairBeforeAfter(photos) {
     if (slot.before && slot.after) {
       pairs.push({
         location: loc,
-        before: { url: slot.before.url || null, urls: slot.before.urls || null },
-        after:  { url: slot.after.url  || null, urls: slot.after.urls  || null },
+        before: { url: safePhotoUrl(slot.before), urls: slot.before.urls || null },
+        after:  { url: safePhotoUrl(slot.after),  urls: slot.after.urls  || null },
       });
     }
   }
@@ -1401,7 +1402,9 @@ exports.getHomeownerPortalView = onRequest(
         return {
           id: d.id,
           urls: p.urls || null,
-          url:  _freshUrls.get(d.id) || p.url || null,
+          // Never the original file when a stripped copy exists: it can carry the
+          // house's GPS position (customer-photo-url.js, 2026-12-29).
+          url:  _freshUrls.get(d.id) || safePhotoUrl(p),
           phase: p.phase || 'During',
           caption: p.homeownerCaption || '',
           // 2026-09-16 (photo self-announce fix): source, not exposed for
@@ -2949,6 +2952,9 @@ exports.getEstimateForView = onRequest(
     // said "Signed $14,500" and this page said $16,200.
     const priced = portalPriced(est);
     const displayRows = buildDisplayRows(priced);
+    // What the rep chose to show on each line (estimate-line-view.js), or null:
+    // the page as before. A number that is off is not in the response at all.
+    const picked = priced.lineView ? require('./estimate-line-view').customerLines(priced) : null;
     // buildDisplayRows reads est.rows and nothing else. A doc whose scope
     // lives only in est.lineItems therefore yields [], and estimate-view.js
     // falls through to "Detailed line items will be reviewed in person." —
@@ -2998,7 +3004,10 @@ exports.getEstimateForView = onRequest(
       total:       priced.total ?? priced.grandTotal ?? null,
       // Same whitelist for both readers — name / quantity / unit / lineTotal
       // only, so no material or labor cost key can ride along from either.
-      lines:       docLines
+      lines:       picked
+        ? picked.rows.map(r => Object.assign({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.cents == null ? null : r.cents / 100 },
+          r.rate ? { unitPrice: r.rate } : {}, r.k === 'line' ? {} : { kind: r.k }))
+        : docLines
         ? docLines.map(r => ({
           name:      r.description || r.name || r.code || 'Line item',
           quantity:  r.quantity != null ? r.quantity : null,
@@ -3013,6 +3022,7 @@ exports.getEstimateForView = onRequest(
         unit:      '',
         lineTotal: r.total,
       })),
+      ...(picked ? { linesPicked: true } : {}),
       tierName:    priced.tierName || null,
       // Grok QA 2026-12-20 (4D): an estimate saved without its own owner / address
       // (Log Estimate, a template quote) showed the homeowner neither. The token's
@@ -3035,9 +3045,10 @@ exports.getEstimateForView = onRequest(
       // Photo embeds (2026-07): the rep-selected photos ride the shared
       // view. URL-only pass-through — {url} per entry, ids and any other
       // photo-doc fields stay server-side.
-      photos:      Array.isArray(est.photos)
-        ? est.photos.filter(p => p && typeof p.url === 'string').map(p => ({ url: p.url }))
-        : [],
+      // The stripped copy's link when the photo has one (2026-12-29).
+      photos:      await swapEstimatePhotos(est.photos,
+        async (ids) => (await db.getAll(...ids.map((id) => db.doc(`photos/${id}`)))).filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() })),
+        (p) => p.leadId === tok.leadId && recordInPortalTenant(p, ['userId'], portalTenant(tok, tokLead))),
     };
     // "See what's included" on an estimate priced per square (2026-12-22): its
     // rows are internal cost lines, so no line is listed and the page showed
@@ -3143,7 +3154,7 @@ exports.getEstimateForView = onRequest(
       Object.assign(safeEstimate, {
         grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
-        lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
+        lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });
     }
 

@@ -538,6 +538,20 @@
     return out;
   }
 
+  // The same list with the numbers the rep chose to show (estimate-line-view.js rows, already worded), or null: names
+  // only. Never cut short: lines that stop early would not add up to the price.
+  function _scopeLines(list) {
+    if (!Array.isArray(list) || !list.length || list.length > 300) return null;
+    const s = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+    return list.map(r => ({ k: s(r && r.k, 10), desc: s(r && r.desc, 200), qty: s(r && r.qty, 24), rate: s(r && r.rate, 24), amount: s(r && r.amount, 24) }));
+  }
+  function _scopeLinesHtml(list) {
+    return '<style>.scope-nums li{display:flex;justify-content:space-between;gap:12px;}.scope-nums small{display:block;color:#c9ccd2;}.scope-nums b{white-space:nowrap;}.scope-nums .sum{font-weight:700;}</style><ul class="scope-list scope-nums">' + list.map(r => {
+      const q = [r.qty, r.rate ? 'at ' + r.rate : ''].filter(Boolean).join(' ');
+      return '<li' + (r.k === 'line' ? '' : ' class="sum"') + '><span>' + esc(r.desc) + (q ? '<small>' + esc(q) + '</small>' : '') + '</span>' + (r.amount ? '<b>' + esc(r.amount) + '</b>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+
   function createDealRoom(opts) {
     const deal = {
       id: generateId(),
@@ -570,6 +584,7 @@
       // through the deal link (functions/deal-packet-logic.js).
       ..._packetFields(opts.packet, opts.packetPhotoIds),
       scopeSummary: _scopeSummary(opts.scopeSummary),
+      scopeLines: _scopeLines(opts.scopeLines),
       roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
 
       // Product details
@@ -825,6 +840,7 @@
     // full packet; a re-send carries the new choice onto the same deal.
     const _packet = _packetFields(estimateData?.packet, estimateData?.packetPhotoIds);
     const _scope = _scopeSummary(estimateData?.scopeSummary);
+    const _lines = _scopeLines(estimateData?.scopeLines);
     // The deposit inputs (R2-2-5); a refresh keeps an older snapshot when the
     // caller passes none.
     const _depBasis = _depositBasisOf(estimateData);
@@ -835,6 +851,7 @@
       return updateDeal(existing.id, {
         ..._packet,
         scopeSummary: _scope,
+        scopeLines: _lines,
         roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
         customerName: _nm || existing.customerName,
         customerEmail: leadData?.email || existing.customerEmail || '',
@@ -864,6 +881,7 @@
       packet: _packet.packet,
       packetPhotoIds: _packet.packetPhotoIds,
       scopeSummary: _scope,
+      scopeLines: _lines,
       roofMinNote: estimateData?.roofMinNote,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
@@ -983,9 +1001,10 @@
   const PHOTO_MARKER = '<!--nbd:deal-photos-->';
   function _fullPacketHtml(deal, BRAND) {
     const scope = _scopeSummary(deal.scopeSummary);
-    const scopeHtml = scope.length
-      ? '<div class="section-title">What\'s Included</div><ul class="scope-list">' +
-        scope.map(s => '<li>✓ ' + esc(s) + '</li>').join('') + '</ul>'
+    const lines = _scopeLines(deal.scopeLines);
+    const scopeHtml = (scope.length || lines)
+      ? '<div class="section-title">What\'s Included</div>' + (lines ? _scopeLinesHtml(lines) : '') + (!scope.length ? '' : '<ul class="scope-list">' +
+        scope.map(s => '<li>✓ ' + esc(s) + '</li>').join('') + '</ul>')
       : '';
     // Reviews / trust: facts only. The reviews page is NBD's own (/review —
     // the live Google reviews widget); another tenant's page names none.
