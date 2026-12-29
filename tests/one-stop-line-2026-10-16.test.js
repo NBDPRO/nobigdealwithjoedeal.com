@@ -90,7 +90,9 @@ ok('no other opt-out wording than "Reply STOP to opt out"', !hits.length, hits.s
 {
   const packet = read('documentation/projects/TWILIO-A2P-REAPPLY-PACKET-2026-10-13.md');
   const K = require(path.join(ROOT, 'functions/sms-keyword-replies.js'));
-  const cell = (field) => { const m = packet.match(new RegExp('\\| ' + field + ' \\| `([^`]+)` \\|')); return m ? m[1] : null; };
+  // The `quoted` words right after a label in the packet.
+  const quoted = (label) => { const m = packet.match(new RegExp(label + '`([^`]+)`')); return m ? m[1] : null; };
+  const cell = (field) => quoted('\\| ' + field + ' \\| ');
   const help = cell('Help reply'), start = cell('Opt-in reply'), stop = cell('Opt-out reply');
   ok('packet: the HELP reply is the code\'s, word for word', help && help === K.helpReply(K.NBD_BRAND), help + ' | ' + K.helpReply(K.NBD_BRAND));
   ok('packet: the START reply is the code\'s, word for word', start && start === K.startReply(K.NBD_BRAND), start + ' | ' + K.startReply(K.NBD_BRAND));
@@ -105,7 +107,7 @@ ok('no other opt-out wording than "Reply STOP to opt out"', !hits.length, hits.s
   // The storm-watch template, with its two variables. Reworded 2026-12-29 (J-097): the packet
   // keeps October's sample 2 as registered and records the words the code sends now beside it.
   const sw = read('functions/storm-watch.js');
-  const now = (packet.match(/New sample for the storm alert: `([^`]+)`/) || [])[1];
+  const now = quoted('New sample for the storm alert: ');
   const tpl = now && now.replace('{event}', '${eventLabel(a.event)}').replace('{city}', "${a.event.city || 'your area'}");
   ok('the packet\'s new storm sample is functions/storm-watch.js\'s storm alert, word for word', !!tpl && sw.indexOf(tpl) !== -1, tpl);
   ok('sample 3 is the START reply', samples[2] === K.startReply(K.NBD_BRAND));
