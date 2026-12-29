@@ -2497,7 +2497,8 @@ service cloud.firestore {
       // still passes, as before.
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
         && request.resource.data.get('source', '') != 'homeowner'
-        && !request.resource.data.keys().hasAny(['originalSha256', 'originalBytes'])
+        && request.resource.data.get('originalSha256', null) == null
+        && request.resource.data.get('originalBytes', null) == null
         && photoPathFieldOk('storagePath')
         && photoPathFieldOk('thumbStoragePath')
         && photoPathFieldOk('path')

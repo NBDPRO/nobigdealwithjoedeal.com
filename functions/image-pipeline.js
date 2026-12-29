@@ -397,7 +397,7 @@ exports.onPhotoUploaded = onObjectFinalized(
 );
 
 /** Variants, plus what the record is still missing about its first file and job. */
-async function stampPhoto(db, doc, objectName, sourceInfo, urls) {
+async function stampPhoto(db, doc, objectName, sourceInfo, generated) {
   const photo = doc.data();
   let job = {};
   if (photo.leadId && !photo.jobId) {
@@ -409,7 +409,7 @@ async function stampPhoto(db, doc, objectName, sourceInfo, urls) {
     }
   }
   return doc.ref.update(Object.assign(
-    { urls, variantsGeneratedAt: FieldValue.serverTimestamp() },
+    { urls: generated, variantsGeneratedAt: FieldValue.serverTimestamp() },
     PhotoOriginal.firstFileFields(photo, objectName, sourceInfo),
     job
   ));
