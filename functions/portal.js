@@ -2952,6 +2952,9 @@ exports.getEstimateForView = onRequest(
     // said "Signed $14,500" and this page said $16,200.
     const priced = portalPriced(est);
     const displayRows = buildDisplayRows(priced);
+    // What the rep chose to show on each line (estimate-line-view.js), or null:
+    // the page as before. A number that is off is not in the response at all.
+    const picked = priced.lineView ? require('./estimate-line-view').customerLines(priced) : null;
     // buildDisplayRows reads est.rows and nothing else. A doc whose scope
     // lives only in est.lineItems therefore yields [], and estimate-view.js
     // falls through to "Detailed line items will be reviewed in person." —
@@ -3001,7 +3004,10 @@ exports.getEstimateForView = onRequest(
       total:       priced.total ?? priced.grandTotal ?? null,
       // Same whitelist for both readers — name / quantity / unit / lineTotal
       // only, so no material or labor cost key can ride along from either.
-      lines:       docLines
+      lines:       picked
+        ? picked.rows.map(r => Object.assign({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.cents == null ? null : r.cents / 100 },
+          r.rate ? { unitPrice: r.rate } : {}, r.k === 'line' ? {} : { kind: r.k }))
+        : docLines
         ? docLines.map(r => ({
           name:      r.description || r.name || r.code || 'Line item',
           quantity:  r.quantity != null ? r.quantity : null,
@@ -3016,6 +3022,7 @@ exports.getEstimateForView = onRequest(
         unit:      '',
         lineTotal: r.total,
       })),
+      ...(picked ? { linesPicked: true } : {}),
       tierName:    priced.tierName || null,
       // Grok QA 2026-12-20 (4D): an estimate saved without its own owner / address
       // (Log Estimate, a template quote) showed the homeowner neither. The token's
@@ -3147,7 +3154,7 @@ exports.getEstimateForView = onRequest(
       Object.assign(safeEstimate, {
         grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
-        lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
+        lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });
     }
 

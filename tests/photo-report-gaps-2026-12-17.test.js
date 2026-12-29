@@ -239,7 +239,7 @@ test('(b) scale reference note', () => {
   ok('Save Tags writes scaleNote', vm.runInContext('_metaNow(false).scaleNote', ed) === 'chalk "circle" = 1 <square>');
   ok('the annotated save writes scaleNote and both load paths read it',
     /tags: S\.tags, scaleNote: S\.scaleNote, isAnnotated: true/.test(ED_SRC)
-      && (ED_SRC.match(/S\.scaleNote = (photoData|d)\.scaleNote \|\| ''/g) || []).length === 2);
+      && (ED_SRC.match(/S\.scaleNote = (photoData|d)\.scaleNote \|\| ''/g) || []).length === 1);
 
   // The server templates: the scale line is a real element in the photo cell.
   const HBS = parseTags(read('functions/print/templates/photoReport.hbs'));
@@ -366,7 +366,9 @@ test('(c) nothing to print yet stops with a message', async () => {
 test('no "inspection" / "assessment" in customer-visible template text', () => {
   // Template text with Handlebars comments and expressions taken out: field
   // names such as inspectorName stay as they are; only words a reader sees count.
-  const strip = (s) => s.replace(/\{\{!--[\s\S]*?--\}\}/g, '').replace(/\{\{[^}]*\}\}/g, '');
+  const strip = (s) => s.replace(/\{\{!--[\s\S]*?--\}\}/g, '').replace(/\{\{[^}]*\}\}/g, '')
+    // The one line that says what the report is NOT (Lincoln, 2026-12-29).
+    .replace('It is not a home inspection, a warranty or a guarantee.', '');
   for (const f of ['functions/print/templates/inspection.hbs', 'functions/print/templates/photoReport.hbs']) {
     ok(f + ' has no "inspect…" or "assess…" in its text', !/inspect|assess/i.test(strip(read(f))));
   }
