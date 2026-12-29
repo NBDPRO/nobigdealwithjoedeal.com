@@ -779,38 +779,42 @@
     },
     {
       id: 'minimum-job-charge',
-      title: 'Small repair — minimum job charge',
-      tagline: 'Customer wants a $150 repair but min job is $2,500',
-      situation: 'Customer wants a small repair that\'s below your minimum job charge ($2,500 in the locked spec).',
+      title: 'Small repair: minimum visit charge',
+      tagline: 'Customer wants a repair priced under your visit minimum',
+      situation: 'A customer wants a small repair, and the work itself comes to less than your minimum for one visit.',
       priority: 'low',
       timeToResolve: 'minutes',
-      prompt: 'A customer wants a small repair at [property] that\'s below my minimum job charge of [$]. Help me: (1) Explain why the minimum exists (mobilization, permit, dump fee all fixed costs), (2) Offer alternatives (combine with a future larger job, refer to a handyman), (3) Decide if there\'s a scenario where I\'d waive the minimum.',
+      prompt: 'A customer wants a small repair at [property]. The work itself comes to less than my visit minimum of [$]. Help me: (1) Explain in two plain sentences why one visit has a minimum, (2) Offer other small work we could do on the same trip, (3) Suggest what to say if they would rather hire a handyman.',
       playbook: [
-        'Explain: "We have a minimum because of fixed costs — permit, dumpster, crew mobilization"',
-        'Show them the breakdown: $550 dump + $185 permit + $250 mobilization = $985 before any actual work',
-        'Offer to bundle: "If you have other projects, we can combine them to hit the minimum"',
-        'Refer to a handyman for truly small jobs: "For something this small, I\'d actually recommend [name]"',
-        'NEVER waive the minimum below your breakeven — you\'ll lose money',
-        'Exception: free repair on a previous job under warranty'
+        'Your number is in Settings, Estimates, as "Repair Minimum". Use that one, never a number from memory',
+        'Some job templates carry their own minimum, and that one wins. Read the total on the estimate before you tell the customer a price',
+        'Say: "There is a minimum for one visit. It covers the trip, the crew\'s time and the setup, however small the repair is."',
+        'Look for other small work while you are there, so the visit does more for them: "Is there anything else you want us to look at on the same trip?"',
+        'A small repair and a small roof have different minimums. Do not use one for the other',
+        'If a handyman suits the job better, say so',
+        'Going under the minimum is the owner\'s call. Ask before you offer it',
+        'A repair the signed workmanship warranty covers is warranty work, not a new repair with a minimum'
       ],
       codeRefs: [],
-      relatedScenarios: ['customer-wants-cheap', 'warranty-claim']
+      relatedScenarios: ['price-objection', 'customer-is-handy']
     },
     {
       id: 'customer-price-lock',
       title: 'Customer wants to lock a price',
       tagline: 'Customer wants to sign now but do the work later',
-      situation: 'Customer wants to sign the contract now to lock in today\'s price but postpone the actual work 2-3 months.',
+      situation: 'A customer wants today\'s price but would like the work done in two or three months.',
       priority: 'medium',
       timeToResolve: 'minutes',
-      prompt: 'A customer wants to lock in my quoted price but delay work for [time period]. Help me: (1) Write a clause that protects me from material cost increases, (2) Require a deposit to lock the price, (3) Set expectations on lead time when they\'re ready.',
+      prompt: 'A customer wants my quoted price but would like the work done in [time period]. Our signed contract keeps the price on the signed estimate, and changes it only by a change order they approve in writing. Help me write a short, friendly reply that: (1) Tells them how to keep today\'s price, (2) Asks which weeks suit them, (3) Says the start date is an estimate.',
       playbook: [
-        'Accept the lock with conditions: 15% deposit required to lock price',
-        'Price lock term: 60 days standard, 90 days with 25% deposit',
-        'Include a material escalation clause: "If supplier costs rise more than 10%, contract is renegotiated"',
-        'Put the job on the "price-locked" list in your CRM',
-        'Reach out 30 days before lock expires to schedule',
-        'Never lock a price indefinitely — put an expiration date in writing'
+        'Signing is what keeps the price: the contract price is the price on the signed estimate. There is no fee and no extra deposit to hold it',
+        'After signing, the price changes only by a change order the customer approves in writing, except hidden decking damage, which the agreement charges per sheet up to the number of sheets written there. Do not promise or add a clause that raises it because a supplier did',
+        'A quote that is not signed is good until the "valid through" date printed on it. After that, price it again before they sign',
+        'Collect only the deposit on the signed estimate, when the agreement says it is due. The estimate works it out for you',
+        'Kentucky insurance job: collect nothing at signing',
+        'If they want the work months out, check with the owner before they sign, because the price is held until the work is done',
+        'Write the weeks they asked for in the job notes, and tell them the start date is an estimate',
+        'Before you order materials, check that the product and color they picked can still be bought'
       ],
       codeRefs: [],
       relatedScenarios: ['cost-basis-update', 'customer-shopping-around']
