@@ -3248,7 +3248,7 @@ window.NBDDocGen = {
     const colClass = columns === 3 ? 'three-col' : '';
     let html = `<div class="photo-grid ${colClass}">`;
     list.forEach((photo, i) => {
-      const safe = String(photo.url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const safe = this._photoSrc(photo).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const cap = this._photoCaption(photo);
       const when = this._photoDateLine(photo);
       html += `<div class="photo-figure">` +
@@ -3267,6 +3267,15 @@ window.NBDDocGen = {
   _docPhotos(d) {
     if (d && Array.isArray(d.photos) && d.photos.length) return d.photos;
     return (d && Array.isArray(d.photoUrls)) ? d.photoUrls : [];
+  },
+
+  /**
+   * The picture a paper prints: the resized copy when there is one. It has no
+   * EXIF block; the original upload can hold the GPS position. Pure.
+   */
+  _photoSrc(p) {
+    const u = (p && p.urls) || {};
+    return String([u.full, u.med].find((v) => /^https?:/i.test(String(v || ''))) || (p && p.url) || '');
   },
 
   /**
@@ -3298,9 +3307,12 @@ window.NBDDocGen = {
     };
     const fmt = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     if (!p) return '';
-    const taken = ms(p.exif && p.exif.takenAt) || ms(p.takenAt) || ms(p.capturedAt);
+    // A picked file's 'device' clock is the upload's, not the shutter's: the
+    // same rule as photo-report.js _dateLabel.
+    const clock = p.capturedAtSource === 'device' && (p.filename || p.name);
+    const taken = ms(p.exif && p.exif.takenAt) || ms(p.takenAt) || (clock ? 0 : ms(p.capturedAt));
     if (taken) return 'Taken ' + fmt(taken);
-    const up = ms(p.createdAt) || ms(p.uploadedAt) || ms(p.date);
+    const up = ms(p.capturedAt) || ms(p.createdAt) || ms(p.uploadedAt) || ms(p.date);
     return up ? 'Uploaded ' + fmt(up) : '';
   },
 

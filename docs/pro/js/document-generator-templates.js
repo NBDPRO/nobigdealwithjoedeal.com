@@ -497,7 +497,7 @@
       const when = DG._photoDateLine(p);
       html += `<div style="break-inside:avoid;page-break-inside:avoid;">` +
         `<div style="border:1px solid ${RL};border-radius:6px;overflow:hidden;background:${WSH};height:200px;">` +
-        `<img src="${safeUrl(p.url)}" alt="${esc(cap || ('Photo ' + n))}" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>` +
+        `<img src="${safeUrl(DG._photoSrc(p))}" alt="${esc(cap || ('Photo ' + n))}" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>` +
         `<div class="photo-cap">` +
         `<strong style="color:${P};">Photo ${n}</strong>${when ? ' &middot; ' + esc(when) : ''}` +
         (cap ? `<div style="color:${INK};font-size:12px;margin-top:2px;">${esc(cap)}</div>` : '') +
