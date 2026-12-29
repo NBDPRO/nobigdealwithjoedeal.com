@@ -203,6 +203,8 @@
       '<button type="button" class="cph-btn primary" data-cph-act="camera"' + (_busy ? ' disabled' : '') + '>📷 Take photo</button>' +
       '<button type="button" class="cph-btn" data-cph-act="upload"' + (_busy ? ' disabled' : '') + '>⬆ ' + (_busy ? 'Uploading…' : 'Upload') + '</button>' +
       '</div>';
+    // The guided roof check list (js/roof-check-photos.js), only there with its flag on.
+    if (window.NBDRoofCheck) html += window.NBDRoofCheck.card(_leadId);
 
     // 3. Tag filters — only tags actually present, so the row can't lie.
     var present = {};
