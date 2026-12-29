@@ -134,6 +134,17 @@ function _warnDeprecatedOnce(name, replacement) {
 // startNewEstimate() + showNewEstimateChooser() moved to estimate-entry.js
 // (Rock 2 PR 6) — pure V2 routing, not part of the classic engine.
 
+// The estimate being edited is in the old format and those are read and print only (flag oldEstimatesReadOnly,
+// dashboard-widgets.js _oldEstimateLocked). It normally opens in old-estimate-view.js; this holds when it was opened
+// here before the flags had arrived.
+function _refuseOldEdit() {
+  const id = window._editingEstimateId;
+  const est = id && typeof window._oldEstimateLocked === 'function' && (window._estimates || []).find((e) => e && e.id === id);
+  if (!est || !window._oldEstimateLocked(est)) return false;
+  showToast('This estimate is in the old format, so it can be read and printed but not changed. Open it again to make a new one from it.', 'warning');
+  return true;
+}
+
 function startNewEstimateOriginal() {
   // Rock 2 PR 5: no UI path reaches this for NEW estimates anymore (V2-only
   // per Jo, 2026-07-04). Reachable only via console/legacy bookmarks; the
@@ -145,6 +156,7 @@ function startNewEstimateOriginal() {
   if (list)    list.style.display='none';
   builder.style.display='flex';
   builder.style.flexDirection='column';
+  builder.classList.remove('est-readonly');
   estCurrentStep=0; selectedTier=null; estData={};
   window._estLinkedLeadId = null;
   window._editingEstimateId = null;
@@ -163,7 +175,7 @@ function cancelEstimate() {
   const list    = document.getElementById('est-list');
   const builder = document.getElementById('est-builder');
   if (list)    list.style.display='block';
-  if (builder) builder.style.display='none';
+  if (builder) { builder.style.display='none'; builder.classList.remove('est-readonly'); }
   window._editingEstimateId = null;
   window._estLinkedLeadId = null;
   // Reset shared state so the next New Estimate / Edit starts clean.
@@ -757,6 +769,7 @@ async function saveEstimate() {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
   if(_savingEstimate) return;
+  if (estData.readOnly || _refuseOldEdit()) return;
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
 
   // Which customer is this estimate for? From the link in the address bar, a
@@ -899,7 +912,8 @@ async function saveEstimate() {
 async function exportEstimate() {
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
   const d=estData;
-  const fmt=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  // A row saved with no total (an old estimate, old-estimate-view.js) prints none.
+  const fmt=n=>n==null?'':'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   // estData.rows is only ever set by this classic builder (buildReview →
   // getLineItems, retail tier rates) — saved V2 docs never flow into estData,
   // so rate/total here are customer prices and print verbatim safely.
@@ -912,8 +926,9 @@ async function exportEstimate() {
     rows.push({code:'TAX',desc:'Sales tax'+(d.county?' — '+d.county+' County':'')+' ('+((d.taxRate||0)*100).toFixed(2)+'%)',qty:'',rate:'',total:d.taxAmount});
     restC-=_toCents(d.taxAmount);
   }
-  if(restC) rows.push({code:'',desc:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
-  const dateStr=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  if(restC) rows.push({code:'',desc:d.readOnly?d.readOnly.restLabel:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
+  // An old estimate printed again keeps its own date: its price is from then.
+  const dateStr=((d.readOnly&&d.readOnly.on)||new Date()).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // Escape every user-typed interpolation. This HTML is written to
   // a brand-new window via document.write — if any field contains
   // </script> or <img onerror> we'd execute attacker code in the
@@ -1008,7 +1023,8 @@ async function exportEstimate() {
       html: html,
       title: tierDisplayName + (d.addr ? ' — ' + d.addr : ''),
       filename: _estExportName,
-      onSave: async () => {
+      onFile: !!(d.readOnly && window._estLinkedLeadId),   // its Save button then says it is already saved
+      onSave: d.readOnly ? null : async () => {
         // Route the doc viewer's "Save to Customer" button to the
         // same Firestore write the classic builder's Save uses.
         if (typeof window.saveEstimate === 'function') {
@@ -1295,6 +1311,7 @@ window.createEstimateRevision = function createEstimateRevision() {
     if (typeof showToast === 'function') showToast('Nothing to revise — build an estimate first', 'error');
     return;
   }
+  if (_refuseOldEdit()) return;
   const prev = parseInt(estData.version) || 1;
   estData.version = prev + 1;
   estData.revisedFrom = window._editingEstimateId || null;

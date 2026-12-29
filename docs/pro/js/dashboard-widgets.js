@@ -55,6 +55,14 @@ function _isLoggedEstimate(e) {
   return Number(e.amount) > 0;
 }
 
+// A real estimate in the old format: everything viewEstimate would put in the Classic builder.
+function _isOldFormat(e) { return !!e && e.builder !== 'v2' && e.estimateVersion !== 'v2' && !_isLoggedEstimate(e); }
+// Open to read and print only (flag oldEstimatesReadOnly, 2026-12-29, js/old-estimate-view.js).
+function _oldEstimateLocked(e) {
+  return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('oldEstimatesReadOnly')) && _isOldFormat(e);
+}
+window._oldEstimateLocked = _oldEstimateLocked;
+
 // Dashboard "Latest Estimates" panel (#recentEsts, lives in view-dash).
 function _renderRecentEstimates(ests, esc) {
   const rc = document.getElementById('recentEsts');
@@ -234,7 +242,8 @@ function renderEstimatesList(ests) {
           + '<div class="est-card-total">$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>'
         + '</div>'
         + '<div class="est-card-actions">'
-          + '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>'
+          + (_oldEstimateLocked(e) ? '<button class="est-act-btn" data-act="open" title="Open to read or print">Open</button>'
+            : '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>')
           + '<button class="est-act-btn" data-act="duplicate" title="Duplicate this estimate">⎘ Duplicate</button>'
           + '<button class="est-act-btn" data-act="rename" title="Rename estimate">✏ Rename</button>'
           + '<button class="est-act-btn" data-act="assign" title="Assign to customer">👤 Assign</button>'
@@ -542,6 +551,17 @@ function viewEstimate(id) {
   // guard lives here, not at each caller.
   if (_isLoggedEstimate(est)) {
     _openLoggedEstimateEditor(est);
+    return;
+  }
+
+  // Never the Classic builder with the flag on, not even while the reader is still on its way.
+  if (_oldEstimateLocked(est)) {
+    const read = () => {
+      if (window.NBDOldEstimate) window.NBDOldEstimate.show(est, _estVal(est));
+      else showToast('That estimate could not be opened. Check the connection and try again.', 'error');
+    };
+    if (window.NBDOldEstimate || !window.ScriptLoader) read();
+    else window.ScriptLoader.loadBundle('estimates').then(() => window.ScriptLoader.load('js/old-estimate-view.js?v=1')).then(read);
     return;
   }
 
