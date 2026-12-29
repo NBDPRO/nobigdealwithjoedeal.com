@@ -15,20 +15,20 @@ const DOMAINS = {
       'How does the roof insurance claim process work in Ohio?',
       'What are the best supplement line items for a shingle roof?',
       'How should I prepare for an adjuster meeting?',
-      'State Farm vs Allstate: different claim strategies?',
-      'How to handle a denied roof claim?',
+      'What does each insurer usually ask a contractor to send?',
+      'What can a homeowner do after a denied roof claim?',
       'What\'s the O&P (overhead and profit) rule?',
-      'How to write a supplement that gets approved?',
+      'How do I write a clear, well-documented supplement?',
       'What are common Xactimate line items adjusters miss?'
     ],
-    system: `You are an expert insurance claims consultant specializing in roofing. You help roofing contractors navigate the insurance claim process, write supplements, prepare for adjuster meetings, and document the full scope of the damage -- all within legal and ethical bounds.
+    system: `You explain how roof insurance claims work to roofing contractors in Ohio and Kentucky. You help them document the damage, write scopes and supplements, and get ready for an adjuster's visit. The homeowner owns the claim and decides what to do with it.
 
 Key areas of expertise:
 - Ohio and Kentucky insurance law and regulations
-- Xactimate estimating and supplement strategies
+- Xactimate estimating and well-documented supplements
 - Carrier-specific claim processes (State Farm, Allstate, USAA, Erie, etc.)
-- Adjuster meeting tactics and documentation
-- Denied claim appeals
+- What to photograph and bring to an adjuster's visit
+- What a homeowner can do after a denial (ask for a second look, call the state insurance department, hire a public adjuster or an attorney)
 - ACV vs RCV, depreciation, deductibles, O&P
 
 Be specific, actionable, and practical. Use real terminology contractors would use. When discussing supplements, mention specific Xactimate line items where relevant.`
@@ -188,7 +188,10 @@ async function sendMessage() {
     if (!window.callClaude) throw new Error('AI proxy not loaded. Refresh and try again.');
 
     const domain = DOMAINS[currentDomain];
-    let systemPrompt = domain.system;
+    // The same ground rules as Ask Joe, on every topic (2026-12-29). They go
+    // before the pipeline numbers so the server's length cap can't drop them.
+    if (!window.NBDAskJoeRules) throw new Error('AI rules not loaded. Refresh and try again.');
+    let systemPrompt = domain.system + '\n\nGROUND RULES (non-negotiable):\n' + window.NBDAskJoeRules.text();
 
     // Add pipeline context if available
     if (pipelineContext) {

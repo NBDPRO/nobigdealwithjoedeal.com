@@ -155,7 +155,7 @@ function buildJoeContext() {
 // failed to load, the claim rule still goes in (fail closed on the legal part).
 function joeGroundRules() {
   if (window.NBDAskJoeRules && typeof window.NBDAskJoeRules.text === 'function') return window.NBDAskJoeRules.text();
-  return '- The insurance claim belongs to the homeowner. Never coach a contractor to negotiate the claim, take an assignment of benefits, waive a deductible, or promise "we handle your claim" (illegal in Kentucky, KRS 367.620–.628; unlicensed public adjusting in Ohio).\n- In Kentucky insurance jobs nothing is due at signing (KRS 367.626).';
+  return '- The insurance claim belongs to the homeowner. Never coach a contractor to negotiate the claim, take an assignment of benefits, waive a deductible, or promise "we handle your claim" (illegal in Kentucky, KRS 367.620–.628; unlicensed public adjusting in Ohio). Never argue that the insurer owes a match; argue whether a compatible shingle is available and whether the area can be repaired.\n- In Kentucky insurance jobs nothing is due at signing (KRS 367.626).';
 }
 
 function buildJoeSystemPrompt(ctx) {
