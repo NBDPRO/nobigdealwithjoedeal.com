@@ -399,7 +399,7 @@ function recipientOnRecord(lead, email) {
 // holds its price, so its date sets no limit.
 const LINK_DAY_MS = 86_400_000;
 const QUOTE_DAYS = 30;
-const MAX_TERM_DAYS = 365;   // stops a mistyped year; docs/pro/js/send-term.js has the same
+const MAX_TERM_DAYS = 365;   // a year at most (Joe, 2026-12-29); docs/pro/js/send-term.js has the same
 
 function toMs(v) {
   if (v == null || v === '') return NaN;
@@ -473,7 +473,7 @@ function endOfDay(day, zone) {
  * → { ms, days, refuse, setDay }
  *     refuse  words for the rep when no link should be made: the quote has run
  *             out, or the pick is no good ('' otherwise)
- *     ended   the quote's last day, when that is why
+ *     ended   the quote's last day, when that is why (run out, or `tooFar`: more than a year away)
  *     setDay  the picked day, when the quote has to take it as its own date
  */
 function linkEnd(o) {
@@ -489,6 +489,9 @@ function linkEnd(o) {
   } else if (day !== null && endOfDay(day, zone) <= o.nowMs) {
     return Object.assign(no('This quote was good through ' + dayLabel(day) + '. Send an updated quote, or pick a new last day for this one. Nothing was sent.'),
       { ended: new Date(day).toISOString().slice(0, 10) });
+  } else if (day !== null && day > dayAt(o.nowMs, zone, MAX_TERM_DAYS)) {
+    return Object.assign(no('Pick a last day no more than a year from now. Nothing was sent.'),
+      { ended: new Date(day).toISOString().slice(0, 10), tooFar: true });
   }
   if (day === null) day = dayAt(o.nowMs, zone, Number(o.days) || QUOTE_DAYS);
   return {

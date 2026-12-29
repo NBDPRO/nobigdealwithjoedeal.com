@@ -78,6 +78,16 @@ const setQuoteDay = (db, id, est, day) => db.doc('estimates/' + id).update({ val
     for (const bad of ['2027-03-01', '2027-02-01', '2028-03-01', '2027-02-30', 'soon', 30, { a: 1 }]) ok('refused: ' + JSON.stringify(bad), /from tomorrow up to a year/.test(pick(bad).refuse));
   }
 
+  console.log('\nA2. a year at most, however the day got on the quote (Joe, 2026-12-29)');
+  {
+    const end = (day, o) => ESL.linkEnd(Object.assign({ nowMs: at('2027-03-01T15:00:00Z'), est: { validThrough: day }, timeZone: NY }, o));
+    ok('a year out: a link', !end('2028-02-29').refuse && end('2028-02-29').days === 365);
+    const r = end('2028-03-01');
+    ok('a day more: no link, and the rep is told what to pick', r.refuse === 'Pick a last day no more than a year from now. Nothing was sent.' && r.tooFar === true && r.ended === '2028-03-01', r);
+    ok('... unless a new day is picked with it, which the quote takes', !end('2029-01-01', { pick: '2027-06-01' }).refuse && end('2029-01-01', { pick: '2027-06-01' }).setDay === '2027-06-01');
+    ok('a signed quote holds its price, so its date is not looked at', !ESL.linkEnd({ nowMs: at('2027-03-01T15:00:00Z'), est: Object.assign({ validThrough: '2029-01-01' }, SIGNED), timeZone: NY }).refuse);
+  }
+
   console.log('\nB. the e-sign envelope');
   {
     const signer = { id: 's1', name: 'Dana Test', email: 'dana@example.test' };
@@ -106,6 +116,10 @@ const setQuoteDay = (db, id, est, day) => db.doc('estimates/' + id).update({ val
     ok('the next signer gets the first signer\'s last day, not a fresh one', m.out && m.out.expiresAtMs === lastSecond(soon), m.err && m.err.message);
     m = await mint({ validThrough: dayFromNow(-2) });
     ok('an expired quote: refused, and the link already out is left as it was', m.err && m.err.code === 'failed-precondition' && /good through/.test(m.err.message) && m.old === 'pending', [m.err && m.err.message, m.old]);
+    m = await mint({ validThrough: dayFromNow(400) });
+    ok('a quote saved with a day over a year away: refused, and the link already out is left as it was', m.err && /no more than a year/.test(m.err.message) && m.old === 'pending', [m.err && m.err.message, m.old]);
+    m = await mint({ validThrough: dayFromNow(400) }, null, { endsAtMs: lastSecond(soon) });
+    ok('... the next signer of one already going round still gets their link', m.out && m.out.expiresAtMs === lastSecond(soon), m.err && m.err.message);
     m = await mint(Object.assign({ validThrough: dayFromNow(-2) }, SIGNED));
     ok('a signed quote being sent again is not refused', m.out && m.out.expiresAtMs === lastSecond(dayFromNow(30)), m.err && m.err.message);
     m = await mint({}, { kind: 'upload', estimateId: null });
@@ -141,6 +155,8 @@ const setQuoteDay = (db, id, est, day) => db.doc('estimates/' + id).update({ val
     m = await mint({ validThrough: dayFromNow(-1) });
     ok('an expired quote: refused, nothing saved', m.err && m.err.code === 'failed-precondition' && /good through/.test(m.err.message) && !m.toks.length, m.err && m.err.message);
     ok('... and the rep\'s page is told which day, so it can ask for a new one', m.err && m.err.details && m.err.details.quoteEnded === dayFromNow(-1), m.err && m.err.details);
+    m = await mint({ validThrough: dayFromNow(400) });
+    ok('over a year away: refused the same way, so the page asks for a new day', m.err && /no more than a year/.test(m.err.message) && m.err.details.quoteEnded === dayFromNow(400) && !m.toks.length, m.err && m.err.message);
     m = await mint({ validThrough: dayFromNow(-1) }, dayFromNow(45));
     ok('a new day picked: the link ends then, and the quote prints it', m.toks.length === 1 && m.toks[0].expiresAt.toMillis() === lastSecond(dayFromNow(45)) && m.est.validThrough === dayFromNow(45), m.err ? m.err.message : m.est);
   }
@@ -181,7 +197,9 @@ const setQuoteDay = (db, id, est, day) => db.doc('estimates/' + id).update({ val
     m = await mint({ validThrough: soon }, 'proposal', dayFromNow(20), { validThrough: dayFromNow(9) });
     ok('... and no other day can be put on it', m.err && /prints its own last day/.test(m.err.message) && !m.toks.length, m.err && m.err.message);
     m = await mint({ validThrough: soon }, 'proposal', null, { validThrough: dayFromNow(-1) });
-    ok('... a proposal past the day it prints: refused, make a new one', m.err && /Make a new proposal/.test(m.err.message) && !m.toks.length, m.err && m.err.message);
+    ok('... a proposal past the day it prints: refused, make a new one', m.err && /has passed\. Make a new proposal/.test(m.err.message) && !m.toks.length, m.err && m.err.message);
+    m = await mint({ validThrough: soon }, 'proposal', null, { validThrough: dayFromNow(400) });
+    ok('... one that prints a day over a year away: refused too', m.err && /more than a year from now\. Make a new proposal/.test(m.err.message) && !m.toks.length, m.err && m.err.message);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

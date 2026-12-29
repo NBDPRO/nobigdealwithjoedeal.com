@@ -87,7 +87,7 @@ console.log('\nE-SIGN — 3 of 25 doc types ship a default signer block; links e
   ok('demo.html no longer says links expire after 7 days', countAcross('expire after 7 days') === 0);
   // demo.html was retired 2026-10-06 (301 → /pro/sandbox, the guided demo).
   ok('demo.html is retired; the guided demo states the real TTL', !fs.existsSync(path.join(DOCS, 'pro', 'demo.html'))
-    && read('docs/pro/sandbox.html').includes('links expire after 30 days'));
+    && read('docs/pro/sandbox.html').includes('links end on the last day of the quote, or after 30 days if there is no quote'));
 }
 
 // 2026-10-04: the 09-13 fix said texts "send and receive on a shared NBD Pro
@@ -251,7 +251,7 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   tie('03 the V3 wizard is the default estimate builder', /estimate wizard asks one thing per screen/, 'docs/pro/js/estimate-v3-wizard.js', 'V3 is what opens by default');
   tie('03 five packages, Economy to Beyond', /Five packages, Economy to Beyond/, 'docs/pro/js/estimate-config.js', "TIER_ORDER: Object.freeze(['economy', 'good', 'better', 'best', 'beyond'])");
   tie('03 open alert covers estimate, portal and signing link', /alert when the homeowner opens the estimate, portal or signing link/, 'functions/estimate-view-alert.js', "const SOURCES = ['portal', 'review_link', 'deal_room', 'remote_sign', 'secure_link'];");
-  tie('03 signing links expire after 30 days', /Signing links expire after 30 days unless you pick another day/, 'functions/esign-logic.js', 'const QUOTE_DAYS = 30');
+  tie('03 signing links end with the quote, or after 30 days', /Signing links end on the last day of the quote, or after 30 days if there is no quote, unless you pick another day/, 'functions/esign-logic.js', 'const QUOTE_DAYS = 30');
   // 04 getting paid
   ok('04 every recorded-payment method named on /pro exists in the Record Payment sheet',
     has(/Log a check, cash, Zelle or a bank transfer/) && ["key: 'check'", "key: 'zelle'", "key: 'cash'", "key: 'ach'"].every((k) => code('docs/pro/js/invoice-pipeline.js', k)));

@@ -372,6 +372,21 @@
   // today's rule (30 days from the estimate date). The save payload, the
   // customer record and the server PDF (terms.validityDays / validUntil) all
   // read this, so they cannot disagree.
+  const V2_MAX_TERM_DAYS = 365;   // a quote is good for a year at most (Joe, 2026-12-29); functions/esign-logic.js has the same
+  const V2_TERM_HINT = 'Blank = 30 days from the estimate date. A year from now at most.';
+  /** What the "valid through" box does with what was typed: { day: 'YYYY-MM-DD' or '', hint }. Over a year away is not taken. */
+  function _v2TypedDay(v) {
+    const t = _v2ValidThrough(v);
+    if (!t.set) return { day: '', hint: V2_TERM_HINT };
+    return t.days > V2_MAX_TERM_DAYS
+      ? { day: '', hint: 'Pick a date no more than a year from now. Until you do, this estimate is good for 30 days.' }
+      : { day: t.ymd, hint: V2_TERM_HINT };
+  }
+  /** Why an estimate good for that long is not printed for a customer; '' when it is fine. */
+  function _v2TermProblem(term) {
+    if (term.days < 1) return 'This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.';
+    return term.days > V2_MAX_TERM_DAYS ? 'Pick a valid-through date no more than a year from now (or clear it for 30 days) before you print it.' : '';
+  }
   function _v2ValidThrough(setYmd, fromYmd) {
     const re = /^\d{4}-\d{2}-\d{2}$/;
     const utc = (y) => Date.UTC(+y.slice(0, 4), +y.slice(5, 7) - 1, +y.slice(8, 10));
@@ -1794,7 +1809,7 @@
           <div class="v2-field" id="v2validThroughField">
             <label for="v2validThrough">Estimate valid through</label>
             <input type="date" id="v2validThrough" data-state="validThrough" aria-describedby="v2validThroughHint">
-            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date.</div>
+            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">${V2_TERM_HINT}</div>
           </div>
 
           <!-- Game plan row 20 (2026-12-17): the tax and Overhead & Profit lines
@@ -2311,7 +2326,10 @@
           return;
         }
         if (key === 'validThrough') {
-          state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(el.value || '') ? el.value : '';
+          const typed = _v2TypedDay(el.value);
+          state.validThrough = typed.day;
+          const hint = document.getElementById('v2validThroughHint');
+          if (hint) hint.textContent = typed.hint;
           saveDraftDebounced();
           return;
         }
@@ -7951,8 +7969,9 @@
     meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
     // A signed estimate changed since keeps no roof size on the crew's copy (the crew sheet's rule).
     if (src) { meta.build = src.build; if (src.build.changed) meta.measurements = null; }
-    if (!inHouse && meta.estimate.validThrough.days < 1) {
-      toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
+    const termProblem = inHouse ? '' : _v2TermProblem(meta.estimate.validThrough);
+    if (termProblem) {
+      toast(termProblem, 'warning');
       const vtEl = document.getElementById('v2validThrough');
       if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
       return;
@@ -8503,7 +8522,7 @@
   // puts the day on the quote, and its link ends that same day. false = the rep backed out.
   async function _askLastDay(say, sending) {
     const term = _v2ValidThrough(state.validThrough);
-    if (!sending && term.days >= 0) return true;
+    if (!sending && term.days >= 0 && term.days <= V2_MAX_TERM_DAYS) return true;
     if (!window.NBDSendTerm && window.ScriptLoader) {
       await window.ScriptLoader.load('js/send-term.js?v=1');
       if (!window.NBDSendTerm) { say('Could not load the next step. Check your connection and try again. Nothing was sent.', 'error'); return false; }
@@ -10071,6 +10090,7 @@
       presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
+      typedDay: _v2TypedDay, termProblem: _v2TermProblem,   // tests/send-term-2026-12-28.test.js
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,

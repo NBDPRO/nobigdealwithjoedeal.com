@@ -78,6 +78,10 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
     ok('its last day is today: it can still go out today', f.ok() && f.value() === '');
     f = p.T.field({ lastDay: inDays(-3), quote: true });
     ok('it has run out: says so, and never extends it without a word', /This quote was good through .*Send an updated quote, or pick a new last day/.test(words(p, f.el)) && f.value() === inDays(30), [words(p, f.el), f.value()]);
+    f = p.T.field({ lastDay: inDays(400), quote: true });
+    ok('saved with a day over a year away: says so, starts at 30 days, and sends the new day', /good through .*Pick a last day no more than a year from now\./.test(words(p, f.el)) && f.ok() && f.value() === inDays(30), [words(p, f.el), f.value()]);
+    type(p.all(f.el, 'input')[1], inDays(400));
+    ok('... and will not take the old one back', !f.ok());
     ok('the same rule as the server for a quote with no saved day, and a signed one',
       p.T.quoteDay({ createdAt: new Date(2027, 0, 5, 20) }) === '2027-02-04' && p.T.quoteDay({ validThrough: '2027-01-01', signatureStatus: 'signed' }) === ''
       && p.T.quoteDay({ validThrough: '2027-02-31', createdAt: { seconds: new Date(2027, 0, 5).getTime() / 1000 } }) === '2027-02-04' && p.T.quoteDay(null) === '');
@@ -119,6 +123,24 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
       .map((f) => (read(f).match(/js\/send-term\.js\?v=\d+/g) || []));
     ok('loaded on each page, one version everywhere', refs.every((r) => r.length) && new Set([].concat(...refs)).size === 1, refs);
     ok('the same limit as the server', has('docs/pro/js/send-term.js', /MAX_DAYS = 365, QUOTE_DAYS = 30/) && has('functions/esign-logic.js', /const QUOTE_DAYS = 30;\nconst MAX_TERM_DAYS = 365;/));
+  }
+
+  console.log('\nE. a year at most, wherever a day is typed (Joe, 2026-12-29)');
+  {
+    const T = require('./lib/estimate-world')(true).EstimateV2UI._test;
+    ok('the builder: a year is taken, a day more is not, and the box says so', T.typedDay(inDays(365)).day === inDays(365) && T.typedDay(inDays(366)).day === '' && /no more than a year from now/.test(T.typedDay(inDays(366)).hint) && T.typedDay('').day === '', T.typedDay(inDays(366)));
+    ok('... nor is it printed for a customer', /no more than a year from now/.test(T.termProblem(T.validThrough(inDays(366)))) && T.termProblem(T.validThrough(inDays(365))) === '' && /has passed/.test(T.termProblem(T.validThrough(inDays(0)))));
+    const QQ = require('../docs/pro/js/quick-quote-logic.js');
+    const q = (d) => QQ.validate({ lines: [{ text: 'Work', price: '100' }], validThrough: d });
+    ok('a Quick Proposal: a year is fine, a day more stops it, and its date box ends there', !q(inDays(365)).length && q(inDays(366)).join() === 'Pick a valid through date no more than a year from now.' && !q('').length && QQ.lastDayMax() === inDays(365), q(inDays(366)));
+    const pre = read('docs/pro/js/doc-preflight.js');
+    const pw = { addEventListener() {}, document: { addEventListener() {}, getElementById: () => null } };
+    pw.window = pw;
+    vm.runInNewContext(pre, { window: pw, document: pw.document, console, Date, Intl, setTimeout, CSS: { escape: String } });
+    const first = (day) => pw.DocPreflight._resolveFieldValue({ key: 'validThrough', source: 'computed.quoteLastDay' }, { lead: {}, estimate: { validThrough: day } });
+    ok('a proposal starts blank when the quote says a day over a year away', first(inDays(100)) === inDays(100) && first(inDays(400)) === '', [first(inDays(100)), first(inDays(400))]);
+    ok('a proposal is not made with one', pw.DocPreflight._dayTooFar({ validThrough: { yearMax: true, label: 'Good through' }, date: {} }, { validThrough: inDays(366), date: '2050-01-01' }) === 'Good through'
+      && pw.DocPreflight._dayTooFar({ validThrough: { yearMax: true, label: 'Good through' } }, { validThrough: inDays(365) }) === '');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

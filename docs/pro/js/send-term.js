@@ -85,11 +85,13 @@
     styles();
     var printed = isNaN(utc(o.lastDay)) ? '' : o.lastDay;
     var over = !!printed && daysTo(printed) < 0;
-    var start = printed && !over ? printed : plus(today(), o.days > 0 ? o.days : QUOTE_DAYS);
+    var far = !!printed && daysTo(printed) > MAX_DAYS;   // saved before the one-year cap (Joe, 2026-12-29)
+    var start = printed && !over && !far ? printed : plus(today(), o.days > 0 ? o.days : QUOTE_DAYS);
     var day = start;
 
     var el = mk('div', 'stm-field');
     if (over) el.appendChild(mk('p', 'stm-line', 'This quote was good through ' + label(printed) + '. Send an updated quote, or pick a new last day for this one.'));
+    if (far) el.appendChild(mk('p', 'stm-line', 'This quote says it is good through ' + label(printed) + '. Pick a last day no more than a year from now.'));
     var boxes = mk('div', 'stm-boxes');
     var daysBox = mk('input'), dateBox = mk('input');
     daysBox.type = 'number'; daysBox.min = '1'; daysBox.max = String(MAX_DAYS); daysBox.step = '1'; daysBox.inputMode = 'numeric';
@@ -109,7 +111,7 @@
     [boxes, quick, line].forEach(function (n) { el.appendChild(n); });
 
     // Today is good only as the day the quote already prints; a new pick starts tomorrow.
-    function ok() { var n = daysTo(day); return n <= MAX_DAYS ? n >= 1 || day === start : day === start; }
+    function ok() { var n = daysTo(day); return n <= MAX_DAYS && (n >= 1 || day === start); }
     function set(next, from) {
       day = next;
       var n = daysTo(day);
@@ -127,7 +129,7 @@
     });
     dateBox.addEventListener('input', function () { set(dateBox.value, dateBox); });
     set(start);
-    return { el: el, ok: ok, value: function () { return day === start && !over ? '' : day; } };
+    return { el: el, ok: ok, value: function () { return day === start && !over && !far ? '' : day; } };
   }
 
   function ask(o) {

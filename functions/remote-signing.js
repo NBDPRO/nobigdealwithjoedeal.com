@@ -720,7 +720,9 @@ exports.createSignRequest = onCall(
       throw new HttpsError('failed-precondition', 'This proposal prints its own last day. Make a new proposal with the day you want, then send that one. Nothing was sent.');
     }
     const end = ESL.linkEnd({ nowMs: now, est: printed || quote, pick: printed ? null : d.validThrough, timeZone: quoteZone });
-    if (end.refuse) throw new HttpsError('failed-precondition', printed ? 'The last day printed on this proposal has passed. Make a new proposal with a new last day, then send that one. Nothing was sent.' : end.refuse);
+    if (end.refuse) throw new HttpsError('failed-precondition', !printed ? end.refuse : end.tooFar
+      ? 'The last day printed on this proposal is more than a year from now. Make a new proposal with a last day no more than a year from now, then send that one. Nothing was sent.'
+      : 'The last day printed on this proposal has passed. Make a new proposal with a new last day, then send that one. Nothing was sent.');
     const expiresAt = Timestamp.fromMillis(end.ms);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
