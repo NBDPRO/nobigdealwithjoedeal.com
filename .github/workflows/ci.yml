@@ -1539,6 +1539,20 @@ jobs:
           name: expense-import-screens
           path: tests/expense-import-screens/
           retention-days: 7
+      # The guided roof check list (2026-12-28, flag roofCheckPhotos): the Photos tab, the list and the camera with
+      # the part named on it, on Chromium's own made-up camera picture. Every job and photo is made up.
+      - name: Walk the guided roof check photos
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/roof-check-photo-screens" node roof-check-photos-ui-2026-12-28.test.js
+      - name: Keep the roof check pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roof-check-photo-screens
+          path: tests/roof-check-photo-screens/
+          retention-days: 7
       # Edit and find an expense, and a $0 lead spend month (2026-12-28, J-094): the real Expenses page and
       # Sunday review on a phone and a desktop, dark and light. Every payee and amount is made up.
       - name: Walk the expense edit and the $0 spend month
@@ -1607,6 +1621,20 @@ jobs:
         with:
           name: tamko-registration-screens
           path: tests/tamko-registration-screens/
+          retention-days: 7
+      # The shingle color check (2026-12-28, flag shingleColorCheck): the wrapper photo beside the ordered color on the
+      # customer page, and the line in Tomorrow's installs, on a phone and a desktop. Every job and photo is made up.
+      - name: Walk the shingle color check
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/shingle-color-screens" node shingle-color-check-ui-2026-12-28.test.js
+      - name: Keep the shingle color pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shingle-color-screens
+          path: tests/shingle-color-screens/
           retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
