@@ -660,7 +660,10 @@
       const list = [];
       snap.forEach(d => {
         const p = d.data() || {};
-        if (p.url && !p.deleted) list.push({ id: d.id, url: p.url, _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
+        // The stripped copy when there is one: the original file can carry the
+        // house's GPS position, and this link prints on paper that leaves the office.
+        const link = (p.urls && (p.urls.full || p.urls.med)) || p.url;
+        if (link && !p.deleted) list.push({ id: d.id, url: link, _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
       });
       list.sort((a, b) => b._ms - a._ms);
       _leadPhotoCache = { leadId: leadId, list: list.slice(0, 60) };

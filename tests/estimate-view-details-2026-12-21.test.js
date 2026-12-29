@@ -49,6 +49,7 @@ async function view({ est, tokLead, profile }) {
     portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false, minRoofNote: require('../functions/customer-estimate-rows').minRoofNote,
     safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require: (m) => require(m.replace(/^\.\//, '../functions/')),
   };
+  sb.swapEstimatePhotos = require('../functions/customer-photo-url').swapEstimatePhotos;
   sb.estimatePricePending = async () => false;   // portal-page-polish-2026-12-22.test.js runs the real one
   return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + tail + '\nreturn { safeEstimate, company };\n})()', sb, { filename: 'getEstimateForView-tail.js' });
 }
