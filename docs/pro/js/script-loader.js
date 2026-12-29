@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=83',
+      'js/document-generator.js?v=84',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=58',
@@ -250,7 +250,9 @@
       'js/customer-signed-doc-upload.js?v=9',
       // 2026-11-18: the fail-closed contract check (flag docEvidenceFoundation); the generator
       // reads window.NBDDocSendChecks at call time, so load order does not matter.
-      'js/doc-send-checks.js?v=11',
+      'js/doc-send-checks.js?v=12',
+      // The estimate check (J-104): the generator asks it before it opens a proposal.
+      'js/estimate-check.js?v=1',
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.
@@ -340,7 +342,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=19',
+      'js/estimates.js?v=20',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -355,7 +357,9 @@
       'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=166',
+      // The estimate check (J-104, 2026-12-29): read by both builders before they open a PDF.
+      'js/estimate-check.js?v=1',
+      'js/estimate-v2-ui.js?v=167',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',

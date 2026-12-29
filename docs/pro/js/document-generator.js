@@ -1125,6 +1125,9 @@ window.NBDDocGen = {
     }
     // Fail-closed send check on the rendered text: a [Bracket] or {{token}} left in the document.
     if (!this._docSendGate(type, data, html)) return;
+    // The estimate check (J-104, estimate-check.js): a proposal is a priced estimate the homeowner signs. It warns only.
+    if (type === 'proposal' && !data._isBlankPreview && !data._handFill && window.NBDEstimateCheck
+        && !(await window.NBDEstimateCheck.clear({ paper: 'proposal', html, lines: [], pledge: this._jobWarrantyText(data) === null }))) return;
     // Blank-preview watermark. Set by _blankifyDocData() on
     // customer.html when the rep uses the "Preview blank template"
     // escape hatch (either from the doc-template ⓘ icon or the

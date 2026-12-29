@@ -993,6 +993,11 @@ async function exportEstimate() {
   </table>
   <div class="footer"><span>${_tFoot}</span></div>
   </body></html>`;
+  // The estimate check (J-104). This builder prices at its own rates, so they are held against the saved ones.
+  if (window.NBDEstimateCheck) {
+    const _tier = selectedTier || 'better';
+    if (!(await window.NBDEstimateCheck.clear({ paper: 'classic', html, estimate: d, rates: { [_tier]: TIER_RATES[_tier] } }))) return;
+  } else if (typeof showToast === 'function') showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
   // Route through the Universal Document Viewer so the user gets
   // Save to Customer / Email / Print / Download PDF / Close action
   // bar instead of being dumped into a blank popup with no way back.

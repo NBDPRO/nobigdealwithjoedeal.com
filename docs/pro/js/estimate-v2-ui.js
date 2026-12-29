@@ -6584,6 +6584,15 @@
   // Tries the renderPdf callable first. Returns true on success so
   // the legacy formatter path can short-circuit. Throws on real
   // errors (which the caller catches and falls back from).
+  // The estimate check (J-104, estimate-check.js): true = open the PDF. It warns; it never changes the estimate.
+  async function _estimateCheck(paper, estimate, html, server) {
+    if (!window.NBDEstimateCheck) {
+      if (typeof window.showToast === 'function') window.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
+      return true;
+    }
+    return window.NBDEstimateCheck.clear({ paper, html, server, estimate, permitNeeded: state.permitNeeded, rateAdd: _floorRateAdd() });
+  }
+
   async function _tryServerRenderEstimate(format, estimate, meta, previewHtml) {
     if (!window._functions || !window._httpsCallable) {
       const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
@@ -6629,6 +6638,7 @@
     }
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
+    if (!(await _estimateCheck('server', estimate, previewHtml, data.printed))) return true; // back to the builder
 
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       window.NBDDocViewer.open({
@@ -8048,6 +8058,11 @@
       } catch (e) {
         console.warn('[V2 finalize] server render failed, falling back:', e && e.message || e);
       }
+    }
+
+    if (!inHouse) {
+      const paper = format === 'insurance-scope' ? 'itemized' : (format === 'claim-version' || format === 'plain-scope') ? 'scope' : 'quote';
+      if (!(await _estimateCheck(paper, estimate, result.html))) return;
     }
 
     // Route through the Universal Document Viewer so the user

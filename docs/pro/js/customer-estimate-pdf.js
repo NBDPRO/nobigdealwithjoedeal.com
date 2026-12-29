@@ -7,6 +7,7 @@
  *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
  *
  * Why it was rewritten: a logged estimate saves each line's price as `amount`,
  * and the old drawing read only `total` / `lineTotal`, so every line printed
@@ -271,7 +272,26 @@
     return pdf;
   }
 
-  var api = { draw: draw, lines: lines, titleOf: titleOf, money: money, party: party };
+  // Draw it, then let the estimate check (estimate-check.js) read what was drawn. A jsPDF drawing has no text to
+  // read back, so each string is kept as it is written.
+  async function checked(pdf, est, opts) {
+    var w = root || {}, said = [], write = pdf.text;
+    pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
+    draw(pdf, est, opts);
+    if (!w.NBDEstimateCheck && w.ScriptLoader) await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1');
+    if (w.NBDEstimateCheck) return w.NBDEstimateCheck.clear({ paper: 'customer', text: said.join(' '), estimate: est, rows: checkRows(est, opts && opts.rows) });
+    if (typeof w.showToast === 'function') w.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
+    return true;
+  }
+  // The printed lines in the shape the estimate check reads (doc-send-checks.js estimateFindings).
+  function checkRows(est, rows) {
+    return lines(est, rows).map(function (r) {
+      var q = num(r.qty);
+      return { desc: r.desc, qty: isFinite(q) ? q : null, total: money(r.cents), cells: 4 };
+    });
+  }
+
+  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, money: money, party: party };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCustomerEstimatePdf = api;
 })(typeof window !== 'undefined' ? window : null);
