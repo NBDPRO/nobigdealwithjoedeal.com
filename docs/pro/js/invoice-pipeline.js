@@ -3112,11 +3112,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         const achBit = _platformTenant() ? ' (card or bank/ACH — bank has lower fees)' : '';
         const zelleBit = zelle ? ` Zelle: ${zelle}.` : '';
         // NBD's own texts are signed Joe's way (2026-12-29); another company's never carry it.
-        const signOff = _platformTenant() ? ' Joe Deal / No Big Deal Home Solutions.' : '';
         const message = (link
           ? `${opener} Payment link: ${link}${achBit}.${zelleBit}`
           : (zelle ? `${opener} Zelle: ${zelle}. Reply here with any questions.`
-            : `${opener.replace(/\.$/, '')} — reply here with any questions.`)) + signOff;
+            : `${opener.replace(/\.$/, '')} — reply here with any questions.`))
+          + (_platformTenant() ? ' Joe Deal / No Big Deal Home Solutions.' : '');
 
         if (window.NBDComms?.sendSMS) {
           const smsResult = await window.NBDComms.sendSMS({

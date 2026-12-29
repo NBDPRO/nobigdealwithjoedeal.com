@@ -263,10 +263,8 @@ Bookmark it; the link stays live as we work through the project.
     if (!t || /\bSTOP\b/.test(t)) return t;
     const n = _co().name;
     // NBD's own texts are signed Joe's way (2026-12-29); another company's keep its own name.
-    let nbd = false;
-    try { nbd = typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) {}
-    if (nbd && !/No Big Deal Home Solutions/i.test(t)) return t + ' Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.';
-    return t + (n && t.toLowerCase().indexOf(n.toLowerCase()) === -1 ? ' – ' + n + '.' : '') + ' Reply STOP to opt out.';
+    const sign = window._isNbdPlatformTenant?.() === true ? ' Joe Deal / ' : ' – ';
+    return t + (n && t.toLowerCase().indexOf(n.toLowerCase()) === -1 ? sign + n + '.' : '') + ' Reply STOP to opt out.';
   }
   function emailFooter(body) {
     const t = String(body || '').replace(/\s+$/, '');
