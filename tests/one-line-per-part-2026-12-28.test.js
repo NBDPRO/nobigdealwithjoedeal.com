@@ -71,7 +71,7 @@ start(); st.scope = ['RFG 240-GAF-HDZ', 'RFG IWS', 'RFG IWS-GAF-WW', 'RFG SYN', 
 const doc = JSON.parse(JSON.stringify(Object.assign({ id: 'p1' }, T.buildSavePayload(T.effectiveEstimate(), st))));
 w._estimates = [doc]; T.rehydrateFromSaved('p1');
 ok('a saved quote with doubled parts and hidden lines opens with all of them, at its total', st.scope.length === 7 && total() === doc.grandTotal, [on(), total(), doc.grandTotal]);
-UI.updateMeasurement('pipes', 2);
+UI.updateMeasurement('rakeLf', 80);   // nothing on this quote is counted off the rakes
 ok('…and an edit elsewhere leaves them alone', st.scope.length === 7 && total() === doc.grandTotal, [total(), doc.grandTotal]);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
