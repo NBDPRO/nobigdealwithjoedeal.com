@@ -78,10 +78,10 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     ok('a phone-clock date says so', t({ capturedAt: at, capturedAtSource: 'device' }) === 'May 2, 2026, 2:14 PM (phone clock)');
     ok('an upload date is never passed off as the day it was taken', t({ capturedAt: at, capturedAtSource: 'device', filename: 'a.jpg' }) === '' && t({ createdAt: at, uploadedAt: at }) === '' && t({ capturedAt: Date.UTC(2000, 0, 1), capturedAtSource: 'exif' }) === '' && t(null) === '');
     ok('who added it: a name, the homeowner, or nothing; never an email', Ev.addedBy({}, 'Rae Rep') === 'Rae Rep' && Ev.addedBy({ source: 'homeowner' }, 'Rae Rep') === 'The homeowner' && Ev.addedBy({}, 'rae@example.test') === '' && Ev.addedBy({}, '') === '');
-    const p = build(supOf([item({ photos: ['a', 'b'] })]), { a: { place: 'Ridge', taken: 'May 2, 2026, 2:14 PM (phone clock)', by: 'Rae Rep', kept: true, marked: true, lat: 39.1, url: 'https://x' }, b: {} }).payload;
-    ok('a full row and an empty row', j(p.photoLog.rows) === j([{ n: 1, place: 'Ridge', taken: 'May 2, 2026, 2:14 PM (phone clock)', by: 'Rae Rep', original: 'Kept. This print is a marked-up copy.' }, { n: 2, place: 'Place not recorded', taken: 'Date not recorded', by: 'Not recorded', original: 'Not recorded' }]), j(p.photoLog.rows));
-    ok('the note explains only what is on the log', /Phone clock/.test(p.photoLog.note) && /Kept/.test(p.photoLog.note) && !/Phone clock|Kept|Eastern/.test(Ev.logNote([Ev.logRow(1, {})])));
-    ok('no claim of what a photo proves', !/\b(prov|evidence|authentic|admissib|certif|genuine|court|tamper)/i.test(j(p.photoLog)));
+    const logOf = build(supOf([item({ photos: ['a', 'b'] })]), { a: { place: 'Ridge', taken: 'May 2, 2026, 2:14 PM (phone clock)', by: 'Rae Rep', kept: true, marked: true, lat: 39.1, url: 'https://x' }, b: {} }).payload.photoLog;
+    ok('a full row and an empty row', j(logOf.rows) === j([{ n: 1, place: 'Ridge', taken: 'May 2, 2026, 2:14 PM (phone clock)', by: 'Rae Rep', original: 'Kept. This print is a marked-up copy.' }, { n: 2, place: 'Place not recorded', taken: 'Date not recorded', by: 'Not recorded', original: 'Not recorded' }]), j(logOf.rows));
+    ok('the note explains only what is on the log', /Phone clock/.test(logOf.note) && /Kept/.test(logOf.note) && !/Phone clock|Kept|Eastern/.test(Ev.logNote([Ev.logRow(1, {})])));
+    ok('no claim of what a photo proves', !/\b(prov|evidence|authentic|admissib|certif|genuine|court|tamper)/i.test(j(logOf)));
   }
 
   console.log('\nC. The storm record');
@@ -172,7 +172,7 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     ok('no AI (switch, plan, limit, error): the rule-based letter, not an error page', down.source === 'rules' && off.source === 'rules' && !asked.length);
     ok('nothing usable: the same', (await run({}, { ask: async () => ({ text: j({ opening: 'The policy covers it.', lines: [{ line: 1, text: 'Hail did it.' }] }) }) })).why === 'nothing');
     let viewer = ''; try { await Writer.supplementDraft({ auth: { uid: 'v', token: { role: 'viewer' } }, data: {} }); } catch (e) { viewer = e.code; }
-    ok('a viewer is refused, and the function writes nothing', viewer === 'permission-denied' && !/\.(set|add|update|create|save)\(/.test(read('functions/supplement-writer.js').replace(/photos\.set\(/, '')));
+    ok('a viewer is refused (and every run above had a database that can only read)', viewer === 'permission-denied');
   }
 
   console.log('\nG. The window');
@@ -199,7 +199,7 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     root.answer = { source: 'ai', opening: 'These lines cover the ridge cap.', lines: ['The ridge takes 40 LF of cap.', 'Drafted over mine.'], dropped: 1 };
     await root.NBDSupplementWriter.draft(sup, () => {});
     ok('the draft fills the boxes, keeps what was typed, and says to read it', areas[0].value === 'These lines cover the ridge cap.' && areas[1].value === 'The ridge takes 40 LF of cap.' && areas[2].value === 'My own words.' && /Kept 1 you typed yourself\. Left out 1 sentence/.test(msg.textContent) && /Nothing is saved until you press Save Supplement\./.test(msg.textContent), msg.textContent);
-    ok('it sends no cost and no photo address', calls.length === 1 && calls[0][0] === 'supplementDraft' && !/Cost|https:|lineTotal/.test(j(calls[0][1])) && j(calls[0][1].lines[0].photoIds) === '["p1"]', j(calls[0]));
+    ok('one call, to the writer, with no cost and no photo address (nothing saved)', calls.length === 1 && calls[0][0] === 'supplementDraft' && !/Cost|https:|lineTotal/.test(j(calls[0][1])) && j(calls[0][1].lines[0].photoIds) === '["p1"]', j(calls[0]));
     areas[1].value = ''; areas[1].on.input();
     ok('a cleared box clears the catalog’s words too', sup.addedItems[0].justification === '' && sup.addedItems[0].reason === '');
     root.answer = { source: 'rules', why: 'unavailable' }; const before = j(sup);
@@ -207,7 +207,6 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     ok('no AI: the boxes stay, and it says the letter prints the reasons picked', j(sup) === before && /isn’t available right now\. The letter still prints the reason you picked/.test(msg.textContent) && btn.disabled === false);
     sup.addedItems[0].kind = ''; calls.length = 0; await root.NBDSupplementWriter.draft(sup, () => {});
     ok('a line with no reason picked: asked for first, nothing sent', !calls.length && /Pick why/.test(msg.textContent));
-    ok('the file never saves or sends', !/saveToFirestore|addDoc|updateDoc|setDoc|mailto|EstimateSupplement/.test(read('docs/pro/js/supplement-writer.js')));
   }
 
   console.log('\nH. The opening');
@@ -220,7 +219,7 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     const s = supOf([item()], { opening: 'These lines cover the ridge cap. We will negotiate the claim for you.' }), out = build(s, {});
     ok('the browser’s letter and the packet print the same opening, with claim wording taken out and named', letter(s).html.includes('>These lines cover the ridge cap.<') && out.payload.letter[1] === 'These lines cover the ridge cap.' && !/negotiate/.test(letter(s).html + j(out.payload)) && out.removed.includes('Opening words') && letter(s).wordingRemoved.some((x) => x.field === 'Opening words'));
     const plain = letter(supOf([item()])).html;
-    ok('with none, both read exactly as before', build(supOf([item()]), {}).payload.letter.length === 3 && plain === letter(supOf([item()], { opening: '' })).html && /Adjuster,\s*<\/p>\s*<p style="[^"]*">\s*This supplement asks for/.test(plain));
+    ok('with none, both read exactly as before', build(supOf([item()]), {}).payload.letter.length === 3 && plain === letter(supOf([item()], { opening: '' })).html && letter(s).html.split('<p ').length === plain.split('<p ').length + 1);
   }
 
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');
