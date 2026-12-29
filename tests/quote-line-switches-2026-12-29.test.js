@@ -23,6 +23,8 @@ const section = (s) => console.log('\n' + s);
 const J = (v) => JSON.stringify(v), copy = (v) => JSON.parse(J(v));
 const on = (...k) => ({ qty: k.includes('qty'), unit: k.includes('unit'), line: k.includes('line'), section: k.includes('section') });
 const usd = (c) => V.money(c);
+// These read what a paper printed, never a source file.
+const has = (printed, word) => String(printed).indexOf(word) !== -1, like = (re, printed) => re.test(String(printed));
 
 // A saved estimate with round made-up numbers: 2 sections, tax and rounding.
 const EST = (lineView, extra) => Object.assign({
@@ -237,12 +239,12 @@ const doc = (method, est, extra) => {
     // A one-line section's total is that line's price, so those lines are left out of the check for section totals.
     const inSection = B.st.lineView = on('section'), secCents = B.T.customerLinesOf(B.est()).rows.filter((r) => r.k === 'section' || r.k === 'sub' || r.k === 'foot').map((r) => r.cents);
     const own = lineCents.filter((c) => !secCents.includes(c) && c !== Math.round(est0.total * 100));
-    const leak = (t, list) => list.filter((c) => forms(c).some((f) => t.includes(f.startsWith('$') ? f : '"lineTotal":' + f + ',') || t.includes('"cents":' + c)));
-    ok(name + ': quantity only, no line\'s price anywhere in it', own.length > 0 && !leak(qty, own).length && /\b1 (EA|JOB|ea)\b|\d (SQ|LF|EA|HR|JOB)/i.test(qty), leak(qty, own));
+    const leak = (t, list) => list.filter((c) => forms(c).some((f) => has(t, f.startsWith('$') ? f : '"lineTotal":' + f + ',')) || has(t, '"cents":' + c));
+    ok(name + ': quantity only, no line\'s price anywhere in it', own.length > 0 && !leak(qty, own).length && like(/\b1 (EA|JOB|ea)\b|\d (SQ|LF|EA|HR|JOB)/i, qty), leak(qty, own));
     ok(name + ': section totals only, still no line\'s price', !leak(sec, own).length && inSection.section, leak(sec, own));
     ok(name + ': all off, names and no numbers beside them', !leak(none, own).length && none.includes(priced[0].desc.slice(0, 20)));
     ok(name + ': line totals show every line\'s price', words.every((x) => line.includes(x) || line.includes(x.replace(/\.00$/, '')) || line.includes(x.replace(/,/g, ''))), words);
-    ok(name + ': the total shows whatever is off', [qty, sec, none, line, all].every((t) => t.replace(/,/g, '').includes(String(est0.total))));
+    ok(name + ': the total shows whatever is off', [qty, sec, none, line, all].every((t) => has(t.replace(/,/g, ''), String(est0.total))));
   }
   B.st.lineView = false;
 
@@ -253,31 +255,33 @@ const doc = (method, est, extra) => {
   ok('the link', J(link(d).lines.map((l) => [l.name, l.quantity || '', l.unitPrice || '', l.lineTotal])) === J(rows.map((r) => [r.desc, r.qty || '', r.rate || '', r.cents == null ? null : r.cents / 100])));
   ok('the contract', J((await contract(d)).rows.map((r) => r.a.replace('-', '−'))) === J(rows.map((r) => r.amount || '')));
   const c1 = await contract(saved(on())), c2 = await contract(saved(on('qty'))), c0 = await contract(base);
-  ok('the contract drops a heading with its column, and never the price or the payment terms', c2.head.cells[1] === 'Qty' && c1.head.cells[1] === '' && [c0, c1, c2].every((c) => c.text.includes('Contract price: ' + usd(Math.round(est0.total * 100))) && c.text.includes('PAYMENT TERMS')));
+  ok('the contract drops a heading with its column, and never the price or the payment terms', c2.head.cells[1] === 'Qty' && c1.head.cells[1] === '' && [c0, c1, c2].every((c) => has(c.text, 'Contract price: ' + usd(Math.round(est0.total * 100))) && has(c.text, 'PAYMENT TERMS')));
   const pend = new Function('safeEstimate', 'return ' + PEND)(link(d));
   ok('a link whose price is not confirmed yet still carries no amount', pend.length > 0 && pend.every((l) => l.lineTotal === null && !('unitPrice' in l)));
   const its = docs.win.NBDCustomerEstimateRows.buildDocLineItems(d);
   const more = its.concat([{ description: 'Added on this form', qty: 1, unit: 'ea', rate: 77, total: 77 }]);
-  ok('a line added on the Documents form that does not add up to its price: no line money', !doc('renderContract', d, { items: more }).includes('$77.00') && doc('renderContract', d, { items: more }).includes('Added on this form'));
-  ok('...and it prints once the price on the form does', doc('renderContract', d, { items: more, price: '$' + (d.grandTotal + 77) }).includes('$77.00'));
+  ok('a line added on the Documents form that does not add up to its price: no line money', !has(doc('renderContract', d, { items: more }), '$77.00') && has(doc('renderContract', d, { items: more }), 'Added on this form'));
+  ok('...and it prints once the price on the form does', has(doc('renderContract', d, { items: more, price: '$' + (d.grandTotal + 77) }), '$77.00'));
   ok('a page that could not load the reader prints no lines, never the hidden numbers', !lineCents.some((c) => customerPdf(saved(on('qty')), null).some((t) => t === CPDF.money(c) && c !== Math.round(est0.total * 100))));
 
   section('6. Nothing picked: as before');
   const plain = strip(EF.formatEstimate(est0, 'retail-quote', META(null)).html);
-  ok('the Customer Total copy is the list of names, and all four off is that same page', EF.formatEstimate(est0, 'retail-quote', META(null)).html === EF.formatEstimate(est0, 'retail-quote', META(V.customerLines(saved(on())))).html && !/line-pick/.test(plain));
+  ok('the Customer Total copy is the list of names, and all four off is that same page', EF.formatEstimate(est0, 'retail-quote', META(null)).html === EF.formatEstimate(est0, 'retail-quote', META(V.customerLines(saved(on())))).html && !like(/line-pick/, plain));
   B.st.lineView = false;
   ok('the PDF payload has no new key', !('lineTable' in P(META(null))) && J(P(META(null))) === J(P(META(undefined))));
   ok('Single Quote and the Itemized copy take no notice', ['single-quote', 'insurance-scope'].every((f) => EF.formatEstimate(est0, f, META(null)).html === EF.formatEstimate(est0, f, META(V.customerLines(d))).html));
   ok('the contract\'s lines', J(estimateLines(base, null)) === J(estimateLines(Object.assign({}, base, { lineView: null }), V.customerLines(base))) && c0.head.cells.join() === 'Description,Qty,Amount' && c0.rows.every((r) => r.a));
   ok('the link\'s lines', !('linesPicked' in link(base)) && link(base).lines.every((l) => Object.keys(l).join() === 'name,quantity,unit,lineTotal'));
-  ok('the deal page', dealPage(undefined, ['Tear-off']) === dealPage(null, ['Tear-off']) && !/scope-nums/.test(dealPage(null, ['Tear-off'])));
-  ok('several packages on the deal page: names only', /Object\.keys\(prices\)\.length === 1 && [^\n]*_customerLinesOf\(estimate\)/.test(read('docs/pro/js/estimate-v2-ui.js')));
+  ok('the deal page', dealPage(undefined, ['Tear-off']) === dealPage(null, ['Tear-off']) && !has(dealPage(null, ['Tear-off']), 'scope-nums'));
+  B.st.lineView = lv;
+  const one = B.T.dealScopeOf(est0, { good: est0.total }), two = B.T.dealScopeOf(est0, { good: est0.total, better: est0.total + 500 }), other = B.T.dealScopeOf(est0, { better: est0.total + 500 });
+  ok('the deal page shows the picked numbers for one price; several packages, or a price that is not this estimate\'s: names only', J(one.scopeLines) === J(rows) && two.scopeLines === null && other.scopeLines === null && two.scopeSummary.length > 1);
 
   section('7. Settings');
   {
     const w = world(true), host = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [], querySelector: () => null };
     const paint = (flag) => { const c = { NBDTenantRules: w.NBDTenantRules, NBDFlags: { enabled: () => flag }, _companyProfileLoaded: true, _companyProfile: { businessRules: { estimateLines: on('qty') } }, _user: { uid: 'u' }, addEventListener() {}, document: { getElementById: (i) => (i === 'tenantRulesPanel' ? host : null), addEventListener() {} }, setTimeout: () => 0 }; c.window = c; vm.runInNewContext(read('docs/pro/js/tenant-rules-settings.js'), c); return host.innerHTML; };
-    ok('the box is there only with the flag on, with what is saved ticked', !/tenantRulesLines/.test(paint(false)) && /data-tr="line-pick" checked/.test(paint(true)) && /data-tr="line-qty" checked/.test(paint(true)) && /data-tr="line-line">/.test(paint(true)));
+    ok('the box is there only with the flag on, with what is saved ticked', !has(paint(false), 'tenantRulesLines') && ['line-pick" checked', 'line-qty" checked', 'line-line">'].every((x) => has(paint(true), 'data-tr="' + x)));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

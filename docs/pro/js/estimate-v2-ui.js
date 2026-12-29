@@ -9758,6 +9758,13 @@
     out.push(..._roofDetailNamesOf(estimate));
     return out;
   }
+  // What the deal page lists as included. One price on the page: its lines with the numbers the rep picked. Several
+  // packages: names only, because line prices belong to one package.
+  function _dealScopeOf(estimate, prices) {
+    const p = Object.values(prices), picked = (p.length === 1 && Math.round(p[0] * 100) === Math.round(estimate.total * 100)) ? _customerLinesOf(estimate) : null;
+    if (picked && picked.numbers) return { scopeLines: picked.rows, scopeSummary: _roofDetailNamesOf(estimate) };
+    return { scopeLines: null, scopeSummary: _scopeNames(estimate, p.length > 1) };
+  }
   function _roofDetailNamesOf(estimate) {
     const S = window.NBDEstimateScope;
     return (S && S.roofDetailNames && _roofDetailsPrint(estimate)) ? S.roofDetailNames(state.roofDetails) : [];
@@ -9881,11 +9888,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    // One price on the page: its lines with the numbers the rep picked. Several packages: names only, because line
-    // prices belong to one package.
-    const picked = (Object.keys(prices).length === 1 && Math.round(Object.values(prices)[0] * 100) === Math.round(estimate.total * 100)) ? _customerLinesOf(estimate) : null;
-    const scopeLines = (picked && picked.numbers) ? picked.rows : null;
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeLines, scopeSummary: scopeLines ? _roofDetailNamesOf(estimate) : _scopeNames(estimate, Object.keys(prices).length > 1), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -10156,7 +10159,7 @@
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
       paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
-      setLineView: _setLineView, customerLinesOf: _customerLinesOf,   // tests/quote-line-switches-2026-12-29.test.js
+      setLineView: _setLineView, customerLinesOf: _customerLinesOf, dealScopeOf: _dealScopeOf,   // tests/quote-line-switches-2026-12-29.test.js
       setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
       dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js

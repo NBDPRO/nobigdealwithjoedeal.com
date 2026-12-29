@@ -2951,7 +2951,7 @@ exports.getEstimateForView = onRequest(
     const displayRows = buildDisplayRows(priced);
     // What the rep chose to show on each line (estimate-line-view.js), or null:
     // the page as before. A number that is off is not in the response at all.
-    const picked = require('./estimate-line-view').customerLines(priced);
+    const picked = priced.lineView ? require('./estimate-line-view').customerLines(priced) : null;
     // buildDisplayRows reads est.rows and nothing else. A doc whose scope
     // lives only in est.lineItems therefore yields [], and estimate-view.js
     // falls through to "Detailed line items will be reviewed in person." —
@@ -3150,7 +3150,7 @@ exports.getEstimateForView = onRequest(
       Object.assign(safeEstimate, {
         grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
-        lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map(({ unitPrice, ...l }) => ({ ...l, lineTotal: null })),
+        lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });
     }
 

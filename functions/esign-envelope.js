@@ -758,7 +758,7 @@ exports.sendEstimateEnvelope = onCall(
       if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
     }
 
-    const pickedLines = require('./estimate-line-view').customerLines(est);
+    const pickedLines = est.lineView ? require('./estimate-line-view').customerLines(est) : null;
     let pdf;
     try {
       pdf = await require('./estimate-esign-pdf').buildEstimateContractPdf({
