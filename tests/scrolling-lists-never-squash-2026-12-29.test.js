@@ -100,7 +100,7 @@ ok(/id="kanbanDensityGroup"[^>]*flex-wrap:\s*wrap/.test(read('docs/pro/dashboard
 const vm = require('vm');
 const L = require('../functions/agent-mcp-logic.js');
 const win = { location: { search: '' } }; win.window = win;
-vm.runInContext(read('docs/pro/js/agent-bots-settings.js'), vm.createContext({ window: win, document: { readyState: 'complete', addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; } }, console, setTimeout, setInterval, clearInterval, URLSearchParams }));
+vm.runInContext(read('docs/pro/js/agent-bots-settings.js'), vm.createContext({ window: win, document: { readyState: 'complete', addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; } }, console, setTimeout, setInterval() {}, clearInterval() {}, URLSearchParams }));
 const names = Object.keys(L.TOOLS);
 ok(names.length > 20, `read the tool list (got ${names.length})`);
 const html = win.NBDAgentBots.pageHtml({ url: 'https://example.com/mcp', canManage: true, enabled: true, planOk: true, plan: 'team', timezone: 'UTC', timezoneSet: true, houseRules: '', keys: [], bots: [],
