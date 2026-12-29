@@ -82,7 +82,9 @@ function fakeDb(seed) {
   // eslint-disable-next-line no-control-regex
   const gsmSafe = (s) => /^[\x20-\x7e]+$/.test(s);
   ok('both bodies are plain ASCII (one GSM-7 segment, no em dash)', gsmSafe(R.REPLY_BODY) && gsmSafe(R.AUTO_BODY));
-  ok('manual reply: Joe, NBD, sorry I missed your call, the /inspect link', /Joe/.test(R.REPLY_BODY) && /No Big Deal Home Solutions/.test(R.REPLY_BODY) && /missed your call/.test(R.REPLY_BODY) && /nobigdealwithjoedeal\.com\/inspect/.test(R.REPLY_BODY));
+  const WORDS = 'Sorry I missed your call. What can I help with? You can reply right here. Joe Deal / No Big Deal Home Solutions';
+  ok('both say the words Joe picked, signed his way (2026-12-29)', R.REPLY_BODY === WORDS && R.AUTO_BODY === WORDS + '. Reply STOP to opt out.', R.AUTO_BODY);
+  ok('neither says where he is', !/roof/i.test(R.REPLY_BODY + R.AUTO_BODY));
   ok('manual reply carries no STOP line (a personal text Jo sends himself)', !/STOP/.test(R.REPLY_BODY));
   ok('the automated text carries "Reply STOP to opt out"', /Reply STOP to opt out\./.test(R.AUTO_BODY));
 
