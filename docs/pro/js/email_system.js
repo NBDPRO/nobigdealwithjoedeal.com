@@ -151,8 +151,6 @@ See you then!
      'This includes all materials and labor. Your estimate lists the warranty and package options.'],
     ['Multiple lenders compete for your approval through the Acorn Finance marketplace, so you\'ll see the rates and terms you qualify for. Rates and terms vary by credit.',
      'You\'ll see the rates and terms you qualify for. Rates and terms vary by credit.'],
-    ['If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.',
-     'If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral.'],
   ],
 
   // Populate template with customer data
@@ -579,7 +577,7 @@ Estimated Total: {estimateAmount}
 
 The insurance company will review this against their scope. I'm watching for approval and will keep you posted.
 
-If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you, and I can meet with your adjuster.
+If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you. If you ask me to, I can be at the home to point out the damage I documented.
 
 {repName}
 {companyName}
@@ -664,7 +662,7 @@ Your project at {address} is officially complete! Thank you for trusting {compan
 
 Your warranty certificate is attached for your records. Please keep this in a safe place.
 
-If you know anyone who needs roofing or home exterior work, we'd appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.
+If you know anyone who needs roofing or home exterior work, we'd appreciate the referral.
 
 It was a pleasure working with you. Don't hesitate to reach out if you need anything in the future.
 
@@ -766,9 +764,9 @@ window.emailSystem.buildStageEmail = async function(leadId) {
   });
   // An empty fill-in line (no length known) leaves no blank gap.
   body = body.replace(/\n{3,}/g, '\n\n');
-  // CRM audit 2026-11-06 (VW-F151, VW-F152): three stage-email sentences are
+  // CRM audit 2026-11-06 (VW-F151, VW-F152): stage-email sentences below are
   // NBD's own offer (its labor-warranty years, the NBD Pledge and package
-  // names; the Acorn Finance marketplace; the $100 referral bonus) and went to
+  // names; the Acorn Finance marketplace) and went to
   // every company's homeowners. Another company gets the same sentence without
   // NBD's terms; NBD's emails are unchanged.
   if (!window.emailSystem._isNbdBrand()) {

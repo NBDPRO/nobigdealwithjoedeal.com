@@ -85,9 +85,9 @@
       'js/sales-training.js?v=2'
     ],
     storm: [
-      'js/storm-center.js?v=10',
+      'js/storm-center.js?v=11',
       'js/storm-outreach-ui.js?v=3',
-      'js/storm-integration.js?v=5',
+      'js/storm-integration.js?v=6',
       // SPC Day-1 outlook overlay (2026-09-05). Independent of the other two;
       // storm-center calls window.StormOutlook defensively if it is present.
       'js/storm-outlook.js?v=1'
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=7'
+      'js/decision-engine.js?v=10'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -235,10 +235,11 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=83',
-      'js/document-generator-templates.js?v=48',
-      'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=58',
+      'js/claim-wording-filter.js?v=1', // photo captions print through it
+      'js/document-generator.js?v=86',
+      'js/document-generator-templates.js?v=50',
+      'js/document-generator-library.js?v=34', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=61',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -340,7 +341,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=19',
+      'js/estimates.js?v=29',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -415,8 +416,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=15',
-      'js/photo-report.js?v=11'
+      'js/inspection-report-engine.js?v=19',
+      'js/photo-report.js?v=16'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -542,7 +543,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=26',
+      'js/maps-routing.js?v=27',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
