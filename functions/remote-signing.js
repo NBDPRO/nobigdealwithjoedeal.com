@@ -689,11 +689,13 @@ exports.createSignRequest = onCall(
     const isContract = CW.isContractDocType(docMeta.type);
     let priceSnapshot = null;
     let priceLockReason = null;
+    let quote = null;
     if (isContract) {
       const pid = typeof lead.primaryEstimateId === 'string' ? lead.primaryEstimateId : '';
       try {
         const es = pid && /^[A-Za-z0-9_-]{1,128}$/.test(pid) ? await db.doc(`estimates/${pid}`).get() : null;
-        const r = SP.signRequestSnapshot(leadId, lead, es && es.exists ? es.data() : null, pid, Date.now());
+        quote = es && es.exists ? es.data() : null;
+        const r = SP.signRequestSnapshot(leadId, lead, quote, pid, Date.now());
         priceSnapshot = r.snapshot;
         priceLockReason = r.reason;
       } catch (e) {
@@ -703,11 +705,20 @@ exports.createSignRequest = onCall(
       if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
     }
 
+    let quoteZone = null;   // the quote's last day ends at midnight where the company is
+    if (quote) {
+      try {
+        const zs = await db.doc(`companyProfile/${lead.companyId || lead.userId}`).get();
+        quoteZone = KyLaw.resolveTimeZone(zs.exists ? zs.data() : null);
+      } catch (e) { logger.warn('[createSignRequest] time zone read failed', { leadId, err: e.message }); }
+    }
     const now = Date.now();
     // Q61: 14 days, only for a caller with docSignPanelV1. A contract is signed at the estimate's price, so its link lasts
-    // the estimate's 30 days (Joe, 2026-12-28).
-    const ttlDays = signPanelOn ? (isContract ? 30 : 14) : 7;
-    const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
+    // the estimate's 30 days and never past its last day (Joe, 2026-12-28).
+    const end = ESL.linkEnd({ nowMs: now, days: signPanelOn ? (isContract ? 30 : 14) : 7, est: quote, timeZone: quoteZone });
+    if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+    const ttlDays = end.days;
+    const expiresAt = Timestamp.fromMillis(end.ms);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
     // the document row. The mint now running always outranks every link made before it, whatever the clock says.
@@ -888,7 +899,7 @@ exports.createSignRequest = onCall(
           <p style="text-align:center;margin:28px 0;">
             <a href="${escHtml(link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
           </p>
-          <p style="font-size:12px;color:#666;">This secure link expires in ${ttlDays} days and can only be used once. If you didn't expect this, you can ignore the email.</p>
+          <p style="font-size:12px;color:#666;">This secure link expires in ${ttlDays} day${ttlDays === 1 ? '' : 's'} and can only be used once. If you didn't expect this, you can ignore the email.</p>
         </div>`,
       });
       // Resend resolves { data: null, error } on an API-level rejection

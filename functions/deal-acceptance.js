@@ -462,7 +462,11 @@ async function mintDealLink(db, o) {
     ttlDays = ESL.dealLinkDays(cp.exists ? cp.data() : null);
     timeZone = KyLaw.resolveTimeZone(cp.exists ? cp.data() : null);
   } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
-  const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
+  // Never past the quote's own last day (Joe, 2026-12-28).
+  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+  ttlDays = end.days;
+  const expiresAt = Timestamp.fromMillis(end.ms);
   const token = mintToken();
 
   // Add-ons and colors the rep offers on this page (deal-choices.js), frozen

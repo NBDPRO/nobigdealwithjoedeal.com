@@ -22,13 +22,16 @@ const { secretOr } = require('./integrations/_shared');
 const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const MessagingControls = require('./messaging-controls');
 const ESL = require('./esign-logic');
+const { HttpsError } = require('firebase-functions/v2/https');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
 const SIGN_URL_BASE = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=';
-// As long as an estimate is good for (Joe, 2026-12-28; 14 before). A link already out keeps its own date.
+// A quote or a contract: as long as an estimate is good for (Joe, 2026-12-28; 14 before), and never past the quote's own
+// last day (esign-logic.js linkEnd). Any other uploaded PDF keeps 14. A link already out keeps its own date.
 const TTL_DAYS = 30;
+const OTHER_TTL_DAYS = 14;
 
 // 32-char no-confusable alphabet (no 0/O, 1/I/L) — same as portal.js.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -196,18 +199,28 @@ async function retireOtherOffers(db, o) {
 /**
  * Mint a single-use link for ONE signer, revoking any other live link on the
  * envelope first (one live link per envelope, always — the signer whose turn
- * it is). Returns { token, link, expiresAtMs }.
+ * it is). Returns { token, link, expiresAtMs, ttlDays }. A quote past its last day
+ * is refused (failed-precondition) before any live link is touched.
  */
 async function mintSignerLink(db, envelopeId, env, signer) {
+  let est = null;
+  if (env.kind === 'estimate' && env.estimateId) {
+    const es = await db.doc(`estimates/${env.estimateId}`).get();
+    est = es.exists ? (es.data() || {}) : null;
+  }
+  // An uploaded PDF is a contract when it carries the cancellation forms (esign-setup.js finds or asks that).
+  const contract = env.kind === 'estimate' || env.cancelFormsIncluded === true;
+  const end = ESL.linkEnd({ nowMs: Date.now(), days: contract ? TTL_DAYS : OTHER_TTL_DAYS, est, timeZone: env.timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
   await revokeLiveTokens(db, envelopeId);
   const token = mintToken();
-  const expiresAtMs = Date.now() + TTL_DAYS * 86_400_000;
+  const expiresAtMs = end.ms;
   await db.doc(`esign_tokens/${token}`).set({
     envelopeId, ownerUid: env.ownerUid, leadId: env.leadId,
     signerId: signer.id,
     status: 'pending', mintedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(expiresAtMs),
   });
-  return { token, link: SIGN_URL_BASE + token, expiresAtMs };
+  return { token, link: SIGN_URL_BASE + token, expiresAtMs, ttlDays: end.days };
 }
 
 /** Email a signer their link. Returns { emailed, stubbed, error }. Never throws. */
