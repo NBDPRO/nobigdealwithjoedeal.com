@@ -10,6 +10,7 @@
  *     skipped: a finished job may say it was an insurance job.
  *  2. The posts keep their old addresses and say what NBD does not do.
  *  3. The visible FAQ and the FAQPage JSON-LD on each town storm page agree.
+ *  4. No page sells Class 4 shingles on an insurance discount.
  *
  * Run: node tests/insurance-pages-no-claim-advice-2026-12-29.test.js
  */
@@ -70,6 +71,17 @@ const bad = TOWNS.filter((p) => {
   return !ld || !seen.length || JSON.stringify(ld.mainEntity.map((q) => dec(q.name))) !== JSON.stringify(seen);
 });
 ok('town storm pages: the FAQ and its JSON-LD ask the same questions', bad.length === 0, bad.join(', '));
+
+const pages = ['docs/llms.txt', 'docs/assets/js/inline/c00f1acac9.js'];
+(function walk(dir) {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = dir + '/' + e.name;
+    if (e.isDirectory()) { if (!/^docs\/(pro|admin|sites|dev|tools|assets|pagefind)$/.test(rel)) walk(rel); }
+    else if (/\.html$/.test(e.name)) pages.push(rel);
+  }
+})('docs');
+const disc = pages.filter((p) => /insurance (premium )?discount|premium discount|discounts? (on )?the wind\/hail portion|discount on your premium/i.test(read(p)));
+ok('no page sells Class 4 shingles on an insurance discount', disc.length === 0, disc.join(', '));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
