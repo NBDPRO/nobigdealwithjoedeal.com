@@ -177,7 +177,7 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   vm.runInNewContext(read('docs/pro/js/tamko-load.js'), lw);
   const tr = lw.loads;
   ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
-  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations' && f !== 'callOutcomes').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');

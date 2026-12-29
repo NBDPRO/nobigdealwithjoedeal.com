@@ -126,10 +126,7 @@ const call = (db, id) => db.docs.get(COLLECTION + '/' + (id || 'cube_AAAAA1'));
   await tap({ 'data-co-act': 'open' }); await tap({ 'data-co-act': 'pick', 'data-co-kind': 'booked' });
   ok('a failure says so, escaped, and keeps the old outcome', /Not &lt;b&gt;now/.test(node.innerHTML) && cc.callOutcome.kind === 'talked');
 
-  console.log('\n6. Wiring');
-  const dark = read('docs/pro/js/dark-features.js');
-  ok('dashboard loads it only behind the flag', /callOutcomes: 'calloutcomes'/.test(dark) && !/call-outcomes\.js/.test(read('docs/pro/dashboard.html')) && !/call-outcomes\.js/.test(read('docs/pro/customer.html')));
-  ok('customer page asks for it only behind the flag', /F\.enabled\('callOutcomes'\)/.test(read('docs/pro/js/customer-calls.js')));
+  console.log('\n6. Only a person sets it (the dashboard bundle and its flag: dark-features-lazy)');
   ok('no AI path writes callOutcome', (read('functions/call-center.js').match(/callOutcome\b/g) || []).length === 3 && !/callOutcome/.test(read('functions/call-center-logic.js')));
 
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');
