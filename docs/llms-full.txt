@@ -1654,7 +1654,7 @@ CODE Required by the Ohio and Kentucky residential codes. Plenty of roofs get th
 - 1Roof deckInspected; rotted boards replaced
 - 2Drip edgeMetal at every eave and rake. Kentucky code requires it; in Ohio the code defers to the manufacturer, and GAF requires it.
 - 3Ice & water shieldAlong the eaves and in the valleys
-- 4CODE Synthetic underlaymentOver the whole deck
+- 4CODE Synthetic underlaymentOver the deck, lapped onto the ice and water barrier (whole deck on Beyond)
 - 5CODE Starter stripSeals the first course at the eave
 - 6CODE ShinglesGAF or TAMKO, nailed to the manufacturer’s pattern
 - 7New pipe bootsOn every plumbing vent
