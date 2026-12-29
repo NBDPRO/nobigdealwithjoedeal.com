@@ -42,7 +42,7 @@ const ORDERS = [{ id: 'o1', lead: 'pat', data: { store: 'QXO (Beacon)', status: 
 function seed(o) {
   return `window._user={uid:'owner-1',displayName:'Sample Owner'};window._userClaims=${JSON.stringify(o.claims || {})};window.db={};window.serverTimestamp=()=>'ts';
 window._leads=${JSON.stringify(LEADS)};window._estimates=[];window.__writes=[];window.__toasts=[];window.__asked=[];window.__out=[];window.__calls=[];
-window.showToast=(m)=>window.__toasts.push(m);window._msgBrand=()=>({legalName:'No Big Deal Home Solutions'});
+window.showToast=(m)=>window.__toasts.push(m);window._msgBrand=()=>({legalName:'No Big Deal Home Solutions'});window._isNbdPlatformTenant=()=>true;
 window.nbdConfirm=async(q)=>{window.__asked.push(q);return window.__went!==false;};
 window.doc=(db,...p)=>p.join('/');window.collection=(db,...p)=>p.join('/');window.query=(c)=>c;window.where=()=>null;
 window.getDocs=async(q)=>({forEach(f){if(q!=='GROUP orders')return;if(window.__ordersDown)throw new Error('down');${JSON.stringify(ORDERS)}.forEach((x)=>f({id:x.id,data:()=>x.data,ref:{parent:{parent:{id:'j1',parent:{parent:{id:x.lead}}}}}}));}});
@@ -103,7 +103,7 @@ const HOLD = () => { const go = window.NBDPhoneShare.share; window.NBDPhoneShare
     const all = await pg.locator('#schedUpdates').innerText();
     ok('three notes are ready', await pg.locator('.su-row').count() === 3 && /Nothing goes out until you send it/.test(all));
     ok('a moved day, and the materials ordered since the last note', /Hi Pat, a quick update\. Your roof is now planned to start on Thursday, March 18\. The materials are ordered, with delivery expected on Monday, March 15\./.test(await row(pg, 'pat').innerText()), await row(pg, 'pat').innerText());
-    ok('every note is signed No Big Deal Home Solutions', (await pg.locator('.su-text').allInnerTexts()).every((t) => /\n\s*No Big Deal Home Solutions$/.test(t.trim())));
+    ok('every note is signed Joe Deal, then No Big Deal Home Solutions, on two lines', (await pg.locator('.su-text').allInnerTexts()).every((t) => /\n\s*Joe Deal\nNo Big Deal Home Solutions$/.test(t.trim())));
     ok('a customer with no phone number gets Email and no Text', await row(pg, 'lee').locator('[data-su-act="text"]').count() === 0 && await row(pg, 'lee').locator('[data-su-act="email"]').count() === 1);
     ok('a passed start day asks for a new one first', /The start day has passed for Kim Fictional\. Set a new day in Plan Jobs/.test(all));
     ok('on hold and do not contact are left out, by name', /Left out: Alex Placeholder \(on hold until Mar 30\), Drew Notreal \(asked not to be contacted\)/.test(all));

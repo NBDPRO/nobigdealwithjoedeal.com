@@ -89,7 +89,17 @@
     return hit.length === 1 && !(Array.isArray(l.trades) && l.trades.length > 1) ? hit[0][0] : 'project';
   }
 
-  /** The note, from the facts and what the last note said. ctx: { companyName }. */
+  /**
+   * The person's name over the company name, NBD only (Joe, 2026-12-28; Lincoln, 2026-12-29): the owner signs
+   * "Joe Deal", a rep signs their own name (never an email address). Another company's note carries its company name alone.
+   */
+  function signerOf(o) {
+    if (!o.nbd) return '';
+    if (o.uid && o.uid === (o.companyId || o.uid)) return 'Joe Deal';
+    return /@/.test(str(o.name)) ? '' : str(o.name);
+  }
+
+  /** The note, from the facts and what the last note said. ctx: { companyName, signer }. */
   function noteText(lead, f, last, ctx) {
     const l = lead || {}, day = PL().longDate, was = last || null, what = 'your ' + thing(l), out = [];
     // A plan, never a promise: the signed contract has its own start date (Lincoln, 2026-12-28).
@@ -106,8 +116,8 @@
     if (f.start || f.week) out.push('The planned start can change because of weather, materials, permits, safety or site access. If it changes, I will let you know as soon as I can.');
     out.push('This is a scheduling update only and does not change your signed contract.');
     out.push('Questions? Just reply here.');
-    const co = str(ctx && ctx.companyName), first = firstOf(l);
-    return 'Hi' + (first ? ' ' + first : '') + ', a quick update. ' + out.join(' ') + (co ? '\n\n' + co : '');
+    const c = ctx || {}, sign = [str(c.signer), str(c.companyName)].filter(Boolean).join('\n'), first = firstOf(l);
+    return 'Hi' + (first ? ' ' + first : '') + ', a quick update. ' + out.join(' ') + (sign ? '\n\n' + sign : '');
   }
 
   /** When someone last wrote or called, or skipped a week, or (with neither) when they signed. */
@@ -119,7 +129,7 @@
   }
 
   /**
-   * The list. o: { today, now (ms), orders ([] | null when they did not load), companyName }
+   * The list. o: { today, now (ms), orders ([] | null when they did not load), companyName, signer }
    * → { due: [row], fix: [row], later: n, left: [{ id, name, why }] }
    */
   function build(leads, o) {
@@ -146,7 +156,7 @@
   const sent = (l, f, via, nowIso, uid) => ({ at: nowIso, by: uid || null, via, facts: { start: f.start, end: f.end, week: f.week, permit: f.permit, materials: f.materials || '', delivery: f.delivery }, skippedAt: null });
   const skipped = (l, nowIso) => Object.assign({ at: null, by: null, via: null, facts: null }, l.startUpdate || {}, { skippedAt: nowIso });
 
-  const api = { FLAG, isWaiting, factsOf, noteText, quietSince, build, sent, skipped, canText, canEmail };
+  const api = { FLAG, isWaiting, factsOf, signerOf, noteText, quietSince, build, sent, skipped, canText, canEmail };
   if (typeof module === 'object' && module.exports) module.exports = api;
   const doc = root && root.document;
   if (!doc || root.NBDStartUpdate) return;
@@ -163,8 +173,12 @@
     const b = typeof root._msgBrand === 'function' ? root._msgBrand() : typeof root._brand === 'function' ? root._brand() : null;
     return str(b && b.legalName);
   }
+  function signer() {
+    const u = root._user || {}, nbd = typeof root._isNbdPlatformTenant === 'function' && root._isNbdPlatformTenant() === true;
+    return signerOf({ nbd, uid: uid(), companyId: str((root._userClaims || {}).companyId), name: u.displayName });
+  }
   const S = { orders: null, asked: false, typed: {}, open: '', busy: '', said: {} };
-  const list = () => build(root._leads || [], { today: ymd(new Date()), now: Date.now(), orders: S.orders, companyName: company() });
+  const list = () => build(root._leads || [], { today: ymd(new Date()), now: Date.now(), orders: S.orders, companyName: company(), signer: signer() });
 
   /** Material orders once per visit. They did not load? The notes leave materials out. */
   async function loadOrders() {

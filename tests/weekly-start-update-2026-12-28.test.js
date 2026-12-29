@@ -12,12 +12,12 @@ const { ok, section, done } = require('./lib/src-kit').suite('Weekly note for cu
 const TODAY = '2027-03-10', NOW = Date.parse('2027-03-10T15:00:00Z'), CO = 'No Big Deal Home Solutions';
 const days = (n) => new Date(NOW - n * 86400000).toISOString();
 const job = (x) => Object.assign({ id: 'a', activeJobId: 'j1', stage: 'contract_signed', firstName: 'Pat', lastName: 'Example', phone: '513-555-0100', email: 'pat@example.com', trades: ['roofing'], contractSignedAt: days(20) }, x);
-const build = (leads, o) => U.build([].concat(leads), Object.assign({ today: TODAY, now: NOW, orders: [], companyName: CO }, o));
+const build = (leads, o) => U.build([].concat(leads), Object.assign({ today: TODAY, now: NOW, orders: [], companyName: CO, signer: 'Joe Deal' }, o));
 const note = (l, o) => { const r = build(l, o).due[0]; return r ? r.note : null; };
 const order = (x) => Object.assign({ leadId: 'a', jobId: 'j1', store: 'QXO', status: 'ordered', orderedDate: '2027-03-01' }, x);
 
 section('What the note says');
-const MOVE = 'The planned start can change because of weather, materials, permits, safety or site access. If it changes, I will let you know as soon as I can.', PLAN = 'This is a scheduling update only and does not change your signed contract.', END = PLAN + ' Questions? Just reply here.\n\n' + CO;
+const MOVE = 'The planned start can change because of weather, materials, permits, safety or site access. If it changes, I will let you know as soon as I can.', PLAN = 'This is a scheduling update only and does not change your signed contract.', END = PLAN + ' Questions? Just reply here.\n\nJoe Deal\n' + CO;
 ok('a start day, as a plan', note(job({ scheduledDate: '2027-03-18' })) === 'Hi Pat, a quick update. Your roof is planned to start on Thursday, March 18. ' + MOVE + ' ' + END, note(job({ scheduledDate: '2027-03-18' })));
 ok('a job of several days', /planned to start on Thursday, March 18, and to finish by Friday, March 19\./.test(note(job({ scheduledDate: '2027-03-18', scheduledEndDate: '2027-03-19' }))));
 ok('a week with no day yet', note(job({ scheduledWeek: '2027-03-22' })).includes('Your roof is planned to start during the week of Monday, March 22. I will send you the planned day when it is set. ' + MOVE));
@@ -35,7 +35,11 @@ ok('another customer\'s order, another job\'s order and a cancelled one are not 
 ok('orders that did not load leave materials out', !/materials/.test(note(job(), { orders: null })));
 ok('a permit marked not required is not called filed', !/permit/.test(note(job({ permitNotRequired: true, permitFiledAt: days(3) }))));
 ok('the work is named by its trade', ['siding', 'gutters', 'roofing'].map((t) => /start day for your (\w+)\./.exec(note(job({ trades: [t] })))[1]).join() === 'siding,gutters,roof' && /your project/.test(note(job({ trades: ['roofing', 'gutters'] }))) && /your project/.test(note(job({ trades: null }))) && /Your gutters are planned/.test(note(job({ trades: ['gutters'], scheduledWeek: '2027-03-22' }))));
-ok('signed with the company\'s own name, or nothing when it has none', note(job(), { companyName: 'Sample Roofing' }).endsWith('\n\nSample Roofing') && note(job(), { companyName: '' }).endsWith('Just reply here.'));
+ok('NBD: the person, then the company, on two lines', note(job()).endsWith('Just reply here.\n\nJoe Deal\nNo Big Deal Home Solutions') && !/Owner/.test(note(job())));
+ok('another company signs with its own name alone, or nothing when it has none', note(job(), { companyName: 'Sample Roofing', signer: '' }).endsWith('Just reply here.\n\nSample Roofing') && note(job(), { companyName: '', signer: '' }).endsWith('Just reply here.'));
+ok('NBD\'s owner signs Joe Deal, whatever the account calls him, with or without the company claim', ['nbd', ''].every((companyId) => U.signerOf({ nbd: true, uid: 'nbd', companyId, name: 'Jonathan' }) === 'Joe Deal'));
+ok('an NBD rep signs their own name, never an email address and never Joe', U.signerOf({ nbd: true, uid: 'rep', companyId: 'nbd', name: 'Sample Rep' }) === 'Sample Rep' && ['rep@example.com', '', null].every((name) => U.signerOf({ nbd: true, uid: 'rep', companyId: 'nbd', name }) === ''));
+ok('no other company ever gets Joe\'s name', U.signerOf({ nbd: false, uid: 'x', companyId: 'x', name: 'Sample Owner' }) === '');
 ok('no first name: no gap', /^Hi, a quick update\./.test(note(job({ firstName: '' }))));
 
 section('The second note');
