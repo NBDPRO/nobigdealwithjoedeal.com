@@ -25,7 +25,8 @@ const PHRASES = Object.freeze([
   { id: 'handle_everything', re: /handle everything from the first inspection/gi, why: '"handle everything" from inspection on reads as handling the claim' },
   { id: 'in_house', re: /\bin[- ]house\b/gi, why: 'crews are independent subcontractors, never "in-house"' },
   { id: 'w2', re: /\bW-?2\b/g, why: 'crews are independent subcontractors, never W-2 employees' },
-  { id: 'licensed', re: /\blicensed\b/gi, why: 'say "fully insured", not "licensed"' },
+  // "a licensed electrician" is safety advice about someone else, not a claim about the crew (J-114, 2026-12-29)
+  { id: 'licensed', re: /\blicensed\b(?! electrician\b)/gi, why: 'say "fully insured", not "licensed"' },
 ]);
 
 /**
