@@ -199,7 +199,7 @@
   .service-hero.svc-hero--photo { display: grid; grid-template-columns: minmax(0, 550px) minmax(0, 640px); justify-content: center; column-gap: 56px; align-items: center; padding-top: 56px; padding-bottom: 56px; }
   .svc-hero--photo .hero-inner { grid-column: 1; grid-row: 1; padding-top: 0; }
   .svc-hero--photo h1 { font-size: clamp(2.8rem, 4.6vw, 4.25rem); }
-  .svc-hero-img { grid-column: 2; grid-row: 1; width: 100%; margin-left: 0; max-height: none; aspect-ratio: 4 / 3; border-radius: 8px; }
+  .svc-hero-img { grid-column: 2; grid-row: 1; width: 100%; margin-left: 0; max-height: none; aspect-ratio: 4 / 3; border-radius: 8px; align-self: end; }
   .svc-hero-cap { position: relative; top: auto; left: auto; grid-column: 2; grid-row: 1; align-self: end; justify-self: start; margin: 0 0 14px 14px; }
   .svc-cta .btn-primary { min-height: 60px; }
   .svc-alt { text-align: left; }
@@ -229,10 +229,10 @@
   .nbd-recent-jobs .gallery > .project .project-body { display: flex; flex-direction: column; align-items: flex-start; flex: 1; }
   .nbd-recent-jobs .gallery > .project .project-meta { margin-top: auto; padding-top: 10px; }
   .nbd-recent-jobs .gallery > .project .project-img { height: auto; aspect-ratio: 4 / 3; }
+  .nbd-recent-jobs .gallery > .project:only-child { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); max-width: none; }
+  .nbd-recent-jobs .gallery > .project:only-child .project-body { align-self: center; }
 }
 @media (min-width: 900px) {
-  .nbd-recent-jobs .gallery > .project:only-child { display: grid; grid-template-columns: 400px minmax(0, 1fr); max-width: none; }
-  .nbd-recent-jobs .gallery > .project:only-child .project-body { align-self: center; }
   .nbd-ba .bac-grid-one { grid-template-columns: minmax(0, 1fr); }
   .nbd-ba .bac-grid-one .bac { display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); align-items: center; }
   .nbd-ba .bac-grid-one .bac-cap { padding: 28px 40px; font-size: .95rem; }
