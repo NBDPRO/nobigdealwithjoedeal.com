@@ -3513,6 +3513,22 @@
     }), view, moneyCents(price));
   }
 
+  /**
+   * The same for an invoice, which prints its own Subtotal, tax and total: the lines (and section totals) only.
+   * Its lines never carry the tax and rounding rows, so they are checked against each other, not the price.
+   */
+  function pickedInvoiceLinesFor(est, items) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = withoutFootingRows(mapEstimateLineItems(est)), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    var p = (names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own))
+      ? V.customerLines(est) : pickedLinesFor(est, list, lineItemsCents(list) / 100);
+    if (!p) return null;
+    var rows = p.rows.filter(function (r) { return r.k !== 'sub' && r.k !== 'foot'; });
+    return { show: p.show, numbers: p.numbers, amounts: rows.some(function (r) { return !!r.amount; }), rows: rows };
+  }
+
   async function submit() {
     // A money or number box holding something that isn't a number reads as
     // blank to the page, so a typo silently became $0 on a signed change order
@@ -3719,14 +3735,15 @@
 
     // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
     // plain table would print the numbers that were turned off.
-    if ((state.type === 'contract' || state.type === 'proposal') && state.estimate && state.estimate.lineView) {
+    if (['contract', 'proposal', 'invoice'].indexOf(state.type) !== -1 && state.estimate && state.estimate.lineView) {
       if (!window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load(LINE_VIEW_JS);
       if (!window.NBDEstimateLineView) {
         toast('What to show on each line did not load. Check your connection and try again.', 'error');
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
         return;
       }
-      var _picked = pickedLinesFor(state.estimate, state.values.lineItems, state.values.totalPrice);
+      var _picked = state.type === 'invoice' ? pickedInvoiceLinesFor(state.estimate, state.values.lineItems)
+        : pickedLinesFor(state.estimate, state.values.lineItems, state.values.totalPrice);
       if (_picked) mergedData.customerLines = _picked;
     }
 
@@ -4114,6 +4131,7 @@
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
     _pickedLinesFor: pickedLinesFor,
+    _pickedInvoiceLinesFor: pickedInvoiceLinesFor,
     _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,

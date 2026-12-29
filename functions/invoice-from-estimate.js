@@ -81,6 +81,31 @@
   }
 
   /**
+   * What the homeowner sees on each line (estimate-line-view.js, 2026-12-29). An
+   * invoice made from an estimate with picks keeps them (inv.lineView), so it
+   * never prints a number the quote left out. null when the file is not loaded.
+   */
+  function _lineViewApi() {
+    try {
+      if (typeof window !== 'undefined' && window.NBDEstimateLineView) return window.NBDEstimateLineView;
+    } catch (_) { /* fall through */ }
+    try {
+      if (typeof require === 'function') return require('./estimate-line-view');
+    } catch (_) { /* fall through */ }
+    return null;
+  }
+  const _NO_NUMBERS = { qty: false, unit: false, line: false, section: false };
+
+  /** The picks an invoice from this estimate keeps: what the quote's own lines printed. null = print as before. */
+  function invoiceLineView(est) {
+    if (!est || !est.lineView) return null;
+    const V = _lineViewApi();
+    if (!V) return Object.assign({}, _NO_NUMBERS);
+    const picked = V.customerLines(est);
+    return picked ? Object.assign({}, picked.show) : null;
+  }
+
+  /**
    * Map a saved estimate's rows to invoice line items — at the CUSTOMER price.
    *
    * Post-sweep V2 saves persist the retail price in rows[].retailTotal (and in
@@ -101,7 +126,7 @@
    * The invoice's charged total is NOT computed here; the locked saved
    * grandTotal/subtotal stay authoritative in createInvoiceFromEstimate.
    */
-  function buildRowItems(est) {
+  function buildRowItems(est, lineView) {
     const markup = Number(est && est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
     // Classic docs carry their lines on `lineItems`, V2 on `rows`. Reading
@@ -151,7 +176,7 @@
       const hourly = !!(_api && typeof _api.isHourlyUnit === 'function'
         ? _api.isHourlyUnit(_unit) : /^(hr|hrs|hour|hours)$/i.test(String(_unit).trim()));
       const total = Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0;
-      return {
+      return Object.assign({
         description: row.desc || row.description || '',
         quantity: hourly ? 1 : (Number.isFinite(quantity) ? quantity : 1),
         unitPrice: hourly ? total : Math.round((unitPrice || 0) * 100) / 100,
@@ -159,7 +184,7 @@
         // A picked upgrade or a pass-through is at face value (no O&P on it).
         _face: !!(_api && typeof _api.isFaceValueRow === 'function'
           ? _api.isFaceValueRow(row) : row.upgrade === true)
-      };
+      }, lineView ? { category: row.category || 'other', unit: hourly ? '' : _unit } : {});
     }).filter(function (item) {
       // A $0 line is not a charge (2026-10-07, ho-money audit M8): a catalog
       // line left at 0 LF printed "0.00 LF $0" eleven times on one bill, and
@@ -200,7 +225,7 @@
    *     (NBDCustomerEstimateRows.estimateValue); absent → grandTotal/total/amount
    *   opts.tierLabel(key)     — customer-facing tier name
    *     (NBD_ESTIMATE_CONFIG.tierLabel); absent → the built-in names
-   * → { items, subtotal, tax, taxRate, total }
+   * → { items, subtotal, tax, taxRate, total, lineView? }  (lineView only when the estimate has picks)
    */
   function invoiceTotalsFromEstimate(est, opts) {
     est = est || {};
@@ -223,6 +248,7 @@
     const hasLockedTotal = Number.isFinite(savedGrand) && savedGrand > 0;
     const isPerSq = (est.priceMode === 'per-sq') || (est.prices != null);
 
+    const lineView = isPerSq ? null : invoiceLineView(est);
     let items, subtotal, tax, total;
     if (isPerSq && hasLockedTotal) {
       // PER-SQ V2: the customer price is the LOCKED selected-tier grandTotal,
@@ -265,7 +291,7 @@
       // at the CUSTOMER price — incl. the retail derivation for older V2 docs
       // that persisted the cost basis, and the O&P line that makes the items
       // foot to the subtotal — in buildRowItems (pure, unit-tested).
-      items = buildRowItems(est);
+      items = buildRowItems(est, lineView);
       if (hasLockedTotal) {
         // Trust the estimate's saved locked totals — the signed quote bakes in
         // the job-minimum floor + nearest-$25 rounding that a naive row-sum
@@ -331,7 +357,7 @@
         total = (_subC + _taxC) / 100;
       }
     }
-    return { items, subtotal, tax, taxRate, total };
+    return Object.assign({ items, subtotal, tax, taxRate, total }, lineView ? { lineView: lineView } : {});
   }
 
   /**
@@ -412,6 +438,37 @@
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
     return rows;
   }
+
+  /**
+   * The lines a HOMEOWNER reads on an invoice whose quote had picks, or null:
+   * print invoiceDisplayRows' lines as before. The emailed and printed invoice
+   * and the PDF use it for the lines only; Subtotal down to Total never changes.
+   *   → { show, amounts, rows: [{ k, desc, qty?, rate?, amount? }] }   k: 'line' | 'head' | 'section'
+   * Only the quote's own lines (they carry a category) follow the picks. A change
+   * order or a supplement was agreed at its own price, so that price prints.
+   */
+  function invoicePickedLines(inv) {
+    if (!inv || !inv.lineView || typeof inv.lineView !== 'object') return null;
+    const c = function (v) { return Math.round((Number(v) || 0) * 100); };
+    const items = (Array.isArray(inv.items) ? inv.items : []).filter(function (it) {
+      return it && it.credit !== true && it.adjustment !== true && c(it.total) !== 0;
+    });
+    const own = items.filter(function (it) { return it.category; });
+    const V = _lineViewApi();
+    const s = V ? V.shape(own.map(function (it) {
+      const q = Number(it.quantity);
+      return { desc: it.description, qty: (Number.isFinite(q) ? q : 1) + (it.unit ? ' ' + it.unit : ''), rate: it.unitPrice, total: it.total, category: it.category };
+    }), inv.lineView, own.reduce(function (t, it) { return t + c(it.total); }, 0)) : null;
+    const rows = s ? s.rows.filter(function (r) { return r.k !== 'sub' && r.k !== 'foot'; })
+      : own.map(function (it) { return { k: 'line', desc: String(it.description || 'Line item') }; });
+    items.forEach(function (it) {
+      if (it.category) return;
+      const t = c(it.total);
+      rows.push({ k: 'line', desc: String(it.description || 'Line item'), amount: V ? V.money(t) : '$' + (t / 100).toFixed(2) });
+    });
+    return { show: s ? s.show : Object.assign({}, _NO_NUMBERS), rows: rows, amounts: rows.some(function (r) { return !!r.amount; }) };
+  }
+
   /**
    * Put the change orders both sides signed on a bill (Joe, 2026-12-28; the
    * rule is customer-estimate-rows.js changeOrderPlan). Each is its own line at
@@ -610,7 +667,7 @@
   // nbd:job-billing:end
 
 module.exports = {
-  numFrom, buildRowItems, invoiceTotalsFromEstimate, invoiceDisplayRows, resolveCustomerName, leadDisplayName,
+  numFrom, buildRowItems, invoiceTotalsFromEstimate, invoiceDisplayRows, invoicePickedLines, resolveCustomerName, leadDisplayName,
   jobInvoicesOf, soleJobOf, isLiveInvoice, planJobInvoice, applyJobCredits,
   applyChangeOrders, jobEarlierBills, changeOrderCredits,
 };
