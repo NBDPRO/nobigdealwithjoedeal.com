@@ -228,7 +228,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
       'firebase-functions/params': { defineSecret: (n) => ({ name: n, value: () => 'k-' + n }) },
       'firebase-functions/v2': { logger: { info() {}, warn() {}, error() {}, debug() {} } },
       './integrations/heartbeat': { onSchedule: (o, h) => ({ __handler: h, __opts: o }) },
-      './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false },
+      './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false, isMessageBox: () => false },
       './email-suppression': {
         READ_TIMEOUT_MS: 1000,
         gateCommercialEmail: async () => ({ suppressed: false, headers: {}, tags: [] }),

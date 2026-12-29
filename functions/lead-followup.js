@@ -152,6 +152,8 @@ exports.leadFollowUpSweep = onSchedule(
         // A started /estimate that was never finished: no automatic message
         // (Joe, 2026-11-14), whatever the switches say.
         if (L.isStartedEstimate(collection, d)) { skipped++; continue; }
+        // A website message: Joe answers it himself (2026-12-29).
+        if (L.isMessageBox(collection, d)) { skipped++; continue; }
         if (d.followUpEmailSentAt) { skipped++; continue; }
         if (d.followUpEmailSuppressedAt) { skipped++; continue; }
         // Claimed by a prior sweep right before its Resend call (below): stays

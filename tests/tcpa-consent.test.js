@@ -408,6 +408,7 @@ const PAGES_V1 = [
   ['docs/roof-check.html', 'rc-consent'],
   // docs/index.html: its #fieldConsent box was removed 2026-11-17; #contact hosts the quick form, covered by the quick-lead-form.js row below.
   ['docs/assets/js/quick-lead-form.js', "' + uid + '-consent"],
+  ['docs/assets/js/message-box.js', 'nmb-consent'],
 ];
 
 check('T35 every consent label is word-for-word the text its stored version id names', () => {
@@ -432,6 +433,7 @@ check('T36 the three newly-gated forms read their box and post tcpaConsent; only
     ['docs/assets/js/inline/c5a2295382.js', "getElementById('sa-consent')", true],
     ['docs/assets/js/inline/72f02d79d0.js', "getElementById('fieldConsent')", false],
     ['docs/assets/js/quick-lead-form.js', "getElementById(uid + '-consent')", false],
+    ['docs/assets/js/message-box.js', "getElementById('nmb-consent')", false],
   ];
   for (const [file, read, required] of forms) {
     const js = fs.readFileSync(path.join(ROOT, file), 'utf8');
