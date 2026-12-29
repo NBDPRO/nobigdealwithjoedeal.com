@@ -12,26 +12,32 @@
  * reportWaste is the waste the REPORT recommends (Joe: always use it). The
  * builder prices the higher of it and the pitch's own waste (15% floor,
  * Joe 2026-12-19; never below the pitch's, 2026-12-21).
+ *
+ * Switch `measurePdfImport` (off, 2026-12-29): the same dialog also takes
+ * EagleView and Hover PDFs, read on the device by js/measure-pdf-import.js, and
+ * every number shows in a box to confirm or fix. Off, none of that runs.
  */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.NBDQuickMeasure) return;
 
-  let _data = null, _onApply = null, _dlg = null, _run = 0;
+  let _data = null, _onApply = null, _walls = false, _dlg = null, _run = 0;
   const $ = (id) => document.getElementById(id);
+  const anyReport = () => !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('measurePdfImport'));
   const toast = (m, k) => { if (typeof window.showToast === 'function') window.showToast(m, k); };
 
   function build() {
+    const any = anyReport();
     const d = document.createElement('dialog');
     d.id = 'qmImportModal';
     d.setAttribute('aria-labelledby', 'qmTitle');
     d.className = 'qm-dlg';
     d.innerHTML =
-      '<div class="qm-head"><h2 id="qmTitle">Import a QuickMeasure report</h2>' +
+      '<div class="qm-head"><h2 id="qmTitle">' + (any ? 'Import a measurement report' : 'Import a QuickMeasure report') + '</h2>' +
         '<button type="button" id="qmClose" class="qm-x" aria-label="Close">✕</button></div>' +
-      '<p>Pick the GAF QuickMeasure PDF. The area, lengths, pitch and recommended waste fill in for you to check.</p>' +
+      '<p>' + (any ? 'Pick the EagleView, Hover or GAF QuickMeasure PDF.' : 'Pick the GAF QuickMeasure PDF.') + ' The area, lengths, pitch and recommended waste fill in for you to check.</p>' +
       '<label id="qmDropZone" class="qm-drop" for="qmFileInput"><strong>📄 Choose a PDF</strong>' +
-        '<span>or drag it here, up to 7.5 MB</span>' +
+        '<span>or drag it here, up to ' + (any ? '25' : '7.5') + ' MB</span>' +
         '<input type="file" id="qmFileInput" accept="application/pdf,.pdf"></label>' +
       '<div id="qmStatus" class="qm-status" role="status"><div id="qmStatusText"></div></div>' +
       '<div id="qmPreview"><div id="qmPreviewGrid" class="qm-grid"></div></div>' +
@@ -52,15 +58,16 @@
     return d;
   }
 
-  /** opts.onApply(measurements, report): where the numbers go. */
+  /** opts.onApply(measurements, report): where the numbers go. opts.walls: that screen can use a wall report. */
   function open(opts) {
     _data = null; _run++;
     _onApply = (opts && opts.onApply) || null;
+    _walls = !!(opts && opts.walls);
     if (!_dlg || !_dlg.isConnected) _dlg = build();
     ['qmStatus', 'qmPreview', 'qmApplyBtn'].forEach((id) => { $(id).style.display = 'none'; });
     $('qmFileInput').value = '';
     const SL = window.ScriptLoader;
-    if (SL) SL.load('css/quickmeasure-import.css?v=1');
+    if (SL) SL.load('css/quickmeasure-import.css?v=2');
     if (!_dlg.open) _dlg.showModal();
   }
   function close() { if (_dlg && _dlg.open) _dlg.close(); }
@@ -78,8 +85,28 @@
     // Track what stage we're at so error messages can be specific
     let stage = 'init';
     let rawResponse = '';
+    let onDevice = false;
 
     try {
+      // EagleView and Hover are read here on the device. A QuickMeasure report, or
+      // a PDF with no words in it, goes on to the reader below, as before.
+      if (anyReport()) {
+        stage = 'reading the PDF';
+        onDevice = true;
+        if (!/pdf/i.test(file.type || '') && !/\.pdf$/i.test(file.name || '')) throw new Error('That is not a PDF. Pick the report as a PDF.');
+        if (!window.NBDMeasurePdf && window.ScriptLoader) await window.ScriptLoader.load('js/measure-pdf-import.js?v=1');
+        const P = window.NBDMeasurePdf;
+        if (!P) throw new Error('The report reader could not load. Try again in a moment.');
+        const pages = await P.readPdf(file);
+        if (run !== _run) return;
+        if (!/^(quickmeasure|picture)$/.test(P.makerOf(pages))) {
+          _data = P.parse(pages);
+          renderCheck(_data);
+          return;
+        }
+        onDevice = false;
+      }
+
       // ── Stage 1: pre-flight checks ──
       stage = 'preflight';
       if (!file.type || !file.type.includes('pdf')) {
@@ -188,6 +215,7 @@
       }
       if (!(Number(_data.roofArea) > 0)) throw new Error('No roof area found. Is this a QuickMeasure report?');
 
+      if (anyReport()) { renderCheck(_data); return; }
       statusText.textContent = 'Check these against the report, then use them.';
       renderPreview(_data);
 
@@ -210,7 +238,7 @@
       statusText.textContent = '';
       const xmark = document.createTextNode('❌ ');
       const strong = document.createElement('strong');
-      strong.textContent = 'Import failed at: ' + stage;
+      strong.textContent = onDevice ? 'Nothing was read' : 'Import failed at: ' + stage;
       const br = document.createElement('br');
       const span = document.createElement('span');
       span.style.cssText = 'font-size:11px;color:var(--m);';
@@ -262,6 +290,47 @@
     document.getElementById('qmApplyBtn').style.display = 'flex';
   }
 
+  // The numbers in boxes to confirm or fix (switch measurePdfImport).
+  const ROOF = [['roofArea', 'Roof area', 'sq ft'], ['roofFacets', 'Facets', ''], ['pitch', 'Main pitch', 'in 12'], ['ridges', 'Ridges', 'ft'], ['hips', 'Hips', 'ft'],
+    ['valleys', 'Valleys', 'ft'], ['rakes', 'Rakes', 'ft'], ['eaves', 'Eaves', 'ft'], ['dripEdge', 'Drip edge (perimeter)', 'ft'], ['flash', 'Flashing', 'ft'],
+    ['step', 'Step flashing', 'ft'], ['penetrations', 'Penetrations, used as pipe boots', ''], ['suggestedWastePct', 'Recommended waste', '%']];
+  const WALLS = [['siding', 'Siding area', 'sq ft'], ['masonry', 'Masonry area', 'sq ft'], ['openings', 'Windows and doors', ''], ['openingArea', 'Window and door area', 'sq ft'],
+    ['cornersOut', 'Outside corners', 'ft'], ['cornersIn', 'Inside corners', 'ft'], ['starterLf', 'Bottom of the siding', 'ft'], ['fascia', 'Fascia', 'ft'], ['soffit', 'Soffit', 'sq ft']];
+  function renderCheck(d) {
+    const status = $('qmStatusText'), grid = $('qmPreviewGrid'), box = $('qmPreview');
+    const line = (into, cls, text) => { const p = document.createElement('div'); p.className = cls; p.textContent = text; into.appendChild(p); };
+    const usable = d.hasRoof !== false || _walls;
+    const rows = (d.hasRoof !== false ? ROOF : []).concat(d.hasWalls ? WALLS : WALLS.filter(([k]) => d[k] != null));
+    status.textContent = '';
+    line(status, 'qm-line', (d.vendorName || 'QuickMeasure') + ' report' + (d.address ? ' for ' + d.address : '') + '. Check each number against the report and fix any that is wrong.');
+    (d.warnings || []).forEach((w) => line(status, 'qm-warn', w + ' Check which is right.'));
+    const missing = rows.filter(([k]) => d[k] == null).map((r) => r[1].toLowerCase());
+    if (missing.length) line(status, 'qm-line', 'I could not find these in the report, so they are blank: ' + missing.join('; ') + '. A blank one leaves the estimate as it is.');
+    if (!usable) line(status, 'qm-warn', 'This is a wall report, and this screen measures the roof. Add a whole-house siding job in Job Templates and import it there.');
+    grid.textContent = '';
+    rows.forEach(([k, name, unit]) => {
+      const cell = document.createElement('label'), label = document.createElement('div'), input = document.createElement('input');
+      cell.className = 'qm-cell';
+      label.textContent = name + (unit ? ' (' + unit + ')' : '');
+      input.type = 'number'; input.min = '0'; input.step = 'any'; input.className = 'qm-num';
+      input.setAttribute('inputmode', 'decimal'); input.setAttribute('data-qm', k);
+      const v = k === 'pitch' ? parseFloat(d.pitch) : d[k];
+      input.value = v == null || !isFinite(v) ? '' : String(v);
+      input.addEventListener('input', () => {
+        const n = input.value === '' ? null : Number(input.value);
+        d[k] = n == null || !isFinite(n) || n < 0 ? null : (k === 'pitch' ? n + '/12' : n);
+      });
+      cell.appendChild(label); cell.appendChild(input); grid.appendChild(cell);
+    });
+    const old = $('qmNotes'); if (old) old.remove();
+    const notes = document.createElement('div');
+    notes.id = 'qmNotes'; notes.className = 'qm-status';
+    (d.notes || []).forEach((n) => line(notes, 'qm-line', n));
+    box.appendChild(notes);
+    box.style.display = 'block';
+    $('qmApplyBtn').style.display = usable ? 'flex' : 'none';
+  }
+
   /** The report's fields as the builder's measurement names. A field the report does not give is left out. */
   function toMeasurements(d) {
     const num = (v) => { const n = Number(v); return (v == null || v === '' || !isFinite(n) || n < 0) ? null : n; };
@@ -294,9 +363,12 @@
       : 'The report recommends ' + p(reportWaste) + ' waste. Priced at ' + p(priced) + ', your minimum for this roof.';
   }
 
+  const reportName = (d) => (d && d.vendorName) || 'QuickMeasure';
+
   function apply() {
     if (!_data) return;
     const d = _data;
+    if (anyReport() && d.hasRoof !== false && !(Number(d.roofArea) > 0)) { $('qmStatusText').textContent = 'Type the roof area first.'; return; }
     if (_onApply) { const done = _onApply; close(); done(toMeasurements(d), d); return; }
     // V2 opened over the classic tab, or no classic fields on this page.
     const ui = window.EstimateV2UI, v2 = $('estV2Modal');
@@ -344,8 +416,8 @@
 
     updateEstCalc();
     close();
-    toast('QuickMeasure numbers applied', 'success');
+    toast(reportName(d) + ' numbers applied', 'success');
   }
 
-  window.NBDQuickMeasure = { open, close, toMeasurements, wasteNote };
+  window.NBDQuickMeasure = { open, close, toMeasurements, wasteNote, reportName, anyReport };
 })();

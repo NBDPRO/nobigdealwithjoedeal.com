@@ -1501,7 +1501,7 @@
           </div>
           <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
           <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
-            📎 Import a QuickMeasure PDF
+            📎 ${window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF'}
           </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
@@ -8886,14 +8886,14 @@
   async function importQuickMeasure() {
     const say = (msg) => { const el = document.getElementById('v2measureStatus'); if (el) el.textContent = msg; };
     const gen = _openGen;
-    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=2');
     const QM = window.NBDQuickMeasure;
     if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
-    QM.open({ onApply: (meas) => {
+    QM.open({ onApply: (meas, report) => {
       if (gen !== _openGen) return;
       applyImportedMeasurements(meas);
       render();
-      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+      say(QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
     } });
   }
 

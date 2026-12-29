@@ -8,7 +8,7 @@
 function openQMImportModal() {
   const fail = () => showToast('Could not open the QuickMeasure import. Try again in a moment.', 'error');
   if (!window.ScriptLoader) return Promise.resolve(fail());
-  return window.ScriptLoader.load('js/quickmeasure-import.js?v=1').then(() => (window.NBDQuickMeasure ? window.NBDQuickMeasure.open() : fail()));
+  return window.ScriptLoader.load('js/quickmeasure-import.js?v=2').then(() => (window.NBDQuickMeasure ? window.NBDQuickMeasure.open() : fail()));
 }
 
 // ══ QUICK ADD LEAD (mobile field tool) ════════════════════════════════

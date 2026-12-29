@@ -667,20 +667,36 @@
   // added later keeps these numbers. Waste: the report's, never below the pitch's.
   async function importQuickMeasure() {
     var seedKey = state.measSeedKey;
-    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=2');
     var QM = window.NBDQuickMeasure;
     if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
-    QM.open({ onApply: function (meas) {
+    QM.open({ walls: true, onApply: function (meas, report) {
       if (state.measSeedKey !== seedKey) return;   // the picks changed while the PDF was read
+      var wallNote = report && report.hasWalls ? fillWalls(report) : '';
+      if (report && report.hasRoof === false) { state.qmNote = QM.reportName(report) + ' report in. ' + wallNote; paintModal(); return; }
       var m = Object.assign({}, state.measurements, meas), v2 = window.EstimateBuilderV2;
       var own = (v2 && v2.wasteFactorForPitch) ? v2.wasteFactorForPitch((Number(m.pitch) || 6) / 12) : 1.15;
       m.waste = Math.max(own, Number(meas.reportWaste) || 0);
       Object.keys(MEAS_DEFAULTS).forEach(function (k) {
         if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
       });
-      state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
+      state.qmNote = QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.' + (wallNote ? ' ' + wallNote : '');
       paintModal();
     } });
+  }
+
+  // A wall report sizes the whole-house siding lines, as if the rep had typed them.
+  function fillWalls(report) {
+    var P = window.NBDMeasurePdf, n = 0;
+    state.selected.forEach(function (tid) {
+      var items = (getTpl(tid) || {}).items || [];
+      items.forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i], q = P && c ? P.wallQty(items, it, report) : null;
+        if (q != null) { c.qty = q; c.qtyTyped = true; n++; }
+      });
+    });
+    return n ? 'Wall numbers went on ' + n + ' siding line' + (n === 1 ? '' : 's') + (report.wallGross ? '. They count the windows and doors.' : '.') + ' Check them.'
+      : 'No whole-house siding line in this job takes the wall numbers.';
   }
 
   // A house roof and a garage roof on one job: the garage gets its own size box.
@@ -1871,7 +1887,7 @@
       (driven && fields ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
       (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
-        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
+        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 ' + (window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF') + '</button>' +
         '<div role="status">' + esc(state.qmNote || '') + '</div>'
         : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
