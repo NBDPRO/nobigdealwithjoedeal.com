@@ -1317,6 +1317,7 @@
     "refer-form-errors-visible-2026-09-28.test.js",
     "photo-queue-customer-page-2026-09-14.test.js",
     "package-decking-2026-12-28.test.js",
+    "one-line-per-job-2026-12-28.test.js",
     "ds-repull-on-return-2026-11-14.test.js",
     "ds-push-on-hide-2026-11-29.test.js",
     "ds-tab-guard-2026-11-29.test.js",
