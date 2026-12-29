@@ -98,7 +98,7 @@ group('STATIC — read side seeds annotations instead of always resetting to []'
     /photoData\.annotations/.test(openEditorBody));
   // 2026-12-29: the record is always read, and read first (photo-markup-from-original).
   ok('openEditor() reads the photo record and seeds from it',
-    /await readRecord\(photoId\)/.test(openEditorBody) && /Object\.assign\(\{\}, photoData \|\| \{\}, record\)/.test(openEditorBody));
+    /await readRecord\(photoId\)[\s\S]*Object\.assign\(\{\}, photoData \|\| \{\}, record\)/.test(openEditorBody));
 
   const switchPhotoBody = extractFunctionBody(EDITOR_SRC, 'switchPhoto');
   ok('switchPhoto() exists in the source', !!switchPhotoBody);
