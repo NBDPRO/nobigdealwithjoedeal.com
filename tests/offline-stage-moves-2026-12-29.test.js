@@ -248,7 +248,7 @@ const LATER = () => new Date(Date.now() + 5000).toISOString();
     const r = await p.W.moveCard('A', 'inspected');
     ok('the answer is lost on the way back: the card stays and waits', r === true && p.lead('A').stage === 'inspected');
     p.offline(); await p.W.moveCard('A', 'contacted');
-    ok('moving it back now is a real move: the first one may have landed', p.box.count() === 2 || S.commits.length > 1, p.box.count());
+    ok('moving it back now is a real move: the first one may have landed', p.box.count() === 2, p.box.count());
     await p.online(); await p.flush();
     const tos = S.lead('A').stageHistory.map((x) => x.to).join();
     ok('each move is on the record exactly once', tos === 'contacted,inspected,contacted' && S.commits.length === 2, tos);
@@ -260,6 +260,14 @@ const LATER = () => new Date(Date.now() + 5000).toISOString();
     p.nav.onLine = true; twin.nav.onLine = true;
     await Promise.all([p.flush(), twin.flush()]);
     ok('two open tabs that send at the same moment (no Web Locks here): still once', S.commits.length === 1 && S.lead('A').stageHistory.length === 2 && S.notes().length === 1, [S.commits.length, S.notes().length]);
+  }
+  {
+    const S = world(), p = await makePage(S, {});
+    S.dropAnswer = true;
+    await p.W.moveCard('A', 'inspected'); p.offline();
+    S.other('A', 'negotiating', LATER());
+    await p.online();
+    ok('it had landed, and somebody moved it on since: nothing is written again and nothing false is said', S.lead('A').stage === 'negotiating' && S.commits.length === 1 && p.bar() === '' && p.box.count() === 0, p.bar());
   }
   {
     const S = world(), p = await makePage(S, {});
