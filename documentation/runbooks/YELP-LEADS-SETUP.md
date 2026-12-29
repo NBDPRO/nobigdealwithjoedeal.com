@@ -25,7 +25,10 @@ Why Zapier: Yelp gives its Leads API to reseller partners only and points other 
   conversation with you until you reply, so expect Yelp's own alerts to be the only ones (step 0).
 - **The phone number, sometimes.** Yelp sends it only when the customer shares it. The card then says so.
 - **The email.** Yelp sends a relay address, never the customer's. It is not saved.
-- **What the lead cost.** Yelp bills by click. Type the month's spend in Where customers came from, Weekly.
+- **What the lead cost.** Yelp bills by the month. In Where customers came from, Weekly, **Yelp by month**, type the month's
+  bill, the Boost credit used, and Yelp's own lead count (it includes phone calls). Each lead then costs the bill over that
+  month's leads: provisional until the month is over and billed, never $0. Nothing is stored on a lead, so a late bill or
+  lead corrects it (`lead-cost-average.js`). The Monday money email reports Yelp each week from January through March 2027.
 
 ## Step 0: Yelp's own alerts (free, no code, do this first)
 
