@@ -47,9 +47,11 @@ console.log('\n1. The words');
   (w.NBD_JOB_TEMPLATES || w.JobTemplates.list()).forEach((t) => (t.items || []).forEach((i) => i.custom && known.add(String(i.custom.name).toLowerCase())));
   // Renamed in the catalog on 2026-12-26; estimates signed before that still carry the old name.
   ['drip edge upgrade (code)', 'kickout flashing at roof/wall junction (code)'].forEach((n) => known.add(n));
+  // Renamed on 2026-12-28 the same way.
+  known.add('closed valley (woven)');
   ok('every English name is one the estimates really use', low.every((n) => known.has(n)), low.filter((n) => !known.has(n)));
   const digest = crypto.createHash('sha256').update(JSON.stringify([ES.TERMS, ES.UNITS, ES.wordList(), ES.withSpanish(SAMPLE, true)])).digest('hex').slice(0, 16);
-  ok('the words are the ones version 1 was read as: change a word, raise VERSION and this pin', ES.VERSION === 1 && digest === '3e307c46ebe6c1c2', digest);
+  ok('the words are the ones version 2 has: change a word, raise VERSION and this pin', ES.VERSION === 2 && digest === 'b52ac1c83865c224', digest);
   ok('no Spanish line carries a price, a phone or a crew', !/\$|\d{3}-\d{4}/.test(ES.wordList()));
   ok('every shingle Joe sells reads as shingles, name kept', ['GAF Timberline NS', 'GAF Timberline HDZ', 'GAF Timberline UHDZ (Impact Class 4)', 'TAMKO Heritage', 'TAMKO Titan XT (Impact Class 3)', 'TAMKO StormFighter Flex (Impact Class 4)', 'TAMKO HailGuard (Class 4, tested beyond)']
     .every((n) => known.has(n.toLowerCase()) && ES.name(n).indexOf('Tejas ' + n.replace(/ \(.*/, '')) === 0));

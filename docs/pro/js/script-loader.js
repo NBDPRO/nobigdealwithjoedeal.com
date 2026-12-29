@@ -128,7 +128,7 @@
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
       'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=3',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
-      'css/sub-paperwork.css?v=1', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=3',
+      'css/sub-paperwork.css?v=2', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=4',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
       'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
@@ -238,7 +238,7 @@
       'js/document-generator.js?v=83',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=57',
+      'js/doc-preflight.js?v=58',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -327,8 +327,8 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
-      'js/estimate-catalog-xactimate.js?v=13',
-      'js/estimate-logic-engine.js?v=17',
+      'js/estimate-catalog-xactimate.js?v=16',
+      'js/estimate-logic-engine.js?v=20',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -344,18 +344,18 @@
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
-      'js/estimate-entry.js?v=2',
+      'js/estimate-entry.js?v=3',
       // Rock 2 PR 6: the estimates-list row actions (Firestore CRM ops, no
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=13',
+      'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=44',
+      'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=156',
+      'js/estimate-v2-ui.js?v=165',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -370,11 +370,11 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=26',
+      'js/job-templates-data.js?v=28',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=32',
+      'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=60',
+      'js/job-templates-ui.js?v=61',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -400,7 +400,7 @@
     // load-then-run stubs in dashboard-actions.js, so a click before the bundle
     // loads still works.
     photos: [
-      'js/photo-engine.js?v=15',
+      'js/photo-engine.js?v=16',
       // photo-queue-store.js + photo-queue-recovery.js were static-tagged
       // only on dashboard.html until 2026-09-14 — customer.html's own
       // uploadSinglePhoto never enqueued a photo into the durable IndexedDB
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=7',
-      'js/tenant-account-ui.js?v=36',
+      'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

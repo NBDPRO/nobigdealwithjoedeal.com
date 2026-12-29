@@ -37,12 +37,21 @@
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
+ *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
+ *                                              roof check needs, by slope and part, on the job's Photos tab,
+ *                                              2026-12-28)
  *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
  *                                              wrong to the job template proposal in the
  *                                              customer's email, J-075, 2026-12-26)
  *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
  *                                              left to register each TAMKO warranty and the year's count,
  *                                              platform company's owner only, J-090, 2026-12-28)
+ *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
+ *                                              shingle wrapper photo is in, 2026-12-28; the customer page
+ *                                              loads it from production.js)
+ *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
+ *                                              company asks, beside the sub picker and in Sub paperwork,
+ *                                              2026-12-28; the customer page loads it from production.js)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -82,8 +91,11 @@
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
+    roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
-    tamko: ['js/tamko-load.js?v=2']
+    tamko: ['js/tamko-load.js?v=2'],
+    shinglecheck: ['js/shingle-color-check.js?v=1'],
+    subcoverage: ['js/sub-coverage.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -99,8 +111,11 @@
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
+    roofCheckPhotos: 'roofcheck',
     quickProposal: 'quickproposal',
-    tamkoRegistrations: 'tamko'
+    tamkoRegistrations: 'tamko',
+    shingleColorCheck: 'shinglecheck',
+    subCoverage: 'subcoverage'
   };
   var requested = {};
 

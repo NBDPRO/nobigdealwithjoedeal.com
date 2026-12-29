@@ -35,7 +35,8 @@ function builder(opts) {
   w.document.getElementById = (id) => get(id) || shown[id] || (/^v2(job|tier|valleyMetalLf)/.test(id) ? w.document.createElement() : null);
   new Function('window', CARE_PLAN)(w);
   const T = w.EstimateV2UI._test, st = T.getState();
-  Object.assign(st, { jobMode: o.jobMode, mode: o.mode, tier: o.tier });
+  // By line here: NBD's own new cash roofs go out as packages (cash-roof-packages-2026-12-28).
+  Object.assign(st, { jobMode: o.jobMode, mode: o.mode, tier: o.tier, cashByLine: true });
   Object.assign(st.measurements, M);
   if (o.pickFirst) T.setRoofDetail('valley', o.pickFirst);
   if (o.preset) T.loadPreset(o.preset);
