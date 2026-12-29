@@ -456,6 +456,7 @@
     "receipt-inbox-logic-2026-11-04.test.js",
     "receipt-inbox-server-2026-11-04.test.js",
     "receipt-inbox-client-2026-11-04.test.js",
+    "material-orders-2026-12-29.test.js",
     "scan-ai-tax-2026-11-04.test.js",
     "doc-link-2026-11-04.test.js",
     "receipt-health-2026-10-18.test.js",
