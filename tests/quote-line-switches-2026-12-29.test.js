@@ -179,7 +179,7 @@ async function contract(est) {
 const POR = read('functions/portal.js'), at = POR.indexOf('    const displayRows = buildDisplayRows(priced);'), LINK = POR.slice(at, POR.indexOf('    let safeTiers = null;', at));
 const L0 = POR.indexOf('      lines:       picked'), LINES = POR.slice(L0, POR.indexOf('      tierName:    priced.tierName', L0));
 const PEND = /lines: (safeEstimate\.lines\.filter[^\n]+),\n/.exec(POR)[1];
-const link = (est) => new Function('priced', 'buildDisplayRows', 'buildDocLineItems', 'require', LINK + 'return {' + LINES + '};')(est, CER.buildDisplayRows, CER.buildDocLineItems, (m) => require(path.join('../functions', m)));
+const link = (est) => new Function('priced', 'buildDisplayRows', 'buildDocLineItems', 'packageAddOns', 'require', LINK + 'return {' + LINES + '};')(est, CER.buildDisplayRows, CER.buildDocLineItems, CER.packageAddOns, (m) => require(path.join('../functions', m)));
 function linkPage(e) {
   const root = { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
   const c = { document: { getElementById: () => root, title: '', documentElement: { style: {} } }, location: { hostname: 'x.test', search: '?token=t&estimateId=e1', origin: '' }, URLSearchParams, URL, setTimeout: () => 0, clearTimeout() {}, history: { length: 1 },
