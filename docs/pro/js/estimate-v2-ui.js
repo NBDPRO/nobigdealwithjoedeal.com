@@ -373,6 +373,7 @@
   // customer record and the server PDF (terms.validityDays / validUntil) all
   // read this, so they cannot disagree.
   const V2_MAX_TERM_DAYS = 365;   // a quote is good for a year at most (Joe, 2026-12-29); functions/esign-logic.js has the same
+  // The box's own hint in ensureModal, put back once the day is fine.
   const V2_TERM_HINT = 'Blank = 30 days from the estimate date. A year from now at most.';
   /** What the "valid through" box does with what was typed: { day: 'YYYY-MM-DD' or '', hint }. Over a year away is not taken. */
   function _v2TypedDay(v) {
@@ -1809,7 +1810,7 @@
           <div class="v2-field" id="v2validThroughField">
             <label for="v2validThrough">Estimate valid through</label>
             <input type="date" id="v2validThrough" data-state="validThrough" aria-describedby="v2validThroughHint">
-            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">${V2_TERM_HINT}</div>
+            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date. A year from now at most.</div>
           </div>
 
           <!-- Game plan row 20 (2026-12-17): the tax and Overhead & Profit lines
