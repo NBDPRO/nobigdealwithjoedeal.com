@@ -68,14 +68,14 @@
 1. Lists each missing or short item with why the work needs it, and a code section only where one clearly applies
 2. Provides photo justification for each item
 3. Shows the cost delta with OH&P calculations
-4. Drafts a professional cover letter for the supplement submission`,
+4. Drafts a short factual cover note for the homeowner, who decides whether to submit the supplement`,
       playbook: [
         'Open the NBD Pro Supplement Builder (from V2 Estimate Builder)',
         'Add denied items one by one with photos + code refs + reasoning',
         'For under-billed items, use "Modify Quantity" to show original vs new qty',
         'Generate the formal Supplement Letter PDF',
-        'Submit to adjuster via email (keep email trail)',
-        'Mark supplement as "submitted" in the CRM for follow-up tracking'
+        'Give the supplement letter to the homeowner to submit.',
+        'Mark the supplement as "submitted" in the CRM only after the homeowner submits it'
       ],
       codeRefs: ['RCO R905', 'RCO R903'],
       relatedScenarios: ['adjuster-denied-scope', 'supplement-denied', 'discovered-damage']
@@ -84,21 +84,21 @@
       id: 'supplement-denied',
       title: 'Supplement got denied',
       tagline: 'Supplement request came back denied or partial',
-      situation: 'You submitted a supplement and the carrier came back denying it or partially approving it. You need to check your facts, send what was missing, and tell the homeowner where it stands.',
+      situation: 'You submitted a supplement and the carrier came back denying it or partially approving it. You need to check your facts and give the homeowner any missing documentation.',
       priority: 'high',
       timeToResolve: 'hours',
       prompt: `My supplement for claim [claim #] with [carrier] came back [denied/partially approved]. Denied items: [list]. Their stated reason: [reason]. Help me:
 
 1. Read their stated reason and list which facts about the work it leaves open
-2. Draft a short reply that answers only those facts: photos, measurements, maker instructions, and a code section where one clearly applies
+2. Draft a short factual summary for the homeowner, who decides whether to send it: photos, measurements, maker instructions, and a code section where one clearly applies
 3. Write a plain note to the homeowner: what was turned down, what it means for the job, and that the next step on the claim is theirs
 4. Say what I should do about the work itself while we wait`,
       playbook: [
         'Read the reason they gave, word for word',
-        'Send what was missing: photos, measurements, maker instructions, the code section if one clearly applies',
+        'Give the homeowner what was missing: photos, measurements, maker instructions, and the code section if one clearly applies. The homeowner decides whether to send it.',
         'Keep it to facts about the work. Do not argue what the policy covers',
         'Tell the homeowner what was turned down and what it means for the job',
-        'The homeowner decides what to do next with their insurer. Agree in writing on anything they will pay for themselves before doing it'
+        'The homeowner decides what to do next with their insurer. Before doing any extra work, get the homeowner\'s written agreement to the work and its price. On Kentucky insurance jobs, nothing is due at signing; payment waits until the insurer\'s written coverage decision and the cancellation period have passed'
       ],
       codeRefs: ['RCO R905', 'RCO R903.2', 'RCO R1003.20 (crickets)', 'RCO R806 (ventilation)'],
       relatedScenarios: ['partial-approval', 'adjuster-escalation']
@@ -138,12 +138,12 @@
       prompt: `Help me explain ACV vs RCV to a customer named [name] in plain English. Their policy: [carrier, claim #]. ACV amount: [$]. Depreciation: [$]. RCV: [$]. Draft:
 
 1. A simple 3-paragraph explanation they can understand
-2. A visual breakdown of the math showing "You get the ACV now, the depreciation after we complete the work"
-3. A reassurance paragraph about why this is normal and how NBD handles it`,
+2. A plain list of the amounts shown on the insurer's documents, stating that the insurer decides if and when it will pay any depreciation
+3. A short paragraph stating our own payment schedule from the agreement, and that questions about insurance payments go to the homeowner's insurer or agent.`,
       playbook: [
         'Sit down with the customer and the policy declaration',
-        'Show them where the policy says ACV or RCV: "This page says how your insurer pays. They can tell you what applies to your claim"',
-        'Explain: "ACV is what the roof is worth TODAY. RCV is new. Depreciation is the difference."',
+        'Say: "Your insurer or agent can explain how actual cash value and replacement cost value apply to your policy."',
+        'Explain in general terms only: "ACV means actual cash value. RCV means replacement cost value. Your insurer can tell you how these are calculated for your claim."',
         'Reassure: "Your payments follow the payment schedule in your agreement. After completion, we send the final invoice. Your insurer decides whether it will release any recoverable depreciation."',
         // 2026-09-25 (deposit rule, deposit-rule.js): was "the 50/50 deposit
         // structure" — not the insurance rule.
@@ -274,13 +274,13 @@
         'Acknowledge their concern: "I understand, that makes sense"',
         'Be honest about the risk: show them the spots that can leak over winter',
         'If they mention insurance: "Your policy sets the deadline. Your insurer or agent can tell you the date"',
-        'Offer financing: "We have zero-down financing for 6 months to bridge you to tax refund"',
-        'Mention the manufacturer warranty clock: "Shingle warranty starts today, not when the storm hit"',
+        'On Kentucky insurance jobs, do not offer a discount, rebate or anything else of value tied to the insurance',
+        'Mention the manufacturer warranty only in general terms: "The shingle maker\'s warranty says when coverage starts. Ask me for the current warranty for the product you choose."',
         'Final ask: "Can I at least leave you dated photos, so you have them whatever you decide?"',
         'If they still say no: book a follow-up call in 2 weeks'
       ],
       codeRefs: [],
-      relatedScenarios: ['customer-shopping-around', 'financing-objection', 'insurance-claim-deadline']
+      relatedScenarios: ['customer-shopping-around', 'financing-objection']
     },
     {
       id: 'customer-shopping-around',
@@ -388,7 +388,7 @@
         'Leave them a business card with your photo and warranty info'
       ],
       codeRefs: [],
-      relatedScenarios: ['customer-wants-to-wait', 'insurance-denial-risk']
+      relatedScenarios: ['customer-wants-to-wait']
     },
     {
       id: 'customer-is-handy',

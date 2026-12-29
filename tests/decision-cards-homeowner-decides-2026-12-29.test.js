@@ -40,8 +40,11 @@ for (const id of ['adjuster-denied-scope', 'supplement-denied', 'reinspection-re
 }
 ok('a denied scope is answered with compatibility and repairability', /compatible shingle still available/.test(say('adjuster-denied-scope')) && /can the area be repaired/.test(say('adjuster-denied-scope')));
 ok('no card quotes a filing deadline or pushes filing a claim to close a sale', !/filing deadline|get the claim filed|you have until \[date\]|nothing to lose|what do you have to lose/i.test(src));
+ok('no supplement is sent by us: the homeowner submits it', !/Submit to adjuster|supplement submission/i.test(say('partial-approval') + say('supplement-denied')) && /homeowner to submit/.test(say('partial-approval')));
+ok('ACV and RCV: the insurer explains the policy, we state our own schedule', !/where the policy says|worth TODAY|You get the ACV now/i.test(say('acv-vs-rcv')) && /insurer or agent can explain/.test(say('acv-vs-rcv')));
+ok('the waiting card offers no financing and no warranty clock (Joe, 2026-12-29)', !/zero-down|warranty starts today|tax refund/i.test(say('customer-wants-to-wait')));
 const ids = new Set((src.match(/\n {6}id: '([^']+)'/g) || []).map((m) => m.split("'")[1]));
-ok('the four rewritten cards link only to cards that exist', ['adjuster-denied-scope', 'supplement-denied', 'reinspection-request', 'adjuster-escalation'].every((id) => DE.findScenario(id).relatedScenarios.every((r) => ids.has(r))));
+ok('the rewritten cards link only to cards that exist', ['adjuster-denied-scope', 'supplement-denied', 'reinspection-request', 'adjuster-escalation', 'customer-wants-to-wait', 'new-roof-not-needed'].every((id) => DE.findScenario(id).relatedScenarios.every((r) => ids.has(r))));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
