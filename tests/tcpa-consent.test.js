@@ -30,6 +30,7 @@ const fs = require('fs');
 const path = require('path');
 
 const C = require('../functions/tcpa-consent');
+const kit = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0;
@@ -444,18 +445,19 @@ check('T35b only v4 mentions missed calls: every older version still says exactl
   assert.ok(!/miss a call/.test(C.CONSENT_TEXTS[C.STORM_ALERTS_CONSENT_VERSION]), 'Storm Alerts is its own opt-in');
 });
 
-check('T35c each box carries the version of the words printed beside it, and its script posts it', () => {
-  for (const [file, id, v, js] of [
-    ['docs/roof-health-report.html', 'ins-consent', C.INSPECT_CONSENT_VERSION, 'docs/assets/js/inspect-form.js'],
-    ['docs/estimate.html', 'tcpaConsent', C.ESTIMATE_CONSENT_VERSION, 'docs/assets/js/inline/4053149b2f.js'],
-    ['docs/roof-check.html', 'rc-consent', C.CONSENT_VERSION, 'docs/assets/js/roof-check.js'],
-    ['docs/assets/js/quick-lead-form.js', "' + uid + '-consent", C.CONSENT_VERSION, 'docs/assets/js/quick-lead-form.js'],
+// That each script posts the box's version is run, not read, in the suites that
+// execute the forms: inspect-short-form, roof-check-merge, lead-form-feedback
+// (quick form) and estimate-funnel-unblock (all three saves).
+check('T35c each box carries the version of the words printed beside it', () => {
+  for (const [file, id, v] of [
+    ['docs/roof-health-report.html', 'ins-consent', C.INSPECT_CONSENT_VERSION],
+    ['docs/estimate.html', 'tcpaConsent', C.ESTIMATE_CONSENT_VERSION],
+    ['docs/roof-check.html', 'rc-consent', C.CONSENT_VERSION],
+    ['docs/assets/js/quick-lead-form.js', "' + uid + '-consent", C.CONSENT_VERSION],
   ]) {
-    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    assert.ok(src.includes('id="' + id + '" data-consent-version="' + v + '"'), file + ': the box does not carry ' + v);
-    const code = fs.readFileSync(path.join(ROOT, js), 'utf8');
-    const posts = (code.match(/tcpaConsent(?::| =) (?:consent|document)/g) || []).length;
-    assert.ok(posts > 0 && (code.match(/tcpaConsentShown(?::| =) /g) || []).length === posts, js + ': a save posts the box without the wording it showed');
+    const box = kit.parseTags(fs.readFileSync(path.join(ROOT, file), 'utf8')).byId(id);
+    assert.ok(box && box.tag === 'input', file + ': no consent box');
+    assert.strictEqual(box.attr('data-consent-version'), v, file);
   }
 });
 

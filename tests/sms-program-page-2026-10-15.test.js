@@ -21,6 +21,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const C = require(path.join(ROOT, 'functions', 'tcpa-consent.js'));
+const kit = require('./lib/src-kit');
 
 let pass = 0, fail = 0;
 function ok(label, cond, detail) {
@@ -51,7 +52,12 @@ ok('P8 optional on /roof-health-report and /estimate, required on /storm-alerts'
 ok('P9 the /privacy no-sharing sentence, verbatim',
   text.includes('No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Text messaging opt-in data and consent will not be shared with any third parties.'));
 ok('P10 links /privacy, /privacy#sms-terms and /terms', ['href="/privacy"', 'href="/privacy#sms-terms"', 'href="/terms"'].every((h) => own.includes(h)));
-ok('P12 a phone call is not an opt-in, and Storm Alerts alone does not cover missed-call texts (2026-12-29)', /A phone call to us is not an opt-in/.test(text) && /not for Storm Alerts-only sign-ups/.test(text));
+{
+  // Read off the page's own list and paragraphs, not the file's text.
+  const page = kit.parseTags(raw), said = (tag, words) => page.$$(tag).some((el) => el.text.includes(words));
+  ok('P12 a phone call is not an opt-in, and Storm Alerts alone does not cover missed-call texts (2026-12-29)',
+    said('p', 'A phone call to us is not an opt-in.') && said('li', 'if we miss a call from the number you gave us, when the box you checked says so (not for Storm Alerts-only sign-ups)'));
+}
 ok('P11 no "text us first" opt-in path', !/text(ing)? us first/i.test(text));
 
 console.log('\nThe opt-in forms: link, screenshot, exact wording');

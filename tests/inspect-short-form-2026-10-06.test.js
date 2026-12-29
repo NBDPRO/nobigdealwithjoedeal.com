@@ -107,7 +107,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     };
     const form = mk('inspectForm', { fields: () => ({ name: 'Pat Example', address: '12 Elm St, Goshen OH', phone: '8595550100', nbd_hp: '' }) });
     mk('f-name', { value: 'Pat Example' }); mk('f-address', { value: '12 Elm St, Goshen OH' }); mk('f-phone', { value: '8595550100' });
-    mk('ins-consent', { checked: consent !== false }); mk('inspectSubmit'); mk('inspectSuccess');
+    mk('ins-consent', { checked: consent !== false, attrs: { 'data-consent-version': 'wording-on-this-page' } }); mk('inspectSubmit'); mk('inspectSuccess');
     mk('insThanksTitle', { textContent: 'Joe will reply within 24 hours, usually the same day' }); mk('insThanksText', { textContent: 'default' });
     mk('insPickTime', { hidden: true, attrs: { href: 'https://cal.com/nobigdeal/roof-inspection' } });
     mk('insDetails', { hidden: true }); mk('insDetailsSave'); mk('insDetailsStatus'); mk('insIntakeAfter');
@@ -141,6 +141,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     const d = (r.calls[0] || {}).data || {};
     ok('the submit posts the first-screen fields + the scheduling choice + consent', r.calls.length === 1 && d.name && d.address && d.phone && d.scheduling === 'calendar' && d.tcpaConsent === true && d.source === '/inspect', d);
     ok('...asks for the follow-up grant (wantsFollowUp)', d.wantsFollowUp === true);
+    ok('...and the version of the wording this page showed (J-097, 2026-12-29)', d.tcpaConsentShown === 'wording-on-this-page', d.tcpaConsentShown);
     const nr = runInspect({ scheduling: 'calendar', consent: false });
     await tick(); await tick();
     const nd = (nr.calls[0] || {}).data || {};
