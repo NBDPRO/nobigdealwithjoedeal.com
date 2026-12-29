@@ -5606,9 +5606,8 @@
     _applyKySigningGate();
     _applySaveCopyGate();
     _paintCustLink();
-    // F7: debounced autosave on every render. Cheap — just a JSON
-    // write to localStorage. Firestore backup fires on a slower
-    // cadence so network blips don't cost the rep their work.
+    // F7: debounced autosave on every render, to localStorage. The Firestore
+    // backup fires on a slower cadence.
     saveDraftDebounced();
     _v2PaintRoofBrand();
     _paintRoofDetails();
