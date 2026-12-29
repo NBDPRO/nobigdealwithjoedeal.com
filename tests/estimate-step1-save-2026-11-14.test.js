@@ -167,7 +167,7 @@ function mkRes() {
 
       const doc = { firstName: 'Pat', phone: '5135550102', email: 'pat@example.test', tcpaConsent: true, tcpaConsentAt: { atMs: 1 }, source: 'estimate-funnel-v2' };
       const ackEmails = () => emails.filter((e) => !/New lead/.test(e.subject || ''));
-      const ackTexts = () => texts.filter((m) => /Got your estimate request|ot your estimate request/.test(m.body || ''));
+      const ackTexts = () => texts.filter((m) => /[Ww]e got your request\./.test(m.body || ''));
       await LA.leadAlertEstimate.__handler({ data: { data: () => Object.assign({}, doc) }, params: { leadId: 'ctl' } });
       ok('control (switches on): a finished estimate gets the ack email', ackEmails().length === 1, emails.map((e) => e.subject));
       ok('control (switches on): …and the ack text', ackTexts().length === 1, texts.map((t) => t.body));

@@ -425,7 +425,7 @@ function fromLeadStamps(collection, id, d) {
   }
   if (d.ackSmsSentAt) {
     out.push(base(Object.assign({}, common, { id: 'ack_sms_' + collection + '_' + id, channel: 'sms', automation: 'lead_ack_text', atMs: toMs(d.ackSmsSentAt),
-      outcome: 'sent', toKey: phoneKey(phone), toDisplay: maskPhone(phone), templateId: 'lead_ack_sms', text: 'Got your estimate request',
+      outcome: 'sent', toKey: phoneKey(phone), toDisplay: maskPhone(phone), templateId: 'lead_ack_sms', text: 'We got your request',
       consent: consentOf(d) })));
   }
   if (d.followUpEmailSentAt) {

@@ -780,7 +780,7 @@ async function ackHomeownerSms(collection, d, leadId, target) {
     const msg = await client.messages.create({
       to,
       from: TWILIO_PHONE_NUMBER.value(),
-      body: `${firstName ? firstName + ' — g' : 'G'}ot your estimate request. This is Joe with No Big Deal Home Solutions — I'll call you shortly. Urgent? Call/text me at (859) 420-7382. Reply STOP to opt out.`,
+      body: `${firstName ? firstName + ', we' : 'We'} got your request. Urgent? Call or text me at (859) 420-7382. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`,
     });
     logger.info('leadAck: sms queued', { collection, leadId, sid: msg.sid });
     if (leadId) {

@@ -102,10 +102,12 @@ ok('no other opt-out wording than "Reply STOP to opt out"', !hits.length, hits.s
   const samples = (sec.match(/```\r?\n([\s\S]*?)\r?\n```/g) || []).map((b) => b.replace(/```\r?\n?/g, '').trim());
   ok('packet: three sample messages found', samples.length === 3, String(samples.length));
   samples.forEach((s, i) => ok('sample ' + (i + 1) + ' carries a STOP line', /Reply STOP to opt out\.$|Reply HELP for help, STOP to opt out\.$/.test(s), s));
-  // Sample 2 is the storm-watch template, with its two variables.
+  // The storm-watch template, with its two variables. Reworded 2026-12-29 (J-097): the packet
+  // keeps October's sample 2 as registered and records the words the code sends now beside it.
   const sw = read('functions/storm-watch.js');
-  const tpl = samples[1] && samples[1].replace('{event}', '${eventLabel(a.event)}').replace('{city}', "${a.event.city || 'your area'}");
-  ok('sample 2 is functions/storm-watch.js\'s storm alert, word for word', !!tpl && sw.indexOf(tpl) !== -1, tpl);
+  const now = (packet.match(/New sample for the storm alert: `([^`]+)`/) || [])[1];
+  const tpl = now && now.replace('{event}', '${eventLabel(a.event)}').replace('{city}', "${a.event.city || 'your area'}");
+  ok('the packet\'s new storm sample is functions/storm-watch.js\'s storm alert, word for word', !!tpl && sw.indexOf(tpl) !== -1, tpl);
   ok('sample 3 is the START reply', samples[2] === K.startReply(K.NBD_BRAND));
   const consent = 'Reply STOP to opt out, HELP for help.';
   ok('packet: the consent wording the pages show keeps "' + consent + '"', packet.indexOf(consent) !== -1 && read('docs/roof-health-report.html').indexOf(consent) !== -1);

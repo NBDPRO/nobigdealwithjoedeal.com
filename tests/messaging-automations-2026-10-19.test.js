@@ -75,7 +75,7 @@ async function runAlert(opts, env, fireTwice) {
   ok('both on but the MASTER switch off -> no ack text', r.toHomeowner.length === 0);
   r = await runAlert({}, { LEAD_ACK_SMS_ENABLED: 'true' });
   ok('env + automation + global all on (+ stored consent) -> exactly ONE ack text', r.toHomeowner.length === 1, String(r.toHomeowner.length));
-  ok('...and it is the registered sample (names Joe / the business, has STOP)', r.toHomeowner[0] && /got your estimate request/.test(r.toHomeowner[0].body) && /Reply STOP/.test(r.toHomeowner[0].body), r.toHomeowner[0] && r.toHomeowner[0].body);
+  ok('...and it is the confirmation text (signed Joe Deal / the business, has STOP)', r.toHomeowner[0] && /we got your request\. .*Joe Deal \/ No Big Deal Home Solutions\./.test(r.toHomeowner[0].body) && /Reply STOP/.test(r.toHomeowner[0].body), r.toHomeowner[0] && r.toHomeowner[0].body);
   r = await runAlert({}, { LEAD_ACK_SMS_ENABLED: 'true' }, true);
   ok('the trigger firing TWICE for one lead still sends ONE text (dedupe per recipient + template + lead)', r.toHomeowner.length === 1, String(r.toHomeowner.length));
   r = await runAlert({ lead: { tcpaConsent: false } }, { LEAD_ACK_SMS_ENABLED: 'true' });

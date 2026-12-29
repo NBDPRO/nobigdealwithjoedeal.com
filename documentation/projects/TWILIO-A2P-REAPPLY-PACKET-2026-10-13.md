@@ -324,6 +324,15 @@ functions automatically, `.github/workflows/firebase-deploy.yml`; check that
 run is green before submitting). `tests/sms-optional-consent-brand-2026-10-15.test.js`
 pins samples 1 and 3 and the storm template.
 
+**Update 2026-12-29 (J-097): two of the code's texts changed after this
+registration.** Samples 1 and 2 above stay as the October campaign was
+approved with them. Both senders are switched off. Before either is turned
+on, the new campaign (missed-call texts) has to be verified with the words
+the code sends now:
+
+- New sample for the request confirmation: `{first_name}, we got your request. Urgent? Call or text me at (859) 420-7382. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`
+- New sample for the storm alert: `No Big Deal Home Solutions Storm Alert: {event} reported near {city}. If you want to talk about your roof, you can reply here. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`
+
 **Other customer texts, renamed but not pasted.** The NWS-warning storm text
 (`functions/sms-functions.js` `runCheckStormAlerts`, to the same
 subscribers) now starts "⛈️ No Big Deal Home Solutions Storm Alert:". The six
