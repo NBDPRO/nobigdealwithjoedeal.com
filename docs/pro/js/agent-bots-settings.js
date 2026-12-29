@@ -84,7 +84,10 @@
   function keyRows(ks) {
     return (ks || []).map((k) => '<div class="ab-key-row"><span class="ab-mono">' + esc(k.prefix) + '…</span>' +
       '<span class="ab-meta">' + (PLATS[k.platform] || 'Untagged') + ' · made ' + esc(when(k.createdAt)) + ' · last used ' + esc(when(k.lastUsedAt)) + '</span>' +
-      '<button type="button" class="ab-link-btn" data-ab-act="revoke" data-ab-id="' + esc(k.id) + '">Revoke</button></div>').join('');
+      '<button type="button" class="ab-link-btn" data-ab-act="revoke" data-ab-id="' + esc(k.id) + '">Revoke</button></div>' +
+      // Only a key the server says may ever have it (NBD's Henry key, J-110); off until the owner ticks it.
+      (typeof k.draftEstimates === 'boolean' ? '<label class="ab-switch"><input type="checkbox" data-ab-change="draftEstimates" data-ab-id="' + esc(k.id) + '"' + (k.draftEstimates ? ' checked' : '') + '> <span>This key may draft roof estimates</span></label>' +
+        '<div class="ab-meta">Drafts only, at your Company Prices. They wait in your Agent inbox. It can’t set a price, send, sign or delete.</div>' : '')).join('');
   }
 
   function freshHtml(d) {
@@ -299,6 +302,14 @@
   });
   document.addEventListener('change', async (ev) => {
     const t = ev.target;
+    if (t && t.matches && t.matches('#agentBotsMount [data-ab-change="draftEstimates"]')) {
+      const want = !!t.checked;
+      if (want && !(await ask('Let this key draft roof estimates? They stay drafts in your Agent inbox until you approve one.'))) { t.checked = false; return; }
+      t.disabled = true;
+      try { await callable('saveAgentSettings', { keyGrant: { id: t.dataset.abId, grant: 'estimate_draft', on: want } }); toast(want ? 'This key may draft estimates' : 'This key can no longer draft estimates', 'success'); await load(); }
+      catch (e) { t.checked = !want; toast((e && e.message) || 'Could not save', 'error'); t.disabled = false; }
+      return;
+    }
     if (!t || !t.matches || !t.matches('#agentBotsMount [data-ab-change="enabled"]')) return;
     const on = !!t.checked;
     if (!on && !(await ask('Turn bots off? Every bot key of this company stops working until you turn them back on.'))) { t.checked = true; return; }

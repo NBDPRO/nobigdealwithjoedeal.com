@@ -6169,6 +6169,8 @@
     }
     if (callSrc) _callPrefillStart(leadId, callSrc);
     else if (first && !leadId && !kept) _offerRemoteDraft(opts);
+    // A bot's draft from the Agent inbox puts its roof facts in now (estimate-agent-draft.js).
+    if (typeof opts.onStarted === 'function') opts.onStarted();
   }
 
   // The cross-device copy (estimate_drafts/{uid}), looked at on the first new
