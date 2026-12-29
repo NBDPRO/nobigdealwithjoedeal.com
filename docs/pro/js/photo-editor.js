@@ -95,6 +95,13 @@
     // and whether the doc already carries an originalUrl/originalStoragePath
     // backup, so a save-over only writes the backup once, ever.
     origUrl: null, origStoragePath: null, hasOriginalBackup: false,
+    // 2026-12-29: the picture on the photo record already has its shapes drawn
+    // in (isAnnotated). Reopening it drew the saved shapes a second time over
+    // the drawn-in ones, so moving or deleting one changed nothing.
+    //   isFlat        the record's picture has shapes drawn in
+    //   fromOriginal  the editor loaded the clean original underneath instead
+    //   recordRead    the photo record itself was read (not just a list row)
+    isFlat: false, fromOriginal: false, recordRead: true,
 
     // Tags
     damageType: '', severity: '', location: '', phase: 'Before', notes: '', tags: [],
@@ -252,6 +259,76 @@
       };
       trySigned();
     });
+  }
+
+  /* The clean picture an annotated photo's shapes belong on, or null.
+     A save-over keeps it as originalUrl; a saved copy names its source photo. */
+  async function cleanOriginalOf(d) {
+    if (!d || d.isAnnotated !== true) return null;
+    if (d.originalUrl) return d.originalUrl;
+    if (!d.originalPhotoId || !window.getDoc) return null;
+    try {
+      const snap = await window.getDoc(window.doc(window.db, 'photos', d.originalPhotoId));
+      const src = snap.exists() ? snap.data() : null;
+      if (!src) return null;
+      return src.originalUrl || (src.isAnnotated === true ? null : src.url) || null;
+    } catch (e) { return null; }
+  }
+
+  function cappedSize(w, h) {
+    if (w > 1600) { h = Math.round(1600 * (h / w)); w = 1600; }
+    if (h > 1000) { w = Math.round(1000 * (w / h)); h = 1000; }
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+
+  /* Load the picture to draw on and set the canvas size. For an annotated
+     photo that is the clean original, at the size the shapes were drawn at
+     (the drawn-in picture's own size). If the original is missing, will not
+     load, or has another shape, the drawn-in picture is used as before. */
+  async function loadPicture(url, d) {
+    S.isFlat = !!(d && d.isAnnotated === true);
+    S.fromOriginal = false;
+    const clean = await cleanOriginalOf(d);
+    const flat = await loadImage(url);
+    if (clean && clean !== url) {
+      try {
+        const orig = await loadImage(clean);
+        if (Math.abs(orig.width / orig.height - flat.width / flat.height) < 0.02) {
+          S.fromOriginal = true;
+          S.originalImage = orig;
+          S.imgW = flat.width; S.imgH = flat.height;
+          // The light and contrast that were drawn in at the last save.
+          S.brightness = Number(d.markupBrightness) || 0;
+          S.contrast = Number(d.markupContrast) || 0;
+          return;
+        }
+      } catch (e) { console.warn('[editor] clean original did not load, using the marked picture'); }
+    }
+    S.originalImage = flat;
+    const size = cappedSize(flat.width, flat.height);
+    S.imgW = size.w; S.imgH = size.h;
+  }
+
+  /* The photo's own record. A list row (the customer page's photo grid) leaves
+     out the saved shapes, the clean original and the scale note, so opening
+     from one lost all three on the next save. null = it could not be read. */
+  async function readRecord(photoId) {
+    if (!photoId || !window.getDoc || !window.db) return null;
+    try {
+      const snap = await Promise.race([
+        window.getDoc(window.doc(window.db, 'photos', photoId)),
+        new Promise((r) => setTimeout(() => r(null), 6000))
+      ]);
+      return snap && snap.exists() ? snap.data() : null;
+    } catch (e) { console.warn('Could not load photo metadata:', e); return null; }
+  }
+
+  function trackOriginal(d, photoUrl) {
+    // Track the live url/storagePath + whether a pristine backup already
+    // exists, so a save-over backs it up exactly once (see uploadBlob()).
+    S.origUrl = d.url || photoUrl || null;
+    S.origStoragePath = d.storagePath || null;
+    S.hasOriginalBackup = !!(d.originalUrl || d.originalStoragePath);
   }
 
   /* ==========================================
@@ -955,12 +1032,18 @@
     // saved copy's stored adjustments reset to 0 — otherwise reopening would
     // double-apply them. annotations: the vector shapes are persisted on
     // every save so a photo reopens with its shapes still editable.
+    // markupBrightness / markupContrast keep what was drawn in, so reopening
+    // from the clean original looks the same.
+    const baked = flattened || S.fromOriginal;
+    // Record not read (no signal): never blank what we could not see.
+    const unread = S.recordRead === false;
     return {
       damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location,
       phase: S.phase, phaseSource: 'tag', notes: S.notes, tags: S.tags,
-      scaleNote: S.scaleNote,
-      brightness: flattened ? 0 : S.brightness, contrast: flattened ? 0 : S.contrast,
-      annotations: JSON.parse(JSON.stringify(annotations))
+      ...(unread && !S.scaleNote ? {} : { scaleNote: S.scaleNote }),
+      brightness: baked ? 0 : S.brightness, contrast: baked ? 0 : S.contrast,
+      ...(baked ? { markupBrightness: S.brightness, markupContrast: S.contrast } : {}),
+      ...(unread && !annotations.length ? {} : { annotations: JSON.parse(JSON.stringify(annotations)) })
     };
   }
 
@@ -1032,13 +1115,14 @@
     // for a page where PhotoEngine cannot load at all.
     try {
       const extra = {};
-      if (overwrite && !S.hasOriginalBackup && S.origUrl && S.origStoragePath) {
+      if (overwrite && !S.hasOriginalBackup && !S.isFlat && S.origUrl && S.origStoragePath) {
         extra.originalUrl = S.origUrl;
         extra.originalStoragePath = S.origStoragePath;
       }
       const queued = await _queuedSave(overwrite && S.photoId ? 'over' : 'copy', blob, _metaNow(true), extra);
       if (queued === true) {
         if (extra.originalUrl) S.hasOriginalBackup = true;
+        if (overwrite) S.isFlat = true;
         S.hasUnsaved = false;
         return;
       }
@@ -1066,7 +1150,8 @@
       // annotations: also persist the vector shapes here (not just the
       // baked-in pixels) so a flattened photo can still be reopened with
       // its shapes editable, instead of only the flattened image.
-      const meta = { damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location, phase: S.phase, notes: S.notes, tags: S.tags, scaleNote: S.scaleNote, isAnnotated: true, annotatedAt: window.serverTimestamp(), brightness: 0, contrast: 0, annotations: JSON.parse(JSON.stringify(annotations)) };
+      const meta = { damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location, phase: S.phase, notes: S.notes, tags: S.tags, scaleNote: S.scaleNote, isAnnotated: true, annotatedAt: window.serverTimestamp(), brightness: 0, contrast: 0, markupBrightness: S.brightness, markupContrast: S.contrast, annotations: JSON.parse(JSON.stringify(annotations)) };
+      if (S.recordRead === false) { if (!annotations.length) delete meta.annotations; if (!S.scaleNote) delete meta.scaleNote; }
       if (overwrite && S.photoId) {
         // storagePath moves with the save-over: url and storagePath must
         // point at the SAME object (deletion + pipeline stamping both key
@@ -1082,12 +1167,13 @@
         // flattened copy. S.hasOriginalBackup (read from the doc at open
         // time) guards against a later save-over clobbering the real
         // original with an already-annotated intermediate copy.
-        if (!S.hasOriginalBackup && S.origUrl && S.origStoragePath) {
+        if (!S.hasOriginalBackup && !S.isFlat && S.origUrl && S.origStoragePath) {
           patch.originalUrl = S.origUrl;
           patch.originalStoragePath = S.origStoragePath;
         }
         await window.updateDoc(window.doc(window.db, 'photos', S.photoId), patch);
         if (patch.originalUrl) S.hasOriginalBackup = true;
+        S.isFlat = true;
       } else {
         // Use the resolved authUid (guaranteed non-empty above), not the raw
         // S.userId — S.userId is '' when the editor was opened while
@@ -1806,13 +1892,9 @@
     S.brightness = Number(photo && photo.brightness) || 0;
     S.contrast = Number(photo && photo.contrast) || 0;
     try {
-      S.originalImage = await loadImage(url);
-      S.imgW = S.originalImage.width;
-      S.imgH = S.originalImage.height;
-      if (S.imgW > 1600) { const ratio = S.imgH / S.imgW; S.imgW = 1600; S.imgH = S.imgW * ratio; }
-      if (S.imgH > 1000) { const ratio = S.imgW / S.imgH; S.imgH = 1000; S.imgW = S.imgH * ratio; }
-      S.imgW = Math.round(S.imgW);
-      S.imgH = Math.round(S.imgH);
+      const rec = (photo && typeof photo === 'object') ? photo : {};
+      trackOriginal(rec, url);
+      await loadPicture(url, rec);
       initCanvases();
       renderImage();
       // Restore this photo's own saved shapes (falls back to blank for a
@@ -1944,6 +2026,21 @@
     undoStack = [];
     redoStack = [];
     S.origUrl = null; S.origStoragePath = null; S.hasOriginalBackup = false;
+    S.isFlat = false; S.fromOriginal = false; S.recordRead = true;
+
+    if (photoId) {
+      const record = await readRecord(photoId);
+      S.recordRead = !!record;
+      if (record) photoData = Object.assign({}, photoData || {}, record);
+      // A marked photo's shapes and clean original live on the record. Saving
+      // without them would keep the marked picture as the "original".
+      else if (photoData && photoData.isAnnotated) {
+        toast('This photo has saved marks that need a signal to open. Try again when you are back online.', 'error');
+        closeEditor();
+        return;
+      }
+      S.photoData = photoData;
+    }
 
     if (photoData) {
       S.damageType = _dmgNorm(photoData.damageType);
@@ -1961,25 +2058,14 @@
       // Save Tags / Save, not just live in-memory) instead of always
       // starting blank — see saveTagsOnly()/uploadBlob().
       annotations = Array.isArray(photoData.annotations) ? JSON.parse(JSON.stringify(photoData.annotations)) : [];
-      // Track the live url/storagePath + whether a pristine backup already
-      // exists, so a save-over backs it up exactly once (see uploadBlob()).
-      S.origUrl = photoData.url || photoUrl || null;
-      S.origStoragePath = photoData.storagePath || null;
-      S.hasOriginalBackup = !!(photoData.originalUrl || photoData.originalStoragePath);
+      trackOriginal(photoData, photoUrl);
     } else {
       S.damageType = ''; S.severity = ''; S.location = ''; S.phase = 'Before'; S.notes = ''; S.tags = [];
       S.scaleNote = '';
     }
 
     try {
-      S.originalImage = await loadImage(photoUrl);
-      S.imgW = S.originalImage.width;
-      S.imgH = S.originalImage.height;
-      // Cap canvas size for performance
-      if (S.imgW > 1600) { const ratio = S.imgH / S.imgW; S.imgW = 1600; S.imgH = Math.round(S.imgW * ratio); }
-      if (S.imgH > 1000) { const ratio = S.imgW / S.imgH; S.imgH = 1000; S.imgW = Math.round(S.imgH * ratio); }
-      S.imgW = Math.round(S.imgW);
-      S.imgH = Math.round(S.imgH);
+      await loadPicture(photoUrl, photoData);
 
       buildEditor();
       initCanvases();
@@ -1990,6 +2076,7 @@
       // so tags passed in via photoData couldn't be removed until a new tag was
       // added. refreshTags() re-renders the same chips + binds their handlers.
       refreshTags();
+      refreshAnnList(); // the same for the saved shapes' list and its delete buttons
       render();
 
       // Fit after layout settles — double rAF ensures DOM has painted
@@ -2000,34 +2087,6 @@
         });
       });
 
-      // Load existing photo metadata from Firestore
-      if (photoId && !photoData) {
-        try {
-          const docSnap = await window.getDoc(window.doc(window.db, 'photos', photoId));
-          if (docSnap.exists()) {
-            const d = docSnap.data();
-            S.damageType = _dmgNorm(d.damageType); S.severity = d.severity || '';
-            S.location = d.location || ''; S.phase = d.phase || 'Before';
-            S.notes = d.notes || ''; S.tags = d.tags || [];
-            S.scaleNote = d.scaleNote || '';
-            S.brightness = Number(d.brightness) || 0;
-            S.contrast = Number(d.contrast) || 0;
-            // Restore previously-saved vector shapes instead of leaving the
-            // blank array openEditor() started with — the read-side half of
-            // saveTagsOnly()/uploadBlob() persisting them.
-            annotations = Array.isArray(d.annotations) ? JSON.parse(JSON.stringify(d.annotations)) : [];
-            S.origUrl = d.url || photoUrl || null;
-            S.origStoragePath = d.storagePath || null;
-            S.hasOriginalBackup = !!(d.originalUrl || d.originalStoragePath);
-            // Refresh panel fields + sliders, then repaint with the
-            // loaded adjustments (this branch runs after the first render).
-            refreshPanelFields();
-            renderImage(); render();
-            refreshAnnList();
-          }
-        } catch (e) { console.warn('Could not load photo metadata:', e); }
-      }
-
     } catch (err) {
       console.error('Editor open error:', err);
       toast('Failed to open editor: ' + err.message, 'error');
@@ -2035,25 +2094,8 @@
     }
   }
 
-  function refreshPanelFields() {
-    if (!root) return;
-    const dmgSel = root.querySelector('[data-field="damageType"]');
-    if (dmgSel) dmgSel.value = _dmgNorm(S.damageType);
-    const locSel = root.querySelector('[data-field="location"]');
-    if (locSel) locSel.value = S.location;
-    root.querySelectorAll('.nbd-severity-pill').forEach(p => p.classList.toggle('active', p.dataset.sev === S.severity));
-    root.querySelectorAll('.nbd-phase-tab').forEach(t => t.classList.toggle('active', t.dataset.phase === S.phase));
-    const notesTA = root.querySelector('#nbd-notes');
-    if (notesTA) notesTA.value = S.notes;
-    const scaleIn = root.querySelector('#nbd-scale-note');
-    if (scaleIn) scaleIn.value = S.scaleNote;
-    syncAdjustUI();
-    refreshTags();
-  }
-
   // Sync the brightness/contrast slider positions + value labels from S.
-  // Used after loading persisted adjustments (openEditor doc-fetch branch,
-  // switchPhoto) since the sliders are only seeded with S at build time.
+  // Used after loading persisted adjustments (switchPhoto) since the sliders are only seeded with S at build time.
   function syncAdjustUI() {
     if (!root) return;
     ['brightness', 'contrast'].forEach(field => {

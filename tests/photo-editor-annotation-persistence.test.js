@@ -96,8 +96,9 @@ group('STATIC — read side seeds annotations instead of always resetting to []'
   ok('openEditor() exists in the source', !!openEditorBody);
   ok('openEditor()\'s photoData branch seeds annotations from photoData.annotations',
     /photoData\.annotations/.test(openEditorBody));
-  ok('openEditor()\'s getDoc fallback branch seeds annotations from the fetched doc',
-    /\bd\.annotations\b/.test(openEditorBody));
+  // 2026-12-29: the record is always read, and read first (photo-markup-from-original).
+  ok('openEditor() reads the photo record and seeds from it',
+    /await readRecord\(photoId\)/.test(openEditorBody) && /Object\.assign\(\{\}, photoData \|\| \{\}, record\)/.test(openEditorBody));
 
   const switchPhotoBody = extractFunctionBody(EDITOR_SRC, 'switchPhoto');
   ok('switchPhoto() exists in the source', !!switchPhotoBody);
@@ -345,7 +346,7 @@ function loadEditor() {
     window: windowObj,
     document: documentObj,
     console: { log() {}, warn() {}, error() {} },
-    setTimeout: (fn) => { try { fn(); } catch (e) { /* toast teardown is best-effort */ } return 0; },
+    setTimeout: (fn, ms) => { if (ms >= 5000) return 0; /* a read's time limit: the read answers here */ try { fn(); } catch (e) { /* toast teardown is best-effort */ } return 0; },
     clearTimeout() {},
     setInterval() { return 0; },
     clearInterval() {},
