@@ -19,6 +19,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { parseTags } = require('./lib/src-kit');
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -65,15 +66,17 @@ for (const [name, re] of ADVICE) {
 }
 
 const ins = /insur|deductib|\bclaim\b/i;
+const plain = (t) => t.replace(/&rsquo;|&#39;|’/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/[▸▾+ ]+$/, '').trim();
+let faqs = 0;
 const split = PAGES.filter((p) => {
-  const h = read(p), q = [];
-  for (const m of h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
-    const d = JSON.parse(m[1]);
-    if (d['@type'] === 'FAQPage') q.push(...d.mainEntity.map((x) => x.name));
-  }
-  const vis = h.replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/&rsquo;|&#39;/g, "'").replace(/&amp;/g, '&');
-  return q.some((x) => ins.test(x) && !vis.includes(x.replace(/[’]/g, "'")) && !vis.includes(x));
+  const doc = parseTags(read(p));
+  const asked = doc.$$('script[type="application/ld+json"]').map((el) => JSON.parse(el.html))
+    .filter((d) => d['@type'] === 'FAQPage').flatMap((d) => d.mainEntity.map((x) => x.name));
+  faqs += asked.length;
+  const shown = new Set(doc.all.filter((el) => /^(summary|h[2-6]|button|dt|strong|span|p|div)$/.test(el.tag)).map((el) => plain(el.text)));
+  return asked.some((x) => ins.test(x) && !shown.has(plain(x)));
 });
+ok('the FAQ structured data was read (' + faqs + ' questions)', faqs > 100);
 ok('no JSON-LD question about insurance is missing from its page', split.length === 0, split.join(', '));
 
 for (const f of ['docs/assets/js/roof-check.js', 'docs/assets/js/repair-or-replace.js']) {
