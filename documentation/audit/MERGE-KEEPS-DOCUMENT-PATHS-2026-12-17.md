@@ -1091,6 +1091,9 @@ on a merged customer and are fixed (section 20 of `tests/customer-merge-deal-lin
 - A question or change request rang the kept rep's bell, but nobody's phone once the link's first rep had left the company.
 - The owner could not send a teammate's moved deal again when that deal named only the teammate, or no company.
 
+The price floor main checks when a quote is sent (#3820, `quote-floor.js`) is judged on the estimate the deal was made for, never on the kept
+customer's own (section 20).
+
 Limit: a link made *after* a merge between two reps offers no add-ons (`addOnsBlocked` at mint), as for any customer held by somebody else.
 A question sent from a link an older merge left behind is refused with "not available on this link"; accepting on it still works.
 

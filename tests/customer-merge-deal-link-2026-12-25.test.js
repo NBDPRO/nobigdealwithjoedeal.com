@@ -713,6 +713,15 @@ async function section(title, fn) {
       put('users/' + REPB, { companyId: OTHER });
       ok('...and refused once the teammate belongs to another company', ((await caught(freshLink(OWNER, 'keepL'))).e || {}).code === 'not-found');
     }
+    // The company's price floor (quote-floor.js, main 2026-12-29) is judged on the estimate the homeowner will be accepting.
+    const LOW = { grandTotal: 12000, tax: 0, internal: { hardCost: 11000, marginPct: 8 } }, FINE = { grandTotal: 12000, tax: 0, internal: { hardCost: 4000, marginPct: 66 } };
+    for (const [what, first, own, refused] of [['the first customer\'s estimate is under the floor', LOW, FINE, true], ['only the kept customer\'s own estimate is under the floor', FINE, LOW, false]]) {
+      w = await world({ keeper: REPB, est: first, room: { estimateId: undefined } });
+      put('estimates/E9', estimate(REPB, 'keepL', own)); Object.assign(store.get('leads/keepL'), { primaryEstimateId: 'E9' }); Object.assign(store.get('leads/dupL'), { primaryEstimateId: 'E1' });
+      const pp = get('companyProfile/' + CO) || {}; put('companyProfile/' + CO, Object.assign({}, pp, { pricing: Object.assign({}, pp.pricing, { marginFloor: { floorPct: 30 } }) }));
+      await merge('keepL', 'dupL'); const r = await caught(repLink());
+      ok('a merged deal that names no estimate, and ' + what + ': the rep ' + (refused ? 'cannot send it again' : 'can send it again'), refused ? !!r.e && /under your company floor/.test(r.e.message) : !!r.v, J(r.v) + (r.e && r.e.message));
+    }
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
