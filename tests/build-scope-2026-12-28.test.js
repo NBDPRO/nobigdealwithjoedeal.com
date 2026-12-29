@@ -158,21 +158,24 @@ console.log('\nC2. The five packages');
   const RS = W.NBDRoofSystems;
   const WANT = { economy: ['Economy', 'At least four', 'Coil roofing nails', 'Eaves and valleys'], good: ['Standard', 'At least four', 'Coil roofing nails', 'Eaves, valleys and around openings'],
     better: ['Preferred', 'Six', 'Coil roofing nails', 'Eaves, valleys and around openings'], best: ['Elite', 'Six', 'LumaNails', 'Eaves, valleys and around openings'], beyond: ['Beyond', 'Six', 'LumaNails', 'The whole deck'] };
-  const make = (tier, brand, swap) => {
+  const make = (tier, brand, swap, m) => {
     const c = (slot) => RS.codeFor(slot, tier, brand);
     const codes = ['LAB TO1', c('shingle'), c('underlayment'), c('iceWater'), c('starter'), c('ridge'), c('nails'), 'RFG DRPE-AL', 'RFG PIPE-STD', 'RFG CHIM-STD', 'DSP 30YD'].map((x) => (swap && swap[x]) || x).filter((x) => x !== 'none');
-    return Object.assign(EL.resolveEstimate(codes.map(priced), M, { tier: tier, mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 }), { tier: tier });
+    return Object.assign(EL.resolveEstimate(codes.map(priced), Object.assign({}, M, m), { tier: tier, mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 }), { tier: tier });
   };
   Object.keys(WANT).forEach((tier) => ['gaf', 'tamko'].forEach((brand) => {
     const d = BS.format(make(tier, brand), META), x = text(d.html), w = WANT[tier], pipe = row(d, 'Pipe jack flashing');
     const shingleHow = d.rows.find((q) => /^Laminated/.test(q.name)).how.join(' '), around = /openings/.test(w[3]);
     ok(w[0] + ' on ' + brand.toUpperCase() + ': named, ' + w[1].toLowerCase() + ' nails, ' + w[2] + ', ice barrier on ' + w[3].toLowerCase(),
       x.includes('Package ' + w[0] + ' ') && x.includes('Nails ' + w[1] + ' nails in each shingle') && x.includes('. ' + w[2]) && x.includes('Ice barrier goes on ' + w[3]) && shingleHow.includes(w[1] + ' nails in each shingle')
-      && /Ice barrier on the deck around it first/.test(pipe.how.join(' ')) === around && /Ice barrier on the deck around it first/.test(row(d, 'Chimney flashing').how.join(' ')) === around
+      && /Ice barrier over the underlayment around it/.test(pipe.how.join(' ')) === around && /Ice barrier over the underlayment around it/.test(row(d, 'Chimney flashing').how.join(' ')) === around
       && !d.warnings.some((q) => /calls for|is not the/.test(q)), j([x.slice(0, 700), pipe.how, d.warnings]));
   }));
   const sum = (d) => d.rows.filter((q) => /^Ice barrier at eaves/.test(q.name)).map((q) => q.how.join(' ')).join(' ');
-  ok('the pieces around openings are told apart from the count of the eave rows', /around each pipe, chimney and skylight\. Those pieces are not in this count/.test(sum(BS.format(make('good', 'tamko'), META))) && !/around each pipe/.test(sum(BS.format(make('economy', 'tamko'), META))));
+  const iceAt = (d) => d.rows.find((q) => q.name === 'Ice barrier around pipes, chimneys and skylights');
+  ok('the pieces around openings are counted on a row of their own: which ones, and how big a piece', /3 pipes, 1 chimney/.test(j(iceAt(BS.format(make('good', 'tamko'), META)))) && /24 in\. square at each pipe/.test(j(iceAt(BS.format(make('good', 'tamko'), META))))
+    && !/not in this count/.test(sum(BS.format(make('good', 'tamko'), META))) && !iceAt(BS.format(make('economy', 'tamko'), META)), j(BS.format(make('good', 'tamko'), META).rows.map((q) => [q.name, q.where])));
+  ok('with no openings measured, the eave row still says the pieces are not in its count', /around each pipe, chimney and skylight\. Those pieces are not in this count/.test(sum(BS.format(make('good', 'tamko', null, { pipes: 0, chimneys: 0 }), Object.assign({}, META, { measurements: Object.assign({}, M, { pipes: 0, chimneys: 0 }) })))) && !/around each pipe/.test(sum(BS.format(make('economy', 'tamko'), META))));
   const warns = (e) => BS.format(e, META).warnings.join(' | ');
   ok('Elite with standard nails on the estimate is called out', /Elite calls for LumaNails\. This estimate lists Coil Roofing Nails/.test(warns(make('best', 'tamko', { 'RFG NAIL-LUMA': 'RFG NAIL-C' }))));
   ok('Beyond with eaves-only ice barrier is called out', /Beyond calls for ice barrier on the whole deck\. This estimate lists TAMKO Moisture Guard/.test(warns(make('beyond', 'tamko', { 'RFG IWS-TAMKO-FC': 'RFG IWS-TAMKO' }))));
@@ -181,7 +184,7 @@ console.log('\nC2. The five packages');
   ok('Preferred with unbranded parts still says six nails', /Nails Six nails in each shingle/.test(text(BS.format(make('better', 'gaf', { 'RFG SYN-GAF-TP': 'RFG SYN', 'RFG IWS-GAF-WW': 'RFG IWS', 'RFG STRT-GAF': 'RFG STRT', 'RFG RIDG-GAF': 'RFG RIDG' }), META).html)));
   const tr = W.NBDTenantRules; W.NBDTenantRules = Object.assign({}, tr || {}, { isPlatformTenant: () => false });
   const other = BS.format(make('best', 'gaf'), META), ox = text(other.html); W.NBDTenantRules = tr;
-  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/around it first/.test(ox));
+  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/over the underlayment around it/.test(ox));
   ok('a job with no shingles names no package', !/Ice barrier goes on|Package /.test(text(BS.format(estOf(['RFG DRPE-AL']), META).html)));
 }
 
@@ -251,7 +254,7 @@ console.log('\nE. The builder');
   const mk = (id) => ({ id, innerHTML: '', className: '', hidden: false });
   els.productionPanel = Object.assign(mk('productionPanel'), { parentNode: { insertBefore(n) { els[n.id] = n; } } });
   const lead = { id: 'L1', primaryEstimateId: 'e1', address: '100 Test St, Cincinnati, OH 45202', shingleColor: 'Rustic Black', accessNotes: 'Dog in back', firstName: 'Pat', phone: '513-555-0100' };
-  const saved = Object.assign({}, base, { raw: 2400, wf: 1.17, pl: '6/12', stories: 2, tearOffLayers: 1, eave: 100, eaveOverhangIn: 12, rakeLf: 80, ridge: 40, hip: 30, valleyLf: 62, pipes: 3, chimneys: 1, qtyRules: M.qtyRules || 2, addr: lead.address });
+  const saved = Object.assign({}, base, { raw: 2400, wf: 1.17, pl: '6/12', stories: 2, tearOffLayers: 1, eave: 100, eaveOverhangIn: 12, rakeLf: 80, ridge: 40, hip: 30, valleyLf: 62, pipes: 3, chimneys: 1, qtyRules: M.qtyRules || EL.QTY_RULES, addr: lead.address });
   saved.signedPrice = { at: Date.UTC(2026, 11, 27, 15), totalCents: 100, fields: JSON.parse(j(R.signedPriceSnapshot(saved))) };
   let flagOn = false, bundle = 0;
   const page = {

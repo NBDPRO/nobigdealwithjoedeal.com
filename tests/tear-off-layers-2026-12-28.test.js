@@ -36,7 +36,7 @@ for (const id of ['jt_fr_storm_claim', 'jt_fr_asphalt_better', 'jt_fr_hail_impac
 ok('the two-layer template is written for two', tear(JT.resolveSelection('jt_fr_two_layer_tearoff', { jobMode: 'insurance' }).lines) === 'LAB TO2');
 
 // The builder: a preset, then the layers box, both ways.
-for (const over of [{ mode: 'line-item', jobMode: 'insurance' }, { mode: 'line-item', jobMode: 'cash' }]) {
+for (const over of [{ mode: 'line-item', jobMode: 'insurance' }, { mode: 'line-item', jobMode: 'cash', cashByLine: true }]) {
   w.EstimateV2UI.loadPreset('storm-claim');
   Object.assign(st, over); Object.assign(st.measurements, house(1)); st._reopenedClean = false;
   const total = () => T.effectiveEstimate().total;
