@@ -1300,7 +1300,7 @@ ${footer}
       // instead of squeezing five big prices into one row.
       // "As low as" line: the company's own switch, partner and APR (estimate-scope-standard.js monthlyLine), off by default.
       const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.monthlyLine === 'function' ? window.NBDEstimateScope : null;
-      const _finPay = (total) => (_fin ? _fin.monthlyLine(_scopeProfile(), total) : '');
+      const _finPay = (total) => financeFor(total, estimate, meta);
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
       // Then the company's proposal order / package choice (2026-12-16, Joe;
       // tenant-rules.js presentTiers). The selected package always prints —
@@ -1389,7 +1389,7 @@ ${footer}
           </tr>
         </tbody>
       </table>
-      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total))}
+      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total, estimate, meta))}
     `;
 
     // Warranty blurb. A Job Template estimate's workmanship warranty is set by
@@ -1791,8 +1791,10 @@ ${orderLines}
   // the tenant has no real APR set (the line is off by default).
   // Off by default (Joe, 2026-12-17): '' unless the company ticked "Show an as-low-as monthly payment",
   // names its finance partner and has a real APR and term (estimate-scope-standard.js monthlyLine).
-  function financeFor(totalDollars) {
+  // Cash quotes only (Joe, 2026-12-29): an insurance job, or a Kentucky claim priced in Cash, never prints it.
+  function financeFor(totalDollars, estimate, meta) {
     const S = window.NBDEstimateScope;
+    if (estimate && _isInsuranceJob(estimate, meta)) return '';
     if (!S || typeof S.monthlyLine !== 'function') return '';
     return S.monthlyLine(_scopeProfile(), totalDollars) || '';
   }

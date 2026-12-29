@@ -705,6 +705,12 @@ exports.createSignRequest = onCall(
       if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
     }
 
+    // The company's own price floor and house minimum: a rep or manager cannot send a contract under them (quote-floor.js).
+    if (quote && priceSnapshot) {
+      const floorMsg = await require('./quote-floor').refusalAtSend(db, { est: quote, sender: { uid, token: request.auth.token }, companyId: lead.companyId || lead.userId });
+      if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
+    }
+
     let quoteZone = null;   // the quote's last day ends at midnight where the company is
     if (quote) {
       try {
