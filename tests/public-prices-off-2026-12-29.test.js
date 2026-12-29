@@ -8,6 +8,9 @@
  *  2. The storm-damage hub keeps its job cards with no price range.
  *  3. Shingle color notes say "compatible", never "for matching repairs".
  *
+ *  4. The Milford job write-up and the Class 4 test drawing don't name Owens
+ *     Corning, which NBD doesn't sell (Joe, 2026-12-29). Comparison posts stay.
+ *
  * The roof package ranges Joe approved on Dec 26 stay: roof-price-ranges-2026-12-26.
  *
  * Run: node tests/public-prices-off-2026-12-29.test.js
@@ -44,6 +47,8 @@ for (const rel of ['docs/services/storm-damage.html', 'docs/services/gutter-clea
   ok(`${rel}: job cards stay, with no price range`, !!m && /class="project project-link"/.test(m[1]) && !/project-price|data-price-context/.test(m[1]));
 }
 ok('llms.txt: no Care Plan price', !/\$199|\$19\/month|\$19 a month/.test(read('docs/llms.txt')));
+ok('Milford job write-up names no Owens Corning product', !/owens corning/i.test(read('docs/assets/data/projects.json')));
+none('no page cites Owens Corning for the UL 2218 test', /owenscorning\.com\/dms\/10028281|Owens Corning: how UL 2218/i);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
