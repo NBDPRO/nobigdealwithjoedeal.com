@@ -48,8 +48,13 @@ function invoiceItemsFrom(lineItems) {
   }).filter((it) => it.amount !== 0);
 }
 
-/** A whole invoice as one line plus its sales tax, for a quote that left its line prices out. Adds up to chargeCents. */
-function oneLineCharge(invoiceId, chargeCents, taxCents) {
+/**
+ * The lines the payment page shows when a whole invoice is charged. A quote that left its line prices out
+ * (invoice.lineView, invoice-from-estimate.js) shows the work as one line and its sales tax as another, for the same money.
+ */
+function linesToCharge(invoice, invoiceId, lineItems, chargeCents, taxCents) {
+  const v = invoice && invoice.lineView;
+  if (!v || typeof v !== 'object' || v.line === true) return lineItems;
   const line = (name, description, amount) => ({ price_data: { currency: 'usd', product_data: { name, description }, unit_amount: amount }, quantity: 1 });
   return [line('Invoice ' + invoiceId, 'The work listed on your invoice', chargeCents - taxCents)]
     .concat(taxCents > 0 ? [line('Sales Tax', 'Invoice ' + invoiceId, taxCents)] : []);
@@ -185,4 +190,4 @@ async function mintCrmStripeInvoice(stripe, db, args) {
   return { url: fin.hosted_invoice_url, id: fin.id, pdf: fin.invoice_pdf, reused: false };
 }
 
-module.exports = { invoiceItemsFrom, oneLineCharge, mintCrmStripeInvoice, FOOTER, footerFor };
+module.exports = { invoiceItemsFrom, linesToCharge, mintCrmStripeInvoice, FOOTER, footerFor };

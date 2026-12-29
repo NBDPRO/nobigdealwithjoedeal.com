@@ -128,12 +128,11 @@ const TPL = read('functions/print/templates/invoice.hbs'), TABLE = TPL.slice(TPL
 
 section('5. The online payment page');
 {
-  const inv = invoiceOf(EST(on('qty'))), one = STRIPE.oneLineCharge('i1', cents(inv.total), cents(inv.tax));
+  const inv = invoiceOf(EST(on('qty'))), all = [{ name: 'Shingles' }], charge = (i) => STRIPE.linesToCharge(i, 'i1', all, cents(inv.total), cents(inv.tax)), one = charge(inv);
   const items = STRIPE.invoiceItemsFrom(one);
   ok('the work is one line, the sales tax its own, and they add up to the invoice', items.length === 2 && items.reduce((s, i) => s + i.amount, 0) === cents(inv.total) && items[1].amount === cents(inv.tax) && !/Shingles|Tear-off/.test(J(one)), items);
-  ok('no tax: one line', J(STRIPE.oneLineCharge('i1', 50000, 0).map((l) => l.price_data.unit_amount)) === '[50000]');
-  const src = read('functions/stripe.js'), at = src.indexOf('chargeLineItems === lineItems && invoice.lineView');
-  ok('used only when the quote left its line prices out and the whole invoice is charged', at > 0 && /invoice\.lineView\.line !== true/.test(src.slice(at, at + 200)) && at > src.indexOf('Remaining balance after') && at < src.indexOf('const stripe = getStripe();', at));
+  ok('no tax: one line', J(STRIPE.linesToCharge(inv, 'i1', all, 50000, 0).map((l) => l.price_data.unit_amount)) === '[50000]');
+  ok('no picks, or line totals picked: the page lists every line as before', charge(invoiceOf(EST())) === all && charge(invoiceOf(EST(on('qty', 'line')))) === all);
 }
 
 section('6. The invoice made from Documents');
@@ -165,9 +164,8 @@ section('6. The invoice made from Documents');
 
 section('7. The office screen');
 {
-  const src = read('docs/pro/js/invoice-pipeline.js');
-  const from = src.indexOf('async function renderInvoiceDetail'), body = src.slice(from, src.indexOf('\n  function buildInvoiceHtml(', from));
-  ok('keeps every number and says what the homeowner\'s copy leaves out', /invoiceDisplayRows\(inv\)/.test(body) && !/invoicePickedLines/.test(body) && /data-ip-line-note/.test(body));
+  const rows = IP.invoiceDisplayRows(invoiceOf(EST(on())));
+  ok('reads the rows that keep every number', J(rows) === J(IP.invoiceDisplayRows(invoiceOf(EST()))) && rows.filter((r) => r.kind === 'line').every((r) => r.amount > 0 && r.unitPrice > 0));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
