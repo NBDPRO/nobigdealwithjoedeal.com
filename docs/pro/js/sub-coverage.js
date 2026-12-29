@@ -121,7 +121,8 @@
   const on = () => !!(w.NBDFlags && typeof w.NBDFlags.enabled === 'function' && w.NBDFlags.enabled(FLAG));
   const claims = () => w._userClaims || {}, uid = () => (w._user && w._user.uid) || null;
   const tenant = () => claims().companyId || uid();
-  const canWrite = () => !!uid() && WRITE.indexOf(claims().role || '') !== -1;
+  // Same people as js/sub-paperwork.js: a platform admin only on their OWN tenant, where they are the owner.
+  const canWrite = () => !!uid() && (WRITE.indexOf(claims().role || '') !== -1 || (claims().role === 'admin' && tenant() === uid()));
   const ref = () => w.doc(w.db, 'companies', tenant(), 'settings', 'subCoverage');
   const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const el = (id) => w.document.getElementById(id);
