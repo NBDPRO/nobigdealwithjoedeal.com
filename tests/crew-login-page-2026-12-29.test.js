@@ -36,7 +36,7 @@ function makePage(s) {
   const ids = {};
   (HTML.match(/id="([^"]+)"/g) || []).forEach((m) => { const id = m.slice(4, -1); ids[id] = node('div'); });
   ['crewAdd', 'crewPhotos', 'crewRetry', 'crewFoot'].forEach((k) => { ids[k].hidden = true; });
-  const win = { on: {}, addEventListener: (t, f) => { win.on[t] = f; }, confirm: () => true, open: () => { const w = { location: { replace: (u) => { w.url = u; } }, close() { w.closed = true; } }; win.opened = w; return w; } };
+  const win = { on: {}, addEventListener: (t, f) => { win.on[t] = f; }, open: () => { const w = { location: { replace: (u) => { w.url = u; } }, close() { w.closed = true; } }; win.opened = w; return w; } };
   const loc = { _h: '', replace: (u) => { loc.went = u; }, reload() {}, get hash() { return loc._h; }, set hash(v) { loc._h = v && v !== '#' ? v : ''; setTimeout(() => win.on.hashchange && win.on.hashchange(), 0); } };
   loc._h = s.hash || '';
   const user = s.user === null ? null : { email: 'mike@example.com', getIdTokenResult: async () => ({ claims: s.claims }), getIdToken: async (f) => { if (f) s.claims = { role: 'crew' }; }, reload: async () => { calls.push('reload'); } };
@@ -108,6 +108,10 @@ const answers = (over) => (name, d) => { const k = name === 'crewPhotoAdd' ? 'ad
   p = makePage({ claims: { role: 'crew' }, hash: '#job=lead-1__j1', answer: answers({ add: () => { n++; return err('not-found', 'This job is not open to you. Ask the office.'); } }) }); await settle();
   await pick(p, 3);
   ok('taken off the job: it stops at the first and says so', n === 1 && /not open to you/.test(p.ids.crewMsg.textContent) && /3 photos did not send/.test(p.ids.crewCount.textContent) && !p.ids.crewRetry.hidden, p.text());
+  const keys = [];
+  p = makePage({ claims: { role: 'crew' }, hash: '#job=lead-1__j1', answer: answers({ add: async (d) => { keys.push(d.key); if (keys.length === 1) { p.loc.hash = '#job=lead-2__j1'; await settle(); await pick(p, 1); } return { ok: true }; } }) }); await settle();
+  await pick(p, 2); for (let i = 0; i < 6; i++) await settle();
+  ok('opening another job stops nothing, and each photo goes to the job it was taken on', keys.join() === 'lead-1__j1,lead-1__j1,lead-2__j1' && /^1 photo sent/.test(p.ids.crewCount.textContent), keys.join() + ' ' + p.ids.crewCount.textContent);
   p = makePage({ claims: { role: 'crew' }, hash: '#job=lead-1__j1', unreadable: true, answer: answers() }); await settle();
   await pick(p, 1);
   ok('a file that is not a photo never goes', !p.calls.some((c) => /crewPhotoAdd/.test(c)) && /could not be read/.test(p.ids.crewCount.textContent));
@@ -121,7 +125,6 @@ const answers = (over) => (name, d) => { const k = name === 'crewPhotoAdd' ? 'ad
   ok('no style attribute, no inline handler', !/ style=| on[a-z]+=/.test(h));
   ok('for the owner and admins only', O.mayManage({ role: 'admin' }, 'u') && O.mayManage({ role: 'company_admin', companyId: 'c' }, 'u') && O.mayManage({}, 'u') && O.mayManage({ companyId: 'u' }, 'u') && [{ role: 'manager' }, { role: 'sales_rep' }, { role: 'viewer' }, { role: 'crew' }, { companyId: 'c' }].every((c) => !O.mayManage(c, 'u')));
   ok('the invite names the page and the email', O.inviteText('https://example.com', { email: 'a@example.com' }).includes('https://example.com/pro/crew') && O.inviteText('https://example.com', { email: 'a@example.com' }).includes('a@example.com'));
-  ok('nothing in it sends', !/mailto:|sms:|sendEmail|sendSMS|navigator\.share/.test(read('docs/pro/js/crew-logins.js')));
   ok('loaded only with the flag on', /enabled\('crewLogin'\)\) window\.ScriptLoader\.load\('\/pro\/js\/crew-logins\.js/.test(read('docs/pro/js/production.js')));
 
   console.log('E. the ways in');

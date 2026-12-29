@@ -116,8 +116,7 @@ async function start() {
   const keyNow = () => { const m = /^#job=(.+)$/.exec(location.hash); try { return m ? decodeURIComponent(m[1]) : null; } catch (_) { return null; } };
   async function route(first) {
     const turn = ++S.turn, key = keyNow();
-    if (S.working && key !== S.key && !window.confirm('Photos are still sending. Leave this job?')) { location.hash = '#job=' + encodeURIComponent(S.key); return; }
-    if (key !== S.key) { S.rows = []; S.key = key; }
+    S.key = key;
     if (!first) { clear(key ? 'Job' : 'My jobs'); say('Loading…'); }
     const r = await call('crewPortal', key ? { action: 'job', key } : { action: 'jobs' });
     if (turn !== S.turn) return;
@@ -168,7 +167,8 @@ async function start() {
     return li;
   }
 
-  // ── photos: one at a time, made smaller here, tried again by itself. One id for good, so a retry never adds it twice. ──
+  // ── photos: one at a time, made smaller here, tried again by itself. One id for good, so a retry never adds it twice.
+  // One line for every job: opening another job does not stop the ones still going. Each knows its own job. ──
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   function shrink(file) {
     return new Promise((done, fail) => {
@@ -187,47 +187,48 @@ async function start() {
     });
   }
   function counted() {
-    $('crewCount').textContent = countWords(S.rows);
-    $('crewRetry').hidden = S.working || !S.rows.some((r) => r.st === 'failed');
+    const mine = S.rows.filter((r) => r.key === S.key);
+    $('crewCount').textContent = countWords(mine);
+    $('crewRetry').hidden = !mine.some((r) => r.st === 'failed') || mine.some((r) => r.st === 'wait' || r.st === 'sending');
   }
-  async function send(row, key) {
+  async function send(row) {
     row.st = 'sending'; counted();
     let dataUrl;
     try { dataUrl = await shrink(row.file); } catch (_) { row.st = 'bad'; row.file = null; return true; }
     for (let tries = 1; ; tries++) {
       let err = null;
-      try { await call('crewPhotoAdd', { key, uploadId: row.id, phase: row.phase, dataUrl }); } catch (e) { err = e || {}; }
+      try { await call('crewPhotoAdd', { key: row.key, uploadId: row.id, phase: row.phase, dataUrl }); } catch (e) { err = e || {}; }
       const next = afterPhoto(err ? err.code || 'unknown' : '', tries);
       if (next === 'again') { await new Promise((r) => setTimeout(r, /resource-exhausted/.test(err.code) ? 20000 : 2000 * tries * tries)); continue; }
       row.st = next === 'stop' ? 'failed' : next;
       if (next === 'sent' || next === 'bad') row.file = null;
-      if (next === 'stop' || /resource-exhausted/.test(String(err && err.code))) say(why(err));
+      if (row.key === S.key && (next === 'stop' || /resource-exhausted/.test(String(err && err.code)))) say(why(err));
       return next !== 'stop';
     }
   }
   async function work() {
     if (S.working) return;
     S.working = true;
-    const key = S.key, rows = S.rows;
-    let row, sent = false;
-    while ((row = rows.find((r) => r.st === 'wait'))) {
-      if (!(await send(row, key))) { rows.filter((r) => r.st === 'wait').forEach((r) => { r.st = 'failed'; }); break; }
-      sent = sent || row.st === 'sent';
-      if (rows === S.rows) counted();
+    const sent = new Set();
+    let row;
+    while ((row = S.rows.find((r) => r.st === 'wait'))) {
+      const at = row.key;
+      if (!(await send(row))) S.rows.filter((r) => r.st === 'wait' && r.key === at).forEach((r) => { r.st = 'failed'; });
+      if (row.st === 'sent') sent.add(at);
+      counted();
     }
     S.working = false;
-    if (rows !== S.rows) return;
-    counted();
-    if (sent) { try { const r = await call('crewPortal', { action: 'job', key }); if (key === S.key) $('crewGrid').replaceChildren(...r.photos.map(picture)); $('crewMore').textContent = r.more ? 'And ' + r.more + ' older.' : ''; } catch (_) { /* they are in; the list catches up next time */ } }
+    const key = S.key;
+    if (sent.has(key)) { try { const r = await call('crewPortal', { action: 'job', key }); if (key === S.key) { $('crewGrid').replaceChildren(...r.photos.map(picture)); $('crewMore').textContent = r.more ? 'And ' + r.more + ' older.' : ''; } } catch (_) { /* they are in; the list catches up next time */ } }
   }
   function add(input) {
     const phase = (document.querySelector('input[name="crewPhase"]:checked') || {}).value || 'during';
-    Array.from(input.files || []).forEach((file) => S.rows.push({ id: newId(), file, phase, st: 'wait' }));
+    Array.from(input.files || []).forEach((file) => S.rows.push({ id: newId(), key: S.key, file, phase, st: 'wait' }));
     input.value = '';
     counted(); work();
   }
   ['crewCamera', 'crewFiles'].forEach((id) => $(id).addEventListener('change', (ev) => add(ev.target)));
-  $('crewRetry').addEventListener('click', () => { S.rows.filter((r) => r.st === 'failed').forEach((r) => { r.st = 'wait'; }); say(''); work(); });
+  $('crewRetry').addEventListener('click', () => { S.rows.filter((r) => r.st === 'failed' && r.key === S.key).forEach((r) => { r.st = 'wait'; }); say(''); work(); });
   $('crewOut').addEventListener('click', out);
   window.addEventListener('beforeunload', (ev) => { if (S.working) { ev.preventDefault(); ev.returnValue = ''; } });
   window.addEventListener('hashchange', () => { if (keyNow() !== S.key) go(); });

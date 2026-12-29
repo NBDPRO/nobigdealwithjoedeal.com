@@ -247,7 +247,7 @@ async function crewOn(uid, email, name, leadId) {
   ok('there is no way to delete or change a photo here', (await Promise.all(['delete', 'edit', 'update', 'remove', ''].map((a) => code(crew({ action: a, key: 'lead-1__j1', photoId: r.photoId }))))).every((c) => c === 'invalid-argument'));
 
   console.log('G. the words filter');
-  ok('prices, phones and emails come out; sizes and counts stay', L.scrub('Ridge 45 LF, 24 in. metal, 7/16 OSB, 2x4, $45.50 each, 1,200 dollars, (513) 555-0100, 5135550100, a.b@c.co', 500).replace(/\s+/g, ' ') === 'Ridge 45 LF, 24 in. metal, 7/16 OSB, 2x4, each, , , , ');
+  ok('prices, phones and emails come out; sizes and counts stay', L.scrub('Ridge 45 LF, 24 in. metal, 7/16 OSB, 2x4, $45.50 each, 1,200 dollars, (513) 555-0100, 5135550100, a.b@example.com', 500).replace(/\s+/g, ' ') === 'Ridge 45 LF, 24 in. metal, 7/16 OSB, 2x4, each, , , , ');
   ok('the page and the functions name the same actions', (() => { const s = fs.readFileSync(path.join(ROOT, 'docs/pro/js/pages/crew.js'), 'utf8'); return ['join', 'jobs', 'job', 'photo'].every((a) => s.includes("'" + a + "'")) && s.includes("'crewPhotoAdd'"); })());
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

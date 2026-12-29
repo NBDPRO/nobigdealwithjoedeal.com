@@ -77,6 +77,8 @@ async function offEveryJob(db, id) {
   await Promise.all(rows.docs.map((r) => r.ref.update({ loginIds: FieldValue.arrayRemove(id) })));
 }
 
+const opts = (o) => Object.assign({ region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true, timeoutSeconds: 30, memory: '256MiB' }, o);
+exports.crewLogins = onCall(opts(), (request) => handleOffice(getFirestore(), request));
 async function handleOffice(db, request) {
   await callableRateLimit(request, 'crewLogins', 60, 60_000);
   const { uid, companyId } = await requireTeamAdmin(request);
@@ -316,8 +318,6 @@ async function handlePhoto(db, request) {
   return { ok: true, photoId };
 }
 
-const opts = (o) => Object.assign({ region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true, timeoutSeconds: 30, memory: '256MiB' }, o);
-exports.crewLogins = onCall(opts(), (request) => handleOffice(getFirestore(), request));
 exports.crewPortal = onCall(opts({ maxInstances: 20 }), (request) => handleCrew(getFirestore(), request));
 // Sized like uploadHomeownerPhoto: a full decode and re-encode per photo.
 exports.crewPhotoAdd = onCall(opts({ timeoutSeconds: 60, memory: '1GiB', maxInstances: 20, concurrency: 10 }), (request) => handlePhoto(getFirestore(), request));
