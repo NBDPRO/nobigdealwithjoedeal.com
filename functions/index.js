@@ -431,6 +431,9 @@ Object.assign(exports, portalFunctions);
 // homeowner endpoints). Same token-auth model as portal.js.
 const remoteSigningFunctions = require('./remote-signing');
 Object.assign(exports, remoteSigningFunctions);
+// Several papers signed in one sitting from one link (2026-12-29, flag contractPacket). By name only: sign-packet.js also carries _packet.
+exports.createSignPacket = require('./sign-packet').createSignPacket;
+exports.getSignPacket = require('./sign-packet').getSignPacket;
 
 // In-person signing (2026-10-03): the rep's doc viewer saves the signed
 // contract from the browser, then calls this so the job spine moves the card

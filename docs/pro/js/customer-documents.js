@@ -579,7 +579,7 @@
     e.preventDefault();
     var is = function (a) { return btn.getAttribute(a); };
     if ((is('data-doc-cosign') || is('data-doc-unlink')) && window.NBDRole && !window.NBDRole.guard()) return;
-    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=2').catch(function () {});
+    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=3').catch(function () {});
     if (!window.NBDDocOpen) {
       if (typeof showToast === 'function') showToast('That did not load. Check your signal and try again', 'error');
     } else if (is('data-doc-unlink')) window.NBDDocOpen.cancelLink(is('data-doc-unlink'), btn);
@@ -960,6 +960,12 @@
     fetchAll: fetchAll,
     normalize: normalize
   };
+
+  // Several papers in one signing link (sign-packet.js): fetched only with the contractPacket flag on (default off).
+  function loadPacket() {
+    if (window.NBDFlags && window.NBDFlags.enabled('contractPacket') && window.ScriptLoader && document.getElementById('generatedDocsFold')) window.ScriptLoader.load('js/sign-packet.js?v=1');
+  }
+  if (window.addEventListener) { window.addEventListener('nbd:flags-loaded', loadPacket); loadPacket(); }
 
   // The bootstrap calls window.loadDocuments(id) from loadCustomerData once
   // the lead is resolved. That is the ONLY entry point — no DOMContentLoaded

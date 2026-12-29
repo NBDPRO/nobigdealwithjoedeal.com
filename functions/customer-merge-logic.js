@@ -19,7 +19,7 @@ const FILL_FIELDS = Object.freeze(['email', 'phone', 'phoneDigits', 'altPhone', 
 // Top-level collections whose docs name the customer by leadId.
 const REPOINT_COLLECTIONS = Object.freeze([
   'invoices', 'estimates', 'photos', 'appointments', 'notes', 'expenses', 'communications',
-  'phone_texts', 'phone_calls', 'sms_log', 'email_log', 'doc_sign_tokens', 'esign_envelopes',
+  'phone_texts', 'phone_calls', 'sms_log', 'email_log', 'doc_sign_tokens', 'sign_packets', 'esign_envelopes',
   'portal_tokens', 'deal_rooms', 'report_share_tokens', 'job_events', 'attic_overrides',
   'yardSigns', 'tasks', 'customerAuditEvents', 'agent_inbox', 'notifications',
 ]);

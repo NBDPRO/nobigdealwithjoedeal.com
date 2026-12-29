@@ -189,6 +189,9 @@ async function retireOtherOffers(db, o) {
           return true;
         });
         if (done) out.links++;
+        // A paper of a packet: its other unsigned papers end with it.
+        const packetId = (d.data() || {}).packetId;
+        if (done && packetId) await require('./sign-packet')._packet.endPacket(db, packetId, { as: 'superseded', why });
       });
     }
   });

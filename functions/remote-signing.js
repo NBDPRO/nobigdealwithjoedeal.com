@@ -258,12 +258,21 @@ const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the l
 /** Mark one link superseded unless it was signed meanwhile (a signature is never overwritten). → true when it was still open. */
 async function supersedeIfPending(db, tokenId, keepToken, why) {
   const ref = db.doc(`doc_sign_tokens/${tokenId}`);
-  return db.runTransaction(async (tx) => {
+  let packetId = null;
+  const done = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref);
     if (!s.exists || (s.data() || {}).status !== 'pending') return false;
     tx.update(ref, { status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
+    packetId = (s.data() || {}).packetId || null;
     return true;
   });
+  if (done && packetId) await endPacketOf(db, packetId, { as: 'superseded', why });
+  return done;
+}
+/** A paper of a packet (sign-packet.js) was closed: every unsigned paper of that packet ends with it. Never throws. */
+async function endPacketOf(db, packetId, o) {
+  try { return await require('./sign-packet')._packet.endPacket(db, packetId, o); }
+  catch (e) { logger.error('[remoteSigning] packet not ended', { as: o.as, err: e && e.message }); return 0; }
 }
 /** The same contract sent through the other route (an e-sign envelope of the same estimate), esign-io.js. Never throws. */
 async function retireEnvelopesFor(db, o) {
@@ -553,7 +562,15 @@ exports.createSignRequest = onCall(
     timeoutSeconds: 20,
     memory: '256MiB',
   },
-  async (request) => {
+  (request) => signRequest(request)
+);
+
+/**
+ * The handler above, and one paper of a packet (sign-packet.js, 2026-12-29). packet is null for a single link; only
+ * createSignPacket passes one: { check: true } runs every check and makes nothing, { id, endMs } makes a link with no email
+ * that ends with the packet. A packet's own callable has counted the call against the limits.
+ */
+async function signRequest(request, packet = null) {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
     // 2026-09-25 (decision B): a viewer is read-only — no sign link minted
@@ -562,18 +579,19 @@ exports.createSignRequest = onCall(
     assertNotViewer(request.auth.token);
     // A compromised rep session could otherwise mint tokens / send mail
     // in a loop. 20/min/uid is far above any real workflow.
-    await callableRateLimit(request, 'createSignRequest', 20, 60_000);
+    if (!packet) await callableRateLimit(request, 'createSignRequest', 20, 60_000);
     const d = request.data || {};
     // Signing-ease lane (flag docSignPanelV1, Jo's Q48): sendEmail:false asks for a link with NO email, for the QR / text /
     // copy panel. It relaxes the email-required and on-record checks below ONLY when that flag is on for the caller; with the
     // flag off the parameter is ignored and every check is exactly the old one. Only this request reads the flag strictly.
     const linkOnlyAsked = d.sendEmail === false;
-    const linkOnlyFlag = linkOnlyAsked ? await DE.signPanelFlagForGate(getFirestore(), uid, HttpsError) : false;
+    const linkOnlyFlag = packet ? true : linkOnlyAsked ? await DE.signPanelFlagForGate(getFirestore(), uid, HttpsError) : false;
     // R3-11: and a daily cap, shared with the e-sign envelope sends — this
     // mails from the platform domain and sign-up is open.
     // Security review 2026-11-18, item 4: a link-only mint sends no email, so it draws its OWN, larger counter and cannot
     // starve the email sends. A flag-off caller who sends sendEmail:false still emails, so it still draws the email counter.
-    if (linkOnlyAsked && linkOnlyFlag) await callableRateLimit(request, 'signLinkOnlyDaily', ESL.SIGN_LINK_ONLY_DAILY_CAP, 86_400_000);
+    if (packet) { /* counted by createSignPacket */ }
+    else if (linkOnlyAsked && linkOnlyFlag) await callableRateLimit(request, 'signLinkOnlyDaily', ESL.SIGN_LINK_ONLY_DAILY_CAP, 86_400_000);
     else await callableRateLimit(request, 'signLinkEmailDaily', ESL.SIGN_EMAIL_DAILY_CAP, 86_400_000);
 
     const leadId = typeof d.leadId === 'string' ? d.leadId : null;
@@ -724,14 +742,14 @@ exports.createSignRequest = onCall(
     const end = ESL.linkEnd({ nowMs: now, days: signPanelOn ? (isContract ? 30 : 14) : 7, est: quote, timeZone: quoteZone });
     if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
     const ttlDays = end.days;
-    const expiresAt = Timestamp.fromMillis(end.ms);
+    const expiresAt = Timestamp.fromMillis(packet && packet.endMs ? packet.endMs : end.ms);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
     // the document row. The mint now running always outranks every link made before it, whatever the clock says.
     // The row counter is rules-protected, but a tampered or missing value is still safe: it counts as 0 unless it is a sane
     // non-negative integer, and the number is never below the highest live link of this document, so a reset cannot keep one alive.
     let linkSeq = null;
-    if (signPanelOn) {
+    if (signPanelOn && !(packet && packet.check)) {
       try {
         let liveMax = 0;
         try {
@@ -812,7 +830,10 @@ exports.createSignRequest = onCall(
       if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
     }
 
+    if (packet && packet.check) return { htmlPath, endMs: end.ms, docType: docMeta.type || null };
+
     await db.doc(`doc_sign_tokens/${token}`).set({
+      ...(packet ? { packetId: packet.id } : {}),
       leadId,
       docId,
       ownerUid: lead.userId,
@@ -931,8 +952,7 @@ exports.createSignRequest = onCall(
       priceLocked: isContract ? !!priceSnapshot : null,
       priceLockReason: isContract && !priceSnapshot ? priceLockReason : null,
     };
-  }
-);
+}
 
 // ═══════════════════════════════════════════════════════════════
 // getSignDocument — homeowner POSTs token → the doc HTML to sign.
@@ -1290,7 +1310,7 @@ exports.submitSignature = onRequest(
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
           clauseRefsMismatch: t.clauseRefsMismatch === true,
-          deliveryChannel: t.deliveryChannel || null, mintedBy: t.mintedBy || null,
+          deliveryChannel: t.deliveryChannel || null, mintedBy: t.mintedBy || null, packetId: t.packetId || null,
           priceSnapshot: (t.priceSnapshot && typeof t.priceSnapshot === 'object') ? t.priceSnapshot : null,
           priceSnapshotMissing: t.priceSnapshotMissing === true, priceLockReason: t.priceLockReason || null };
       });
@@ -1581,6 +1601,11 @@ exports.submitSignature = onRequest(
     }
     try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: info.ownerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
 
+    if (info.packetId && recordSaved) {
+      try { await awaitBriefly([require('./sign-packet')._packet.afterPaper(db, info.packetId)]); }
+      catch (e) { logger.warn('[submitSignature] packet not updated', { msg: e.message }); }
+    }
+
     res.status(200).json(recordSaved ? { ok: true, ...after } : { ok: true, saved: false });
   }
 );
@@ -1624,6 +1649,7 @@ exports.cancelSignRequest = onCall(
     const { db, uid, leadId, docId, lead, docRef } = await repDocument(request, 'cancelSignRequest');
     const live = await db.collection('doc_sign_tokens').where('leadId', '==', leadId).where('status', '==', 'pending').get();
     let cancelled = 0;
+    const packets = new Set();
     for (const d of live.docs) {
       const t = d.data() || {};
       if (t.docId !== docId || !linkIsThisCustomers(t, lead.userId)) continue;
@@ -1634,8 +1660,11 @@ exports.cancelSignRequest = onCall(
         if (!s.exists || (s.data() || {}).status !== 'pending') return false;
         tx.update(ref, { status: 'revoked', revokedBy: uid, revokedAt: FieldValue.serverTimestamp() });
         return true;
-      })) cancelled++;
+      })) { cancelled++; if (t.packetId) packets.add(t.packetId); }
     }
+    // A paper of a packet: its other unsigned papers are turned off with it.
+    let packetPapers = 0;
+    for (const id of packets) packetPapers += await endPacketOf(db, id, { as: 'revoked', by: uid });
     const signed = await db.runTransaction(async (tx) => {
       const s = await tx.get(docRef);
       const m = (s.exists && s.data()) || {};
@@ -1644,7 +1673,7 @@ exports.cancelSignRequest = onCall(
       return false;
     });
     logger.info('[cancelSignRequest]', { leadId, docId, cancelled, signed });
-    return { ok: true, cancelled, signed };
+    return { ok: true, cancelled, signed, ...(packets.size ? { packetPapers } : {}) };
   }
 );
 
@@ -1742,3 +1771,12 @@ exports.countersignDocument = onCall(
     return { ok: true, signedAtMs: record.signedAtMs };
   }
 );
+
+/** Does this paper have a box for the homeowner's side to sign? */
+function homeownerSigns(html) {
+  const all = signatureBlocks(String(html)) || [];
+  return all.length > companyBlocks(all).length && all.some((b) => !isCompanyBlock(b) && !blockIsFinal(b.open));
+}
+
+// For sign-packet.js alone. Not enumerable: functions/index.js copies this file's exports as the deployed functions.
+Object.defineProperty(exports, '_packet', { enumerable: false, value: { signRequest, closedLink, mintSignToken, homeownerSigns } });
