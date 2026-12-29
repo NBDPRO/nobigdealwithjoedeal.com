@@ -33,6 +33,8 @@ const pages = [];
   }
 })('docs');
 for (const f of fs.readdirSync(path.join(ROOT, 'site-src/guides'))) if (/\.md$/.test(f)) pages.push('site-src/guides/' + f);
+// 2026-12-29 (Lincoln): the plain-text copy of the site repeats the posts, so it gets the same check.
+pages.push('docs/llms-full.txt');
 
 const UNSAFE = [
   /circuit off at the breaker/i, /switch that breaker off/i, /small hole at the lowest point/i, /relieve a bulging ceiling/i,
