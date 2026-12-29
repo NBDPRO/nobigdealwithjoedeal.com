@@ -542,6 +542,20 @@ window.NBDDocGen = {
   },
 
   /** A user-supplied string with its "{{" separated (zero-width space): it cannot be read as an unfilled token or merged later. */
+  // The estimate's lines with only the numbers the rep chose to show (doc-preflight.js, estimate-line-view.js), for the
+  // proposal and the contract. A number that is off is not in the rows. `lastRow` = { label, html } for the price row.
+  _pickedLinesTable(picked, lastRow) {
+    const s = picked.show, amt = picked.amounts || !!lastRow, t = (v) => this._escHtml(this._noTok(v || ''));
+    const cell = (on, v, bold) => (on ? `<td class="price-column">${bold ? `<strong>${t(v)}</strong>` : t(v)}</td>` : '');
+    const rows = picked.rows.map((r) => {
+      const sum = r.k !== 'line';
+      return `<tr><td>${sum ? `<strong>${t(r.desc)}</strong>` : t(r.desc)}</td>${cell(s.qty, r.qty)}${cell(s.unit, r.rate)}${cell(amt, r.amount, sum)}</tr>`;
+    }).join('');
+    const span = 1 + (s.qty ? 1 : 0) + (s.unit ? 1 : 0);
+    return `<table><thead><tr><th>Description</th>${s.qty ? '<th class="price-column">Qty</th>' : ''}${s.unit ? '<th class="price-column">Unit Price</th>' : ''}${amt ? '<th class="price-column">Amount</th>' : ''}</tr></thead><tbody>${rows}${
+      lastRow ? `<tr class="total-row"><td colspan="${span}" class="price-column">${this._escHtml(lastRow.label)}</td><td class="price-column">${lastRow.html}</td></tr>` : ''}</tbody></table>`;
+  },
+
   _noTok(v) { return String(v == null ? '' : v).split('{{').join('{\u200b{'); },
 
   /**
@@ -3433,6 +3447,9 @@ window.NBDDocGen = {
         <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
+    if (merged.customerLines) {
+      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST', html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
+    }
 
     // Build scope list
     let scopeHTML = '<ul class="scope-list">';
@@ -3618,7 +3635,13 @@ window.NBDDocGen = {
     // it covers, not just a lump-sum price. Built directly (not via {{token}}) so
     // values are _escHtml-escaped here; hidden when the rep entered no items.
     let lineItemsTableHTML = '';
-    if (Array.isArray(merged.lineItems) && merged.lineItems.length) {
+    if (merged.customerLines) {
+      lineItemsTableHTML = `
+              <div class="section">
+                <strong>${merged.customerLines.amounts ? 'Itemized Scope &amp; Pricing:' : 'Itemized Scope:'}</strong>
+                ${this._pickedLinesTable(merged.customerLines, null)}
+              </div>`;
+    } else if (Array.isArray(merged.lineItems) && merged.lineItems.length) {
       const _money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const rows = merged.lineItems.map((it) => {
         const unitPrice = (it.unitPrice != null ? it.unitPrice : (it.rate != null ? it.rate : it.price)) || 0;

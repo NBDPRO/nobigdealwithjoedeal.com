@@ -1244,6 +1244,26 @@ ${footer}
     `;
   }
 
+  // The lines with the numbers the rep chose to show (meta.customerLines, estimate-line-view.js). A number that is
+  // off is not in the rows, so its column is not here either. '' when no line carries a number: the list of names
+  // below is that paper.
+  function lineTableHtml(picked) {
+    if (!picked || !picked.numbers) return '';
+    const s = picked.show, col = (on, v) => on ? `<td class="num">${escapeHtml(v || '')}</td>` : '';
+    const amt = picked.amounts;
+    return `
+      <table class="line-pick">
+        <thead><tr><th>Work included</th>${s.qty ? '<th class="num">Qty</th>' : ''}${s.unit ? '<th class="num">Unit Price</th>' : ''}${amt ? '<th class="num">Amount</th>' : ''}</tr></thead>
+        <tbody>
+          ${picked.rows.map(r => `
+          <tr${r.k === 'line' ? '' : ' class="cat-subtotal"'}>
+            <td>${escapeHtml(r.desc)}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.line-pick th.num{text-align:right;}</style>`;
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1449,9 +1469,9 @@ ${footer}
       <p style="font-size:11px;color:#666;margin-bottom:12px;">
         This estimate includes everything listed below — no hidden charges.
       </p>
-      <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${lineTableHtml(meta.customerLines) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
-      </ul>
+      </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
@@ -1729,7 +1749,8 @@ ${orderLines}
   // (set in getCurrentEstimate), no comparison. finalize() already omits meta.tiers
   // for single-quote, so this is belt-and-suspenders.
   function formatSingleQuote(estimate, meta) {
-    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null });
+    // One number and the work by name: the picks for each line do not apply here.
+    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null, customerLines: null });
     const out = formatRetailQuote(estimate, metaNoTiers);
     return Object.assign({}, out, { format: 'single-quote' });
   }

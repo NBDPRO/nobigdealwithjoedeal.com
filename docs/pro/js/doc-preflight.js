@@ -3494,6 +3494,24 @@
    */
   // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
   var SCOPE_JS = 'js/estimate-scope-standard.js?v=14';
+  var LINE_VIEW_JS = 'js/estimate-line-view.js?v=1';
+
+  /**
+   * The lines a contract or proposal prints when the rep chose what the homeowner sees on each one
+   * (estimate-line-view.js), or null. Lines and price still the estimate's own: exactly what its other papers print.
+   * Reworded or repriced on this form: the same picks on this document's lines, checked against its own price.
+   */
+  function pickedLinesFor(est, items, price) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = mapEstimateLineItems(est), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    if (moneyCents(price) === estimateGrandCents(est) && names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own)) return V.customerLines(est);
+    return V.shape(list.map(function (i) {
+      return { code: i.code, desc: i.description, qty: isFootingRow(i) ? '' : (i.qty != null ? i.qty : i.quantity || 1) + ' ' + (i.unit || 'ea'),
+        rate: i.rate != null ? i.rate : i.unitPrice, total: lineItemCents(i) / 100 };
+    }), view, moneyCents(price));
+  }
 
   async function submit() {
     // A money or number box holding something that isn't a number reads as
@@ -3697,6 +3715,19 @@
         return;
       }
       mergedData.roofDetails = state.estimate.roofDetails;
+    }
+
+    // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
+    // plain table would print the numbers that were turned off.
+    if ((state.type === 'contract' || state.type === 'proposal') && state.estimate && state.estimate.lineView) {
+      if (!window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load(LINE_VIEW_JS);
+      if (!window.NBDEstimateLineView) {
+        toast('What to show on each line did not load. Check your connection and try again.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
+        return;
+      }
+      var _picked = pickedLinesFor(state.estimate, state.values.lineItems, state.values.totalPrice);
+      if (_picked) mergedData.customerLines = _picked;
     }
 
     // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
@@ -4082,6 +4113,7 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _pickedLinesFor: pickedLinesFor,
     _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,

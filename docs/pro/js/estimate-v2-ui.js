@@ -452,6 +452,9 @@
     // and the drip edge color. '' = not picked: no line on the quote, and a
     // reminder on this screen (estimate-scope-standard.js). They price nothing.
     roofDetails: { valley: '', boot: '', drip: '' },
+    // What the homeowner sees on each line (2026-12-29, estimate-line-view.js): { qty, unit, line, section }, false =
+    // the papers as they always print, null = nobody has picked (a new estimate then starts from the company's own picks).
+    lineView: null,
     // Game plan row 20 (2026-12-17): two per-estimate choices, both OFF by
     // default so no saved estimate's total moves. ohpInPrices carries the
     // Overhead & Profit in the line prices (same total, no O&P line on the
@@ -559,6 +562,7 @@
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
     roofDetails: state.roofDetails,
+    lineView: state.lineView,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
@@ -1836,6 +1840,22 @@
           <div id="v2photosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;"></div>
           <div id="v2ownPages" hidden></div>
 
+          <!-- What the homeowner sees on each line (2026-12-29, flag quoteLineSwitches; estimate-line-view.js). -->
+          <div class="v2-field" id="v2lineView" role="group" aria-labelledby="v2lineViewTitle" hidden>
+            <div class="v2-rd-title" id="v2lineViewTitle">What the homeowner sees on each line</div>
+            <label class="v2-field inline v2-check" for="v2lvPick">
+              <span>Choose for this estimate</span>
+              <input type="checkbox" id="v2lvPick" data-lineview="pick">
+            </label>
+            <div id="v2lvBoxes" hidden>
+              <label class="v2-field inline v2-check" for="v2lv-qty"><span>Quantity</span><input type="checkbox" id="v2lv-qty" data-lineview="qty"></label>
+              <label class="v2-field inline v2-check" for="v2lv-unit"><span>Unit price (needs quantity and line total)</span><input type="checkbox" id="v2lv-unit" data-lineview="unit"></label>
+              <label class="v2-field inline v2-check" for="v2lv-line"><span>Line total</span><input type="checkbox" id="v2lv-line" data-lineview="line"></label>
+              <label class="v2-field inline v2-check" for="v2lv-section"><span>Section totals (Labor, Roofing Materials...)</span><input type="checkbox" id="v2lv-section" data-lineview="section"></label>
+            </div>
+            <div class="v2-rd-note" id="v2lvNote" role="status" aria-live="polite"></div>
+          </div>
+
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
             <button type="button" data-action="finalize" data-arg="insurance-scope" title="The full itemized copy: every line with its quantity, for the insurer and the file">📋 Itemized copy</button>
@@ -2292,6 +2312,11 @@
         saveDraftDebounced();
         return;
       }
+      if (el.dataset.lineview) {
+        _setLineView(el.dataset.lineview, el.checked === true);
+        saveDraftDebounced();
+        return;
+      }
       if (el.dataset.crew) { _crewTyped(el.dataset.crew, el.value); return; }
       if (el.dataset.state) {
         const key = el.dataset.state;
@@ -2445,6 +2470,62 @@
   function _setRoofDetail(key, value) {
     state.roofDetails = Object.assign({}, state.roofDetails, { [key]: value });
     if (key === 'valley' && _syncValleyMetal()) render(); else _paintRoofDetails();
+  }
+  // ── What the homeowner sees on each line (2026-12-29) ──────────────
+  // estimate-line-view.js decides what prints; here the rep picks. The box is
+  // behind flag quoteLineSwitches. An estimate that already carries picks keeps
+  // and prints them with the flag off.
+  function _lineViewOn() {
+    return !!(window.NBDEstimateLineView && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quoteLineSwitches'));
+  }
+  function _lineViewPicks(from) {
+    const V = window.NBDEstimateLineView, lv = (from || state).lineView;
+    if (!V || lv === false) return null;
+    return lv || (_lineViewOn() ? V.companyDefault(window._companyProfile) : null);
+  }
+  // The estimate with its picks and the fields that say whether they apply (package, insurance), as it saves.
+  function _withLineView(estimate, from) {
+    return Object.assign({}, estimate, { lineView: _lineViewPicks(from), mode: estimate.mode || from.jobMode, depositPlan: estimate.depositPlan || _depositPlanFor(estimate, from.claim, from.jobMode) });
+  }
+  // The rows of the estimate as it saves, so this screen's copies and the saved estimate's papers print the same ones.
+  function _customerLinesOf(estimate) {
+    const V = window.NBDEstimateLineView;
+    if (!V || !estimate || !_lineViewPicks()) return null;
+    return V.customerLines(Object.assign(_withLineView(estimate, state), { rows: _savedRowsOf(estimate, state), grandTotal: estimate.total }));
+  }
+  function _setLineView(key, on) {
+    const V = window.NBDEstimateLineView, now = _lineViewPicks();
+    if (!V) return;
+    if (key !== 'pick') state.lineView = Object.assign({}, now || V.START, { [key]: on });
+    else if (!on) state.lineView = false;
+    else if (!now) state.lineView = V.companyDefault(window._companyProfile) || Object.assign({}, V.START);
+    _paintLineView();
+  }
+  function _paintLineView() {
+    const box = document.getElementById('v2lineView');
+    if (!box) return;
+    const V = window.NBDEstimateLineView;
+    // An insurance scope keeps its own lines; so does a claim customer priced in Cash (the deposit rule's Kentucky hold).
+    box.hidden = !_lineViewOn() || V.blocked({ mode: state.jobMode, depositPlan: _depositPlanFor({ total: 1000, mode: state.jobMode }, state.claim, state.jobMode) }) === 'insurance';
+    if (box.hidden) return;
+    const pack = _perSqOverlayApplies(), raw = pack ? null : _lineViewPicks(), v = V.clean(raw);
+    const pick = document.getElementById('v2lvPick'), boxes = document.getElementById('v2lvBoxes'), note = document.getElementById('v2lvNote');
+    if (pick) { pick.checked = !!v; pick.disabled = pack; }
+    if (boxes) boxes.hidden = !v;
+    V.KEYS.forEach((k) => {
+      const el = document.getElementById('v2lv-' + k);
+      if (!el || !v) return;
+      el.checked = v[k];
+      if (k === 'unit') el.disabled = !(v.qty && v.line);
+    });
+    if (note) {
+      note.textContent = pack ? 'This roof is sold as a package: every paper shows the package and one price, never lines.'
+        : !v ? 'Not picked: every paper prints the way it always has.'
+          : 'The Customer Total copy, the link, the deal page and the contract all show this. The total, sales tax and deposit always show. '
+            + 'Unit price prints only with quantity and line total, because any two of them give away the third.'
+            + (v.section ? ' A section with one line in it shows that line\'s price.' : '')
+            + ' The Itemized copy still prints every number, and Single Quote prints none.';
+    }
   }
   // Shown on a shingle roof replacement only (EstimateFinalization decides, the
   // same answer the quote prints by). The note is for the rep, never on paper.
@@ -5647,6 +5728,7 @@
     _v2PaintRoofBrand();
     _paintRoofDetails();
     _paintScopePages();
+    _paintLineView();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -5690,6 +5772,7 @@
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
       roofDetails: state.roofDetails,
+      lineView: state.lineView,
       _valleyMetalOff: state._valleyMetalOff || null,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
@@ -5842,7 +5925,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6857,6 +6940,9 @@
     // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
     // estimate.hbs is the second lock: it prints a price only when linePricing is true.
     const linePricing = format === 'insurance-scope' || format === 'internal-view';
+    // The numbers the rep chose to show on each line (estimate-line-view.js), on the Customer Total copy only. With no
+    // number on any line this is the same list of names as below.
+    const picked = (format === 'retail-quote' && meta.customerLines && meta.customerLines.numbers) ? meta.customerLines : null;
     // The same no-price list the on-screen Customer Total copy prints: each line named once. A line at quantity 0
     // with no price (EstimateFinalization.isZeroLine) is not work included: it is not named and not counted.
     const scopeNames = [];
@@ -6959,7 +7045,9 @@
           ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
           : linePricing
             ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
-            : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
+            : picked && !picked.amounts
+              ? 'The work included is listed below, with the total under it.'
+              : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
     };
 
     const validUntilFmt = _vt.label;
@@ -7015,6 +7103,8 @@
       // Body content
       summary,
       stats,
+      ...(picked ? { lineTable: { qty: picked.show.qty, unit: picked.show.unit, amount: picked.amounts,
+        rows: picked.rows.map((r) => ({ desc: r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
       tierList,
       totalPayLine,
       financeNote: (_payShown && _EF && _EF.financeNote) ? (_EF.financeNote() || null) : null,
@@ -7399,6 +7489,9 @@
       // what is saved here (functions/esign-envelope.js, doc-preflight.js). Always written, because the edit save
       // merges top-level keys and a cleared pick has to clear.
       roofDetails:        _roofDetailsPrint(estimate) ? _roofDetailsOf(state) : null,
+      // What the homeowner sees on each line, or null: every paper as it always printed. Kept only on an estimate
+      // whose lines print (never a package price or an insurance job). Always written, so clearing it clears it.
+      lineView:           _lineViewPicks(state) ? window.NBDEstimateLineView.viewOf(_withLineView(estimate, state)) : null,
       // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
       materialCost:     num(estimate.materialCost),
       laborCost:        num(estimate.laborCost),
@@ -7692,6 +7785,8 @@
     // An estimate saved before roof details reopens with none picked.
     state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
     state._valleyMetalOff = null;
+    // Saved without picks: its papers stay as they are, whatever the company starts new estimates with.
+    state.lineView = (window.NBDEstimateLineView && window.NBDEstimateLineView.clean(doc.lineView)) || false;
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
@@ -8000,7 +8095,9 @@
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
       }
-      // Mark the rep's selected tier so the formatter highlights the matching
+      // The lines as the homeowner sees them, when the rep picked (null: as always).
+    if (format === 'retail-quote') meta.customerLines = _customerLinesOf(estimate);
+    // Mark the rep's selected tier so the formatter highlights the matching
       // card by KEY (not float-equality on totals — see estimate-finalization.js).
       if (meta.tiers) meta.tiers.recommended = state.tier;
     }
@@ -9658,9 +9755,12 @@
       if (n && out.indexOf(n) === -1 && out.length < 40) out.push(n);
     });
     // The roof details the rep picked, in the same list (2026-12-28).
-    const S = window.NBDEstimateScope;
-    if (S && S.roofDetailNames && _roofDetailsPrint(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
+    out.push(..._roofDetailNamesOf(estimate));
     return out;
+  }
+  function _roofDetailNamesOf(estimate) {
+    const S = window.NBDEstimateScope;
+    return (S && S.roofDetailNames && _roofDetailsPrint(estimate)) ? S.roofDetailNames(state.roofDetails) : [];
   }
 
   // { good: 'GAF Timberline NS', ... } for the packages offered, so the page still says
@@ -9781,7 +9881,11 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate, Object.keys(prices).length > 1), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+    // One price on the page: its lines with the numbers the rep picked. Several packages: names only, because line
+    // prices belong to one package.
+    const picked = (Object.keys(prices).length === 1 && Math.round(Object.values(prices)[0] * 100) === Math.round(estimate.total * 100)) ? _customerLinesOf(estimate) : null;
+    const scopeLines = (picked && picked.numbers) ? picked.rows : null;
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeLines, scopeSummary: scopeLines ? _roofDetailNamesOf(estimate) : _scopeNames(estimate, Object.keys(prices).length > 1), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -10052,6 +10156,7 @@
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
       paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
+      setLineView: _setLineView, customerLinesOf: _customerLinesOf,   // tests/quote-line-switches-2026-12-29.test.js
       setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
       dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
