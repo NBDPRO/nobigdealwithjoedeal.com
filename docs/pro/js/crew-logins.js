@@ -37,7 +37,7 @@
       + '<label class="pr-field">Email they sign in with<input type="email" id="crlEmail" maxlength="200" autocomplete="off" value="' + esc(s.email) + '"></label>'
       + '<label class="pr-field">Phone, for your own list<input type="tel" id="crlPhone" maxlength="40" autocomplete="off" value="' + esc(s.phone) + '"></label>'
       + '<button type="button" class="btn btn-orange pr-save" data-crl-act="invite"' + dis + '>Add crew login</button></div>'
-      + '<div class="pr-muted">A crew login opens only the jobs you tick: the customer’s first name, the address, the dates, the saved crew sheet, the materials and the job photos. Never a price, a phone number, an estimate, an invoice, a claim or your notes. '
+      + '<div class="pr-muted">A crew login opens only the jobs you tick: the customer’s first name and last initial, the address, the dates, the saved crew sheet, the materials and the job photos. Never a price, a phone number, an estimate, an invoice, a claim or your notes. '
       + 'They can add photos, not change or delete them. The app sends nothing: copy the invite and send it yourself.</div>';
   }
 

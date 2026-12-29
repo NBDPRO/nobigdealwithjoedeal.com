@@ -34,8 +34,11 @@ rules files for it, first on `main`, then here. With the obvious design (a `comp
   accounts, subscriptions, reps, territories, leaderboards, pins, zones, reports, measurements, counters and document
   prefixes, the hail mesh, the default flags, and sent emails addressed to the same email;
 - **read in Storage**: product photos and company skin files;
-- **call**: more than 100 functions, among them the document and signing readers, adjuster board, call recordings, the paid AI and
-  lookup calls, text and email sending, customer merge and payment reversal. Most refused `viewer` by name and nothing else.
+- **call**: 84 functions did not refuse it (some answered, the rest went on to check the input), among them the document and
+  signing readers, the adjuster board, call recordings, the paid AI and lookup calls, text and email sending, customer merge and
+  payment reversal. 36 of them refused `viewer` by name and no other role.
+
+With no `companyId` at all (the shape used here), 43 more took it for the owner of an empty company of its own.
 
 Leads, estimates, invoices and photos were already closed: those rules name the roles they allow.
 `tests/crew-login-refusals-2026-12-29.test.js` repeats the walk on every run, so a new function or rule that forgets fails.
