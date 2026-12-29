@@ -55,6 +55,9 @@
  *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
+ *   serviceAreaAndWindows → servicearea       (js/service-area.js: "about N miles away" on online leads outside the
+ *                                              service area, and its settings, 2026-12-29; the customer page loads it,
+ *                                              and js/arrival-window.js, from customer-tasks-ui.js)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -92,14 +95,15 @@
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
-    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
+    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=2', 'js/appt-reminders.js?v=2'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
-    subcoverage: ['js/sub-coverage.js?v=2']
+    subcoverage: ['js/sub-coverage.js?v=2'],
+    servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -120,7 +124,8 @@
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
-    subCoverage: 'subcoverage'
+    subCoverage: 'subcoverage',
+    serviceAreaAndWindows: 'servicearea'
   };
   var requested = {};
 
