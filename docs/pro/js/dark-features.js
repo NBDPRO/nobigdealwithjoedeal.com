@@ -49,6 +49,9 @@
  *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
  *                                              left to register each TAMKO warranty and the year's count,
  *                                              platform company's owner only, J-090, 2026-12-28)
+ *   supplierBillCheck   → supplierbills       (js/supplier-rebates.js: the company's own rebate list on the Expenses
+ *                                              page and a line on Today, 2026-12-29; the customer page loads the bill
+ *                                              check from production.js, product-library.js the nicknames)
  *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
  *                                              shingle wrapper photo is in, 2026-12-28; the customer page
  *                                              loads it from production.js)
@@ -88,7 +91,7 @@
       'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
-    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
+    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
@@ -98,6 +101,7 @@
     roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
     tamko: ['js/tamko-load.js?v=2'],
+    supplierbills: ['js/supplier-rebates.js?v=1'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2']
   };
@@ -119,6 +123,7 @@
     roofCheckPhotos: 'roofcheck',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
+    supplierBillCheck: 'supplierbills',
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage'
   };
