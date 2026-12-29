@@ -228,6 +228,12 @@
  * @property {boolean=} isAnnotated
  *   True when the photo editor has saved a marked-up overlay.
  *
+ * @property {number=} markupBrightness
+ * @property {number=} markupContrast
+ *   The light and contrast drawn into the marked-up picture at its last save.
+ *   The editor reopens the clean original with them (2026-12-29); they are not
+ *   to be applied to `url`, which already has them.
+ *
  * @property {boolean=} sharedWithHomeowner
  *   When true, the photo is exposed to the homeowner-facing
  *   `/pro/portal.html?token=...` view via getHomeownerPortalView
