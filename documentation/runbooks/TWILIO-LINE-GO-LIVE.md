@@ -70,6 +70,33 @@ status callbacks get 200 + empty TwiML, and nothing is recorded. A call hears
 **Rollback:** set `TWILIO_INBOUND_ENABLED=false` (PR + deploy), or point the
 webhooks back. Both work without the other.
 
+## One missed-call rule for both numbers (2026-12-29, off)
+
+Joe's rule, asked for 2026-12-29: a caller who reached nobody gets one text, a
+caller who talked to Thursday gets none, and a caller who hung up on her gets
+the text as soon as her call is filed. Same rule on Joe's cell and on this line.
+Code: `functions/missed-call-one-rule.js` (the two fast triggers) and
+`functions/missed-call-reply-logic.js` (`oneRuleBlock`, `ONE_RULE_BODY`).
+
+| Who | What happens |
+|---|---|
+| A customer with web-form texting consent, Monday to Saturday, 8 AM to 6 PM where they are | One text, at most once per number per 24 hours |
+| The same customer outside those hours | A one-tap draft on the call |
+| A new caller, or a customer with no web-form consent | A one-tap draft on the call |
+| A number on the STOP or Do Not Text list | Nothing |
+
+- **Switch:** `MISSED_CALL_ONE_RULE_ENABLED`, not set, so off. It also needs
+  `MISSED_CALL_AUTOTEXT_ENABLED`, and in `messaging_controls/automations` both
+  `missedCallAutotext` and `twilioInbound` exactly `true`. Off = the older
+  missed-call text (Call Center ingest, 8 AM to 8 PM) works as it did.
+- **Before turning it on:** Lincoln clears the wording. Texting people who never
+  agreed to texts stays a draft until the attorney answers and, if needed, the
+  carrier registration is changed.
+- **Limits.** A caller who hangs up on Joe's cell before Thursday picks up is only
+  known from the phone's own recording, so that text can be 10 to 60 minutes late.
+  A recording with any talk in it (1 to 14 seconds) stays a draft, because it can be
+  Joe answering.
+
 ## Known limits (decide later; none of these block go-live)
 
 - **Caller ID.** Forwarded calls show the caller's own number (Jo, 2026-10-06),
