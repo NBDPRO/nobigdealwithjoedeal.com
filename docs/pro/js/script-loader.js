@@ -327,8 +327,8 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
-      'js/estimate-catalog-xactimate.js?v=15',
-      'js/estimate-logic-engine.js?v=19',
+      'js/estimate-catalog-xactimate.js?v=16',
+      'js/estimate-logic-engine.js?v=18',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -370,7 +370,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=27',
+      'js/job-templates-data.js?v=28',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=32',
       'js/entity-resolver.js?v=2',
@@ -542,7 +542,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=24',
+      'js/maps-routing.js?v=25',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=7',
-      'js/tenant-account-ui.js?v=36',
+      'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
