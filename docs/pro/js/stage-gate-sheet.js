@@ -50,6 +50,8 @@
     estimateAmount: 'money', jobValue: 'money', loanAmount: 'money', deductibleOrOwedByHO: 'money',
     contractFiledAt: 'filed', warrantyCertFiledAt: 'filed', cocFiledAt: 'filed', aobFiledAt: 'filed',
     permitFiledAt: 'permit',
+    // J-122: adjuster stages wait for the homeowner's claim date.
+    claimSubmitted: 'claimYes', claimSubmittedDate: 'date',
   };
   // A dollar figure of 0 is not an answer for these (a deductible can be $0).
   const MUST_BE_POSITIVE = ['estimateAmount', 'jobValue', 'loanAmount'];
@@ -167,6 +169,7 @@
         case 'date': {
           const d = str(raw);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, field: f.field, error: 'Pick a date for ' + f.label + '.' };
+          if (f.field === 'claimSubmittedDate' && Date.parse(d + 'T00:00') > Date.now()) return { ok: false, field: f.field, error: 'The date the homeowner submitted the claim can\'t be later than today.' };
           patch[f.field] = d;
           break;
         }
@@ -186,6 +189,11 @@
             patch.scheduledDurationMin = mins;
             patch.scheduledEndDate = null;
           }
+          break;
+        }
+        case 'claimYes': {
+          if (raw !== 'yes') return { ok: false, field: f.field, error: raw === 'no' ? 'Adjuster contact waits until the homeowner submits the claim.' : 'Say whether the homeowner submitted the claim.' };
+          patch[f.field] = 'yes';
           break;
         }
         case 'filed': {
@@ -244,6 +252,12 @@
         '<div class="sgs-choices">' +
           '<button type="button" class="sgs-choice" data-sgs="pick" data-field="permitFiledAt" data-value="filed" aria-pressed="false">Permit filed</button>' +
           '<button type="button" class="sgs-choice" data-sgs="pick" data-field="permitFiledAt" data-value="none" aria-pressed="false">No permit required</button>' +
+        '</div></div>';
+    }
+    if (f.kind === 'claimYes') {
+      return '<div class="sgs-field" data-sgs-field="claimSubmitted"><span class="sgs-label">Homeowner submitted the claim?</span>' +
+        '<div class="sgs-choices">' + [['yes', 'Yes'], ['no', 'Not yet']].map((c) =>
+          '<button type="button" class="sgs-choice" data-sgs="pick" data-field="claimSubmitted" data-value="' + c[0] + '" aria-pressed="false">' + c[1] + '</button>').join('') +
         '</div></div>';
     }
     if (f.kind === 'filed') {

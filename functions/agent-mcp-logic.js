@@ -16,6 +16,7 @@
  */
 
 const { neutralise } = require('./ai-fence');
+const ClaimCheckpoint = require('./claim-checkpoint-logic');
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'nbd-crm', version: '1.3.0' };
@@ -53,7 +54,7 @@ const TOOLS = {
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: MAX_LIST } }, additionalProperties: false },
   },
   list_leads: {
-    description: 'Customers, filtered by stage and/or "stale" (no update in N days), newest added first. Returns ONE PAGE (limit, default 20, max 50) of lead_id, name, address, stage, follow-up date and last update — never phone or email — plus total (how many customers match the filters) and next_cursor. One page is NOT the whole list: while next_cursor is not null, call list_leads again with the SAME stage / stale_days and cursor = next_cursor, and keep going until next_cursor is null. Only then do you have every match (check your count against total).',
+    description: 'Customers, filtered by stage and/or "stale" (no update in N days), newest added first. Returns ONE PAGE (limit, default 20, max 50) of lead_id, name, address, stage, follow-up date and last update — never phone or email — plus total (how many customers match the filters) and next_cursor. One page is NOT the whole list: while next_cursor is not null, call list_leads again with the SAME stage / stale_days and cursor = next_cursor, and keep going until next_cursor is null. Only then do you have every match (check your count against total). claim_flag shows on an open insurance job with no recorded claim date, when the company has that checkpoint on.',
     inputSchema: { type: 'object', properties: {
       stage: { type: 'string', maxLength: 60, description: 'Pipeline stage key, the same keys crm_summary counts in by_stage, e.g. new, contacted, inspected, estimate_sent_cash, negotiating, contract_signed' },
       stale_days: { type: 'integer', minimum: 1, maximum: 3650, description: 'Only customers not updated in this many days' },
@@ -62,7 +63,7 @@ const TOOLS = {
     }, additionalProperties: false },
   },
   lead_detail: {
-    description: 'One customer: stage, address, damage type, job value, follow-up, last update, the last 5 notes and open reminders. No phone or email.',
+    description: 'One customer: stage, address, damage type, job value, follow-up, last update, the last 5 notes and open reminders. No phone or email. On an insurance job, claim says whether and when the homeowner submitted the claim, the adjuster contact on file and the supplement log; flag is set when there is no recorded claim date.',
     inputSchema: { type: 'object', properties: { lead_id: { type: 'string' } }, required: ['lead_id'], additionalProperties: false },
   },
   file_note: {
@@ -424,6 +425,28 @@ function minimalLead(l, tz) {
     last_update: dayOf(l.updatedAt, tz),
   };
 }
+/**
+ * lead_detail's claim block (J-122): what is recorded about the homeowner's claim
+ * submission, the adjuster contact on file and the supplement log. null when the
+ * job has no claim. Read only; never the claim or policy number. Typed text is
+ * redacted and named untrusted_*, like notes.
+ */
+function claimView(l, tz, profile) {
+  const s = ClaimCheckpoint.submission(l);
+  const log = ClaimCheckpoint.supplementLog(l);
+  if (!s.submitted && !s.date && !log.length && !ClaimCheckpoint.isInsuranceJob(l)) return null;
+  return {
+    homeowner_submitted_claim: s.submitted || 'not_recorded',
+    claim_submitted_date: s.date || null,
+    checkpoint_on: ClaimCheckpoint.checkpointOn(profile),
+    flag: ClaimCheckpoint.flagOf(l) || null,
+    adjuster_contact_on_file: ClaimCheckpoint.adjusterActivity(l, tz).map((a) => ({ what: a.what, date: a.date || null })),
+    supplement_log: log.slice(-20).map((e) => ({
+      kind: e.kind, date: e.date, homeowner_copy_date: e.copyDate || null,
+      untrusted_reference: redactContact(e.ref), untrusted_documentation: redactContact(e.docsRef), untrusted_note: redactContact(e.note),
+    })),
+  };
+}
 const FORBIDDEN_KEYS = ['phone', 'email', 'phone2', 'altPhone', 'claimNumber', 'policyNumber', 'ssn', 'dob'];
 
 function activeLeads(leads) {
@@ -513,7 +536,7 @@ function decodeListCursor(cur, scope, stage, staleDays) {
  * One page of list_leads → { customers, total, next_cursor, page_size } or
  * { error }. scope = the key's company id (binds the cursor to it).
  */
-function listLeadsPage(leads, args, nowMs, scope, tz) {
+function listLeadsPage(leads, args, nowMs, scope, tz, claimCheckpointOn) {
   const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {};
   if (a.stage != null && (typeof a.stage !== 'string' || a.stage.length > 60)) return { error: 'stage must be a pipeline stage key (text)' };
   if (a.stale_days != null && !(Number.isInteger(Number(a.stale_days)) && Number(a.stale_days) >= 1 && Number(a.stale_days) <= 3650)) return { error: 'stale_days must be a whole number from 1 to 3650' };
@@ -539,9 +562,14 @@ function listLeadsPage(leads, args, nowMs, scope, tz) {
   }
   const size = clampLimit(a.limit);
   const page = out.slice(start, start + size);
+  // The claim checkpoint's flag (J-122): only for a company that turned the checkpoint on, only on a job that has it.
+  const rowOf = (l) => {
+    const row = minimalLead(l, tz), flag = claimCheckpointOn ? ClaimCheckpoint.flagOf(l) : '';
+    return flag ? Object.assign(row, { claim_flag: flag }) : row;
+  };
   const more = start + page.length < out.length;
   return {
-    customers: page.map((l) => minimalLead(l, tz)),
+    customers: page.map(rowOf),
     total,
     next_cursor: more && page.length ? encodeListCursor(scope, stage, staleDays, page[page.length - 1]) : null,
     page_size: size,
@@ -1953,7 +1981,7 @@ function toolErr(msg) { return { content: [{ type: 'text', text: msg }], isError
 
 module.exports = {
   PROTOCOL_VERSIONS, SERVER_INFO, TOOLS, BOTS, FIRST_WAVE, MAX_TEXT, MAX_LIST, FORBIDDEN_KEYS,
-  toolsForBot, botAllows, minimalLead, summary, overdueFollowups, listLeads, listLeadsPage, encodeListCursor, LIST_CURSOR_MAX, validateFiling,
+  toolsForBot, botAllows, minimalLead, claimView, summary, overdueFollowups, listLeads, listLeadsPage, encodeListCursor, LIST_CURSOR_MAX, validateFiling,
   claimWordingProblem, rpcResult, rpcError, initializeResult, toolText, referenceText, toolErr, ymd, isYmd, ms, activeLeads,
   estimatesStatus, closesThisWeek, estimateTotal, paymentsOf, collectedRevenue,
   PERSONAL_TOOLS, isPersonalBot, isPersonalTool, personalToday, personalWeek, personalReviews, personalMoney,

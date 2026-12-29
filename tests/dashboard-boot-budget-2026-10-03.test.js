@@ -379,6 +379,10 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +2.5 KB shipped local, deliberate (2026-12-29, needs Joe's OK with the merge): J-122 claim checkpoint. The two claim-date
+// fields and the hold on the surfaces that log adjuster contact (crm-stages.js, claim-core.js, stage-gate-sheet.js); the
+// supplement log and the Reports list load lazily. 2,386 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024 + 512;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -651,6 +655,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
+// +2.75 KB shipped local, deliberate (2026-12-29, needs Joe's OK with the merge): J-122 claim checkpoint, the same files as
+// the dashboard raise above. 2,566 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 768;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
