@@ -651,6 +651,11 @@
     if (!EL || typeof EL.iceUnderSq !== 'function' || !m) return false;
     return EL.iceUnderSq((estimate && estimate.lines) || [], EL.buildContext(m), (l) => Number(l.quantity) || 0) > 0;
   }
+  // Economy prices ice and water at the eaves and in the valleys only (resolveEstimate). Said so from counting rules 6 on:
+  // a quote saved before keeps its sentence.
+  function _eavesAndValleysOnly(estimate, m) {
+    return !!(estimate && estimate.tier === 'economy' && m) && window.EstimateLogic.buildContext(m).qtyRules >= 6;
+  }
 
   // Do the roof details (how the valleys are done, pipe boot and drip edge color) belong on this estimate? Only on a
   // shingle roof replacement: a shingle line, a per-square roof price or a roof template, never a repair, a gutter
@@ -708,6 +713,7 @@
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
       included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured, iceAlone: _iceAlone(estimate, meta && meta.measurements),
+        eavesAndValleysOnly: _eavesAndValleysOnly(estimate, meta && meta.measurements),
         // What the rep picked on this estimate (2026-12-28); nothing picked, no line.
         roofDetails: roofDetailsApply(estimate) ? (meta && meta.roofDetails) : null }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
