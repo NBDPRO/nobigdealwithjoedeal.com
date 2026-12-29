@@ -5078,7 +5078,7 @@ td:first-child { word-break: break-word; }
     // (from the estimate, or from the job total when the estimate has none) is
     // refused while the supplements cannot be read (review 2026-11-14).
     if (supErr && target.kind !== 'existing') throw supErr;
-    return { lead, invoices, estimate, target };
+    return { lead, invoices, estimate, target, supplements, supErr, jobs, totalsOpts: _totalsOpts() };
   }
 
   /**

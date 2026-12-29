@@ -7814,7 +7814,30 @@
     // left pane shows the PRIOR session's values and the rep's first edit writes
     // one key over a stale-DOM baseline (the rest stays wrong).
     if (typeof syncMeasurementInputs === 'function') syncMeasurementInputs();
+    _lockUi(doc);
     return true;
+  }
+
+  // A signed estimate opens read only (flag estimateRecord, estimate-record.js); anything else opens as always.
+  function _lockUi(doc) {
+    const paint = () => { const r = window.NBDEstimateRecord; if (r && (!doc || window._v2SavedEstimateId === doc.id)) r.lockBuilder(doc); };
+    const f = window.NBDFlags;
+    if (window.NBDEstimateRecord || !doc || !f || !f.enabled || !f.enabled('estimateRecord') || !window.ScriptLoader) { paint(); return; }
+    window.ScriptLoader.loadBundle('estimaterecord').then(paint);
+  }
+
+  // "Make a copy to change": what is on screen is a new, unsaved estimate from here, for the same customer.
+  function startCopy() {
+    window._editingEstimateId = null;
+    window._v2SavedEstimateId = null;
+    _lastSavedStamp = null;
+    state.validThrough = '';
+    state.floorConfirm = null;
+    if (state.estimateName) state.estimateName = String(state.estimateName).slice(0, 80) + ' (copy)';
+    _clearSendUi();
+    _applySaveCopyGate();
+    syncCustomerInputs();
+    render();
   }
 
   // Stamp per-line rep notes (state.scope[].overrides.note) onto resolved
@@ -8706,6 +8729,7 @@
       if (!Number.isFinite(cents) || cents <= 0) return;
       if (!window.db || typeof window.doc !== 'function' || typeof window.updateDoc !== 'function' || typeof window.serverTimestamp !== 'function') return;
       await window.updateDoc(window.doc(window.db, 'estimates', estimateId), { signatureSentAt: window.serverTimestamp(), signatureSentCents: cents });
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.sent(estimateId, est.leadId, cents);
     } catch (e) {
       console.warn('[EstimateV2UI] estimate-sent stamp failed:', e && (e.code || e.name));
     }
@@ -8929,6 +8953,7 @@
     state._reopenedDoc = null;
     state._reopenedClean = false;
     _stateFromSavedDoc = null;
+    _lockUi(null);
     _rowEdit = null;
     _dismissUndo();
     window._v2SavedEstimateId = null;
@@ -9985,6 +10010,7 @@
   window.EstimateV2UI = {
     open,
     openBuildScope,
+    startCopy,
     close,
     setMode,
     setJobMode,

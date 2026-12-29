@@ -1201,6 +1201,28 @@ service cloud.firestore {
       // (webhooks, payments, away hand-backs, voice memos with no source) is
       // now refused to a viewer too; no viewer screen reads them.
       // tests/firestore-rules.call-content-viewers.test.js.
+      // An estimate's change log (flag estimateRecord, 2026-12-29): one line per
+      // save that changed something, written by the browser with its save
+      // (js/estimate-record.js) and never edited after (update, delete: false
+      // below). A closed key list, so no cost or margin figure can ride along;
+      // whole cents; short names; the server's clock.
+      function estimateChangeOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['userId', 'companyId', 'source', 'type', 'event', 'label', 'by', 'estimateId', 'fromId',
+               'oldCents', 'newCents', 'added', 'removed', 'changed', 'addedNames', 'removedNames', 'changedNames', 'createdAt'])
+          && d.event in ['created', 'copied', 'changed', 'sent']
+          && d.createdAt == request.time
+          && d.estimateId is string && d.estimateId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && d.label is string && d.label.size() <= 80
+          && d.get('by', '') is string && d.get('by', '').size() <= 120
+          && d.get('fromId', '') is string && d.get('fromId', '').size() <= 128
+          && d.get('oldCents', 0) is int && d.get('newCents', 0) is int
+          && d.get('added', 0) is int && d.get('removed', 0) is int && d.get('changed', 0) is int
+          && d.get('addedNames', []) is list && d.get('addedNames', []).size() <= 5 && d.get('addedNames', []).join('').size() <= 300
+          && d.get('removedNames', []) is list && d.get('removedNames', []).size() <= 5 && d.get('removedNames', []).join('').size() <= 300
+          && d.get('changedNames', []) is list && d.get('changedNames', []).size() <= 5 && d.get('changedNames', []).join('').size() <= 300
+          && d.get('companyId', null) == get(/databases/$(database)/documents/leads/$(leadId)).data.get('companyId', null);
+      }
       match /activity/{activityId} {
         allow read:  if isAuth() && (isAdmin()
           || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
@@ -1237,6 +1259,9 @@ service cloud.firestore {
                     'door_knock', 'follow_up', 'status_change',
                     'supplement_created', 'lead_created'
                   ])
+              || (request.resource.data.source == 'rep'
+                  && request.resource.data.type == 'estimate_change'
+                  && estimateChangeOk())
               || (request.resource.data.source == 'voicemail'
                   && request.resource.data.type == 'voicemail'))
           && !(request.resource.data.keys().hasAny([

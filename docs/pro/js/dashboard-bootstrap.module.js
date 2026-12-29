@@ -4598,9 +4598,13 @@
             if (ps.exists()) _prev = { id: editId, ...ps.data() };
           } catch (_) { /* the stamp-back below degrades to data.leadId */ }
         }
+        // Signed = locked: this throws (flag estimateRecord, estimate-record.js).
+        const _rec = window.NBDEstimateRecord;
+        if (_rec) _prev = await _rec.beforeSave(editId);
         // Update existing estimate
         await updateDoc(doc(db,'estimates',editId), {...data, updatedAt:serverTimestamp()});
         window._editingEstimateId = null;
+        if (_rec && _prev) _rec.afterSave({ id: editId, prev: _prev, next: data });
         // Re-save of the lead's PRIMARY estimate (V2 reopen / re-send): the
         // pipeline, Home KPIs, Numbers and crm_summary read lead.jobValue, so
         // it follows the new total (review R2-2-3, 2026-10-06). Same rules as
@@ -4667,6 +4671,8 @@
         const ref2 = await addDoc(collection(db,'estimates'), {...data, createdAt:serverTimestamp(),
           userId:window._user?.uid,
           companyId: (window._userClaims && window._userClaims.companyId) || window._user?.uid || null});
+        const _rec = window.NBDEstimateRecord;
+        if (_rec) _rec.afterSave({ id: ref2.id, prev: null, next: data });
         await loadEstimates();
         // Pipeline wiring: Pipeline/dashboard-KPI/Leaderboard all read
         // lead.jobValue, not the estimate itself — nothing wrote that back
@@ -4707,6 +4713,11 @@
                 // native confirm()).
                 const existingVal = Number(lead.jobValue) || 0;
                 const newVal = _estValue(data);
+                // The job runs on a signed estimate: the rep picks, whatever the price (null = it is not signed).
+                const useIt = _rec ? await _rec.pickPrimary(lead, data.leadId) : null;
+                if (useIt === true) {
+                  await updateDoc(leadRef, Object.assign({ primaryEstimateId: ref2.id, lastEstimateAt: serverTimestamp() }, _canStampJobValue(newVal) ? { jobValue: newVal } : {}));
+                }
                 // Never OFFER to trade a real job value for a zero. The old code
                 // read grandTotal alone, so a Classic estimate produced the
                 // prompt "Use this new estimate's $0 instead?" — which reads as a
@@ -4714,7 +4725,7 @@
                 // wiped the deal's value from the kanban, KPIs and leaderboard.
                 // Same amount already on the customer (in whole cents: 1234.5600000000002 is
                 // 1234.56): nothing to choose, move the pointer only.
-                if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
+                if (useIt !== null) { /* answered above */ } else if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
                   await updateDoc(leadRef, {
                     primaryEstimateId: ref2.id,
                     lastEstimateAt: serverTimestamp(),

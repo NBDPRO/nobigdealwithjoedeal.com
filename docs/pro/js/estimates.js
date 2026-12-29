@@ -884,7 +884,7 @@ async function saveEstimate() {
     cancelEstimate();
   } catch(e) {
     console.error('saveEstimate error:', e);
-    showToast('Failed to save estimate — check connection and try again', 'error');
+    showToast(e && e.locked ? e.message : 'Failed to save estimate — check connection and try again', 'error');
   } finally {
     _savingEstimate = false;
     saveBtns.forEach((b, i) => { b.disabled = false; if (saveBtnOrigText[i]) b.textContent = saveBtnOrigText[i]; });

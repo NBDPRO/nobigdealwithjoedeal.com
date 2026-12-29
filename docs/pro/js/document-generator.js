@@ -1246,6 +1246,9 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
+                // What a change order says it costs, read off the page itself (flag estimateRecord): Catch up and
+                // "What was approved" can then put a signed one on the job.
+                ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null

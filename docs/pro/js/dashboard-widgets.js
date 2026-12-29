@@ -491,7 +491,10 @@ function _openLoggedEstimateEditor(est) {
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
     try {
+      const rec = window.NBDEstimateRecord;
+      if (rec) await rec.beforeSave(est.id);
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), patch);
+      if (rec) rec.afterSave({ id: est.id, prev: Object.assign({}, est), next: patch });
       // The lead's PRIMARY estimate re-priced here moves lead.jobValue — the
       // kanban, Home, Numbers and crm_summary read jobValue, not the estimate
       // (review R6-2-7; same rules as window._saveEstimate's edit branch).
@@ -515,6 +518,8 @@ function _openLoggedEstimateEditor(est) {
 function viewEstimate(id) {
   const est = (window._estimates || []).find(e => e.id === id);
   if (!est) { showToast('Estimate not found — it may still be loading', 'error'); console.error('viewEstimate: not found in _estimates, id=', id, 'available:', (window._estimates||[]).map(e=>e.id)); return; }
+  // Signed: a read-only sheet instead of an editor (flag estimateRecord; a V2 one opens its builder locked).
+  if (window.NBDEstimateRecord && window.NBDEstimateRecord.intercept(est)) return;
 
   // 3B: V2 estimates reopen into the V2 builder (their own engine + the B-8
   // retail/Xactimate doc formats), not the Classic builder. The Classic path
