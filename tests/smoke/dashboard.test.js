@@ -5419,7 +5419,7 @@ section('Mobile job-detail Documents tab (leads/{id}/documents parity)');
     /id="signedDocBrowseInput"/.test(html));
 
   assert('script-loader.js: docgen bundle also carries customer-signed-doc-upload.js',
-    /docgen:\s*\[[\s\S]{0,900}customer-signed-doc-upload\.js/.test(loader));
+    /docgen:\s*\[(?:(?!\n\s*\],)[\s\S])*customer-signed-doc-upload\.js/.test(loader)); // anywhere in that list, never past its end
 }
 
 section('Customer-surface sweep — blockers caught in review (regression pins)');
