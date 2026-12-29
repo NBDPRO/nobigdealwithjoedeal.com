@@ -32,7 +32,8 @@ function builder(o) {
   const shown = { v2roofDetails: w.document.createElement(), v2rdNote: w.document.createElement() };
   w.document.getElementById = (id) => get(id) || shown[id] || (/^v2(job|tier|valleyMetalLf)/.test(id) ? w.document.createElement() : null);
   const T = w.EstimateV2UI._test, st = T.getState();
-  Object.assign(st, { jobMode: 'cash', mode: 'line-item', tier: 'good' }, o && o.state);
+  // cashByLine: a cash roof priced by line, so its lines print (a new one of NBD's is a package: _syncCashRoof).
+  Object.assign(st, { jobMode: 'cash', mode: 'line-item', cashByLine: true, tier: 'good' }, o && o.state);
   const measure = () => Object.assign(st.measurements, M);
   const est = () => T.effectiveEstimate();
   const meta = () => ({ customer: { name: 'Pat Sample', address: '123 Main St' }, claim: {}, measurements: st.measurements, estimate: { number: 'S-1', date: '2026-12-28' }, roofDetails: st.roofDetails });
