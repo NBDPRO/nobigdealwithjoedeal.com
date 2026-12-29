@@ -1222,6 +1222,7 @@
     "portal-estimate-share-gate.test.js",
     "portal-refer-gate.test.js",
     "customer-quick-actions.test.js",
+    "public-prices-off-2026-12-29.test.js",
     "customer-estimates-global.test.js",
     "photo-queue-remove-index.test.js",
     "inspection-report-photos.test.js",
