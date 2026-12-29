@@ -847,8 +847,11 @@
     const bundle = BUNDLES[name];
     if (!bundle) return Promise.resolve();
     const joined = joinedSteps(name);
+    // Theme and order below are the same either way; only the steps and how one is run differ.
+    const steps = joined ? joined.steps : bundle;
+    steps.forEach(warm);
+    let run = load;
     if (joined) {
-      joined.steps.forEach(warm);
       // While a joined file is on its way, its parts count as pending, so a direct load(part) waits for it instead of
       // injecting the part a second time.
       const gates = {};
@@ -858,7 +861,7 @@
         gates[file] = open;
         joined.parts[file].forEach((s) => pending.set(cacheKey(s), gate));
       });
-      const runStep = (src) => {
+      run = (src) => {
         const parts = joined.parts[src];
         if (!parts) return load(src);
         return load(src).then(() => {
@@ -872,17 +875,9 @@
           return parts.reduce((prev, s) => prev.then(() => load(s)), Promise.resolve()).then(() => gates[src]());
         });
       };
-      const pj = joined.steps.reduce((prev, src) => prev.then(() => runStep(src)), Promise.resolve());
-      if (name === 'theme') {
-        return pj.then(() => {
-          try { if (window._nbdInitThemeStack) window._nbdInitThemeStack(); } catch (e) {}
-        });
-      }
-      return pj;
     }
-    bundle.forEach(warm);
     // Sequential load to preserve dependency order (engine before UI).
-    const p = bundle.reduce((prev, src) => prev.then(() => load(src)), Promise.resolve());
+    const p = steps.reduce((prev, src) => prev.then(() => run(src)), Promise.resolve());
     // Theme cluster needs a one-shot init after arrival, whichever path
     // loaded it (boot kick, Settings view, picker). dashboard-ui.js owns
     // the sequence and the hook is idempotent.
