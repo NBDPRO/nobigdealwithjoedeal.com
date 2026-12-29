@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=9';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=10';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -458,7 +458,7 @@
     include.checked = !!link;
     include.disabled = !link;
     if (link) {
-      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' + ' + QQ.fmtCents(link.feeCents) + ' card fee = ' + QQ.fmtCents(link.totalCents) + (link.livemode ? '' : ' (Stripe test mode)')));
+      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' on a debit card, ' + QQ.fmtCents(link.totalCents) + ' on a credit card' + (link.livemode ? '' : ' (Stripe test mode)')));
     } else if (p.linkStale && !p.kyInsurance) {
       payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
     }
@@ -471,7 +471,7 @@
     } else if ((p.linkChoices || []).length) {
       var sel = el('select', 'ui-input'); sel.setAttribute('aria-label', 'Payment link amount');
       p.linkChoices.forEach(function (c) {
-        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' + ' + QQ.fmtCents(c.feeCents) + ' card fee' : ''));
+        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' (+ ' + QQ.fmtCents(c.feeCents) + ' on a credit card)' : ''));
         o.value = c.choice; sel.appendChild(o);
       });
       payBox.appendChild(sel);

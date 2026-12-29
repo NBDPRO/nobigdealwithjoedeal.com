@@ -38,7 +38,8 @@
   var CARD_FEE_PCT = 3;
   // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
   var DOC_ORANGE = '#BD5728';
-  var DEBIT_NOTE = 'Paying with a debit card? You can pay by check or bank transfer (ACH) instead, with no card fee.';
+  // Joe, 2026-12-29: no fee on debit cards. The pay page asks for the card type (functions/quick-quote-pay.js).
+  var DEBIT_NOTE = 'Debit cards have no card fee. You can also pay by check or bank transfer (ACH) with no fee.';
   var VALID_DAYS = 30;
   var MAX_LINES = 40;
   var MAX_OPTIONS = 10;
@@ -290,6 +291,7 @@
   /**
    * What a payment link would charge. choice: 'deposit' | 'base' | 'withOption'.
    * -> { ok, amountCents, feeCents, totalCents, label, reason }
+   * The fee and total are what a credit card pays. A debit card pays amountCents.
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
@@ -426,7 +428,7 @@
       brand: q.brand || brandFor(''),
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -640,9 +642,8 @@
     lines.push(m.terms && m.terms.text ? m.terms.text : '');
     if (link && link.url) {
       lines.push('');
-      lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link (a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + ' is added): ' + link.url);
-      // Joe, 2026-12-14: keep the fee on every card, and point debit payers to a no-fee way to pay.
-      lines.push(DEBIT_NOTE);
+      lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link: ' + link.url);
+      lines.push(DEBIT_NOTE + ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.');
     }
     lines.push('');
     lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');

@@ -246,6 +246,7 @@
   "publicVisualizerAI": "./handlers/ai",
   "publishTenantSite": "./handlers/public-site",
   "quickQuote": "./quick-quote",
+  "quickQuotePay": "./quick-quote-pay",
   "recordAtticOverride": "./attic-override",
   "recordCustomerEvent": "./customer-audit",
   "recordEstimateShared": "./estimate-send",

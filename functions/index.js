@@ -880,6 +880,8 @@ exports.renderPdf = renderPdfMod.renderPdf;
 // Quick Quote (2026-12-14, J-021): preview / test-mode card link / send for
 // the flat-price quote built on the customer page. functions/quick-quote.js.
 exports.quickQuote = require('./quick-quote').quickQuote;
+// The page its card link opens: debit (no fee) or credit (3% fee). functions/quick-quote-pay.js.
+exports.quickQuotePay = require('./quick-quote-pay').quickQuotePay;
 
 // ═══════════════════════════════════════════════════════════════
 // ANNIVERSARY AUTO-TOUCH — daily 1-year customer touch nudge
