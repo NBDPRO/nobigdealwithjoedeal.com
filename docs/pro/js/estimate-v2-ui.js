@@ -1410,6 +1410,10 @@
       .v2-call-tpl { min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--br,#2a2f35); background:var(--s2,#181c22); color:var(--t,#e8eaf0); font:inherit; font-size:13px; font-weight:700; text-align:left; cursor:pointer; }
       .v2-call-meta { font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
       .v2-call-hint { margin-top:6px; padding-left:8px; border-left:3px solid var(--orange,#BD5728); font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
+      /* Under the roof area: was that the flat footprint? (roof-area-basis.js) */
+      .v2-area-note { font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
+      .v2-area-note:not(:empty) { margin-top:6px; }
+      .v2-area-btn { display:inline-flex; align-items:center; min-height:44px; margin:4px 8px 0 0; padding:0 12px; border-radius:6px; border:1px solid var(--br,#2a2f35); background:var(--s2,#181c22); color:var(--t,#e8eaf0); font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
       /* The V3 wizard's step body is a centred 560 px column: the strip takes it too. */
       #estV2Modal.v3-on .v2-call-wrap { width:100%; max-width:560px; margin:0 auto; box-sizing:border-box; }
       @media (max-width: 600px) { .v2-call-wrap { max-height:32vh; } }
@@ -1496,8 +1500,9 @@
           <div id="v2measureStatus" style="font-size:11px;color:var(--m,#8b8e96);min-height:14px;margin-top:-6px;"></div>
 
           <div class="v2-field">
-            <label>Raw Roof Area (SF)</label>
+            <label for="v2rawSqft">Roof surface area (SF), slope included</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
+            <div id="v2areaNote" class="v2-area-note" role="status"></div>
           </div>
           <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
           <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
@@ -2158,6 +2163,9 @@
         case 'import-quickmeasure':
           importQuickMeasure();
           break;
+        case 'area-slope':
+          _areaSlope(arg === 'undo');
+          break;
         case 'send-for-signature':
           sendForSignature();
           break;
@@ -2527,6 +2535,7 @@
     } else if (STRING_FIELDS.has(key)) {
       state.measurements[key] = String(value || 'standard');
     } else {
+      if (key === 'rawSqft' && window.NBDRoofArea) window.NBDRoofArea.typed(state.measurements, value, state.measurements.rawSqft);
       state.measurements[key] = Number(value) || 0;
     }
     // QA-fix (V2-7, estimate-qa-2026-06-08): keep the stored waste factor in sync
@@ -2539,6 +2548,36 @@
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
     _syncDumpster(size);
     render();
+  }
+
+  // A roof area typed by hand may be the flat footprint (roof-area-basis.js): the note
+  // under the box offers the pitch's slope, once, and Undo. Only a tap changes the area.
+  function _areaCtx() {
+    const m = state.measurements, id = (state.customer && state.customer.leadId) || state.leadId;
+    return { area: m.rawSqft, rise: Number(m.pitch) || 6, basis: m, reportSqft: m.reportSqft,
+      lead: id ? (window._leads || []).find((l) => l && l.id === id) : null };
+  }
+  function _areaSlope(back) {
+    const A = window.NBDRoofArea;
+    const next = A ? A[back ? 'undo' : 'apply'](_areaCtx()) : null;
+    if (next === null) return;
+    const size = _dumpsterSize();
+    state.measurements.rawSqft = next;
+    state._reopenedClean = false;   // a measurement change → re-resolve live
+    _syncDumpster(size);
+    const input = document.getElementById('v2rawSqft');
+    if (input) input.value = String(next);
+    render();
+    const btn = document.querySelector('#v2areaNote button');   // the tapped button is gone
+    if (btn) btn.focus();
+  }
+  function _paintAreaNote() {
+    const A = window.NBDRoofArea, host = document.getElementById('v2areaNote');
+    if (!A || !host) return;
+    const html = A.html(A.view(_areaCtx()), (act, label) =>
+      '<button type="button" class="v2-area-btn" data-action="area-slope" data-arg="' + act + '">' + label + '</button>');
+    // Left alone when nothing changed: a box's change event repaints between a press and its click.
+    if (host._html !== html) { host.innerHTML = html; host._html = html; }
   }
 
   // The tear-off line follows the typed layers (estimate-logic-engine.js
@@ -5653,6 +5692,7 @@
     saveDraftDebounced();
     _v2PaintRoofBrand();
     _paintRoofDetails();
+    _paintAreaNote();
     _paintScopePages();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
@@ -6679,6 +6719,8 @@
   }
 
   function _buildEstimatePayload(format, estimate, meta) {
+    // Which job the monthly line is asked about: never an insurance one (estimate-finalization.js financeFor).
+    const _payEst = Object.assign({}, estimate, { mode: estimate.mode || state.jobMode || null });
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
       || customer.name
@@ -6781,7 +6823,7 @@
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
           // Per-tier monthly payment (off unless the company turns it on and sets a real APR); same helper as the on-screen cards.
-          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal, _payEst, meta) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -6989,7 +7031,7 @@
     // "As low as" monthly line (off unless the company turns it on, 2026-12-17): on each package card above
     // (payLine), or under the Project Total when there are no cards. The note prints once, only with a line.
     const _EF = window.EstimateFinalization;
-    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0)) || null) : null;
+    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0), _payEst, meta) || null) : null;
     const _payShown = tierList ? tierList.some(t => t && t.payLine) : !!totalPayLine;
 
     return {
@@ -8868,6 +8910,7 @@
   // silently won while the success toast still fired (NEW-D39, d8 sweep).
   function applyImportedMeasurements(imp) {
     const size = _dumpsterSize();
+    if (imp.rawSqft != null && window.NBDRoofArea) window.NBDRoofArea.clear(state.measurements);   // a measured area, slope included
     Object.keys(imp).forEach(k => {
       if (imp[k] == null) return;
       state.measurements[k] = Number(imp[k]) || 0;

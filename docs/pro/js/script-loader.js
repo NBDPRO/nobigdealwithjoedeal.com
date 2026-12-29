@@ -141,7 +141,7 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=13',
+      'js/price-logic.js?v=14',
       'js/price-ledger.js?v=14',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
@@ -312,7 +312,7 @@
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=13',
+      'js/price-logic.js?v=14',
       'css/price-ledger.css?v=6',
       'js/price-ledger.js?v=14',
       'js/price-offers-ui.js?v=12',
@@ -352,10 +352,10 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=45',
+      'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=171',
+      'js/estimate-v2-ui.js?v=173',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -374,7 +374,10 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=61',
+      'js/job-templates-ui.js?v=62',
+      // Flat footprint or roof surface? (2026-12-29): both builders above ask it when they paint.
+      // The slope factor is the Draw tool's own file (also in drawtool), kept last of this run so it splits nothing.
+      'js/roof-area-basis.js?v=1',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -387,6 +390,7 @@
       // panel repaints on its tenant's landing and checks its save's key —
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
+      'js/draw-geom.js?v=2',
       'css/upgrade-price-settings.css?v=1',
       'js/upgrade-library.js?v=3',
       'js/upgrade-pricing.js?v=3',
