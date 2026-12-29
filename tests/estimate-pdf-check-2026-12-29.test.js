@@ -308,14 +308,16 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
     ok('a raise the rep put on this estimate on purpose is not a wrong rate', app.opened.length === 1 && app.asked.length === 0, app.asked);
   }
   {
-    // On a desktop there is no app dialog, only the browser's OK and Cancel: the question says what each does.
+    // If the app's own dialog did not load there is only the browser's OK and Cancel: the question says what each does.
     const mine = app.W.nbdConfirm, said = [];
     app.W.nbdConfirm = undefined; app.W.confirm = (m) => { said.push(m); return false; };
     fill(app, named('Matching shingles', 5)); await app.UI.finalize('retail-quote');
-    ok('desktop: the browser box explains OK and Cancel, and Cancel keeps the PDF closed', said.length === 1 && /OK opens it anyway\. Cancel goes back so you can fix it\.$/.test(said[0]) && app.opened.length === 0, said);
+    ok('without the app dialog: the browser box explains OK and Cancel, and Cancel keeps the PDF closed', said.length === 1 && /OK opens it anyway\. Cancel goes back so you can fix it\.$/.test(said[0]) && app.opened.length === 0, said);
     app.W.nbdConfirm = mine;
   }
   ok('the buttons say what they do', (fill(app, named('Matching shingles', 5)), await app.UI.finalize('retail-quote'), app.asked[0].o.confirmText === 'Open it anyway' && app.asked[0].o.cancelText === 'Go back and fix it'), app.asked);
+  // Seen in a real browser: eight findings pushed both buttons off the screen, so the list scrolls inside the box.
+  ok('a long list scrolls, so both buttons stay on the screen', /\.sa-msg\{[^}]*max-height:\d+vh;overflow-y:auto\}/.test(K.read('docs/pro/js/standalone-compat.js')));
   {
     fill(app, lineItem);
     await app.UI.finalize('internal-view');
