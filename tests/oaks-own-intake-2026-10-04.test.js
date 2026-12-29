@@ -237,6 +237,12 @@ function textOf(nodes) {
   ok(/own customer records/.test(privacy) && /automated check/.test(privacy),
     'privacy page describes our own intake and the spam check');
 
+  // 2026-12-29 (J-114, Joe: "Draft it"): the pages offer to document storm damage, not to help with a claim.
+  const text = (p) => fs.readFileSync(path.join(OAKS, p), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const claimPages = fs.readdirSync(OAKS).concat(fs.readdirSync(path.join(OAKS, 'services')).map((n) => 'services/' + n))
+    .filter((p) => /\.html$/.test(p) && /insurance claim|claims process|insurance process|maximize their coverage|adjuster|deductible/i.test(text(p)));
+  ok(claimPages.length === 0, 'no page offers help with an insurance claim ' + claimPages.join(', '));
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
