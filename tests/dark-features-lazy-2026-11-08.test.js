@@ -50,6 +50,7 @@ const FEATURES = {
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
   roofCheckPhotos: ['roofcheck', 'docs/pro/js/roof-check-photos.js'], // 2026-12-28: the photos a roof check needs, by slope and part
   jobPhotoLists: ['photolists', 'docs/pro/js/photo-lists-settings.js'], // 2026-12-29: six photo lists, and the company's own version of each
+  guidedHouseWalk: ['housewalk', 'docs/pro/js/house-walk.js'], // 2026-12-29: a guided walk around the outside of the house
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
   shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
