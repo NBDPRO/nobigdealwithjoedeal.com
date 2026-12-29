@@ -21,7 +21,7 @@
 .pf-on .pe-cam-hint { display: none; }
 @media (max-height: 480px) { .pf-rows { flex-direction: row; } .pf-row { flex: 1 1 50%; } }
 
-.modal.pf-modal { max-width: 560px; padding: 22px 20px 0; color: var(--t); }
+.pf-bg > .modal.pf-modal { max-width: 560px; padding: 22px 20px 0; color: var(--t); }
 .pf-title { margin: 0; font-size: 20px; line-height: 1.2; color: var(--t); }
 .pf-note { margin: 8px 0 14px; font-size: 15px; line-height: 1.4; color: var(--m); }
 .pf-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 0 20px; }

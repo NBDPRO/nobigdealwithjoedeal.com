@@ -94,16 +94,17 @@
   const engine = () => (root.PhotoEngine && !root.PhotoEngine.__nbdLazyPhotosStub ? root.PhotoEngine : null);
   const nameOf = (l) => [str(l.firstName), str(l.lastName)].filter(Boolean).join(' ') || str(l.name) || str(l.address).split(',')[0] || 'Customer with no name';
 
-  /** A dialog of this file's own. close() takes it off the page. */
+  /** A dialog of this file's own. However it is closed, it leaves the page and onClose hears of it once. */
   function dialog(id, title, onClose) {
     const old = doc.getElementById(id);
-    if (old) old.remove();
+    if (old) { if (root.nbdModal) root.nbdModal.close(old); old.remove(); }
     const bg = doc.createElement('div');
     bg.className = 'modal-bg pf-bg'; bg.id = id;
     bg.innerHTML = '<div class="modal pf-modal" role="dialog" aria-modal="true" aria-labelledby="' + id + 'T"><h2 class="pf-title" id="' + id + 'T">' + esc(title) + '</h2><div class="pf-body"></div></div>';
     doc.body.appendChild(bg);
-    if (root.nbdModal) root.nbdModal.open(bg, { static: true }); else bg.classList.add('open');
-    return { bg, body: bg.querySelector('.pf-body'), close() { if (root.nbdModal) root.nbdModal.close(bg); bg.remove(); if (onClose) onClose(); } };
+    const gone = () => { bg.remove(); onClose(); };
+    if (root.nbdModal) root.nbdModal.open(bg, { static: true, onClose: gone }); else bg.classList.add('open');
+    return { bg, body: bg.querySelector('.pf-body'), close() { if (root.nbdModal) root.nbdModal.close(bg); else gone(); } };
   }
 
   // ── 1 and 2: over the live camera ────────────────────────────────────
@@ -169,8 +170,8 @@
   /** Ask which job the camera is for. Resolves to a lead id, or '' when none is picked. */
   function pickJob(geoPromise) {
     return new Promise((resolve) => {
-      const d = dialog('pfJob', 'Which job are these photos for?');
-      const end = (id) => { d.close(); resolve(id); };
+      const d = dialog('pfJob', 'Which job are these photos for?', () => resolve(''));
+      const end = (id) => { resolve(id); d.close(); };
       const foot = '<div class="pf-foot"><button type="button" class="btn btn-ghost" data-pf-job="">Not now</button></div>';
       d.body.innerHTML = '<p class="pf-note" role="status">Looking for customers near you…</p>' + foot;
       d.body.addEventListener('click', (ev) => {
@@ -226,9 +227,9 @@
     if (!job) return files;
     const urls = [];
     return new Promise((resolve) => {
-      const d = dialog('pfPick', 'Which photos go on this job?', () => urls.forEach((u) => URL.revokeObjectURL(u)));
       let open = true;
-      const end = (list) => { if (!open) return; open = false; d.close(); resolve(list); };
+      const d = dialog('pfPick', 'Which photos go on this job?', () => { open = false; urls.forEach((u) => URL.revokeObjectURL(u)); resolve([]); });
+      const end = (list) => { if (open) { resolve(list); d.close(); } };
       d.body.innerHTML = '<p class="pf-note" role="status">Checking where ' + files.length + ' photos were taken…</p><div class="pf-foot"><button type="button" class="btn btn-ghost" data-pf-go="cancel">Cancel</button></div>';
       let rows = [];
       const paintFoot = () => {
