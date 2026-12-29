@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" role="img" aria-labelledby="t d">
   <title id="t">A code-correct NBD gable roof, cut away layer by layer</title>
-  <desc id="d">A gable roof with its layers cut away: the wood roof deck, with rotted boards replaced; metal drip edge at every eave and rake; ice and water shield along the eaves; synthetic underlayment over the whole deck; a starter strip sealing the first course; GAF or TAMKO shingles nailed to the manufacturer's pattern; new pipe boots on every plumbing vent; step and counter flashing where the roof meets the chimney; a ridge vent under the ridge cap; and soffit intake vents, so air comes in at the eaves and leaves at the ridge. Kick-out flashing goes wherever a roof edge runs into a wall. Items marked CODE are required by the Ohio and Kentucky residential codes.</desc>
+  <desc id="d">A gable roof with its layers cut away: the wood roof deck, with rotted boards replaced; metal drip edge at every eave and rake; ice and water shield along the eaves; synthetic underlayment over the deck, lapped onto the ice and water barrier (whole deck on Beyond); a starter strip sealing the first course; GAF or TAMKO shingles nailed to the manufacturer's pattern; new pipe boots on every plumbing vent; step and counter flashing where the roof meets the chimney; a ridge vent under the ridge cap; and soffit intake vents, so air comes in at the eaves and leaves at the ridge. Kick-out flashing goes wherever a roof edge runs into a wall. Items marked CODE are required by the Ohio and Kentucky residential codes.</desc>
   <style>
     .lbl { font: 700 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #1a3057; }
     .sub { font: 400 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #4a4a4a; }
@@ -273,7 +273,8 @@
   <circle cx="950" cy="244" r="13" fill="#1a3057"/><text x="950" y="249" text-anchor="middle" class="num">4</text>
   <rect x="972" y="227" width="38" height="16" rx="3" fill="#bd5728"/><text x="991" y="238.5" text-anchor="middle" class="code">CODE</text>
   <text x="1018" y="240" class="lbl">Synthetic underlayment</text>
-  <text x="972" y="259" class="sub">Over the whole deck</text>
+  <text x="972" y="259" class="sub">Over the deck, lapped onto the ice and</text>
+  <text x="972" y="274" class="sub">water barrier (whole deck on Beyond)</text>
   <path d="M735 317.5 L928 308 L937 308" class="lead"/>
   <circle cx="735" cy="317.5" r="3" fill="#6b7385"/>
   <circle cx="950" cy="308" r="13" fill="#1a3057"/><text x="950" y="313" text-anchor="middle" class="num">3</text>

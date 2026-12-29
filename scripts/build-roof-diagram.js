@@ -27,7 +27,7 @@ const METAL = 'fill="#b8bec7" stroke="#8e96a1" stroke-width="1"';
 let s = '';
 s += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="t d">\n`;
 s += `  <title id="t">A code-correct NBD gable roof, cut away layer by layer</title>\n`;
-s += `  <desc id="d">A gable roof with its layers cut away: the wood roof deck, with rotted boards replaced; metal drip edge at every eave and rake; ice and water shield along the eaves; synthetic underlayment over the whole deck; a starter strip sealing the first course; GAF or TAMKO shingles nailed to the manufacturer's pattern; new pipe boots on every plumbing vent; step and counter flashing where the roof meets the chimney; a ridge vent under the ridge cap; and soffit intake vents, so air comes in at the eaves and leaves at the ridge. Kick-out flashing goes wherever a roof edge runs into a wall. Items marked CODE are required by the Ohio and Kentucky residential codes.</desc>\n`;
+s += `  <desc id="d">A gable roof with its layers cut away: the wood roof deck, with rotted boards replaced; metal drip edge at every eave and rake; ice and water shield along the eaves; synthetic underlayment over the deck, lapped onto the ice and water barrier (whole deck on Beyond); a starter strip sealing the first course; GAF or TAMKO shingles nailed to the manufacturer's pattern; new pipe boots on every plumbing vent; step and counter flashing where the roof meets the chimney; a ridge vent under the ridge cap; and soffit intake vents, so air comes in at the eaves and leaves at the ridge. Kick-out flashing goes wherever a roof edge runs into a wall. Items marked CODE are required by the Ohio and Kentucky residential codes.</desc>\n`;
 s += `  <style>
     .lbl { font: 700 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #1a3057; }
     .sub { font: 400 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #4a4a4a; }
@@ -105,7 +105,7 @@ for (let u = 0.02; u < 1; u += 0.04) { const p = P(u, 1); s += `  <rect x="${f1(
 const callouts = [
   [9, P(0.82, 1), 'R', 116, 'Ridge vent + ridge cap', 'Hot attic air out at the peak', true],
   [1, P(0.93, 0.55), 'R', 180, 'Roof deck', 'Rotted boards replaced', false],
-  [4, P(0.67, 0.65), 'R', 244, 'Synthetic underlayment', 'Over the whole deck', true],
+  [4, P(0.67, 0.65), 'R', 244, 'Synthetic underlayment', ['Over the deck, lapped onto the ice and', 'water barrier (whole deck on Beyond)'], true],
   [3, P(0.8, 0.15), 'R', 308, 'Ice & water shield', 'Along the eaves', false],
   // Not tagged CODE for both states: Kentucky's code requires drip edge; Ohio's
   // R905.2.8.5 defers to the manufacturer, and GAF's instructions require it.
@@ -125,7 +125,7 @@ for (const [n, at, side, ly, title, sub, code] of callouts) {
   s += `  <circle cx="${cx}" cy="${ly}" r="13" fill="#1a3057"/><text x="${cx}" y="${ly + 5}" text-anchor="middle" class="num">${n}</text>\n`;
   if (code) s += `  <rect x="${tx}" y="${ly - 17}" width="38" height="16" rx="3" fill="#bd5728"/><text x="${tx + 19}" y="${ly - 5.5}" text-anchor="middle" class="code">CODE</text>\n`;
   s += `  <text x="${ttx}" y="${ly - 4}" class="lbl">${esc(title)}</text>\n`;
-  s += `  <text x="${tx}" y="${ly + 15}" class="sub">${esc(sub)}</text>\n`;
+  [].concat(sub).forEach((t, i) => { s += `  <text x="${tx}" y="${ly + 15 + i * 15}" class="sub">${esc(t)}</text>\n`; });
 }
 
 // ── Title + footer ──
