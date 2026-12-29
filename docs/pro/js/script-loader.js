@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=7'
+      'js/decision-engine.js?v=9'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
