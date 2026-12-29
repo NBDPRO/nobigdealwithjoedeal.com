@@ -192,7 +192,7 @@
           break;
         }
         case 'claimYes': {
-          if (raw !== 'yes') return { ok: false, field: f.field, error: raw === 'no' ? 'Adjuster contact waits until the homeowner submits the claim.' : 'Say whether the homeowner submitted the claim.' };
+          if (raw !== 'yes') return { ok: false, field: f.field, error: raw === 'no' ? 'New adjuster contact can\'t be logged until the homeowner submits the claim.' : 'Say whether the homeowner submitted the claim.' };
           patch[f.field] = 'yes';
           break;
         }

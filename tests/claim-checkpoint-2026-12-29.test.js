@@ -97,7 +97,7 @@ function world(extra) {
   const F = Sheet.planFields(INS, ['claimSubmitted', 'claimSubmittedDate'], {});
   const build = (v) => Sheet.buildPatch(INS, 'adjuster_meeting_scheduled', F, v, { missingFn: (l) => withProfile(ON, () => need(l)) });
   ok('Yes plus a date saves both', build(MET).ok && JSON.stringify(build(MET).patch) === JSON.stringify(MET), build(MET));
-  ok('"Not yet" saves nothing and says why', !build({ claimSubmitted: 'no' }).ok && /waits until the homeowner submits/.test(build({ claimSubmitted: 'no' }).error));
+  ok('"Not yet" saves nothing and says why', !build({ claimSubmitted: 'no' }).ok && /^New adjuster contact can.t be logged until the homeowner submits the claim\.$/.test(build({ claimSubmitted: 'no' }).error));
   ok('no answer, no date and a future date are refused', !build({}).ok && !build({ claimSubmitted: 'yes' }).ok && !build({ claimSubmitted: 'yes', claimSubmittedDate: '2999-01-01' }).ok);
 
   console.log('\n4. the Claim Details editor and the claim steps');
