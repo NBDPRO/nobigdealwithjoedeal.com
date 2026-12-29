@@ -87,7 +87,8 @@ function fill(app, edit) {
   st._reopenedClean = false; st._reopenedDoc = null; st.jobType = null; st.workKind = null;
   st.mode = 'line-item'; st.jobMode = 'insurance'; st.tier = 'better'; st.county = '';
   st.measurements = Object.assign({}, st.measurements, { rawSqft: 2850, pitch: 6, waste: 1.15, ridgeLf: 60, eaveLf: 160, rakeLf: 120, valleyLf: 30, pipes: 3, chimneys: 1 });
-  st.scope = REROOF.map((code) => ({ code })); st.passThru = []; st.upgrades = []; st.minJobCharge = null;
+  // The dumpster is typed at 0: the builder sizes one left alone to the roof (2026-12-28).
+  st.scope = REROOF.map((code) => (code === 'DSP 20YD' ? { code, overrides: { qty: 0 } } : { code })); st.passThru = []; st.upgrades = []; st.minJobCharge = null;
   st.customer = { name: 'Pat Homeowner', address: '1 Main St, Cincinnati OH', phone: '555-0100', email: 'pat@example.test' };
   st.claim = { carrier: 'State Farm', number: 'CLM-1', adjuster: 'Alex Adjuster', dateOfLoss: '2026-05-01', deductible: 1000, acv: null, recoverableDepreciation: null, policyNumber: 'POL-7' };
   if (edit) edit(st);
