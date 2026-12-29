@@ -110,19 +110,19 @@
       situation: 'During the tear-off phase, crew discovered additional damage (rotted decking, failing framing, hidden water damage) that wasn\'t visible during the adjuster inspection.',
       priority: 'high',
       timeToResolve: 'same-day',
-      prompt: `My crew just discovered [type of damage] at [property] that wasn\'t visible during the adjuster inspection. I need to file a supplement immediately before we cover it back up. Help me:
+      prompt: `My crew just discovered [type of damage] at [property] that wasn\'t visible during the adjuster inspection. Tell the homeowner right away and photograph the damage before it is covered. Help me:
 
 1. Write justification text showing this damage was not accessible during original inspection
 2. Identify the code reference that requires repair
 3. Calculate the supplement cost (material + labor + OH&P)
-4. Generate a short urgent email to the adjuster asking for same-day approval with photos attached`,
+4. Generate a short factual note and photo set for the homeowner, who decides whether to send them to the adjuster and whether to ask for a supplement`,
       playbook: [
         'STOP work on that area — do not cover up the damage',
         'Take 20+ photos from multiple angles with measurements visible',
         'Mark the damage with chalk or tape for scale in photos',
         'Open NBD Pro Supplement Builder, add the item with photos',
-        'Email adjuster with photos + supplement letter marked URGENT',
-        'Follow up by phone within 2 hours if no email response',
+        'Give the homeowner the photos and the supplement note. The homeowner decides whether to send them.',
+        'Ask the homeowner whether they want you there if the adjuster comes back out',
         'Document all attempts to contact in the customer timeline'
       ],
       codeRefs: ['RCO R802 (framing)', 'RCO R803 (sheathing)', 'RCO R905.2.1 (solid deck)'],
