@@ -1,15 +1,16 @@
 /**
  * tests/repair-button-minimum-2026-12-29.test.js
  *
- * The estimate builder's Small Repair button charged at least $2,500 whatever
- * the company's Repair Minimum said (Joe, 2026-12-29: "Draft it"). It now uses
- * that setting on new quotes. Prices here are made up.
+ * The estimate builder's two repair buttons charged their own fixed minimums
+ * whatever the company's Repair Minimum said: Small Repair $2,500, Shingle Patch
+ * $500 (Joe, 2026-12-29). Both now use that setting on new quotes. Prices here
+ * are made up.
  *
  *   A. a set Repair Minimum is the button's floor, lower or higher than $2,500
  *   B. left at 0, blank or unreadable: the button keeps its own floor, as before
  *   C. a job that comes to more than the minimum is never moved
  *   D. a saved quote keeps the minimum it was priced on, old ones included
- *   E. Shingle Patch, the roof buttons and a hand-built repair are unchanged
+ *   E. Shingle Patch follows the same setting, and the roof buttons do not
  *   F. the settings help says so
  *
  * Run: node tests/repair-button-minimum-2026-12-29.test.js
@@ -19,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const K = require('./lib/src-kit');
 const world = require('./lib/estimate-world');
-const t = K.suite('Small Repair uses the company\'s Repair Minimum');
+const t = K.suite('The repair buttons use the company\'s Repair Minimum');
 const ok = t.ok;
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const cents = (n) => Math.round(Number(n) * 100);
@@ -80,17 +81,20 @@ ok('control: the scope comes to less than $2,500 on its own', bare > 0 && bare <
 // E
 {
   const run = (key, min) => { const b = builder(min); b.V2.loadPreset(key); return [b.st().minJobCharge, b.est() && cents(b.est().total)]; };
-  ok('Shingle Patch keeps its own floor', JSON.stringify(run('shingle-patch', 900)) === JSON.stringify(run('shingle-patch', 0)), [run('shingle-patch', 900), run('shingle-patch', 0)]);
+  [0, '', null, 'abc'].forEach((min) => ok('Shingle Patch, Repair Minimum ' + JSON.stringify(min) + ': keeps $500', run('shingle-patch', min)[0] === 500 && run('shingle-patch', min)[1] === 50000, run('shingle-patch', min)));
+  [450, 900].forEach((min) => ok('Shingle Patch, Repair Minimum $' + min + ': that is what it charges', run('shingle-patch', min)[0] === min && run('shingle-patch', min)[1] === cents(min), run('shingle-patch', min)));
   ok('a roof button carries no floor of its own', run('storm-claim', 900)[0] === null);
   const b = small(900);
   b.V2.loadPreset('shingle-patch');
-  ok('pressing another button after it drops the Repair Minimum', b.st().minJobCharge === 500, b.st().minJobCharge);
+  ok('and from one repair button to the other it stays the Repair Minimum', b.st().minJobCharge === 900, b.st().minJobCharge);
+  b.V2.loadPreset('storm-claim');
+  ok('pressing a roof button after them drops it', b.st().minJobCharge === null, b.st().minJobCharge);
 }
 
 // F
 {
   const page = fs.readFileSync(path.join(__dirname, '..', 'docs/pro/dashboard.html'), 'utf8');
-  ok('the help under Repair Minimum names the button', /The Small Repair button uses it too when it is above 0/.test(page) && !/templates and presets carry their own minimums/.test(page));
+  ok('the help under Repair Minimum names the buttons', /The Small Repair and Shingle Patch buttons use it too when it is above 0/.test(page) && !/templates and presets carry their own minimums/.test(page));
 }
 
 t.done();
