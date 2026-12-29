@@ -51,6 +51,7 @@ async function run() {
   });
   const ctx = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
   const owner = ctx('co-a', {});                                            // solo owner: uid == companyId
+  const ownerAdmin = ctx('co-a', { role: 'admin', companyId: 'co-a' });      // the owner who also holds the platform admin role
   const carol = ctx('carol', { role: 'company_admin', companyId: 'co-a' });
   const mike = ctx('mike', { role: 'manager', companyId: 'co-a' });
   const alice = ctx('alice', { role: 'sales_rep', companyId: 'co-a' });
@@ -222,6 +223,8 @@ async function run() {
   const goodAsk = (over) => Object.assign({ glLimitCents: 100000000, named: ['Sample Shingle Co', 'Example Roofing LLC'], waiver: true, workersComp: true, tell: 'Sample Shingle Co', updatedAt: serverTimestamp(), updatedBy: 'co-a' }, over || {});
   await check('the solo owner saves what the company asks for', 'allow', setDoc(ask(owner), goodAsk()));
   await check('a company_admin saves it too', 'allow', setDoc(ask(carol), goodAsk({ updatedBy: 'carol', glLimitCents: null, named: [], tell: '' })));
+  await check('an owner who is also the platform admin saves it', 'allow', setDoc(ask(ownerAdmin), goodAsk()));
+  await check('the platform admin CANNOT change another company\'s', 'deny', setDoc(ask(joe), goodAsk({ updatedBy: 'joe' })));
   await check('a manager CANNOT change it', 'deny', setDoc(ask(mike), goodAsk({ updatedBy: 'mike' })));
   await check('a sales rep CANNOT change it', 'deny', setDoc(ask(alice), goodAsk({ updatedBy: 'alice' })));
   await check('a viewer CANNOT change it', 'deny', setDoc(ask(vic), goodAsk({ updatedBy: 'vic' })));

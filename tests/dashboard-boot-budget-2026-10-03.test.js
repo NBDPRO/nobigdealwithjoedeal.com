@@ -379,6 +379,9 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +4 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3833, invoices show only the line numbers their quote
+// showed (invoice-pipeline.js, the same rule the server uses). CI measured 3,459 B over. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -584,7 +587,7 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
 // (+ New invoice on the customer page), #3554 (P1s: the typed-address merge, the company-day dates, the Edit Info
 // discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
 // files; one raise for the three, landing with the first to merge. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
+CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;

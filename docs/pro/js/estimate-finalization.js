@@ -1252,6 +1252,26 @@ ${footer}
     `;
   }
 
+  // The lines with the numbers the rep chose to show (meta.customerLines, estimate-line-view.js). A number that is
+  // off is not in the rows, so its column is not here either. '' when no line carries a number: the list of names
+  // below is that paper.
+  function lineTableHtml(picked) {
+    if (!picked || !picked.numbers) return '';
+    const s = picked.show, col = (on, v) => on ? `<td class="num">${escapeHtml(v || '')}</td>` : '';
+    const amt = picked.amounts;
+    return `
+      <table class="line-pick">
+        <thead><tr><th>Work included</th>${s.qty ? '<th class="num">Qty</th>' : ''}${s.unit ? '<th class="num">Unit Price</th>' : ''}${amt ? '<th class="num">Amount</th>' : ''}</tr></thead>
+        <tbody>
+          ${picked.rows.map(r => `
+          <tr${r.k === 'line' ? '' : ' class="cat-subtotal"'}>
+            <td>${escapeHtml(r.desc)}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.line-pick th.num{text-align:right;}</style>`;
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1308,7 +1328,7 @@ ${footer}
       // instead of squeezing five big prices into one row.
       // "As low as" line: the company's own switch, partner and APR (estimate-scope-standard.js monthlyLine), off by default.
       const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.monthlyLine === 'function' ? window.NBDEstimateScope : null;
-      const _finPay = (total) => (_fin ? _fin.monthlyLine(_scopeProfile(), total) : '');
+      const _finPay = (total) => financeFor(total, estimate, meta);
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
       // Then the company's proposal order / package choice (2026-12-16, Joe;
       // tenant-rules.js presentTiers). The selected package always prints —
@@ -1397,7 +1417,7 @@ ${footer}
           </tr>
         </tbody>
       </table>
-      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total))}
+      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total, estimate, meta))}
     `;
 
     // Warranty blurb. A Job Template estimate's workmanship warranty is set by
@@ -1457,9 +1477,9 @@ ${footer}
       <p style="font-size:11px;color:#666;margin-bottom:12px;">
         This estimate includes everything listed below — no hidden charges.
       </p>
-      <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${lineTableHtml(meta.customerLines) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
-      </ul>
+      </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
@@ -1737,7 +1757,8 @@ ${orderLines}
   // (set in getCurrentEstimate), no comparison. finalize() already omits meta.tiers
   // for single-quote, so this is belt-and-suspenders.
   function formatSingleQuote(estimate, meta) {
-    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null });
+    // One number and the work by name: the picks for each line do not apply here.
+    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null, customerLines: null });
     const out = formatRetailQuote(estimate, metaNoTiers);
     return Object.assign({}, out, { format: 'single-quote' });
   }
@@ -1799,8 +1820,10 @@ ${orderLines}
   // the tenant has no real APR set (the line is off by default).
   // Off by default (Joe, 2026-12-17): '' unless the company ticked "Show an as-low-as monthly payment",
   // names its finance partner and has a real APR and term (estimate-scope-standard.js monthlyLine).
-  function financeFor(totalDollars) {
+  // Cash quotes only (Joe, 2026-12-29): an insurance job, or a Kentucky claim priced in Cash, never prints it.
+  function financeFor(totalDollars, estimate, meta) {
     const S = window.NBDEstimateScope;
+    if (estimate && _isInsuranceJob(estimate, meta)) return '';
     if (!S || typeof S.monthlyLine !== 'function') return '';
     return S.monthlyLine(_scopeProfile(), totalDollars) || '';
   }

@@ -126,7 +126,7 @@
     if (!qs.length) return '';
     return '<div class="qp-qs">' + qs.map(function (q) {
       return '<div class="qp-q"><span>' + esc(q.label) + '</span>' + chips('ans|' + esc(id) + '|' + q.k, q.options, a.typed && q.unit ? '' : a[q.k]) +
-        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + q.unit + '"> ' + q.unit + '</label>' : '') + '</div>';
+        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + (q.typedAs || q.unit) + '"> ' + (q.typedAs || q.unit) + '</label>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function rowHtml(id) {
