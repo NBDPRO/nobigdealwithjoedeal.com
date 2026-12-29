@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=84',
+      'js/document-generator.js?v=86',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=59',
+      'js/doc-preflight.js?v=60',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -351,13 +351,13 @@
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
-      'js/form-numbers.js?v=6',
+      'js/form-numbers.js?v=7',
       // What the homeowner sees on each line (2026-12-29), before the finalizer and the builder.
       'js/estimate-line-view.js?v=1',
       'js/estimate-finalization.js?v=50',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=170',
+      'js/estimate-v2-ui.js?v=175',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=21',
@@ -421,8 +421,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=15',
-      'js/photo-report.js?v=11'
+      'js/inspection-report-engine.js?v=16',
+      'js/photo-report.js?v=12'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
