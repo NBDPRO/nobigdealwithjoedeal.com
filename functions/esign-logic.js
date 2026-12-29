@@ -444,12 +444,12 @@ function quoteLastDay(est, timeZone) {
  */
 function linkEnd(o) {
   const last = quoteLastDay(o.est, o.timeZone);
-  const full = o.nowMs + o.days * LINK_DAY_MS;
+  const full = o.nowMs + (Number(o.days) || QUOTE_DAYS) * LINK_DAY_MS;
   const ms = last ? Math.min(full, last.endMs) : full;
   return {
     ms,
     days: Math.max(1, Math.ceil((ms - o.nowMs) / LINK_DAY_MS)),
-    refuse: ms > o.nowMs ? '' : 'This quote was good through ' + last.label
+    refuse: !last || last.endMs > o.nowMs ? '' : 'This quote was good through ' + last.label
       + '. Open the estimate, pick a new "Estimate valid through" date and save it, then make the link again. Nothing was sent.',
   };
 }

@@ -145,7 +145,7 @@ const DAY = 86400000;
     ok('the rate limits (per-minute and daily) run before the flag branch and are unchanged', at("callableRateLimit(request, 'createSignRequest', 20, 60_000)") !== -1 && at("callableRateLimit(request, 'signLinkEmailDaily'") !== -1
       && at("callableRateLimit(request, 'signLinkEmailDaily'") < at('const emailShapeOk'));
     ok('the email block is skipped by a flag, not removed (the email path is the old code)', rx(/if \(!noEmailMint\)/, rs) && rx(/Resend\(RESEND_API_KEY\.value\(\)\)/, rs));
-    ok('the email copy states the real expiry (7 stays 7)', rx(/expires in \$\{ttlDays\} days/, rs) && !rx(/expires in 7 days/, rs));
+    ok('the email copy states the real expiry (7 stays 7, 1 is "1 day")', rx(/expires in \$\{ttlDays\} day\$\{ttlDays === 1 \? '' : 's'\}/, rs) && !rx(/expires in 7 days/, rs));
   }
 
   // ─── security review 2026-11-18, item 3: a bearer link records HOW it was delivered

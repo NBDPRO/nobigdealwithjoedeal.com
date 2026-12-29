@@ -61,6 +61,8 @@ const lastSecond = (day) => ESL.quoteLastDay({ validThrough: day }, NY).endMs;
       r = end(est, now);
       ok(what + ' sets no limit', r.ms === at(now) + 30 * DAY && !r.refuse, r);
     }
+    r = ESL.linkEnd({ nowMs: at(now), days: undefined, est: null, timeZone: NY });
+    ok('no number of days given: 30, never a broken date', r.days === 30 && r.ms === at(now) + 30 * DAY && !r.refuse, r);
     r = end({ validThrough: '2027-06-01' }, now, 14);
     ok('a link with a shorter life of its own keeps it', r.days === 14, r);
   }
