@@ -1636,6 +1636,12 @@ exports.createStripePaymentLink = onRequest(
         }];
       }
 
+      if (chargeLineItems === lineItems && invoice.lineView && typeof invoice.lineView === 'object' && invoice.lineView.line !== true) {
+        // The quote left its line prices out (invoice-from-estimate.js invoicePickedLines): the payment page and the
+        // Stripe invoice show the work as one line, with the sales tax still its own. The same amount is charged.
+        chargeLineItems = require('./stripe-crm-invoice').oneLineCharge(invoiceId, balanceDueCents, taxCents);
+      }
+
       const stripe = getStripe();
 
       // Deactivate any PRIOR link on this invoice before minting a new one.

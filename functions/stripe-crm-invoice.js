@@ -48,6 +48,13 @@ function invoiceItemsFrom(lineItems) {
   }).filter((it) => it.amount !== 0);
 }
 
+/** A whole invoice as one line plus its sales tax, for a quote that left its line prices out. Adds up to chargeCents. */
+function oneLineCharge(invoiceId, chargeCents, taxCents) {
+  const line = (name, description, amount) => ({ price_data: { currency: 'usd', product_data: { name, description }, unit_amount: amount }, quantity: 1 });
+  return [line('Invoice ' + invoiceId, 'The work listed on your invoice', chargeCents - taxCents)]
+    .concat(taxCents > 0 ? [line('Sales Tax', 'Invoice ' + invoiceId, taxCents)] : []);
+}
+
 // Zelle goes to the company profile's Zelle pair (Jo, 2026-10-04: (859)
 // 420-7382 or jd@ — never info@, which stays the documents address).
 // zelle-contact.js; NBD's defaults when the profile sets none AND tenantId is
@@ -178,4 +185,4 @@ async function mintCrmStripeInvoice(stripe, db, args) {
   return { url: fin.hosted_invoice_url, id: fin.id, pdf: fin.invoice_pdf, reused: false };
 }
 
-module.exports = { invoiceItemsFrom, mintCrmStripeInvoice, FOOTER, footerFor };
+module.exports = { invoiceItemsFrom, oneLineCharge, mintCrmStripeInvoice, FOOTER, footerFor };

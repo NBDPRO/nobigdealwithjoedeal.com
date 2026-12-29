@@ -1917,6 +1917,7 @@ window.NBDDocGen = {
       }));
       const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
       const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
+      const picked = data.customerLines || null;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
@@ -1934,7 +1935,7 @@ window.NBDDocGen = {
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
-        coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
+        coverSub:     (picked && !picked.show.line ? 'Your invoice, with' : 'Itemized invoice with') + ' payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
           { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
@@ -1948,7 +1949,8 @@ window.NBDDocGen = {
         invoice: {
           number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
-        lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
+        // The estimate's line picks: the picked rows and no other line, so a number left out is not sent.
+        lines: picked ? [] : lines, picked, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
         payUrl: data.payUrl || null,
       };

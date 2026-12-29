@@ -1458,6 +1458,31 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   }
 
   /**
+   * What the homeowner sees on each line (estimate-line-view.js, 2026-12-29). An
+   * invoice made from an estimate with picks keeps them (inv.lineView), so it
+   * never prints a number the quote left out. null when the file is not loaded.
+   */
+  function _lineViewApi() {
+    try {
+      if (typeof window !== 'undefined' && window.NBDEstimateLineView) return window.NBDEstimateLineView;
+    } catch (_) { /* fall through */ }
+    try {
+      if (typeof require === 'function') return require('./estimate-line-view');
+    } catch (_) { /* fall through */ }
+    return null;
+  }
+  const _NO_NUMBERS = { qty: false, unit: false, line: false, section: false };
+
+  /** The picks an invoice from this estimate keeps: what the quote's own lines printed. null = print as before. */
+  function invoiceLineView(est) {
+    if (!est || !est.lineView) return null;
+    const V = _lineViewApi();
+    if (!V) return Object.assign({}, _NO_NUMBERS);
+    const picked = V.customerLines(est);
+    return picked ? Object.assign({}, picked.show) : null;
+  }
+
+  /**
    * Map a saved estimate's rows to invoice line items — at the CUSTOMER price.
    *
    * Post-sweep V2 saves persist the retail price in rows[].retailTotal (and in
@@ -1478,7 +1503,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * The invoice's charged total is NOT computed here; the locked saved
    * grandTotal/subtotal stay authoritative in createInvoiceFromEstimate.
    */
-  function buildRowItems(est) {
+  function buildRowItems(est, lineView) {
     const markup = Number(est && est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
     // Classic docs carry their lines on `lineItems`, V2 on `rows`. Reading
@@ -1528,7 +1553,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const hourly = !!(_api && typeof _api.isHourlyUnit === 'function'
         ? _api.isHourlyUnit(_unit) : /^(hr|hrs|hour|hours)$/i.test(String(_unit).trim()));
       const total = Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0;
-      return {
+      return Object.assign({
         description: row.desc || row.description || '',
         quantity: hourly ? 1 : (Number.isFinite(quantity) ? quantity : 1),
         unitPrice: hourly ? total : Math.round((unitPrice || 0) * 100) / 100,
@@ -1536,7 +1561,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // A picked upgrade or a pass-through is at face value (no O&P on it).
         _face: !!(_api && typeof _api.isFaceValueRow === 'function'
           ? _api.isFaceValueRow(row) : row.upgrade === true)
-      };
+      }, lineView ? { category: row.category || 'other', unit: hourly ? '' : _unit } : {});
     }).filter(function (item) {
       // A $0 line is not a charge (2026-10-07, ho-money audit M8): a catalog
       // line left at 0 LF printed "0.00 LF $0" eleven times on one bill, and
@@ -1577,7 +1602,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    *     (NBDCustomerEstimateRows.estimateValue); absent → grandTotal/total/amount
    *   opts.tierLabel(key)     — customer-facing tier name
    *     (NBD_ESTIMATE_CONFIG.tierLabel); absent → the built-in names
-   * → { items, subtotal, tax, taxRate, total }
+   * → { items, subtotal, tax, taxRate, total, lineView? }  (lineView only when the estimate has picks)
    */
   function invoiceTotalsFromEstimate(est, opts) {
     est = est || {};
@@ -1600,6 +1625,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     const hasLockedTotal = Number.isFinite(savedGrand) && savedGrand > 0;
     const isPerSq = (est.priceMode === 'per-sq') || (est.prices != null);
 
+    const lineView = isPerSq ? null : invoiceLineView(est);
     let items, subtotal, tax, total;
     if (isPerSq && hasLockedTotal) {
       // PER-SQ V2: the customer price is the LOCKED selected-tier grandTotal,
@@ -1630,7 +1656,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // at the CUSTOMER price — incl. the retail derivation for older V2 docs
       // that persisted the cost basis, and the O&P line that makes the items
       // foot to the subtotal — in buildRowItems (pure, unit-tested).
-      items = buildRowItems(est);
+      items = buildRowItems(est, lineView);
       if (hasLockedTotal) {
         // Trust the estimate's saved locked totals — the signed quote bakes in
         // the job-minimum floor + nearest-$25 rounding that a naive row-sum
@@ -1696,7 +1722,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         total = (_subC + _taxC) / 100;
       }
     }
-    return { items, subtotal, tax, taxRate, total };
+    return Object.assign({ items, subtotal, tax, taxRate, total }, lineView ? { lineView: lineView } : {});
   }
 
   /**
@@ -1777,6 +1803,37 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
     return rows;
   }
+
+  /**
+   * The lines a HOMEOWNER reads on an invoice whose quote had picks, or null:
+   * print invoiceDisplayRows' lines as before. The emailed and printed invoice
+   * and the PDF use it for the lines only; Subtotal down to Total never changes.
+   *   → { show, amounts, rows: [{ k, desc, qty?, rate?, amount? }] }   k: 'line' | 'head' | 'section'
+   * Only the quote's own lines (they carry a category) follow the picks. A change
+   * order or a supplement was agreed at its own price, so that price prints.
+   */
+  function invoicePickedLines(inv) {
+    if (!inv || !inv.lineView || typeof inv.lineView !== 'object') return null;
+    const c = function (v) { return Math.round((Number(v) || 0) * 100); };
+    const items = (Array.isArray(inv.items) ? inv.items : []).filter(function (it) {
+      return it && it.credit !== true && it.adjustment !== true && c(it.total) !== 0;
+    });
+    const own = items.filter(function (it) { return it.category; });
+    const V = _lineViewApi();
+    const s = V ? V.shape(own.map(function (it) {
+      const q = Number(it.quantity);
+      return { desc: it.description, qty: (Number.isFinite(q) ? q : 1) + (it.unit ? ' ' + it.unit : ''), rate: it.unitPrice, total: it.total, category: it.category };
+    }), inv.lineView, own.reduce(function (t, it) { return t + c(it.total); }, 0)) : null;
+    const rows = s ? s.rows.filter(function (r) { return r.k !== 'sub' && r.k !== 'foot'; })
+      : own.map(function (it) { return { k: 'line', desc: String(it.description || 'Line item') }; });
+    items.forEach(function (it) {
+      if (it.category) return;
+      const t = c(it.total);
+      rows.push({ k: 'line', desc: String(it.description || 'Line item'), amount: V ? V.money(t) : '$' + (t / 100).toFixed(2) });
+    });
+    return { show: s ? s.show : Object.assign({}, _NO_NUMBERS), rows: rows, amounts: rows.some(function (r) { return !!r.amount; }) };
+  }
+
   /**
    * Put the change orders both sides signed on a bill (Joe, 2026-12-28; the
    * rule is customer-estimate-rows.js changeOrderPlan). Each is its own line at
@@ -2223,6 +2280,14 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // CORE INVOICE FUNCTIONS
   // ═══════════════════════════════════════════════════════════════════════
 
+  // What the homeowner sees on each line: read by the invoice's builder and its two papers, loaded only for a quote with picks.
+  // Without it nothing is made or sent, because the plain table would print the numbers the quote left out.
+  async function _lineViewReady(doc) {
+    if (!doc || !doc.lineView || _lineViewApi()) return;
+    if (window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-line-view.js?v=1');
+    if (!_lineViewApi()) throw new Error('What to show on each line did not load. Check your connection and try again.');
+  }
+
   /**
    * Create invoice from estimate
    * @param {string} estimateId - Firestore estimate ID
@@ -2260,6 +2325,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // re-signs, however it was edited since (review R6-2-2, Jo 2026-10-07;
       // customer-estimate-rows.js signedView — the server drafts do the same).
       const est = _signedViewOf(estSaved);
+      await _lineViewReady(est);
 
       // Build invoice from estimate — invoiceTotalsFromEstimate (above, shared
       // with the server draft deposit invoice) holds the per-SQ / row-based
@@ -2535,6 +2601,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // job taking over the card can never be marked paid by this invoice.
         jobId
       };
+      if (_base.lineView) invoiceData.lineView = _base.lineView;   // the quote's line picks, for the homeowner's copies
       if (jobCredits.length) {
         invoiceData.kind = 'final';
         invoiceData.creditTotal = jobCredits.reduce((s, c) => s + c.cents, 0) / 100;
@@ -3070,6 +3137,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // Build invoice HTML
         // ACH is offered only on the NBD platform account (functions/stripe.js);
         // no other tenant's message claims a bank option.
+        await _lineViewReady(invoice);
         const invoiceHtml = buildInvoiceHtml(invoice, { payUrl, zelle, payByBank: _platformTenant(), dueNowCents: dueCents });
         // The number the customer knows it by; never the database id.
         const num = nbdInvoiceNumberOf(invoice);
@@ -3538,6 +3606,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // The same rows the homeowner's email prints (invoiceDisplayRows): no
       // $0 lines, then Subtotal / Sales tax / Rounding / Total that add up.
       const _dispRows = invoiceDisplayRows(inv);
+      const _off = inv.lineView ? [['qty', 'quantity'], ['unit', 'unit price'], ['line', 'line price']].filter(k => inv.lineView[k[0]] !== true).map(k => k[1]) : [];
+      const _pickNote = _off.length ? 'You see every number here. The homeowner\'s copy leaves out: ' + _off.join(', ') + ', like the quote.' : '';
       _dispRows.filter(r => r.kind === 'line').forEach(r => {
         html += `
           <tr class="ipx-row">
@@ -3573,6 +3643,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
                 <span>${_esc(r.label)}:</span>
                 <span>${formatCurrency(r.amount)}</span>
               </div>`).join('')}
+              ${_pickNote ? `<div data-ip-line-note class="ipx-note-row">${_esc(_pickNote)}</div>` : ''}
               ${inv.depositRepNote ? `
               <div data-ip-deposit-note class="ipx-note-row">
                 ${_esc(inv.depositRepNote)}
@@ -3761,7 +3832,16 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     // to the total printed (invoiceDisplayRows, ho-money audit H1). The
     // email used to print the items and jump to "Total" with no tax row.
     const _rows = invoiceDisplayRows(invoice);
-    const items = _rows.map((r) => {
+    // The quote's line picks, when it had them: a number left out there is not on this paper either.
+    const _lp = invoicePickedLines(invoice);
+    const _td = (v, bold) => '<td style="text-align:right;padding:8px;border-bottom:1px solid #eee;' + (bold ? 'font-weight:700;' : '') + '">' + _esc(v || '') + '</td>';
+    const _descSpan = _lp ? 1 + (_lp.show.qty ? 0 : 1) + (_lp.show.unit ? 0 : 1) : 1;
+    const _pickedHtml = _lp ? _lp.rows.map((r) => `
+        <tr>
+          <td colspan="${_descSpan}" style="padding:8px;border-bottom:1px solid #eee;${r.k === 'line' ? '' : 'font-weight:700;'}">${_esc(r.desc)}</td>
+          ${_lp.show.qty ? _td(r.qty) : ''}${_lp.show.unit ? _td(r.rate) : ''}${_td(r.amount, true)}
+        </tr>`).join('') : '';
+    const items = _pickedHtml + _rows.filter((r) => !_lp || r.kind !== 'line').map((r) => {
       if (r.kind === 'line') {
         return `
         <tr>
@@ -3847,14 +3927,14 @@ td:first-child { word-break: break-word; }
             </div>
             ${_paper ? (_billTo.length ? `<p class="billto"><strong>Bill To</strong><br>${_billTo.map(_esc).join('<br>')}</p>` : '')
               : `<p>Hello${_hello ? ' ' + _esc(_hello) : ''},</p>
-            <p>Here is your invoice. Every line is below and adds up to the total.</p>`}
+            <p>Here is your invoice. ${_lp && !_lp.show.line ? 'The work is listed below, with the total.' : 'Every line is below and adds up to the total.'}</p>`}
             <table>
               <thead>
                 <tr style="border-bottom: 2px solid #BD5728;">
-                  <th style="text-align: left; padding: 10px;">DESCRIPTION</th>
-                  <th style="text-align: right; padding: 10px;">QTY</th>
-                  <th style="text-align: right; padding: 10px;">PRICE</th>
-                  <th style="text-align: right; padding: 10px;">TOTAL</th>
+                  <th${_descSpan > 1 ? ` colspan="${_descSpan}"` : ''} style="text-align: left; padding: 10px;">DESCRIPTION</th>
+                  ${!_lp || _lp.show.qty ? '<th style="text-align: right; padding: 10px;">QTY</th>' : ''}
+                  ${!_lp || _lp.show.unit ? '<th style="text-align: right; padding: 10px;">PRICE</th>' : ''}
+                  <th style="text-align: right; padding: 10px;">${!_lp || _lp.amounts ? 'TOTAL' : ''}</th>
                 </tr>
               </thead>
               <tbody>
@@ -3920,6 +4000,7 @@ td:first-child { word-break: break-word; }
       if (!inv.customerAddress && inv.leadId) {
         try { inv.customerAddress = ((await _readLeadForHold(String(inv.leadId))) || {}).address || ''; } catch (_) { /* prints without it */ }
       }
+      await _lineViewReady(inv);
       const html = buildInvoiceHtml(inv, {
         paper: true, payUrl: (window.NBDDepositRule && window.NBDDepositRule.payLinkFits(inv)) ? await _homeownerPayUrl(inv) : '', zelle: await _homeownerZelle(inv), payByBank: _platformTenant()
       });
@@ -5373,6 +5454,7 @@ td:first-child { word-break: break-word; }
     // (tests/invoice-pipeline.test.js) — no DOM/Firestore dependency.
     invoiceTotalsFromEstimate,
     invoiceDisplayRows,
+    invoicePickedLines,
     isOwedInvoice,
     owedDollarsOf,
     supplementBillableAmount,

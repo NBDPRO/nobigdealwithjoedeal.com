@@ -1300,6 +1300,12 @@
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');
+    // The estimate's line picks (doc-preflight pickedInvoiceLinesFor): only the numbers the quote showed.
+    const _pl = d.customerLines, _pc = (on, v, b) => on ? '<td class="right">' + (b && v ? '<strong>' + esc(v) + '</strong>' : esc(v || '')) + '</td>' : '';
+    const pickedTable = _pl ? '<table class="items"><thead><tr><th>Description</th>' + (_pl.show.qty ? '<th>Qty</th>' : '')
+      + (_pl.show.unit ? '<th>Unit Price</th>' : '') + (_pl.amounts ? '<th>Amount</th>' : '') + '</tr></thead><tbody>'
+      + _pl.rows.map(r => '<tr><td>' + (r.k === 'line' ? esc(r.desc) : '<strong>' + esc(r.desc) + '</strong>') + '</td>'
+        + _pc(_pl.show.qty, r.qty) + _pc(_pl.show.unit, r.rate) + _pc(_pl.amounts, r.amount, r.k !== 'line') + '</tr>').join('') + '</tbody></table>' : '';
     // doc-preflight hands a cents-rounded `tax` and, while the invoice is the
     // estimate's own, the quote's rounding / job-minimum `roundingAdjustment`
     // (2026-10-05). Neither is set by any other caller, which keep the old math.
@@ -1359,10 +1365,10 @@
       </div>` : ''}
 
       <div class="section">
-        <table class="items">
+        ${pickedTable || `<table class="items">
           <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
           <tbody>${rows}</tbody>
-        </table>
+        </table>`}
 
         <div style="max-width:300px;margin-left:auto;font-size:14px;">
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;">
