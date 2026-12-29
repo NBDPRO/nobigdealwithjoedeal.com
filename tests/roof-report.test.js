@@ -68,7 +68,7 @@ console.log('ROOF REPORT GENERATOR');
   ok('cost / margin NOT leaked', !html.includes('9200') && !html.includes('0.42'));
   ok('valid tenant accent is honored', html.includes('#0047ab'));
   ok('tel: link uses digits only', html.includes('tel:5135550100'));
-  ok('carries the not-a-substitute-for-inspection disclaimer', /not a substitute for a professional/i.test(html));
+  ok('carries the not-a-substitute-for-looking disclaimer', /not a substitute for someone looking at the roof in person/i.test(html));
   ok('is a self-contained HTML document', /^<!doctype html>/i.test(html) && html.includes('</html>'));
 }
 
