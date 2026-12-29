@@ -55,6 +55,28 @@ ok('rules 6 count exactly what 5 did', ['economy', 'good', 'better', 'best'].eve
   return q(5) === q();
 })));
 
+console.log('\n3b. Economy offered beside other packages on one quote: true of each (Lincoln, 2026-12-29)');
+{
+  const OPENINGS = 'Ice and water barrier is installed at the eaves, valleys, pipes, chimneys and skylights, and underlayment covers the rest of the deck.';
+  const DECK = 'Ice and water barrier and underlayment cover the whole deck.';
+  const show = (tier, keys, m, codes, world) => (world || w).EstimateFinalization.scopeData(
+    { tier, lines: (codes || ROOF).map((c) => ({ code: c, quantity: 5, subcategory: cat.find(c).sub })), total: 1 },
+    { measurements: Object.assign({}, M, m), tiers: Object.assign({ recommended: tier }, ...keys.map((k, i) => ({ [k]: { total: i + 1 } }))) }).included.find((l) => /^Underlayment/.test(l.label)).text;
+  const ALL = ['economy', 'good', 'better', 'best', 'beyond'], WHOLE = ['RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC'];
+  const five = 'Economy: ' + ECONOMY + ' Standard, Preferred and Elite: ' + OPENINGS + ' Beyond: ' + DECK;
+  for (const t of ['economy', 'good', 'better', 'best']) ok('all five offered, ' + t + ' picked', show(t, ALL) === five, show(t, ALL));
+  ok('all five offered, beyond picked', show('beyond', ALL, {}, WHOLE) === five, show('beyond', ALL, {}, WHOLE));
+  ok('only the packages on the quote are named', show('economy', ['economy', 'good', 'better']) === 'Economy: ' + ECONOMY + ' Standard and Preferred: ' + OPENINGS, show('economy', ['economy', 'good', 'better']));
+  ok('Economy and Beyond alone', show('economy', ['economy', 'beyond']) === 'Economy: ' + ECONOMY + ' Beyond: ' + DECK);
+  ok('Economy alone, and packages without Economy: as they were', show('economy', ['economy']) === ECONOMY && show('better', ['good', 'better', 'best']) === REST);
+  ok('a quote saved before keeps its sentence', show('better', ALL, { qtyRules: 5 }) === REST && show('economy', ALL, { qtyRules: 4 }) === OLD);
+  const was = w._legal; w._legal = () => ({ estimateScope: { lines: { underlayment: 'Ours.' } } });
+  ok('the company\'s own sentence still wins', show('economy', ALL) === 'Ours.', show('economy', ALL));
+  w._legal = was;
+  const them = require('./lib/estimate-world')(false); them.NBDEstimateScope = them.NBDEstimateScope || S;
+  ok('another company on the CRM: unchanged', show('economy', ALL, {}, null, them) === OLD, show('economy', ALL, {}, null, them));
+}
+
 console.log('\n4. The two copies, a company\'s own words, other companies');
 ok('browser and server read the same file', fs.readFileSync(path.join(__dirname, '../docs/pro/js/estimate-scope-standard.js'), 'utf8') === fs.readFileSync(path.join(__dirname, '../functions/estimate-scope-standard.js'), 'utf8'));
 const line = (p, c) => S.resolveScopeLines(p, c).find((l) => l.key === 'underlayment').text;
