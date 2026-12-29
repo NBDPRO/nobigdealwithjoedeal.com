@@ -62,6 +62,8 @@ async function world(o) {
 const open = (d) => Object.values(d.sessions).filter((s) => s.status === 'open').length;
 
 (async () => {
+  ok('the web function is exported, so the deploy sees it', typeof Pay.quickQuotePay === 'function');
+
   console.log('\n1. The page the link opens');
   {
     const d = await world();

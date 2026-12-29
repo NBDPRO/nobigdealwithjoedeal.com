@@ -29,6 +29,7 @@
 const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const Quote = require('./quick-quote');
+const { secretOr } = require('./integrations/_shared');
 
 // Older versions do not know funding_types_blocked and answer with an error,
 // so a wrong pin stops the payment instead of charging a fee on a debit card.
@@ -204,7 +205,7 @@ async function handlePay(deps, req) {
   return choicePage(ctx.link, ctx.model);
 }
 
-module.exports = { handlePay, parsePath, sessionParams, BLOCKED, CHECKOUT_API_VERSION };
+Object.assign(module.exports, { handlePay, parsePath, sessionParams, BLOCKED, CHECKOUT_API_VERSION });
 
 // ── Cloud Function wiring (plain stubs when functions/node_modules is absent, as quick-quote.js). ──
 let _sdk = null;
@@ -228,7 +229,7 @@ exports.quickQuotePay = onRequest(
     };
     if (!['GET', 'HEAD', 'POST'].includes(req.method)) { res.status(405).send('Method not allowed'); return; }
     if (!(await require('./integrations/upstash-ratelimit').httpRateLimit(req, res, 'quickQuotePay:ip', 30, 60_000))) return;
-    const key = String(STRIPE_SECRET_KEY.value() || '').trim();
+    const key = secretOr(STRIPE_SECRET_KEY, '');
     let stripe = null;
     try {
       send(await handlePay({
