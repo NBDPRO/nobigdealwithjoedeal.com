@@ -84,6 +84,11 @@ async function run() {
   await check('owner rewrites evidenceRefused on a signed row', 'deny', updateDoc(d('refused'), { 'evidenceRefused.at': 1 }));
   await check('owner plants evidenceRefused on a draft', 'deny', updateDoc(d('draft'), { evidenceRefused: { reasons: [], at: 1 } }));
   await check('owner creates a row carrying evidenceRefused', 'deny', setDoc(doc(owner, 'leads/L1/documents/new6'), { name: 'x', status: 'draft', userId: 'owner1', evidenceRefused: { reasons: [], at: 1 } }));
+  // 2026-12-26: what the row says about its signing link, and the company's own signature, are the server's too.
+  for (const [k, v] of [['companySignature', { byUid: 'owner1' }], ['companySignaturePending', { byUid: 'owner1' }], ['companySignOpen', true], ['signLink', { state: 'out' }]]) {
+    await check('owner plants ' + k + ' on a draft', 'deny', updateDoc(d('draft'), { [k]: v }));
+    await check('owner creates a row carrying ' + k, 'deny', setDoc(doc(owner, 'leads/L1/documents/new_' + k), { name: 'x', status: 'draft', userId: 'owner1', [k]: v }));
+  }
   await check('control: owner may still flip sharedWithHomeowner on a signed row', 'allow', updateDoc(d('signed'), { sharedWithHomeowner: true }));
 
   // security review 2026-11-18: linkSeq / linkMintedAt (the sign-link sequence number and mint stamp) are server-owned too: a client

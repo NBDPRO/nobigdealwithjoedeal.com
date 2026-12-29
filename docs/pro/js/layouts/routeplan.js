@@ -197,8 +197,8 @@
     if (INSURANCE.indexOf(k) !== -1) return { color: 'purple', group: 'insurance', label: 'Insurance track' };
     if (SELLING.indexOf(k) !== -1) return { color: 'orange', group: 'selling', label: 'Estimate out' };
     if (CLOSED.indexOf(k) !== -1) return { color: 'muted', group: 'closed', label: 'Closed' };
-    if (k === 'new' || k === 'contacted' || k === 'inspected') return { color: 'blue', group: 'lead', label: 'Lead' };
-    return { color: 'muted', group: 'other', label: 'Lead' };
+    if (k === 'new' || k === 'contacted' || k === 'inspected' || k === 'qualified') return { color: 'blue', group: 'lead', label: 'Lead' };
+    return { color: 'muted', group: 'other', label: 'Other' };
   }
   /** Roof age in years -> a bucket for the Roof age layer. null when unknown. */
   function roofAgeBucket(v) {

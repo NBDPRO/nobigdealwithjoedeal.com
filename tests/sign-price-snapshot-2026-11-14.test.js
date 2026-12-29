@@ -58,7 +58,7 @@ const U = '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const NOW = Date.now();
 const OH = '12 Main St, Milford, OH 45150';
 const lead0 = () => ({ userId: U, companyId: U, primaryEstimateId: 'E1', address: OH, state: 'OH', firstName: 'Pat', lastName: 'Lee', email: 'pat@example.test', jobType: 'cash', stage: 'estimate_sent' });
-const est14500 = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', addr: OH, createdAt: 1,
+const est14500 = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', addr: OH, createdAt: 1, validThrough: '2099-12-31',
   rows: [{ desc: 'Roof', qty: '1', retailTotal: 14500, total: 14500 }] });
 const reprice = (e) => Object.assign({}, e, { grandTotal: 16200, subtotal: 16200,
   rows: e.rows.concat([{ desc: 'Upgrade', qty: '1', retailTotal: 1700, total: 1700 }]) });

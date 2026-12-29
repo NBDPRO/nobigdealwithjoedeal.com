@@ -47,6 +47,8 @@ const BRIDGE_KINDS = {
   // Thumbtack webhook pushes (integrations/thumbtack.js). NOT a website form —
   // see EXTERNAL_SOURCE_LABEL below for why its `source` is spelled differently.
   thumbtack_leads:         { kind: 'thumbtack', label: 'Thumbtack' },
+  // New Yelp leads, through Zapier (integrations/yelp.js, 2026-12-27).
+  yelp_leads:              { kind: 'yelp', label: 'Yelp' },
 };
 
 // Collections whose leads arrive from an EXTERNAL marketplace rather than an
@@ -54,7 +56,7 @@ const BRIDGE_KINDS = {
 // — not "Website — Thumbtack" — because channel attribution is what the lead
 // scorecard buckets on, and a mislabelled source silently credits paid
 // marketplace spend to the website. `webLead` stays false for the same reason.
-const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads'];
+const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads', 'yelp_leads'];
 
 // Storm-form "What are you most concerned about?" values. 'hail' is the form's
 // PRE-SELECTED default (passive newsletter intent), so it is NOT a deliberate

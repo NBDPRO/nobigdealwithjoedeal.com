@@ -4,7 +4,7 @@
 
 ## What the repo shows
 
-**No code cause.** Each of the five bots is still a house bot, and a fresh key for any of them gets in. CoS (JFK) runs on the same login code, and that code (`functions/agent-mcp.js`) has not changed since #3460 (2026-12-12). The Legends rename was only in Grok and AGENTS.md. The CRM still knows the bots by their old ids and old names, which is fine: a key carries the id, not the name. The tests in [the Dec 12 bug log](../qa/crm-live-test-2026-12-12/BUG-LOG.md) ("Bot connectors") log in with a fresh key for all 8 house bots and get each bot's role tools back.
+**No code cause.** Each of the five bots is still a house bot, and a fresh key for any of them gets in. CoS (JFK) runs on the same login code, and that code (`functions/agent-mcp.js`) has not changed since #3460 (2026-12-12). The Legends rename was only in Grok and AGENTS.md. The CRM still knows the bots by their old ids, which is fine: a key carries the id, not the name. (2026-12-27: the cards on Settings → Bots & API now show the Legends names too. The ids did not change.) The tests in [the Dec 12 bug log](../qa/crm-live-test-2026-12-12/BUG-LOG.md) ("Bot connectors") log in with a fresh key for all 8 house bots and get each bot's role tools back.
 
 **The likely cause is the keys.** The six Grok office-twin keys (CoS, Marcus, Tucker, Quinn, Frank, Theo) were revoked on 2026-11-25, with Joe's OK ([bots review](../audit/BOTS-AGENTS-SCHEDULES-REVIEW-2026-11-22.md), progress 2026-11-25). A revoked key gets a 401, and `mcp-remote` turns a 401 into "MCP error -32000: Connection closed". JFK working now most likely means CoS got a new key after Dec 12 and the other five didn't. Nobody has read production to confirm this. This note is the check.
 
@@ -12,11 +12,11 @@
 
 | Legends name | CRM bot id | Card on Settings → Bots & API |
 |---|---|---|
-| Ben Franklin (finance) | `frank` | Frank · Finance |
-| Henry Ford (ops) | `marcus` | Marcus · NBD Ops |
-| Lincoln (fact & compliance) | `quinn` | Quinn · Fact & Compliance |
-| Edison (opportunities) | `theo` | Theo · Venture Scout |
-| Dale Carnegie (customer care) | `tucker` | Tucker · Customer Care |
+| Ben Franklin (finance) | `frank` | Ben Franklin · Business Finance |
+| Henry Ford (ops) | `marcus` | Henry Ford · NBD Ops |
+| Lincoln (fact & compliance) | `quinn` | Lincoln · Fact & Compliance |
+| Edison (opportunities) | `theo` | Edison · New Opportunities |
+| Dale Carnegie (customer care) | `tucker` | Dale Carnegie · Customer Care |
 
 ## Step 1: look (read-only, changes nothing)
 

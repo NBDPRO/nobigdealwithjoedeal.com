@@ -14,6 +14,11 @@
  *   7. wording: the script and every string in the layout go through the
  *      claim-wording filter (with a control that it can fail)
  *   8. registry + lazy assets, and the draft hand-off sends nothing
+ *  11. pins you can read (2026-12-26): stage colours with a key, closed ones off,
+ *      a heat map to switch on
+ *  10. honest weather (2026-12-26): how old the reports are, "could not load" is
+ *      never "no storms", the timeline only with a storm to play, Refresh is everything
+ *   9. the map stays where the rep put it (2026-12-26), on the real mission.js
  *
  * Run: node tests/layout-mission-2026-10-12.test.js
  */
@@ -196,5 +201,146 @@ console.log('\n8. registry, lazy assets, nothing is sent');
   ok('turf sheet is plain text with the draft caveat', /draft, review before sharing/.test(sheet) && /Turf A - Sam: 12 known doors/.test(sheet));
 }
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+(async () => {
+  console.log('\n9. the map stays where you put it');
+  const { mission } = require('./lib/mission-harness');
+  const L = (id, lat, lng) => ({ id, lat, lng, firstName: 'Pat', lastName: id, address: id + ' Main St, Mason, OH', phone: '5135550101', _stageKey: 'new' });
+  const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime(); };
+  const m = await mission({
+    leads: [L('A', 39.1, -84.5), L('B', 39.2, -84.6), L('C', 39.3, -84.4)],
+    appointments: [{ leadId: 'A', name: 'Pat A', sortMs: at(9), timeLabel: '9 AM' }, { leadId: 'B', name: 'Pat B', sortMs: at(11), timeLabel: '11 AM' }],
+  });
+  ok('opening frames everyone once', m.map.moves.join() === 'fit', m.map.moves.join());
+  await m.click({ 'data-mc': 'pick', 'data-id': 'C' });
+  ok('picking a customer from a list brings the map to them, once', m.map.moves.join() === 'fit,pan:L:C', m.map.moves.join());
+  m.map.moves.length = 0; m.map.calls.length = 0;
+  await m.tick(2 * 60 * 1000); await m.tick(10 * 60 * 1000); await m.fire('nbd:data-refreshed');
+  await m.click({ 'data-mc': 'menu' }); await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+  ok('polls, a data refresh, the menu and a tab change never move it', m.map.moves.length === 0, m.map.moves.join());
+  ok('...and the customer stays highlighted', m.map.calls.length > 0 && m.map.calls.every((c) => c[1] === 'L:C' && c[2] && c[2].pan === false), JSON.stringify(m.map.calls[0]));
+  m.map.on_pinclick({ pin: { id: 'L:B' } }); await m.settle();
+  ok('tapping a pin selects it without moving the map', m.map.moves.length === 0 && /Pat B/.test(m.slot('left')), m.map.moves.join());
+  await m.click({ 'data-mc': 'tab', 'data-to': 'route' });
+  ok('Day route draws its line and frames the stops', m.map.routes.length === 1 && m.map.moves.indexOf('fit') !== -1, JSON.stringify(m.map.routes));
+  await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+  ok('leaving Day route clears the line', m.map.routes.length === 0);
+  m.unmount();
+
+  console.log('\n10. honest weather');
+  {
+    const NOW = Date.parse('2027-04-14T21:30:00Z'), H = 3600000, iso = (ms) => new Date(ms).toISOString();
+    const hail = (ago, mag) => ({ type: 'hail', magnitude: mag || 1.5, lat: 39.11, lon: -84.5, date: iso(NOW - ago * H), city: 'Mason' });
+    const feed = (events, x) => Object.assign({ events, fetchedAt: NOW - 5 * 60000, reportsThrough: NOW - 5 * 60000 }, x || {});
+    const open = async (reports, x) => mission(Object.assign({ now: NOW, leads: [L('A', 39.1, -84.5)], reports: typeof reports === 'function' ? reports : () => reports }, x || {}));
+    const customer = (m) => m.click({ 'data-mc': 'pick', 'data-id': 'A' });
+    const dots = (m) => m.map.pins.filter((p) => p.kind === 'dot').length;
+
+    let m = await open(feed([hail(2), hail(3)]));
+    ok('a storm today: the timeline plays it, its reports are on the map', /data-mc="play"/.test(m.slot('tl')) && dots(m) === 2);
+    ok('...and the panel says when it was and how current that is', /Latest near your customers: .*Current to /.test(m.slot('left')), m.slot('left').slice(-400));
+    m.unmount();
+
+    m = await open(feed([hail(24 * 40), hail(24 * 40 + 1)]));
+    ok('nothing for 40 days: no timeline, no old reports on the map', m.slot('tl') === '' && dots(m) === 0);
+    ok('...the last one is given its date, never called recent', /None near your customers in the last 3 days\. The last one was Mar \d+\./.test(m.slot('left')), m.slot('left').slice(-400));
+    await m.click({ 'data-mc': 'tab', 'data-to': 'canvass' });
+    ok('Canvass still cuts turfs from it, and says the date', /Area from hail reports on Mar \d+\./.test(m.slot('left')) && dots(m) === 2, m.slot('left').slice(0, 300));
+    m.unmount();
+    m = await open(feed([hail(24 * 400)]));
+    ok('a storm from another year carries the year', /The last one was .*2026\./.test(m.slot('left')), m.slot('left').slice(-300));
+    m.unmount();
+
+    for (const [name, r] of [['the request failed', null], ['the server could not look it up (empty:true)', feed([], { empty: true, reportsThrough: null })]]) {
+      m = await open(r);
+      const w = m.slot('left');
+      await customer(m);
+      ok(name + ': "could not load", not "none"', /could not load, so this is not an all-clear/.test(w) && !/None on file/.test(w), w.slice(-300));
+      ok('...and the customer is not told there was no hail', /nothing is known about hail here yet/.test(m.slot('left')) && !/No hail reported/.test(m.slot('left')));
+      m.unmount();
+    }
+    let down = false;
+    m = await open(() => (down ? null : feed([hail(2)])));
+    down = true; await m.tick(10 * 60 * 1000);
+    ok('a later failure keeps the last reports up and says they are old', dots(m) === 1 && /These run through .*; anything newer is not here yet/.test(m.slot('left')), m.slot('left').slice(-300));
+    await customer(m);
+    ok('...on the customer too', /Reports run through /.test(m.slot('left')));
+    down = false; const asks = m.w._fetched.length;
+    await m.tick(2 * 60 * 1000);
+    ok('a failed read is tried again in 2 minutes, not 10', m.w._fetched.length === asks + 1 && !/Reports run through/.test(m.slot('left')));
+    m.unmount();
+
+    m = await open(feed([], { partial: true, reportsThrough: null }));
+    ok('the part that holds today is missing: it says a newer storm may be missing', /Today&#39;s reports could not load/.test(m.slot('left')) && !/Current to/.test(m.slot('left')));
+    m.unmount();
+    const old = feed([hail(48)]); delete old.reportsThrough;
+    ok('a server from before the storm feed fix is read for what it was: current to 00:00 UTC', ML.reportsThrough(old) === Date.parse('2027-04-14T00:00:00Z'));
+    m = await open(old);
+    ok('...so the screen says where it stops', /These run through /.test(m.slot('left')), m.slot('left').slice(-300));
+    m.unmount();
+    m = await open([hail(2)]);
+    ok('sample data that does not say how current it is: no claim either way', !/Current to|run through|could not/.test(m.slot('left')));
+    m.unmount();
+
+    let extra = [];
+    m = await open(() => feed(extra.concat([hail(2)])));
+    extra = [hail(-0.1)];
+    await m.tick(10 * 60 * 1000);
+    ok('a newer report shows up without touching the timeline', dots(m) === 2, dots(m));
+    m.unmount();
+
+    let loads = 0, sky = [];
+    m = await open(feed([hail(2)]), { warnings: () => sky, win: { loadLeads: () => { loads++; return Promise.resolve(); } } });
+    await m.click({ 'data-mc': 'refresh' });
+    ok('Refresh reloads the customers (which reloads cash) with the weather, and says so', loads === 1 && /Customers, cash and weather are up to date/.test((m.w.toasts.pop() || [])[0]) && />Refresh</.test(m.slot('top')), JSON.stringify(m.w.toasts));
+    sky = null;
+    await m.click({ 'data-mc': 'refresh' });
+    ok('...and names what did not come back', /Could not refresh storm warnings\. What is shown is from before/.test((m.w.toasts.pop() || [])[0]), JSON.stringify(m.w.toasts));
+    m.unmount();
+  }
+
+  console.log('\n11. pins you can read');
+  {
+    const at = (id, stage, i) => Object.assign(L(id, 39.1 + i / 100, -84.5), { _stageKey: stage });
+    const book = [at('new', 'new', 1), at('est', 'estimate_sent_cash', 2), at('ins', 'claim_filed', 3), at('job', 'crew_scheduled', 4), at('odd', 'warranty', 5), at('lost', 'lost', 6), at('done', 'closed', 7), { id: 'nopin', _stageKey: 'new' }];
+    const pin = (m, id) => m.map.pins.find((p) => p.id === 'L:' + id);
+    let m = await mission({ leads: book });
+    ok('each stage has its own colour', pin(m, 'new').color === 'blue' && pin(m, 'est').color === 'orange' && pin(m, 'ins').color === 'purple' && pin(m, 'job').color === 'green');
+    ok('no pin borrows a hail colour', m.map.pins.every((p) => p.color !== 'red' && p.color !== 'gold'));
+    ok('closed and lost customers start off the map', !pin(m, 'lost') && !pin(m, 'done'));
+    const key = m.slot('keys');
+    ok('the key names every colour in use, with a count', /Leads <b>1</.test(key) && /Estimate out <b>1</.test(key) && /Insurance <b>1</.test(key) && /Jobs <b>1</.test(key) && /Other <b>1</.test(key) && /Closed or lost <b>2</.test(key), key);
+    ok('...and says who has no map location', /1 with no map location/.test(key));
+    ok('crowded pins may be grouped into a count', m.map.pins.every((p) => p.cluster === true));
+    await m.click({ 'data-mc': 'show', 'data-g': 'closed' });
+    ok('one tap shows them, drawn as an outline', pin(m, 'lost') && pin(m, 'lost').kind === 'past' && /data-g="closed" aria-pressed="true"/.test(m.slot('keys')));
+    await m.click({ 'data-mc': 'show', 'data-g': 'closed' });
+    await m.click({ 'data-mc': 'pick', 'data-id': 'lost' });
+    ok('a customer you picked is on the map even when that stage is off', !!pin(m, 'lost') && !pin(m, 'done'));
+    await m.click({ 'data-mc': 'heat' });
+    ok('heat map on: the pins give way to it, the picked customer stays', m.map.heat.length === 6 && m.map.pins.length === 1 && m.map.pins[0].id === 'L:lost', m.map.heat.length + ' / ' + m.map.pins.length);
+    await m.click({ 'data-mc': 'tab', 'data-to': 'route' });
+    ok('Day route has neither the heat map nor this key', m.map.heat.length === 0 && m.slot('keys') === '');
+    await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+    await m.click({ 'data-mc': 'heat' });
+    m.map.moves.length = 0;
+    await m.click({ 'data-mc': 'show', 'data-g': 'job' });
+    ok('a switch never moves the map; Show all does', m.map.moves.length === 0 && !pin(m, 'job'));
+    await m.click({ 'data-mc': 'fit' });
+    ok('...', m.map.moves.join() === 'fit');
+    m.unmount();
+
+    const storm = { hailIn: 2, event: 'Severe Thunderstorm Warning', rings: [[[38, -86], [38, -83], [41, -83], [41, -86]]] };
+    m = await mission({ leads: book, warnings: [storm] });
+    ok('in the storm path: always shown, never grouped, in the hail colour', m.map.pins.filter((p) => p.id.startsWith('L:')).length === 7 && pin(m, 'lost').color === 'red' && !pin(m, 'lost').cluster && /In the storm.s path, always shown/.test(m.slot('keys')));
+    m.unmount();
+    m = await mission({ leads: book, saved: { tab: 'watch', show: { closed: true, job: false, evil: true }, heat: 'yes' } });
+    ok('your switches come back, junk does not', !!pin(m, 'lost') && !pin(m, 'job') && m.map.heat.length === 0);
+    m.unmount();
+    m = await mission({ leads: Array.from({ length: 900 }, (_, i) => at('n' + i, 'new', i / 100)) });
+    ok('900 customers are 900 pins (it used to stop at 500 without a word)', m.map.pins.length === 900, m.map.pins.length);
+    m.unmount();
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

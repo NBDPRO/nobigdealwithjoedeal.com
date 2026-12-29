@@ -1,4 +1,5 @@
-/* os/system.css — NBD OS System layer (2026-11-06, phase 1): status tray,
+/* os/system.css — NBD OS System layer (2026-11-06, phase 1): status tray (no sync or
+   unread: the header's sync button and bell carry those, 2026-12-28),
    Control Center, Notification Center. Loaded lazily by layout-system.js only
    while the osSystemLayer flag is on. Theme tokens and --ui-* tokens only, so
    every theme (dark and light) works; durations are --ui-dur-* so both
@@ -17,7 +18,7 @@
 .os-tray-item:hover { background: var(--s2); border-color: var(--ui-line-divider, var(--br)); color: var(--t); }
 .os-tray-item:focus-visible { outline: none; box-shadow: var(--ui-focus-ring, 0 0 0 2px var(--orange)); }
 .os-tray-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--m); flex-shrink: 0; }
-.os-tone-ok .os-tray-dot { background: var(--green); }
+.os-tone-ok .os-tray-dot { background: var(--green); }   /* the Control Center's "All synced" line */
 .os-tone-warn .os-tray-dot { background: var(--gold); }
 .os-tone-alert .os-tray-dot { background: var(--orange); }
 .os-tone-alert .os-tray-text { color: var(--ui-accent-text, var(--t)); font-weight: 600; }
@@ -35,6 +36,15 @@
 :root[data-mode="light"] header .os-tray-item:hover { background: rgb(232 234 240 / .08); border-color: transparent; }
 :root[data-mode="light"] header .os-tone-alert .os-tray-text { color: var(--orange); }
 
+/* the foot of the bell's list: the way into the Notification Center (system.js paintBellMore) */
+.os-bell-more {
+  flex: 0 0 auto; width: 100%; min-height: 36px; padding: 0 14px;
+  background: transparent; color: var(--t); border: 0; border-top: 1px solid var(--br);
+  font: inherit; font-size: var(--ui-fs-caption, 12px); font-weight: 600; cursor: pointer;
+}
+.os-bell-more:hover { background: var(--s2); }
+.os-bell-more:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+
 /* Phones: the header is tight. Dots only (the counts live in the panels),
    and the clock; every part keeps the 44px tap floor. */
 @media (max-width: 768px) {
@@ -42,11 +52,13 @@
   .os-tray-item { min-height: 44px; min-width: 32px; padding: 0 6px; justify-content: center; }
   .os-tray-item:not(.os-tray-clock) .os-tray-text { display: none; }
   /* The header has ~110px to spare at 360px: the tray is ONE button, the
-     clock, carrying a dot for whatever needs attention (offline, storm, away).
-     It opens the Control Center; the bell beside it shows the unread count. */
+     clock, carrying a dot for whatever needs attention (storm, away).
+     It opens the Control Center; the bell beside it shows the unread count
+     and the sync button shows offline. */
   .os-tray-item:not(.os-tray-clock) { display: none; }
   .os-tray-clock { gap: 4px; }
   .os-clock-dot { display: inline-block; }
+  .os-bell-more { min-height: 44px; }
 }
 /* Phones, measured 2026-11-07 once the layer went on for everyone: the header's
    right side (connection, recent customers, bell, theme, what's new, avatar)
@@ -65,7 +77,7 @@
      style. Measured at 390 and 360 px: all four corners of every header
      button answer, the wordmark keeps its room. */
   header #nbd-whats-new-bell { margin-right: 3px !important; }
-  /* ...but the bell's width is the 🎁 glyph's, which differs by OS font: on
+  /* ...but the bell's width was a gift emoji's, which differs by OS font: on
      CI's Linux the narrower bell put its corner tap past that 3px again
      (passed on Windows, failed in the Pro demo walk). Stacking the bell above
      the pill makes its own 44px hit area win where the two overlap, for any
@@ -85,10 +97,19 @@
       linear-gradient(currentColor, currentColor) 0 10px / 18px 2px no-repeat;
   }
 }
-/* Below 380px there is no room for the wordmark beside the tray and the tools:
-   hide it cleanly (the NBD logo mark stays) rather than clip it mid-word. */
-@media (max-width: 380px) {
-  header .logo { display: none; }
+/* The tray, three tools, the What's New bell and the avatar leave the NBD PRO mark 57px at 390 and 27px at 360
+   (measured 2026-12-26): up to 420px it is the roof over NBD alone, and it steps down once more at 370px. */
+@media (max-width: 420px) {
+  header .nbdp--app .nbdp-t { font-size: 15px !important; }
+  header .nbdp--app .nbdp-t b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+@media (max-width: 370px) {
+  header { padding-left: 8px; padding-right: 8px; }
+  header .nbdp--app .nbdp-t { font-size: 13px !important; }
+}
+/* Below 340px the tray covers the name's corner: hide the name cleanly rather than draw one over the other. */
+@media (max-width: 340px) {
+  header .logo { display: none !important; }
 }
 
 /* ── sheets ──────────────────────────────────────────────── */
@@ -103,6 +124,9 @@
   animation: os-in var(--ui-dur-sheet, 300ms) var(--ui-ease-enter, ease-out);
 }
 .os-sheet:focus { outline: none; }
+/* dashboard-app.css gives every `section` 5% side gutters with !important: on a 1920px screen that left
+   this 380px panel a 188px column (2026-12-28). It has its own padding. */
+.os-sheet, .os-nc-group { padding-left: 0 !important; padding-right: 0 !important; }
 @keyframes os-in { from { opacity: 0; transform: translateY(calc(-1 * var(--ui-enter-y, 6px))); } to { opacity: 1; transform: none; } }
 .os-sheet-hd { display: flex; align-items: center; justify-content: space-between; padding: var(--ui-space-3, 12px) var(--ui-space-4, 16px); border-bottom: 1px solid var(--ui-line-hair, var(--br)); }
 .os-sheet-title { margin: 0; }
@@ -154,6 +178,8 @@
 /* ── Notification Center ─────────────────────────────────── */
 .os-nc { display: flex; flex-direction: column; gap: var(--ui-space-4, 16px); }
 .os-nc-tools { display: flex; justify-content: flex-end; gap: var(--ui-space-2, 8px); }
+.os-nc-jump { margin-right: auto; }
+#osNcHistory:focus { outline: none; }
 .os-nc-h { margin: 0 0 var(--ui-space-2, 8px); display: flex; align-items: center; gap: 6px; }
 .os-nc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ui-space-1, 4px); }
 .os-nc-item, .os-nc-hist {

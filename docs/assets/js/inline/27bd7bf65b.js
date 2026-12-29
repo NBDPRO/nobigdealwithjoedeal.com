@@ -8,13 +8,13 @@
  * ──────────────────────────────────────────────────────────────────── */
 const VIZ_OPTIONS = {
   features: [
-    { id: 'roof',     label: '🏠 Roof' },
-    { id: 'siding',   label: '🏡 Siding' },
-    { id: 'gutters',  label: '🌧️ Gutters' },
-    { id: 'windows',  label: '🪟 Windows' },
-    { id: 'garage',   label: '🚗 Garage Door' },
-    { id: 'shutters', label: '🪟 Shutters' },
-    { id: 'doors',    label: '🚪 Front Door' },
+    { id: 'roof',     label: 'Roof' },
+    { id: 'siding',   label: 'Siding' },
+    { id: 'gutters',  label: 'Gutters' },
+    { id: 'windows',  label: 'Windows' },
+    { id: 'garage',   label: 'Garage Door' },
+    { id: 'shutters', label: 'Shutters' },
+    { id: 'doors',    label: 'Front Door' },
   ],
 
   // GAF residential shingle product lines — the lineup Joe actually installs.

@@ -688,7 +688,7 @@ section('Review engine — role-aware nudges, tenant-safe copy, Settings-sourced
     "expected _fbPrefix = _isNbdBrand() ? 'NBD' : 'REF', no bare || 'NBD'");
   assert('referral SMS resolves brandName(), not the BRAND const',
     !/choosing \$\{BRAND\.name\}/.test(rev)
-    && /choosing \$\{brandName\(\)\}/.test(rev));
+    && /choosing \$\{brandName\(\)[^}]*\}/.test(rev));
 }
 
 section('Team visibility: lead-activity notes readable across the lead (rules + client)');

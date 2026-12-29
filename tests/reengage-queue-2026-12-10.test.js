@@ -1079,7 +1079,7 @@ async function block(title, fn) {
     S.ok('the platform\'s own tenant: its name', platform.text.indexOf('Hi Dana, this is Riley with ' + defaults.displayName + '. ') === 0, platform.text);
 
     const unnamed = await textFor({ realProfile: true });
-    S.ok('control: this one is not the platform tenant, and the resolver still answers with the platform\'s names', unnamed.t.win._isNbdPlatformTenant() === false && unnamed.t.win._brand().displayName === defaults.displayName);
+    S.ok('control: this one is not the platform tenant, and the resolver gives it no name (it never set one; was the platform\'s until 2026-12-22)', unnamed.t.win._isNbdPlatformTenant() === false && unnamed.t.win._brand().displayName === '' && unnamed.t.win._brand().legalName === '');
     S.ok('another tenant that never named itself reads as "our team", never as the platform', unnamed.text.indexOf('Hi Dana, this is Riley with our team. ') === 0 && unnamed.text.indexOf(defaults.displayName) === -1 && unnamed.text.indexOf(defaults.legalName) === -1, unnamed.text);
 
     const lost = boot();

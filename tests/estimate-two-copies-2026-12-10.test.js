@@ -87,7 +87,8 @@ function fill(app, edit) {
   st._reopenedClean = false; st._reopenedDoc = null; st.jobType = null; st.workKind = null;
   st.mode = 'line-item'; st.jobMode = 'insurance'; st.tier = 'better'; st.county = '';
   st.measurements = Object.assign({}, st.measurements, { rawSqft: 2850, pitch: 6, waste: 1.15, ridgeLf: 60, eaveLf: 160, rakeLf: 120, valleyLf: 30, pipes: 3, chimneys: 1 });
-  st.scope = REROOF.map((code) => ({ code })); st.passThru = []; st.upgrades = []; st.minJobCharge = null;
+  // The dumpster is typed at 0: the builder sizes one left alone to the roof (2026-12-28).
+  st.scope = REROOF.map((code) => (code === 'DSP 20YD' ? { code, overrides: { qty: 0 } } : { code })); st.passThru = []; st.upgrades = []; st.minJobCharge = null;
   st.customer = { name: 'Pat Homeowner', address: '1 Main St, Cincinnati OH', phone: '555-0100', email: 'pat@example.test' };
   st.claim = { carrier: 'State Farm', number: 'CLM-1', adjuster: 'Alex Adjuster', dateOfLoss: '2026-05-01', deductible: 1000, acv: null, recoverableDepreciation: null, policyNumber: 'POL-7' };
   if (edit) edit(st);
@@ -470,8 +471,10 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const item = await click(app, 'insurance-scope');
     const est = item.estimate, doc = item.screen, words = wordsOf(doc);
     const tearOff = doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Tear Off/.test(flat(tds[1].text)));
-    // The roof measures 28.5 squares. The tear-off line carries the 15% waste factor: 32.78 squares.
-    ok(label + ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)', est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && /^32\.78 SQ$/.test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
+    // The roof measures 28.5 squares. On a cash copy the tear-off line carries the 15% waste factor: 32.78 squares.
+    // On an insurance scope it is the squares measured (Joe, 2026-12-28), and the note says so.
+    const ins = label === 'insurance';
+    ok(label + (ins ? ': the tear-off line prints the squares without waste, 28.5 SQ, and the note says so' : ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)'), /modified bitumen, is counted on the squares without waste/.test(words) === ins && est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && (ins ? /^28\.50? SQ$/ : /^32\.78 SQ$/).test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
     ok(label + ': nothing on the copy calls its quantities measured', !/measured quantit/i.test(words), (/[^.]*measured quantit[^.]*/i.exec(words) || [''])[0]);
     ok(label + ': no report attached (the area was typed): it states the roof area used and that roof-area quantities include the waste factor', /Roof area used for this estimate: 28\.5 squares/.test(words) && /include 15% for waste/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
     ok(label + ': ...and calls the area measured nowhere: not "Measured roof area", not "(measured)"', !/Measured roof area|\(measured\)/i.test(words), (/[^.\n]*measured[^\n]*/i.exec(words) || [''])[0]);
@@ -576,7 +579,7 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     // The band sits after </main>. Chromium only honours the rules above between blocks that are siblings.
     ok('<main> makes no box of its own, so the three blocks are siblings when the page is laid out', rule('main').display === 'contents', JSON.stringify(rule('main')));
     const others = Object.keys(RENDER.TEMPLATES).filter((k) => k !== 'estimate');
-    const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => cssRule(css, sel)); });
+    const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => { const r = cssRule(css, sel) || {}; return r.display || Object.keys(r).some((p) => /^break-/.test(p)); }); });
     ok('no other document type gets these rules', others.length >= 7 && touched.length === 0, others.join(',') + ' | touched: ' + touched.join(','));
   }
 

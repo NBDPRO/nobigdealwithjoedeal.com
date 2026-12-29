@@ -33,6 +33,8 @@
    Kinds and sums come from job-cost-audit-logic.js (loaded on demand through
    ScriptLoader while the flag is on); the margin is the profit scoreboard's
    (#3494) math. Its one write: the "none on this job" tick.
+
+   TAMKO days left (flag tamkoRegistrations): see tamkoHtml.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -281,9 +283,10 @@
     if (panel.__jcoBound) return;
     panel.__jcoBound = true;
     panel.addEventListener('click', function (ev) {
-      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got]') : null;
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got],[data-jco-packet]') : null;
       if (!t) return;
       if (t.hasAttribute('data-jco-review-got')) { markReviewReceived(t); return; }
+      if (t.hasAttribute('data-jco-packet')) { root.ScriptLoader.load('/pro/js/job-packet.js?v=1').then(function () { if (root.NBDJobPacket) root.NBDJobPacket.open(); }); return; }
       if (t.hasAttribute('data-jco-copy')) {
         var ta = root.document.getElementById(t.getAttribute('data-jco-copy'));
         if (!ta) return;
@@ -398,6 +401,18 @@
     }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
   }
 
+  // TAMKO registration block (flag tamkoRegistrations, absent = off), drawn by tamko-registrations.js, which
+  // tamko-load.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
+  function tamkoHtml(lead, paid, paidKnown) {
+    var F = root.NBDFlags, T = root.NBDTenantRules, SL = root.ScriptLoader;
+    if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
+    if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
+      root.__jcoTamko = 1;
+      Promise.resolve(SL.load('js/tamko-load.js?v=2')).catch(function () { root.__jcoTamko = 0; });
+    }
+    return '';
+  }
+
   function money0(cents) { var CA = costLogic(); return CA ? CA.money(cents) : '$' + Math.round((Number(cents) || 0) / 100); }
 
   // The owner-only detail under the rows: the two kinds, the optional lines, the margin.
@@ -510,7 +525,8 @@
         WARRANTY_PROMPT.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></div>';
     }
     // Drafts (post-job-drafts-logic.js): shown, never sent.
-    var drafts = '';
+    // The paid-job packet (js/job-packet.js, loaded on the tap).
+    var drafts = paid && canWrite() ? '<div class="jco-drafts"><button type="button" class="jco-btn" data-jco-packet>Paid-job packet</button></div>' : '';
     var PD = root.PostJobDrafts;
     if (PD) {
       var mo = PD.moments(lead, { paidInFull: paid });
@@ -524,7 +540,7 @@
     }
     panel.innerHTML =
       '<div class="jco-head"><div class="panel-title">Finished-job check</div>' +
-        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + drafts;
+        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + tamkoHtml(lead, paid, inv !== null) + drafts;
     bind(panel);
     if (costsBlock) bindCosts(panel);
     panel.hidden = false;

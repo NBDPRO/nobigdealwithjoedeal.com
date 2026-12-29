@@ -417,7 +417,7 @@ console.log('\n(9) the recovery email escapes the public first name (security au
   const html = (sent[0] && sent[0].html) || '';
   ok('the recovery email was sent', sent.length === 1, sent.length);
   ok('no live link from the first name', !/<a href="https:\/\/evil\.example"/.test(html), html.slice(0, 200));
-  ok('the name shows escaped', /&lt;a href=&quot;https:\/\/evil\.example&quot;&gt;/.test(html));
+  ok('nothing of it is shown: a plain "Hey," (2026-12-22, safeGreetingName)', !/evil\.example|Claim your refund/.test(html) && />Hey,</.test(html), html.slice(0, 200));
 }
 
 console.log('\n(10) STARVATION — >200 already-processed records in the window must not hide a new abandoner (2026-10-03)');

@@ -192,7 +192,7 @@ function makePage() {
   const gates = Object.create(null);     // uid → deferred holding its leads read open
   const failFor = Object.create(null);   // uid → error its leads read rejects with
   const timers = new Map(); let tid = 0; // long timers: recorded, fired only by hand
-  const calls = { seed: [], toast: [], confirm: [], addDoc: [], reloads: 0, redirects: [], getDocs: [], claimsReads: 0 };
+  const calls = { seed: [], toast: [], confirm: [], addDoc: [], reloads: 0, redirects: [], getDocs: [], claimsReads: 0, cacheReads: 0, painted: [], cycles: 0 };
   const store = Object.create(null);
   const doc = fakeDocument();
   const win = {
@@ -239,7 +239,15 @@ function makePage() {
   win.limit = (n) => ({ limit: n });
   win.startAfter = (c) => ({ startAfter: c });
   win.query = (c, ...cs) => ({ coll: c.coll, cs });
-  win.disableNetwork = async () => {};
+  // The saved copy on this device: off (undefined) unless a test sets a book.
+  const saved = Object.create(null);
+  win.getDocsFromCache = async (q) => {
+    calls.cacheReads++;
+    const rows = saved[q.cs.find((c) => c.where).where[2]] || [];
+    return { docs: rows.map((r) => ({ id: r.id, data: () => Object.assign({}, r) })), size: rows.length };
+  };
+  win.renderLeads = (leads) => calls.painted.push(leads.map((l) => l.id).sort().join());
+  win.disableNetwork = async () => { calls.cycles++; };
   win.enableNetwork = async () => {};
   win.getDocs = async (q) => {
     if (q.coll !== 'leads') return { docs: [], size: 0 };
@@ -273,7 +281,7 @@ function makePage() {
   });
 
   return {
-    win, calls, server, boot, timers, failFor,
+    win, calls, server, boot, timers, failFor, saved,
     get authCb() { return authCb; },
     // Firebase reports this uid (or null) to the page's auth listener.
     authReports(uid) { authCb(uid ? userOf(uid) : null); },
@@ -566,6 +574,262 @@ console.log('\n7. _optimisticInsertLead — the card shows, but it is not "the b
   ok('optimistic save by B over A\'s cache: A\'s book dropped, only B\'s card remains',
     ids(p).join() === 'b-new' && !hasA(p), JSON.stringify(ids(p)));
   ok('...and the flag is false (B\'s book has not loaded)', p.win._leadsLoaded === false);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n8. saved copy first (J-078) — shown at once, never treated as the confirmed book');
+// ═════════════════════════════════════════════════════════════════════
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[B] = BOOK_B.slice(0, 1); // the device is one customer behind
+  p.authReports(B);
+  const release = p.hold(B);
+  const loading = p.finishBoot(B);
+  await settle();
+  ok('server still silent: the saved customers are painted', p.calls.painted.join('|') === 'b1', JSON.stringify(p.calls.painted));
+  ok('...marked as saved, not loaded', p.win._leadsFromCache === true && p.win._leadsLoaded !== true);
+  ok('...and the Edit form is told to wait', p.win._savedCopyUp === true);
+  assertRefused('only the saved copy is showing', await probe(p));
+  release(); await loading;
+  ok('the Edit form may open once the server has answered', p.win._savedCopyUp === false);
+  ok('the server answer replaces the saved copy and confirms the book',
+    p.win._leadsLoaded === true && p.win._leadsFromCache === false && ids(p).sort().join() === 'b1,b2', JSON.stringify(ids(p)));
+  const n = p.calls.cacheReads;
+  await p.boot.loadLeads();
+  ok('a later refresh does not go back to the saved copy', p.calls.cacheReads === n);
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice(0, 1);
+  let let_go; const slow = new Promise((r) => { let_go = r; });
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); await slow; return got; };
+  await p.bootAs(A);
+  let_go(); await settle();
+  ok('a saved copy that arrives after the server never overwrites it',
+    p.win._leadsLoaded === true && ids(p).length === 3 && p.win._leadsFromCache === false, JSON.stringify(ids(p)));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  let let_go; const slow = new Promise((r) => { let_go = r; });
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); if (q.cs[0].where[2] === A) await slow; return got; };
+  p.authReports(A);
+  const releaseA = p.hold(A);
+  const loadingA = p.finishBoot(A);
+  await settle();
+  p.authReports(B);                    // switch while A's saved copy is still being read
+  let_go(); await settle();
+  ok('account switched mid-read: A\'s saved customers are never shown to B', !hasA(p) && p.calls.painted.length === 0, JSON.stringify(p.calls.painted));
+  releaseA(); await loadingA;
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  p.failFor[A] = errOf('unavailable');
+  await p.bootAs(A); await settle();
+  ok('the server read fails: the saved customers stay up, still not confirmed, and Edit still waits',
+    ids(p).length === 3 && p.win._leadsLoaded !== true && p.win._savedCopyUp === true, JSON.stringify(ids(p)));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'memory';
+  p.saved[A] = BOOK_A.slice();
+  await p.bootAs(A);
+  ok('no saved cache on this device: the cache is not asked', p.calls.cacheReads === 0 && p.win._leadsLoaded === true);
+}
+for (const [mode, want] of [['multi', 0], ['single', 1]]) {
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = mode;
+  p.win._firestoreCycledOnBoot = false;
+  await p.bootAs(A);
+  ok('start-up reconnect: ' + (want ? 'iPhone/iPad keeps it' : 'a computer no longer cuts its own first reads'), p.calls.cycles === want, 'cycles ' + p.calls.cycles);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n9. quick start (J-078) — the customers no longer wait for the rep profile read');
+// ═════════════════════════════════════════════════════════════════════
+// Runs the WHOLE auth callback, not just its prelude: claims answer, the
+// users/{uid} read is held open, and the real tail reaches loadLeads() itself.
+const CO = 'co-1';
+const BOOK_CO = [
+  { id: 'c1', userId: 'uid-owner', companyId: CO, firstName: 'Co', lastName: 'One', stage: 'new' },
+  { id: 'c2', userId: B, companyId: CO, firstName: 'Co', lastName: 'Two', stage: 'new' },
+];
+function bootPage(mode, claimsOf) {
+  const p = makePage();
+  const w = p.win;
+  w.__NBD_FS_CACHE = mode;
+  w._firestoreCycledOnBoot = false;
+  const order = [];
+  const profile = Object.create(null), claimGate = Object.create(null);
+  w.doc = (_db, coll, id) => ({ coll, id });
+  w.getDoc = async (d) => {
+    order.push('getDoc:' + d.coll);
+    if (d.coll !== 'users') return { exists: () => false, data: () => ({}) };
+    await new Promise((r) => { profile[d.id] = r; });
+    return { exists: () => true, data: () => ({ calcomUsername: 'cal-' + d.id }) };
+  };
+  w.disableNetwork = async () => { p.calls.cycles++; order.push('cycle'); };
+  w.DEFAULT_KANBAN_VIEW = 'v'; w.applyPipelineConfig = () => {};
+  w.loadEstimates = w.loadPins = w.loadZones = () => {};
+  const userFor = (uid) => {
+    const u = p.userOf(uid);
+    u.displayName = 'Rep'; u.metadata = {};
+    u.getIdTokenResult = async () => { if (claimGate[uid]) await claimGate[uid]; return { claims: claimsOf(uid) }; };
+    w.localStorage.setItem('nbd_invite_checked_' + uid, '1');
+    w.localStorage.setItem('nbd_rep_activated_' + uid, '1');
+    return u;
+  };
+  return {
+    p, w, order, profile, claimGate,
+    signIn(uid) { return p.authCb(userFor(uid)).catch((e) => { order.push('threw:' + e.message); }); },
+  };
+}
+{
+  const b = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  b.p.saved[A] = BOOK_A.slice(); b.p.server[A] = BOOK_A.slice();
+  const release = b.p.hold(A);
+  b.signIn(A); await settle(40);
+  ok('harness: the profile read is still open', typeof b.profile[A] === 'function', b.order.join());
+  ok('computer: the saved customers show while the profile read is still open', b.p.calls.painted.join('|') === 'a1,a2,a3', JSON.stringify(b.p.calls.painted) + ' ' + b.order.join());
+  ok('...and the full list has already been asked for', b.p.calls.getDocs.includes(A));
+  release(); await settle(40);
+  ok('...and lands without the profile', b.w._leadsLoaded === true);
+  b.profile[A](); await settle();
+  ok('the profile still arrives after it', b.w._currentRep && b.w._currentRep.calcomUsername === 'cal-' + A);
+}
+{
+  const b = bootPage('single', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  b.p.saved[A] = BOOK_A.slice(); b.p.server[A] = BOOK_A.slice();
+  b.signIn(A); await settle(40);
+  ok('iPhone: the saved customers show before the reconnect', b.p.calls.painted[0] === 'a1,a2,a3' && b.p.calls.cycles === 0, b.order.join());
+  ok('...and the reconnect waits for the profile read, so it is never cut off', !b.order.includes('cycle'));
+  b.profile[A](); await settle(40);
+  ok('...then runs once, and the full list loads', b.p.calls.cycles === 1 && b.w._leadsLoaded === true && b.w._currentRep.calcomUsername === 'cal-' + A);
+}
+{
+  // A sales rep on a device that also holds the whole company book.
+  const b = bootPage('multi', () => ({ role: 'sales_rep', companyId: CO }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.saved[B] = [BOOK_CO[1]];
+  b.p.hold(B);
+  b.signIn(B); await settle(40);
+  ok('sales rep: only their own saved customer shows, never the company book', b.p.calls.painted.join('|') === 'c2', JSON.stringify(b.p.calls.painted));
+}
+{
+  // Nothing is read off the device before the login's claims are in.
+  const b = bootPage('multi', () => ({ role: 'sales_rep', companyId: CO }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.saved[B] = [BOOK_CO[1]];
+  b.claimGate[B] = new Promise(() => {});
+  b.signIn(B); await settle(40);
+  ok('claims not in yet: the saved copy is not even read', b.p.calls.cacheReads === 0 && b.p.calls.painted.length === 0);
+}
+{
+  // The company's admin, then another account, in the same tab.
+  const b = bootPage('multi', (uid) => (uid === A ? { role: 'company_admin', companyId: CO } : { role: 'company_admin', companyId: B }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.server[CO] = BOOK_CO.slice();
+  b.p.saved[B] = BOOK_B.slice(); b.p.server[B] = BOOK_B.slice();
+  b.signIn(A); await settle(40);
+  ok('harness: the admin sees the company book', ids(b.p).includes('c1'));
+  let letB; b.claimGate[B] = new Promise((r) => { letB = r; });
+  const painted0 = b.p.calls.painted.length;
+  b.signIn(B); await settle();
+  ok('switch: the last account\'s claims are gone at once', !b.w._userClaims.companyId && !b.w._userClaims.role);
+  b.w._user = b.p.userOf(B); b.p.hold(B);
+  b.p.boot.loadLeads(); await settle(40);   // a refresh that lands before B's claims do
+  ok('...so an early refresh cannot show the old company\'s saved customers',
+    !b.p.calls.painted.slice(painted0).some((x) => /c\d/.test(x)), JSON.stringify(b.p.calls.painted.slice(painted0)));
+  letB(); await settle(40);
+  b.profile[A](); await settle();
+  ok('...and the old account\'s late profile answer is dropped', !(b.w._currentRep && b.w._currentRep.uid === A), JSON.stringify(b.w._currentRep));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  p.failFor[A] = errOf('permission-denied');
+  const release = p.hold(A);
+  p.authReports(A);
+  const loading = p.finishBoot(A); await settle();
+  ok('harness: the saved copy is up', ids(p).length === 3);
+  release(); await loading; await settle();
+  ok('the server refuses this login: the saved customers come down, Edit included',
+    ids(p).length === 0 && p.win._savedCopyUp === false && p.calls.painted[p.calls.painted.length - 1] === '', JSON.stringify(p.calls.painted));
+}
+
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n10. stuck behind another tab (J-078) — take the shared connection over, then read again');
+// ═════════════════════════════════════════════════════════════════════
+const timedOut = () => new Error('getDocs(leads) timeout after 10000ms');
+function stuckPage(fail) {
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice(0, 1);
+  p.failFor[A] = fail;
+  p.asks = 0;
+  p.win.NBDFirestoreSync = { takeConnection: async () => { p.asks++; delete p.failFor[A]; return true; } };
+  return p;
+}
+{
+  const p = stuckPage(timedOut());
+  await p.bootAs(A);
+  ok('no answer in 10 s: the other tabs are asked to let go, once', p.asks === 1, 'asks ' + p.asks);
+  ok('...and the read that follows brings the full list', p.win._leadsLoaded === true && ids(p).length === 3, JSON.stringify(ids(p)));
+}
+{
+  const p = stuckPage(timedOut());
+  const real = p.win.getDocs; let cached = 1;   // the first read after the hand-over is answered by this device
+  p.win.getDocs = async (q) => { const s = await real(q); return cached-- > 0 ? Object.assign(s, { metadata: { fromCache: true } }) : s; };
+  const loading = p.bootAs(A); await settle(40);
+  ok('an answer from this device during the hand-over is not taken as the server\'s', p.win._leadsLoaded !== true && p.win._savedCopyUp === true);
+  p.timers.forEach((fn) => fn()); await loading;  // the 3 s pause
+  ok('...it asks again and Edit opens on the server\'s answer', p.win._leadsLoaded === true && p.win._savedCopyUp === false && p.win._leadsFromCache === false);
+}
+{
+  const p = stuckPage(errOf('permission-denied'));
+  await p.bootAs(A);
+  ok('a refusal is an answer: no other tab is disturbed', p.asks === 0, 'asks ' + p.asks);
+}
+{
+  const p = stuckPage(timedOut());
+  p.win.navigator.onLine = false;
+  await p.bootAs(A);
+  ok('offline: no other tab is disturbed', p.asks === 0, 'asks ' + p.asks);
+}
+{
+  const p = stuckPage(timedOut());
+  delete p.win.NBDFirestoreSync;                 // iPhone, or a page without the hand-over
+  await p.bootAs(A);
+  ok('nothing to ask: the load fails the way it did before, saved customers still up', p.win._leadsLoaded !== true && ids(p).join() === 'a1', JSON.stringify(ids(p)));
+}
+{
+  // The profile read is the one left hanging (seen live: 16 s after the customers had loaded).
+  const b = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  const every = new Map(); let n = 0, asks = 0;
+  b.w.setInterval = (fn, ms) => { every.set(++n, { fn, ms }); return n; };
+  b.w.clearInterval = (id) => { every.delete(id); };
+  b.w.NBDFirestoreSync = { takeConnection: async () => { asks++; return true; } };
+  const tenSec = () => [...every.values()].filter((t) => t.ms === 10000);
+  const release = b.p.hold(A);
+  b.signIn(A); await settle(40);
+  ok('harness: the profile read is being watched', tenSec().length === 1);
+  tenSec().forEach((t) => t.fn()); await settle();
+  ok('customers still loading: the profile leaves the asking to them', asks === 0);
+  release(); await settle(40);
+  tenSec().forEach((t) => t.fn()); await settle();
+  ok('customers in, profile still silent: it asks, once', asks === 1 && tenSec().length === 0, 'asks ' + asks);
+  b.profile[A](); await settle();
+  const c = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  const e2 = new Map(); let k = 0;
+  c.w.setInterval = (fn, ms) => { e2.set(++k, ms); return k; };
+  c.w.clearInterval = (id) => { e2.delete(id); };
+  c.signIn(A); await settle(40); c.profile[A](); await settle();
+  ok('a profile that answers is no longer watched', ![...e2.values()].includes(10000));
 }
 
 await settle();

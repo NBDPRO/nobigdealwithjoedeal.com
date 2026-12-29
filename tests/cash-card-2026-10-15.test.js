@@ -6,6 +6,8 @@
  *   B. open invoices, the oldest one, and where Collect goes
  *   C. the goal: per user (userSettings.monthlyGoal), none = no ring; Settings saves it
  *   D. honest states: checking / failed is never shown as $0
+ *   F. it always finishes (2026-12-26): numbers, or Retry within 10 seconds, on the
+ *      REAL collected-revenue.js with a clock the test drives
  *   E. wiring: lazy bundle, a slot in the five layouts that showed no money, CSP-clean
  *
  * Run: node tests/cash-card-2026-10-15.test.js
@@ -69,7 +71,8 @@ function sandbox(o) {
   const ctx = {
     window: win, document: doc, console, CustomEvent: function (n, d) { this.type = n; this.detail = d && d.detail; },
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
-    setTimeout: (f) => { f(); return 1; }, clearTimeout() {},
+    // repaints run at once; the 1.5 s / 10 s load timers belong to section F's clock
+    setTimeout: (f, ms) => { if (!(ms >= 1000)) f(); return 0; }, clearTimeout() {},
     Date, JSON, Math, String, Number, Array, Object, Promise, isFinite, encodeURIComponent, parseFloat,
   };
   vm.createContext(ctx);
@@ -196,6 +199,95 @@ const invs = [
     loop.win.NBDCashCard.render();
     await loop.flush(); await loop.flush(); await loop.flush();
     ok('an unconfirmed read is asked for at most once a minute (no load loop)', asks === 1, asks);
+  }
+
+  console.log('\nF. it always finishes');
+  {
+    // Both real files on one hand-driven clock. mode.next(): what the next read does.
+    const world = (mode) => {
+      let now = new Date(2026, 11, 26, 14, 14).getTime(), id = 0, reads = 0;
+      let timers = [];
+      const on = {}, clicks = [];
+      const slot = { h: '', firstChild: null, getAttribute: (a) => (a === 'data-cash-variant' ? 'compact' : null), contains: () => false, querySelector: () => null };
+      Object.defineProperty(slot, 'innerHTML', { set(v) { this.h = v; this.firstChild = v ? {} : null; }, get() { return this.h; } });
+      class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
+      const doc = { querySelectorAll: (q) => (q === '[data-cash-slot]' ? [slot] : []), getElementById: () => null, addEventListener: (n, f) => { if (n === 'click') clicks.push(f); }, body: {}, activeElement: null };
+      const w = {
+        document: doc, console: { warn() {} }, Date: Clock, localStorage: { getItem: () => null, setItem() {} },
+        CustomEvent: class { constructor(n) { this.type = n; } }, MutationObserver: class { observe() {} },
+        addEventListener: (n, f) => { (on[n] = on[n] || []).push(f); }, dispatchEvent: (e) => { (on[e.type] || []).slice().forEach((f) => f(e)); },
+        setTimeout: (f, ms) => { timers.push({ id: ++id, at: now + (ms || 0), f }); return id; }, clearTimeout: (x) => { timers = timers.filter((t) => t.id !== x); },
+        db: {}, _user: { uid: 'u1' }, _userClaims: { companyId: 'c1', role: 'company_admin' }, query: () => 1, where: () => 1, collection: () => 1,
+        getDocs: () => { reads++; return mode.next(reads); },
+      };
+      w.window = w;
+      vm.createContext(w);
+      ['collected-revenue.js', 'cash-card.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), w));
+      const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
+      const run = async (ms) => {
+        const end = now + ms;
+        for (;;) {
+          await settle();
+          timers.sort((a, b) => a.at - b.at);
+          if (!timers.length || timers[0].at > end) break;
+          const t = timers.shift(); now = t.at; t.f();
+        }
+        now = end; await settle();
+      };
+      const press = (a) => { const t = { getAttribute: (k) => (k === 'data-cc' ? a : null) }; t.closest = () => t; clicks.forEach((f) => f({ target: t, preventDefault() {} })); };
+      return { w, run, press, fire: (n) => w.dispatchEvent({ type: n }), html: () => slot.h, reads: () => reads };
+    };
+    const rows = (owed) => Promise.resolve({ metadata: { fromCache: false }, docs: [{ id: 'i1', data: () => ({ leadId: 'L1', customerName: 'Ann', total: owed, balanceDue: owed, status: 'sent' }) }] });
+    const hang = () => new Promise(() => {});
+    const checking = (h) => /Checking your invoices/.test(h), retry = (h) => /data-cc="retry"[^>]*>Retry</.test(h);
+
+    const a = world({ next: (n) => rows(n === 1 ? 700 : 900) });
+    await a.run(1000);
+    ok('first load: numbers', /\$700 owed/.test(a.html()), a.html());
+    a.fire('nbd:data-refreshed'); await a.run(1000);
+    ok('a data refresh right after the first load asks again and shows the new numbers (it used to stick on "Checking")', /\$900 owed/.test(a.html()) && a.reads() === 2, a.reads() + ' ' + a.html());
+
+    let slowDone;
+    const b = world({ next: (n) => (n === 1 ? rows(700) : new Promise((r) => { slowDone = r; })) });
+    await b.run(1000);
+    b.fire('nbd:data-refreshed'); await b.run(1000);
+    ok('the last good numbers stay up while it refreshes', /\$700 owed/.test(b.html()) && !checking(b.html()) && !/Updating/.test(b.html()), b.html());
+    await b.run(1500);
+    ok('a slow refresh says so, with the time the numbers are from', /\$700 owed/.test(b.html()) && /Updating\. These numbers are from 2:14\WPM/.test(b.html()), b.html());
+    await b.run(9000);
+    ok('10 seconds: the old numbers stay, marked, with Retry', /\$700 owed/.test(b.html()) && /Could not refresh\. These numbers are from 2:14\WPM/.test(b.html()) && retry(b.html()), b.html());
+    slowDone(await rows(950)); await b.run(1000);
+    ok('a late answer still lands', /\$950 owed/.test(b.html()) && !retry(b.html()), b.html());
+
+    const c = world({ next: (n) => (n === 1 ? hang() : rows(300)) });
+    await c.run(9000);
+    ok('a first load that hangs is still "Checking" at 9 seconds', checking(c.html()));
+    await c.run(1500);
+    ok('...and offers Retry at 10 seconds, never $0', !checking(c.html()) && retry(c.html()) && !/\$0 /.test(c.html()) && /This is not \$0/.test(c.html()), c.html());
+    await c.run(30 * 60000);
+    ok('...and never goes back to "Checking" by itself', retry(c.html()) && c.reads() === 1, c.reads());
+    c.press('retry'); await c.run(1000);
+    ok('Retry sends a NEW request past the hung one', /\$300 owed/.test(c.html()) && c.reads() === 2, c.reads() + ' ' + c.html());
+
+    let up = false;
+    const d = world({ next: () => (up ? rows(400) : Promise.reject(new Error('unavailable'))) });
+    await d.run(1000);
+    ok('a real error offers Retry at once', retry(d.html()), d.html());
+    await d.run(60000); d.fire('nbd:monthly-goal'); await d.run(1000);
+    ok('a repaint a minute later still says it failed (it used to read "Checking" again)', retry(d.html()) && !checking(d.html()) && d.reads() === 1, d.reads());
+    up = true; d.fire('online'); await d.run(1000);
+    ok('back online: it loads by itself', /\$400 owed/.test(d.html()), d.html());
+
+    const e = world({ next: (n) => (n === 1 ? rows(700) : hang()) });
+    await e.run(1000);
+    e.w._userClaims = { companyId: 'c2', role: 'company_admin' }; e.fire('nbd:data-refreshed'); await e.run(1000);
+    ok('another company never sees the last one\'s numbers', !/700/.test(e.html()) && checking(e.html()), e.html());
+    await e.run(11000);
+    ok('...and still finishes', retry(e.html()) && !/700/.test(e.html()));
+
+    const f = world({ next: () => Promise.resolve({ metadata: { fromCache: true }, docs: [] }) });
+    await f.run(60000);
+    ok('offline with nothing cached: Retry, and only the boot re-ask (no read loop)', retry(f.html()) && f.reads() <= 3, f.reads());
   }
 
   console.log('\nE. wiring');

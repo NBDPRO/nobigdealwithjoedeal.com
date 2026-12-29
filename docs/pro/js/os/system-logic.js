@@ -6,6 +6,7 @@
  * here runs in plain Node (tests/nbd-os-system-2026-11-06.test.js):
  *
  *   trayItems(input)        what the status tray shows, in order
+ *   syncItem(input)         the home clock widget's sync line
  *   toastEntry(a, b)        both showToast signatures -> { message, type, undo }
  *   holdToast(type, dnd, hasUndo)  Do Not Disturb: which toasts wait in the centre
  *   clockAlerts(items)      the tray items the phone's clock carries as dots
@@ -30,35 +31,29 @@
   function int(v) { var n = Math.floor(Number(v)); return isFinite(n) && n > 0 ? n : 0; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
+  /** The home clock widget's sync line (os/home.js), from { online, pending }: { id, text, tone, label }. */
+  function syncItem(input) {
+    var i = input || {};
+    var pending = int(i.pending);
+    if (i.online === false) {
+      return { id: 'sync', tone: 'warn', text: pending ? 'Offline · ' + pending : 'Offline',
+        label: pending ? 'Offline, ' + plural(pending, 'item') + ' saved on this device' : 'Offline, changes are saved on this device' };
+    }
+    if (pending) return { id: 'sync', tone: 'quiet', text: pending + ' syncing', label: plural(pending, 'item') + ' still uploading' };
+    return { id: 'sync', tone: 'ok', text: 'Synced', label: 'Online and synced' };
+  }
+
   /**
-   * input: { online, pending, unread, storm:{active,warnings}, away:{on},
-   *          layoutName, dnd, photos }
-   * photos (P2): this member's photos still in the on-device upload queue
-   * (NBDPhotoQueueStore.pendingForUid); an item only while there are some.
-   * Each item: { id, text, tone: 'ok'|'warn'|'alert'|'quiet', label (aria) }.
-   * Sync and notifications are always there; the rest only when they matter,
-   * so a calm day is a calm tray.
+   * input: { storm:{active,warnings}, away:{on}, dnd }
+   * Each item: { id, text, tone: 'warn'|'alert'|'quiet', label (aria) }, only
+   * while it matters, so on a calm day the tray is the clock alone.
+   * Never sync or notifications (Joe, 2026-12-28: "we have two notification
+   * centers"): the header has one button for each, js/connection-status-btn.js
+   * (synced, uploading, offline, failed; tap refreshes) and the bell.
    */
   function trayItems(input) {
     var i = input || {};
     var out = [];
-    var pending = int(i.pending);
-    if (i.online === false) {
-      out.push({ id: 'sync', tone: 'warn', text: pending ? 'Offline · ' + pending : 'Offline',
-        label: pending ? 'Offline, ' + plural(pending, 'item') + ' saved on this device' : 'Offline, changes are saved on this device' });
-    } else if (pending) {
-      out.push({ id: 'sync', tone: 'quiet', text: pending + ' syncing', label: plural(pending, 'item') + ' still uploading' });
-    } else {
-      out.push({ id: 'sync', tone: 'ok', text: 'Synced', label: 'Online and synced' });
-    }
-    var photos = int(i.photos);
-    if (photos) {
-      out.push({ id: 'photos', tone: 'warn', text: plural(photos, 'photo'),
-        label: plural(photos, 'photo') + (i.online === false ? ' waiting for signal' : ' still uploading') });
-    }
-    var unread = int(i.unread);
-    out.push({ id: 'notifs', tone: unread ? 'alert' : 'quiet', text: unread > 99 ? '99+' : String(unread),
-      label: unread ? plural(unread, 'unread notification') : 'No unread notifications' });
     var s = i.storm || {};
     var warnings = int(s.warnings);
     if (s.active || warnings) {
@@ -92,13 +87,13 @@
 
   /**
    * Phones show the clock alone, so it carries a dot for anything that needs
-   * attention: offline, storm, away, and DND (quiet; it persists across
-   * sessions, so a phone must show that toasts are being held). Unread stays
-   * on the bell beside it.
+   * attention: storm, away, and DND (quiet; it persists across sessions, so a
+   * phone must show that toasts are being held). Unread is on the bell and
+   * offline on the sync button, both beside it.
    */
   function clockAlerts(items) {
     return (Array.isArray(items) ? items : []).filter(function (it) {
-      return it && (it.tone === 'warn' || (it.tone === 'alert' && it.id !== 'notifs') || it.id === 'dnd');
+      return it && (it.tone === 'warn' || it.tone === 'alert' || it.id === 'dnd');
     });
   }
 
@@ -167,15 +162,17 @@
       var label = String(e.label || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (!label) return;
       seen[e.id] = true;
-      out.push({ id: e.id, label: label, icon: String(e.icon || '').slice(0, 8) });
+      var app = { id: e.id, label: label, icon: String(e.icon || '').slice(0, 8) };
+      if (/^[a-z]{1,20}$/.test(String(e.ic || ''))) app.ic = e.ic;   // its drawing in css/nav-icons.css
+      out.push(app);
     });
     return out;
   }
 
   /**
-   * The sidebar's goTo entries as plain { id, label, icon, hidden } (browser
+   * The sidebar's goTo entries as plain { id, label, icon, ic, hidden } (browser
    * only, but takes the document so a test can pass a stand-in). The label is
-   * the item's own text: the emoji icon (.ni-icon) and live badges (.nbadge,
+   * the item's own text: the icon (.ni-icon, drawn by data-ic) and live badges (.nbadge,
    * counts) are not part of the name. Hidden = what role gating and the
    * sidebar customizer hide (class "dn", display:none, hidden); a COLLAPSED
    * nav section is not hidden, it's folded. Feed the result to appsFromNav.
@@ -200,7 +197,8 @@
       }
       var iconEl = n.querySelector ? n.querySelector('.ni-icon') : null;
       var hidden = navHidden(n);
-      out.push({ id: id, label: label || n.getAttribute('aria-label') || '', icon: iconEl ? String(iconEl.textContent || '').trim() : '', hidden: hidden });
+      out.push({ id: id, label: label || n.getAttribute('aria-label') || '', icon: iconEl ? String(iconEl.textContent || '').trim() : '',
+        ic: iconEl && iconEl.getAttribute ? iconEl.getAttribute('data-ic') || '' : '', hidden: hidden });
     }
     return out;
   }
@@ -356,7 +354,7 @@
   var api = {
     LOCK_CHOICES: LOCK_CHOICES, lockMinutes: lockMinutes, shouldLock: shouldLock, lockLines: lockLines,
     companyMark: companyMark, brandMark: brandMark, bootMark: bootMark, bootSteps: bootSteps, settingsActions: settingsActions,
-    trayItems: trayItems, holdToast: holdToast, toastEntry: toastEntry, clockAlerts: clockAlerts, pushHistory: pushHistory, HISTORY_MAX: HISTORY_MAX,
+    trayItems: trayItems, syncItem: syncItem, holdToast: holdToast, toastEntry: toastEntry, clockAlerts: clockAlerts, pushHistory: pushHistory, HISTORY_MAX: HISTORY_MAX,
     groupNotifications: groupNotifications, privateGroups: privateGroups, GROUPS: GROUPS, appsFromNav: appsFromNav, readNav: readNav, navHidden: navHidden,
     systemActions: systemActions, clockText: clockText, driveOff: driveOff,
   };

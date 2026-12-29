@@ -75,6 +75,29 @@
 .prl-code { padding: 6px 0; border-top: 1px solid var(--br); font-size: 13px; overflow-wrap: anywhere; }
 .prl-code:first-child { border-top: 0; }
 .prl-code-id { font-weight: 800; font-family: ui-monospace, monospace; }
+/* A file of several suppliers' prices (js/price-sweep-ui.js, 2026-12-26). */
+.prw-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.prw-tab { min-height: 44px; padding: 0 12px; border-radius: 8px; }
+.prw-tab[aria-pressed="true"] { border-color: var(--orange); color: var(--t); font-weight: 800; }
+.prw-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 0; border-top: 1px solid var(--br); }
+.prw-line > .prw-what:first-child { grid-column: 1 / -1; }
+.prw-pick { display: flex; align-items: flex-start; justify-content: center; min-height: 44px; padding-top: 2px; cursor: pointer; }
+.prw-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--orange); }
+.prw-what { min-width: 0; overflow-wrap: anywhere; }
+.prw-name { font-size: 14px; font-weight: 700; }
+.prw-line.is-out .prw-name, .prw-line.is-out .prw-now { color: var(--m); }
+.prw-flag { font-size: 12px; margin-top: 3px; color: var(--ui-warn-text, var(--gold)); }
+.prw-price { text-align: right; max-width: 190px; }
+.prw-now { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.prw-now.is-none { font-weight: 600; font-style: italic; color: var(--m); }
+.prw-move { font-size: 12px; font-variant-numeric: tabular-nums; }
+.prw-move.is-up { color: var(--ui-danger-text, var(--red)); }
+.prw-move.is-down { color: var(--ui-success-text, var(--green)); }
+.prw-move.is-big { font-weight: 800; }
+@media (max-width: 480px) {
+  .prw-line { grid-template-columns: 44px minmax(0, 1fr); }
+  .prw-price { grid-column: 2; text-align: left; max-width: none; }
+}
 @media (max-width: 480px) {
   .prl-row2 { grid-template-columns: 1fr; }
   .prl-btn { flex: 1 1 100%; }

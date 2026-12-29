@@ -639,7 +639,7 @@ section('Hail (HailTrace + NOAA SPC)');
   const src = read(path.join(FUNCTIONS, 'integrations/hail.js'));
   assert('exports getHailHistory', /exports\.getHailHistory\s*=/.test(src));
   assert('uses NOAA/IEM JSON endpoint',
-    /mesonet\.agron\.iastate\.edu/.test(src));
+    /mesonet\.agron\.iastate\.edu/.test(read(path.join(FUNCTIONS, 'integrations/iem-hail.js'))) && /require\('\.\/iem-hail'\)/.test(src));
   assert('falls back to NOAA if HailTrace fails',
     /noaa-fallback/.test(src));
 }
@@ -1045,8 +1045,10 @@ section('Signatures PR4/5: remote canvas signing');
   assert('getSignDocument + submitSignature are public onRequest (POST-only, IP-limited)',
     /exports\.getSignDocument\s*=\s*onRequest/.test(rs) && /exports\.submitSignature\s*=\s*onRequest/.test(rs)
       && /docsign-get:ip/.test(rs) && /docsign-submit:ip/.test(rs));
-  assert('ONLY the rep callable enforces App Check (homeowner endpoints open by design)',
-    (rs.match(/enforceAppCheck:\s*true/g) || []).length === 1);
+  // 2026-12-26: three rep callables now (mint, cancel, countersign).
+  assert('every rep callable enforces App Check, and ONLY those (homeowner endpoints open by design)',
+    (rs.match(/=\s*onCall\(\s*\{[^}]*enforceAppCheck:\s*true/g) || []).length === (rs.match(/=\s*onCall\(/g) || []).length
+      && (rs.match(/enforceAppCheck:\s*true/g) || []).length === (rs.match(/=\s*onCall\(/g) || []).length);
   assert('getSignDocument refuses expired / already-signed tokens',
     /getSignDocument[\s\S]*?expiresAt[\s\S]{0,200}status !== 'pending'/.test(rs));
   assert('submitSignature burns the token atomically (pending->signed in a txn)',

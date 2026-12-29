@@ -83,6 +83,9 @@ Cal.com ───► │  Jo's primary cal   ◄── Cal.com writes bookings �
    `scheduledDate` stays the single source for the day.
 2. Sync `deals.scheduledInstallDate` → `leads.scheduledDate` in the existing
    deal-room sync. Only fill an empty field; never overwrite a date Jo typed.
+   *(Changed 2026-12-22: the homeowner's pick is a request. It is noted on the
+   timeline and in the alert, `functions/deal-date-request.js`, and never
+   written to `scheduledDate`.)*
 3. Add an adjuster-meeting date and time to the insurance claim, so it shows on
    the Schedule view and in the ICS feed.
 4. Portal: show the window next to the date. Keep `_scheduleLine`'s
@@ -389,7 +392,7 @@ the plan except the one thing the 10-20 update listed as not built. What exists
 | Plan item | Where it lives |
 |---|---|
 | Start + length windows, week-first | `schedule-window.js`, `schedule-planner*.js` |
-| Deal → lead install date | deal-room sync (Phase 0) |
+| Deal → lead install date | a request only, `functions/deal-date-request.js` (2026-12-22) |
 | NBD Jobs sync: jobs, other jobs, adjuster, signs, timed follow-ups, CRM events, deliveries | `functions/google-calendar.js` + `google-calendar-logic.js` |
 | Free/busy warning on all three date forms, 7-day busy strip | `google-calendar-ui.js`, `schedule-planner.js` |
 | Cal.com booking lands on a job → bell row | `calcom.js` → `bookingConflicts` (#2588) |

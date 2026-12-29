@@ -29,7 +29,7 @@ Two roof quotes can differ by thousands of dollars and still both be fair, becau
 
 - [ ] **Tear-off:** all the way to the deck, and how many layers are included
 - [ ] **Decking:** how rotted boards are handled, and the price per sheet if more are needed
-- [ ] **Underlayment:** synthetic over the whole deck, and the brand
+- [ ] **Underlayment:** where the synthetic goes, where ice and water barrier goes, and the brand
 - [ ] **Ice and water shield:** where it goes (at minimum the eaves and valleys). [Where it goes on my roofs](/services/ice-and-water-shield)
 - [ ] **Drip edge** at every eave and rake, and a starter strip. [Why both matter](/services/drip-edge-and-starter-strip)
 - [ ] **Shingle:** the manufacturer, the exact product line and the color
@@ -64,7 +64,7 @@ Here's how ours compares by package, so you know what to ask other roofers:
 | The NBD Pledge | Yes | Yes | Yes |
 :::
 
-GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship; that's what the written labor warranty is for. The GAF Timberline UHDZ shingle on our Elite package is UL 2218 Class 4 impact-rated.
+GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract. The GAF Timberline UHDZ shingle on our Elite package is UL 2218 Class 4 impact-rated.
 
 > [!PLEDGE] The NBD Pledge
 > Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
@@ -106,6 +106,6 @@ My inspection is free and includes photos, which I show or text you. If you want
 
 # Next step
 
-For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free inspection at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll answer every question on this list.
+For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free roof check at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll answer every question on this list.
 
 Joe Deal, No Big Deal Home Solutions

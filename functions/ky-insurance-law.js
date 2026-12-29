@@ -579,8 +579,13 @@
    *            asking for payment yet, so it is never overdue for collection
    *   overdue  pastDue && !held
    *   days     whole calendar days past due (0 unless overdue)
+   * An invoice that asks for nothing yet is never past due (2026-12-22): the
+   * next Ohio payment is not released, or the carrier's numbers are missing
+   * (deposit-rule.js chargeDueNow charges $0 for both). A released payment is
+   * due the day it was released, when that is after the due date.
    * Whether the invoice is OWED (not paid/draft/void) is the caller's check
-   * (invoice-owed.js). No readable due date: never overdue.
+   * (invoice-owed.js). No readable due date: never overdue. A held Ohio
+   * balance (ohioHold, next payment not released): never past due.
    */
   function _dueInstant(v) {
     if (v == null || v === '') return null;
@@ -590,13 +595,31 @@
     if (typeof v === 'object' && !(v instanceof Date) && typeof v.seconds === 'number') return v.seconds * 1000;
     return v;
   }
+  function _nothingDueYet(inv) {
+    if (inv.awaitingCarrierNumbers === true) return true;
+    var dep = Math.round(Number(inv.depositAmount) * 100) || 0;
+    var paid = Math.round(Number(inv.amountPaid) * 100) || 0;
+    return inv.ohioHold === true && inv.milestoneReleased !== true && dep > 0 && (inv.depositPaid === true || paid >= dep);
+  }
   function invoiceOverdue(invoice, lead, now, tz) {
     var inv = invoice || {};
     var none = { pastDue: false, held: false, overdue: false, days: 0 };
     var dueDay = toUtcDay(_dueInstant(inv.dueDate), tz);
-    if (dueDay == null) return none;
+    if (dueDay == null || _nothingDueYet(inv)) return none;
+    if (inv.ohioHold === true && inv.milestoneReleased === true) {
+      var relDay = toUtcDay(_dueInstant(inv.milestoneReleasedAt), tz);
+      if (relDay != null && relDay > dueDay) dueDay = relDay;
+    }
     var today = toUtcDay(now == null ? new Date() : now, tz);
     if (today == null) return none;
+    // Ohio ORC 4722.04 (2026-12-22): once the signing deposit is in, nothing
+    // more is due until the rep releases the next payment, and that payment
+    // falls due the day it is released, not on the invoice's date.
+    if (inv.ohioHold === true && (inv.depositPaid === true || Math.round(((+inv.amountPaid || 0) - (+inv.depositAmount || 0)) * 100) >= 0)) {
+      if (inv.milestoneReleased !== true) return none;
+      var released = toUtcDay(_dueInstant(inv.milestoneReleasedAt), tz);
+      if (released != null && released > dueDay) dueDay = released;
+    }
     var pastDue = today > dueDay;
     var held = payLinkHold(lead || null, inv, now == null ? new Date() : now, tz).held;
     var overdue = pastDue && !held;

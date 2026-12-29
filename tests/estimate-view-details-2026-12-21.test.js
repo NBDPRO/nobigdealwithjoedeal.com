@@ -45,10 +45,12 @@ async function view({ est, tokLead, profile }) {
   const db = { doc(p) { return { get: async () => (p.startsWith('companyProfile/')
     ? { exists: !!profile, data: () => profile } : { exists: !!tokLead, data: () => tokLead }) }; } };
   const sb = {
-    db, tok, tokLead, est, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: NBD_UID, PORTAL_TIERS: [], logger: { warn() {} },
-    portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false,
-    safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require,
+    db, tok, tokLead, est, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: NBD_UID, PORTAL_TIERS: ['good', 'better'], logger: { warn() {} },
+    portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false, minRoofNote: require('../functions/customer-estimate-rows').minRoofNote,
+    safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require: (m) => require(m.replace(/^\.\//, '../functions/')),
   };
+  sb.swapEstimatePhotos = require('../functions/customer-photo-url').swapEstimatePhotos;
+  sb.estimatePricePending = async () => false;   // portal-page-polish-2026-12-22.test.js runs the real one
   return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + tail + '\nreturn { safeEstimate, company };\n})()', sb, { filename: 'getEstimateForView-tail.js' });
 }
 
@@ -110,6 +112,12 @@ async function clientSection() {
   ok('a company with no phone or email: no contact line, no Valid through without a date',
     !r.html.includes('ev-foot-contact') && !r.html.includes('Valid through'));
 
+  // A roof billed at the company's minimum squares (2026-12-27): the page says so under the packages.
+  const min = await view({ est: { grandTotal: 9000, prices: { good: 8000, better: 9000 }, roofMin: { sq: 14, sqft: 1000, cost: 1 } }, tokLead: { companyId: 'co-x' }, profile: null });
+  const NOTE = 'Minimum pricing applies: priced at 14 roofing squares. Roof size used for this estimate: 1,000 square feet before waste. One roofing square = 100 square feet.';
+  ok('the server sends the sentence, never the saved numbers behind it', min.safeEstimate.roofMinNote === NOTE && !('roofMin' in min.safeEstimate), JSON.stringify(min.safeEstimate));
+  r = await renderView({ estimate: min.safeEstimate, company: nbd });
+  ok('...and the homeowner page prints it once', r.html.split(NOTE).length === 2, r.html.slice(0, 900));
   r = await renderView(null, { hang: true });
   ok('while loading: placeholder bars, with the words kept for screen readers',
     (r.loadingHtml.match(/class="ev-skel /g) || []).length >= 5 && /<span class="ev-sr">Loading your estimate…<\/span>/.test(r.loadingHtml), r.loadingHtml);

@@ -49,7 +49,7 @@ function makeSelect(id) {
   return sel;
 }
 
-function boot() {
+function boot(timers) {
   const els = {};
   SELECTS.forEach((id) => { els[id] = makeSelect(id); });
   const plain = () => ({ value: '', checked: false, dataset: {}, style: {}, classList: { add() {}, remove() {} }, textContent: '', setAttribute() {} });
@@ -61,10 +61,10 @@ function boot() {
   };
   const win = { document, _leads: [], __NBD_CALL_REGISTRY: {}, addEventListener() {}, NBDStore: null };
   win.window = win;
-  const sb = { openLeadModal() {}, window: win, document, console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, Date, Math, JSON, Promise };
+  const sb = { openLeadModal() {}, window: win, document, console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout: timers ? (fn) => { timers.push(fn); return timers.length; } : setTimeout, clearTimeout, Date, Math, JSON, Promise };
   vm.createContext(sb);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'js', 'crm-portal-bridge.js'), 'utf8'), sb, { filename: 'crm-portal-bridge.js' });
-  return { win, els };
+  return { win, els, sb };
 }
 
 ok('control: the dashboard selects were found', SELECTS.every((id) => optionsOf(id).length > 1), SELECTS.map((id) => optionsOf(id).length));
@@ -90,6 +90,32 @@ const known = optionsOf('lDamageType')[1];
 b.win._leads = [{ id: 'L2', damageType: known, claimStatus: optionsOf('lClaimStatus')[1] }];
 b.win.editLead('L2');
 ok('a value the select has is just selected (no extra option)', b.els.lDamageType.value === known && !b.els.lDamageType.options.some((o) => o['data-nbd-stored']));
+
+// J-078: the dashboard shows the device's saved copy first. Save writes every
+// field, so the form must open on the server's copy, never the saved one.
+{
+  const timers = [], toasts = [];
+  const s = boot(timers);
+  s.sb.showToast = (m, kind) => toasts.push(kind);
+  s.win._leads = [{ id: 'L3', phone: 'old' }];
+  s.win._savedCopyUp = true;
+  s.win.editLead('L3'); s.win.editLead('L3');
+  ok('saved copy showing: the form stays shut and says it is getting the latest', s.els.lEditId === undefined && toasts[0] === 'info', toasts);
+  ok('...a second tap does not start a second wait', timers.length === 1, timers.length);
+  timers.shift()();
+  ok('...still waiting while the server is silent', s.els.lEditId === undefined && timers.length === 1);
+  s.win._leads = [{ id: 'L3', phone: 'new' }]; s.win._savedCopyUp = false;
+  timers.shift()();
+  ok('the server answers: the form opens by itself, on the new value', s.els.lEditId && s.els.lEditId.value === 'L3' && s.els.lPhone.value === 'new', s.els.lPhone && s.els.lPhone.value);
+
+  const t2 = [], said = [];
+  const n = boot(t2);
+  n.sb.showToast = (m, kind) => said.push(kind);
+  n.win._leads = [{ id: 'L3', phone: 'old' }]; n.win._savedCopyUp = true;
+  n.win.editLead('L3');
+  for (let i = 0; i < 500 && t2.length; i++) t2.shift()();
+  ok('the server never answers: it gives up, says so, and never opens the saved copy', n.els.lEditId === undefined && said.join() === 'info,error', said);
+}
 
 const leads = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'js', 'crm-leads.js'), 'utf8');
 ok('the modal reset removes every kept option', /querySelectorAll\('option\[data-nbd-stored\]'\)\.forEach\(o=>o\.remove\(\)\)/.test(leads));

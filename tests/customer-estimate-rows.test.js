@@ -279,6 +279,9 @@ function fakeJsPDF(rec) {
   Doc.prototype.rect = function () {};
   Doc.prototype.line = function () {};
   Doc.prototype.addPage = function () {};
+  Doc.prototype.setFont = function () {};
+  Doc.prototype.setPage = function () {};
+  Doc.prototype.getNumberOfPages = function () { return 1; };
   Doc.prototype.splitTextToSize = function (t) { return [String(t)]; };
   Doc.prototype.text = function (t) {
     const self = this;
@@ -297,6 +300,8 @@ function runExport(est, opts) {
     _customerEstimates: [est],
     _currentLead: { firstName: 'Ada', lastName: 'Ruiz', address: '12 Oak St' },
     jspdf: { jsPDF: fakeJsPDF(rec) },
+    // The drawing (2026-12-26): lazy-loaded on the page, already here in the test.
+    NBDCustomerEstimatePdf: require('../docs/pro/js/customer-estimate-pdf.js'),
   };
   if (opts.brand) win._brand = function () { return opts.brand; };
   if (!opts.noHelper) win.NBDCustomerEstimateRows = CR;
@@ -336,8 +341,8 @@ test('V2 doc (rows, no lineItems) prints its line items at all', () => {
 
 test('V2 lines print RETAIL, never the internal cost basis', () => {
   const rec = runExport(preSweepV2);
-  if (rec.all.indexOf('$2250.00') < 0) throw new Error('retail line with its O&P ($2250.00) missing');
-  if (rec.all.indexOf('$1500.00') >= 0) throw new Error('internal cost total leaked into the PDF');
+  if (rec.all.indexOf('$2,250.00') < 0) throw new Error('retail line with its O&P ($2,250.00) missing');
+  if (/\$1,?500\.00/.test(rec.all)) throw new Error('internal cost total leaked into the PDF');
   if (rec.all.indexOf('$150.00') >= 0) throw new Error('internal cost rate leaked into the PDF');
   if (rec.all.indexOf('$225.00') < 0) throw new Error('retail unit rate $225.00 missing');
 });
@@ -367,7 +372,7 @@ test('classic lineItems doc still renders its lines and its amount', () => {
   eq(rec.errors.length, 0, 'export threw: ' + rec.errors.join('; '));
   if (rec.all.indexOf('Tear-off + reroof') < 0) throw new Error('classic line item missing');
   if (rec.all.indexOf('$595.00') < 0) throw new Error('classic unit price missing');
-  if (rec.all.indexOf('$11900.00') < 0) throw new Error('classic line total missing');
+  if (rec.all.indexOf('$11,900.00') < 0) throw new Error('classic line total missing');
   if (rec.all.indexOf('Total: $14,500') < 0) throw new Error('classic amount not read as the total');
 });
 
@@ -386,7 +391,7 @@ test('per-SQ doc prints no cost rows and does not crash — tier total only', ()
 test('helper missing → fail closed: V2 cost rows absent, total still prints', () => {
   const rec = runExport(preSweepV2, { noHelper: true });
   if (rec.all.indexOf('Shingles GAF') >= 0) throw new Error('V2 rows rendered without the helper (must fail closed)');
-  if (rec.all.indexOf('$1500.00') >= 0 || rec.all.indexOf('$150.00') >= 0) throw new Error('cost leaked without the helper');
+  if (/\$1,?500\.00/.test(rec.all) || rec.all.indexOf('$150.00') >= 0) throw new Error('cost leaked without the helper');
   if (rec.all.indexOf('Total: $2,250') < 0) throw new Error('grand total missing');
 });
 
@@ -395,7 +400,7 @@ test('helper missing → classic lineItems still render (fail-open only for reta
     lineItems: [{ description: 'Good — Standard Reroof', quantity: 20, unitPrice: 595, total: 11900 }] };
   const rec = runExport(classic, { noHelper: true });
   if (rec.all.indexOf('Good — Standard Reroof') < 0) throw new Error('classic line item missing');
-  if (rec.all.indexOf('$11900.00') < 0) throw new Error('classic line total missing');
+  if (rec.all.indexOf('$11,900.00') < 0) throw new Error('classic line total missing');
 });
 
 // ── Tenant branding: no other company's homeowner may receive Joe's name ──

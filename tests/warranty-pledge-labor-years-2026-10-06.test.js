@@ -56,6 +56,11 @@ const LIFETIME_WARRANTY = /lifetime[^.;]{0,40}(warranty|workmanship|guarantee|pl
 const lifetimeHit = (s) => (String(s).match(/.{0,60}lifetime.{0,40}/i) || [''])[0];
 
 const PLEDGE = "NBD Pledge: for as long as you own the home, we'll come back and make it right.";
+// Joe, 2026-12-25: what ESTIMATE papers print after "NBD Pledge:". Contracts keep PLEDGE.
+// Certificates print CERT (roof packages) or CERT_JOB (gutters, repairs): Joe's pick, the same day.
+const CERT = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
+const CERT_JOB = 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.';
+const EST = 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.';
 const YEARS = { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
 const CERT_TIER = { economy: 'economy', good: 'standard', better: 'preferred', best: 'elite', beyond: 'beyond' };
 const TIERS = Object.keys(YEARS);
@@ -88,6 +93,7 @@ const LL = (t) => (typeof CFG.laborWarrantyLine === 'function' ? CFG.laborWarran
 // ═══════════════════════════════════════════════════════════════════
 section('A. the one constant + the one tier→years map (estimate-config.js)');
 ok('PLEDGE_PROMISE is Jo\'s exact wording', CFG.PLEDGE_PROMISE === PLEDGE, CFG.PLEDGE_PROMISE);
+ok('ESTIMATE_WARRANTY is Joe\'s Dec 25 2026 sentence, word for word', CFG.ESTIMATE_WARRANTY === EST, CFG.ESTIMATE_WARRANTY);
 ok('TIER_LABOR_YEARS: Economy 1, Standard 5, Preferred 10, Elite 20, Beyond 20', JSON.stringify(CFG.TIER_LABOR_YEARS) === JSON.stringify(YEARS), JSON.stringify(CFG.TIER_LABOR_YEARS));
 ok('TIER_DISPLAY workmanshipYears restates the same map on every tier', TIERS.every((t) => CFG.TIER_DISPLAY[t].warranty.workmanshipYears === YEARS[t]));
 for (const t of TIERS) {
@@ -108,7 +114,6 @@ section('B. every copy matches the one constant / map (pages that never load the
   ok('tenant-rules.js PLEDGE_FALLBACK === PLEDGE_PROMISE', pf && pf.replace(/\\'/g, "'") === PLEDGE, pf);
   const wc = strip(read('docs/pro/js/warranty-cert.js'));
   ok('warranty-cert.js labor-years fallback === TIER_LABOR_YEARS', wc.indexOf('|| { economy: 1, good: 5, better: 10, best: 20, beyond: 20 }') !== -1);
-  ok('warranty-cert.js Pledge fallback === PLEDGE_PROMISE', wc.indexOf("'NBD Pledge: for as long as you own the home, we\\'ll come back and make it right.'") !== -1);
   const dg = strip(read('docs/pro/js/document-generator.js'));
   ok('document-generator.js years fallback === TIER_LABOR_YEARS', dg.indexOf("({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier]") !== -1);
   const dgt = strip(read('docs/pro/js/document-generator-templates.js'));
@@ -129,12 +134,12 @@ section('B. every copy matches the one constant / map (pages that never load the
     ok(rel + ': fallback tier sentences === tierWarrantyText', TIERS.every((t) => f.indexOf("'" + src(CFG.tierWarrantyText(t, true)) + "'") !== -1));
   }
   const hbs = read('functions/print/templates/warranty.hbs');
-  ok('warranty.hbs Pledge fallback === PLEDGE_PROMISE', hbs.indexOf(PLEDGE) !== -1);
+  ok('warranty.hbs Pledge fallback is the package certificate line', hbs.indexOf('{{else}}' + CERT + '{{/if}}') !== -1);
   const AG = require(path.join(ROOT, 'functions/agent-mcp-logic.js'));
   ok('agent rules reference (server): PLEDGE_PROMISE identical', AG.PLEDGE_PROMISE === PLEDGE, AG.PLEDGE_PROMISE);
   ok('agent rules reference (server): every tier states its years, never lifetime',
     AG.TIERS.every((t) => new RegExp('^' + YEARS[t.key] + '-year written workmanship').test(t.warranty) && !/lifetime/i.test(t.warranty)), JSON.stringify(AG.TIERS.map((t) => t.warranty)));
-  ok('agent rules reference: carries the Pledge + a "never lifetime" note', AG.rulesReference().pledge === PLEDGE && /Never write "lifetime warranty"/.test(AG.rulesReference().pledge_note));
+  ok('agent rules reference: the estimate line, the contract/certificate line + a "never lifetime" note', AG.ESTIMATE_WARRANTY === EST && AG.rulesReference().pledge === 'NBD Pledge: ' + EST && AG.rulesReference().pledge_on_contracts === PLEDGE && AG.rulesReference().pledge_on_certificates.package === CERT && AG.rulesReference().pledge_on_certificates.gutter_or_repair_job === CERT_JOB && /Never write "lifetime warranty"/.test(AG.rulesReference().pledge_note));
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -188,12 +193,17 @@ try {
   try { Handlebars = require(path.join(ROOT, 'functions/node_modules/handlebars')); } catch (_) { Handlebars = require('handlebars'); }
   RENDER = require(path.join(ROOT, 'functions/render-pdf.js'));
 } catch (e) { ok('functions/ deps load (handlebars, render-pdf.js)', false, e && e.message); }
-function docgen(who) {
+function loadBlankForms() {
+  const m = /const DOC_TEMPLATES = (\{[\s\S]*?\n\});/.exec(read('docs/pro/js/dashboard-ui.js').replace(/\r\n/g, '\n'));
+  return m ? vm.runInNewContext('(' + m[1] + ')') : {};
+}
+function docgen(who, noConfig) {
   const noop = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} });
   const { win, ctx } = makeWin(who, {
     document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, createElement: noop, body: noop() },
     setTimeout, clearTimeout, Date, Math, JSON,
   });
+  if (noConfig) delete win.NBD_ESTIMATE_CONFIG;
   vm.runInContext(read('docs/pro/js/document-generator.js'), ctx, { filename: 'document-generator.js' });
   vm.runInContext(read('docs/pro/js/document-generator-templates.js'), ctx, { filename: 'document-generator-templates.js' });
   vm.runInContext(read('docs/pro/js/document-generator-library.js'), ctx, { filename: 'document-generator-library.js' });
@@ -206,26 +216,36 @@ async function docsSection() {
   if (RENDER) { RENDER._registerPartialsOnce(); RENDER._registerHelpersOnce(); }
   const base = { owner: 'Jane Smith', address: '1 Elm St', dateFormatted: 'October 6, 2026', work: 'Roof replacement',
     certNumber: 'NBD-1', preparedFor: { name: 'Jane Smith', address: '1 Elm St' }, preparedBy: { name: 'Rep' }, projectMeta: [] };
+  {
+    const { ctx } = makeWin('nbd', { document: { getElementById: () => null }, showToast() {}, Date, Math, JSON, Promise });
+    vm.runInContext(read('docs/pro/js/warranty-cert.js'), ctx, { filename: 'warranty-cert.js' });
+    const j = vm.runInContext("[_wcJobLines(true, { jobText: '1-year repair warranty' }).pledge, _wcJobLines(false, { jobText: 'x' }).pledge]", ctx);
+    ok('[wizard] a gutter or repair certificate: the job line for NBD, none for another company', j[0] === CERT_JOB && j[1] === null, JSON.stringify(j));
+  }
   for (const t of TIERS) {
     const y = YEARS[t], label = CFG.tierLabel(t);
     const srv = await wcRun('nbd', CERT_TIER[t], true);
-    ok('[wizard→server payload] ' + label + ': pledgeLine + ' + y + ' years, no lifetime', srv.payload.pledgeLine === PLEDGE && srv.payload.laborYears === y
+    ok('[wizard→server payload] ' + label + ': pledgeLine + ' + y + ' years, no lifetime', srv.payload.pledgeLine === CERT && srv.payload.laborYears === y
       && srv.payload.workmanshipLine === LL(t) && !LIFETIME_WARRANTY.test(JSON.stringify(srv.payload)), lifetimeHit(JSON.stringify(srv.payload)) || JSON.stringify(srv.payload).slice(0, 300));
     ok('[wizard] ' + label + ': tier label names the Pledge + ' + y + '-Year Labor', srv.payload.tierLabel.indexOf('NBD Pledge · ' + y + '-Year Labor Warranty') !== -1, srv.payload.tierLabel);
     const legacy = await wcRun('nbd', CERT_TIER[t], false);
-    ok('[legacy certificate] ' + label + ': the Pledge + ' + y + ' written years, never lifetime', legacy.html.includes(PLEDGE)
+    ok('[legacy certificate] ' + label + ': the Pledge + ' + y + ' written years, never lifetime', legacy.html.includes(CERT) && !legacy.html.includes(PLEDGE)
       && legacy.html.includes(LL(t)) && !/lifetime/i.test(legacy.html), lifetimeHit(legacy.html) || legacy.html.slice(0, 300));
     if (WARRANTY) {
       const h = text(String(WARRANTY(Object.assign({}, base, srv.payload, { company: { footerName: 'No Big Deal Home Solutions', isNbd: true, seal: 'NBD' },
         manufacturer: srv.payload.manufacturerName }))).split('affiliate')[0]);
       ok('[warranty.hbs] ' + label + ': Pledge cover + ' + y + '-Year badge + both lines, never lifetime', /Warranty Certificate · NBD Pledge/.test(h)
-        && h.includes(y + '-Year Labor Warranty') && h.includes(PLEDGE) && h.includes(LL(t)) && !/lifetime/i.test(h), lifetimeHit(h) || h.slice(0, 400));
+        && h.includes(y + '-Year Labor Warranty') && h.includes(CERT) && h.includes(LL(t)) && !/lifetime/i.test(h), lifetimeHit(h) || h.slice(0, 400));
     }
     const cert = text(DG.renderWarrantyCertificate({ homeownerName: 'Jane Smith', address: '1 Elm St', warrantyTier: t, leadId: 'L1', estimateLineItems: GAF_HDZ }));
-    ok('[docgen certificate] ' + label + ': Pledge + ' + y + '-YEAR written headline + expiry, never lifetime', cert.includes(PLEDGE)
+    ok('[docgen certificate] ' + label + ': Pledge + ' + y + '-YEAR written headline + expiry, never lifetime', cert.includes(CERT) && !cert.includes(PLEDGE)
       && cert.includes('NBD PLEDGE · ' + y + '-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY') && cert.includes(y + (y === 1 ? ' year' : ' years') + ' from issue date') && !/lifetime/i.test(cert), lifetimeHit(cert) || cert.slice(0, 400));
     const blk = text(DG.renderWarrantyFor({ warrantyTier: t, estimateLineItems: GAF_HDZ }));
-    ok('[contract/proposal block] ' + label + ': Pledge + ' + y + '-Year, never lifetime', blk.includes(PLEDGE) && blk.includes(y + '-Year Workmanship') && !/lifetime/i.test(blk), lifetimeHit(blk) || blk);
+    ok('[contract block] ' + label + ': Pledge + ' + y + '-Year, never lifetime', blk.includes(PLEDGE) && blk.includes(y + '-Year Workmanship') && !/lifetime/i.test(blk), lifetimeHit(blk) || blk);
+    const prop = text(DG.renderProposal({ homeownerName: 'Jane Smith', address: '1 Elm St', warrantyTier: t, estimateLineItems: GAF_HDZ }));
+    ok('[proposal] ' + label + ': Joe\'s estimate sentence + ' + y + '-Year, not the old line', prop.includes('NBD Pledge: ' + EST) && !prop.includes(PLEDGE) && prop.includes(y + '-Year Workmanship') && !/lifetime/i.test(prop), lifetimeHit(prop) || (prop.match(/.{0,60}NBD Pledge.{0,200}/) || [''])[0]);
+    const con = text(DG.renderContract({ homeownerName: 'Jane Smith', address: '1 Elm St', warrantyTier: t, estimateLineItems: GAF_HDZ }));
+    ok('[contract] ' + label + ': keeps its own Pledge line, never the estimate sentence', con.includes(PLEDGE) && !con.includes(EST), (con.match(/.{0,60}NBD Pledge.{0,200}/) || [''])[0]);
   }
   if (RENDER) {
     const nbdDoc = await RENDER.buildDocHtml('warranty', Object.assign({}, base, { tier: 'standard', tierLabel: 'S', tierLabelLong: 'S', tierTerms: 'x', laborYears: 5, pledgeLine: PLEDGE }), OWNER_UID);
@@ -234,7 +254,20 @@ async function docsSection() {
     ok('[render-pdf] another company, even with a forged Pledge payload: no Pledge, no NBD years, no lifetime', !/pledge|lifetime|20-Year/i.test(text(other.html)), (text(other.html).match(/.{0,60}(pledge|lifetime|20-Year).{0,40}/i) || [''])[0]);
   }
   const options = text(DG.renderProposalOptions ? DG.renderProposalOptions({ homeownerName: 'Jane', address: '1 Elm', tierPrices: { economy: 10000, good: 12000, better: 14000, best: 16000, beyond: 18000 }, estimateLineItems: GAF_HDZ }) : '');
-  if (options) ok('[proposal options] every card: the Pledge + its written years, never lifetime', TIERS.every((t) => options.includes(CFG.tierWarrantyText(t))) && options.includes(PLEDGE) && !/lifetime/i.test(options), lifetimeHit(options));
+  if (options) ok('[proposal options] every card: the estimate sentence + its written years, never lifetime', TIERS.every((t) => options.includes(CFG.tierWarrantyText(t))) && options.split(EST).length === TIERS.length + 1 && !options.includes(PLEDGE) && !/lifetime/i.test(options), lifetimeHit(options));
+  // A page that never loaded estimate-config.js: the fallback copies print the same lines.
+  const bareDG = docgen('nbd', true);
+  const barePages = { proposal: bareDG.renderProposal({ homeownerName: 'Jane', address: '1 Elm', warrantyTier: 'good', estimateLineItems: GAF_HDZ }),
+    options: bareDG.renderProposalOptions({ homeownerName: 'Jane', address: '1 Elm', tierPrices: { good: 12000 }, estimateLineItems: GAF_HDZ }) };
+  for (const k of Object.keys(barePages)) ok('[no config] ' + k + ': the estimate sentence, not the old line', text(barePages[k]).includes(EST) && !text(barePages[k]).includes(PLEDGE));
+  // The company page's own default value props (no saved profile to read).
+  const intro = text(DG.renderCompanyIntro({ companyProfile: {} }));
+  ok('[company page] Warranty Protection prints the estimate sentence', intro.includes('NBD Pledge: ' + EST) && !intro.includes(PLEDGE), (intro.match(/.{0,40}Warranty Protection.{0,200}/) || [''])[0]);
+  // The blank forms in the document library: the certificate has its line, the contract keeps the old one.
+  const blank = loadBlankForms();
+  const formWith = (title) => text((Object.values(blank).find((t) => t.title === title) || {}).content || '');
+  ok('[blank forms] certificate: the package line', formWith('NBD Warranty Certificate').includes(CERT) && !formWith('NBD Warranty Certificate').includes(PLEDGE));
+  ok('[blank forms] contract: keeps its own Pledge line', formWith('Roofing Contract').includes(PLEDGE) && !formWith('Roofing Contract').includes(EST));
   const oaksDG = docgen('oaks-none');
   const oc = text(oaksDG.renderWarrantyCertificate({ homeownerName: 'Jane', address: '1 Elm', warrantyTier: 'better', estimateLineItems: GAF_HDZ }));
   ok('[docgen certificate] another company: no Pledge, no NBD years, no lifetime', !/pledge|lifetime|10-YEAR|10 years/i.test(oc), (oc.match(/.{0,60}(pledge|lifetime|10-YEAR|10 years).{0,40}/i) || [''])[0]);
@@ -290,7 +323,9 @@ async function customerCertSection() {
   if (!CERT_FN) return;
   const nbd = await portalCert({ who: 'nbd', extra: { _tenantIdPrefix: async () => 'NBD' } }, 'good');
   ok('NBD: NBD logo, name and NBD- number (unchanged)', /src="\/assets\/images\/nbd-logo-light-bg\.png"/.test(nbd) && /class="logo-sub">No Big Deal Home Solutions</.test(nbd) && /NBD-EST12345/.test(nbd), nbd.slice(0, 300));
-  ok('NBD: the Pledge + 5-year written warranty, never lifetime', text(nbd).includes(PLEDGE) && /5-Year Written Workmanship \(Labor\)/.test(nbd) && !/lifetime/i.test(text(nbd)), lifetimeHit(text(nbd)));
+  ok('NBD: the certificate line + 5-year written warranty, never lifetime', text(nbd).includes(CERT) && !text(nbd).includes(PLEDGE) && /5-Year Written Workmanship \(Labor\)/.test(nbd) && !/lifetime/i.test(text(nbd)), lifetimeHit(text(nbd)));
+  const gutter = text(await portalCert({ who: 'nbd', extra: { _tenantIdPrefix: async () => 'NBD', NBDCustomerEstimateRows: { estimateWarranty: () => ({ text: '5-year workmanship warranty on the new gutter system.', years: 5, wordingTier: '' }) } } }, 'good'));
+  ok('NBD gutter job: the job line, never the package one', gutter.includes(CERT_JOB) && !gutter.includes('for your package') && !gutter.includes(PLEDGE), (gutter.match(/.{0,40}NBD Pledge.{0,160}/) || [''])[0]);
   ok('lead fields are escaped (stored-XSS rule)', !/<b>Smith<\/b>/.test(nbd) && /&lt;b&gt;Smith&lt;\/b&gt;/.test(nbd));
 
   const oaksBrand = { legalName: 'Oaks Roofing', seal: 'OAKS', logoUrl: 'https://cdn.example.com/oaks.png', colors: {}, contact: {} };

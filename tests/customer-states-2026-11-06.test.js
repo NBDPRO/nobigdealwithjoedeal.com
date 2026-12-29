@@ -72,7 +72,7 @@ const read = (f) => fs.readFileSync(path.join(JS, f), 'utf8').replace(/\r\n/g, '
     const sendBtn = { textContent: 'Send', style: {}, disabled: false };
     // onSend asks first since the live test of 2026-12-12 (confirmPortalReply,
     // with `asking` guarding a double-click); here the rep says yes.
-    const sb = { statusEl, textEl, sendBtn, leadId: 'L1', asking: false, confirmPortalReply: async () => true, getFunctions: () => ({}), httpsCallable: () => async () => ({ data: { success: true } }), setTimeout() {} };
+    const sb = { statusEl, textEl, sendBtn, leadId: 'L1', asking: false, allMessages: [], confirmPortalReply: async () => true, getFunctions: () => ({}), httpsCallable: () => async () => ({ data: { success: true } }), setTimeout() {} };
     vm.createContext(sb);
     vm.runInContext(fn + '\nglobalThis.__p = onSend();', sb);
     await sb.__p;

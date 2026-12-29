@@ -19,10 +19,18 @@
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
- *                                              list at the company's suppliers, 2026-11-18)
+ *                                              list at the company's suppliers, 2026-11-18;
+ *                                              js/item-photos*.js: item pictures, 2026-12-26)
+ *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
+ *                                              js/product-catalog.js: the Product Library as a catalog
+ *                                              with supplier prices side by side, 2026-12-26; it also
+ *                                              needs supplierPricing)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
+ *   weeklyStartUpdate   → startupdate         (js/weekly-start-update.js: a drafted note for each signed
+ *                                              customer waiting to start, under Tomorrow's installs on the
+ *                                              Schedule, 2026-12-28)
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
@@ -32,6 +40,21 @@
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
+ *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
+ *                                              roof check needs, by slope and part, on the job's Photos tab,
+ *                                              2026-12-28)
+ *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
+ *                                              wrong to the job template proposal in the
+ *                                              customer's email, J-075, 2026-12-26)
+ *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
+ *                                              left to register each TAMKO warranty and the year's count,
+ *                                              platform company's owner only, J-090, 2026-12-28)
+ *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
+ *                                              shingle wrapper photo is in, 2026-12-28; the customer page
+ *                                              loads it from production.js)
+ *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
+ *                                              company asks, beside the sub picker and in Sub paperwork,
+ *                                              2026-12-28; the customer page loads it from production.js)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -51,7 +74,7 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
-    leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
+    leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
     reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
@@ -64,12 +87,19 @@
       'js/lead-cadence-logic.js?v=1',
       'js/lead-cadence.js?v=1'
     ],
-    supplierpricing: ['js/price-materials.js?v=4'],
+    supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
+    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
+    startupdate: ['js/weekly-start-update.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
-    rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1']
+    rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
+    roofcheck: ['js/roof-check-photos.js?v=1'],
+    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
+    tamko: ['js/tamko-load.js?v=2'],
+    shinglecheck: ['js/shingle-color-check.js?v=1'],
+    subcoverage: ['js/sub-coverage.js?v=2']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -79,11 +109,18 @@
     estimateFollowBoard: 'estimatefollowboard',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
+    productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
+    weeklyStartUpdate: 'startupdate',
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
-    rehashRecap: 'rehashrecap'
+    rehashRecap: 'rehashrecap',
+    roofCheckPhotos: 'roofcheck',
+    quickProposal: 'quickproposal',
+    tamkoRegistrations: 'tamko',
+    shingleColorCheck: 'shinglecheck',
+    subCoverage: 'subcoverage'
   };
   var requested = {};
 

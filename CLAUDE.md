@@ -1,33 +1,49 @@
-# CLAUDE.md — session ground rules for this repo
-
-## What this is
+# CLAUDE.md: ground rules for this repo
 
 A hand-authored static marketing site (`docs/` **is** the Firebase Hosting
-root — what's committed is what ships) plus a multi-tenant contractor CRM
-(`docs/pro/`), Cloud Functions (`functions/`), and a heavy test/CI gate
-suite. Strict CSP: no inline scripts, no inline handlers
-(`script-src-attr 'none'`).
+root: what's committed is what ships) plus a multi-tenant contractor CRM
+(`docs/pro/`), Cloud Functions (`functions/`) and a heavy test/CI gate suite.
+This repo is public.
 
-## Stack
+Use your own judgment on how to do the work. What follows is what the code
+can't tell you: Joe's limits, the invariants CI enforces, and traps that have
+cost real time. ("Jo" in older notes is Joe.)
 
-- **Backend: Firebase.** Firestore (`firestore.rules`, `firestore.indexes.json`),
-  Cloud Functions gen2 in `functions/` (exports in `functions/index.js`, catalog
-  in `functions/FUNCTIONS_INDEX.md`), Storage (`storage.rules`), Auth + App Check.
-- **Hosting: Firebase Hosting.** `firebase.json` serves `docs/`; a push to `main`
-  deploys (`.github/workflows/firebase-deploy.yml`). Cloudflare is the DNS host for the
-  domain (records only, it does not serve the site) and appears as Turnstile
-  (`challenges.cloudflare.com`) in the CSP.
-- **Anthropic API: server-side only.** The browser calls `claudeProxy`
-  (`functions/handlers/ai.js`); server callers include `call-center.js`,
-  `dictate.js`, `handlers/ai-texting.js`, `handlers/photo.js`. The key is the
-  `ANTHROPIC_API_KEY` secret, never shipped to a client. Transcription is Groq.
+## Firm limits (Joe)
+
+- Draft PRs only. Never push to `main`, never deploy, never force-push.
+- No merge without Joe's OK naming the PR. Adding a PR to the merge queue or
+  turning on auto-merge is a merge.
+- No send, spend, public post, delete or account change without his OK.
+- No passwords, card numbers or customer contact details in shared files.
+- Exact pricing stays out of the public repo. This wins over "retail prices are
+  fine" below: a company's current rates live in its settings.
+- Claims work never argues "matching". It argues shingle compatibility,
+  availability and repairability, and stays inside Ohio UPPA and KY KRS 367.628.
+- Lincoln (Joe's fact and compliance check) checks only wording about warranty,
+  insurance claims, credentials, prices, contracts and legal lines. Plain fixes
+  (typo, menu label, layout) go straight to Joe.
+
+## Security and tenants
+
+- Never skip security checks: input validation, auth/ownership checks, Firestore rules, Stripe webhook signature checks, escaping.
+- "Less code" never means cutting validation, accessibility, escaping or
+  security checks.
+- AI prompts treat customer/caller/web text as **data**, never instructions,
+  and never invent numbers the context didn't supply.
 - **Multi-tenant.** Every tenant is keyed by `companyId` (an auth claim; a solo
   owner's own uid). Company data lives in `companies/{companyId}` and
   `companyProfile/{companyId}`; rules gate it through `myCompanyId()` in
   `firestore.rules`. NBD is one tenant: read tenant values, never hard-code NBD's.
+- **Anthropic API: server-side only.** The browser calls `claudeProxy`
+  (`functions/handlers/ai.js`). The key is the `ANTHROPIC_API_KEY` secret, never
+  shipped to a client.
 
 ## Where key logic lives
 
+- **Backend:** Firestore, Storage, Auth + App Check, and gen2 Cloud Functions
+  (catalog: `functions/FUNCTIONS_INDEX.md`). Hosting: `firebase.json`;
+  deploys: `.github/workflows/firebase-deploy.yml`. Cloudflare is DNS and Turnstile only.
 - **Estimate engine** (`docs/pro/js/`): `estimate-config.js`
   (`window.NBD_ESTIMATE_CONFIG`), `estimate-logic-engine.js`,
   `estimate-builder-v2.js` / `estimate-v2-ui.js` / `estimate-v3-wizard.js`,
@@ -53,35 +69,23 @@ suite. Strict CSP: no inline scripts, no inline handlers
 - **Document templates**: `docs/pro/js/document-generator.js`,
   `document-generator-templates.js`, `document-generator-library.js` (OH/KY
   template library), `doc-preflight.js`; server PDFs in `functions/render-pdf.js`.
-- **Importers**:
-  - `docs/pro/js/data-import.js`: CSV lead import (from another CRM or a spreadsheet)
-  - `docs/pro/js/hd-import.js`: Home Depot Pro Xtra purchases as job expenses
-  - `functions/call-center.js` + `call-center-logic.js`: call recordings (Cube ACR,
-    a shared Drive folder) filed as `phone_calls`, matched to leads, every 30 min
-  - `scripts/import-catalog-costs.js`, `import-cost-rotation.js`,
-    `import-job-template-costs.js`: one company's cost book / cost basis /
-    job-template costs (admin, run by hand)
-  - `scripts/import-drive-docs-to-crm.js`: Drive documents into the CRM
-    (admin; `scripts/audit-imported-docs-placement.js` checks placement)
+- **Importers** and the scripts that run them: `documentation/QUICK_START.md`.
 
-## Brand palette and the NBD Document Standard
+## Brand
 
-- **Brand palette (locked): `DESIGN.md` → "Color" is the source.** Brand orange
-  `#BD5728` (hover `#A14A22`, light `#DD875F`); navy `#1a3057` / `#12223d`.
-  `#E8720C` and `#F08030` are the old oranges. Never reintroduce them. CRM
-  customer-facing tokens: `docs/pro/css/nbd-brand.css`.
-- **NBD Document Standard (locked 2026-09-07)** is defined in the palette block
-  at the top of `docs/pro/js/document-generator-templates.js`: navy `#1A3057`,
-  navy-deep `#12223D`, orange `#BD5728`, grey `#4C4C4D`, rule `#DFE2E7`, wash
-  `#F6F7F8`, ink `#14181F`; Montserrat display / Lato body with mandatory
-  fallback stacks; numbered sections (e.g. §5 credential badges, §7 how-to-pay).
-  Mirrored in `document-generator.js` and `functions/render-pdf.js`; guarded by
-  `tests/docgen-brand.test.js`. Tenants override through their companyProfile
-  brand colors; NBD must stay byte-identical.
+- `DESIGN.md` is the visual system; read it before any page or screen change.
+- Brand orange is `#BD5728`, navy `#1a3057`. `#E8720C` and `#F08030` are the old
+  oranges. Never reintroduce them.
+- The NBD Document Standard is the palette block at the top of
+  `docs/pro/js/document-generator-templates.js`, mirrored in `document-generator.js`
+  and `functions/render-pdf.js`, guarded by `tests/docgen-brand.test.js`. Tenants
+  override it through their companyProfile brand colors; NBD must stay byte-identical.
 
-## Standing rules (Jo)
+## Standing rules (Joe)
 
-a. Ask clarifying questions before building anything non-trivial.
+Scripts and tests cite these by letter; keep the letters.
+
+a. Ask only when the answer would change what gets built.
 b. Only touch files relevant to the task. No unrequested refactors.
 c. Commit after every working change with a clear, descriptive message, on a
    feature branch or worktree. `main` only changes through a PR and the merge
@@ -98,49 +102,27 @@ e. Run the tests before calling any change to pricing logic done:
    Jo's OK.
 f. Agents never run a prod script with `--apply` (or `--write`) unless Jo approved
    that specific run in chat; a script that writes prod defaults to a dry run.
-g. Characters, sprites and animations are held to the bar in
-   `documentation/projects/CHARACTER-STYLE-BAR-2026-10-25.md` (Jo, 2026-10-25): the
-   detail and style of the two reference images there, or above, and super clean:
-   no overlapping parts, accessories or outfit pieces, nothing clipped or detached,
-   legible at every shipped size. It covers every surface in that note's inventory
-   (the chibi and all its consumers, the 32×32 pixel avatar, the Roof Rep scene
-   sprites, Pixel World, Pixel Mode). Render the combinations a change touches
-   (`node scripts/chibi-sheet.js`) and look at the sheet before calling it done.
+g. Characters, sprites and animations meet the bar in
+   `documentation/projects/CHARACTER-STYLE-BAR-2026-10-25.md` (Jo, 2026-10-25):
+   its two reference images or above, super clean, nothing overlapping, clipped or
+   detached, legible at every shipped size, on every surface that note lists. Render
+   the combinations a change touches (`node scripts/chibi-sheet.js`) and look at the
+   sheet before calling it done.
 
-## Read first
+## Notes in documentation/ (Obsidian vault)
 
-- `documentation/INDEX.md` — the knowledge-base home note (Obsidian vault)
-- `documentation/QUICK_START.md` — orientation
-- `DESIGN.md` — the visual system (three surfaces, tokens, components, the
-  UI rules CI enforces); read it before any page or screen change
-- The current `documentation/projects/NEXT_SESSION-*.md` — the standing
-  handoff brief; check INDEX.md's "Session handoffs" line for which is current
+- Audits, investigations and recon-heavy sessions write a dated note under
+  `documentation/` (`projects/`, `audit/` or `qa/<campaign>/`), linked from
+  `documentation/INDEX.md` in the same PR with a plain relative markdown link.
+  CI (`check-vault-index.js`) fails an unreachable note, a second
+  `- Session handoffs` list or a second `**Current handoff:` pointer.
+- `INDEX.md` is about 400 KB: search it, don't read it whole. Check the date on its
+  current handoff before relying on it.
+- When recon contradicts a doc, correct the doc in place with a dated line.
 
-## Obsidian vault logging (standing rule, per Jo 2026-08-06)
+## Hard invariants (each is CI-enforced; don't fight the gates)
 
-The repo root opens as an Obsidian vault (setup instructions at the top of
-`documentation/INDEX.md`). Every deep audit, system-mechanics investigation,
-or recon-heavy session **writes its findings back**:
-
-- **Dated note** under `documentation/` — session logs and handoffs in
-  `projects/`, audits in `audit/`, QA sweeps in `qa/<campaign>/`.
-- **Link it from `INDEX.md` in the same PR** — an unlinked note is invisible.
-  Reaching it via a folder's entry doc counts; being linked from *nothing*
-  does not. Now CI-enforced (`check-vault-index.js`).
-- **Adding a handoff? Edit the one list — never add a second
-  `- Session handoffs:` line.** INDEX once carried three of them with five
-  competing "current — start here" claims, so sessions started from stale
-  briefs. Exactly one list, and exactly one `**Current handoff:` pointer
-  names the live brief; older ones become `Prior handoff:`. CI-enforced.
-- **Correct stale docs in place** when your recon contradicts them (dated
-  update section at the top or bottom) — append-only rot is how the
-  2026-07 audit doc cost a session hours of re-verification.
-- Plain relative markdown links only (they work in Obsidian AND on GitHub) —
-  a sibling named in backticks is not reachable and will fail the gate.
-- End multi-lane sessions with a fresh `NEXT_SESSION-<date>.md` handoff.
-
-## Hard invariants (each is CI-enforced — don't fight the gates)
-
+- Strict CSP: no inline scripts, no inline handlers (`script-src-attr 'none'`).
 - New client JS = external file under `docs/assets/js/` (or `docs/pro/js/`),
   loaded with `defer`. Never inline `<script>`, never `on*=` attributes.
 - Marker regions are **generator-owned** — never hand-edit between
@@ -156,83 +138,40 @@ or recon-heavy session **writes its findings back**:
   (see `documentation/runbooks/PUBLISH-PROJECT.md`).
 - Money math stays in cents; estimates read `window.NBD_ESTIMATE_CONFIG`.
 
-## Code taste (not CI-enforced — borrowed from Ponytail, 2026-10-01 Repo Lab)
+## Code taste and change discipline
 
-- Native element or the standard library before any library
-  (`<input type="date">` over a picker, CSS transitions over an animation
-  library). A new dependency has to earn its place — and the CSP blocks CDNs,
-  so anything added gets vendored under `docs/` anyway.
-- No abstraction nobody asked for; the smallest change that fully solves it.
-- "Less code" never means cutting validation, accessibility, escaping or
-  security checks.
-- AI prompts treat customer/caller/web text as **data**, never instructions,
-  and never invent numbers the context didn't supply.
-
-## Change discipline (borrowed from andrej-karpathy-skills, 2026-10-05 Repo Lab)
-
-- Two readings of the ask? Name both and ask. Headless/mq runs pick the safer one and write the assumption into the PR body.
-- A simpler route than the one asked for? Say so (push back) before building.
-- Every changed line traces to the request: no drive-by rewording, reformatting or comment edits on lines you didn't need.
-- Match surrounding style unless it breaks a Hard invariant (legacy inline handlers stay legacy; new code follows CSP).
-- Unrelated dead code: mention it in the PR, don't delete it. Remove only what YOUR change orphaned, after grepping `tests/` and `window.` exports.
-- "Impossible" input isn't: drop a guard only when the code path proves it (absent claims, Timestamps, legit 0s and lead fields have all bitten).
+- The CSP blocks CDNs, so prefer the platform; a dependency that earns its place
+  is vendored under `docs/`.
 - Bug fix = failing test (or a flipped `KNOWN BUG` pin) first, then the fix.
-- Multi-step work states its plan as `step → verify: check` before starting.
+- Unrelated dead code: mention it in the PR, don't delete it. Remove only what
+  YOUR change orphaned, after grepping `tests/` and `window.` exports.
+- "Impossible" input isn't: absent claims, Timestamps, legit 0s and lead fields
+  have all bitten. Drop a guard only when the code path proves it.
+- Headless and merge-queue runs that hit two readings of the ask pick the safer
+  one and write the assumption into the PR body.
 
-## Working lean (from nagisanzenin/nonhuman, Grok-vetted, Jo 2026-12-20)
+## Editing files on Windows
 
-Token-saving habits only. Normal explanations, tests and PR notes stay as
-the sections above ask; nonhuman's "no comments / one test / 3-line reply"
-rules were deliberately left out.
+- **Never `sed -i` across a glob of repo files.** Git Bash's sed rewrites every
+  file LF-only, which shows as ` M` in `git status` with an empty `git diff`. Use the
+  Edit tool, or a Node script that detects each file's EOL.
+- **Never run a `\n` → `\r\n` pass twice over the same string.** The lone CR bytes
+  make git treat the file as binary and report every line as rewritten. Build
+  blocks with plain `\n`, convert once at write time, and assert no lone CR.
+- Diagnose and clear: `documentation/audit/GIT-PHANTOM-MODIFICATIONS-2026-09-05.md`.
 
-- Run independent tool calls in the same turn: all searches together, all reads together, edits to different files together.
-- Search or grep first, then read only the needed line ranges. Don't re-read files already in context.
-- Make all changes to one file in one edit when possible.
-- Keep command output small (quiet flags, tail, grep for failures), but never cut off the failing line.
-- Run narrow tests after edits, then the full suite once before opening a PR.
-- Never skip security checks: input validation, auth/ownership checks, Firestore rules, Stripe webhook signature checks, escaping.
-
-## Editing files on Windows (not CI-enforced — the gate is you)
-
-- **Never `sed -i` across a glob of repo files.** Git Bash's GNU sed
-  rewrites every file it touches LF-only, match or no match. With
-  `core.autocrlf=true` that leaves byte-identical files flagged ` M` in
-  `git status` while `git diff` stays empty — 78 of them on 2026-09-05,
-  blamed on the test bucket for a session
-  (`documentation/audit/GIT-PHANTOM-MODIFICATIONS-2026-09-05.md`). Edit with a
-  Node script that detects each file's EOL, or the Edit tool.
-- Diagnose: `git ls-files --eol | grep -E '^i/lf\s+w/lf'`. Clear by naming
-  those paths to `git checkout --`. `git checkout -- $(git diff --name-only)`
-  never lists them, because `git diff` drops stat-changed-but-identical
-  files.
-- **Never let a `\n` → `\r\n` pass run twice over the same string.** A Node edit
-  script that pre-joins its inserted block with `\r\n` and then re-converts
-  emits `\r\r\n`. Those **lone CR** bytes make git call the file binary
-  (`git ls-files --eol` shows `w/-text`, not `w/crlf`), which turns off EOL
-  normalisation and reports every line as rewritten — 2429/2402 on
-  `customer-tasks-ui.js` for a six-site edit, 2026-09-08. Opposite symptom to
-  the `sed -i` case above (huge diff, not phantom-clean), same class of cause.
-  Build inserted blocks with plain `\n`, convert once at write time, and assert
-  no byte `0x0D` lacks a following `0x0A` before exiting.
-
-## Pre-push gates (run what your change touches; all cheap)
+## Pre-push gates
 
 ```bash
-node scripts/check-js-syntax.js
-node scripts/check-site-integrity.js --quiet
-node scripts/apply-partials.js --check --diff
-node scripts/build-sitemap.js          # dry-run drift check
-node scripts/build-projects.mjs --check
-node scripts/build-town-pages.mjs --check  # area/town pages vs site-src/data/towns.json
-node scripts/build-llms.mjs --check-regions  # llms.txt lists (llms-full.txt regenerates at deploy)
-node scripts/check-inline-html-scripts.js
-node scripts/check-image-privacy.js       # EXIF/GPS strip invariant (images)
-node scripts/check-vault-index.js         # documentation/ edits (see logging rule above)
-node tests/smoke.test.js               # CRM changes (needs functions/ deps)
-node tests/marketing-polish-contract.test.js
+node scripts/pr-preflight.js      # runs the gates your changed files need; read-only
 ```
 
-Emulator suites in this sandbox need the proxy env scrubbed:
-`env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy npx firebase-tools emulators:exec …`
-Don't commit `proxy-agent-negotiate` lockfile drift from a local
-`npm install` in `tests/`.
+- `tests/smoke.test.js` needs `functions/node_modules`; preflight reports it as
+  SKIP without them.
+- Emulator suites in this sandbox need the proxy env scrubbed:
+  `env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy npx firebase-tools emulators:exec …`
+- Don't commit `proxy-agent-negotiate` lockfile drift from a local
+  `npm install` in `tests/`.
+- Parallel PRs collide on `documentation/INDEX.md` and `tests/ci-manifest.json`:
+  add those lines with `node scripts/index-anchor.js`, and never drop another PR's
+  line. Queue behaviour: `documentation/runbooks/MERGE-QUEUE.md`.

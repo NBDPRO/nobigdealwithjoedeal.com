@@ -21,6 +21,9 @@
 .cc-note,.cc-fine{margin:6px 0 0;font-size:var(--ui-fs-caption, 12px);color:var(--m);line-height:1.45;}
 .cc-warn{color:var(--t);}
 .cc-warn::before{content:"! ";font-weight:800;color:var(--red, #dc2626);}
+/* a load that failed, or numbers from before a refresh: the words, then Retry */
+.cc-old{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px;}
+.cc-old .cc-note{flex:1 1 200px;margin:0;}
 [data-cash-slot]{display:block;}
 [data-cash-slot]:empty{display:none;}
 /* the strip */
@@ -31,6 +34,7 @@
 .cc-compact .cc-ring{width:36px;height:36px;}
 .cc-compact .cc-num{font-size:18px;}
 .cc-compact .cc-open{margin:0;padding:0;border:0;flex:1 1 220px;}
+.cc-compact .cc-old{margin:0;flex:1 1 220px;}
 @media (max-width:480px){
   .cc-card{padding:14px 16px;}
   .cc-open .cc-btn{flex:1 1 auto;}

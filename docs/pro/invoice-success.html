@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Thank You for Your Payment</title>
+<title>Thank You</title>
 <meta name="robots" content="noindex">
 <style>
 :root{/* light brand world (visual audit 2026-07-19): homeowner lands here from a light Stripe checkout in a light portal journey — was dark rep chrome */--bg:#faf8f5;--s:#ffffff;--s2:#f4f1ec;--orange:#BD5728;--text:#12223D;--muted:#6b7280;--border:#e2e6ec;--green:#16a34a;}
@@ -20,6 +20,8 @@ h1{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:800;lett
 .receipt-note{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px;background:var(--s2);border:1px solid var(--border);border-radius:8px;margin-bottom:20px;font-size:13px;color:var(--muted);line-height:1.6;}
 .ref{font-size:11px;color:var(--muted);letter-spacing:.04em;margin-top:8px;}
 .ref b{color:#4a4a58;font-family:'Barlow Condensed',monospace;letter-spacing:.06em;}
+.back-link{display:block;min-height:44px;line-height:44px;margin-top:20px;border:1px solid var(--orange);border-radius:8px;color:var(--orange);font-weight:700;text-decoration:none;}
+.back-link[hidden]{display:none;}
 .close-note{font-size:12px;color:var(--muted);margin-top:22px;line-height:1.6;}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -30,7 +32,7 @@ h1{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:800;lett
 <div class="container">
   <div class="success-icon">✓</div>
   <h1>Thank You</h1>
-  <p class="sub">If your payment went through, our payment processor emails your receipt. Bank payments can take a few business days to clear. Your contractor will confirm any remaining balance on your project.</p>
+  <p class="sub">If your payment went through, our payment processor emails your receipt. A bank payment is still processing: it can take a few business days to clear, and it is not final until it does. Your contractor will confirm any remaining balance on your project.</p>
 
   <div class="receipt-note">
     <span>📧</span>
@@ -39,7 +41,9 @@ h1{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:800;lett
 
   <p class="ref" id="refLine" style="display:none;">Reference: <b id="refValue"></b></p>
 
-  <p class="close-note">You can safely close this window. If you have any questions about this payment, reply to the invoice email or contact your rep.</p>
+  <a class="back-link" id="backLink" hidden>Back to your project page</a>
+
+  <p class="close-note">You can safely close this window. To see your project page again, open the link your contractor sent you. If you have any questions about this payment, reply to the invoice email or contact your rep.</p>
 </div>
 
 <script type="module" src="js/pages/invoice-success.js"></script>

@@ -45,7 +45,7 @@ function ok(label, cond, detail) {
   const em = body(await call(marcusA, 'draft_email', { lead_id: 'qgL1', subject: 'Your quote', body: 'Hi Ann, your quote.', reason: 'follow-up', from: 'jd' })).item_id;
   ok('a bot draft is stored quinn: unchecked', !!em && (await get(em)).quinn.state === 'unchecked');
   let r = await send({ action: 'sent', id: em, subject: 'Your quote', body: 'Hi Ann, your quote.' });
-  ok('the owner\'s send without confirm is refused (failed-precondition), the draft still waits', !!r.err && r.err.code === 'failed-precondition' && /Not checked by Quinn/.test(r.err.message) && (await get(em)).status === 'pending', r.err ? r.err.message : 'sent');
+  ok('the owner\'s send without confirm is refused (failed-precondition), the draft still waits', !!r.err && r.err.code === 'failed-precondition' && /Not checked by Lincoln/.test(r.err.message) && (await get(em)).status === 'pending', r.err ? r.err.message : 'sent');
   const self = await call(marcusA, 'file_report', { title: 'Mine', text: 'My own report.' });
   const selfId = body(self).item_id;
   const qself = body(await call(quinnA, 'file_report', { title: 'Quinn report', text: 'Checked the week.' })).item_id;

@@ -213,7 +213,9 @@ Bookmark it; the link stays live as we work through the project.
     const url  = (ctx && ctx.url)  || '';
     const repName  = (ctx && ctx.repName)
       || (window._currentRep && (window._currentRep.displayName || window._currentRep.name))
-      || 'No Big Deal Home Solutions';
+      // No rep profile loaded: the company's name, else the signed-in person's
+      // (2026-12-22: every company's email was signed "No Big Deal Home Solutions").
+      || _co().name || (window._user && (window._user.displayName || window._user.email)) || '';
     const repPhone = (ctx && ctx.repPhone)
       || (window._currentRep && window._currentRep.phone)
       || '';
@@ -252,7 +254,7 @@ Bookmark it; the link stays live as we work through the project.
   // company is the tenant's own (window._brand); a blank part is left out.
   function _co() {
     let b = {};
-    try { b = (typeof window._brand === 'function' && window._brand()) || {}; } catch (_) {}
+    try { b = (typeof window._brand === 'function' && (window._msgBrand || window._brand)()) || {}; } catch (_) {}
     const c = b.contact || {};
     return { name: b.dbaName || b.legalName || b.displayName || '', phone: c.phone || '', email: c.email || '', site: c.website || '' };
   }
@@ -282,9 +284,9 @@ Bookmark it; the link stays live as we work through the project.
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', 'nbd-templates-title');
     overlay.style.cssText = `
-      position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
-      display:flex; align-items:center; justify-content:center; padding:20px;
-      font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
+position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
+display:flex; align-items:center; justify-content:center; padding:20px;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
 
     function renderList() {
       const all = list(channel);
@@ -297,26 +299,26 @@ Bookmark it; the link stays live as we work through the project.
         const starColor = isDef ? '#fbbf24' : 'var(--m,#9aa3b2)';
         const rowBorder = isDef ? '#fbbf24' : 'var(--br,#2a3344)';
         return `
-        <div style="display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid ${rowBorder}; border-radius:8px; margin-bottom:6px; background:var(--s2,#0f1419);">
-          <button data-template-pin="${escapeHtml(t.id)}" type="button"
-            aria-label="${isDef ? 'Unpin default' : 'Pin as default for ' + escapeHtml(t.channel.toUpperCase())}"
-            aria-pressed="${isDef ? 'true' : 'false'}"
-            title="${isDef ? 'Unpin default' : 'Pin as default for ' + t.channel.toUpperCase()}"
-            style="background:transparent; color:${starColor}; border:none; font-size:16px; line-height:1; cursor:pointer; padding:4px 6px; -webkit-tap-highlight-color:transparent;">
-            <span aria-hidden="true">${star}</span>
-          </button>
-          <div class="tlx-fx1-minw0">
-            <div class="tlx-fs13px-w600-ct">
-              <span style="display:inline-block; padding:1px 6px; border-radius:8px; font-size:9px; margin-right:6px; ${t.channel === 'sms' ? 'background:rgba(59,130,246,0.18); color:#3b82f6;' : 'background:rgba(139,92,246,0.18); color:#8b5cf6;'}">${t.channel.toUpperCase()}</span>
-              ${escapeHtml(t.name)}${t._seeded ? ' <span class="tlx-fs9px-cm">· seed</span>' : ''}${isDef ? ' <span class="tlx-fs9px-cfbbf24-w700">· DEFAULT</span>' : ''}
-            </div>
-            <div class="tlx-fs11px-cm-mt3px">${escapeHtml((t.body || '').slice(0, 90))}${(t.body || '').length > 90 ? '…' : ''}</div>
-          </div>
-          <button data-template-edit="${escapeHtml(t.id)}" type="button" aria-label="Edit ${escapeHtml(t.name)}" title="Edit"
-            class="tlm-bgtranspar-ct-bd1pxsolid">Edit</button>
-          <button data-template-delete="${escapeHtml(t.id)}" type="button" aria-label="Delete ${escapeHtml(t.name)}" title="Delete"
-            class="tlm-bgtranspar-cfb7185-bd1pxsolid">Delete</button>
-        </div>`;
+<div style="display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid ${rowBorder}; border-radius:8px; margin-bottom:6px; background:var(--s2,#0f1419);">
+<button data-template-pin="${escapeHtml(t.id)}" type="button"
+aria-label="${isDef ? 'Unpin default' : 'Pin as default for ' + escapeHtml(t.channel.toUpperCase())}"
+aria-pressed="${isDef ? 'true' : 'false'}"
+title="${isDef ? 'Unpin default' : 'Pin as default for ' + t.channel.toUpperCase()}"
+style="background:transparent; color:${starColor}; border:none; font-size:16px; line-height:1; cursor:pointer; padding:4px 6px; -webkit-tap-highlight-color:transparent;">
+<span aria-hidden="true">${star}</span>
+</button>
+<div class="tlx-fx1-minw0">
+<div class="tlx-fs13px-w600-ct">
+<span style="display:inline-block; padding:1px 6px; border-radius:8px; font-size:9px; margin-right:6px; ${t.channel === 'sms' ? 'background:rgba(59,130,246,0.18); color:#3b82f6;' : 'background:rgba(139,92,246,0.18); color:#8b5cf6;'}">${t.channel.toUpperCase()}</span>
+${escapeHtml(t.name)}${t._seeded ? ' <span class="tlx-fs9px-cm">· seed</span>' : ''}${isDef ? ' <span class="tlx-fs9px-cfbbf24-w700">· DEFAULT</span>' : ''}
+</div>
+<div class="tlx-fs11px-cm-mt3px">${escapeHtml((t.body || '').slice(0, 90))}${(t.body || '').length > 90 ? '…' : ''}</div>
+</div>
+<button data-template-edit="${escapeHtml(t.id)}" type="button" aria-label="Edit ${escapeHtml(t.name)}" title="Edit"
+class="tlm-bgtranspar-ct-bd1pxsolid">Edit</button>
+<button data-template-delete="${escapeHtml(t.id)}" type="button" aria-label="Delete ${escapeHtml(t.name)}" title="Delete"
+class="tlm-bgtranspar-cfb7185-bd1pxsolid">Delete</button>
+</div>`;
       }).join('');
       const empty = `<div class="tlx-p22px-tacenter-cm">No templates yet${channel ? ` for ${channel.toUpperCase()}` : ''}. Click + Add below.</div>`;
       return all.length ? items : empty;
@@ -327,41 +329,41 @@ Bookmark it; the link stays live as we work through the project.
       const t = template || { name: '', channel: channel || 'sms', subject: '', body: '' };
       const placeholders = '{firstName} · {lastName} · {fullName} · {greeting} · {address} · {portalUrl} · {repName} · {repPhone}';
       return `
-        <div class="tlx-mt12px-p14px-bgs2">
-          <h3 class="tlx-m0012px-fs14px-ct">${isNew ? 'New template' : 'Edit template'}</h3>
-          <div class="tlx-dflex-gap8px-mb10px">
-            <label class="tlx-fx1-fs11px-cm">
-              Name
-              <input id="nbd-tpl-name" type="text" value="${escapeHtml(t.name)}"
-                class="tlm-dblock-wd100-mt4px">
-            </label>
-            <label class="tlx-fs11px-cm-w600">
-              Channel
-              <select id="nbd-tpl-channel"
-                class="tlm-dblock-mt4px-p8px10px">
-                <option value="sms" ${t.channel === 'sms' ? 'selected' : ''}>SMS</option>
-                <option value="email" ${t.channel === 'email' ? 'selected' : ''}>Email</option>
-              </select>
-            </label>
-          </div>
-          <label id="nbd-tpl-subject-row" style="display:${t.channel === 'email' ? 'block' : 'none'}; margin-bottom:10px; font-size:11px; color:var(--m,#9aa3b2); font-weight:600;">
-            Subject
-            <input id="nbd-tpl-subject" type="text" value="${escapeHtml(t.subject || '')}"
-              class="tlm-dblock-wd100-mt4px">
-          </label>
-          <label class="tlx-dblock-fs11px-cm">
-            Body
-            <textarea id="nbd-tpl-body" rows="6"
-              class="tlm-dblock-wd100-mt4px-2">${escapeHtml(t.body || '')}</textarea>
-          </label>
-          <div class="tlx-fs10px-cm-mt6px">
-            Tokens: ${escapeHtml(placeholders)}
-          </div>
-          <div class="tlx-dflex-gap6px-jcflexend">
-            <button id="nbd-tpl-cancel" type="button" class="tlx-bgtranspar-cm-bd1pxsolid">Cancel</button>
-            <button id="nbd-tpl-save" type="button" class="tlx-bglineargr-cfff-bdnone" data-template-id="${escapeHtml(t.id || '')}">Save</button>
-          </div>
-        </div>`;
+<div class="tlx-mt12px-p14px-bgs2">
+<h3 class="tlx-m0012px-fs14px-ct">${isNew ? 'New template' : 'Edit template'}</h3>
+<div class="tlx-dflex-gap8px-mb10px">
+<label class="tlx-fx1-fs11px-cm">
+Name
+<input id="nbd-tpl-name" type="text" value="${escapeHtml(t.name)}"
+class="tlm-dblock-wd100-mt4px">
+</label>
+<label class="tlx-fs11px-cm-w600">
+Channel
+<select id="nbd-tpl-channel"
+class="tlm-dblock-mt4px-p8px10px">
+<option value="sms" ${t.channel === 'sms' ? 'selected' : ''}>SMS</option>
+<option value="email" ${t.channel === 'email' ? 'selected' : ''}>Email</option>
+</select>
+</label>
+</div>
+<label id="nbd-tpl-subject-row" style="display:${t.channel === 'email' ? 'block' : 'none'}; margin-bottom:10px; font-size:11px; color:var(--m,#9aa3b2); font-weight:600;">
+Subject
+<input id="nbd-tpl-subject" type="text" value="${escapeHtml(t.subject || '')}"
+class="tlm-dblock-wd100-mt4px">
+</label>
+<label class="tlx-dblock-fs11px-cm">
+Body
+<textarea id="nbd-tpl-body" rows="6"
+class="tlm-dblock-wd100-mt4px-2">${escapeHtml(t.body || '')}</textarea>
+</label>
+<div class="tlx-fs10px-cm-mt6px">
+Tokens: ${escapeHtml(placeholders)}
+</div>
+<div class="tlx-dflex-gap6px-jcflexend">
+<button id="nbd-tpl-cancel" type="button" class="tlx-bgtranspar-cm-bd1pxsolid">Cancel</button>
+<button id="nbd-tpl-save" type="button" class="tlx-bglineargr-cfff-bdnone" data-template-id="${escapeHtml(t.id || '')}">Save</button>
+</div>
+</div>`;
     }
 
     let mode = 'list'; // 'list' | 'edit'
@@ -369,23 +371,23 @@ Bookmark it; the link stays live as we work through the project.
 
     function shell() {
       return `
-        <div class="tlx-bgs-ct-bd1pxsolid">
-          <div class="tlx-dflex-aicenter-gap10px">
-            <span class="tlx-fs24px" aria-hidden="true">📝</span>
-            <h2 id="nbd-templates-title" class="tlx-fs17px-m0">Message templates</h2>
-            <button id="nbd-tpl-close-x" type="button" aria-label="Close"
-              class="tlm-mlauto-bgtranspar-cm">×</button>
-          </div>
-          <p class="tlx-fs11px-cm-m0014px">
-            Saved messages auto-fill the SMS / email composer when you share a portal link. Tokens like {firstName} and {portalUrl} get substituted before sending.
-          </p>
-          ${mode === 'edit' ? renderEditor(editingTemplate) : `
-            <div id="nbd-tpl-list">${renderList()}</div>
-            <div class="tlx-dflex-jcflexend-mt10px">
-              <button id="nbd-tpl-add" type="button" class="tlx-bgtranspar-corange-bd1pxsolid">+ Add template</button>
-            </div>
-          `}
-        </div>`;
+<div class="tlx-bgs-ct-bd1pxsolid">
+<div class="tlx-dflex-aicenter-gap10px">
+<span class="tlx-fs24px" aria-hidden="true">📝</span>
+<h2 id="nbd-templates-title" class="tlx-fs17px-m0">Message templates</h2>
+<button id="nbd-tpl-close-x" type="button" aria-label="Close"
+class="tlm-mlauto-bgtranspar-cm">×</button>
+</div>
+<p class="tlx-fs11px-cm-m0014px">
+Saved messages auto-fill the SMS / email composer when you share a portal link. Tokens like {firstName} and {portalUrl} get substituted before sending.
+</p>
+${mode === 'edit' ? renderEditor(editingTemplate) : `
+<div id="nbd-tpl-list">${renderList()}</div>
+<div class="tlx-dflex-jcflexend-mt10px">
+<button id="nbd-tpl-add" type="button" class="tlx-bgtranspar-corange-bd1pxsolid">+ Add template</button>
+</div>
+`}
+</div>`;
     }
 
     function rerender() {
@@ -556,33 +558,33 @@ Bookmark it; the link stays live as we work through the project.
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-labelledby', 'nbd-templates-picker-title');
       overlay.style.cssText = `
-        position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
-        display:flex; align-items:center; justify-content:center; padding:20px;
-        font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
+position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:var(--z-overlay,10000);
+display:flex; align-items:center; justify-content:center; padding:20px;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
 
       const channelLabel = channel === 'email' ? 'Email' : 'SMS';
       overlay.innerHTML = `
-        <div class="tlx-bgs-ct-bd1pxsolid-2">
-          <div class="tlx-dflex-aicenter-gap10px-2">
-            <span class="tlx-fs22px" aria-hidden="true">${channel === 'email' ? '📧' : '💬'}</span>
-            <h2 id="nbd-templates-picker-title" class="tlx-fs16px-m0">Pick ${escapeHtml(channelLabel)} template</h2>
-            <button id="nbd-tpl-pick-close" type="button" aria-label="Cancel"
-              class="tlm-mlauto-bgtranspar-cm">×</button>
-          </div>
-          <p class="tlx-fs11px-cm-m0012px">Tokens like {firstName} get filled in before the message opens.</p>
-          <div id="nbd-tpl-pick-list" class="tlx-dflex-flecolumn-gap6px">
-            ${templates.map((t, i) => `
-              <button data-tpl-pick="${escapeHtml(t.id)}" type="button" class="tlm-taleft-p10px12px-r8px">
-                <div class="tlx-mb4px">${escapeHtml(t.name)}${t._seeded ? ' <span class="tlx-fs10px-cm-w500">· default</span>' : ''}</div>
-                <div class="tlx-fs11px-cm-w400">${escapeHtml((t.body || '').slice(0, 80))}${(t.body || '').length > 80 ? '…' : ''}</div>
-              </button>
-            `).join('')}
-          </div>
-          <div class="tlx-dflex-gap6px-jcspacebet">
-            <button id="nbd-tpl-pick-default" type="button" class="tlx-bgtranspar-cm-bd1pxsolid-2">Use built-in default</button>
-            <button id="nbd-tpl-pick-cancel" type="button" class="tlx-bgtranspar-cm-bd1pxsolid-2">Cancel</button>
-          </div>
-        </div>`;
+<div class="tlx-bgs-ct-bd1pxsolid-2">
+<div class="tlx-dflex-aicenter-gap10px-2">
+<span class="tlx-fs22px" aria-hidden="true">${channel === 'email' ? '📧' : '💬'}</span>
+<h2 id="nbd-templates-picker-title" class="tlx-fs16px-m0">Pick ${escapeHtml(channelLabel)} template</h2>
+<button id="nbd-tpl-pick-close" type="button" aria-label="Cancel"
+class="tlm-mlauto-bgtranspar-cm">×</button>
+</div>
+<p class="tlx-fs11px-cm-m0012px">Tokens like {firstName} get filled in before the message opens.</p>
+<div id="nbd-tpl-pick-list" class="tlx-dflex-flecolumn-gap6px">
+${templates.map((t, i) => `
+<button data-tpl-pick="${escapeHtml(t.id)}" type="button" class="tlm-taleft-p10px12px-r8px">
+<div class="tlx-mb4px">${escapeHtml(t.name)}${t._seeded ? ' <span class="tlx-fs10px-cm-w500">· default</span>' : ''}</div>
+<div class="tlx-fs11px-cm-w400">${escapeHtml((t.body || '').slice(0, 80))}${(t.body || '').length > 80 ? '…' : ''}</div>
+</button>
+`).join('')}
+</div>
+<div class="tlx-dflex-gap6px-jcspacebet">
+<button id="nbd-tpl-pick-default" type="button" class="tlx-bgtranspar-cm-bd1pxsolid-2">Use built-in default</button>
+<button id="nbd-tpl-pick-cancel" type="button" class="tlx-bgtranspar-cm-bd1pxsolid-2">Cancel</button>
+</div>
+</div>`;
 
       function close(result) {
         _modalOpen = false;

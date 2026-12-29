@@ -90,7 +90,7 @@
     // 2026-11-15): town pages say "Book a free inspection", the siding and
     // gutter heroes say "Book a free estimate" and jump to this form.
     var heading = city ? ('Book a Free ' + esc(city) + ' Inspection')
-      : (service ? ('Book a Free ' + esc(service) + ' Estimate') : 'Book a Free Inspection');
+      : (service ? ('Book a Free ' + esc(service) + ' Estimate') : 'Book a Free Roof Check');
     // Optional per-host copy (2026-11-17, homepage): data-sub / data-ok / data-btn
     // override the sub line, the success message and the button label. Absent, the
     // defaults below apply, so every existing page renders exactly as before.

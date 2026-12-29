@@ -147,6 +147,8 @@ Files:
 Loaded by the layout engine through ScriptLoader once auth and the flags have
 loaded, only if `osSystemLayer` is on.
 
+> 2026-12-28: sync, photos and unread left the tray. The header has one sync button (`js/connection-status-btn.js`) and one bell; the bottom of the bell's list opens the Notification Center. The tray keeps storm, away, quiet and the clock.
+
 1. **Status tray**: a compact cluster at the right end of the header (desktop) and a slim status strip on phones. It shows:
    - **sync**: online / offline / "N photos waiting", from `NBDOfflineSync`
    - **notifications**: the unread count, from `NotifBell.getCount()`

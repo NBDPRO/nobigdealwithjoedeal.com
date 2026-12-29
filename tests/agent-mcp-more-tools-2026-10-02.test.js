@@ -7,7 +7,7 @@
  *   - collected_revenue — money collected (payments by date, refunds off),
  *     the same ledger as docs/pro/js/collected-revenue.js, run side by side
  *     here so the two can never drift.
- *   - Agent inbox: "✓ Add the N Quinn checked" bulk, and Quinn's flag notes
+ *   - Agent inbox: "✓ Add the N fact-checked" bulk, and Quinn's flag notes
  *     shown on the item.
  *
  * Run: node tests/agent-mcp-more-tools-2026-10-02.test.js

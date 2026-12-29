@@ -20,12 +20,18 @@
  * Kentucky insurance jobs never reach this file — sendEstimateEnvelope refuses
  * them (KRS 367.624 notices are on the deal page and the generated contract).
  *
- * Pure: input object in, { bytes, pages, fields, systemFields } out. No I/O.
+ * The same calls that draw a page also write `readable`: the document's words
+ * in order, as blocks a phone can lay out at reading size (esign-reading.js).
+ * It is recorded where the ink is drawn, so the two cannot say different
+ * things, and tests/esign-reading-view-2026-12-26.test.js compares them.
+ *
+ * Pure: input object in, { bytes, pages, fields, systemFields, readable } out. No I/O.
  * Money arrives in CENTS and is formatted here; nothing is recomputed.
  */
 'use strict';
 
 const KyLaw = require('./ky-insurance-law');
+const { latinize } = require('./pdf-latin');
 
 let _pdfLib = null;
 function pdfLib() {
@@ -50,7 +56,7 @@ function hexRgb(h) {
 const GREY = [0.35, 0.37, 0.42];
 
 function winAnsi(s) {
-  return String(s == null ? '' : s)
+  return latinize(s)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');
@@ -81,12 +87,14 @@ function wrap(font, text, size, width) {
 }
 
 class Layout {
-  constructor(doc, fonts) { this.doc = doc; this.f = fonts; this.page = null; this.pageIndex = -1; this.y = 0; }
+  constructor(doc, fonts) { this.doc = doc; this.f = fonts; this.page = null; this.pageIndex = -1; this.y = 0; this.read = []; }
   newPage() { this.page = this.doc.addPage([W, H]); this.pageIndex += 1; this.y = H - M; return this; }
   ensure(h) { if (this.y - h < M) this.newPage(); return this; }
   text(t, o) {
     const opts = Object.assign({ size: BODY, bold: false, gap: 4, x: M, width: W - 2 * M, color: [0.07, 0.08, 0.12] }, o || {});
     const font = opts.bold ? this.f.bold : this.f.reg;
+    const words = winAnsi(t).trim();
+    if (words) this.read.push(Object.assign({ k: 'text', t: words, s: opts.size }, opts.bold ? { b: 1 } : {}));
     wrap(font, winAnsi(t), opts.size, opts.width).forEach((ln) => {
       this.ensure(opts.size * 1.4);
       this.page.drawText(ln, { x: opts.x, y: this.y - opts.size, size: opts.size, font, color: pdfLib().rgb(...opts.color) });
@@ -96,6 +104,7 @@ class Layout {
     return this;
   }
   rule(gray, color, thickness) {
+    this.read.push({ k: 'rule' });
     this.ensure(10);
     this.page.drawLine({ start: { x: M, y: this.y }, end: { x: W - M, y: this.y }, thickness: thickness || 0.7, color: color ? pdfLib().rgb(...color) : pdfLib().rgb(gray || 0.75, gray || 0.75, gray || 0.78) });
     this.y -= 10;
@@ -110,7 +119,8 @@ class Layout {
  * input = {
  *   companyName, sellerAddress, title, estimateNumber, preparedDate (string),
  *   customer: { name, address, phone, email },
- *   lines: [{ name, quantity, lineTotalCents }], tierName, totalCents,
+ *   lines: [{ name, quantity, lineTotalCents }], scopeNote (one sentence under the scope, or ''), tierName, totalCents,
+ *   roofDetails: { valley, boot, drip } | null (the picks saved on the estimate; printed in the quote's own words),
  *   depositPlan: { label, valueText, summary, rows: [{ label, due, amountText }] } | null,
  *   signers: [{ id, name }],
  *   clauseSet: ClauseSet.renderV1 result + party (flag docClauseSetV1, set by the caller) | absent = today's document
@@ -193,8 +203,11 @@ async function buildEstimateContractPdf(input) {
       L.y -= 14;
     };
     tableHeader();
+    L.read.push({ k: 'rowhead', cells: ['Description', 'Qty', 'Amount'] });
     lines.forEach((ln) => {
       const desc = wrap(fonts.reg, winAnsi(ln.name || 'Line item'), 9.5, descW);
+      const row = { k: 'row', t: desc.join(' '), q: '', a: '' };
+      L.read.push(row);
       const h = desc.length * 9.5 * 1.35 + 3;
       const pageBefore = L.pageIndex;
       L.ensure(h);
@@ -204,8 +217,10 @@ async function buildEstimateContractPdf(input) {
       desc.forEach((d, k) => L.page.drawText(d, { x: M, y: top - 9.5 - k * 9.5 * 1.35, size: 9.5, font: fonts.reg }));
       const q = winAnsi(ln.quantity == null ? '' : String(ln.quantity)).slice(0, 18);
       if (q) L.page.drawText(q, { x: qtyX, y: top - 9.5, size: 9.5, font: fonts.reg });
+      row.q = q;
       if (ln.lineTotalCents != null && Number.isFinite(Number(ln.lineTotalCents))) {
         const a = money(ln.lineTotalCents);
+        row.a = a;
         L.page.drawText(a, { x: amtRight - fonts.reg.widthOfTextAtSize(a, 9.5), y: top - 9.5, size: 9.5, font: fonts.reg });
       }
       L.y -= h;
@@ -214,6 +229,17 @@ async function buildEstimateContractPdf(input) {
     L.text(i.tierName
       ? 'The ' + i.tierName + ' package, complete as described in your estimate.'
       : 'The work described in your estimate.', { gap: 2 });
+  }
+  if (i.scopeNote) L.text(i.scopeNote, { size: 9.5, gap: 2 });
+  const Scope = require('./estimate-scope-standard');
+  const details = i.roofDetails ? Scope.roofDetailLines(i.roofDetails) : [];
+  if (details.length) {
+    L.y -= 4;
+    L.ensure(40);
+    L.text('ROOF DETAILS', { size: 8.5, bold: true, gap: 3, color: LABEL });
+    details.forEach((d) => L.text(d.label + ': ' + d.text, { size: 9.5, gap: 2 }));
+    const colorLine = Scope.contractColorLine(i.roofDetails);
+    if (colorLine) L.text(colorLine, { size: 9.5, gap: 2 });
   }
   if (i.tierName && lines.length) L.text('Package: ' + i.tierName, { size: 9, gap: 2, color: [0.35, 0.37, 0.42] });
   L.y -= 4;
@@ -286,17 +312,20 @@ async function buildEstimateContractPdf(input) {
     L.page.drawText(winAnsi(s.name || ''), { x: M, y: sig.y - 12, size: 9, font: fonts.reg });
     fields.push({ id: 'sig_' + s.id, type: 'signature', page: L.pageIndex, x: sig.x, y: sig.y, w: sig.w, h: sig.h, required: true, label: label, role: s.id });
     fields.push({ id: 'date_' + s.id, type: 'date', page: L.pageIndex, x: date.x, y: date.y + 1, w: date.w, h: date.h, required: true, label: 'Date', role: s.id });
+    L.read.push({ k: 'sign', t: label, name: winAnsi(s.name || ''), sig: 'sig_' + s.id, date: 'date_' + s.id });
     L.y = top - SIG_BLOCK;
   });
 
   // ── FTC NOTICE OF CANCELLATION, in duplicate (16 CFR 429.1(b)) ─────────
   const systemFields = [];
   [1, 2].forEach((n) => {
+    L.read.push({ k: 'page' });
     L.newPage()
       .text('Federal Trade Commission Cooling-Off Rule (16 CFR 429.1). Copy ' + n + ' of 2 - Buyer. Detach and keep.', { size: 9, gap: 6, color: [0.35, 0.37, 0.42] })
       .text('NOTICE OF CANCELLATION', { size: 13, bold: true, gap: 10 });
     const dateTop = L.y;
     systemFields.push({ id: 'sys_ftc_date_' + n, type: 'text', page: L.pageIndex, x: M, y: dateTop - 16, w: 220, h: 16, required: false, label: 'Date of transaction', role: '__system' });
+    L.read.push({ k: 'line' });
     L.page.drawLine({ start: { x: M, y: dateTop - 17 }, end: { x: M + 220, y: dateTop - 17 }, thickness: 0.8, color: rgb(0, 0, 0) });
     L.y = dateTop - 20;
     L.text('(Date) - filled in with the date you sign', { size: 9, bold: true, gap: 10 });
@@ -305,14 +334,17 @@ async function buildEstimateContractPdf(input) {
       company + ', at ' + (i.sellerAddress || '________________________________') + ' NOT LATER THAN MIDNIGHT OF', { size: 10.5, bold: true, gap: 2 });
     const dlTop = L.y;
     systemFields.push({ id: 'sys_ftc_deadline_' + n, type: 'text', page: L.pageIndex, x: M, y: dlTop - 16, w: 220, h: 16, required: false, label: 'Cancellation deadline', role: '__system' });
+    L.read.push({ k: 'line' });
     L.page.drawLine({ start: { x: M, y: dlTop - 17 }, end: { x: M + 220, y: dlTop - 17 }, thickness: 0.8, color: rgb(0, 0, 0) });
     L.y = dlTop - 20;
     L.text('(Date) - three business days after the date you sign', { size: 9, bold: true, gap: 12 });
     L.text(KyLaw.CANCEL_LINE, { size: 10.5, bold: true, gap: 18 });
     L.ensure(60);
+    L.read.push({ k: 'line' });
     L.page.drawLine({ start: { x: M, y: L.y - 10 }, end: { x: M + 260, y: L.y - 10 }, thickness: 0.8, color: rgb(0, 0, 0) });
     L.y -= 14;
     L.text("(Date)", { size: 9.5, bold: true, gap: 16 });
+    L.read.push({ k: 'line' });
     L.page.drawLine({ start: { x: M, y: L.y - 10 }, end: { x: M + 260, y: L.y - 10 }, thickness: 0.8, color: rgb(0, 0, 0) });
     L.y -= 14;
     L.text("(Buyer's signature)", { size: 9.5, bold: true, gap: 0 });
@@ -329,7 +361,7 @@ async function buildEstimateContractPdf(input) {
 
   const bytes = await doc.save({ useObjectStreams: true });
   const pages = doc.getPages().map(() => ({ w: W, h: H, rotation: 0 }));
-  return { bytes, pages, fields, systemFields, clauseRefs: cs ? cs.refs.slice() : null };
+  return { bytes, pages, fields, systemFields, clauseRefs: cs ? cs.refs.slice() : null, readable: L.read };
 }
 
 /**

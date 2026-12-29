@@ -27,6 +27,22 @@ const fs = require('fs');
 const Module = require('module');
 
 const ROOT = path.join(__dirname, '..');
+const { loadInVm } = require('./lib/src-kit');
+// The text a rep sends from the customer card, run through the page's own code.
+async function referralText() {
+  const sent = [];
+  const win = { _leads: [{ id: 'L1', firstName: 'Jane', phone: '5135550100', referralCode: 'JANE-1' }], NBDComms: { sendSMS: async (m) => { sent.push(m); return { success: true }; } }, addEventListener() {} };
+  const ctx = loadInVm(['docs/pro/js/review-engine.js'], { window: win, document: { addEventListener() {}, readyState: 'loading' }, localStorage: { getItem: () => null, setItem() {} }, setTimeout: () => 0, setInterval: () => 0 });
+  await (ctx.window || win).ReviewEngine.sendReferralSMS('L1');
+  return sent.length ? sent[0].message : '';
+}
+// The email the server sends, from the template object in email-functions.js.
+function referralEmail() {
+  const file = fs.readFileSync(path.join(ROOT, 'functions/email-functions.js'), 'utf8');
+  const body = file.slice(file.indexOf('  referralCode: {'), file.indexOf('\n};', file.indexOf('  referralCode: {')));
+  const t = new Function('BRANDED_EMAIL_TEMPLATE', 'return {' + body + '};')((subject, content) => content).referralCode;
+  return t.subject + ' ' + t.html;
+}
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
   if (cond) { passed++; console.log('  ✓ ' + name); }
@@ -197,8 +213,12 @@ const jobEvent = (jobId, before, after) => ({ params: { leadId: 'L1', jobId }, d
     const rd = (r) => fs.readFileSync(path.join(ROOT, r), 'utf8');
     const rr = rd('functions/referral-rewards.js');
     ok('referral-rewards: no "project closed" bell, no "owed when their project closes"', !/'s project closed\./.test(rr) && !/owed when their project closes/.test(rr));
-    ok('the referral-code text says "once their project is paid in full"', /you get a \$100 bonus once their project is paid in full/.test(rd('docs/pro/js/review-engine.js')));
-    ok('the referral-code email says "paid in full"', /For every referred job that is paid in full, you'll receive a \$100 bonus!/.test(rd('functions/email-functions.js')));
+    // Joe dropped the $100 offer for now (Lincoln's check, J-049 line 31, 2026-12-25).
+    // Both messages are built by their own code and read as the customer gets them.
+    const refText = await referralText();
+    ok('the referral-code text offers a free Roof Check and no bonus', refText.indexOf('for a free Roof Check.') > 0 && refText.indexOf('JANE-1') > 0 && !/\$\d|bonus|inspection/i.test(refText), refText);
+    const refMail = referralEmail();
+    ok('the referral-code email carries the code and names no reward', refMail.indexOf('{referralCode}') > 0 && !/\$\d|bonus|earn|reward/i.test(refMail), refMail);
     ok('the warranty email\'s referral line says "paid in full"', /\$100 referral bonus for every referred job, once it is paid in full\./.test(rd('docs/pro/js/email_system.js')));
     ok('the referral document\'s terms say "paid in full"', /Bonus paid after the referred job is paid in full\./.test(rd('docs/pro/js/doc-preflight.js')));
     const all = rr + rd('docs/pro/js/review-engine.js') + rd('functions/email-functions.js') + rd('docs/pro/js/email_system.js') + rd('docs/pro/js/doc-preflight.js');

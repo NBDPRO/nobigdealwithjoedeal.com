@@ -20,6 +20,10 @@
  *   8. Lead spend — monthly spend per paid source + Thumbtack CSV import.
  *   9. "One decision to make" — free text, saved per week.
  *
+ * The page redraws under the person using it (a new lead, a cost saved, a fix
+ * made here), so draw() swaps only the sections that changed and carries over
+ * whatever is typed and not saved yet (J-095, 2026-12-28).
+ *
  * Linked from Home and Reports. Does not read or write Jo's personal tracker
  * (the personal bot reads only the tracker). Cost and spend figures are
  * CRM-only and owner-only (firestore.rules owner_numbers).
@@ -38,10 +42,15 @@
 
   let _data = null;        // last loaded inputs
   let _review = null;      // last computed review
-  let _note = null;        // this week's saved decision
+  let _note = '';          // the week's saved decision, as last read or saved
+  let _noteWeek = null;    // the week _note was really read for; anything else = not known, so never written over
+  let _noteSeq = 0;        // counts saves, so a read that started before one is not believed after it
   let _csv = null;         // parsed CSV awaiting save
   let _open = {};          // which gap lists are expanded
   let _loading = false;
+  let _page = null;        // the drawn page and the HTML of each of its sections
+  let _parts = [];
+  let _drawing = false;
 
   function host() { return document.querySelector(SCROLL_SEL); }
   function leadName(l) {
@@ -51,6 +60,7 @@
     return '<a class="wr-link" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(text || leadName(l)) + '</a>';
   }
   function money(c) { return N().fmtMoney(c); }
+  function exact(c) { const n = Number(c) || 0; return (n < 0 ? '-$' : '$') + (Math.abs(n) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function stageLabel(k) { return typeof window.stageLabel === 'function' ? window.stageLabel(k) : k; }
   function toast(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t || 'info'); }
   function ymd(ms) { return N().ymd(ms); }
@@ -77,9 +87,13 @@
       now,
     };
     const wk = N().weekKey(now);
+    const seq = _noteSeq;
     const note = await d.loadWeekNote(wk);
-    _note = note && typeof note.decision === 'string' ? note.decision : '';
+    if (seq !== _noteSeq) return;
+    if (note) { _note = noteText(note); _noteWeek = wk; }
+    else if (_noteWeek !== wk) _note = '';
   }
+  function noteText(n) { return n && typeof n.decision === 'string' ? n.decision.replace(/\r\n?/g, '\n') : ''; }
 
   function compute() {
     const R = window.NBDRevenue;
@@ -108,6 +122,68 @@
     _review.costs = N().costsNeeded(leads, _data.expenses);
     return _review;
   }
+
+  // ── Redraw without losing what is typed ─────────────────────────────
+  // Typed or picked here and not saved yet. A package pick saves by itself.
+  function unsaved(c) {
+    if (c.type === 'file' || c.dataset.wr === 'tier') return false;
+    if (c.type === 'checkbox') return c.checked !== c.defaultChecked;
+    if (c.tagName === 'SELECT') return c.selectedIndex > 0;
+    return c.value !== c.defaultValue || !!(c.validity && c.validity.badInput);
+  }
+  const fieldKey = (c) => [c.id, c.dataset.wr, c.dataset.id, c.dataset.month, c.dataset.key].join('|');
+  const fields = (el) => Array.prototype.slice.call(el.querySelectorAll('input, select, textarea'));
+
+  // Put `next` in place of `old`. A box in use moves across as it is, so its text and cursor stay.
+  function swap(old, next) {
+    const active = document.activeElement;
+    const keep = fields(old).filter((c) => c === active || unsaved(c));
+    const into = {};
+    if (keep.length) fields(next).forEach((c) => { into[fieldKey(c)] = c; });
+    let focus = null;
+    const moves = keep.map((c) => [c, into[fieldKey(c)], c.value]).filter((m) => m[1]);
+    old.replaceWith(next);
+    moves.forEach(([c, n, value]) => {
+      if (c.tagName === 'SELECT') {
+        if (Array.prototype.some.call(n.options, (o) => o.value === value)) n.value = value;
+        if (c === active) focus = n;
+        return;
+      }
+      n.replaceWith(c);
+      if (c.type !== 'checkbox' && c.defaultValue !== n.defaultValue) c.defaultValue = n.defaultValue;
+      if (c === active) focus = c;
+    });
+    if (focus) focus.focus({ preventScroll: true });
+  }
+
+  function draw(h, parts) {
+    _drawing = true;   // taking a box out of the page can fire its change/focusout; those are not his
+    try {
+      if (_page && _page.parentNode === h && _page.children.length === parts.length) {
+        parts.forEach((html, i) => {
+          if (html === _parts[i]) return;
+          const t = document.createElement('template');
+          t.innerHTML = html;
+          swap(_page.children[i], t.content.firstElementChild);
+        });
+      } else {
+        h.innerHTML = '<div class="wr-page">' + parts.join('') + '</div>';
+        _page = h.firstElementChild;
+      }
+      _parts = parts;
+    } finally { _drawing = false; }
+    showNote();
+  }
+
+  // The saved decision goes in the box only while nothing unsaved is in it.
+  function showNote() {
+    const b = document.getElementById('wrDecision');
+    if (!b || unsaved(b) || b.value === _note) return;
+    b.defaultValue = _note;
+    b.value = _note;
+    noteState('');
+  }
+  function noteState(text) { const s = document.getElementById('wrDecisionState'); if (s) s.textContent = text; }
 
   // ── Render ──────────────────────────────────────────────────────────
   function card(title, body, opts) {
@@ -252,16 +328,13 @@
 
     // 9: one decision
     const decide = card('🧭 One decision to make this week',
-      '<textarea class="wr-note" id="wrDecision" aria-label="This week’s decision" rows="3" maxlength="2000" placeholder="The one call this week’s numbers point to…">' + esc(_note || '') + '</textarea>' +
+      '<textarea class="wr-note" id="wrDecision" aria-label="This week’s decision" rows="3" maxlength="2000" placeholder="The one call this week’s numbers point to…"></textarea>' +
       '<div class="wr-row-end"><span class="wr-dim" id="wrDecisionState"></span><button type="button" class="wr-btn wr-btn-primary" data-wr="save-decision">Save</button></div>');
 
-    h.innerHTML =
-      '<div class="wr-page">' +
-        '<div class="wr-top"><div><div class="wr-title">Sunday review</div>' +
-          '<div class="wr-sub">' + esc(fmtD(start)) + ' – ' + esc(fmtD(end)) + ' · last 7 days</div></div>' +
-          '<button type="button" class="wr-btn wr-btn-ghost" data-wr="refresh">↻ Refresh</button></div>' +
-        money1 + rateCard + leadsCard + stuckCard + gaps + rrCard + spendCard + decide +
-      '</div>';
+    const top = '<div class="wr-top"><div><div class="wr-title">Sunday review</div>' +
+      '<div class="wr-sub">' + esc(fmtD(start)) + ' – ' + esc(fmtD(end)) + ' · last 7 days</div></div>' +
+      '<button type="button" class="wr-btn wr-btn-ghost" data-wr="refresh">↻ Refresh</button></div>';
+    draw(h, [top, money1, rateCard, leadsCard, stuckCard, gaps, rrCard, spendCard, decide]);
   }
 
   function monthOptions() {
@@ -292,14 +365,14 @@
       }).join('') + '</tr>';
     }).join('');
     const csv = _csv
-      ? '<div class="wr-csv-preview"><strong>' + esc(_csv.sourceLabel) + '</strong> — ' + _csv.rows.length + ' charges' + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') + ':<ul class="wr-list wr-list-tight">' +
-          Object.keys(_csv.byMonth).sort().reverse().map((m) => '<li>' + esc(m) + ': ' + money(_csv.byMonth[m]) + '</li>').join('') + '</ul>' +
+      ? '<div class="wr-csv-preview"><strong>' + esc(_csv.sourceLabel) + '</strong> — ' + _csv.rows.length + (_csv.rows.length === 1 ? ' row' : ' rows') + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') + ':<ul class="wr-list wr-list-tight">' +
+          Object.keys(_csv.byMonth).sort().reverse().map((m) => { const was = Number((months[m] || {})[_csv.key]) || 0; return '<li>' + esc(m) + ': <strong>' + exact(_csv.byMonth[m]) + '</strong>' + (was && was !== _csv.byMonth[m] ? ' <span class="wr-dim">replaces ' + exact(was) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
           '<div class="wr-row-end"><button type="button" class="wr-btn wr-btn-ghost" data-wr="csv-cancel">Cancel</button>' +
           '<button type="button" class="wr-btn wr-btn-primary" data-wr="csv-save">Save these months</button></div></div>'
       : '';
     return '<div class="wr-dim wr-small">Monthly spend per paid source. When a lead has no price of its own, its cost is that month’s spend ÷ that month’s leads from the source. Owner-only.</div>' +
       '<div class="wr-table-wrap"><table class="wr-table wr-spend">' + head + rows + '</table></div>' +
-      '<div class="wr-csv"><label class="wr-dim" for="wrCsvFile">Import a billing CSV (Thumbtack: Billing › Download) — date + amount columns:</label>' +
+      '<div class="wr-csv"><label class="wr-dim" for="wrCsvFile">Import a billing CSV (Thumbtack: Billing › Download) — date + amount columns. An amount of 0 sets that month to $0:</label>' +
         '<div class="wr-row-end"><select class="wr-sel" id="wrCsvSource" aria-label="Source the CSV is for">' +
           sources.map((s) => '<option value="' + esc(Nn.spendKey(s)) + '">' + esc(Nn.normalizeSource(s)) + '</option>').join('') + '</select>' +
           '<input type="file" id="wrCsvFile" accept=".csv,text/csv" class="wr-file"></div></div>' + csv;
@@ -367,29 +440,69 @@
       let n = 0;
       for (const id of ids) { if (await writeLead(id, fields)) n++; }
       toast('Reason set on ' + n + ' loss' + (n === 1 ? '' : 'es'), 'success');
+      if (n === ids.length) ['wrLostReason', 'wrLostNote'].forEach((x) => { const c = document.getElementById(x); if (c) c.value = ''; });
       recompute();
       return;
     }
-    if (a === 'save-decision') {
-      const t = (document.getElementById('wrDecision') || {}).value || '';
-      const ok = await D().saveWeekNote(_review.weekKey, t);
-      const s = document.getElementById('wrDecisionState');
-      if (ok) { _note = t; if (s) s.textContent = 'Saved for the week of ' + _review.weekKey; toast('Saved ✓', 'success'); }
-      else toast('Could not save the note', 'error');
-      return;
-    }
+    if (a === 'save-decision') { await saveDecision(); return; }
     if (a === 'csv-cancel') { _csv = null; render(); return; }
     if (a === 'csv-save') {
       if (!_csv) return;
       const ok = await D().mergeSpendMonths(_csv.byMonth, _csv.key);
-      if (ok) { toast('Spend saved for ' + Object.keys(_csv.byMonth).length + ' month(s)', 'success'); _csv = null; await refresh(); }
+      if (ok) { toast('Spend saved for ' + Object.keys(_csv.byMonth).length + ' month(s)', 'success'); _csv = null; const s = document.getElementById('wrCsvSource'); if (s) s.selectedIndex = 0; await refresh(); }
       else toast('Could not save the spend', 'error');
     }
   }
 
+  // A blank goes over a saved decision only when he emptied the box himself.
+  async function saveDecision() {
+    const b = document.getElementById('wrDecision');
+    if (!b || !_review) return;
+    const wk = _review.weekKey, text = b.value;
+    if (_noteWeek !== wk) {
+      const n = await D().loadWeekNote(wk);
+      if (!n) { toast('Could not check for a decision already saved this week. Nothing was saved; your words are still here.', 'error'); return; }
+      const had = noteText(n);
+      if (had.trim() && had !== text) {
+        if (!text.trim()) { _note = had; _noteWeek = wk; showNote(); toast('This week already has a decision saved. Here it is.', 'info'); return; }
+        const go = await window.nbdModal.confirm({ title: 'Replace this week’s decision?', body: 'Already saved: “' + had + '”', okLabel: 'Replace it', cancelLabel: 'Keep it' });
+        if (!go) return;
+      }
+      _note = had; _noteWeek = wk;
+    }
+    if (!text.trim() && !_note.trim()) { toast('Type the decision first', 'info'); return; }
+    if (!(await D().saveWeekNote(wk, text))) { toast('Could not save the note', 'error'); return; }
+    _noteSeq++;
+    _note = text; _noteWeek = wk;
+    b.defaultValue = text;
+    if (b.value === text) noteState('Saved for the week of ' + wk);
+    toast('Saved ✓', 'success');
+  }
+
+  async function saveSpend(t) {
+    const cents = N().dollarsToCents(t.value);
+    if (t.validity && t.validity.badInput) { toast('Enter the spend as a dollar amount', 'error'); return; }
+    if (t.dataset.sent === String(cents)) return;   // change and focusout both land here
+    t.dataset.sent = cents;
+    const ok = await D().saveSpendMonth(t.dataset.month, t.dataset.key, cents);
+    if (t.dataset.sent === String(cents)) delete t.dataset.sent;
+    if (!ok) { toast('Could not save the spend', 'error'); return; }
+    const m = _data.spend.months[t.dataset.month] = _data.spend.months[t.dataset.month] || {};
+    m[t.dataset.key] = cents;
+    if (N().dollarsToCents(t.value) === cents) t.defaultValue = t.value;
+    toast('Spend saved ✓', 'success');
+    recompute();
+  }
+  // A box carried across a redraw fires no change event when he leaves it, so its amount is saved here.
+  function onFocusOut(e) {
+    const t = e.target;
+    if (_drawing || !t || !t.dataset || t.dataset.wr !== 'spend' || !t.closest(SCROLL_SEL)) return;
+    if (unsaved(t) && N().dollarsToCents(t.value) !== N().dollarsToCents(t.defaultValue)) saveSpend(t);
+  }
+
   async function onChange(e) {
     const t = e.target;
-    if (!t || !t.closest || !t.closest(SCROLL_SEL)) return;
+    if (_drawing || !t || !t.closest || !t.closest(SCROLL_SEL)) return;
     const a = t.dataset && t.dataset.wr;
     if (a === 'tier') {
       const id = t.dataset.id, tier = t.value;
@@ -400,17 +513,7 @@
       }
       return;
     }
-    if (a === 'spend') {
-      const cents = N().dollarsToCents(t.value);
-      const ok = await D().saveSpendMonth(t.dataset.month, t.dataset.key, cents);
-      if (ok) {
-        const m = _data.spend.months[t.dataset.month] = _data.spend.months[t.dataset.month] || {};
-        m[t.dataset.key] = cents;
-        toast('Spend saved ✓', 'success');
-        recompute();
-      } else toast('Could not save the spend', 'error');
-      return;
-    }
+    if (a === 'spend') { await saveSpend(t); return; }
     if (t.id === 'wrCsvFile' && t.files && t.files[0]) {
       const f = t.files[0];
       if (f.size > 2 * 1024 * 1024) { toast('That file is over 2 MB — is it the billing CSV?', 'error'); return; }
@@ -448,6 +551,8 @@
       _wired = true;
       document.addEventListener('click', onClick);
       document.addEventListener('change', onChange);
+      document.addEventListener('focusout', onFocusOut);
+      document.addEventListener('input', (e) => { if (e.target && e.target.id === 'wrDecision') noteState(''); });
       window.addEventListener('nbd:expenses-changed', () => { if (host() && _data) refresh(); });
       window.addEventListener('nbd:data-refreshed', (e) => {
         const src = e && e.detail && e.detail.source;

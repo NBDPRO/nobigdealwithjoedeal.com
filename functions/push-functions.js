@@ -13,7 +13,7 @@
  *      module.exports = { ...pushFunctions, ...otherFunctions };
  *
  * FIRESTORE SCHEMA EXPECTATIONS:
- *   - users/{uid}/notificationPrefs { newLead, appointmentReminder, followUpDue, claimUpdate, teamActivity, d2dStreak }
+ *   - users/{uid}/notificationPrefs { newLead, appointmentReminder, followUpDue, claimUpdate, teamActivity, d2dStreak, customerActivity }
  *   - users/{uid}/fcmTokens/{tokenHash} { token, device, createdAt, lastActive }
  *   - leads/{leadId} { assignedTo, claim_stage, createdAt, ... }
  *   - knocks/{knockId} { userId, repId, companyId, address, homeowner,
@@ -902,5 +902,6 @@ module.exports = {
   // `exports.*`): reference the bindings directly. `exports.sendPushNotification`
   // is undefined, which silently exported two dead keys until 2026-10-12.
   sendPushNotification,
+  isNotificationEnabled,
   getUserFCMTokens
 };

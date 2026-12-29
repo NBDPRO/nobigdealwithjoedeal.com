@@ -107,7 +107,7 @@ export function valleys() {
   const svg = new Svg({
     id: 'valley', scale: 4.5, origin: [300, 690],
     title: 'Roof valleys: open metal valley and closed-cut valley',
-    desc: 'Two ways to build a valley where two roof slopes meet. Left: an open valley, with ice and water shield under a metal valley liner; the shingles on both sides are cut back so the metal shows, narrowest at the top and widening toward the eave. Right: a closed-cut valley, with ice and water shield centred in the valley; the shingles from one slope run across the valley, and the shingles from the other slope are cut in a straight line 2 inches back from the valley centre, with no nails within 6 inches of the centre. A fully woven valley is not one of the methods the GAF or TAMKO instructions show for these laminated shingles, so NBD does not weave valleys.',
+    desc: 'Two ways to build a valley where two roof slopes meet. Left: an open valley, with ice and water shield under a metal valley liner; the shingles on both sides are cut back so the metal shows, narrowest at the top and widening toward the eave. Right: a closed-cut valley, with ice and water shield centred in the valley; the shingles from one slope run across the valley, and the shingles from the other slope are cut in a straight line 2 inches back from the valley centre, with no nails within 6 inches of the centre. California style and woven valleys are not drawn here. GAF says not to weave its Timberline shingles.',
   });
   const DX = 560;
   svg.add(valleyPanel(svg, { dx: 0, kind: 'open' }));
