@@ -2457,7 +2457,9 @@ service cloud.firestore {
       // source + path are frozen too, and a client may never CREATE a
       // source:'homeowner' photo: getHomeownerPortalView signs a homeowner
       // photo's `path` with the admin SDK (review R3-3, 2026-10-06). Only the
-      // portal upload (admin SDK) writes those photos.
+      // portal upload (admin SDK) writes those photos. source:'crew_link' is the
+      // same: only crewPhotoUpload (admin SDK, 2026-12-29) files a crew's photo,
+      // and nobody can rename the crew on it afterwards.
       // Object-path fields (2026-10-06, follow-up to R3-2/R3-3): storagePath,
       // thumbStoragePath and path are read by admin-SDK servers that sign,
       // download or delete the object (reel/social studio, money-paper plate,
@@ -2484,7 +2486,7 @@ service cloud.firestore {
         return ownPhotoObject(request.resource.data.get(field, null));
       }
       allow update: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin())
-        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes'])
+        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes', 'crewName', 'crewLinkId'])
         && writeOnce('originalUrl') && writeOnce('originalStoragePath')
         && leadIdStable()
         && (didNotChange(['storagePath']) || photoPathFieldOk('storagePath'))
@@ -2497,6 +2499,7 @@ service cloud.firestore {
       // still passes, as before.
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
         && request.resource.data.get('source', '') != 'homeowner'
+        && request.resource.data.get('source', '') != 'crew_link'
         && request.resource.data.get('originalSha256', null) == null
         && request.resource.data.get('originalBytes', null) == null
         && photoPathFieldOk('storagePath')
@@ -5005,6 +5008,13 @@ service cloud.firestore {
     // homeowner's redacted project view, so clients get no direct
     // access. The homeowner-facing page talks to the HTTP endpoint.
     match /portal_tokens/{token} {
+      allow read, write: if false;
+    }
+
+    // ── CREW PHOTO LINKS (admin-SDK only) ──────────────
+    // functions/crew-photo-link.js (2026-12-29): the doc id is the SHA-256 of a
+    // no-login link's token. The office page asks the crewPhotoLink callable.
+    match /crew_photo_links/{tokenHash} {
       allow read, write: if false;
     }
 

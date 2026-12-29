@@ -651,6 +651,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
+// +384 B customer page, deliberate (2026-12-29, needs Joe's OK with the merge): the crew photo link, one line in
+// production.js that fetches js/crew-photo-link.js where flag crewPhotoLink is on, and the Crew tag on a photo tile.
+// Not measured (no esbuild where it was written); lower it to what CI reports. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 384;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

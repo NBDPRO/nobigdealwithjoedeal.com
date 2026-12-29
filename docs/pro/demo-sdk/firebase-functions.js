@@ -224,6 +224,7 @@ const WOULD = {
   countersignDocument: 'sign your side of a document the homeowner signed',
   createTeamInvite: 'email a team invite',
   createPortalToken: 'create a customer portal link',
+  crewPhotoLink: 'make a photo link for a crew',
   createReportShareToken: 'create a shareable report link',
   createDealAcceptToken: 'create a deal acceptance link',
   replyToPortalMessage: 'reply to the homeowner in their portal',

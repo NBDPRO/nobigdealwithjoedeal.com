@@ -489,6 +489,12 @@ exports.revokeDocumentLink = estimateSend.revokeDocumentLink;
 exports.docLinkPing = require('./doc-link-ping').docLinkPing;
 exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSweep;
 
+// Crew photo link (2026-12-29, plan 4.3b, off behind the per-login flag crewPhotoLink): the office makes a link that
+// lets a crew add photos to one job with no login; crewPhotoUpload (/api/crew-photos) is the page's only door.
+const crewPhotoLink = require('./crew-photo-link');
+exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
+exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
+
 // Pixel World DRAFT TEXT (2026-10-11): ONE template text draft for ONE lead into
 // the Agent inbox, server-built wording, never sent. See functions/pixel-draft.js.
 const pixelDraft = require('./pixel-draft');

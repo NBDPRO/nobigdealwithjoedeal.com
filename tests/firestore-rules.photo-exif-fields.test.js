@@ -109,6 +109,17 @@ async function run() {
   await check('an ordinary edit on a photo with none of these fields still saves', 'allow', updateDoc(doc(solo, 'photos/P1'), { description: 'north slope' }));
   await check('a new photo CANNOT arrive with its own fingerprint', 'deny', setDoc(doc(solo, 'photos/P9'), engineDoc('co-a', 'L1', { originalSha256: 'c'.repeat(64) })));
 
+  // ── A crew photo link's photo (2026-12-29): only the server files one ──
+  await check('a browser CANNOT file a photo as a crew\'s', 'deny', setDoc(doc(solo, 'photos/P10'), engineDoc('co-a', 'L1', { source: 'crew_link', crewName: 'Mike' })));
+  await check('nor turn an ordinary photo into one', 'deny', updateDoc(doc(solo, 'photos/P1'), { source: 'crew_link' }));
+  await seed('C1', { source: 'crew_link', crewName: 'Mike', crewLinkId: 'abc', sharedWithHomeowner: false });
+  await check('the owner CANNOT rename the crew on it', 'deny', updateDoc(doc(solo, 'photos/C1'), { crewName: 'Someone else' }));
+  await check('the owner CAN edit it and share it like any photo', 'allow', updateDoc(doc(solo, 'photos/C1'), { description: 'ridge', sharedWithHomeowner: true }));
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'crew_photo_links/h1'), { leadId: 'L1', companyId: 'co-a', createdBy: 'co-a' }));
+  const { getDoc } = require('firebase/firestore');
+  await check('nobody reads a link record, its maker included', 'deny', getDoc(doc(solo, 'crew_photo_links/h1')));
+  await check('nor writes one', 'deny', setDoc(doc(solo, 'crew_photo_links/h2'), { leadId: 'L1', companyId: 'co-a' }));
+
   await env.cleanup();
   const bad = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ✓ ' : '  ✗ ') + r.label + (r.ok ? '' : '  >>> ' + r.note)));
