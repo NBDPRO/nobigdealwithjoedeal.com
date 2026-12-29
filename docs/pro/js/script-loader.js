@@ -416,7 +416,7 @@
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=15',
-      'js/photo-report.js?v=13'
+      'js/photo-report.js?v=14'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
