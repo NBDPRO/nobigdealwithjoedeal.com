@@ -128,10 +128,13 @@ const PRICING = {
     wood:         { good: [7, 10],    better: [10, 13],   best: [13, 17] }
   },
   sidingRepair: [400, 3500],
-  // Gutters $/linear ft installed
+  // Gutters $/linear ft installed, old gutters taken off. Published range
+  // (2026-12-29): the low end a one-story house, the high end a two-story one.
+  // The form never asks for a gutter type, so both names carry one range. Joe's
+  // own prices live in the company's settings in NBD Pro and stay out of here.
   gutters: {
-    aluminum: [9, 14],
-    seamless: [12, 22]
+    aluminum: [17, 23],
+    seamless: [17, 23]
   },
   // Storm damage: NO dollar range (2026-10-14, Jo). A deductible range was
   // an invented number, and what an insurance claim pays is between the
