@@ -397,6 +397,7 @@
     const ctx = currentContext;
     try {
       if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm && window.ScriptLoader) throw new Error('Could not load the next step. Check your connection and try again.');
       const term = window.NBDSendTerm ? await window.NBDSendTerm.askForDocument({ leadId: ctx.leadId, type: ctx.signPanelOpts.docType }) : { validThrough: '' };
       if (!term) return;
       flashStatus('Sending signing link…');

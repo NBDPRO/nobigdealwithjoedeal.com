@@ -1626,7 +1626,10 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   // quote could not be read. No quote on the deal: the Sales Links setting.
   async function _askLastDay(deal, send) {
     try {
-      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm && window.ScriptLoader) {
+        await window.ScriptLoader.load('js/send-term.js?v=1');
+        if (!window.NBDSendTerm) throw new Error('send-term.js did not load');
+      }
       if (!window.NBDSendTerm) return { validThrough: '' };
       return await window.NBDSendTerm.askForEstimate(deal.estimateId, { days: _dealLinkDays(), send: send });
     } catch (e) {
