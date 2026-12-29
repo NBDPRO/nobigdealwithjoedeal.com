@@ -1,0 +1,46 @@
+/* conversation.css: one conversation per customer (flag customerConversation, 2026-12-29).
+   Top: the customer page's section (js/conversation-panel.js). Bottom: the dashboard's inbox
+   (js/conversation-inbox.js), which sits on follow-up-board.css for its overlay, rows and buttons.
+   Theme tokens only. The 44px buttons are for thumbs. */
+.cnv { padding: 16px; }
+.cnv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.cnv-head .panel-title { margin: 0; }
+.cnv .btn { min-height: 44px; }
+
+/* The facts stay in view while the page scrolls through the conversation, just under the section bar. */
+.cnv-facts { position: sticky; top: calc(var(--jump-nav-h, 48px) + env(safe-area-inset-top, 0px)); z-index: 4; display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 12px; padding: 10px 12px; background: var(--s2); border: 1px solid var(--br); border-radius: 8px; }
+.cnv-fact { min-width: 0; }
+.cnv-fact dt { font-size: 11px; font-weight: 700; color: var(--m); }
+.cnv-fact dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--t); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cnv-owe dd { color: var(--ui-accent-text, var(--t)); }
+
+.cnv-list { list-style: none; margin: 0 0 12px; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; overscroll-behavior: contain; }
+.cnv-day { align-self: center; margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--m); }
+.cnv-row { max-width: 82%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--br); border-radius: 12px; background: var(--s2); color: var(--t); }
+.cnv-in { align-self: flex-start; }
+.cnv-out { align-self: flex-end; background: var(--s3); }
+.cnv-tap { border-style: dashed; background: none; }
+.cnv-meta { font-size: 12px; color: var(--m); }
+.cnv-kind { font-weight: 700; color: var(--t); }
+.cnv-title { margin-top: 2px; font-size: 13px; font-weight: 700; }
+.cnv-text { margin-top: 2px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cnv-open { min-height: 44px; min-width: 44px; margin: 0 0 -8px -12px; padding: 0 12px; background: none; border: 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--ui-accent-text, var(--t)); text-decoration: underline; cursor: pointer; }
+.cnv-urgent { display: inline-block; padding: 1px 8px; border: 1px solid var(--red); border-radius: 100px; font-size: 12px; font-weight: 700; color: var(--ui-danger-text, var(--red)); }
+.cnv-older { display: block; margin: 0 auto 8px; }
+.cnv-warn { margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--gold); border-radius: 8px; font-size: 13px; color: var(--t); }
+.cnv-empty { padding: 24px 12px; text-align: center; color: var(--m); }
+.cnv-reply { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--br); }
+.cnv-reply-l { font-size: 13px; font-weight: 700; }
+.cnv-hint { margin: 8px 0 0; font-size: 12px; color: var(--m); }
+.cnv-found { outline: 3px solid var(--orange); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .cnv-row { max-width: 92%; }
+  .cnv-facts { gap: 6px 16px; }
+  .cnv-list { max-height: 65vh; }
+}
+
+/* ── the inbox ── */
+.cnv-said { margin-top: 6px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.cnv-row-urgent { border-color: var(--red); }
+.cnv-btn-n:empty { display: none; }
+.cnv-btn-n { margin-left: 4px; padding: 1px 6px; border-radius: 100px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; }
