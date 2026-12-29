@@ -571,7 +571,7 @@
     // SMS ack gates on a stored record (TCPA fix, 2026-09-04; see #1377).
     var payload = { name: fn, phone: ph, address: S.address || $('rc-address').value.trim(), source: '/roof-check', story: storyLine(), tcpaConsent: consent === true,
       // Which wording this copy of the page showed (tcpa-consent.js consentVersionShown).
-      tcpaConsentShown: $('rc-consent').getAttribute('data-consent-version') };
+      tcpaConsentShown: ($('rc-consent').dataset || {}).consentVersion || '' };
     if (em) payload.email = em;
     // The point the storm history was built for: the follow-up email finds the
     // same server-built report for its measured-gust line; the CRM lead gets lat/lng.
