@@ -1,0 +1,18 @@
+/* Supplement packet (supplement.hbs). */
+.sp-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16pt; margin-bottom: 10pt; }
+.sp-top h1 { margin: 2pt 0; }
+.sp-total { text-align: right; }
+.sp-amount { font-size: 18pt; font-weight: 700; }
+.sp-letter { line-height: 1.55; margin-bottom: 6pt; }
+.sp-lines { margin-bottom: 12pt; }
+.sp-lines td { vertical-align: top; }
+.sp-n { width: 5%; }
+.sp-code { width: 13%; }
+.sp-qty { width: 14%; }
+.sp-amt { width: 14%; }
+.sp-small { font-size: 8.5pt; color: var(--nbd-ink-muted); margin-top: 2pt; }
+.sp-see { font-weight: 700; margin-top: 2pt; }
+.sp-strong td { font-weight: 700; font-size: 11pt; border-top: 1pt solid var(--nbd-charcoal); }
+.sp-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; }
+.sp-photos img { display: block; width: 100%; height: 190pt; object-fit: contain; background: #F4F4F2; }
+.sp-photos figcaption { font-size: 9pt; margin-top: 3pt; }

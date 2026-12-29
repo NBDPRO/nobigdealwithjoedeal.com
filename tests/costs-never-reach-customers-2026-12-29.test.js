@@ -14,7 +14,8 @@
  *   D. invoice lines built from an estimate (invoice-from-estimate.js)
  *   E. the quote on screen and the server PDF's data (estimate-finalization.js,
  *      estimate-v2-ui.js)
- *   F. the check itself: it fails when a cost is let through
+ *   F. the crew sheet and the supplement packet PDFs (job-paper-pdf.js): not a cost, a homeowner's phone or an office note
+ *   G. the check itself: it fails when a cost is let through
  *
  * A new customer page or document belongs in here too.
  * Nothing is sent: no network (global fetch throws).
@@ -393,7 +394,30 @@ async function post(fn, body) { const r = mkRes(); await fn(mkReq({ body }), r);
     });
   }
 
-  console.log('\nF. the check itself');
+  console.log('\nF. the crew sheet and the supplement packet');
+  {
+    const PAPER = require(fnPath('job-paper-pdf.js'));
+    const PRIVATE = { phone: '(513) 555-0142', altPhone: '5135550143', email: 'sam@example.test', notes: 'OFFICE-ONLY note', internalNotes: 'OFFICE-ONLY note', claimNumber: 'CLM-9917', deductible: 1500, insCarrier: 'Example Mutual' };
+    const typed = 'Back gate sticks. Call 513-555-0142. We paid ' + COST.expense + ' for it. Cost $' + COST.hardCost + '. Claim CLM-9917.';
+    const signed = est({ signatureStatus: 'signed', addr: '1 Main St, Cincinnati, OH 45202', raw: 1739, pl: '6/12', internalNotes: 'OFFICE-ONLY note', claim: { number: 'CLM-9917', deductible: 1500 } });
+    signed.signedPrice = { fields: Object.assign({ grandTotal: 14000, rows: ROWS.map((r) => Object.assign({}, r, { note: typed, cost: COST.lineCost })), tier: 'better', mode: 'cash' }, MONEY), totalCents: 1400000, at: Date.now() };
+    const item = (over) => Object.assign({ code: 'RFG RIDG', name: 'Ridge cap', unit: 'LF', quantity: 40, materialCostPerUnit: COST.matUnit, laborCostPerUnit: COST.labUnit, lineTotal: COST.lineCost, buyPrice: COST.buy, margin: COST.margin, kind: 'missed', justification: 'Left off the first scope.', internalNotes: 'OFFICE-ONLY note', photos: [{ id: 'ph1', url: 'https://files.example/original.jpg?gps=39.1' }] }, over);
+    const sup = { leadId: 'lead-1', parentEstimateId: 'e1', userId: 'u1', companyId: 'u1', version: 1, status: 'draft', reason: 'Ridge cap left off', createdAt: '2026-12-29T12:00:00Z', originalTotal: 14000, supplementOverhead: 100, supplementProfit: 100, supplementTotal: 12000,
+      supplementMaterial: COST.materialCost, supplementLabor: COST.laborCost, settingsSnapshot: { materialMarkupPct: COST.markupPct }, addedItems: [item()],
+      modifiedItems: [Object.assign(item({ originalQuantity: 10, newQuantity: 14, deltaQuantity: 4 }), { originalCode: 'RFG DRPE-AL', name: 'Drip edge', deltaMaterial: COST.matTotal, deltaLabor: COST.labTotal, deltaLineTotal: COST.lineCost })], internalNotes: 'OFFICE-ONLY note', costBasis: COST.basis };
+    world(signed, { 'supplements/s1': sup, 'photos/ph1': { leadId: 'lead-1', companyId: 'u1', userId: 'u1', lat: 39.1, lng: -84.5, url: 'https://files.example/original.jpg?gps=39.1', urls: { full: 'https://b1.example/photos/u1/_variants/a_full.webp' } },
+      'leads/lead-1/jobs/j1/orders/o1': { status: 'planned', total: COST.expense, notes: 'OFFICE-ONLY note', items: [{ name: 'Starter', qty: 4, unit: 'bundles', price: COST.buy, cost: COST.lineCost }] } });
+    Object.assign(W.docs['leads/lead-1'], PRIVATE, { accessNotes: typed, crewSheet: { estimateId: 'e1', jobId: 'j1', work: 'Hand work', notes: typed, crewPay: COST.crewDay } });
+    const ctx = { db: makeDb(), bucket: { name: 'b1.example' }, uid: 'u1', token: {}, companyId: 'u1', company: { footerName: 'Acme Roofing LLC', isNbd: false }, mayOpen: async (_d, _t, uid, l) => l.userId === uid, flagOn: async () => true, reencode: async () => Buffer.from(''), HttpsError };
+    const crew = (await PAPER.prepare('crewSheet', { leadId: 'lead-1' }, ctx)).payload, packet = (await PAPER.prepare('supplement', { leadId: 'lead-1', supplementId: 's1' }, ctx)).payload;
+    ok('both are written (gate)', crew.stages.length > 0 && crew.materials.length === 1 && packet.added.length === 1 && packet.adjusted.length === 1 && packet.photos.length === 1, JSON.stringify([crew.stages.length, crew.materials, packet.photos]));
+    clean('the crew sheet', crew);
+    clean('the supplement packet', packet);
+    ok('neither holds an office note, a phone, an email or a photo\'s place or file', !/OFFICE-ONLY|555-?014|555014|sam@|gps|39\.1|original\.jpg/.test(JSON.stringify([crew, packet])));
+    ok('the crew sheet holds no price, claim number, carrier or deductible either', !/\$|CLM-9917|Example Mutual|deductible|14,?000/i.test(JSON.stringify(crew)) && /Back gate sticks\./.test(JSON.stringify(crew)), JSON.stringify(crew).slice(0, 300));
+  }
+
+  console.log('\nG. the check itself');
   ok('a cost as dollars, with a comma, as cents, and as a key are each caught',
     [{ a: 3187.43 }, { a: '$3,187.43' }, { a: 318743 }, { laborCost: 1 }].every((x) => leaks(x).length > 0) && leaks({ grandTotal: 14000, lines: [{ name: 'Tear-off', lineTotal: 3000 }] }).length === 0);
   ok('the raw estimate itself fails it', leaks(est()).length > 20, String(leaks(est()).length));

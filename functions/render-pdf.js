@@ -81,6 +81,8 @@ const TEMPLATES = {
   changeOrder:{ file: 'changeOrder.hbs',docType: 'Change Order',         seal: 'Change Order' },
   receipt:    { file: 'receipt.hbs',    docType: 'Payment Receipt',      seal: 'Receipt' },
   packet:     { file: 'packet.hbs',     docType: 'Paid Job Packet',      seal: 'Paid in Full' }, // data.packet only (job-packet.js)
+  crewSheet:  { file: 'crewSheet.hbs',  docType: 'Crew Sheet',           seal: 'Crew Sheet' },   // data.job only (job-paper-pdf.js)
+  supplement: { file: 'supplement.hbs', docType: 'Supplement Request',   seal: 'Supplement' },   // data.job only (job-paper-pdf.js)
   // photoReport:{ file: 'photoReport.hbs',docType: 'Photo Report',     seal: 'Photo Report' },
 };
 
@@ -822,6 +824,18 @@ async function preparePacket(ask, request, companyId) {
   });
 }
 
+/** The crew sheet or the supplement packet: who may make it, and everything on it (job-paper-pdf.js prepare). */
+async function prepareJobPaper(kind, ask, request, companyId) {
+  const db = getFirestore(), { uid, token } = request.auth, claims = token || {};
+  const guard = require('./tenant-guard');
+  if (await guard.isGhost(uid, claims, db)) throw new HttpsError('permission-denied', guard.GHOST_MESSAGE);
+  return require('./job-paper-pdf').prepare(kind, ask, {
+    db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucket: getStorage().bucket(), HttpsError,
+    mayOpen: require('./document-view')._isAuthorized, reencode: require('./photo-reencode').reencodePhoto,
+    flagOn: (flag) => require('./doc-evidence').flagForUid(db, uid, { flag }),
+  });
+}
+
 exports.renderPdf = onCall(
   {
     region: 'us-central1',
@@ -896,6 +910,9 @@ exports.renderPdf = onCall(
     const packet = templateKey === 'packet' ? await preparePacket(data.packet, request, companyId) : null;
     if (packet && !packet.parts) return { ok: true, packet: packet.facts };
     if (packet) payload = packet.cover;
+    // The crew sheet and the supplement packet read the job themselves: what the caller sent to print is thrown away.
+    const jobPaper = templateKey === 'crewSheet' || templateKey === 'supplement' ? await prepareJobPaper(templateKey, data.job, request, companyId) : null;
+    if (jobPaper) payload = jobPaper.payload;
     // The company's own photo page already holds the photos picked: print them once.
     if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
     const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
@@ -1040,6 +1057,13 @@ exports.renderPdf = onCall(
       });
     }
 
+    // Kept on the job. A miss here doesn't lose the PDF the rep is waiting for; they are told to make it again to file it.
+    let filedId = null;
+    if (jobPaper) {
+      try { filedId = await require('./job-paper-pdf').file(jobPaper, pdfBuffer, { db: getFirestore(), bucket, uid, FieldValue }); }
+      catch (e) { logger.error('[renderPdf] could not file on the job', { template: templateKey, uid, err: e && e.message }); }
+    }
+
     const totalMs = Date.now() - t0;
     logger.info('[renderPdf] ok', { template: templateKey, uid, urlMode, buildMs, renderMs, totalMs, bytes: pdfBuffer.length });
     await recordRenderOutcome(true, { template: templateKey });
@@ -1052,6 +1076,7 @@ exports.renderPdf = onCall(
       bytes: pdfBuffer.length,
       timing: { buildMs, renderMs, totalMs },
       ownPages: own ? own.plan.before.length + own.plan.after.length : 0,
+      ...(jobPaper ? { filedId, notes: jobPaper.notes } : {}),
     };
   })
 );

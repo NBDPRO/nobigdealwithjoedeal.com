@@ -323,6 +323,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Sign-link panel: Send for Signature shows a QR, Text link, Copy link, Email it and Make a new link; a link can be made with no email and lasts 14 days, or 30 for a contract. Off = the old prompt and 7-day email link. Per person.' },
   { name: 'docCardFeeV1', default: false, dark: true, file: 'card-fee.js', doc: 'documentation/projects/CARD-FEE-V1-2026-11-18.md',
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
+  { name: 'crewSupplementPdfs', default: false, dark: true, file: 'job-paper-pdf.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
+    meaning: 'Job PDFs on the customer page: the crew sheet (no prices or homeowner contacts) and a packet for each saved supplement, made on the server and saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

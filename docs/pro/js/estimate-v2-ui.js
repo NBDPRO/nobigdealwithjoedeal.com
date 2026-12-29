@@ -4532,8 +4532,8 @@
   // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
   // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
   const SCOPE_PAGES = {
-    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=3'] },
-    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=3', '/pro/js/build-scope.js?v=7'] },
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=4'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=4', '/pro/js/build-scope.js?v=8'] },
   };
   function _scopePageOn(p) {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
@@ -4614,10 +4614,11 @@
   }
 
   // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
-  // given and nothing in the builder. Returns '' or what went wrong, in words.
-  async function openBuildScope(doc, lead) {
+  // given and nothing in the builder. Returns '' or what went wrong, in words. opts.fallback: job-pdfs.js opens it when
+  // the server can't make the crew sheet PDF, on that button's own switch.
+  async function openBuildScope(doc, lead, opts) {
     const page = SCOPE_PAGES['build-scope'], l = lead || {};
-    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    if (!(opts && opts.fallback) && !_scopePageOn(page)) return 'The build scope is switched off.';
     await _awaitBrandHydration();
     try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
     if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';
