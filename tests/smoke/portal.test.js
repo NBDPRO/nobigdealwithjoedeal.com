@@ -231,23 +231,24 @@ section('Customer-facing portal gallery — share photos with homeowner');
   const customer = readCustomer();
   const types    = read(path.join(ROOT, 'docs/pro/js/types.js'));
 
-  // Backend query — must constrain to the rep's own photos
-  // (userId == ownerUid) AND only photos the rep flipped to
-  // sharedWithHomeowner. Without the second clause, every photo
-  // on the lead would leak to the homeowner page.
+  // Backend query — only photos the rep flipped to sharedWithHomeowner, and
+  // only this company's (_companyPhotos: any teammate's since 2026-12-22,
+  // behaviour in tests/portal-customer-view-2026-12-22.test.js). Without the
+  // first clause, every photo on the lead would leak to the homeowner page.
   assert('getHomeownerPortalView queries shared photos with both gates',
-    /\.collection\(['"]photos['"]\)[\s\S]{0,400}\.where\(['"]leadId['"][\s\S]{0,200}\.where\(['"]userId['"][\s\S]{0,200}\.where\(['"]sharedWithHomeowner['"], ['"]==['"], true\)/.test(portal));
+    /\.collection\(['"]photos['"]\)[\s\S]{0,400}\.where\(['"]leadId['"][\s\S]{0,200}\.where\(['"]sharedWithHomeowner['"], ['"]==['"], true\)/.test(portal)
+    && /const photoDocs = await _companyPhotos\(/.test(portal) && !/photoSnap\.docs\.map/.test(portal));
 
   // Hard cap on returned photos so a runaway query can't dump
   // 500 photos to the homeowner page in one fetch.
-  assert('shared-photos query is .limit(50) capped',
-    /\.where\(['"]sharedWithHomeowner['"][\s\S]{0,200}\.limit\(50\)/.test(portal));
+  assert('shared photos are capped at 50',
+    /PORTAL_PHOTO_CAP = 50;/.test(portal) && /\.slice\(0, PORTAL_PHOTO_CAP\)/.test(portal));
 
   // Redacted projection — homeowner gets the picture + phase +
   // optional caption, NOTHING ELSE. No internal notes,
   // damageType, severity, location, tags.
   assert('photo projection redacts to id/urls/url/phase/caption only',
-    /photos: photoSnap\.docs\.map\([\s\S]{0,400}id:[\s\S]{0,80}urls:[\s\S]{0,80}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
+    /photos: photoDocs\.map\([\s\S]{0,400}id:[\s\S]{0,80}urls:[\s\S]{0,80}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
   assert('photo projection does NOT include damageType / severity / tags / description',
     !/photos:[\s\S]{0,800}damageType:/.test(portal)
     && !/photos:[\s\S]{0,800}severity:/.test(portal)

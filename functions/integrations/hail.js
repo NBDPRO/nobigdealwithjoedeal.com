@@ -31,6 +31,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
 const { PROVIDERS } = require('./_shared');
 const { fetchSwdiHail } = require('./swdi-hail');
+const { fetchIemHail } = require('./iem-hail');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -46,49 +47,10 @@ const CORS_ORIGINS = [
 // fallback never ran.
 const HAIL_FETCH_TIMEOUT_MS = 8000;
 
-// NOAA Storm Events CSV endpoint. Per-year files. We query by
-// lat/lng bounding box + event type `Hail` then filter by distance.
-// For a demo/zero-cost deployment, keep a rolling 12-month window.
-async function fetchNoaaHail(lat, lng, radiusMi, daysBack) {
-  // The NOAA Storm Events DB isn't a query-by-location API — it's
-  // a bulk CSV. For real-time-ish use we hit their newer endpoint:
-  // https://api.weather.gov is preferred for active alerts. For
-  // hail history, use the IEM (Iowa Environmental Mesonet) JSON
-  // service which wraps NWS Storm Events data.
-  const tsEnd = new Date();
-  const tsStart = new Date(tsEnd.getTime() - daysBack * 86_400_000);
-  const fmt = (d) => d.toISOString().slice(0, 10);
-
-  // Build a small bbox (degrees) approximately matching radiusMi.
-  // Rough: 1deg lat ≈ 69mi, 1deg lng ≈ 69 * cos(lat) mi.
-  const latDelta = radiusMi / 69;
-  const lngDelta = radiusMi / (69 * Math.cos(lat * Math.PI / 180));
-
-  const url = 'https://mesonet.agron.iastate.edu/geojson/lsr.php?'
-    + 'sts=' + encodeURIComponent(fmt(tsStart) + 'T00:00')
-    + '&ets=' + encodeURIComponent(fmt(tsEnd) + 'T23:59')
-    + '&type%5B%5D=H'  // hail
-    + '&minlat=' + (lat - latDelta).toFixed(4)
-    + '&maxlat=' + (lat + latDelta).toFixed(4)
-    + '&minlon=' + (lng - lngDelta).toFixed(4)
-    + '&maxlon=' + (lng + lngDelta).toFixed(4);
-
-  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(HAIL_FETCH_TIMEOUT_MS) });
-  if (!res.ok) throw new Error('NOAA/IEM ' + res.status);
-  const geo = await res.json();
-  const features = (geo && geo.features) || [];
-  return features.map(f => {
-    const p = f.properties || {};
-    const g = f.geometry && f.geometry.coordinates; // [lng,lat]
-    return {
-      at:   p.valid || p.utc_valid || null,
-      lat:  Array.isArray(g) ? g[1] : null,
-      lng:  Array.isArray(g) ? g[0] : null,
-      sizeInches: parseFloat(p.magnitude) || null,
-      source: p.source || 'noaa',
-      remark: p.remark || null
-    };
-  }).filter(h => h.lat != null && h.lng != null);
+// Ground reports from the NWS feed, checked one by one (kind, distance, size)
+// in iem-hail.js: the feed itself filters neither.
+function fetchNoaaHail(lat, lng, radiusMi, daysBack) {
+  return fetchIemHail(lat, lng, radiusMi, daysBack, { timeoutMs: HAIL_FETCH_TIMEOUT_MS });
 }
 
 // ─── Shared lookup — provider selection + NOAA fallback ───

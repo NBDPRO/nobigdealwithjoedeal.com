@@ -212,7 +212,7 @@ console.log('\n1. lock screen: the 15 s repaint keeps the Unlock button, and foc
   ok('a calm lock screen', lines() === 'No new notifications', lines());
   // a minute passes, two notifications land, the connection drops with three changes queued; the idle check runs
   NOW += 60000;
-  P.win.NotifBell = { getCount: () => 2 };
+  P.win.__NBD_CALL_REGISTRY = { NotifBell: { getCount: () => 2 } };   // where the real notif-bell.js puts it
   P.win.NBDOfflineSync = { pending: () => 3 };
   P.win.navigator.onLine = false;
   P.tick(15000);

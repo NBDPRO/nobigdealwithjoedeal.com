@@ -29,7 +29,7 @@ function ok(label, cond, detail) {
 console.log('\nA. Mission remembers its state');
 {
   const m = read('docs/pro/js/layouts/mission.js');
-  ok('tab, route mode and layers are saved through LayoutEngine.saveUser (layoutState.mission)', /E\.saveUser\(\{ layoutState: \{ mission: \{ tab: S\.tab, mode: S\.route\.mode, layers: layers \} \} \}\)/.test(m));
+  ok('tab, route mode and layers are saved through LayoutEngine.saveUser (layoutState.mission)', /E\.saveUser\(\{ layoutState: \{ mission: \{ tab: S\.tab, mode: S\.route\.mode, layers: layers, show: S\.show, heat: S\.heat \} \} \}\)/.test(m));
   ok('saved on a tab, mode or layer change, debounced', /if \(a === 'tab'\) \{ goTab\(.*?\); saveState\(\); return; \}/.test(m) && /S\.route\.mode = [^;]*; render\(\); saveState\(\);/.test(m) && /S\.route\.layers\[lid\] = !S\.route\.layers\[lid\]; render\(\); saveState\(\);/.test(m) && /setTimeout\(function \(\) \{\s*\n\s*saveT = null;/.test(m));
   ok('restored on mount: a saved tab opens through the same tab code (knocks, route kick)', /var savedTab = restoreState\(\);/.test(m) && /if \(savedTab && savedTab !== 'watch'\) goTab\(savedTab\); else render\(\);/.test(m));
   ok('never saved from a preview, a storm switch or a day/night offer (saveUser would flip the screen back)', /\['preview', 'storm', 'auto', 'fallback'\]\.indexOf\(cur\.source\) !== -1\) return;/.test(m));
@@ -106,7 +106,7 @@ console.log('\nD. the preboot never paints another account\'s layout');
   ok('every login redirect goes through goDashboard(), which records the uid first', (login.match(/goDashboard\(\);/g) || []).length === 6 && !/window\.location\.replace\(POST_LOGIN_DEST\);\s*\n\s*\}\s*catch/.test(login.replace(/function goDashboard[\s\S]*?\n\}/, '')) && /localStorage\.setItem\('nbd_signin_uid', auth\.currentUser\.uid\)/.test(login));
   const reg = read('docs/pro/js/pages/register.js');
   ok('sign-up records it too, before every redirect', (reg.match(/markSignedIn\(\); window\.location\.replace\(/g) || []).length === (reg.match(/window\.location\.replace\(/g) || []).length);
-  ok('kept across sign-out (a device fact, not account data); login.js and the preboot cache-busted', /'nbd_signin_uid'/.test(read('docs/pro/js/nbd-auth.js')) && /login\.js\?v=5/.test(read('docs/pro/login.html')) && /shape-preboot\.js\?v=5/.test(read('docs/pro/dashboard.html')));
+  ok('kept across sign-out (a device fact, not account data); login.js and the preboot cache-busted', /'nbd_signin_uid'/.test(read('docs/pro/js/nbd-auth.js')) && /login\.js\?v=5/.test(read('docs/pro/login.html')) && /shape-preboot\.js\?v=([5-9]|[1-9]\d)(?!\d)/.test(read('docs/pro/dashboard.html')));
 }
 
 console.log('\nE. Crew\'s palette');

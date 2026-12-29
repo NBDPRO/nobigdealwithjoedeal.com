@@ -72,7 +72,8 @@ function prettyCategory(key) {
 function summarizeOverhead(docs, lastKey, priorKey) {
   const perCompany = new Map();
   for (const e of docs || []) {
-    if (!e || e.costType !== 'overhead') continue;
+    // A voided row (an undone import, a voided payout) is kept for its audit note and never counts.
+    if (!e || e.deleted === true || e.costType !== 'overhead') continue;
     const cid = e.companyId;
     if (!cid) continue;
     const mk = monthKeyOf(etYmd(e.date));

@@ -53,7 +53,7 @@ const MD = 'site-src/guides/nbd-pro-playbook.md';
     try { B.inline('[x](javascript:alert(1))'); } catch (_) { threw = true; }
     ok('the renderer refuses a javascript: link', threw);
     ok('external links open safely; NBD links become relative', /<a href="https:\/\/business\.google\.com" target="_blank" rel="noopener">/.test(page) && /href="\/pro\/pricing"/.test(page) && !/href="https:\/\/nobigdealwithjoedeal\.com/.test(page.split('GUIDE-BODY:START')[1] || ''));
-    ok('phone and email in the text are tappable', /href="tel:\+18594207382"/.test(page) && /href="mailto:jd@nobigdealwithjoedeal\.com"/.test(page));
+    ok('phone and email in the text are tappable', /href="tel:\+18594207382"/.test(page) && /href="mailto:info(?:@|&#64;)nobigdealwithjoedeal(?:\.|&#46;)com"/.test(page));
     const fm = B.splitFrontMatter(md).meta;
     ok('front matter names the slug, URL and audience', fm.slug === 'nbd-pro-playbook' && fm.url === 'https://nobigdealwithjoedeal.com/pro/playbook' && /Contractors/.test(fm.audience || ''));
     ok('front matter carries compliance notes', /^compliance:\n(\s+- .+\n){4,}/m.test(md.split('\n---')[0] + '\n'));
@@ -118,7 +118,7 @@ const MD = 'site-src/guides/nbd-pro-playbook.md';
     ok('every external script is deferred', scripts.filter((m) => /\ssrc=/.test(m[1])).every((m) => /\bdefer\b/.test(m[1])));
     ok('changed assets are cache-busted', /nbd-guide\.css\?v=\d+/.test(h) && /playbook-form\.js\?v=\d+/.test(h) && /guide-pdf-slot\.js\?v=\d+/.test(h));
     ok('no on*= handlers and no inline style attributes', !/\son[a-z]+=\s*"/i.test(h) && !/\sstyle="/.test(h));
-    ok('fonts are self-hosted and preloaded (no Google Fonts)', /nbd-fonts\.css/.test(h) && /rel="preload" href="\/assets\/fonts\/bebas-neue/.test(h) && !/fonts\.googleapis/.test(h));
+    ok('fonts are self-hosted and preloaded (no Google Fonts)', /nbd-fonts-pro\.css/.test(h) && /rel="preload" href="\/assets\/fonts\/barlow-condensed/.test(h) && !/fonts\.googleapis/.test(h));
     ok('the PDF link is hidden until the PDF exists, with a "coming soon" note', /<a class="g-btn g-btn-ghost" data-pdf-slot data-pdf-href="\/guides\/pdf\/nbd-pro-playbook\.pdf" hidden>/.test(h) && !/\shref="\/guides\/pdf\//.test(h) && /data-pdf-soon>Printable PDF coming soon/.test(h));
     const slot = read('docs/assets/js/guide-pdf-slot.js');
     ok('the slot shows the link only for a same-origin 200 application/pdf', /method: 'HEAD'/.test(slot) && /res\.ok && type\.indexOf\('application\/pdf'\) !== -1/.test(slot) && /\^\\\/guides\\\/pdf\\\/\[a-z0-9-\]\+\\\.pdf\$/.test(slot));
@@ -148,7 +148,7 @@ const MD = 'site-src/guides/nbd-pro-playbook.md';
     ok('sitemap-pro.xml lists /pro/playbook', /<loc>https:\/\/nobigdealwithjoedeal\.com\/pro\/playbook<\/loc>/.test(read('docs/sitemap-pro.xml')));
     ok('the homeowner sitemap does not', !/pro\/playbook/.test(read('docs/sitemap.xml')));
     ok('/pro links the playbook', /<a href="\/pro\/playbook" data-nbd-freeguide="v2">/.test(read('docs/pro/index.html')));
-    ok('/pro/pricing links the playbook', /href="\/pro\/playbook">Free Marketing Playbook</.test(read('docs/pro/pricing.html')));
+    ok('/pro/pricing links the playbook', /<a href="\/pro\/playbook" data-nbd-freeguide="v2">/.test(read('docs/pro/pricing.html')));
     const page = read(PAGE);
     const ids = new Set([...page.matchAll(/<section class="g-chapter" id="([^"]+)"/g)].map((m) => m[1]));
     for (const slug of ['google-maps-contractor-ranking', 'contractor-review-system', 'contractor-seo-90-day-fix', 'competition-crusher-contractor-marketing', 'ai-search-contractors-geo']) {

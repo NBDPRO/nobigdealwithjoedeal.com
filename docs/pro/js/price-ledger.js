@@ -95,10 +95,13 @@
     if (code === 'internal' || code === 'unknown' || !code) message = 'That did not go through. Try again.';
     return { ok: false, code, reason: reason || null, message };
   }
+  /** Tell an open screen (the product catalog) that what it shows may be out of date. */
+  function changed() { try { w.dispatchEvent(new CustomEvent('nbd:prices-changed')); } catch (_) { /* no DOM events: nothing to redraw */ } }
   async function save(op, data) {
     try {
       const fn = await callable('priceLedgerSave');
       const res = await fn({ op, data });
+      changed();
       return Object.assign({ ok: true }, (res && res.data) || {});
     } catch (e) { warn(op, e); return refusal(e); }
   }
@@ -109,6 +112,8 @@
   const verifyPack = (offerId, pack) => save('verifyPack', pack ? { offerId, pack } : { offerId });
   const archiveOffer = (offerId, active) => save('archiveOffer', { offerId, active: active === true });
   const voidObservation = (obsId, reason) => save('voidObservation', { obsId, reason });
+  /** Ask for a new look at these items' prices, or take the flag off. Owner, admin or manager. */
+  const flagRecheck = (offerIds, on, reason) => save('flagRecheck', { offerIds, on: on === true, reason: reason || '' });
 
   /**
    * Record typed prices. Each row carries `priceText` (what the person typed) or
@@ -131,6 +136,7 @@
       const res = await fn({ rows: send });
       const data = (res && res.data) || {};
       (data.results || []).forEach((r, k) => { out[map[k]] = Object.assign({}, r, { i: map[k] }); });
+      changed();
       return { ok: true, results: out, written: data.written || 0, duplicates: data.duplicates || 0, rejected: (data.rejected || 0) + (list.length - send.length), needsUnit: data.needsUnit || 0 };
     } catch (e) { warn('record', e); return Object.assign(refusal(e), { results: out, written: 0 }); }
   }
@@ -179,11 +185,11 @@
     } catch (e) { warn('recordHdReceipts', e); return Object.assign(out, refusal(e)); }
   }
 
-  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 at most. */
-  async function allOffers() {
+  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 unless a caller asks for more. */
+  async function allOffers(max) {
     if (!ready() || !w.limit) return [];
     try {
-      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(2000)));
+      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(max || 2000)));
       return snap.docs.map(withId);
     } catch (e) { warn('allOffers', e); return []; }
   }
@@ -243,10 +249,60 @@
     } catch (e) { warn('importRows', e); return Object.assign(out, refusal(e)); }
   }
 
+  // ── A file of several suppliers' prices (2026-12-26, J-073) ──────────
+  const SWEEP_CHUNK = 100;
+  async function listOf(name, max) {
+    if (!ready() || !w.limit) return [];
+    try { return (await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), name), w.limit(max)))).docs.map(withId); }
+    catch (e) { warn(name, e); return []; }
+  }
+  /** Products only a supplier file knows. Owner, admin and manager (rules). */
+  const catalogProducts = () => listOf('canonicalProducts', 5000);
+  /** The multi-supplier files imported so far. Owner and company admins (rules). */
+  const priceImports = () => listOf('priceImports', 100);
+
+  /**
+   * Save a confirmed multi-supplier file: NBDPriceSweep.payload's suppliers, then its
+   * items 100 a call. file: { sha256, fileName, rows, taxIncluded }. Every step can be
+   * sent twice, so after a failure the same call carries on. Never throws.
+   */
+  async function sweepSave(file, send, onProgress) {
+    const out = { ok: true, importId: null, written: 0, duplicates: 0, rejected: 0, reasons: {} };
+    if (!enabled() || !canSave()) return Object.assign(out, { ok: false, message: 'Only the owner or an admin can import prices.' });
+    for (const a of send.accounts) { const r = await saveAccount(a); if (!r.ok) return Object.assign(out, r); }
+    const open = await save('importStart', file);
+    if (!open.ok) return Object.assign(out, open);
+    out.importId = open.id;
+    for (let k = 0; k < send.items.length; k += SWEEP_CHUNK) {
+      const r = await save('importRows', { importId: open.id, items: send.items.slice(k, k + SWEEP_CHUNK) });
+      if (!r.ok) return Object.assign(out, r);
+      const t = r.result || {};
+      out.written += t.written || 0; out.duplicates += t.duplicates || 0; out.rejected += t.rejected || 0;
+      Object.keys(t.reasons || {}).forEach((x) => { out.reasons[x] = (out.reasons[x] || 0) + t.reasons[x]; });
+      if (typeof onProgress === 'function') { try { onProgress(Math.min(k + SWEEP_CHUNK, send.items.length), send.items.length); } catch (_) { /* a screen gone */ } }
+    }
+    const done = await save('importFinish', { importId: open.id });
+    if (!done.ok) return Object.assign(out, done);
+    return Object.assign(out, { ok: true }, done.result || {});
+  }
+  /** Take an import back. A big one needs several calls. confirmLater: yes, although a newer file was imported. */
+  async function sweepUndo(importId, confirmLater) {
+    for (let i = 0; i < 20; i++) {
+      const r = await save('importUndo', { importId, confirmLater: confirmLater === true });
+      if (!r.ok || !(r.result && r.result.more)) return r;
+    }
+    return { ok: false, message: 'That is taking a while. Press Undo again to finish.' };
+  }
+
   // ── Slice 4: approve a supplier price into the cost book ──────────────
 
   /** Show an approved (or undone) cost on this device: its copy of the book, and the product. */
-  function applyHere(productId, applied) {
+  function applyHere(productId, applied, quoted) {
+    (quoted || []).forEach((q) => {
+      if (!q || !q.code) return;
+      const entry = typeof q.dollars === 'number' ? { materialCost: q.dollars, laborCost: q.laborDollars } : null;
+      try { if (w.NBDCatalogCosts && typeof w.NBDCatalogCosts.noteQuoteCost === 'function') w.NBDCatalogCosts.noteQuoteCost(q.code, entry); } catch (e) { warn('noteQuoteCost', e); }
+    });
     (applied || []).forEach((a) => {
       if (!a || !a.tier) return;
       const dollars = typeof a.dollars === 'number' ? a.dollars : null;
@@ -258,13 +314,14 @@
   /**
    * Approve one supplier price into the cost book, the ticked tiers at once.
    * data: { productId, offerId, obsId, lines: [{ tier, fromCents, toCents }],
+   * quotes: [{ code, unit, fromCents, toCents, laborDollars }] (the estimate codes new quotes price from),
    * confirmBelowFloor, confirmAboveSell, note }. The server rebuilds every line and
    * writes all of them or none. On success this device shows the new cost at once.
    */
   async function approveCost(data) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can update a cost.' };
     const r = await save('approveCost', data);
-    if (r.ok) { applyHere(data.productId, r.applied); markApplied(data.productId, r.applied); }
+    if (r.ok) { applyHere(data.productId, r.applied, r.quoted); markApplied(data.productId, r.applied); }
     return r;
   }
   /** Undo the last approved change on one tier, while the cost book still holds it. */
@@ -275,7 +332,15 @@
     return r;
   }
 
-  /** The productLinks docs (per product: the last approved cost per tier). 500 at most. */
+  /** Undo the last approval on one estimate code, so new quotes use the cost they had before. */
+  async function undoQuoteCost(productId, code, auditId) {
+    if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can undo a cost change.' };
+    const r = await save('undoQuoteCost', { productId, code, auditId });
+    if (r.ok) applyHere(productId, [], r.quoted);
+    return r;
+  }
+
+  /** The productLinks docs (per product: photo, estimate codes, the last approved cost per tier). 3,000 at most: a photo on every product makes one each. */
   async function productLinks(productIds) {
     if (!ready() || !w.limit) return [];
     try {
@@ -286,7 +351,7 @@
         for (let i = 0; i < ids.length; i += 10) (await w.getDocs(w.query(c, w.where(w.documentId(), 'in', ids.slice(i, i + 10))))).docs.forEach((d) => out.push(withId(d)));
         return out;
       }
-      return (await w.getDocs(w.query(c, w.limit(500)))).docs.map(withId);
+      return (await w.getDocs(w.query(c, w.limit(3000)))).docs.map(withId);
     } catch (e) { warn('productLinks', e); return []; }
   }
 
@@ -353,21 +418,43 @@
       fr.readAsDataURL(file);
     });
   }
+  /**
+   * A picked picture made small enough to send: its long edge at most 1280 px (the server keeps 640).
+   * A phone photo is often over the 3 MB cap. A small file goes as it is; so does one this browser
+   * cannot draw, and the server then says what is wrong with it.
+   */
+  const PHOTO_SEND_EDGE = 1280, PHOTO_AS_IS = 400 * 1024;
+  async function shrinkPhoto(file) {
+    if (file.size <= PHOTO_AS_IS || typeof w.createImageBitmap !== 'function') return file;
+    try {
+      const bmp = await w.createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, PHOTO_SEND_EDGE / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#FFFFFF'; cx.fillRect(0, 0, cv.width, cv.height);   // a cut-out picture goes on white, not black
+      cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      const out = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.88));
+      return out && out.size < file.size ? out : file;
+    } catch (e) { warn('shrinkPhoto', e); return file; }
+  }
+  const photosChanged = () => { linksCache = null; try { w.dispatchEvent(new CustomEvent('nbd:item-photos-changed')); } catch (_) { /* nothing on screen to redraw */ } };
   /** Save a photo for a product ('product', productId) or an item ('offer', offerId) from a picked file. */
   async function savePhoto(target, id, file) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can add a photo.' };
     if (!file || !/^image\/(png|jpeg|jpg|webp|gif)$/.test(file.type || '')) return { ok: false, message: 'Choose a JPG, PNG, WebP or GIF photo.' };
+    file = await shrinkPhoto(file);
     if (file.size > PHOTO_MAX) return { ok: false, message: 'That photo is over 3 MB. Choose a smaller one.' };
     let image;
     try { image = await readAsDataUrl(file); } catch (e) { warn('readPhoto', e); return { ok: false, message: 'That file could not be read.' }; }
     const r = await save('savePhoto', { target, id, image });
-    if (r.ok) linksCache = null;
+    if (r.ok) photosChanged();
     return r;
   }
   async function removePhoto(target, id) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can remove a photo.' };
     const r = await save('savePhoto', { target, id, remove: true });
-    if (r.ok) linksCache = null;
+    if (r.ok) photosChanged();
     return r;
   }
   /** A blob: URL for a stored photo path, or null. Cached for the page's life. */
@@ -424,22 +511,46 @@
     } catch (e) { warn('document', e); return null; }
   }
 
+  // Photos are fetched four at a time, and only as they come near the screen (2026-12-26): a page
+  // of 48 products or a long template no longer downloads pictures nobody scrolls to.
+  const photoQueue = [];
+  let photoBusy = 0;
+  function nextPhoto() {
+    while (photoBusy < 4 && photoQueue.length) {
+      const img = photoQueue.shift();
+      if (!img.isConnected) continue;
+      photoBusy++;
+      photoUrl(img.getAttribute('data-prl-photo')).then((url) => { if (url) img.src = url; else img.hidden = true; }).catch((e) => warn('paintPhotos', e)).then(() => { photoBusy--; nextPhoto(); });
+    }
+  }
+  const seePhoto = typeof w.IntersectionObserver === 'function' ? new w.IntersectionObserver((list, io) => {
+    list.forEach((x) => { if (x.isIntersecting) { io.unobserve(x.target); const img = x.target.querySelector('img[data-prl-photo]:not([src])'); if (img) photoQueue.push(img); } });
+    nextPhoto();
+  }, { rootMargin: '300px' }) : null;
   /** Fill every <img data-prl-photo="<path>"> under root that has no picture yet. */
   async function paintPhotos(root) {
-    const imgs = Array.prototype.slice.call((root || document).querySelectorAll('img[data-prl-photo]:not([src])'));
-    for (const img of imgs) {
-      const url = await photoUrl(img.getAttribute('data-prl-photo'));
-      if (url) img.src = url; else img.hidden = true;
-    }
+    // The image has no size until it has a picture, so its box is what is watched.
+    Array.prototype.slice.call((root || document).querySelectorAll('img[data-prl-photo]:not([src])')).forEach((img) => {
+      if (seePhoto && img.parentElement) seePhoto.observe(img.parentElement); else photoQueue.push(img);
+    });
+    nextPhoto();
   }
   // The product cards: one productLinks read per page view (refreshed after a save).
   let linksCache = null;
+  /** The productLinks docs for photos: one shared read, until a photo changes. fresh: read again. */
+  function photoLinks(fresh) {
+    if (fresh || !linksCache || linksCache.key !== companyKey()) {
+      const mine = linksCache = { key: companyKey(), docs: productLinks() };
+      // Nothing came back: no photos yet, or a read that went out before the sign-in was ready. Never kept.
+      mine.docs.then((l) => { if (!l.length && linksCache === mine) linksCache = null; });
+    }
+    return linksCache.docs;
+  }
   async function cardPhotos() {
     const slots = Array.prototype.slice.call(document.querySelectorAll('[data-prl-card-photo]:not([data-prl-done])'));
     if (!slots.length || !enabled()) return;
     slots.forEach((s) => s.setAttribute('data-prl-done', '1'));
-    if (!linksCache) linksCache = productLinks();
-    const links = await linksCache;
+    const links = await photoLinks();
     const byId = {};
     (links || []).forEach((l) => { if (l && l.photo && l.photo.path) byId[l.id] = l.photo.path; });
     for (const s of slots) {
@@ -475,9 +586,10 @@
     FLAG, enabled, role, canSave, canRecord, companyKey,
     suppliers, offersFor, history, unlinked, allOffers, seenMarks, compareSettings,
     setEstimateCodes, resetEstimateCodes, setCodeRatio,
-    saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, record, recordHdReceipts, importRows, markSeen,
-    approveCost, undoCost, productLinks, syncApplied, observation,
-    savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
+    saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, flagRecheck, record, recordHdReceipts, importRows, markSeen,
+    approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
+    savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos, photoLinks,
     readDocument, priceDocs, removeDocument, documentUrl,
+    catalogProducts, priceImports, sweepSave, sweepUndo,
   };
 })();

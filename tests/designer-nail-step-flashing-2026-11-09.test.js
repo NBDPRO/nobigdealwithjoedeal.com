@@ -126,20 +126,23 @@ console.log('\n2b. Step-flashing labor and a Designer total with walls');
   // lines (catalog prices, no tenant book); hard cost etc. in cents.
   // UPDATED 2026-12-20: totals round UP to the next $25 (cash no-walls 23025 -> 23050,
   // insurance walls 21600 -> 21625); costs unchanged.
-  const tot = (meas, mode) => JT.resolveSelection([{ templateId: DESIGNER }], { tier: 'better', jobMode: mode, measurements: meas }).totals;
+  // UPDATED 2026-12-25 (J-060): step flashing counts pieces, not feet, so the pin prices with the counts it was
+  // captured under (qtyRules 1). Today's counts: whole-roof-counts-2026-12-25.test.js.
+  const tot = (meas, mode) => JT.resolveSelection([{ templateId: DESIGNER }], { tier: 'better', jobMode: mode, measurements: Object.assign({ qtyRules: 1 }, meas) }).totals;
   const noWallSameRoof = Object.assign({}, MEAS.walls, { wallLf: 0 });
   const c = (n) => Math.round(Number(n) * 100);
   const PIN = {
     cash: { walls: '23125,1584225,953775,630450,1800794', noWalls: '23050,1577425,951225,626200,1793356' },
     insurance: { walls: '21625,1584225,953775,630450,1800794', noWalls: '21525,1577425,951225,626200,1793356' }
   };
+  const old = lineOf(DESIGNER, 'RFG STPF-AL', Object.assign({ qtyRules: 1 }, MEAS.walls));
   const fmt = (t) => [t.total, c(t.hardCost), c(t.materialCost), c(t.laborCost), c(t.retailBeforeOHP)].join(',');
   Object.entries(PIN).forEach(([mode, p]) => {
     const tw = tot(MEAS.walls, mode), t0 = tot(noWallSameRoof, mode);
     ok(mode + ': Designer total with 34 LF of wall is pinned', fmt(tw) === p.walls, fmt(tw));
     ok(mode + ': the same roof with no walls is pinned', fmt(t0) === p.noWalls, fmt(t0));
     ok(mode + ': walls add exactly the step-flashing line to hard cost',
-      !!d && c(tw.hardCost) - c(t0.hardCost) === c(d.lineTotal), [c(tw.hardCost) - c(t0.hardCost), d && c(d.lineTotal)].join());
+      !!old && c(tw.hardCost) - c(t0.hardCost) === c(old.lineTotal), [c(tw.hardCost) - c(t0.hardCost), old && c(old.lineTotal)].join());
   });
 }
 

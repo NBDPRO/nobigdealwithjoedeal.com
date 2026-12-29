@@ -175,7 +175,7 @@ test('Tear-off layers: 3 layers adds (3-1)*sq*$50 plus a second dump load', () =
 });
 
 // ── Deposit math (Rock 2 PR 4) ──
-// Spec: cash defaults 50%, insurance defaults 0%, override 0–100,
+// Spec: cash defaults 50%, insurance (not Kentucky) 50% per the contract (2026-12-27), override 0–100,
 // amount rounded to nearest $25, remainder = total − amount.
 test('calcDeposit: cash mode default = 50%', () => {
   const d = EBv2.calcDeposit(10000, 'cash');
@@ -183,11 +183,11 @@ test('calcDeposit: cash mode default = 50%', () => {
   eq(d.amount, 5000, 'amount');
   eq(d.remainder, 5000, 'remainder');
 });
-test('calcDeposit: insurance mode default = 0%', () => {
+test('calcDeposit: insurance mode default = the contract\'s 50%', () => {
   const d = EBv2.calcDeposit(10000, 'insurance');
-  eq(d.pct, 0, 'pct');
-  eq(d.amount, 0, 'amount');
-  eq(d.remainder, 10000, 'remainder');
+  eq(d.pct, 50, 'pct');
+  eq(d.amount, 5000, 'amount');
+  eq(d.remainder, 5000, 'remainder');
 });
 test('calcDeposit: override pct beats default', () => {
   const d = EBv2.calcDeposit(10000, 'cash', { overridePct: 25 });
@@ -242,14 +242,14 @@ test('calculateEstimate: cash mode includes 50% deposit + remainder', () => {
   eq(r.depositPct, 50, 'depositPct');
   near(r.deposit + r.depositRemainder, r.total, 0.01, 'deposit + remainder == total');
 });
-test('calculateEstimate: insurance mode → 0 deposit, full remainder', () => {
+test('calculateEstimate: insurance mode → 50% before work begins, the rest at completion', () => {
   const r = EBv2.calculateEstimate({
     method: 'per-sq', tier: 'better', mode: 'insurance',
     rawSqft: 3000, pitch: '6/12', wasteFactorOverride: 1.0
   });
-  eq(r.deposit, 0, 'deposit');
-  eq(r.depositPct, 0, 'depositPct');
-  eq(r.depositRemainder, r.total, 'remainder = total');
+  near(r.deposit, r.total / 2, 0.01, 'deposit');
+  eq(r.depositPct, 50, 'depositPct');
+  near(r.deposit + r.depositRemainder, r.total, 0.001, 'deposit + remainder == total');
 });
 
 // ── Add-on prices unified with classic (Rock 2 PR 4b) ──

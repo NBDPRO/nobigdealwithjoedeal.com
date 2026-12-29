@@ -26,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { cssRule } = require('./lib/src-kit');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -79,11 +80,26 @@ console.log('\nD2. Mission: the closes-week card is out of the map column');
   const center = (shell.match(/<section class="mc-center">([\s\S]*?)<\/section>/) || [])[1] || '';
   ok('.mc-center holds only the map and the timeline', /mc-map/.test(center) && !/cwk-slot|cw-slot/.test(center), center);
   ok('the card has its own cell in .mc-body, after the right panel (not inside a panel render() rewrites)',
-    /<aside class="mc-side mc-right" data-mc-slot="right"><\/aside>' \+[\s\S]*?'<div class="mc-side mc-cwk" data-cwk-slot="mission"><\/div><\/div><\/div>'/.test(shell), shell);
+    /<aside class="mc-side mc-right" data-mc-slot="right"><\/aside>' \+[\s\S]*?'<div class="mc-side mc-cwk" data-cwk-slot="mission" data-cwk-compact="1"><\/div><\/div><\/div>'/.test(shell), shell);
   const phone = MISSION_CSS.slice(MISSION_CSS.indexOf('@media (max-width: 900px)'));
   ok('phone: rows sized to content, the map has its own height, the card is the LAST row',
     /\.mc-body \{ grid-template-columns: 1fr; grid-template-rows: max-content max-content max-content max-content;/.test(phone)
       && /\.mc-map \{ flex: none; height: clamp\(240px, 44vh, 420px\); \}/.test(phone) && /\.mc-cwk \{ grid-row: 4;/.test(phone) && !/minmax\(220px, 46vh\)/.test(stripComments(MISSION_CSS)));
+  // 2026-12-26 (layout plan, draft 2): room for the customer and the map
+  const everySection = cssRule(read('docs/assets/css/nbd-mobile.css'), 'section');
+  const mapCol = cssRule(MISSION_CSS, 'html[data-layout="mission"] #nbdMissionRoot .mc-center');
+  ok('the map column has no side padding, past the public sheet\'s !important 5% on every <section>',
+    /^max\(5%,.*!important$/.test(everySection['padding-left']) && /^0 ?!important$/.test(mapCol.padding), everySection['padding-left'] + ' | ' + mapCol.padding);
+  const cust = MISSION_JS.slice(MISSION_JS.indexOf('function customerPanel()'), MISSION_JS.indexOf('function canvassPanel()'));
+  ok('Call, Text, Navigate and Open come right after the name, before the hail reading',
+    cust.indexOf("['call', 'text', 'navigate', 'open']") > cust.indexOf('mc-cust-name') && cust.indexOf("['call', 'text', 'navigate', 'open']") < cust.indexOf('Hail at this address'));
+  const calmSrc = MISSION_JS.slice(MISSION_JS.indexOf('function calm()'), MISSION_JS.indexOf('function pathList()'));
+  const calm = (tab, warnState, n) => vm.runInNewContext('(function (S) { ' + calmSrc + ' return calm(); })')({ tab, warnState, warnings: new Array(n || 0) });
+  ok('a quiet sky hides "In the path" on Watch and Customer', calm('watch', 'ok') && calm('customer', 'ok') && calm('watch', 'loading') && calm('watch', 'nocoords'));
+  ok('...never when the feed failed or is stale, or while anything is warned', !calm('watch', 'fail') && !calm('watch', 'stale') && !calm('watch', 'ok', 1));
+  ok('...and never on Canvass or Day route, which use that column', !calm('canvass', 'ok') && !calm('route', 'ok'));
+  const calmPanel = cssRule(MISSION_CSS, 'html[data-layout="mission"] #nbdMissionRoot[data-calm="1"] .mc-right'), calmMap = cssRule(MISSION_CSS, 'html[data-layout="mission"] #nbdMissionRoot[data-calm="1"] .mc-center');
+  ok('hidden means the map takes the column', calmPanel.display === 'none' && calmMap['grid-column'] === '2 / span 2');
   ok('laptop: the card sits under the left rail; map and path span both rows', /\.mc-cwk \{ grid-column: 1; grid-row: 2;/.test(MISSION_CSS) && /\.mc-center \{ grid-column: 2; grid-row: 1 \/ span 2; \}/.test(MISSION_CSS));
 }
 

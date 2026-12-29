@@ -152,8 +152,11 @@ console.log('\nONSCHEDULE — the real endpoint object binds the ping key and ke
      && (fn2.__endpoint.secretEnvironmentVariables || []).some((s) => (s.key || s) === 'HEALTHCHECKS_PING_KEY'));
 
   const noOpt = hb.onSchedule({ schedule: 'every 1 hours', heartbeat: false }, async () => 1);
+  // Nothing bound is undefined up to firebase-functions 7.4.0; from 7.4.1 it is a reset marker
+  // (an object that tells the deploy to clear old bindings), so only an array is a real binding.
+  const optedOut = noOpt.__endpoint.secretEnvironmentVariables;
   ok('heartbeat:false opts out — no secret bound, no `heartbeat` key leaked into the endpoint',
-     !(noOpt.__endpoint.secretEnvironmentVariables || []).some((s) => (s.key || s) === 'HEALTHCHECKS_PING_KEY') && !('heartbeat' in noOpt.__endpoint));
+     !(Array.isArray(optedOut) && optedOut.some((s) => (s.key || s) === 'HEALTHCHECKS_PING_KEY')) && !('heartbeat' in noOpt.__endpoint));
 
   // Run the wrapped handler through the endpoint the way the runtime would.
   const calls = [];

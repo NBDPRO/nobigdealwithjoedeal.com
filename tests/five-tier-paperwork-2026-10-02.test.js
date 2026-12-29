@@ -282,7 +282,8 @@ async function printSection() {
   ok('warranty.hbs Economy (NBD): NBD Pledge cover + 1-year written labor line', /Warranty Certificate · NBD Pledge/.test(eco) && /Written workmanship \(labor\) warranty per your package|1-year|one \(1\) year/i.test(eco), eco.slice(0, 300));
   const ecoOther = body(WARRANTY(Object.assign({}, base, { company: { footerName: 'Oaks Roofing', isNbd: false, seal: 'OAKS' }, tier: 'economy', isEconomy: true,
     tierLabel: 'Economy', tierLabelLong: 'Economy', tierTerms: '' })));
-  ok('warranty.hbs Economy (another company): 1-Year Labor Warranty badge + cover, no Pledge', /economy · 1-Year Labor Warranty/i.test(ecoOther) && /Warranty Certificate · 1-Year Labor Warranty/.test(ecoOther) && !/Pledge/.test(ecoOther), ecoOther.slice(0, 300));
+  // 2026-12-26 (Lincoln): the 1 year is NBD's own term, so another company's Economy certificate never promises it.
+  ok('warranty.hbs Economy (another company): the plain badge + cover, no 1-year promise, no Pledge', /economy · Warranty/i.test(ecoOther) && !/1-Year|one-year|Pledge/i.test(ecoOther), ecoOther.slice(0, 300));
   ok('warranty.hbs Economy: never the Lifetime Pledge / never a system warranty', !economyClean(eco), economyClean(eco));
 
   const bey = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'beyond', isBeyond: true, isElite: true,
@@ -293,7 +294,7 @@ async function printSection() {
 
   const std = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'standard', tierLabel: 'Standard', tierLabelLong: 'Standard', tierTerms: 'x' })));
   // 2026-10-06: the workmanship line is the NBD Pledge, printed apart from the manufacturer line.
-  ok('warranty.hbs Standard: the NBD Pledge promise as its own line, never "lifetime"', /NBD Pledge: for as long as you own the home, we'll come back and make it right\./.test(std) && !/lifetime/i.test(std), std.slice(0, 600));
+  ok('warranty.hbs Standard: the NBD Pledge line on its own, never "lifetime"', std.includes('NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.') && !/lifetime/i.test(std), std.slice(0, 600));
 
   // The layout chrome's seal: render-pdf.js swaps "Lifetime Pledge" on Economy.
   const ecoDoc = await RENDER.buildDocHtml('warranty', Object.assign({}, base, { tier: 'economy', isEconomy: true, tierLabel: 'E', tierLabelLong: 'E', tierTerms: 'x' }), null);
@@ -339,7 +340,7 @@ async function viewSection() {
   ok('estimate-view: all five tier cards, cheapest first',
     LABELS.every((l) => h.includes(l)) && LABELS.map((l) => h.indexOf(l)).every((v, i, a) => i === 0 || v > a[i - 1]), h.slice(0, 300));
   const eOnly = text(await renderEstimateView({ number: 'E-2', tier: 'economy', tiers: { economy: { total: 13200 } } }));
-  ok('estimate-view: an Economy-only estimate still shows its tier card', /Choose your tier/.test(eOnly) && /Economy/.test(eOnly), eOnly.slice(0, 200));
+  ok('estimate-view: an Economy-only estimate still shows its tier card', /Your packages/.test(eOnly) && /Economy/.test(eOnly), eOnly.slice(0, 200));
   const u = text(await renderEstimateView({ number: 'E-3', tier: 'platinum', tiers: { platinum: { total: 1 } } }));
   ok('estimate-view: an unknown tier is not rendered as Elite', !/Elite/.test(u));
 }

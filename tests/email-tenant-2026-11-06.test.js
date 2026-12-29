@@ -38,7 +38,7 @@ const OAKS = { legalName: 'Oaks Roofing', contact: { phone: '(513) 555-0100' } }
   const nbdCash = await build(NBD, 'estimate_sent_cash');
   const oakCash = await build(OAKS, 'estimate_sent_cash');
   ok('both cash-estimate emails build (positive control)', !!nbdCash && !!oakCash && /Oaks Roofing/.test(oakCash.body), oakCash && oakCash.body.slice(0, 80));
-  ok('NBD keeps its offer sentence', /the NBD Pledge/.test(nbdCash.body) && /up to 20 years/.test(nbdCash.body));
+  ok('NBD keeps its offer sentence', nbdCash.body.includes('This includes all materials and labor. NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.'));
   ok('another company gets no NBD Pledge, warranty years or NBD package names', !/NBD Pledge|up to 20 years|Standard, Preferred, and Elite/.test(oakCash.body), oakCash.body);
   const nbdPre = await build(NBD, 'prequal_sent');
   const oakPre = await build(OAKS, 'prequal_sent');

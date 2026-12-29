@@ -64,7 +64,7 @@
           prompt: 'The door opens. A woman in her 40s stands behind the screen door, not opening it. She looks at your clipboard and company shirt. "Whatever you\'re selling, I\'m not interested." She starts to close the door.',
           options: [
             {
-              text: '"I totally understand, ma\'am. I\'m not here to sell anything today. My name is [Name] with No Big Deal Home Solutions. We\'re just in the neighborhood because of the storm that came through Tuesday — letting folks know what to look for on their roof before it becomes a bigger problem. Have you noticed any shingle pieces in your yard?"',
+              text: '"I totally understand, ma\'am. I\'m not here to sell anything today. My name is [Name] with [company name]. We\'re just in the neighborhood because of the storm that came through Tuesday — letting folks know what to look for on their roof before it becomes a bigger problem. Have you noticed any shingle pieces in your yard?"',
               nextNode: 'engaged',
               score: 25,
               tags: { empathy: 30, rapport: 25, authority: 20, technical: 10 },
@@ -78,7 +78,7 @@
               feedback: 'Too transactional. "Free inspection" sounds like a pitch because it IS a pitch. You didn\'t acknowledge her resistance, jumped straight to asking for something, and "only 10 minutes" is a time commitment she didn\'t ask for. She\'s more guarded now.'
             },
             {
-              text: '"Ma\'am, I\'m with No Big Deal Home Solutions. Your neighbors at [address] just filed a claim and got a full roof replacement covered by insurance. You\'ve probably got the same damage. If you don\'t get it checked, you could void your insurance coverage."',
+              text: '"Ma\'am, I\'m with [company name]. Your neighbors at [address] just filed a claim and got a full roof replacement covered by insurance. You\'ve probably got the same damage. If you don\'t get it checked, you could void your insurance coverage."',
               nextNode: 'fear_fail',
               score: 8,
               tags: { empathy: 0, rapport: 0, authority: 15, technical: 10, closing: 5 },
@@ -118,21 +118,21 @@
           prompt: 'She nods. "Sure, go ahead." You grab a handful of granules from the gutter — they\'re heavy. You show her. She seems genuinely concerned now. "So what does this mean? Is my roof ruined? How much is this going to cost me?"',
           options: [
             {
-              text: '"Great question. Your roof isn\'t ruined — but this amount of granule loss means the shingles are compromised and won\'t protect you as long as they should. The good news is this is exactly what homeowner\'s insurance covers. I can do a full documented inspection — photos of every issue — that you can use when you file your claim. No charge for the inspection. If I don\'t find real damage, I\'ll tell you straight up and save you the hassle. Fair enough?"',
+              text: '"Great question. Granules in the gutter can come from normal wear or from storm damage, so I can\'t tell from this alone. If the shingles have lost a lot of granules, they may wear out sooner. I can do a full documented inspection — photos of every issue — and write down what it costs to fix. If you decide to file a claim, you\'ll have that in hand, and your insurer decides what it covers. No charge for the inspection. If I don\'t find real damage, I\'ll tell you straight up and save you the hassle. Fair enough?"',
               nextNode: 'close_win',
               score: 30,
               tags: { technical: 25, empathy: 25, closing: 25, authority: 20, rapport: 15 },
-              feedback: 'Masterclass close. You reassured her (not ruined), explained the risk (compromised), provided the solution (insurance), offered value (documented photos), set honest expectations (if no damage I\'ll say so), and made the ask easy (fair enough?). This is how deals start.'
+              feedback: 'Masterclass close. You explained that granules alone don\'t show the cause, explained the possible risk, offered value (documented photos and a repair cost), told her who decides on coverage (her insurer), set honest expectations (if no damage I\'ll say so), and made the ask easy (fair enough?). This is how deals start.'
             },
             {
               text: '"Well, a full roof replacement in this area runs about $8,000 to $15,000 depending on the size. But don\'t worry — insurance covers storm damage. I document the damage and write the estimate, and you file with that in hand. I just need to get up there, take photos, and we can get the ball rolling today."',
               nextNode: 'price_shock',
               score: 12,
               tags: { technical: 15, closing: 10, empathy: 0, rapport: 0 },
-              feedback: 'You answered a question she didn\'t really ask by quoting dollar amounts. "$15,000" is all she heard. Now she\'s scared, not motivated. And "get the ball rolling today" after she just learned about the problem 60 seconds ago is pushy. Let the urgency come from the situation, not from you.'
+              feedback: 'You answered a question she didn\'t really ask by quoting dollar amounts. "$15,000" is all she heard. Now she\'s scared, not motivated. "Insurance covers storm damage" is also a promise only her insurer can make. And "get the ball rolling today" after she just learned about the problem 60 seconds ago is pushy. Let the urgency come from the situation, not from you.'
             },
             {
-              text: '"This means your roof has sustained hail damage. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect, document everything, you file a claim, adjuster comes out, and typically the insurance pays for a full replacement. Would you like me to get started with the inspection?"',
+              text: '"These granules could be from hail or from normal wear; I\'ll need to look at the roof to tell. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect and document everything, you decide whether to file a claim, the adjuster comes out, and your insurer decides what it will pay for. Would you like me to get started with the inspection?"',
               nextNode: 'close_win',
               score: 22,
               tags: { technical: 30, authority: 25, closing: 15, empathy: 10, rapport: 5 },
@@ -145,18 +145,18 @@
           prompt: 'She shakes her head. "Look, I\'ve had three guys from different companies knock this week. My neighbor said they\'re all scammers. How do I know you\'re any different?"',
           options: [
             {
-              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can give you our Ohio license number to verify, or you can look us up on Google right now — No Big Deal Home Solutions. I\'d rather earn your trust than pressure you."',
+              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in [your area]. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — [company name]. I\'d rather earn your trust than pressure you."',
               nextNode: 'trust_earned',
               score: 22,
               tags: { authority: 30, rapport: 25, empathy: 20, objection: 20 },
-              feedback: 'Outstanding. You validated the concern, differentiated yourself with facts (local, licensed, searchable), and gave her the tools to verify your credibility on the spot. "Earn your trust" is the key phrase — it reframes the whole dynamic.'
+              feedback: 'Outstanding. You validated the concern, differentiated yourself with facts (local, insured, searchable), and gave her the tools to verify your credibility on the spot. "Earn your trust" is the key phrase — it reframes the whole dynamic.'
             },
             {
-              text: '"I understand the concern. Here\'s my card — we\'re fully licensed, bonded, and insured. We\'ve done over 200 roofs in the Greater Cincinnati area. I can provide references from your actual neighborhood if you want."',
+              text: '"I understand the concern. Here\'s my card — we\'re fully insured. I can provide references from your actual neighborhood if you want."',
               nextNode: 'card_drop',
               score: 14,
               tags: { authority: 20, rapport: 10, empathy: 10, objection: 10 },
-              feedback: 'Decent credentials dump but it sounds rehearsed. Every company claims to be "licensed, bonded, and insured." References are good but she\'s not going to call them. You needed to make the credibility tangible and immediate — like telling her to Google you right now.'
+              feedback: 'Decent credentials dump but it sounds rehearsed. Every company says it\'s insured. References are good but she\'s not going to call them. You needed to make the credibility tangible and immediate — like telling her to Google you right now.'
             },
             {
               text: '"Well ma\'am, I can promise you we\'re not scammers. We do quality work. If you\'re not interested though, no problem — have a great day!"',
@@ -172,25 +172,25 @@
           prompt: 'She pulls out her phone and Googles you. Sees the reviews. "Okay... you guys have good reviews. But I still don\'t know if I actually have damage. And I don\'t want to file a claim for nothing — won\'t that raise my rates?"',
           options: [
             {
-              text: '"That\'s a really smart question. In Ohio, insurance companies cannot raise your rates for filing a weather-related claim — it\'s a no-fault event, like a tree falling. It\'s actually different from an at-fault claim like a kitchen fire. And as for whether you have damage — that\'s exactly what the free inspection tells us. If I get up there and it\'s clean, I\'ll shake your hand and move on. No claim, no hassle. But if there IS damage and you don\'t file within a certain window, you could lose that coverage entirely."',
+              text: '"That\'s a smart question, and I won\'t guess at it. Your insurer sets your rates, and I can\'t promise what they\'ll do. Your agent can talk it through with you before you file anything. What I can tell you is whether there\'s damage. If I get up there and it\'s clean, I\'ll shake your hand and move on. If it isn\'t, you get the photos, and you can call your agent and decide with real information. Want me to take a look?"',
               nextNode: 'close_win',
               score: 28,
-              tags: { technical: 30, objection: 30, empathy: 20, closing: 20, authority: 15 },
-              feedback: 'Nailed it. You knew the actual insurance law (no-fault weather claims), addressed her real fear directly, removed the downside risk (if clean, no hassle), and introduced legitimate urgency (filing window). This is expert-level objection handling backed by real knowledge.'
+              tags: { objection: 30, empathy: 25, technical: 20, closing: 20, authority: 15 },
+              feedback: 'Nailed it. You took her worry seriously, told her who really decides her rates, and sent her to the person who can answer for her policy. Then you moved to the part you can prove: photos of her own roof. An honest "I can\'t promise that" builds more trust than a confident guess that turns out wrong.'
             },
             {
               text: '"No no, it won\'t raise your rates. Insurance claims for storm damage are totally separate. That\'s a common misconception. Let me just do the inspection and we\'ll see what\'s there."',
-              nextNode: 'close_mid',
-              score: 15,
-              tags: { technical: 10, objection: 15, empathy: 5, closing: 10 },
-              feedback: 'Right direction, weak execution. "No no" sounds dismissive. You stated the fact but didn\'t explain WHY — the no-fault distinction is the key insight that builds confidence. And "let me just do the inspection" breezes past her concern without fully resolving it.'
+              nextNode: 'fear_fail',
+              score: 4,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: 'That\'s a promise you can\'t keep. Her insurer sets her rates, and a claim can be part of that. If her bill goes up, she\'ll remember who told her it wouldn\'t. "No no" also brushes her off. Say plainly that you can\'t promise it, send her to her agent, then offer the inspection.'
             },
             {
               text: '"I\'m actually not sure about the rates question — you\'d have to ask your insurance company. But I can tell you that most people in this neighborhood are filing claims and getting new roofs. You don\'t want to be the only house on the block with a damaged roof, right?"',
               nextNode: 'fear_fail',
-              score: 6,
-              tags: { empathy: 0, objection: 0, technical: 0, closing: 5 },
-              feedback: 'Admitting you don\'t know the answer to one of the most common homeowner questions is disqualifying. She just verified your company is legit — now you can\'t answer a basic insurance question? And the peer pressure close ("only house on the block") is manipulative. Trust evaporated.'
+              score: 8,
+              tags: { empathy: 5, objection: 5, technical: 0, closing: 5 },
+              feedback: 'The first sentence was right: her insurance company is who to ask. Then you threw it away. "Only house on the block" is peer pressure, and it tells her you care more about the roof than her question. Send her to her agent, then offer the photos so she has something to decide with.'
             }
           ]
         },
@@ -199,11 +199,11 @@
           prompt: 'She steps back. "Whoa, slow down. I didn\'t say you could get on my roof. I don\'t even know your name. And \'zero out of pocket\' sounds too good to be true. I think I need to talk to my husband first."',
           options: [
             {
-              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with No Big Deal Home Solutions — we\'re a local company based right here in Cincinnati. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. When you have storm damage, your homeowner\'s insurance covers the repair minus your deductible. So there IS a cost — your deductible. But the insurance pays the rest directly. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
+              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in [your area]. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. If you file a claim, your insurer decides what it will pay, and your deductible comes out of your pocket. So there IS a cost, and nobody can promise you that insurance will pay the rest. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
               nextNode: 'demo',
               score: 22,
               tags: { empathy: 25, rapport: 20, technical: 20, objection: 20, authority: 15 },
-              feedback: 'Great recovery. You acknowledged the mistake, reintroduced yourself properly, corrected the misleading claim with honesty (deductible exists), and de-escalated the ask from "get on your roof" to "show you from the ground." This is how you rebuild trust after pushing too hard.'
+              feedback: 'Great recovery. You acknowledged the mistake, reintroduced yourself properly, corrected the misleading claim with honesty (there\'s a deductible, and the insurer decides), and de-escalated the ask from "get on your roof" to "show you from the ground." This is how you rebuild trust after pushing too hard.'
             },
             {
               text: '"Sure, talk to your husband. Here\'s my card. Just know that the longer you wait, the worse the damage gets, and there\'s a deadline on storm claims. Give us a call when you\'re ready."',
@@ -253,18 +253,18 @@
           prompt: 'Her eyes go wide. "$15,000?! I can\'t afford that! And I\'m not making an insurance claim — last time we filed a claim our rates went up." She looks panicked.',
           options: [
             {
-              text: '"I totally hear you — $15,000 is a lot of money, and nobody wants to file claims unnecessarily. But here\'s the important distinction: what happened last time was probably an at-fault claim, like a pipe burst or something inside the house. Storm damage is classified as a no-fault weather event under Ohio law — they can\'t penalize you for it. It\'s like the difference between causing an accident and having a tree fall on your car. Would it help if I showed you where that\'s spelled out in your policy?"',
+              text: '"I hear you. $15,000 is a lot of money, and a rate increase on top of it is a fair worry. I can\'t promise what your insurer would do with your rates, so I won\'t. Your agent can talk that through with you before you file, and nobody has to file anything today. Would it help if I took some photos, so you know what you\'re dealing with before you decide?"',
               nextNode: 'close_mid',
               score: 22,
-              tags: { objection: 30, technical: 25, empathy: 20, authority: 15 },
-              feedback: 'Strong recovery. You acknowledged the fear, identified the source of her misconception (previous at-fault claim), used a relatable analogy (car vs tree), and offered proof. The dollar amount shock is still lingering but you\'ve addressed the real objection — her fear of rate increases.'
+              tags: { objection: 30, empathy: 25, authority: 15, technical: 10 },
+              feedback: 'Strong recovery. You acknowledged the fear, didn\'t argue with what happened to her last time, and didn\'t promise it won\'t happen again. Sending her to her agent is the honest answer on rates. The dollar shock is still there, but photos and no pressure give her an easy next step.'
             },
             {
               text: '"That\'s actually a myth about rates going up for storm claims. And the $15,000 wouldn\'t be out of your pocket — insurance covers it. You\'d only pay your deductible, probably $1,000 or so."',
-              nextNode: 'close_mid',
-              score: 14,
-              tags: { technical: 10, objection: 10, empathy: 5, closing: 5 },
-              feedback: 'Calling her lived experience a "myth" is dismissive — her rates DID go up last time, so to her it\'s not a myth. The deductible mention is good but came too late after she\'s already in panic mode. You needed to slow down and acknowledge her emotion before jumping to facts.'
+              nextNode: 'fear_fail',
+              score: 5,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: 'Her rates DID go up last time, so calling it a "myth" tells her she\'s wrong about her own bill. And you made two promises that aren\'t yours to make: what her rates will do, and what her insurance will cover. Her insurer decides both. Slow down, say you can\'t promise it, and send her to her agent.'
             },
             {
               text: '"Don\'t worry about the price — that\'s what insurance is for! Let me get up there, document everything, and we\'ll get your claim approved. You won\'t pay a dime except your deductible."',
@@ -385,7 +385,7 @@
               feedback: 'You surrendered instantly. "I already have a guy" is the most common objection in the industry — if you fold every time you hear it, you\'ll never close a deal. This wasn\'t rude or aggressive; he was open to a brief conversation. You just didn\'t try.'
             },
             {
-              text: '"That\'s great that you have someone. But does he do storm-damage documentation? Photos of every hit, a line-item estimate in Xactimate, meeting the adjuster on the roof after you file — that\'s different work from a regular re-roof, and if it\'s thin, items get missed."',
+              text: '"That\'s great that you have someone. But does he do storm-damage documentation? Photos of every hit, a line-item estimate in Xactimate — that\'s different work from a regular re-roof, and if it\'s thin, items get missed."',
               nextNode: 'technical_push',
               score: 16,
               tags: { technical: 25, authority: 20, objection: 15, empathy: 0, rapport: 0 },
@@ -434,9 +434,9 @@
             {
               text: '"You got it. And just so you know — if I find damage, we can usually get your insurance to cover a full replacement. Most homeowners only pay their deductible. I\'ll explain the whole process when I come down."',
               nextNode: 'scenario_win',
-              score: 18,
+              score: 10,
               tags: { closing: 20, technical: 15, authority: 15, rapport: 10 },
-              feedback: 'Good but you couldn\'t resist sneaking in the sales pitch right after he explicitly said "don\'t hard-sell me." The insurance information is relevant but the timing is wrong — he literally just warned you. Save it for after the inspection when you have evidence in hand.'
+              feedback: 'He told you not to hard-sell him, and the insurance pitch came before you\'d even looked. It\'s also a promise you can\'t make: his insurer decides what it covers, not you. Do the inspection, show him what you found, and let him bring up insurance.'
             },
             {
               text: '"Awesome. Before I go up — what insurance company are you with? Just so I know what to document and how they like their reports formatted."',
@@ -493,7 +493,7 @@
               feedback: 'Specific observation from the ground is powerful — it shows you actually looked at HIS roof, not just delivering a generic pitch. The urgency feels earned because it\'s based on something visible. Slightly clinical but effective.'
             },
             {
-              text: '"Alright man, have a good one. If you ever need anything, we\'re No Big Deal Home Solutions."',
+              text: '"Alright man, have a good one. If you ever need anything, we\'re [company name]."',
               nextNode: 'dead_end',
               score: 6,
               tags: { rapport: 5, empathy: 5 },
@@ -554,38 +554,38 @@
           prompt: 'Young couple at the door. He\'s holding a toddler. She says: "We actually need to talk to someone. We can see pieces of our roof in the yard. But our neighbor filed a claim two years ago for a pipe burst and their rates went up $400 a year. We just can\'t afford that."',
           options: [
             {
-              text: '"I totally get the concern — nobody wants a surprise rate increase. Here\'s the thing that your neighbor probably doesn\'t realize: his claim was for a pipe burst, which insurance companies classify as an \'at-fault\' or \'maintenance\' event. Storm damage is completely different — it\'s classified as a \'catastrophic\' or \'Act of God\' event under Ohio law. Insurance companies cannot penalize you for weather events because you didn\'t cause them. It\'s like the difference between rear-ending someone versus getting hit by a deer."',
+              text: '"Nobody wants a surprise rate increase, so that\'s a fair worry. I can\'t tell you a storm claim won\'t touch your rates. Your insurer decides that, and what happened to your neighbor won\'t tell you what they\'d do with yours. Ask your agent before you file. What I can do is photograph what the storm did and write down what it costs to fix. Then you can weigh that against your deductible and what your agent says."',
               nextNode: 'education_works',
               score: 28,
-              tags: { technical: 30, objection: 30, empathy: 25, authority: 20 },
-              feedback: 'Excellent. You acknowledged the fear, identified exactly where the misconception came from (the neighbor\'s pipe burst), explained the legal distinction clearly, and used an everyday analogy (car accident vs deer) that makes it click instantly. The couple went from scared to educated in 30 seconds.'
+              tags: { objection: 30, empathy: 25, authority: 20, technical: 20 },
+              feedback: 'Excellent. You took the fear seriously and didn\'t promise what an insurer will do. You also gave them a way to decide: the damage, the repair cost, their deductible, and their agent\'s answer. They went from scared to having a plan in 30 seconds.'
             },
             {
               text: '"Don\'t worry about rates — storm claims won\'t affect your premiums. We deal with this every day. Let me just take a look at the roof and we\'ll get you taken care of."',
               nextNode: 'not_convinced',
-              score: 10,
-              tags: { technical: 5, objection: 5, empathy: 0, closing: 10 },
-              feedback: '"Don\'t worry about it" dismisses the concern they clearly spent time thinking about. And "we deal with this every day" is about YOU, not them. They needed education and reassurance — you gave them a brush-off and a pitch. The fear is still there.'
+              score: 5,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: '"Don\'t worry about rates" brushes off the thing they\'re most worried about, and "won\'t affect your premiums" is a promise only their insurer could make. They know a neighbor whose rates went up, so they don\'t believe you, and now they wonder what else you\'d say to get on the roof. Tell them you can\'t promise it and point them to their agent.'
             },
             {
-              text: '"That\'s actually a really common concern and I hear it every week. The short answer is no, storm claims don\'t raise your rates. But instead of just taking my word for it — I can show you on your own policy where it says that. Do you have your homeowner\'s policy number handy?"',
+              text: '"I hear that every week, and the honest answer is that it\'s up to your insurer. I can\'t promise you either way. Your agent is the one to ask, and their number is usually on the policy. If you\'ve got it handy, I\'ll help you write down what to ask."',
               nextNode: 'policy_review',
               score: 22,
-              tags: { objection: 25, technical: 20, authority: 20, empathy: 15, rapport: 10 },
-              feedback: 'Good approach — acknowledging it\'s common normalizes their fear, and offering to look at THEIR actual policy is concrete and credible. Slight risk that they don\'t have the policy handy and the conversation stalls, but the instinct to provide proof over promises is excellent.'
+              tags: { objection: 25, authority: 20, empathy: 20, technical: 10, rapport: 15 },
+              feedback: 'Good approach. You told them it\'s a common worry, didn\'t guess, and gave them something to do about it right now. Slight risk that the policy isn\'t handy and the conversation stalls. The photos and the repair cost are what you bring, so mention those too.'
             }
           ]
         },
         education_works: {
           id: 'education_works',
-          prompt: 'They look at each other. He nods slowly. She says: "Okay, that actually makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
+          prompt: 'They look at each other. He nods slowly. She says: "Okay, asking our agent first makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
           options: [
             {
-              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Depending on your policy, it\'s usually between $1,000 and $2,500. But here\'s how most of our customers handle it: the insurance payout for a full roof replacement on a home this size is typically $12,000 to $18,000. Your deductible is a fraction of that. Some people save up over the few weeks while the claim processes, and most contractors — us included — don\'t collect the deductible until the work is complete. So you have time."',
+              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Your deductible depends on your policy, and wind or hail may have a separate deductible, so check with your agent. So let\'s find out what the repair costs first, then put the two numbers side by side. Then you can take my written repair estimate to your agent and decide for yourself. You pay your own deductible; we never waive it. In Ohio, on a job over $2,000, half of the contract price is due before work begins, subject to any deposit limit in your contract, and the rest when the work is complete. At $2,000 or less, you pay when the work is complete. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract."',
               nextNode: 'close_setup',
               score: 26,
               tags: { technical: 25, empathy: 25, objection: 25, closing: 20, rapport: 10 },
-              feedback: 'Honest and strategic. You didn\'t lie about the cost (critical for trust), contextualized it against the total job value, offered a practical solution (time to save), and mentioned the payment timing without being slimy about it. They went from "we can\'t afford it" to "okay, we have time."'
+              feedback: 'Honest and clear. You compared the deductible to the real repair cost instead of a promised payout, left the filing decision to the homeowner, and explained the actual payment timing for Ohio and Kentucky.'
             },
             {
               text: '"We actually have a program where we can work with you on the deductible. We\'ll make sure you\'re taken care of."',
@@ -597,9 +597,9 @@
             {
               text: '"The deductible depends on your policy. Usually $1,000 to $2,500. But think of it this way — you\'re paying $2,000 to get a $15,000 roof. That\'s like finding a Rolex for $20 at a garage sale. It\'s a no-brainer."',
               nextNode: 'close_setup',
-              score: 16,
+              score: 5,
               tags: { closing: 15, technical: 10, objection: 10, empathy: 5, rapport: 10 },
-              feedback: 'The analogy is fun and memorable, but it trivializes a real financial concern for a young couple with a toddler. $2,000 might be their emergency fund. The underlying point is valid — the ROI is incredible — but the delivery needs more empathy and less salesmanship.'
+              feedback: 'You implied that insurance will pay for a $15,000 roof and that the homeowner pays only $2,000. Only the insurer decides that. The analogy also trivializes a real financial concern for a young couple with a toddler. Give them a written repair price and send them to their agent.'
             }
           ]
         },
@@ -608,11 +608,11 @@
           prompt: 'She looks at him, then back at you. "I appreciate you coming by, but we\'re going to do some more research first. Can you leave us something with your info?"',
           options: [
             {
-              text: '"Absolutely. Here\'s my card. And actually — let me also leave you this." You hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the Ohio Department of Insurance phone number at the bottom. "That has answers to all the questions you\'re probably going to Google tonight. And the state insurance hotline is free — they can confirm everything I said. No pressure at all."',
+              text: '"Absolutely. Here\'s my card. And I got ahead of myself on rates. I can\'t promise what your insurer will do, so please ask your agent." You also hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the phone number for the homeowner\'s state insurance department at the bottom: the Ohio Department of Insurance in Ohio, or the Kentucky Department of Insurance in Kentucky. "The state insurance department takes homeowners\' questions for free, so you don\'t have to take my word for any of it. No pressure at all."',
               nextNode: 'research_save',
               score: 22,
               tags: { authority: 25, empathy: 20, objection: 15, rapport: 15, technical: 15 },
-              feedback: 'Excellent pivot. The FAQ sheet is a professional move that most roofers don\'t have. Including the state insurance number shows supreme confidence — you\'re inviting them to fact-check you. This is trust-building at its highest level. They WILL call you back.'
+              feedback: 'Excellent pivot. You took back the promise you shouldn\'t have made, before they caught it. The FAQ sheet is a professional move that most roofers don\'t have, and the state insurance number invites them to check you. This is trust-building at its highest level. They WILL call you back.'
             },
             {
               text: '"Sure, here\'s my card. Just know that the damage doesn\'t get better with time — every rain makes it worse. Don\'t wait too long."',
@@ -632,28 +632,28 @@
         },
         policy_review: {
           id: 'policy_review',
-          prompt: 'He goes inside and comes back with their insurance binder. She says: "Okay, show us. We have State Farm." They\'re cautiously engaged — this is your chance to be the expert, not the salesman.',
+          prompt: 'He goes inside and comes back with their insurance binder. She says: "Okay, we have State Farm. What should we ask them?" They\'re cautiously engaged. This is your chance to be useful without playing insurance agent.',
           options: [
             {
-              text: '"Perfect — State Farm is one of the best for storm claims actually. Okay, see this section here..." You walk them through the peril coverage section, pointing out the wind/hail coverage, the replacement cost valuation, and the claims process timeline. "This is what protects you. And see this — \'catastrophic weather event\' — that\'s what our claim would fall under. Different category than your neighbor\'s pipe burst."',
+              text: '"Your agent\'s number should be right on there. I\'d ask three things: could a storm claim change our premium or our renewal, what\'s our deductible for wind and hail, and how long do we have to report damage. Write down who you talked to and when." You hand him your pen. "I can get you photos and a written repair cost, so you have both halves before you decide."',
               nextNode: 'close_setup',
               score: 26,
-              tags: { technical: 30, authority: 30, empathy: 15, objection: 20, rapport: 15 },
-              feedback: 'This is mastery. You took their own policy — the document they trust — and used it to prove your point. You didn\'t ask them to trust you. You showed them the truth in their own paperwork. Complimenting State Farm was smart (people identify with their insurance company). This couple is yours.'
+              tags: { authority: 30, empathy: 25, objection: 20, rapport: 20, technical: 15 },
+              feedback: 'This is mastery. You didn\'t read their policy to them or tell them what it covers, because that answer belongs to their insurer. You gave them the right questions, and you stuck to what you know: the damage and the cost to fix it. They\'ll remember you as the one who helped them find out.'
             },
             {
               text: '"State Farm, great. They\'re usually easy to work with. I can\'t get into the specifics of your policy because I\'m not a licensed adjuster, but I can tell you that in my experience, State Farm covers storm damage on every claim I\'ve seen. Let\'s just get the inspection done and we\'ll go from there."',
               nextNode: 'close_setup',
-              score: 16,
-              tags: { authority: 15, empathy: 10, closing: 15, technical: 10, objection: 10 },
-              feedback: 'Honest and safe — you correctly noted you\'re not an adjuster. But you also just punted on the exact opportunity you created. They got their policy out for YOU. If you can\'t walk them through the relevant sections, you\'ve just proven you don\'t know enough to help them with the claims process.'
+              score: 10,
+              tags: { authority: 5, empathy: 5, closing: 15, technical: 5, objection: 5 },
+              feedback: 'You were right to say you\'re not an adjuster. Then you told them what State Farm covers, and you can\'t know that for their policy. How someone else\'s claim went isn\'t a promise about theirs. Skip the track record, send them to their agent with good questions, and stick to the inspection.'
             },
             {
               text: '"Oh nice, State Farm. Actually, let me just take a photo of your policy number and coverage page — I\'ll have our office research it and call you with exactly what you\'re covered for."',
               nextNode: 'sketchy_territory',
               score: 6,
               tags: { closing: 5, authority: 5, empathy: 0, rapport: 0 },
-              feedback: 'Asking to photograph someone\'s insurance policy on a first visit is a massive red flag. You just went from trusted advisor to data collector. Even if your intentions are good, this feels invasive. Handle the education right here on the porch or don\'t offer.'
+              feedback: 'Asking to photograph someone\'s insurance policy on a first visit is a massive red flag. You just went from trusted advisor to data collector. And "exactly what you\'re covered for" is their insurer\'s answer to give, not your office\'s. Leave the policy in their hands and help them work out what to ask.'
             }
           ]
         },
@@ -662,18 +662,18 @@
           prompt: 'They\'re both nodding. He puts the policy binder down and looks at you. "Okay. What\'s the actual next step? What do you need from us?" She\'s already pulling up your Google reviews on her phone.',
           options: [
             {
-              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you file a claim with State Farm and reference my report. Step three, the adjuster comes out — I\'ll actually meet them here so we can walk the roof together and make sure nothing gets missed. You don\'t pay us anything until the insurance approves and the work is done. Want me to get started with the inspection?"',
+              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you call your agent, ask your questions, and decide whether to file. If you file, you have my report to go with it. Step three, if you file, your insurer may send an adjuster. You will have my photos and written estimate to give your insurer yourself. You pay your own deductible; we never waive it. In Ohio, on a job over $2,000, half of the contract price is due before work begins, subject to any deposit limit in your contract, and the rest when the work is complete. At $2,000 or less, you pay when the work is complete. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract. Want me to get started with the inspection?"',
               nextNode: 'scenario_win_ins',
               score: 28,
               tags: { closing: 30, technical: 25, authority: 25, empathy: 15, rapport: 10 },
-              feedback: 'Perfect process close. You laid out every step (no surprises), offered to meet the adjuster (massive differentiator), clarified payment timing (they don\'t pay upfront), and ended with a simple yes/no ask. The fact that she\'s Googling your reviews while you\'re talking means you\'ve already won. This is a textbook deal.'
+              feedback: 'Perfect process close. You laid out every step (no surprises), gave them documentation to use themselves, clarified payment timing for Ohio and Kentucky, and ended with a simple yes/no ask. The fact that she\'s Googling your reviews while you\'re talking means you\'ve already won. This is a textbook deal.'
             },
             {
               text: '"Simple — I just need about 30 minutes to inspect and document everything, then I\'ll write it up and email you the report. You can use it however you want — file a claim, get other quotes, show it to your buddy. The inspection is free."',
               nextNode: 'scenario_win_ins',
               score: 22,
               tags: { closing: 20, authority: 20, empathy: 15, rapport: 15, technical: 10 },
-              feedback: 'Good low-pressure close. Giving them the report to use "however you want" removes the commitment fear. Mentioning competing quotes actually builds trust because a confident company welcomes comparison. Lost some points by not mentioning the adjuster meeting — that\'s a key differentiator.'
+              feedback: 'Good low-pressure close. Giving them the report to use "however you want" removes the commitment fear. Mentioning competing quotes actually builds trust because a confident company welcomes comparison. You could also mention when payments are due under the written contract.'
             },
             {
               text: '"Let me go ahead and get the inspection done while the weather is good. I just need you to sign this authorization form — it just says you\'re giving me permission to be on the property. Standard liability stuff."',
@@ -763,7 +763,7 @@
           prompt: '"He\'s usually home by 5:30. Yeah, that would actually be great — he\'d probably have a ton of questions." She looks relieved. Then she adds: "But honestly? He\'s really skeptical about contractors. He got burned by a plumber last year and now he doesn\'t trust anyone."',
           options: [
             {
-              text: '"Got it — and I don\'t blame him. Getting burned by a contractor is one of the worst feelings because it\'s your home. Here\'s what I\'d suggest: before I come back, look us up together — No Big Deal Home Solutions on Google. Read the reviews, see the photos. That way when I show up, he\'s already done his homework and we can skip the trust-building and get straight to the facts about your roof. Sound good?"',
+              text: '"Got it — and I don\'t blame him. Getting burned by a contractor is one of the worst feelings because it\'s your home. Here\'s what I\'d suggest: before I come back, look us up together — [company name] on Google. Read the reviews, see the photos. That way when I show up, he\'s already done his homework and we can skip the trust-building and get straight to the facts about your roof. Sound good?"',
               nextNode: 'scenario_win_sp',
               score: 26,
               tags: { empathy: 25, rapport: 25, objection: 25, authority: 20, closing: 15 },
@@ -777,11 +777,11 @@
               feedback: '"Skeptical husbands" is dismissive and gendered. "I\'m pretty persuasive" is the last thing a burned homeowner wants to hear — they don\'t want to be persuaded, they want to be informed. Your confidence reads as arrogance here. The grin doesn\'t help.'
             },
             {
-              text: '"Tell you what — I\'ll leave you this folder with photos of damage I found on your neighbors\' roofs, plus my company info, license number, and insurance certificate. Give him all of it tonight. If he wants to meet, great. If not, no pressure."',
+              text: '"Tell you what — I\'ll leave you this folder with photos of damage I found on your neighbors\' roofs, plus my company info and insurance certificate. Give him all of it tonight. If he wants to meet, great. If not, no pressure."',
               nextNode: 'strong_leave_behind',
               score: 20,
               tags: { authority: 25, rapport: 15, empathy: 15, objection: 15, technical: 10 },
-              feedback: 'The leave-behind folder is professional and thorough — license, insurance cert, neighbor photos. This gives the husband tangible material to review instead of secondhand information. Slight miss on not scheduling a specific callback time, but the quality of the material compensates.'
+              feedback: 'The leave-behind folder is professional and thorough — company info, insurance cert, neighbor photos. This gives the husband tangible material to review instead of secondhand information. Slight miss on not scheduling a specific callback time, but the quality of the material compensates.'
             }
           ]
         },
@@ -790,7 +790,7 @@
           prompt: 'She hesitates. "Uh... I can try." She calls him. He answers. She puts it on speaker: "Hey babe, there\'s a roofing guy here about the storm damage..." You hear him sigh. "ANOTHER one? Tell him we\'re fine. I\'ll look at it this weekend."',
           options: [
             {
-              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with No Big Deal Home Solutions, local company here in Cincinnati. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
+              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with [company name], local company here in [your area]. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
               nextNode: 'phone_save',
               score: 24,
               tags: { empathy: 25, rapport: 20, authority: 20, objection: 20, technical: 15 },
@@ -1036,11 +1036,11 @@
           prompt: 'He opens the door and recognizes you. "Oh hey... yeah, sorry I haven\'t called back. Things have been crazy." He looks uncomfortable — classic avoidance.',
           options: [
             {
-              text: '"No worries at all, I totally get it — life gets busy. I was in the neighborhood and just wanted to drop off the updated scope from your insurance company. Good news is everything got approved. Mind if I walk you through the numbers real quick? Won\'t take 5 minutes."',
+              text: '"No worries at all, I totally get it — life gets busy. I was in the neighborhood and just wanted to drop off a copy of the photos and the written estimate from my visit two weeks ago. Mind if I walk you through the estimate real quick? Won\'t take 5 minutes."',
               nextNode: 'reengaged',
               score: 25,
               tags: { closing: 25, rapport: 20, authority: 15, empathy: 15 },
-              feedback: 'Perfect callback technique. You relieved the guilt ("no worries"), gave a REASON for the visit (updated scope), dropped good news (approved), and made the ask low-commitment ("5 minutes"). This is how you resurrect dead leads.'
+              feedback: 'Perfect callback technique. You relieved the guilt ("no worries"), gave a REASON for the visit (photos and written estimate), and made the ask low-commitment ("5 minutes"). This is how you resurrect dead leads.'
             },
             {
               text: '"Hey! Just checking in — have you made a decision yet?"',
@@ -1063,7 +1063,7 @@
           prompt: 'He relaxes a bit. "Yeah okay, show me what you\'ve got." You walk through the scope. He nods along. Then: "This all looks good, but I got another quote that came in lower."',
           options: [
             {
-              text: '"That makes sense — you should shop around. Can I see their quote? I\'ve found most lower bids leave out items that your insurance already approved. If they match, I\'ll shake your hand and wish you well. But if they\'re cutting corners, you\'d want to know."',
+              text: '"That makes sense — you should shop around. Can I see their quote? Let\'s compare the materials and the work each quote includes. If their quote includes the same work, I\'ll shake your hand and wish you well. But if they\'re cutting corners, you\'d want to know."',
               nextNode: 'callback_win',
               score: 25,
               tags: { objection: 30, authority: 20, empathy: 15, closing: 15 },
@@ -1090,11 +1090,11 @@
           prompt: '"Still thinking about it. I\'ll call you when I\'m ready." He starts closing the door.',
           options: [
             {
-              text: '"Totally fair. One thing I should mention — your insurance has a 12-month window from the storm date to file supplementals if needed. We\'re at month 5 now. I\'d hate for you to lose that coverage. Want me to put a reminder in for month 10 so we don\'t miss the deadline?"',
+              text: '"Totally fair. One thing I should mention — a lot of policies put a deadline on storm claims, and some time has passed since the storm. Your agent can tell you your date. Want me to check back once you have it, so it doesn\'t slip by?"',
               nextNode: 'callback_mid',
               score: 20,
               tags: { technical: 20, closing: 15, empathy: 10 },
-              feedback: 'Good recovery. You added real urgency (deadline) without being pushy, and offered a service (reminder) that keeps you in the conversation. He now has a reason to stay engaged.'
+              feedback: 'Good recovery. You raised the deadline without being pushy, sent him to his agent for the real date, and offered to check back, which keeps you in the conversation. He now has a reason to stay engaged.'
             },
             {
               text: '"Okay, sounds good. Just call me when you\'re ready."',
@@ -1115,7 +1115,7 @@
         },
         callback_win: {
           id: 'callback_win',
-          prompt: '✅ He pulls up the competing quote on his phone. You spot 3 line items his insurance approved that the competitor left out — $4,200 worth. His eyes go wide. "So they were going to skip that stuff?" He signs your contract that afternoon.',
+          prompt: '✅ He pulls up the competing quote on his phone. You spot 3 line items in your estimate that the competitor left out — $4,200 worth. His eyes go wide. "So they were going to skip that stuff?" He signs your contract that afternoon.',
           options: [],
           terminal: true,
           outcome: 'win',
@@ -1157,11 +1157,11 @@
           prompt: '"HEY! Are you one of those roofing guys going door to door? My last roofer took my deposit and disappeared. You guys are all the same!" He\'s standing in the Johnsons\' driveway, arms crossed, voice raised. Mrs. Johnson looks nervous.',
           options: [
             {
-              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with No Big Deal Home Solutions. We\'re licensed and bonded in [state] — here\'s my card with our license number. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
+              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with [company name]. We\'re local and insured — here\'s my card. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
               nextNode: 'calming_down',
               score: 25,
               tags: { empathy: 30, authority: 25, rapport: 20 },
-              feedback: 'Masterclass in de-escalation. You: validated his anger, acknowledged the industry problem, provided verifiable credentials, and expressed genuine interest in his story. The neighbor is now a potential customer, not a threat.'
+              feedback: 'Masterclass in de-escalation. You: validated his anger, acknowledged the industry problem, provided verifiable credentials, and expressed genuine interest in his story. The neighbor is now a potential customer, not a threat. Say "local" and "insured" only if both are true for your company.'
             },
             {
               text: '"Sir, I\'m working with the Johnsons right now. This is their property. If you have concerns, I\'d be happy to talk to you at your house."',
@@ -1185,14 +1185,17 @@
           options: [
             {
               // 2026-09-25 (deposit rule): this line taught reps to promise
-              // "zero deposit — insurance pays us after completion". On a
-              // claim the deductible is due at signing and the ACV check up
-              // front (deposit-rule.js); the deductible is never waived.
-              text: '"That\'s infuriating. Listen — here\'s how we\'re different. Nothing is due until you\'ve signed a written contract that spells out every payment. On an insurance claim the only money out of your own pocket is your deductible — the rest is your insurance company\'s money, paid as the claim pays out. I know trust is earned, not given. How about I swing by your place after I finish here and take a look at that leak? No charge, no commitment — just an honest assessment."',
+              // "zero deposit — insurance pays us after completion". On an
+              // Ohio job over $2,000, half is due before work begins and the rest at completion
+              // (section 3 of the roofing agreement, Joe 2026-12-27; insurance jobs too). On a
+              // Kentucky insurance job nothing is due at signing; the deductible and ACV payment
+              // are due after the insurer's written coverage decision and the cancellation
+              // period. The deductible is never waived.
+              text: '"That\'s infuriating. Listen — here\'s how we\'re different. Nothing is due for looking at your roof. Every payment will be spelled out in a written contract before you sign, and on a Kentucky insurance job nothing is due at signing. If you file a claim, your deductible is yours to pay, and your insurer decides what it pays toward the rest. I know trust is earned, not given. How about I swing by your place after I finish here and take a look at that leak? No charge, no commitment — just an honest assessment."',
               nextNode: 'neighbor_win',
               score: 25,
               tags: { empathy: 20, closing: 20, authority: 20, rapport: 15 },
-              feedback: 'Turned an angry neighbor into your next customer. A clear, written payment schedule — nothing before a signed contract, only the deductible out of pocket on a claim — directly addresses his trauma. Offering to help the leak makes you the solution to his problem, not the source of another one. Two deals from one doorstep.'
+              feedback: 'Turned an angry neighbor into your next customer. A clear, written payment schedule — nothing before a signed contract, and a straight answer on who pays what on a claim — directly addresses his trauma. Offering to help the leak makes you the solution to his problem, not the source of another one. Two deals from one doorstep.'
             },
             {
               text: '"I\'d be happy to help. Let me finish with the Johnsons and I can look at your roof after."',
@@ -1208,7 +1211,7 @@
           prompt: 'He\'s not satisfied. "Yeah, that\'s what the last guy said too." He turns to Mrs. Johnson: "Be careful with these guys." He walks away. Mrs. Johnson\'s confidence in you just took a hit.',
           options: [
             {
-              text: '"Mrs. Johnson, I totally understand his frustration. Scam roofers are a real problem after storms. Here\'s what separates us — we don\'t collect payment until the job is complete and inspected. Your insurance company pays us, not you. Want to call our office right now so you can verify everything?"',
+              text: '"Mrs. Johnson, I totally understand his frustration. Scam roofers are a real problem after storms. Here\'s what separates us — nothing is due for looking at your roof, and every payment and its due date will be in a written contract before you sign. On a Kentucky insurance job, nothing is due at signing. If you file a claim, your insurer decides what it pays, and your share is in writing before we start. Want to call our office right now so you can verify everything?"',
               nextNode: 'neighbor_mid',
               score: 18,
               tags: { authority: 20, empathy: 15, closing: 10, rapport: 10 },
@@ -1294,18 +1297,18 @@
           prompt: 'You compare the scopes. You find the competitor left out ice & water shield on the eaves, downgraded the underlayment from synthetic to felt, and didn\'t include starter strips. Total value of shortcuts: about $2,400. His eyes widen. "So my insurance is paying for that stuff and they\'re just... not doing it?"',
           options: [
             {
-              text: '"Exactly. Your insurance approved and is paying for those items. You\'re entitled to that level of work. If a contractor doesn\'t install what\'s on the scope, and you have a leak in 3 years, the insurance company can deny the next claim because the work wasn\'t done to spec. That $2,800 savings could cost you a $15,000 denial."',
+              text: '"Their quote leaves out ice and water shield on the eaves and starter strips, and it uses felt underlayment instead of synthetic. My quote includes those items and synthetic underlayment, and I\'ll put all of it in writing. For questions about what your insurance approved or how it would treat a future claim, ask your insurer."',
               nextNode: 'price_win',
               score: 25,
               tags: { technical: 25, closing: 25, authority: 20, empathy: 10 },
-              feedback: 'You connected the shortcuts to a real financial risk. The $2,800 savings vs. $15,000 denial math does the closing for you. This is consultative selling at its finest.'
+              feedback: 'You compared the two written scopes item by item and left insurance questions to the insurer.'
             },
             {
               text: '"Yeah, they\'re cutting corners. You should go with us."',
               nextNode: 'price_mid',
               score: 12,
               tags: { closing: 10, authority: 5 },
-              feedback: 'You identified the problem but didn\'t explain the CONSEQUENCE. "Cutting corners" is vague. Tell him what happens when those items are missing — leaks, claim denials, warranty voids.'
+              feedback: 'You identified the problem but didn\'t explain the CONSEQUENCE. "Cutting corners" is vague. Tell him which items are missing and what each one does to protect the roof.'
             }
           ]
         },
@@ -1391,12 +1394,12 @@
       objection: '"Won\'t filing a claim raise my rates?"',
       context: 'They\'re interested but fear insurance consequences',
       options: [
-        { text: '"Storm damage is classified as a no-fault event — by law, they can\'t raise your rates for weather claims. It\'s different from an at-fault claim like a pipe burst."', score: 3, correct: true, explanation: 'Direct, factual, and distinguishes weather vs at-fault claims. This is the education that closes.' },
-        { text: '"No, it won\'t. Don\'t worry about that."', score: 1, correct: false, explanation: 'Dismissive. They asked a legitimate question and you waved it off. Explain WHY, not just "don\'t worry."' },
-        { text: '"That\'s a myth. Insurance claims don\'t affect your rates."', score: 1, correct: false, explanation: 'Calling their concern a "myth" is condescending. And it\'s not entirely true — at-fault claims CAN raise rates. You need to distinguish.' },
-        { text: '"I honestly don\'t know — you\'d need to check with your agent."', score: 0, correct: false, explanation: 'This is one of the top 3 questions in storm restoration. Not knowing the answer is disqualifying.' }
+        { text: '"It can, so it\'s worth asking. Your insurer sets your rates, and I can\'t promise what they\'ll do. Talk to your agent before you file. I\'ll get you photos and a repair cost, so you know what you\'d be filing for."', score: 3, correct: true, explanation: 'Honest, and still useful. You don\'t set their rates, so don\'t promise what will happen to them. Send them to their agent or insurer, then offer what you can prove: the damage and the cost to fix it.' },
+        { text: '"No, it won\'t. Don\'t worry about that."', score: 0, correct: false, explanation: 'You can\'t know that. Their insurer decides, and a claim can be part of how rates are set. A promise like this comes back to you when their bill goes up.' },
+        { text: '"That\'s a myth. Insurance claims don\'t affect your rates."', score: 0, correct: false, explanation: 'Past claims can count toward a rate, so this is wrong, and calling their concern a "myth" is condescending. Don\'t tell a homeowner the law protects a storm claim from a rate increase, either.' },
+        { text: '"I honestly don\'t know — you\'d need to check with your agent."', score: 2, correct: false, explanation: 'Sending them to their agent is right, and saying so beats guessing. But you stopped there. Add what you can do: photos of the damage and a repair cost, so they have something to bring to that call.' }
       ],
-      tags: { technical: 30, objection: 20, empathy: 10 }
+      tags: { objection: 25, empathy: 20, technical: 15 }
     },
     {
       id: 'obj_04',
@@ -1415,10 +1418,10 @@
       objection: '"How do I know you\'re not a scammer?"',
       context: 'Trust barrier — especially after storms',
       options: [
-        { text: '"Your concern is valid — storm chasers are a real problem. We\'re based right here in [city]. Google us right now — [company name]. Our license number is [X]. I\'d rather earn your trust than pressure you."', score: 3, correct: true, explanation: 'Validates the concern, provides instant verification, and the "earn your trust" line reframes the dynamic.' },
+        { text: '"Your concern is valid — storm chasers are a real problem. We\'re based right here in [city]. Google us right now — [company name]. I can show you our insurance certificate. I\'d rather earn your trust than pressure you."', score: 3, correct: true, explanation: 'Validates the concern, provides instant verification, and the "earn your trust" line reframes the dynamic.' },
         { text: '"I promise we\'re not scammers. Here\'s my card and our website."', score: 1, correct: false, explanation: '"I promise we\'re not scammers" is literally what a scammer would say. Provide proof, not promises.' },
         { text: '"We\'ve been in business for [X] years with a 4.9 star Google rating."', score: 2, correct: false, explanation: 'Stats are good but sound rehearsed. Give them a way to VERIFY rather than just claiming.' },
-        { text: '"That\'s understandable. Want to see my contractor\'s license and insurance?"', score: 2, correct: false, explanation: 'Offering to show documents is solid, but they don\'t know what a valid license looks like. Google verification is faster and more credible.' }
+        { text: '"That\'s understandable. Want to see my insurance certificate?"', score: 2, correct: false, explanation: 'Offering to show documents is solid, but they don\'t know what a valid certificate looks like. Google verification is faster and more credible.' }
       ],
       tags: { authority: 30, rapport: 15, objection: 15 }
     },
@@ -1439,7 +1442,7 @@
       objection: '"We just got a new roof two years ago."',
       context: 'Homeowner believes new roof = no damage',
       options: [
-        { text: '"That\'s actually more reason to check — a 2-year-old roof is 100% covered under both manufacturer warranty and insurance. And hail doesn\'t care how new the roof is. A quick inspection could save your warranty."', score: 3, correct: true, explanation: 'Reframes new roof as an ADVANTAGE (full warranty coverage), introduces the non-obvious truth that hail damages new roofs too.' },
+        { text: '"Glad you got that done. Hail doesn\'t care how new a roof is, though, so it\'s worth a quick look. If it\'s clean, I\'ll tell you so. If it isn\'t, you\'ll have photos to show your insurer and the company that installed it."', score: 3, correct: true, explanation: 'Respects the money they just spent, explains that hail can damage a new roof too, and makes the ask easy. You didn\'t promise what a warranty or insurance would cover, because the manufacturer and the insurer decide that.' },
         { text: '"New roofs still get damaged by hail. Let me take a look."', score: 1, correct: false, explanation: 'True but unpersuasive. You didn\'t explain WHY a new roof matters for their situation specifically.' },
         { text: '"Two years ago? That was before this storm. The storm is what causes the damage, not age."', score: 2, correct: false, explanation: 'Correct information but delivered with a slight "well actually" energy. Lead with their benefit, not your correction.' },
         { text: '"Okay, great — you\'re probably fine then. Have a good one."', score: 0, correct: false, explanation: 'New roofs get hail damage constantly. Walking away from a home with a 2-year-old roof after a major storm is leaving money on the table.' }
@@ -1451,8 +1454,8 @@
       objection: '"I don\'t want to deal with the hassle."',
       context: 'The process seems overwhelming',
       options: [
-        { text: '"Totally get it. Here\'s what comes off your plate: I photograph every bit of damage, write the line-item estimate, and after you call in the claim I meet your adjuster on the roof and walk them through it. Your part is one phone call — you stay in charge of the claim. Most homeowners say it was way easier than they expected."', score: 3, correct: true, explanation: 'Acknowledges the concern, then shows how little is on their plate — using only what a contractor may do: document, estimate, meet the adjuster after the homeowner files. Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license, so the homeowner files and owns the claim. Social proof at the end seals it.' },
-        { text: '"It\'s actually not that much hassle. Just a quick inspection and then we handle the claim."', score: 0, correct: false, explanation: 'Minimizing their concern doesn\'t resolve it — and "we handle the claim" is a promise you can\'t make: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license. Tell them what you DO do: the documentation, the estimate, the adjuster meeting.' },
+        { text: '"Totally get it. Here\'s what comes off your plate: I photograph every bit of damage, and write the line-item estimate for you to give your insurer. Your part is one phone call — you stay in charge of the claim. Most homeowners say it was way easier than they expected."', score: 3, correct: true, explanation: 'Acknowledges the concern, then shows how little is on their plate — using only what a contractor may do: document and estimate for the homeowner. Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license, so the homeowner files and owns the claim. Social proof at the end seals it.' },
+        { text: '"It\'s actually not that much hassle. Just a quick inspection and then we handle the claim."', score: 0, correct: false, explanation: 'Minimizing their concern doesn\'t resolve it — and "we handle the claim" is a promise you can\'t make: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license. Tell them what you DO do: the documentation and the estimate.' },
         { text: '"The only hassle is dealing with a leaking roof when it rains. Trust me, this is easier."', score: 1, correct: false, explanation: 'Scare tactic. Comparing hassles doesn\'t make the process hassle feel better. Reframe instead of threaten.' },
         { text: '"Would it help if I walked you through the exact process step by step? It\'s simpler than you think."', score: 2, correct: false, explanation: 'Offering to explain is polite but "simpler than you think" is mildly condescending. Better to describe what YOU handle so they see how little THEY have to do.' }
       ],
@@ -1463,10 +1466,10 @@
       objection: '"My deductible is too high — I can\'t afford it."',
       context: 'Financial concern about out-of-pocket costs',
       options: [
-        { text: '"I hear you. The deductible IS real money. But consider this — your insurance is about to pay $12-18K for a new roof. Your deductible is a fraction of that, and you don\'t pay it until the work is complete. Most people use the processing time to budget for it."', score: 3, correct: true, explanation: 'Validates the concern, contextualizes the cost vs value, and reveals the payment timing (end of job, not upfront). Practical and honest.' },
+        { text: '"I hear you. The deductible IS real money. Before you rule it out, let me find out what the repair costs, so you can compare the two. If you file, your insurer decides what it pays. You pay your own deductible; we never waive it. In Ohio, on a job over $2,000, half of the contract price is due before work begins, subject to any deposit limit in your contract, and the rest when the work is complete. At $2,000 or less, you pay when the work is complete. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract."', score: 3, correct: true, explanation: 'Validates the concern, compares the deductible to the repair cost without promising a payout, and explains the payment timing for Ohio and Kentucky. Practical and honest.' },
         { text: '"We can work with you on the deductible."', score: 0, correct: false, explanation: 'Waiving or reducing the deductible is insurance fraud in most states. Never say this, even as a favor.' },
         { text: '"What\'s your deductible? Because on most policies it\'s only $1,000."', score: 1, correct: false, explanation: 'Asking is fine but assuming it\'s "only $1,000" minimizes their financial reality. $1,000 is a lot to many families.' },
-        { text: '"Think of it as an investment. You\'re paying $2,000 for a $15,000 roof."', score: 2, correct: false, explanation: 'The math is compelling but "investment" language sounds like a sales pitch. And they\'re telling you they don\'t have the money — the math doesn\'t change their bank balance.' }
+        { text: '"Think of it as an investment. You\'re paying $2,000 for a $15,000 roof."', score: 0, correct: false, explanation: 'You implied that insurance will pay for a $15,000 roof and that the homeowner pays only $2,000. Only the insurer decides that. Give them a written repair price and send them to their agent.' }
       ],
       tags: { objection: 25, empathy: 20, technical: 10, closing: 5 }
     },
@@ -1511,9 +1514,9 @@
       objection: '"I\'ll just wait and see if it leaks."',
       context: 'Reactive vs proactive mindset',
       options: [
-        { text: '"I get the logic — if it ain\'t leaking, why fix it? The tricky thing is, by the time water gets through your roof deck, through the attic insulation, and shows up on your ceiling, the damage is way more than just shingles. You\'re talking drywall, insulation, maybe mold. And insurance covers the shingles NOW — they won\'t cover the water damage you could have prevented."', score: 3, correct: true, explanation: 'Acknowledges the logic, explains the hidden progression (deck → insulation → ceiling), and reveals the insurance coverage distinction. You educated without lecturing.' },
-        { text: '"If you wait until it leaks, you\'ll be paying emergency prices for a problem insurance would have covered today."', score: 2, correct: false, explanation: 'True but comes across as a threat. The tone implies "you\'re being dumb" instead of "let me show you what happens next."' },
-        { text: '"That\'s a really expensive gamble. New roof: $15K covered by insurance. Water damage repair: $30K+ out of pocket."', score: 1, correct: false, explanation: 'Dollar figures can overwhelm rather than persuade. And "$30K+" sounds made up even if it\'s real. Walk them through the progression instead.' },
+        { text: '"I get the logic — if it ain\'t leaking, why fix it? The tricky thing is, by the time water gets through your roof deck, through the attic insulation, and shows up on your ceiling, the damage is way more than just shingles. You\'re talking drywall, insulation, maybe mold. And if you wait, your insurer may ask why. Let me show you what\'s up there now, and ask your agent how long you have to report it."', score: 3, correct: true, explanation: 'Acknowledges the logic, explains the hidden progression (deck → insulation → ceiling), and sends them to their agent on timing instead of guessing at coverage. You educated without lecturing.' },
+        { text: '"If you wait until it leaks, you\'ll be paying emergency prices for a problem insurance would have covered today."', score: 1, correct: false, explanation: 'Comes across as a threat, and you can\'t promise what insurance would have covered. The tone implies "you\'re being dumb" instead of "let me show you what happens next."' },
+        { text: '"That\'s a really expensive gamble. New roof: $15K covered by insurance. Water damage repair: $30K+ out of pocket."', score: 1, correct: false, explanation: 'Dollar figures can overwhelm rather than persuade. "Covered by insurance" isn\'t yours to promise, and "$30K+" sounds made up. Walk them through the progression instead.' },
         { text: '"I wouldn\'t recommend that. Storm damage gets worse over time."', score: 1, correct: false, explanation: 'Vague and generic. "Gets worse" doesn\'t paint a picture. Be specific about what "worse" looks like.' }
       ],
       tags: { technical: 25, objection: 20, empathy: 10, closing: 5 }
@@ -1595,7 +1598,7 @@
       objection: '"My deductible is too high — it\'s not worth it."',
       context: 'Financial barrier to filing a claim',
       options: [
-        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But here\'s the math: your insurance approved a $14,000 replacement. You pay $2,500, they pay $11,500. That\'s an 82% discount on a brand new roof. If your roof is 15+ years old, this is actually the best deal you\'ll ever get on a replacement."', score: 3, correct: true, explanation: 'You turned the deductible from a cost into an investment. The percentage math makes the value undeniable. Reframing the deductible as a "discount" flips the entire psychology.' },
+        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But we don\'t know what the damage costs yet. Whatever the repair price is, I\'ll give it to you in writing, and you can ask your agent before you decide whether to file. Want me to find out what the repair costs?"', score: 3, correct: true, explanation: 'You offered a written repair price and left the decision about filing to the homeowner and their agent. You didn\'t promise an approval.' },
         { text: '"We can work with you on that."', score: 0, correct: false, explanation: 'Implying you\'ll cover their deductible is illegal in most states — it\'s insurance fraud. Never go there, even vaguely.' },
         { text: '"$2,500 is a lot less than a new roof out of pocket."', score: 2, correct: false, explanation: 'True but blunt. The math is right but the delivery needs more context — show them the full numbers, not just a comparison.' },
         { text: '"Think of it as an investment in your home\'s value."', score: 1, correct: false, explanation: 'Generic financial advice that doesn\'t address the real concern — they don\'t want to spend $2,500 right now. Show them the specific ROI.' }
@@ -1607,10 +1610,10 @@
       objection: '"I had a bad experience with my insurance company before."',
       context: 'Past claim trauma creating resistance',
       options: [
-        { text: '"I hear that a lot, and it\'s frustrating. What happened? ... The difference this time is you won\'t go in empty-handed. I photograph every hit and write a line-item estimate before you call it in, and once you\'ve filed I meet the adjuster on the roof and walk them through it. If their scope misses items, I send my updated estimate with the photos. It\'s your claim — you\'ll just have the record to back it."', score: 3, correct: true, explanation: 'You listened first, empathized, then showed what changes: documentation, an estimate, and the adjuster meeting — the work a contractor may do. You did NOT promise to handle or fight the claim: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license.' },
+        { text: '"I hear that a lot, and it\'s frustrating. What happened? ... The difference this time is you won\'t go in empty-handed. I photograph every hit and write a line-item estimate before you call it in, and you can give those to your insurer. If I find anything else, I give you an updated estimate with the photos. It\'s your claim — you\'ll just have the record to back it."', score: 3, correct: true, explanation: 'You listened first, empathized, then showed what changes: documentation and an estimate for the homeowner. You did NOT promise to handle or fight the claim: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license.' },
         { text: '"That won\'t happen this time — insurance always covers storm damage."', score: 0, correct: false, explanation: 'Dismissive of their experience and not even accurate. Insurance doesn\'t "always" cover everything. This response kills trust.' },
         { text: '"Which company are you with? Some are harder than others."', score: 2, correct: false, explanation: 'Not bad — knowing their carrier helps you tailor the approach. But you skipped over their emotional concern entirely. Listen first.' },
-        { text: '"I can refer you to a public adjuster who will fight for you."', score: 1, correct: false, explanation: 'A public adjuster is the right call if a claim ends up disputed — they are licensed to negotiate it, and you are not. But leading with a referral skips what you CAN offer: the documentation, the estimate, and meeting the adjuster after they file.' }
+        { text: '"I can refer you to a public adjuster who will fight for you."', score: 1, correct: false, explanation: 'A public adjuster is the right call if a claim ends up disputed — they are licensed to negotiate it, and you are not. But leading with a referral skips what you CAN offer: the documentation and the estimate.' }
       ],
       tags: { empathy: 30, authority: 20, objection: 15, rapport: 10 }
     },
@@ -1631,7 +1634,7 @@
       objection: '"I\'m going to wait and see if any more storms hit this year."',
       context: 'Procrastination masked as strategy',
       options: [
-        { text: '"I understand the logic, but here\'s the risk: insurance companies date their claims from the FIRST storm. If you wait and another storm hits, they can argue the original damage was pre-existing and unclaimed — which actually weakens your case. Filing now protects you AND covers future damage. It\'s one claim, not two."', score: 3, correct: true, explanation: 'You addressed the underlying logic with specific insurance knowledge. The "pre-existing damage" risk is real and powerful. You turned their reason to wait into a reason to act.' },
+        { text: '"I understand the logic, but here\'s the risk: if another storm hits, it gets a lot harder to show which one did the damage. Photos with today\'s date help with that. Your policy may also have a deadline for reporting this storm, so ask your agent. Want me to document what\'s there now, so you have it whatever you decide?"', score: 3, correct: true, explanation: 'You turned their reason to wait into a reason to document today. Dated photos help them whether they file or not, and the deadline question goes to their agent. You didn\'t tell them what an insurer would argue or cover.' },
         { text: '"Why wait? Let\'s just get it done now."', score: 0, correct: false, explanation: 'You just told them their strategy is wrong without explaining why. People don\'t like being told what to do.' },
         { text: '"More storms could make it worse. Better to fix it now."', score: 1, correct: false, explanation: 'True but sounds like fear-mongering without the insurance logic to back it up. Give them the WHY.' },
         { text: '"That\'s a valid approach. Just know that most policies have a 12-month window for storm claims."', score: 2, correct: false, explanation: 'Good information drop. But you validated procrastination when you should have shown why waiting is actually riskier than acting.' }
@@ -1655,10 +1658,10 @@
       objection: '"I\'ll just file the claim myself — I don\'t need a contractor for that."',
       context: 'DIY mentality with insurance claims',
       options: [
-        { text: '"You should — it\'s your policy and your claim, and you file it. Where I come in is the documentation. Here\'s what usually happens: the adjuster comes out, does a quick ground inspection, and approves a $3,000 repair. When we\'re there WITH the adjuster, pointing out every damaged shingle, vent boot, and flashing — that same claim comes back at $12,000+. Our presence at the meeting typically triples the approved scope. And it costs you nothing extra."', score: 3, correct: true, explanation: 'You respected their autonomy (they file and own the claim — Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license), then showed the dollar difference documentation and an adjuster meeting make. The "triples the scope" line backed by specifics makes the value undeniable.' },
+        { text: '"You should — it\'s your policy and your claim, and you file it. Where I come in is the documentation. I photograph every damaged shingle, vent boot and flashing, and I write a line-item estimate before the adjuster comes. You can give those photos and the estimate to your insurer yourself. Your insurer decides what it approves. It costs you nothing extra."', score: 3, correct: true, explanation: 'You respected their autonomy (they file and own the claim — Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license), then showed what you bring: photos and an estimate for the homeowner to use. You didn\'t promise a bigger payout, because the insurer decides that.' },
         { text: '"Trust me, you want a contractor there. Insurance companies lowball everyone."', score: 1, correct: false, explanation: '"Trust me" and "lowball" are alarm words. Show the math, don\'t make claims about insurance companies being adversarial.' },
         { text: '"That\'s fine. Let me know if you need help."', score: 0, correct: false, explanation: 'You just let a qualified lead walk because they didn\'t understand the process. It\'s your job to educate, not surrender.' },
-        { text: '"Most homeowners who file alone end up getting about a third of what they\'re entitled to."', score: 2, correct: false, explanation: 'Good stat but sounds made up without context. Show the specific example of HOW the dollar difference happens — adjuster meeting, scope detail, line items.' }
+        { text: '"Most homeowners who file alone end up getting about a third of what they\'re entitled to."', score: 0, correct: false, explanation: 'You can\'t back that number up, and it promises them more money for hiring you. The insurer decides what gets paid. Show what you bring instead: photos and a line-item estimate for the homeowner to use.' }
       ],
       tags: { technical: 25, closing: 20, authority: 20, objection: 10 }
     }

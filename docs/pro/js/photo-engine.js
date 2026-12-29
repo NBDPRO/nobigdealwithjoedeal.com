@@ -1112,7 +1112,12 @@
   // CAMERA CAPTURE
   // ============================================================================
 
-  async function openCamera(leadId) {
+  // `guide` (optional, roof-check-photos.js, 2026-12-28) names what each shot shows. The camera then always
+  // bursts: part() gives the tags and location the next shot is saved with, mount(modal) draws over the
+  // viewfinder, shot(part, n) hears about each one saved (or, with -1, lost), done() replaces the tag-later sheet.
+  async function openCamera(leadId, guide) {
+    const g = guide && typeof guide.part === 'function' ? guide : null;
+    const bursting = () => !!g || state.captureMode === 'burst';
     state.currentLeadId = leadId;
     injectStyles();
     // Burst count for THIS camera session (the done sheet reports it).
@@ -1169,6 +1174,11 @@
     `;
 
     document.body.appendChild(modal);
+    if (g) {
+      modal.querySelector('#mode-btn').hidden = true;
+      modal.querySelector('#cam-hint').hidden = true;
+      g.mount(modal);
+    }
 
     const video = modal.querySelector('#camera-video');
     const captureBtn = modal.querySelector('#capture-btn');
@@ -1188,7 +1198,8 @@
     backBtn.onclick = () => {
       if (state.cameraStream) state.cameraStream.getTracks().forEach(t => t.stop());
       modal.remove();
-      if (burstShots > 0) _showBurstDone(leadId, burstShots);
+      if (g) g.done();
+      else if (burstShots > 0) _showBurstDone(leadId, burstShots);
     };
 
     // Burst ⇄ tag-each-shot. Remembered for next time.
@@ -1244,13 +1255,15 @@
       // getUserMedia denied or unsupported — fall back to the iOS file
       // chooser with capture=environment so the user still gets a path
       // to take/select a photo instead of seeing the modal vanish.
+      const part = g ? g.part() : null;
       modal.remove();
+      if (g) g.done();
       const fallback = document.createElement('input');
       fallback.type = 'file';
       fallback.accept = 'image/*,.heic,.heif,.avif';
       fallback.capture = 'environment';
       fallback.multiple = true;
-      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId);
+      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (g) g.shot(part, r.held); });
       // A picker opened from code needs a recent tap, and on an iPhone the
       // camera request above has usually used it up, so click() did nothing
       // there (2026-11-25 parity). In the installed app (where nbdConfirm
@@ -1315,6 +1328,8 @@
 
     // Capture photo
     captureBtn.onclick = async () => {
+      // Read at the press: the rep may move to the next part while this shot is still being saved.
+      const part = g ? g.part() : null;
       try {
         // Flash effect
         const flashEl = modal.querySelector('#cam-flash');
@@ -1332,14 +1347,14 @@
 
         // Update thumbnail
         const thumbUrl = URL.createObjectURL(blob);
-        if (state.lastThumbUrl && state.captureMode === 'burst') {
+        if (state.lastThumbUrl && bursting()) {
           try { URL.revokeObjectURL(state.lastThumbUrl); } catch (_) {}
         }
         state.lastThumbUrl = thumbUrl;
         const thumbSlot = modal.querySelector('#cam-thumb-slot');
         if (thumbSlot) thumbSlot.innerHTML = `<img class="pe-cam-thumb" src="${thumbUrl}" alt="Last">`;
 
-        if (state.captureMode === 'burst') {
+        if (bursting()) {
           // Shutter only: the camera stays open. The count and thumbnail
           // move now; the save runs behind the next shot.
           burstShots++;
@@ -1348,7 +1363,11 @@
           if (countEl) countEl.textContent = String(state.sessionPhotoCount);
           const counter = modal.querySelector('#cam-counter');
           if (counter) { counter.classList.remove('pe-bump'); void counter.offsetWidth; counter.classList.add('pe-bump'); }
-          _saveBurstShot(blob, leadId, geoPromise);
+          const saving = _saveBurstShot(blob, leadId, geoPromise, part);
+          if (g) {
+            g.shot(part);
+            saving.then((o) => { if (!(o && (o.queued || o.uploaded))) g.shot(part, -1); });
+          }
           return;
         }
 
@@ -1618,7 +1637,10 @@
   // Warn once per page that photos are held in memory only.
   let _burstMemoryWarned = false;
 
-  async function _saveBurstShot(blob, leadId, geoPromise) {
+  // `part` = { tags, location } on a guided shoot; otherwise a burst shot has neither.
+  async function _saveBurstShot(blob, leadId, geoPromise, part) {
+    const tags = part && Array.isArray(part.tags) ? part.tags.slice() : [];
+    const location = (part && part.location) || '';
     const preflight = _uploadPreflightError(leadId);
     if (preflight) { showToast(preflight.message, 'error'); return { queued: false }; }
     const lead = _leadForCapture(leadId);
@@ -1626,12 +1648,12 @@
       uploadId: generateId(),
       capturedAt: Date.now(),
       preset: state.currentPreset,
-      capture: captureContext([], _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
+      capture: captureContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
     };
     let outcome = null;
     try {
       outcome = await enqueueForRetry({
-        blob, leadId, tags: [], description: '', location: '',
+        blob, leadId, tags, description: '', location,
         timestamp: shot.capturedAt, uploadId: shot.uploadId, preset: shot.preset,
         capture: shot.capture
       });
@@ -1646,7 +1668,7 @@
     if (!outcome) {
       // Nothing could hold it: upload now, and say so if that fails.
       try {
-        await uploadPhotoToFirebase(blob, leadId, [], '', '', shot);
+        await uploadPhotoToFirebase(blob, leadId, tags, '', location, shot);
         return { queued: false, uploaded: true };
       } catch (e) {
         showToast('That photo could not be saved — take it again', 'error');
@@ -1666,12 +1688,12 @@
   // signal they failed with "Could not save the selected photos" and no copy
   // was kept (wave-1 field #2, 2026-11-14). Each file now takes the burst
   // path: held in the durable queue first, uploaded behind it.
-  async function _saveFallbackFiles(files, leadId) {
+  async function _saveFallbackFiles(files, leadId, part) {
     if (!files || !files.length) return { held: 0, failed: 0 };
     let held = 0, failedCount = 0;
     for (const file of files) {
       let out = null;
-      try { out = await _saveBurstShot(file, leadId, null); }
+      try { out = await _saveBurstShot(file, leadId, null, part); }
       catch (err) { console.error('[photo-engine] fallback save failed:', err); }
       if (out && (out.queued || out.uploaded)) held++;
       else failedCount++;

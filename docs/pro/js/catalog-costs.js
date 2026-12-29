@@ -113,7 +113,13 @@
   // `crewDayRates` (2026-12-19): what the company pays a crew per day, keyed
   // one / two (a full day) and oneShort / twoShort (a half or short day). COST
   // data: job-templates.js reads it for the gross-margin floor check.
-  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates'];
+  // `subRates` (2026-12-25): what the company pays a hired crew, keyed by
+  // SUB_RATE_LINES below. COST data: margin-floor.js reads it for the
+  // builder's profit after the sub.
+  // `buyCosts` (2026-12-27): what the company really pays per unit for one estimate
+  // line's material, keyed by the line's code. It feeds the margin and nothing else:
+  // xactCosts sets the customer's price too (cost x markup), this one never does.
+  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates', 'subRates', 'buyCosts'];
   const hasAnyMap = function (o) {
     return !!o && typeof o === 'object' &&
       BOOK_MAPS.some(function (f) { return o[f] && typeof o[f] === 'object'; });
@@ -151,6 +157,41 @@
   }
 
   const CREW_RATE_KEYS = ['one', 'two', 'oneShort', 'twoShort'];
+  // The lines of a flat-rate roofing sub agreement: [key, name, unit]. Names
+  // only. Every rate is the company's own (Settings), and none ships here.
+  const SUB_RATE_LINES = [
+    ['base', 'Tear-off and install', 'SQ'], ['load', 'Haul-away load', 'load'], ['steep', 'Steep, 8/12 to 11/12', 'SQ'],
+    ['story2', 'Two-story', 'SQ'], ['layer', 'Each extra layer', 'SQ'], ['deck', 'Decking', 'sheet'],
+    ['chimS', 'Chimney flashing, small', 'each'], ['chimL', 'Chimney flashing, large', 'each'], ['cut1', 'Cut-up roof, level 1', 'SQ'],
+    ['steep2', 'Very steep, 12/12 to 15/12, on top of steep', 'SQ'], ['steep3', 'Extreme steep, 16/12 and up, on top of very steep', 'SQ'],
+    ['story3', 'Three-story', 'SQ'], ['cut2', 'Cut-up roof, level 2', 'SQ'], ['access', 'Tight access', 'SQ'], ['carry', 'Hand-carry', 'SQ'],
+    ['valley', 'Open metal valley', 'LF'], ['cricket', 'Chimney cricket or saddle', 'each'], ['sky', 'Skylight re-flash', 'each'],
+    ['boot', 'Pipe boots past the first 4', 'each'], ['wall', 'Roof-to-wall counterflashing', 'LF'], ['ridge', 'Ridge vent cut-in', 'LF'],
+    ['flat', 'Low-slope or flat tie-in', 'SQ'], ['dish', 'Satellite dish removal', 'each'], ['gutter', 'Gutter detach and reset', 'LF'],
+  ];
+
+  function readRates(field, keys) {
+    const map = book && book[field];
+    if (!map || typeof map !== 'object') return null;
+    const out = {};
+    keys.forEach(function (k) {
+      const v = cleanRetail(map[k]);
+      if (v !== null && v > 0) out[k] = v;
+    });
+    return Object.keys(out).length ? out : null;
+  }
+  function writeRates(field, keys, rates) {
+    if (!rates || typeof rates !== 'object') return Promise.resolve(false);
+    const entries = {};
+    keys.forEach(function (k) {
+      if (!(k in rates)) return;
+      if (rates[k] === null || rates[k] === '') { entries[k] = null; return; }
+      const v = cleanRetail(rates[k]);
+      if (v !== null) entries[k] = v;
+    });
+    if (!Object.keys(entries).length) return Promise.resolve(false);
+    return writeEntries(field, entries);
+  }
 
   let book = null;        // { version, defaults, costs, jtCosts, jtRetail, priceSetup }
   let tenantKey = null;   // resolved companyId
@@ -710,6 +751,19 @@
     },
 
     /**
+     * The same for one estimate code (2026-12-25): new quotes on this device use the
+     * approved cost at once. `entry` { materialCost, laborCost }, or null when an undo
+     * removed the entry. A reopened estimate keeps the costs saved on its lines.
+     */
+    noteQuoteCost: function (code, entry) {
+      if (!code || !book) return false;
+      book.xactCosts = Object.assign({}, book.xactCosts || {});
+      if (entry) book.xactCosts[code] = Object.assign({}, book.xactCosts[code] || {}, entry); else delete book.xactCosts[code];
+      if (tenantKey) writeCache(tenantKey, book);
+      return true;
+    },
+
+    /**
      * One job-template custom item's cost, keyed 'jt-<slug(templateId)>-<index>'
      * (functions/job-template-cost-logic.js:jtKey — job-templates.js computes
      * the identical string for the V2 catalog bridge).
@@ -804,34 +858,19 @@
      * set, which keeps the job-template margin-floor check off. Cost data:
      * never printed on customer paper.
      */
-    crewDayRates: function () {
-      const map = book && book.crewDayRates;
-      if (!map || typeof map !== 'object') return null;
-      const out = {};
-      CREW_RATE_KEYS.forEach(function (k) {
-        const v = cleanRetail(map[k]);
-        if (v !== null && v > 0) out[k] = v;
-      });
-      return Object.keys(out).length ? out : null;
-    },
+    crewDayRates: function () { return readRates('crewDayRates', CREW_RATE_KEYS); },
+
+    /** What the company pays a hired crew, by SUB_RATE_LINES key, in dollars. Same rules as crewDayRates. */
+    SUB_RATE_LINES: SUB_RATE_LINES,
+    subRates: function () { return readRates('subRates', SUB_RATE_LINES.map(function (l) { return l[0]; })); },
+    recordSubRates: function (rates) { return writeRates('subRates', SUB_RATE_LINES.map(function (l) { return l[0]; }), rates); },
 
     /**
      * Save crew day rates. `rates` maps one / two / oneShort / twoShort to a
      * dollar figure, or to null to clear it. Resolves false for a caller
      * without write permission, like every other write here.
      */
-    recordCrewDayRates: function (rates) {
-      if (!rates || typeof rates !== 'object') return Promise.resolve(false);
-      const entries = {};
-      CREW_RATE_KEYS.forEach(function (k) {
-        if (!(k in rates)) return;
-        if (rates[k] === null || rates[k] === '') { entries[k] = null; return; }
-        const v = cleanRetail(rates[k]);
-        if (v !== null) entries[k] = v;
-      });
-      if (!Object.keys(entries).length) return Promise.resolve(false);
-      return writeEntries('crewDayRates', entries);
-    },
+    recordCrewDayRates: function (rates) { return writeRates('crewDayRates', CREW_RATE_KEYS, rates); },
 
     /**
      * One xactimate line item's tenant-owned cost, keyed by its catalog code
@@ -852,6 +891,33 @@
       const lab = Number(entry.laborCost);
       if (!isFinite(mat) || !isFinite(lab) || mat < 0 || lab < 0) return null;
       return { materialCost: mat, laborCost: lab };
+    },
+
+    /**
+     * What the company pays per unit for one estimate line's material, or null.
+     * Margin only (estimate-logic-engine.js): it never moves a customer price. A
+     * line with its own xactCosts entry has none: an approved supplier price is
+     * newer, and it already sets both the cost and the price.
+     */
+    buyCost: function (code) {
+      const map = book && book.buyCosts;
+      if (!code || !map || !Object.prototype.hasOwnProperty.call(map, code)) return null;
+      if (window.NBDCatalogCosts.xactCost(code)) return null;
+      const v = cleanRetail(map[code]);
+      return v !== null && v > 0 ? v : null;
+    },
+
+    /** Save those costs. `entries` maps a line code to dollars, or to null to clear it. */
+    recordBuyCosts: function (entries) {
+      const clean = {};
+      Object.keys(entries || {}).forEach(function (code) {
+        if (!/^[A-Z0-9][A-Z0-9 _-]{0,59}$/.test(code)) return;
+        if (entries[code] === null) { clean[code] = null; return; }
+        const v = cleanRetail(entries[code]);
+        if (v !== null && v > 0) clean[code] = v;
+      });
+      if (!Object.keys(clean).length) return Promise.resolve(false);
+      return writeEntries('buyCosts', clean);
     },
 
     /**

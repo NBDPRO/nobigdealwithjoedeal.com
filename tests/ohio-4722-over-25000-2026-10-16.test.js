@@ -38,7 +38,7 @@ for (const copy of ['docs/pro/js/deposit-rule.js', 'functions/deposit-rule.js'])
   const over = R.compute({ total: 25000.01, address: OH });
   ok('$25,000.01 Ohio cash is capped: $2,500 at signing', over.depositCents === 250000 && over.ohio && over.ohio.applies === true, over.depositCents);
   const ins = R.compute({ mode: 'insurance', total: 25000, deductible: 5000, address: OH });
-  ok('$25,000.00 Ohio insurance: the deductible is not cut to 10%', ins.depositCents === 500000, ins.depositCents);
+  ok('$25,000.00 Ohio insurance: 50% before work begins, not cut to 10%', ins.depositCents === 1250000 && !ins.ohio, ins.depositCents);
   const ky = R.compute({ total: 25000.01, address: '1 Main St, Covington, KY 41011' });
   ok('Kentucky cash $25,000.01: no Ohio cap', !ky.ohio, JSON.stringify(ky.ohio));
   const pol = R.policyText();

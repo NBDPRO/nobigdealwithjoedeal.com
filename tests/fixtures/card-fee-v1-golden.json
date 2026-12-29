@@ -3,13 +3,13 @@
     "invoice.nolink": "5477c5074daa7f70dec9bf69a62a8a10c35a5c3d76b8a5f0bb28d93e1750b305",
     "invoice.link": "09669f6d84c57d5e9a66609bd6426c54e65d96ad30905e8ea5a3a5b000ac3722",
     "invoice.paid": "3ce754180a4a8adb09adbc0ab6063a704f02df7e2340ab4aff2c2d75c51ba19b",
-    "receipt.card": "48f56539f06fef9c3fd35673b2ed95bc2988631ac5daf73c8303c52090d2bdc2",
-    "receipt.nototal": "4a275c25b42108341fb8d2944565f134a2f8f5ac94fb0375aa15198db1a1e68b",
+    "receipt.card": "38f2a069af63645cdbebe9676b6403274762ae2b2b99244d5b9b01c72229a7b5",
+    "receipt.nototal": "80c6c3af0432cbc494539df5d74cfba7ddd985ee9adbfeacd259560ad20b6ea9",
     "pa.default": "960ed33da6f83f536ea44a773f92be66fc7add8a5168bde3284175932c93907a"
   },
   "nbd": {
-    "receipt.card": "a6bbc3ed6298adfdf0abe8306d8236b7b9678a9e55a1c1a3cbfa5739f6d754b6",
-    "receipt.nototal": "73ec6cfbf36d1445ea0b024508d0d8dd47a8a9dd632ae111e039e21f28a17b85",
+    "receipt.card": "8d9f821c17580a66eac792b3de789e4af10d12f0615033f22717bdf53d4ffcc7",
+    "receipt.nototal": "4bfd1394548678c51770d51d0264310404fa5602c233e1efdc62b9f6995d13ab",
     "pa.default": "3f9d91293c6a457346fba3cb118cca4205f1c9548d042ce3617719e9e943ca98"
   }
 }

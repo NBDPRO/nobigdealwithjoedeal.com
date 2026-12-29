@@ -157,7 +157,7 @@
   function isNbd() {
     var b = null;
     try { b = typeof W._brand === 'function' ? W._brand() : null; } catch (e) { b = null; }
-    return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   }
   function profile() { return (typeof W._legal === 'function' ? W._legal() : W._companyProfile) || {}; }
   function val(el) { return el.value !== undefined && el.value !== null ? el.value : (el.getAttribute('value') || ''); }
@@ -185,7 +185,7 @@
       if (!loadAsked && W.ScriptLoader && typeof W.ScriptLoader.load === 'function') {
         loadAsked = true;
         try {
-          Promise.resolve(W.ScriptLoader.load('js/clause-set-text.js?v=4')).then(function () { return W.ScriptLoader.load('js/clause-set.js?v=15'); })
+          Promise.resolve(W.ScriptLoader.load('js/clause-set-text.js?v=5')).then(function () { return W.ScriptLoader.load('js/clause-set.js?v=16'); })
             .then(function () { try { render(); } catch (e) { /* the tab hook paints it later */ } }, function () { loadAsked = false; });
         } catch (e) { loadAsked = false; }
       }

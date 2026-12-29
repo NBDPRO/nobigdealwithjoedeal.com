@@ -20,6 +20,12 @@
  *                      soft pull is on file · +15% loan approved / a deposit
  *                      invoice drafted
  *   last touch         +5% touched in the last 3 days · −10% 14–29 days · −20% 30+
+ *   stale              no reply, call, text, estimate opened or sent, or stage
+ *                      move for `staleDays` (30; companyProfile.staleDeals.days):
+ *                      −20% in place of last touch, and `stale: true` on the row.
+ *                      A later edit (updatedAt) is not word from anyone. A label
+ *                      only: the row stays in the list, nothing is deleted or
+ *                      marked lost. A follow-up date still ahead is a plan: not stale.
  *   follow-up          −5% when the follow-up date has passed
  *   clamp              2% … 95%
  *
@@ -36,11 +42,11 @@
  *
  * rank(leads, opts) → rows sorted by score desc:
  *   { leadId, name, stage, stageLabel, projectedValue, likelihood (0–1),
- *     likelihoodPct, score, reasons: [..], reason: 'a, b', nextAction: { kind, label } }
+ *     likelihoodPct, score, stale, quietDays, reasons: [..], reason: 'a, b', nextAction: { kind, label } }
  *   opts: { nowMs, estimates: [{leadId, grandTotal|total, createdAt}],
  *           views: [{leadId, atMs}] (estimate-opened alerts),
  *           deals: [{leadId, prequalStartedAtMs}], depositDraftLeadIds: [..],
- *           limit, tz }
+ *           staleDays, limit, tz }
  * No phone and no email are ever put on a row.
  */
 (function (root) {
@@ -105,6 +111,15 @@
   function lastReplyMs(l) {
     return Math.max(toMs(l.lastInboundAt), toMs(l.lastReplyAt), toMs(l.lastContactedAt));
   }
+  // The last time either side was heard from, or the deal itself moved.
+  var WORD = ['lastInboundAt', 'lastReplyAt', 'lastContactedAt', 'lastOutboundAt', 'lastRepMessageAt', 'lastEstimateNudgeAt', 'lastViewedAt',
+    'lastPortalOpenAt', 'viewedAt', 'lastSharedAt', 'estimateSentAt', 'stageStartedAt', 'createdAt'];
+  function lastWordMs(l) { return WORD.reduce(function (m, k) { return Math.max(m, toMs(l[k])); }, 0); }
+  /** A company's own number of days, else 30. */
+  function staleDaysOf(profile) {
+    var n = Math.round(Number(profile && profile.staleDeals && profile.staleDeals.days));
+    return n >= 7 && n <= 365 ? n : 30;
+  }
   function sentAtMs(l) { return toMs(l.lastSharedAt) || toMs(l.estimateSentAt) || toMs(l.stageStartedAt) || 0; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
@@ -121,6 +136,7 @@
     var nowMs = Number(o.nowMs) || Date.now();
     var tz = o.tz || 'America/New_York';
     var today = ymdIn(nowMs, tz);
+    var staleDays = staleDaysOf({ staleDeals: { days: o.staleDays } });
     var est = {};
     (o.estimates || []).forEach(function (e) {
       if (!e || !e.leadId || e.deleted === true) return;
@@ -129,12 +145,13 @@
       var cur = est[e.leadId];
       if (!cur || at >= cur.at) est[e.leadId] = { at: at, v: v };
     });
-    var views = {};
+    var views = {}, viewAt = {};
     (o.views || []).forEach(function (x) {
       if (!x || !x.leadId) return;
       var at = toMs(x.atMs != null ? x.atMs : x.createdAt);
       if (!at || at > nowMs + 60000 || nowMs - at > 7 * DAY) return;
       views[x.leadId] = (views[x.leadId] || 0) + 1;
+      viewAt[x.leadId] = Math.max(viewAt[x.leadId] || 0, at);
     });
     var prequal = {};
     (o.deals || []).forEach(function (d) { if (d && d.leadId && toMs(d.prequalStartedAtMs)) prequal[d.leadId] = Math.max(prequal[d.leadId] || 0, toMs(d.prequalStartedAtMs)); });
@@ -175,15 +192,20 @@
         p += 0.10;
         reasons.push(prequal[l.id] ? 'started a rate check' : 'soft pull on file');
       }
+      // follow-up date, and whether anyone has been heard from
+      var fu = typeof l.followUp === 'string' && /^\d{4}-\d{2}-\d{2}/.test(l.followUp) ? l.followUp.slice(0, 10) : '';
+      var word = Math.max(lastWordMs(l), viewAt[l.id] || 0, est[l.id] ? est[l.id].at : 0, prequal[l.id] || 0);
+      var quiet = word ? Math.max(0, Math.floor((nowMs - word) / DAY)) : null;
+      var stale = quiet != null && quiet >= staleDays && !(fu && fu >= today);
       // last touch
       var touch = lastTouchMs(l);
       var since = touch ? Math.floor((nowMs - touch) / DAY) : null;
-      if (since != null && since <= 3) { p += 0.05; reasons.push('touched ' + (since === 0 ? 'today' : plural(since, 'day') + ' ago')); }
+      if (stale) { p -= 0.20; reasons.push('quiet ' + quiet + ' days'); }
+      else if (since != null && since <= 3) { p += 0.05; reasons.push('touched ' + (since === 0 ? 'today' : plural(since, 'day') + ' ago')); }
       else if (since != null && since >= 30) { p -= 0.20; reasons.push('quiet ' + since + ' days'); }
       else if (since != null && since >= 14) { p -= 0.10; reasons.push('quiet ' + since + ' days'); }
       // follow-up
-      var fu = typeof l.followUp === 'string' ? l.followUp.slice(0, 10) : '';
-      var late = /^\d{4}-\d{2}-\d{2}$/.test(fu) && fu < today ? daysBetweenYmd(fu, today) : 0;
+      var late = fu && fu < today ? daysBetweenYmd(fu, today) : 0;
       if (late > 0) { p -= 0.05; reasons.push('follow-up ' + plural(late, 'day') + ' late'); }
       p = Math.max(0.02, Math.min(0.95, p));
 
@@ -207,6 +229,8 @@
         likelihood: Math.round(p * 100) / 100,
         likelihoodPct: Math.round(p * 100),
         score: Math.round(p * value),
+        stale: stale,
+        quietDays: quiet,
         reasons: reasons,
         reason: reasons.join(', '),
         nextAction: { kind: act, label: ACTION_LABELS[act] },
@@ -217,7 +241,7 @@
     return lim > 0 ? rows.slice(0, lim) : rows;
   }
 
-  var api = { rank: rank, isOpen: isOpen, stageKey: stageKey, BASE: BASE, ACTION_LABELS: ACTION_LABELS };
+  var api = { rank: rank, isOpen: isOpen, stageKey: stageKey, staleDaysOf: staleDaysOf, BASE: BASE, ACTION_LABELS: ACTION_LABELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDClosesWeekLogic = api;
 })(typeof window !== 'undefined' ? window : null);

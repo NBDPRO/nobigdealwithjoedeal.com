@@ -220,7 +220,7 @@
     // failed fetch is asked for again on the next tap (ScriptLoader drops the
     // dead tag), so the toast below says to tap again.
     if (!window.EstimateSupplement && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=9'); }
+      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=12'); }
       catch (e) { console.warn('[supplement-ui] estimate-supplement.js failed to load:', e && e.message); }
     }
     if (!window.EstimateSupplement) {
@@ -260,11 +260,6 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = MODAL_ID;
-      modal.style.cssText =
-        'position:fixed;inset:0;z-index:10015;background:rgba(10,12,15,0.92);' +
-        'backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
-        'display:flex;align-items:flex-start;justify-content:center;padding:20px;' +
-        'overflow-y:auto;';
       document.body.appendChild(modal);
       // ESC closes
       const esc = (e) => { if (e.key === 'Escape') _close(); };
@@ -296,10 +291,19 @@
         'style="background:transparent;border:1px solid var(--br, #2a3344);color:' + (n ? 'var(--orange, #A14A22)' : '#94a3b8') + ';padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px;margin-right:4px;">📷' + (n ? ' ' + n : '') + '</button>';
     };
 
+    // Why this line is on the supplement: the letter prints the rep's pick.
+    const kindSelect = (kind, idx, it) => {
+      const K = window.EstimateSupplement.KINDS;
+      return '<select class="nbd-sup-kind sx-kind" data-kind="' + kind + '" data-idx="' + idx + '" aria-label="Why is ' + _esc(it.name || it.code || 'this line') + ' on the supplement?">' +
+        '<option value="">Why is it needed?</option>' +
+        Object.keys(K).map(k => '<option value="' + k + '"' + (it.kind === k ? ' selected' : '') + '>' + _esc(K[k].label) + '</option>').join('') +
+        '</select>';
+    };
+
     const addedRows = (sup.addedItems || []).map((it, idx) =>
       '<tr class="sx-tr">' +
         '<td class="sx-td sx-mono">' + _esc(it.code || '') + '</td>' +
-        '<td class="sx-td sx-fs13">' + _esc(it.name || '') + '</td>' +
+        '<td class="sx-td sx-fs13">' + _esc(it.name || '') + kindSelect('added', idx, it) + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(it.quantity || 0)) + '</td>' +
         '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, it)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
@@ -312,7 +316,7 @@
     const modRows = (sup.modifiedItems || []).map((m, idx) =>
       '<tr class="sx-tr">' +
         '<td class="sx-td sx-mono">' + _esc(m.originalCode || '') + '</td>' +
-        '<td class="sx-td sx-fs13">' + _esc(m.name || '') + '</td>' +
+        '<td class="sx-td sx-fs13">' + _esc(m.name || '') + kindSelect('modified', idx, m) + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(m.originalQuantity)) + ' → ' + _esc(String(m.newQuantity)) + '</td>' +
         '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, m)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
@@ -323,9 +327,7 @@
     ).join('');
 
     return (
-      '<div style="background:#0f1729;border:1px solid #2a3344;border-radius:14px;' +
-        'width:100%;max-width:900px;color:#e2e8f0;font:inherit;padding:22px;' +
-        'box-shadow:0 24px 60px rgba(0,0,0,0.6);">' +
+      '<div class="sx-sheet">' +
 
         // Header
         '<div class="sx-head">' +
@@ -348,21 +350,18 @@
         // Reason input
         '<div class="sx-mb14">' +
           '<label class="sx-label">Reason for supplement</label>' +
-          '<input type="text" id="nbd-sup-reason" value="' + _esc(sup.reason) + '" placeholder="Newly discovered hail damage on rear elevation" ' +
-            'style="width:100%;padding:10px 12px;border-radius:6px;border:1px solid #2a3344;background:#0a1424;color:inherit;font:inherit;font-size:14px;box-sizing:border-box;">' +
+          '<input type="text" id="nbd-sup-reason" value="' + _esc(sup.reason) + '" placeholder="Ridge cap left off the scope, and rotted decking found at tear-off">' +
         '</div>' +
 
         // Add line item
         '<div class="sx-panel">' +
           '<div class="sx-caps sx-caps-8">Add line item from catalog</div>' +
           '<div class="sx-wrap8">' +
-            '<input type="text" id="nbd-sup-search" placeholder="Search by code, name, or tag…" ' +
-              'style="flex:2;min-width:200px;padding:8px 10px;border-radius:5px;border:1px solid #2a3344;background:#13171d;color:inherit;font:inherit;font-size:13px;box-sizing:border-box;">' +
-            '<input type="number" id="nbd-sup-qty" placeholder="Qty" min="0" step="0.5" ' +
-              'style="width:90px;padding:8px 10px;border-radius:5px;border:1px solid #2a3344;background:#13171d;color:inherit;font:inherit;font-size:13px;box-sizing:border-box;">' +
+            '<input type="text" id="nbd-sup-search" placeholder="Search by code, name, or tag…">' +
+            '<input type="number" id="nbd-sup-qty" placeholder="Qty" min="0" step="0.5">' +
             '<button type="button" id="nbd-sup-search-btn" class="sx-btn-sm">Search</button>' +
           '</div>' +
-          '<div id="nbd-sup-search-results" style="margin-top:8px;display:none;max-height:200px;overflow-y:auto;border:1px solid #2a3344;border-radius:5px;"></div>' +
+          '<div id="nbd-sup-search-results" style="display:none;"></div>' +
         '</div>' +
 
         // Tables
@@ -448,6 +447,13 @@
           window.EstimateSupplement.removeModification(_currentSupplement, m.originalCode);
           _renderModal();
         }
+      });
+    });
+    Array.from(modal.querySelectorAll('.nbd-sup-kind')).forEach(el => {
+      el.addEventListener('change', () => {
+        const list = el.dataset.kind === 'modified' ? _currentSupplement.modifiedItems : _currentSupplement.addedItems;
+        const it = list[Number(el.dataset.idx)];
+        if (it) it.kind = el.value;
       });
     });
     Array.from(modal.querySelectorAll('.nbd-sup-photo')).forEach(b => {
@@ -680,26 +686,25 @@
     if (overlay) overlay.remove();
     overlay = document.createElement('div');
     overlay.id = 'nbd-sup-photo-picker';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:10016;background:rgba(10,12,15,0.94);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto;';
     const inner = document.createElement('div');
-    inner.style.cssText = 'background:#0f1729;border:1px solid #2a3344;border-radius:12px;max-width:640px;width:100%;padding:18px;color:#e2e8f0;';
+    inner.className = 'sx-pick';
     const title = document.createElement('div');
-    title.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;';
+    title.className = 'sx-pick-title';
     title.textContent = 'Photos for: ' + (item.name || item.code || item.originalCode || '');
     const hint = document.createElement('div');
-    hint.style.cssText = 'font-size:12px;color:#94a3b8;margin-bottom:10px;';
+    hint.className = 'sx-pick-hint';
     hint.textContent = photos.length
       ? 'Tap to select — selected photos embed in the supplement letter under this line.'
       : 'No photos on this customer yet — capture some from their customer page first.';
     const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;max-height:50vh;overflow-y:auto;';
+    grid.className = 'sx-pick-grid';
     photos.forEach(p => {
       const cell = document.createElement('button');
       cell.type = 'button';
-      cell.style.cssText = 'position:relative;padding:0;border:2px solid ' + (selected.has(p.id) ? 'var(--orange, #A14A22)' : '#2a3344') + ';border-radius:6px;background:none;cursor:pointer;overflow:hidden;aspect-ratio:1;';
+      cell.className = 'sx-cell';
+      if (selected.has(p.id)) cell.style.borderColor = 'var(--orange, #A14A22)';
       const img = document.createElement('img');
       img.src = p.url; img.loading = 'lazy'; img.alt = 'Customer photo';
-      img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
       cell.appendChild(img);
       cell.addEventListener('click', () => {
         if (selected.has(p.id)) { selected.delete(p.id); cell.style.borderColor = '#2a3344'; }
@@ -708,14 +713,14 @@
       grid.appendChild(cell);
     });
     const bar = document.createElement('div');
-    bar.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:14px;';
+    bar.className = 'sx-pick-bar';
     const cancel = document.createElement('button');
     cancel.type = 'button'; cancel.textContent = 'Cancel';
-    cancel.style.cssText = 'padding:9px 16px;background:transparent;border:1px solid #2a3344;color:#94a3b8;border-radius:6px;cursor:pointer;font-size:13px;';
+    cancel.className = 'sx-pick-no';
     cancel.addEventListener('click', () => overlay.remove());
     const done = document.createElement('button');
     done.type = 'button'; done.textContent = 'Attach selected';
-    done.style.cssText = 'padding:9px 18px;background:var(--orange, #A14A22);border:none;color:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;';
+    done.className = 'sx-pick-yes';
     done.addEventListener('click', () => {
       const chosen = photos.filter(p => selected.has(p.id)).map(p => ({ id: p.id, url: p.url }));
       window.EstimateSupplement.setItemPhotos(sup, kind, idx, chosen);
@@ -762,8 +767,7 @@
     }
     wrap.style.display = 'block';
     wrap.innerHTML = hits.map(h =>
-      '<button type="button" class="nbd-sup-pick" data-code="' + _esc(h.code) + '" ' +
-        'style="display:block;width:100%;text-align:left;padding:8px 10px;background:transparent;border:none;border-bottom:1px solid #1a2540;color:inherit;font:inherit;font-size:12px;cursor:pointer;">' +
+      '<button type="button" class="nbd-sup-pick" data-code="' + _esc(h.code) + '">' +
         '<span class="sx-code">' + _esc(h.code) + '</span> ' +
         _esc(h.name) +
       '</button>'
@@ -784,6 +788,15 @@
     });
   }
 
+  // Every line needs its own true reason before the letter or the save. Says
+  // which line is missing one and returns true when something is.
+  function _reasonsMissing() {
+    const pe = _parentEstimate || {};
+    const problems = window.EstimateSupplement.reasonProblems(_currentSupplement, pe.customerAddress || pe.address || '');
+    if (problems.length) _toast(problems[0] + (problems.length > 1 ? ' (' + (problems.length - 1) + ' more like this)' : ''), 'error');
+    return problems.length > 0;
+  }
+
   function _previewLetter() {
     if (!_currentSupplement) return;
     const reason = _currentSupplement.reason || '';
@@ -796,6 +809,7 @@
       _toast('Add at least one item before previewing.', 'error');
       return;
     }
+    if (_reasonsMissing()) return;
     try {
       // formatSupplementLetter reads meta.customer / meta.claim / meta.estimate /
       // meta.company — the old {parentEstimate, rep, company:{name}} keys were all
@@ -855,6 +869,7 @@
       _toast('Add at least one item before saving.', 'error');
       return;
     }
+    if (_reasonsMissing()) return;
     const saveBtn = document.getElementById('nbd-sup-save');
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
     try {
@@ -917,11 +932,6 @@
       btn.className = 'nbd-sup-trigger';
       btn.textContent = '+ Supplement';
       btn.title = 'Build an insurance supplement for this estimate';
-      btn.style.cssText =
-        'margin-left:6px;padding:4px 10px;background:transparent;color:var(--orange, #A14A22);' +
-        'border:1px solid var(--orange, #A14A22);border-radius:5px;font:inherit;font-size:11px;' +
-        'font-weight:600;cursor:pointer;letter-spacing:0.04em;text-transform:uppercase;' +
-        '-webkit-tap-highlight-color:transparent;';
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         // Try in-memory caches first — the customer page populates
@@ -951,6 +961,21 @@
       // join, so they keep the old row-level append.
       const actions = el.querySelector('.nbd-est-actions');
       (actions || el).appendChild(btn);
+      // The owner's private look at the carrier's estimate beside this one (carrier-compare.js, lazy).
+      const est = (window._customerEstimates || []).find(x => x.id === estId) || {};
+      if (_isApprover() && (est.mode || est.jobMode) === 'insurance') {
+        const cmp = btn.cloneNode();
+        cmp.className = 'nbd-cc-trigger';
+        cmp.textContent = 'Carrier compare';
+        cmp.title = 'Only the owner sees this';
+        cmp.onclick = async (e) => {
+          e.stopPropagation();
+          await window.ScriptLoader.load('/pro/js/carrier-compare.js?v=1');
+          if (window.NBDCarrierCompare) window.NBDCarrierCompare.open(est);
+          else _toast('That did not load. Check your connection and tap again.', 'error');
+        };
+        (actions || el).appendChild(cmp);
+      }
     });
   }
 

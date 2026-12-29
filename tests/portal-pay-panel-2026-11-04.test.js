@@ -57,9 +57,9 @@ ok('portal-pay.js never talks to Stripe', !/require\([^)]*stripe|paymentLinks|ch
 
 console.log('\n2. server wiring');
 const fn = stripComments(read('functions/portal.js'));
-ok('one _payCard from the existing _balance', /const _payCard = PortalPay\.withPayExtras\(_balance, _unpaidInvoice\);/.test(fn));
+ok('every balance card is the existing _balance with the pay extras', /return PortalPay\.withPayExtras\(_balance, _unpaidInvoice\);/.test(fn));
 ok('the view sends _payCard as balance', /balance: _payCard,/.test(fn) && !/balance: _balance,/.test(fn));
-ok('the tracker pay step reads the same _payCard', /hp\.pending && _payCard && _payCard\.stripePaymentLink\) \{\s*progress\.payLink = _payCard\.stripePaymentLink;/.test(fn));
+ok('the tracker pay step reads the same cards', /hp\.pending && _linkCard\) \{\s*progress\.payLink = _linkCard\.stripePaymentLink;/.test(fn));
 const viewFn = fn.slice(fn.indexOf('exports.getHomeownerPortalView'), fn.indexOf('exports.', fn.indexOf('exports.getHomeownerPortalView') + 10));
 ok('still no Stripe call in the view', !/paymentLinks\.create|checkout\.sessions|getStripe\(/.test(viewFn));
 
@@ -84,14 +84,14 @@ ok('first paint announces nothing', ctx.diff(null, base) === null);
 
 console.log('\n4. client render');
 const code = stripComments(PJS);
-ok('processing card renders instead of the Pay card', /const _processingCents = view\.balance && !_nothingDue \? Number\(view\.balance\.processingCents\) \|\| 0 : 0;/.test(code)
+ok('processing card renders instead of the Pay card', /const _processingCents = bal && !_nothingDue \? Number\(bal\.processingCents\) \|\| 0 : 0;/.test(code)
   && /if \(_processingCents > 0\) \{[\s\S]{0,200}data-portal-pay-processing/.test(code)
-  && /if \(view\.balance && !_nothingDue && !_processingCents\) \{/.test(code));
+  && /if \(bal && !_nothingDue && !_processingCents\) \{/.test(code));
 ok('processing copy: no claim words, says nothing more to do', /3 to 5 business days to clear\. There is nothing more to do\./.test(code) && !/claim|adjuster|carrier/i.test(liftBetween(code, 'if (_processingCents > 0) {', '\n    }\n')));
 const pay = liftBetween(PJS, '  function balancePayActionHtml(b) {', '\n  }\n');
 ok('Pay Now carries the pay metric and opens a new tab', /data-metric="pay"/.test(pay) && /target="_blank" rel="noopener"/.test(pay));
 ok('the "secure page, come back here" note sits with the button only', /data-pay-secure>Opens Stripe’s secure payment page/.test(pay) && pay.indexOf('data-pay-secure') > pay.indexOf('if (url)') && pay.indexOf('data-pay-secure') < pay.indexOf('linkPending'));
-ok('invoice number shows on the Pay card', /data-pay-invoice>' \+ esc\('Invoice ' \+ view\.balance\.invoiceNumber\)/.test(code));
+ok('invoice number shows on the Pay card', /data-pay-invoice>' \+ esc\('Invoice ' \+ bal\.invoiceNumber\)/.test(code));
 ok('a Pay tap speeds polling (10s for 10 min), polls stay budget-exempt', /const PAY_POLL_INTERVAL_MS = 10_000;/.test(code) && /const PAY_WATCH_MS = 10 \* 60 \* 1000;/.test(code)
   && /Date\.now\(\) < _payWatchUntil \? PAY_POLL_INTERVAL_MS : POLL_INTERVAL_MS/.test(code) && /_fetchView\(token, true\)/.test(code));
 ok('both pay buttons (card + tracker step) arm the watch', /closest\('\.portal-pay-btn, \.progress-action\[data-metric="pay"\]'\)/.test(code));

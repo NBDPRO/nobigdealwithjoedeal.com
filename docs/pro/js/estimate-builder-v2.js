@@ -572,7 +572,7 @@
 
   // Deposit (2026-09-25): the ONE rule lives in deposit-rule.js
   // (window.NBDDepositRule) — cash under $2,000 no deposit, cash $2,000+ 50%
-  // at signing ($25-rounded), insurance = the deductible + the ACV payment.
+  // at signing ($25-rounded), Ohio insurance = the agreement's schedule.
   // This used to be its own copy ("cash 50%, insurance $0 down") and was one
   // of five deposit answers live at once. Kept as a thin adapter because the
   // classic builder and the engine results below still read the legacy
@@ -774,6 +774,14 @@
     return { underSq: under, amount: amt };
   }
 
+  // The fewest squares this company bills a house for, or 0 when it set none
+  // (companyProfile.pricing.minHouseSq, Joe 2026-12-27): setup, the dumpster and
+  // the crew's day do not shrink with a small roof. No company's number lives here.
+  function minHouseSqOf(raw) {
+    const n = (raw == null || raw === '') ? NaN : Number(raw);
+    return (Number.isFinite(n) && n > 0 && n <= 1000) ? n : 0;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -798,6 +806,7 @@
     // default in this file. Off unless both are set.
     const srm = smallRoofMinimumOf(cp.smallRoofMinimum);
     if (srm) out.smallRoofMinimum = srm;
+    if (minHouseSqOf(cp.minHouseSq)) out.minHouseSq = minHouseSqOf(cp.minHouseSq);
     // County policy (canonical overrides + custom jurisdictions) rides the same
     // at-CALC-time overlay so a late-arriving companyProfile is honored.
     return _withTenantCounties(out);
@@ -1063,6 +1072,25 @@
     return (Number.isFinite(n) && n > 0) ? n : 0;
   }
 
+  // The gutter price per foot for this house (Joe, 2026-12-26). A company can set
+  // a second price for gutters on a home of two stories or more; blank, they use
+  // the one gutter price, as before. It REPLACES that price, never adds to it.
+  // The story charge below (twoStoryPerSq) is for roof squares and carries no
+  // gutters, so the two never bill the same work.
+  function gutterRateFor(prices, stories) {
+    const p = prices || {};
+    const two = (p.guttersTwoStoryLf == null || p.guttersTwoStoryLf === '') ? NaN : Number(p.guttersTwoStoryLf);
+    return (Number(stories) >= 2 && Number.isFinite(two) && two > 0) ? two : Number(p.guttersLf);
+  }
+
+  // A large chimney's flashing has its own price when the company set one
+  // (addonPrices.chimneyFlashLarge, Joe 2026-12-27); blank, it is the one price.
+  function chimneyRateFor(prices, large) {
+    const p = prices || {};
+    const big = (p.chimneyFlashLarge == null || p.chimneyFlashLarge === '') ? NaN : Number(p.chimneyFlashLarge);
+    return (large === true && Number.isFinite(big) && big > 0) ? big : p.chimneyFlash;
+  }
+
   // ═════════════════════════════════════════════════════════
   // SECTION 7 — PER-SQ MODE calculation
   // ═════════════════════════════════════════════════════════
@@ -1072,7 +1100,12 @@
     const tier = input.tier || 'better';
     const mode = input.mode || 'cash';
     const g = prepGeometry(input, s);
-    const sq = g.sq;
+    // A house under the company's minimum squares is billed at the minimum. A
+    // garage, shed or porch (input.smallBuilding), and an estimate saved before
+    // this rule (input.minSqRule 0), are billed at their own size.
+    const minSq = (input.smallBuilding === true || input.minSqRule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
+    const minSqApplied = g.sq > 0 && g.sq < minSq;
+    const sq = minSqApplied ? minSq : g.sq;
 
     // Base from per-SQ flat rate. Money runs in integer cents from here to
     // the return boundary (2026-08-07) — see the cents-helpers note above.
@@ -1094,7 +1127,8 @@
 
     const permitKey = input.city || input.county || '';
     const permitInfo = s.permits[permitKey];
-    addOnsCents.permit = _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
+    // noPermit: the rep said this job's town needs none (Joe, 2026-12-26). Unanswered charges as before.
+    addOnsCents.permit = input.noPermit === true ? 0 : _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
     // The company dump fee is one trailer load; 3+ tear-off layers need a
     // second load (dumpLoadsFor). A fee typed on this estimate is the whole
     // job's fee and stays as typed.
@@ -1121,7 +1155,7 @@
       s.addonPrices.extraPipeBoot
     ));
 
-    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(s.addonPrices.chimneyFlash);
+    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge));
     if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash);
 
     if (input.valleyMetalLf) {
@@ -1132,7 +1166,7 @@
     if (gutterLf) {
       const gRate = (input.guttersRatePerLf != null)
         ? Number(input.guttersRatePerLf)
-        : Number(s.addonPrices.guttersLf);
+        : gutterRateFor(s.addonPrices, input.stories);
       addOnsCents.gutters = _toCents(gutterLf * gRate);
     }
 
@@ -1162,12 +1196,20 @@
     // own visible add-on, so base + add-ons still foot to the subtotal.
     addOnsCents.smallRoofMin = 0;
     let smallRoofApplied = false;
-    const srm = smallRoofMinimumOf(s.smallRoofMinimum);
+    // A garage billed beside its house (input.besideHouse) is part of that job, so
+    // the job minimum is the house's to meet, not the garage's (Joe, 2026-12-27).
+    const srm = input.besideHouse === true ? null : smallRoofMinimumOf(s.smallRoofMinimum);
     if (srm && sq < srm.underSq) {
       const pre = baseTotalCents + Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
       const minCents = _toCents(srm.amount);
       if (pre < minCents) { addOnsCents.smallRoofMin = minCents - pre; smallRoofApplied = true; }
     }
+
+    // New decking is extra work the per-square rate does not cover (Joe,
+    // 2026-12-21, J-052). input.deckingExtra is the scope's own decking lines at
+    // their line price (estimate-v2-ui.js _deckingExtra), on top of the package
+    // and of its small-roof minimum, as Job Templates bills it.
+    addOnsCents.decking = Number(input.deckingExtra) > 0 ? _toCents(input.deckingExtra) : 0;
 
     const addOnsTotalCents = Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
 
@@ -1213,6 +1255,8 @@
     const addOnCostCents = costConfigured
       ? Object.keys(addOnsCents).reduce(function (sum, k) {
           const chargedCents = addOnsCents[k] || 0;
+          // Decking brings its own cost with it; no ratio to guess at.
+          if (k === 'decking' && Number(input.deckingCost) > 0) return chargedCents ? sum + _toCents(input.deckingCost) : sum;
           return chargedCents ? sum + Math.round(chargedCents * _addonCostRatio(s, k)) : sum;
         }, 0)
       : 0;
@@ -1239,7 +1283,9 @@
       pitchRatio: g.pitchRatio,
       waste: g.waste,
       adjustedSqft: g.adjustedSqft,
-      sq,
+      sq,                      // squares billed
+      measuredSq: g.sq,        // squares measured, waste included
+      minSqApplied,
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1714,6 +1760,9 @@
     getFallbackTaxRate,
     effectiveTierRates,
     effectiveAddonPrices,
+    gutterRateFor,
+    chimneyRateFor,
+    minHouseSqOf,
 
     // Calculation
     calcDeposit,

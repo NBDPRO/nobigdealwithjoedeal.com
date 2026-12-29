@@ -291,6 +291,45 @@ async function main() {
     ok('the line under the header names the customer', B.line() === 'Attached to Devon Price' && !B.addShown(), B.line());
   });
 
+  await section('1b. A customer added after the start sets Cash or Insurance too, as opening from the customer does (J-074)', async () => {
+    // A blank estimate starts on Insurance. Adding a repair customer to it left it there, unseen,
+    // and the quote asked for an insurance deductible.
+    const wizard = (B) => kit.loadInVm(['docs/pro/js/ky-insurance-law.js', 'docs/pro/js/estimate-v3-wizard.js'], B.W);
+    const start = async (jobType, before) => {
+      const B = boot();
+      wizard(B);
+      B.W._leads.push({ id: 'L9', firstName: 'Rae', lastName: 'Sample', address: '8 Yew St, Dayton, OH 45402', phone: '513-555-0199', jobType });
+      await open(B, {});
+      B.startMode = B.st().jobMode;
+      B.typeIn({ phone: '513.555.0199' });
+      if (before) before(B);
+      B.answers.push(rowId(/Rae Sample/));
+      await B.V2.pickCustomer();
+      B.said = B.toasts().filter((t) => /^Attached to Rae Sample/.test(t));
+      return B;
+    };
+    const A = await start('service');
+    ok('a blank estimate starts on Insurance; a service customer moves it to Cash', A.startMode === 'insurance' && A.st().customer.leadId === 'L9' && A.st().jobMode === 'cash', [A.startMode, A.st().jobMode]);
+    ok('and the toast says so', same(A.said, ['Attached to Rae Sample. Set to Cash.']), A.said);
+    const I = await start('insurance');
+    ok('an insurance customer leaves it on Insurance, with nothing more to say', I.st().jobMode === 'insurance' && same(I.said, ['Attached to Rae Sample.']), [I.st().jobMode, I.said]);
+    const U = await start('');
+    ok('no job type and no claim: nothing is changed or said', U.st().jobMode === 'insurance' && same(U.said, ['Attached to Rae Sample.']), [U.st().jobMode, U.said]);
+    const P = await start('service', (B) => B.V2.setJobMode('insurance'));
+    ok('a choice the rep made is never changed', P.st().jobMode === 'insurance' && same(P.said, ['Attached to Rae Sample.']), [P.st().jobMode, P.said]);
+    let was = null;
+    const L = await start('service', (B) => { B.V2.addCustomLine({ desc: 'Seal the wall joint', amount: '950' }); was = B.V2.getState().passThru.length; });
+    ok('lines already priced: the mode and the price stay, and the toast says what to check', was === 1 && L.st().jobMode === 'insurance'
+      && same(L.said, ["Attached to Rae Sample. Still set to Insurance: switch it to Cash if this isn't a claim."]), [L.st().jobMode, L.said]);
+    P.V2.close();
+    P.answers.push('new');   // continue the last one, or start new?
+    await open(P, {});
+    P.typeIn({ phone: '513.555.0199' });
+    P.answers.push(rowId(/Rae Sample/));
+    await P.V2.pickCustomer();
+    ok('the next new estimate starts over: the last one\'s choice does not hold it', P.st().jobMode === 'cash', P.st().jobMode);
+  });
+
   await section('1a. A customer picked on the card brings their deductible: the rep is told (DS-6)', async () => {
     const NINA = { id: 'L8', firstName: 'Nina', lastName: 'Cho', address: '3 Fir Ln, Dayton, OH 45402', email: 'nina@example.test', phone: '513-555-0188', deductibleOrOwedByHO: 1500 };
     const B = boot();

@@ -13,6 +13,11 @@
  * launches Chrome over the default CDP, so it must never opt into BiDi
  * without re-checking this pin.
  *
+ * 2026-12-25: the PDF pair moved on purpose, after a real print: puppeteer-core 25.11.0 ->
+ * 26.3.0 (its own chromium-bidi is the overridden 157.x) with @sparticuz/chromium 153 -> 158.
+ * Move them together, and only after tests/server-pdf-page-one-2026-12-22.test.js prints
+ * every document on the new pair.
+ *
  * 2026-12-21: the same check for minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4,
  * fixed in 11.0.8). The override used to hold it at 10.x, below what glob 14 asks for.
  *
@@ -43,7 +48,8 @@ ok('chromium-bidi resolves to a build that depends on zod 4', bidi && /\^4\./.te
 ok('package.json overrides pin chromium-bidi to the resolved version', pkg.overrides && pkg.overrides['chromium-bidi'] === (bidi && bidi.version), JSON.stringify(pkg.overrides));
 const minimatch = Object.keys(lock.packages).filter((k) => /(^|\/)node_modules\/minimatch$/.test(k)).map((k) => lock.packages[k].version);
 ok('every minimatch in the lockfile is at or above the patched 11.0.8', minimatch.length > 0 && minimatch.every((v) => gte(v, '11.0.8')), minimatch.join(', '));
-ok('puppeteer-core stays on its tested pin (no silent CDP-client bump)', pkg.dependencies['puppeteer-core'] === '25.11.0', pkg.dependencies['puppeteer-core']);
+ok('puppeteer-core stays on its tested pin (no silent CDP-client bump)', pkg.dependencies['puppeteer-core'] === '26.3.0', pkg.dependencies['puppeteer-core']);
+ok('@sparticuz/chromium stays on the build that pin was printed with', pkg.dependencies['@sparticuz/chromium'] === '158.0.1', pkg.dependencies['@sparticuz/chromium']);
 ok('render-pdf.js launches over the default CDP (never opts into webDriverBiDi)', /puppeteer\.launch\(/.test(render) && !/webDriverBiDi/.test(render));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

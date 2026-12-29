@@ -165,7 +165,7 @@ function makeBrowser(opts) {
     getDoc: () => Promise.resolve({ exists: () => false, data: () => null, metadata: { fromCache: false } }),
     setDoc: () => Promise.resolve(),
     CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
-    NBDCommand: { registerAction(a) { commands[a.id] = a; }, unregisterAction(id) { delete commands[id]; } },
+    NBDCommand: { registerAction(a) { if (!/^layout-/.test(a.id)) commands[a.id] = a; /* the layout switch (2026-12-26) is not the system layer's */ }, unregisterAction(id) { delete commands[id]; } },
     console,
   };
   ctx = vm.createContext(win);

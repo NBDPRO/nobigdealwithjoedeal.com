@@ -17,12 +17,13 @@
 
 ## The read-first chain (in order)
 
-1. [../CLAUDE.md](../CLAUDE.md) — session ground rules: hard invariants
-   (strict CSP, generator-owned marker regions, cost privacy, cents-only
-   money math), the pre-push gate list, and the vault-logging convention.
-2. [INDEX.md](INDEX.md) — the map of this knowledge base. Its "Standing
-   notes" section names the **current session handoff** — that handoff is
-   your actual briefing for what's in flight.
+1. [../CLAUDE.md](../CLAUDE.md) — session ground rules: Joe's firm limits,
+   hard invariants (strict CSP, generator-owned marker regions, cost privacy,
+   cents-only money math), the pre-push check, and the vault-logging convention.
+2. [INDEX.md](INDEX.md) — the map of this knowledge base (about 400 KB: search
+   it, don't read it whole). Its "Standing notes" section names the **current
+   session handoff**. Check that handoff's date (2026-12-25: it was five weeks
+   old); open pull requests show what is in flight now.
 3. [projects/WEEKLY_CADENCE.md](projects/WEEKLY_CADENCE.md) — the standing
    weekly checklist, Jo's one-off queue, and the ranked agent-session
    backlog (pick one per session).
@@ -45,11 +46,24 @@
   multi-tenant design:
   [architecture/MULTI-TENANT-ARCHITECTURE.md](architecture/MULTI-TENANT-ARCHITECTURE.md).
 
+## Importers
+
+Moved here from `CLAUDE.md` on 2026-12-25.
+
+- `docs/pro/js/data-import.js`: CSV lead import (from another CRM or a spreadsheet)
+- `docs/pro/js/hd-import.js`: Home Depot Pro Xtra purchases as job expenses
+- `functions/call-center.js` + `call-center-logic.js`: call recordings (Cube ACR,
+  a shared Drive folder) filed as `phone_calls`, matched to leads, every 30 min
+- `scripts/import-catalog-costs.js`, `import-cost-rotation.js`,
+  `import-job-template-costs.js`: one company's cost book / cost basis /
+  job-template costs (admin, run by hand)
+- `scripts/import-drive-docs-to-crm.js`: Drive documents into the CRM
+  (admin; `scripts/audit-imported-docs-placement.js` checks placement)
+
 ## Before you push anything
 
-Run the gates your change touches — the list lives in
-[../CLAUDE.md](../CLAUDE.md) §"Pre-push gates". All of them together take
-under a minute.
+Run `node scripts/pr-preflight.js`: it picks the gates your changed files need
+(see [runbooks/PARALLEL-PR-HYGIENE.md](runbooks/PARALLEL-PR-HYGIENE.md)).
 
 ## Sandbox quirks (remote/CI sessions)
 

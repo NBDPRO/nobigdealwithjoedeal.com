@@ -82,7 +82,7 @@ section('setup');
 ok('measurement.js loads', !loadError, loadError && loadError.message);
 const UI = read('docs/pro/js/estimate-v2-ui.js');
 const applySrc = sliceFn(UI, 'applyMeasurementResult');
-const numOrSrc = sliceFn(UI, 'numOr');
+const numOrSrc = ['numOr', '_syncWaste', '_dumpsterSize', '_syncDumpster'].map((n) => sliceFn(UI, n)).join('\n');
 ok('the builder\'s applyMeasurementResult and numOr were found', !!applySrc && !!numOrSrc);
 
 const engineWin = { console: { log() {}, warn() {} } };

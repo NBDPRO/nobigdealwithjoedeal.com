@@ -17,7 +17,7 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@300;400;500;600&family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@300;400;500;600&family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* ── RESET & THEME ────────────────────────────────────── */
 :root {
@@ -91,119 +91,6 @@ body::after {
   --nbd-nav-white: var(--t, #f0f6fc);
 }
 
-#nbd-pro-nav {
-  position: sticky; top: 0; left: 0; right: 0; z-index: 1000;
-  height: var(--nbd-nav-h);
-  background: rgba(10,12,15,0.97);
-  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--nbd-nav-border);
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 20px; gap: 12px;
-  font-family: 'DM Mono', 'Barlow', monospace;
-}
-
-#nbd-pro-nav .nnav-logo {
-  display: flex; align-items: center; gap: 9px;
-  text-decoration: none; flex-shrink: 0;
-}
-#nbd-pro-nav .nnav-mark {
-  width: 32px; height: 32px; background: var(--nbd-nav-orange);
-  border-radius: 5px; display: flex; align-items: center; justify-content: center;
-  font-family: 'Barlow Condensed', sans-serif; font-size: 16px; color: #fff;
-  letter-spacing: 1px; flex-shrink: 0;
-}
-#nbd-pro-nav .nnav-wordmark {
-  font-family: 'Barlow Condensed', sans-serif; font-size: 16px; letter-spacing: 2px;
-  color: var(--nbd-nav-white); line-height: 1;
-}
-#nbd-pro-nav .nnav-wordmark span { color: var(--nbd-nav-orange); }
-#nbd-pro-nav .nnav-sub {
-  font-family: 'DM Mono', monospace; font-size: 8px; color: var(--nbd-nav-text);
-  letter-spacing: 2px; text-transform: uppercase; margin-top: 1px;
-}
-
-#nbd-pro-nav .nnav-links {
-  display: flex; align-items: center; gap: 2px; flex: 1;
-  justify-content: center; overflow-x: auto; scrollbar-width: none;
-}
-#nbd-pro-nav .nnav-links::-webkit-scrollbar { display: none; }
-#nbd-pro-nav .nnav-link {
-  display: flex; align-items: center; gap: 5px;
-  padding: 5px 9px; border-radius: 5px; text-decoration: none;
-  font-size: 10px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase;
-  color: var(--nbd-nav-text); white-space: nowrap; transition: all .15s;
-  border: 1px solid transparent;
-}
-#nbd-pro-nav .nnav-link:hover { color: var(--nbd-nav-white); background: rgba(255,255,255,.06); }
-#nbd-pro-nav .nnav-link.active { color: var(--nbd-nav-orange); background: rgba(189,87,40,.1); border-color: rgba(189,87,40,.2); }
-#nbd-pro-nav .nnav-link.demo-link { color: var(--nbd-nav-cyan); }
-#nbd-pro-nav .nnav-link.demo-link:hover { background: rgba(0,212,255,.08); border-color: rgba(0,212,255,.2); }
-#nbd-pro-nav .nnav-icon { font-size: 12px; line-height: 1; }
-
-#nbd-pro-nav .nnav-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-#nbd-pro-nav .nnav-login-btn {
-  padding: 6px 14px; background: var(--nbd-nav-orange); color: #fff;
-  border: none; border-radius: 4px; font-family: 'DM Mono', monospace;
-  font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
-  cursor: pointer; text-decoration: none; transition: .15s; white-space: nowrap;
-}
-#nbd-pro-nav .nnav-login-btn:hover { background: #a14a22; }
-#nbd-pro-nav .nnav-login-btn.logout {
-  background: transparent; border: 1px solid rgba(255,255,255,.15); color: var(--nbd-nav-text);
-}
-#nbd-pro-nav .nnav-login-btn.logout:hover { border-color: var(--nbd-nav-orange); color: var(--nbd-nav-orange); }
-#nbd-pro-nav .nnav-user {
-  font-size: 9px; color: var(--nbd-nav-text); letter-spacing: .5px;
-  max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-#nbd-pro-nav .nnav-burger {
-  display: none; flex-direction: column; gap: 4px;
-  background: none; border: none; cursor: pointer; padding: 6px; flex-shrink: 0;
-}
-#nbd-pro-nav .nnav-burger span {
-  display: block; width: 20px; height: 2px; background: var(--nbd-nav-white);
-  border-radius: 2px; transition: .25s;
-}
-
-#nbd-nav-drawer {
-  display: none; position: fixed; top: var(--nbd-nav-h); left: 0; right: 0; bottom: 0;
-  z-index: 999; background: rgba(8,12,24,.97);
-  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(16px);
-  flex-direction: column; overflow-y: auto;
-}
-#nbd-nav-drawer.open { display: flex; }
-.nnav-drawer-links { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 4px; }
-.nnav-drawer-link {
-  display: flex; align-items: center; gap: 12px;
-  padding: 13px 16px; border-radius: 8px; text-decoration: none;
-  font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 600;
-  letter-spacing: .5px; text-transform: uppercase; color: var(--nbd-nav-text);
-  border: 1px solid transparent; transition: .15s;
-}
-.nnav-drawer-link:hover { background: rgba(255,255,255,.06); color: var(--nbd-nav-white); }
-.nnav-drawer-link.active { background: rgba(189,87,40,.1); border-color: rgba(189,87,40,.2); color: var(--nbd-nav-orange); }
-.nnav-drawer-link.demo-link { color: var(--nbd-nav-cyan); }
-.nnav-drawer-link .nnav-icon { font-size: 18px; width: 24px; text-align: center; }
-.nnav-drawer-footer {
-  padding: 16px; border-top: 1px solid rgba(255,255,255,.06);
-  display: flex; flex-direction: column; gap: 8px;
-}
-.nnav-drawer-footer .nnav-login-btn { display: block; width: 100%; text-align: center; padding: 14px; font-size: 11px; }
-
-@media (max-width: 768px) {
-  #nbd-pro-nav .nnav-links { display: none; }
-  #nbd-pro-nav .nnav-right .nnav-login-btn { display: none; }
-  #nbd-pro-nav .nnav-right .nnav-user { display: none; }
-  #nbd-pro-nav .nnav-burger { display: flex; }
-}
-
-/* Inside the dashboard (an iframe) this bar and the Back link only repeat the dashboard's own chrome, and each of
-   their links navigates the frame to a page that refuses framing (a blank pane). pro-embed-mode.js sets the class. */
-html.nbd-embedded { --nbd-nav-h: 0px; }
-html.nbd-embedded #nbd-pro-nav,
-html.nbd-embedded #nbd-nav-drawer,
-html.nbd-embedded .back-link { display: none; }
-
 /* ── MAIN LAYOUT ──────────────────────────────────────── */
 .app-wrap {
   position: relative; z-index: 1;
@@ -230,13 +117,6 @@ html.nbd-embedded .back-link { display: none; }
   font-weight: 900; letter-spacing: 1px; text-transform: uppercase; line-height: .95;
 }
 .page-title span { color: var(--orange); }
-.back-link {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--br);
-  background: var(--s2); color: var(--t2); font-size: 13px; font-weight: 600;
-  text-decoration: none; transition: all .15s;
-}
-.back-link:hover { border-color: var(--orange); color: var(--orange-text); }
 
 /* ── CATEGORY GRID ────────────────────────────────────── */
 .cat-grid {
@@ -503,60 +383,29 @@ html.nbd-embedded .back-link { display: none; }
 }
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
-<!-- NAV HTML -->
-<nav id="nbd-pro-nav">
-  <a href="/pro" class="nnav-logo">
-    <div class="nnav-mark">NBD</div>
-    <div>
-      <div class="nnav-wordmark"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-    </div>
-  </a>
-  <div class="nnav-links" id="nnav-links">
-    <a href="/pro/" class="nnav-link" data-page="home"><span class="nnav-icon">&#127968;</span><span class="nnav-lbl">Home</span></a>
-    <a href="/pro/dashboard.html" class="nnav-link" data-page="dashboard"><span class="nnav-icon">&#128202;</span><span class="nnav-lbl">Dashboard</span></a>
-    <a href="/pro/daily-success/" class="nnav-link" data-page="daily-success"><span class="nnav-icon">&#9989;</span><span class="nnav-lbl">Daily</span></a>
-    <a href="/pro/ai-tree.html" class="nnav-link" data-page="ai-tree"><span class="nnav-icon">&#127795;</span><span class="nnav-lbl">AI Tree</span></a>
-    <a href="/pro/ai-tool-finder.html" class="nnav-link" data-page="codex"><span class="nnav-icon">&#128214;</span><span class="nnav-lbl">Codex</span></a>
-    <a href="/pro/project-codex.html" class="nnav-link" data-page="project-codex"><span class="nnav-icon">&#128203;</span><span class="nnav-lbl">My Codex</span></a>
-    <a href="/pro/understand.html" class="nnav-link" data-page="understand"><span class="nnav-icon">&#129504;</span><span class="nnav-lbl">Understand</span></a>
-    <a href="/pro/sandbox" class="nnav-link demo-link" data-page="demo"><span class="nnav-icon">&#9654;</span><span class="nnav-lbl">Demo</span></a>
-  </div>
-  <div class="nnav-right">
-    <span class="nnav-user" id="nnav-user-label"></span>
-    <a href="/pro/login.html" class="nnav-login-btn" id="nnav-auth-btn">Login</a>
-    <button type="button" class="nnav-burger" id="nnav-burger" aria-label="Menu">
-      <span></span><span></span><span></span>
-    </button>
-  </div>
-</nav>
-
-<!-- MOBILE DRAWER -->
-<div id="nbd-nav-drawer">
-  <div class="nnav-drawer-links">
-    <a href="/pro/" class="nnav-drawer-link" data-page="home"><span class="nnav-icon">&#127968;</span> Home</a>
-    <a href="/pro/dashboard.html" class="nnav-drawer-link" data-page="dashboard"><span class="nnav-icon">&#128202;</span> Dashboard</a>
-    <a href="/pro/daily-success/" class="nnav-drawer-link" data-page="daily-success"><span class="nnav-icon">&#9989;</span> Daily Success</a>
-    <a href="/pro/ai-tree.html" class="nnav-drawer-link" data-page="ai-tree"><span class="nnav-icon">&#127795;</span> AI Tree</a>
-    <a href="/pro/ai-tool-finder.html" class="nnav-drawer-link" data-page="codex"><span class="nnav-icon">&#128214;</span> Codex</a>
-    <a href="/pro/project-codex.html" class="nnav-drawer-link" data-page="project-codex"><span class="nnav-icon">&#128203;</span> My Codex</a>
-    <a href="/pro/understand.html" class="nnav-drawer-link" data-page="understand"><span class="nnav-icon">&#129504;</span> Understand</a>
-    <a href="/pro/sandbox" class="nnav-drawer-link demo-link" data-page="demo"><span class="nnav-icon">&#9654;</span> Live Demo</a>
-  </div>
-  <div class="nnav-drawer-footer">
-    <span id="nnav-drawer-user" style="font-size:10px;color:#8b9bb4;text-align:center;letter-spacing:.5px;"></span>
-    <a href="/pro/login.html" class="nnav-login-btn" id="nnav-drawer-auth-btn">Login</a>
-  </div>
-</div>
+<!-- nbd:partial nav-pro-tools here="ai-tree" -->
+<header class="ntb" data-here="ai-tree">
+  <a class="ntb-back" href="/pro/dashboard">&larr; Dashboard</a>
+  <a class="nbdp nbdp--sm" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <nav class="ntb-links" aria-label="NBD Pro tools">
+    <a data-tool="ai-tree" href="/pro/ai-tree">AI Tree</a>
+    <a data-tool="understand" href="/pro/understand">Understand</a>
+    <a data-tool="project-codex" href="/pro/project-codex">Project Codex</a>
+    <a data-tool="analytics" href="/pro/analytics">Analytics</a>
+    <a data-tool="ask-joe" href="/pro/ask-joe">Ask Joe</a>
+    <a data-tool="leaderboard" href="/pro/leaderboard">Leaderboard</a>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro-tools -->
 
 <!-- AUTH -->
 <script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
 <script type="module" src="js/pages/ai-tree-gate.js"></script>
-
-<!-- NAV JS -->
-<script src="js/pages/ai-tree-nav.js"></script>
 
 <!-- CLAUDE PROXY -->
 <script src="js/claude-proxy.js?v=5"></script>
@@ -570,7 +419,6 @@ html.nbd-embedded .back-link { display: none; }
       <div class="page-eyebrow">AI Decision Engine</div>
       <h1 class="page-title">AI <span>Tree</span></h1>
     </div>
-    <a href="/pro/dashboard.html" class="back-link">&#8592; Back to Dashboard</a>
   </div>
 
   <!-- Category Selection -->

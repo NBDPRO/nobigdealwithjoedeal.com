@@ -33,6 +33,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const K = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
@@ -66,8 +67,9 @@ ok('the destination is not itself redirected (no chains)', !redirects.some((r) =
 ok('the old page directory is deleted (a live page behind a redirect is unreachable)', !fs.existsSync(path.join(DOCS, 'services', 'tamko-storm-series')));
 
 const page = fs.readFileSync(path.join(DOCS, NEW, 'index.html'), 'utf8');
+const tags = K.parseTags(page);
 ok('new page canonical names the new URL', page.includes(`<link rel="canonical" href="https://nobigdealwithjoedeal.com${NEW}">`));
-ok('new page nav partial focuses the new URL', page.includes(`focus_href="${NEW}"`));
+ok('new page carries the shared header, and the shared footer links the new URL', !!tags.$('nav#mainNav') && tags.$$('footer.nf a').some((a) => a.attrs.href === NEW));
 
 // ── 3. No surface still links the old URL ────────────────────────────
 const TEXT_EXT = new Set(['.html', '.xml', '.txt', '.json', '.js', '.mjs', '.css', '.md', '.webmanifest']);

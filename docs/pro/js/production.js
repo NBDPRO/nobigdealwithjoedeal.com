@@ -91,6 +91,7 @@
     const t = tenantKey();
     if (!t) throw new Error('Not signed in yet.');
     if (Array.isArray(input.rates)) c.sub.rates = input.rates;
+    if ('spanish' in input) c.sub.spanish = input.spanish === true;
     const data = Object.assign({}, c.sub, { updatedAt: ts() });
     if (id) await window.setDoc(window.doc(window.db, 'companies', t, 'subs', id), data, { merge: true });
     else { data.createdAt = ts(); await window.addDoc(window.collection(window.db, 'companies', t, 'subs'), data); }
@@ -176,7 +177,7 @@
     }
   }
 
-  let _tenantOrders = null, _tenantOrdersAt = 0;
+  let _tenantOrders = null, _tenantOrdersAt = 0, _tenantOrdersFailed = false;
   async function loadTenantOrders(force) {
     if (!force && _tenantOrders && Date.now() - _tenantOrdersAt < 120000) return _tenantOrders;
     try {
@@ -194,7 +195,9 @@
       });
       _tenantOrders = out.filter((o) => !o.deleted);
       _tenantOrdersAt = Date.now();
+      _tenantOrdersFailed = false;
     } catch (e) {
+      _tenantOrdersFailed = true;   // an empty list is then "not known", never "nothing ordered"
       console.warn('[production] tenant orders load failed:', e && e.message);
       _tenantOrders = _tenantOrders || [];
     }
@@ -301,7 +304,7 @@
 
   function orderForm(o) {
     const x = o || {};
-    const stores = P().STORES.map((s) => '<option' + (s === x.store ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+    const stores = P().STORES.concat(!x.store || P().STORES.includes(x.store) ? [] : x.store).map((s) => '<option' + (s === x.store ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
     const st = P().ORDER_STATUS.map((s) => '<option value="' + s + '"' + (s === (x.status || 'ordered') ? ' selected' : '') + '>' + s.charAt(0).toUpperCase() + s.slice(1) + '</option>').join('');
     const items = Array.isArray(x.items) ? x.items.length : 0;
     return '<div class="pr-edit pr-order-form" data-pr-edit="order" data-pr-order="' + esc(x.id || '') + '">' +
@@ -402,19 +405,41 @@
       '<label class="pr-field">Rates (one per line: job type, amount, SQ / job / hour / day)<textarea id="prSubRates" rows="3" maxlength="1500" placeholder="Tear-off &amp; install: $85 / SQ">' + esc((x.rates || []).map((r) => P().rateLine(r)).join('\n')) + '</textarea></label>' +
       '<label class="pr-field">Insurance certificate expires<input type="date" id="prSubExp" value="' + esc(x.insuranceExpiry || '') + '"></label>' +
       '<label class="pr-field">Notes<textarea id="prSubNotes" maxlength="1000" rows="2">' + esc(x.notes || '') + '</textarea></label>' +
+      '<label class="pr-check"><input type="checkbox" id="prSubSpanish"' + (x.spanish === true ? ' checked' : '') + '> Job sheets in Spanish too (English always stays on)</label>' +
       (x.id ? '<label class="pr-check"><input type="checkbox" id="prSubActive"' + (x.active === false ? '' : ' checked') + '> On the roster</label>' : '') +
       '<button type="button" class="btn btn-orange pr-save" data-pr-action="save-roster">' + (x.id ? 'Save' : 'Add sub') + '</button>' +
       '<div class="pr-msg" id="prRosterMsg" aria-live="polite"></div></div>';
   }
 
+  // A crew with Spanish on: crew-spanish.js (lazy) makes the sheet and the note under the preview.
+  const wantsEs = (sub) => !!sub && sub.spanish === true;
+  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=2').catch(() => {}) : Promise.resolve());
+  function sheetOf(lead, orders, sub) {
+    const text = P().jobSheet({ lead, orders, sub }), es = window.NBDCrewSpanish;
+    if (!wantsEs(sub)) return { text, note: '' };
+    return es ? es.sheet(text) : { text, note: '<div class="pr-warn">Spanish did not load, so this goes out in English only.</div>' };
+  }
+
   function sheetEditor(l) {
     const sub = subById(l.subId);
+    if (wantsEs(sub) && !window.NBDCrewSpanish) loadSpanish(sub).then(paintSheet);
+    const sheet = sheetOf(l, _cp.orders, sub);
     return '<div class="pr-edit" data-pr-edit="sheet">' +
       '<div class="pr-h">Send the job sheet' + (sub ? ' to ' + esc(sub.name) : '') + '</div>' +
       '<label class="pr-field">Access notes (gate code, dog, where to park, power…)<textarea id="prAccess" maxlength="1000" rows="3">' + esc(l.accessNotes || '') + '</textarea></label>' +
-      '<pre class="pr-sheet" id="prSheetPreview">' + esc(P().jobSheet({ lead: l, orders: _cp.orders, sub })) + '</pre>' +
+      '<pre class="pr-sheet" id="prSheetPreview">' + esc(sheet.text) + '</pre>' +
+      '<div id="prSheetEs">' + sheet.note + '</div>' +
       '<div class="pr-row"><button type="button" class="btn btn-orange pr-save" data-pr-action="send-sheet">📤 Send from my phone</button></div>' +
       '<div class="pr-muted">No prices and no homeowner phone go in the sheet. It goes out from your phone — nothing is sent by the CRM.</div></div>';
+  }
+
+  /** The preview again, with the access notes as typed. */
+  function paintSheet() {
+    const pv = $('prSheetPreview'), box = $('prAccess');
+    if (!pv || !box || !_cp.lead) return;
+    const sheet = sheetOf(Object.assign({}, _cp.lead, { accessNotes: box.value }), _cp.orders, subById(_cp.lead.subId));
+    pv.textContent = sheet.text;
+    $('prSheetEs').innerHTML = sheet.note;
   }
 
   function afterChecklistHtml(l) {
@@ -459,6 +484,12 @@
       _cp.orders = await loadOrders(id, _cp.lead);
     }
     renderPanel();
+    // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
+    if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=1');
+    // Crew sheet + material order from the signed estimate: loads once one is signed.
+    const R = window.NBDCustomerEstimateRows;
+    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -493,7 +524,7 @@
         const form = btn.closest('.pr-order-form');
         const id = form && form.dataset.prOrder;
         const input = { store: $('prOrdStore').value, orderNumber: $('prOrdNo').value, orderedDate: $('prOrdDate').value, deliveryDate: $('prOrdDeliv').value, status: $('prOrdStatus').value };
-        if ($('prOrdList') && $('prOrdList').checked) input.items = materialsFromEstimate(l);
+        if ($('prOrdList') && $('prOrdList').checked) { if (!(await window.NBDMaterials.ready())) return; input.items = materialsFromEstimate(l); }
         else { const prev = _cp.orders.find((o) => o.id === id); if (prev && Array.isArray(prev.items)) input.items = prev.items; }
         if (/home depot/i.test(input.store)) input.hdSkus = await hdSkus(_cp.leadId);
         btn.disabled = true;
@@ -544,7 +575,7 @@
         const rr = P().parseRates($('prSubRates') ? $('prSubRates').value : '');
         if (!rr.ok) { msg(rr.message); return; }
         await saveSub({ name: $('prSubName').value, phone: $('prSubPhone').value, trade: $('prSubTrade').value, insuranceExpiry: $('prSubExp').value, notes: $('prSubNotes').value, rates: rr.rates,
-          active: $('prSubActive') ? $('prSubActive').checked : true }, id || null);
+          spanish: !!($('prSubSpanish') && $('prSubSpanish').checked), active: $('prSubActive') ? $('prSubActive').checked : true }, id || null);
         _cp.editSub = null; toast('Roster saved ✓', 'success'); renderPanel();
         return;
       }
@@ -563,7 +594,8 @@
   /** The job sheet out of Jo's own phone (share sheet; sms: to the sub on a desktop). */
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
-    const text = P().jobSheet({ lead, orders: orders || [], sub });
+    await loadSpanish(sub);
+    const text = sheetOf(lead, orders || [], sub).text;
     const share = window.NBDPhoneShare;
     if (share && typeof share.share === 'function') {
       // recipient 'crew': the sub's number is checked against the STOP and
@@ -738,7 +770,7 @@
 
   function reminderCtx() {
     let company = 'No Big Deal Home Solutions';
-    try { const b = typeof window._brand === 'function' ? window._brand() : null; if (b && b.legalName) company = b.legalName; } catch (_) {}
+    try { const b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; if (b && (b.legalName || b.notPlatform)) company = b.legalName; } catch (_) {}
     const u = window._user || {};
     const rep = String(u.displayName || '').trim().split(' ')[0] || '';
     return { repName: rep, companyName: company };
@@ -847,10 +879,7 @@
       patchLead({ afterChecklist: cur }).catch((e) => toast('Could not save: ' + ((e && e.message) || ''), 'error'));
       return;
     }
-    if (t.id === 'prAccess' && _cp.lead) {
-      const pv = $('prSheetPreview');
-      if (pv) pv.textContent = P().jobSheet({ lead: Object.assign({}, _cp.lead, { accessNotes: t.value }), orders: _cp.orders, sub: subById(_cp.lead.subId) });
-    }
+    if (t.id === 'prAccess') paintSheet();
   });
   // The customer page's start editor asks Google the same double-booking
   // question as the other schedule pickers (warn, never block).
@@ -875,7 +904,7 @@
   // file runs before DOMContentLoaded, so a #/schedule deep link finds it.
   const SL = window.ScriptLoader;
   if (SL && SL.bundles && SL.views) {
-    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=16'];
+    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=20'];
     if (!SL.views.schedule) SL.views.schedule = ['schedule'];
   }
 
@@ -917,12 +946,13 @@
   function boot() { bootCustomer(); bootSchedule(); if ($('lSubId')) bootSubs(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('hashchange', bootSchedule);
+  window.addEventListener('nbd:flags-loaded', bootCustomer);
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
-    loadOrders, saveOrder, loadTenantOrders, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
+    loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
     openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };

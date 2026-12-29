@@ -413,6 +413,7 @@ const SEND_PATHS = Object.freeze({
   'morning-brief.js': 'internal',             // owner's 06:45 appointment brief
   'weekly-digest.js': 'internal',             // rep digest
   'marketing-report.js': 'internal',          // Joe's monthly report
+  'monday-money.js': 'internal',              // the owner's Monday money email
   'verify-functions.js': 'internal',          // Joe's new-lead alert
   'handlers/invites.js': 'internal',          // team invite (account mail)
   'integrations/email-queue-worker.js': 'internal', // queue: dunning/erasure/health → account holders

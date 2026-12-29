@@ -55,10 +55,10 @@ Skills marked "slash only" never load on their own; type the slash command
 | `planning-with-files` | Planning with Files | `skills/planning-with-files` | Keep `task_plan.md`, `findings.md`, `progress.md` in a git-ignored `.planning/<date>-<slug>/` folder for long tasks. |
 
 The Karpathy pack is one skill, `karpathy-guidelines`. Its four rules (think
-before coding, simplicity first, surgical changes, goal-driven execution) are
-already the "Change discipline" section of the root `CLAUDE.md` (Repo Lab,
-2026-10-05), which loads in every session. It is not copied again here, so
-the same rules don't load twice.
+before coding, simplicity first, surgical changes, goal-driven execution) went
+into the root `CLAUDE.md` (Repo Lab, 2026-10-05). On 2026-12-25 that file was
+trimmed and kept only the repo-specific parts, under "Code taste and change
+discipline".
 
 ## claude-code-templates files (2026-12-20)
 

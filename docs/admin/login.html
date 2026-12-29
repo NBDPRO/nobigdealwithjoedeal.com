@@ -7,22 +7,22 @@
 <title>Admin Access — NBD Pro</title>
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Syne+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
 <style>
 :root {
-  --void: #050608;
-  --surface: #0D1117;
-  --card: #111722;
-  --lift: #161E2B;
-  --border: #1C2535;
-  --border2: #243044;
-  --gold: #C9A84C;
-  --gold-glow: rgba(201,168,76,0.22);
+  --void: #0B1526;
+  --surface: #0F1C33;
+  --card: #0F1C33;
+  --lift: #152642;
+  --border: #233656;
+  --border2: #2E4468;
+  --gold: #BD5728;
+  --gold-glow: rgba(189,87,40,0.22);
   --red: #E05252;
   --red-dim: rgba(224,82,82,0.10);
   --text: #E2E8F0;
-  --text2: #8892A4;
-  --text3: #4A5568;
+  --text2: #A6B0C2;
+  --text3: #8B9BB4;
   --ease: cubic-bezier(0.22,1,0.36,1);
   --t: 0.2s;
   --r: 8px;
@@ -57,35 +57,11 @@ body {
   animation: fadeIn 0.6s var(--ease);
 }
 
-.logo-seal {
-  display: inline-block;
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(135deg, var(--gold) 0%, #8B7333 100%);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 32px;
-  font-weight: 800;
-  color: #000;
-  margin-bottom: 16px;
-  box-shadow: 0 8px 32px var(--gold-glow);
-}
-
-.logo-title {
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-
 .logo-subtitle {
-  font-family: 'Syne Mono', monospace;
+  font-family: 'Barlow', sans-serif;
   font-size: 12px;
-  color: var(--gold);
+  color: #DD875F;
+  margin-top: 14px;
   letter-spacing: 1px;
 }
 
@@ -137,7 +113,7 @@ body {
   padding: 14px 16px;
   color: var(--text);
   font-size: 15px;
-  font-family: 'Syne Mono', monospace;
+  font-family: 'Barlow', sans-serif;
   letter-spacing: 2px;
   transition: all var(--t) var(--ease);
 }
@@ -152,11 +128,11 @@ body {
 .btn-login {
   width: 100%;
   background: var(--gold);
-  color: #000;
+  color: #fff;
   border: none;
   padding: 14px;
   border-radius: var(--r);
-  font-family: 'Syne', sans-serif;
+  font-family: 'Barlow', sans-serif;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -301,21 +277,21 @@ body {
 </style>
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/admin/login">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
 <div class="login-container">
   <div class="logo">
-    <div class="logo-seal">🔐</div>
-    <div class="logo-title">NBD Pro Admin</div>
-    <div class="logo-subtitle">Restricted Access</div>
+    <a class="nbdp nbdp--lg" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+    <div class="logo-subtitle">Admin sign-in</div>
   </div>
 
   <div class="login-card">
     <div id="loginForm">
       <div class="login-header">
         <h1>Admin Authentication</h1>
-        <p>Enter your access code to continue</p>
+        <p>Enter your email and password</p>
       </div>
 
       <form autocomplete="off">
@@ -342,7 +318,7 @@ body {
         </div>
 
         <button type="submit" class="btn-login" id="loginBtn">
-          🔓 Unlock Admin Access
+          Sign in
         </button>
       </form>
 

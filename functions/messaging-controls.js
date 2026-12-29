@@ -267,6 +267,8 @@ const AUTOMATION_KEYS = Object.freeze([
   'reviewAskTenantEmail',
   // Storm-season tips email's optional schedule (storm-tips-email.js, 2026-11-26).
   'stormTipsEmail',
+  // A DRAFT of the signed copy email after a signature; a rep sends it (signed-copy-draft.js, 2026-12-22).
+  'signedCopyEmail',
 ]);
 const DEFAULT_MAX_PER_RUN = 5;
 /** A backlog item older than this is never sent by an automation (the first sweep after enabling cannot reach back). */
@@ -401,6 +403,20 @@ function pausedError(reason, extra) {
   return Object.assign(e, extra || {});
 }
 
+/**
+ * Typographic characters as plain ones, for a text only. One curly quote or
+ * long dash makes the carrier bill in 70-character pieces instead of 160, so
+ * a 569-character review text went out as 9 texts (2026-12-25). Letters,
+ * accents and emoji are left alone. { exactText: true } in the context keeps a
+ * text as written (the sample registered with the carrier).
+ */
+function plainSms(body) {
+  return String(body == null ? '' : body)
+    .replace(/[\u2018\u2019\u201B\u02BC\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\u2026/g, '...').replace(/[\u2022\u00B7]/g, '-')
+    .replace(/[\u00A0\u2002-\u200A\u202F]/g, ' ').replace(/[\u200B\uFEFF]/g, '');
+}
+
 function guardTwilio(db, client, opts) {
   return {
     messages: {
@@ -410,7 +426,7 @@ function guardTwilio(db, client, opts) {
         if (!g.send) throw pausedError(g.reason);
         const w = await sendWindowVerdict(db, c);
         if (!w.ok) throw pausedError('outside_send_window', { outsideSendWindow: true, nextOpenMs: w.nextOpenMs });
-        return client.messages.create(Object.assign({}, msg, { to: g.to, body: g.body }));
+        return client.messages.create(Object.assign({}, msg, { to: g.to, body: c.exactText ? g.body : plainSms(g.body) }));
       },
       list: (...a) => client.messages.list(...a),
     },
@@ -507,7 +523,7 @@ module.exports = {
   GLOBAL_DOC, INTERNAL_DOC, AUDIT_COLLECTION, COUNTER_COLLECTION,
   CACHE_MS, READ_TIMEOUT_MS, CHANNELS, REFUSAL,
   readControls, channelStatus, readOwnerContact,
-  cleanMaxPerRun, canarySms, canaryEmail, guardEmail, guardSms, guardTwilio, guardResend,
+  cleanMaxPerRun, canarySms, canaryEmail, guardEmail, guardSms, plainSms, guardTwilio, guardResend,
   internalAlertStatus, sourceKey,
   AUTOMATIONS_DOC, DEDUPE_COLLECTION, AUTOMATION_KEYS, DEFAULT_MAX_PER_RUN, MAX_AUTOMATION_AGE_DAYS,
   readAutomations, automationStatus, a2pServerTextsAllowed, withinAutomationAge, claimSendOnce,

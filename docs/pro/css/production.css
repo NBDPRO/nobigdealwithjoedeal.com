@@ -29,6 +29,7 @@
 .pr-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--m); flex: 1 1 140px; min-width: 0; }
 .pr-field input, .pr-field select, .pr-field textarea { font: inherit; font-size: 16px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s2); color: var(--t); width: 100%; box-sizing: border-box; }
 .pr-field textarea { min-height: 64px; }
+.pr-field-wide { flex-basis: 100%; }
 .pr-radios { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
 .pr-radio, .pr-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--t); flex: 1 1 100%; }
 .pr-radio { flex: 0 1 auto; padding: 0 12px; border: 1px solid var(--br); border-radius: 22px; }
@@ -36,6 +37,7 @@
 .pr-save { min-height: 44px; font-size: 14px; padding: 10px 16px; }
 .pr-small { min-height: 44px; font-size: 13px; padding: 8px 12px; }
 .pr-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 100%; }
+#signedPaperwork .pr-warn + .pr-row, #signedPaperwork .pr-muted + .pr-row { margin-top: 8px; }
 .pr-msg { font-size: 12px; color: var(--gold, #f59e0b); margin-top: 6px; }
 .pr-msg:empty { margin: 0; }
 .pr-muted { font-size: 12px; color: var(--m); line-height: 1.45; flex: 1 1 100%; }

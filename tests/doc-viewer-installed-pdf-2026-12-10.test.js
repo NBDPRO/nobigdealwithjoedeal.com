@@ -115,6 +115,7 @@ function world(o) {
   }
   const SPECIAL = { a: Anchor, script: Script, iframe: Frame, canvas: Canvas };
   const makeEl = doc.createElement;
+  doc.importNode = (n, deep) => n.cloneNode(deep);
   doc.createElement = (t) => { const C = SPECIAL[String(t).toLowerCase()]; return C ? new C() : makeEl(t); };
 
   // ── script tags are "fetched" and run, a moment later, like a browser ────

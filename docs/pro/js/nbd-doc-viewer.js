@@ -51,6 +51,7 @@
   // (installed once) calls this with the parsed reply payload.
   let pendingFinalizeResolver = null;
   let messageListenerInstalled = false;
+  let framePrinting = false;  // the document's frame said its print window opened
 
   // ─── HTML escape helper ──────────────────────────────────
   const esc = (s) => String(s == null ? '' : s)
@@ -70,6 +71,8 @@
       if (!e.data || typeof e.data !== 'object') return;
       if (e.data.__nbdv === 'print') { try { window.focus(); } catch(_){} try { window.print(); } catch(_){} }
     });
+    // Tells the viewer the print window did open (handlePrint).
+    window.addEventListener('beforeprint', function(){ try { window.parent.postMessage({ __nbdv: 'printing' }, '*'); } catch(_){} });
   })();</script>`;
   function wrapWithPrintListener(html) {
     if (typeof html !== 'string' || !html.length) return html || '';
@@ -336,7 +339,7 @@
       return btn;
     };
 
-    addBtn('💾 Save to Customer', 'primary', handleSave);
+    addBtn('💾 Save to Customer', 'primary', handleSave).id = 'nbdv-save-btn';
     addBtn('✉ Email', '', handleEmail);
     if (window._iosApp) {
       addBtn('📤 Share PDF', '', handlePdf);
@@ -350,6 +353,10 @@
     const _signBtn = addBtn('✍️ Send for Signature', '', handleSendForSignature);
     _signBtn.id = 'nbdv-sign-btn';
     _signBtn.style.display = 'none';
+    // One more act for this document, named by whoever opened it (opts.action = { label, run }).
+    const _actBtn = addBtn('', 'primary', () => currentContext?.signPanelOpts.action?.run());
+    _actBtn.id = 'nbdv-action-btn';
+    _actBtn.style.display = 'none';
 
     overlay.appendChild(footer);
     document.body.appendChild(overlay);
@@ -372,7 +379,7 @@
   // replaces the window.prompt below.
   async function openSignPanel() {
     const ctx = currentContext;
-    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=7');
+    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=8');
     if (!window.NBDSignLinkPanel) flashStatus('Could not open the signing panel');
     else if (currentContext === ctx) await window.NBDSignLinkPanel.openFor(ctx, currentOverlay);
   }
@@ -415,6 +422,7 @@
     messageListenerInstalled = true;
     window.addEventListener('message', function (e) {
       if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.__nbdv === 'printing') { framePrinting = true; return; }
       if (e.data.__nbd_sig !== 'finalized') return;
       if (!pendingFinalizeResolver) return;
       const resolve = pendingFinalizeResolver;
@@ -521,8 +529,10 @@
           flashStatus('Not saved to the customer');
           return;
         }
-      } else if (typeof window.showToast === 'function') {
-        window.showToast('No save handler wired for this document', 'error');
+      } else {
+        // onFile: opened from the customer's files with nothing new to save.
+        const filed = ctx.signPanelOpts.onFile;
+        window.showToast?.(filed ? '✓ Already saved on this customer' : 'Not saved: open this document from the customer to save it', filed ? 'success' : 'error');
         return;
       }
       dirty = false;
@@ -574,6 +584,7 @@
     // iframe.contentWindow.print() directly. Instead post a message
     // to the listener we injected into the iframe HTML, which calls
     // window.print() from inside the sandbox.
+    framePrinting = false;
     try {
       iframe.contentWindow.postMessage({ __nbdv: 'print' }, '*');
     } catch (e) {
@@ -584,8 +595,10 @@
     if (currentContext && typeof currentContext.html === 'string') {
       // The primary postMessage above usually wins. This is a safety
       // net — after 800ms, if the print dialog hasn't appeared, try
-      // the new-window fallback.
-      setTimeout(() => {
+      // the new-window fallback. The dialog holds this page's timers up, so
+      // give the frame's word a moment to be read before going by it.
+      setTimeout(() => setTimeout(() => {
+        if (framePrinting) return;
         try {
           const win = window.open('', '_blank');
           if (win && !win.closed) {
@@ -595,7 +608,7 @@
             setTimeout(() => { try { win.print(); } catch (e) {} }, 400);
           }
         } catch (e) { /* blocked popup; user can use PDF instead */ }
-      }, 800);
+      }, 100), 800);
     }
   }
 
@@ -612,6 +625,15 @@
     }
   }
   setTimeout(loadPdfTools, 4000);
+
+  // The invoice / receipt / change order letterhead's phone sheet, the one the signing page and the portal already use
+  // (2026-12-26: here its contact lines printed over the company name, so the preview did not match what the customer
+  // sees). A phone fetches it a moment after start-up; a computer never does.
+  function loadPhoneLetterhead() {
+    const L = window.NBDDocPhoneLayout;
+    if (L && !L.DOC_PAGE_STYLE_ID && window.ScriptLoader && window.innerWidth <= 600) return window.ScriptLoader.load('js/doc-phone-layout-letterhead.js?v=2');
+  }
+  setTimeout(loadPhoneLetterhead, 1000);
 
   // Download PDF; in the installed iPhone app, Share PDF (and Preview PDF when
   // `preview` is set). The work itself is in nbd-doc-viewer-export.js.
@@ -758,6 +780,10 @@
     // Toggle the remote-signature button per doc (signable docs only).
     const _signBtnEl = document.getElementById('nbdv-sign-btn');
     if (_signBtnEl) _signBtnEl.style.display = (typeof currentContext.onSendForSignature === 'function') ? '' : 'none';
+    const _saveBtnEl = document.getElementById('nbdv-save-btn');
+    if (_saveBtnEl) _saveBtnEl.textContent = opts.saveLabel || '💾 Save to Customer';
+    const _actBtnEl = document.getElementById('nbdv-action-btn');
+    if (_actBtnEl) { _actBtnEl.textContent = opts.action ? opts.action.label : ''; _actBtnEl.style.display = opts.action ? '' : 'none'; }
     // Only guard against losing work when the doc actually has a save or
     // signature path. A read-only server-PDF preview has nothing to lose, so it
     // should close without a spurious "Close without saving?" prompt.
@@ -788,6 +814,9 @@
         // hand this lead's previously-saved signatures across the
         // boundary so the widget can offer "Use saved". Skipped when
         // there are none, so non-signature docs pay zero cost.
+        if (opts.showPad) {
+          iframe.addEventListener('load', () => { try { iframe.contentWindow.postMessage({ __nbd_sig: 'show' }, '*'); } catch (_) { /* the pad is still there to scroll to */ } }, { once: true });
+        }
         const _savedSigs = currentContext.savedSigs;
         if (_savedSigs && typeof _savedSigs === 'object' && Object.keys(_savedSigs).length) {
           iframe.addEventListener('load', () => {

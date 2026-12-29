@@ -4,12 +4,34 @@
  * The frontend can't pull this directly: IEM's Local Storm Reports feed
  * has no bounding-box filter and caps at 10k features, so a 5-year query
  * is multi-MB and truncated client-side. This function queries IEM
- * SERVER-side in yearly chunks (each well under the 10k cap), filters to
- * a radius around the property, and caches the small clean result in
- * Firestore per rounded lat/lon — exactly the getGoogleReviews pattern.
+ * SERVER-side in yearly chunks, filters to a radius around the property, and
+ * caches the small clean result in Firestore per rounded lat/lon — exactly
+ * the getGoogleReviews pattern.
+ *
+ * A full answer is a cut-off one (2026-12-27). A year of OH+KY+IN was assumed to
+ * stay under the 10k cap; the past year is over it, the feed stops there without
+ * saying so, and the page showed too few hail reports as the whole count (841 of
+ * 1,031 across the three states). A year that comes back full is now read again in
+ * halves. If a part still cannot be read, the year counts as incomplete
+ * (partial:true), so the page says some records are missing, and it is not kept.
  *
  * Public + free: IEM needs no API key. No secrets. Additive — this file
  * is required into index.js and shares nothing with CRM functions.
+ *
+ * Today counts (2026-12-26). The newest year used to end at 00:00 UTC today, which
+ * is 7 or 8 PM Eastern the evening before, and that answer was then kept for 24 h:
+ * hail at 3 PM did not show until the next night. The newest year now runs to the
+ * current minute. The five-year history is still kept for a day; the last few days
+ * are read again at most every 10 minutes (ONE small request for all three states,
+ * shared by every address) and laid over it. `reportsThrough` says how current the
+ * answer is, so a page never has to guess.
+ *
+ * One history for every address (2026-12-27). The feed cannot search by place, so a new
+ * address downloaded the same five years of OH, KY and IN again, about 40 MB, and the
+ * homeowner waited about 36 seconds. Those five years are now read once a day by the
+ * nightly hail job (integrations/hail-cron.js) and kept in one place (storm-history.js);
+ * an address is worked out from that, then the last few days are laid over it as above.
+ * No kept history, or one over two days old: the lookup reads the feed itself, as before.
  *
  * Data source: NWS Local Storm Reports via Iowa Environmental Mesonet
  * (mesonet.agron.iastate.edu) — NOAA/NWS-sourced, already CSP-allowed.
@@ -19,12 +41,17 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const { gustsForTopStormDays } = require('./integrations/asos-gust');
+const { YEARS, iso, minuteOf, normType, fetchSpan, readFiveYears, keepHistory, sharedHistory } = require('./storm-history');
 const GUST = require('./asos-gust-logic');
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;     // storm history changes slowly
-const YEARS = 5;
+const RECENT_TTL_MS = 10 * 60 * 1000;         // ...but the last few days are re-read this often
+const RECENT_DAYS = 2;                        // full UTC days before today: covers a 24 h old history, and late reports
+const RECENT_TIMEOUT_MS = 8000;               // someone is waiting; the history alone is still an answer
+const RECENT_DOC = 'public_cache/storm_recent';
+const MAX_EVENTS = 200;                       // payload cap
+const NEAR_MI = 10;                           // "hail within 10 mi", counted here: the page only gets the newest 200 rows
 const RADIUS_MI = 30;
-const STATES = 'OH,KY,IN';
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
   'https://www.nobigdealwithjoedeal.com',
@@ -36,14 +63,6 @@ function haversineMi(la1, lo1, la2, lo2) {
   const a = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * Math.PI / 180) * Math.cos(la2 * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-function normType(t) {
-  t = String(t || '').toUpperCase();
-  if (t.includes('HAIL')) return 'hail';
-  if (t.includes('TORNADO')) return 'tornado';
-  if (t.includes('WND') || t.includes('WIND')) return 'wind';
-  return null;
-}
-function iso(d) { return d.toISOString().slice(0, 16) + 'Z'; }
 
 // "Wind measured nearby" (2026-10-06): the nearest ASOS station's strongest
 // gust on each of the top storm days. Computed per request from its OWN
@@ -63,68 +82,110 @@ async function withWindGusts(report, lat, lon, db) {
   });
 }
 
-async function fetchYear(startISO, endISO) {
-  const url = 'https://mesonet.agron.iastate.edu/geojson/lsr.geojson?sts=' +
-    startISO + '&ets=' + endISO + '&states=' + STATES;
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) throw new Error('IEM HTTP ' + res.status);
-  const j = await res.json();
-  return (j && j.features) || [];
+// One IEM feature as a report event, or null when it is another kind or too far away.
+function toEvent(f, lat, lon) {
+  const c = f.geometry && f.geometry.coordinates; const p = f.properties || {};
+  const kind = normType(p.typetext || p.type);
+  if (!c || !kind) return null;
+  const mi = haversineMi(lat, lon, c[1], c[0]);
+  if (mi > RADIUS_MI) return null;
+  const mag = (p.magf != null && p.magf !== '') ? Number(p.magf) : null;
+  return {
+    date: p.valid || p.utc_valid || '',
+    type: kind,
+    magnitude: mag,                                   // hail inches OR wind mph
+    unit: kind === 'hail' ? 'in' : (kind === 'wind' ? 'mph' : ''),
+    distanceMi: Math.round(mi * 10) / 10,
+    severity: kind === 'hail'
+      ? (mag >= 2 ? 'severe' : mag >= 1 ? 'significant' : 'minor')
+      : (mag >= 70 ? 'severe' : mag >= 58 ? 'significant' : 'minor'),
+    city: p.city || '', lat: c[1], lon: c[0],
+  };
 }
+const dayOf = (d) => String(d || '').slice(0, 10);
+const nearHail = (list) => list.filter((e) => e.type === 'hail' && e.distanceMi <= NEAR_MI).length;
+const newestFirst = (a, b) => (b.date > a.date ? 1 : -1);
 
-async function buildReport(lat, lon) {
-  const events = [];
-  let failedYears = 0;                                    // yearly IEM fetches that did not come back
-  let streak = 0;                                         // consecutive failures: two in a row = IEM is down
-  const now = new Date();
-  for (let y = 0; y < YEARS; y++) {
-    const end = new Date(Date.UTC(now.getUTCFullYear() - y, now.getUTCMonth(), now.getUTCDate()));
-    const start = new Date(Date.UTC(now.getUTCFullYear() - y - 1, now.getUTCMonth(), now.getUTCDate()));
-    let feats;
-    try { feats = await fetchYear(iso(start), iso(end)); }
-    catch (e) {
-      failedYears++; streak++;
-      logger.warn('stormReport: year fetch failed', { y, err: e.message });
-      // Two years in a row lost (up to 20 s each) means IEM is down or timing out:
-      // stop, and count the years never asked for as lost, so a failed lookup holds
-      // a maxInstances:5 slot for ~40 s instead of ~100 s. What was fetched before
-      // the streak still comes back as partial.
-      if (streak >= 2) { failedYears += YEARS - y - 1; break; }
-      continue;
-    }
-    streak = 0;
-    for (const f of feats) {
-      const c = f.geometry && f.geometry.coordinates; const p = f.properties || {};
-      const kind = normType(p.typetext || p.type);
-      if (!c || !kind) continue;
-      const mi = haversineMi(lat, lon, c[1], c[0]);
-      if (mi > RADIUS_MI) continue;
-      const mag = (p.magf != null && p.magf !== '') ? Number(p.magf) : null;
-      events.push({
-        date: p.valid || p.utc_valid || '',
-        type: kind,
-        magnitude: mag,                                   // hail inches OR wind mph
-        unit: kind === 'hail' ? 'in' : (kind === 'wind' ? 'mph' : ''),
-        distanceMi: Math.round(mi * 10) / 10,
-        severity: kind === 'hail'
-          ? (mag >= 2 ? 'severe' : mag >= 1 ? 'significant' : 'minor')
-          : (mag >= 70 ? 'severe' : mag >= 58 ? 'significant' : 'minor'),
-        city: p.city || '', lat: c[1], lon: c[0],
-      });
-    }
-  }
-  events.sort((a, b) => (b.date > a.date ? 1 : -1));
-  const byType = { hail: 0, wind: 0, tornado: 0 };
+/** The report for one address, out of a five-year read. */
+function reportFor(lat, lon, read) {
+  const { failedYears, answered, newestLost } = read;
+  const events = read.feats.map((f) => toEvent(f, lat, lon)).filter(Boolean).sort(newestFirst);
+  const byType = { hail: 0, wind: 0, tornado: 0, hailNear: nearHail(events) };
   const days = new Set();
   for (const e of events) { byType[e.type]++; if (e.date) days.add(String(e.date).slice(0, 10)); }
   return {
     lat, lon, radiusMi: RADIUS_MI, years: YEARS,
     counts: { total: events.length, stormDays: days.size, ...byType },
     maxHail: events.filter(e => e.type === 'hail' && e.magnitude).reduce((m, e) => Math.max(m, e.magnitude), 0) || null,
-    events: events.slice(0, 200),                          // cap payload
+    events: events.slice(0, MAX_EVENTS),                   // cap payload
     source: 'NWS Local Storm Reports (NOAA) via Iowa Environmental Mesonet',
-    ...(failedYears ? { failedYears } : {}),               // only on an incomplete lookup, which is never cached
+    // every year answered but none in full: still say how many are whole, never 0 of 5
+    ...(failedYears ? { failedYears: answered ? Math.min(failedYears, YEARS - 1) : YEARS, newestLost } : {}),   // only on an incomplete lookup, which is never cached
   };
+}
+
+// ── the last few days, shared by every address ───────────────────────────────
+let _recent = null, _recentAsk = null, _recentFailedAt = 0;     // per instance
+/**
+ * { start, at, feats } for the last RECENT_DAYS full days up to `at`, at most
+ * RECENT_TTL_MS old when IEM answers. An IEM failure hands back the last good one
+ * (its own older `at` says so) or null. Never throws.
+ */
+async function recentReports(db, now) {
+  const fresh = (r) => r && now - r.at < RECENT_TTL_MS;
+  if (fresh(_recent)) return _recent;
+  if (_recentAsk) return _recentAsk;
+  if (now - _recentFailedAt < 60 * 1000) return _recent;        // IEM just failed: do not make every visitor wait for it
+  _recentAsk = (async () => {
+    const ref = db.doc(RECENT_DOC);
+    try {
+      const s = await ref.get();
+      const d = s.exists ? s.data() : null;
+      if (d && d.json && (!_recent || d.at > _recent.at)) _recent = { start: d.start, at: d.at, feats: JSON.parse(d.json) };
+    } catch (e) { logger.warn('stormReport: recent cache read failed', { err: e && e.message }); }
+    if (fresh(_recent)) return _recent;
+    const t = new Date(now), start = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - RECENT_DAYS);
+    try {
+      const got = await fetchSpan(new Date(start), t, RECENT_TIMEOUT_MS);
+      if (got.cut) throw new Error('the recent days came back cut off');
+      const feats = got.feats;
+      _recent = { start, at: now, feats };
+      const json = JSON.stringify(feats);                       // one string: thousands of rows would each be indexed
+      if (json.length < 900000) await ref.set({ start, at: now, json }).catch((e) => logger.warn('stormReport: recent cache write failed', { err: e && e.message }));
+    } catch (e) {
+      _recentFailedAt = now;
+      logger.warn('stormReport: recent fetch failed', { err: e && e.message });
+    }
+    return _recent;
+  })();
+  try { return await _recentAsk; } finally { _recentAsk = null; }
+}
+/**
+ * Lay the recent days over a kept history. The feed is the newer word on those
+ * days, so the history's own rows for them are dropped, not added to.
+ */
+function withRecent(report, recent, lat, lon) {
+  const from = minuteOf(iso(new Date(recent.start)));
+  const had = report.events || [];
+  const keep = had.filter((e) => minuteOf(e.date) < from), old = had.filter((e) => minuteOf(e.date) >= from);
+  const add = recent.feats.map((f) => toEvent(f, lat, lon)).filter(Boolean).sort(newestFirst);
+  if (!old.length && !add.length) return report;
+  const events = add.concat(keep).slice(0, MAX_EVENTS);
+  // the rows past the payload cap are not here to subtract: keep the kept counts
+  if (old.length >= MAX_EVENTS) return Object.assign({}, report, { events });
+  const by = (list, type) => list.filter((e) => e.type === type).length;
+  const days = (list) => new Set(list.filter((e) => e.date).map((e) => dayOf(e.date))).size;
+  const c = report.counts || {};
+  const n = (k, o, w) => Math.max(0, (Number(c[k]) || 0) - o + w);
+  return Object.assign({}, report, {
+    events,
+    counts: Object.assign({}, c, {
+      total: n('total', old.length, add.length), stormDays: n('stormDays', days(old), days(add)),
+      hail: n('hail', by(old, 'hail'), by(add, 'hail')), wind: n('wind', by(old, 'wind'), by(add, 'wind')), tornado: n('tornado', by(old, 'tornado'), by(add, 'tornado')),
+      ...(c.hailNear != null ? { hailNear: n('hailNear', nearHail(old), nearHail(add)) } : {}),   // absent on a history kept before 2026-12-27
+    }),
+    maxHail: add.reduce((m, e) => (e.type === 'hail' && e.magnitude ? Math.max(m, e.magnitude) : m), report.maxHail || 0) || null,
+  });
 }
 
 exports.stormReport = onRequest(
@@ -148,13 +209,33 @@ exports.stormReport = onRequest(
     try { const s = await ref.get(); if (s.exists) cached = s.data(); }
     catch (e) { logger.warn('stormReport: cache read failed', e); }
 
-    if (cached && cached.fetchedAt && now - cached.fetchedAt < CACHE_TTL_MS) {
-      res.set('Cache-Control', 'public, max-age=3600');
-      const out = await withWindGusts(cached.data, lat, lon, db);
-      return res.status(200).json({ ...out, cached: true, stale: false, fetchedAt: cached.fetchedAt });
+    // the last few days, laid over a history that is some hours old
+    const upToNow = async (data, through) => {
+      if (now - through >= RECENT_TTL_MS) {
+        const recent = await recentReports(db, now);
+        if (recent && recent.at > through && recent.start <= through) return { data: withRecent(data, recent, lat, lon), through: recent.at };
+      }
+      return { data, through };
+    };
+    // no hailNear: kept before 2026-12-27, when a year could come back cut off. Read it again.
+    if (cached && cached.fetchedAt && now - cached.fetchedAt < CACHE_TTL_MS && typeof cached.data?.counts?.hailNear === 'number') {
+      const { data, through } = await upToNow(cached.data, cached.fetchedAt);
+      res.set('Cache-Control', 'public, max-age=300');
+      const out = await withWindGusts(data, lat, lon, db);
+      return res.status(200).json({ ...out, cached: true, stale: false, fetchedAt: cached.fetchedAt, reportsThrough: through });
     }
     try {
-      const fresh = await buildReport(lat, lon);
+      const history = await sharedHistory(db, now);
+      if (history) {
+        const { data, through } = await upToNow(reportFor(lat, lon, history), history.at);
+        await ref.set({ data, fetchedAt: through }, { merge: true });
+        res.set('Cache-Control', 'public, max-age=300');
+        const out = await withWindGusts(data, lat, lon, db);
+        return res.status(200).json({ ...out, cached: false, stale: false, fetchedAt: through, reportsThrough: through });
+      }
+      const read = await readFiveYears();
+      const fresh = reportFor(lat, lon, read);
+      await keepHistory(db, read);                           // the next address does not wait for it
       // A lookup that lost years is not the five-year history. Every year lost
       // is a failure (the catch below serves a stale copy or the empty:true
       // fallback, as for any thrown error); some lost returns what was found,
@@ -164,23 +245,23 @@ exports.stormReport = onRequest(
       if (fresh.failedYears) {
         res.set('Cache-Control', 'no-store');
         const out = await withWindGusts(fresh, lat, lon, db);
-        return res.status(200).json({ ...out, partial: true, cached: false, stale: false, fetchedAt: now });
+        return res.status(200).json({ ...out, partial: true, cached: false, stale: false, fetchedAt: now, reportsThrough: fresh.newestLost ? null : now });
       }
       await ref.set({ data: fresh, fetchedAt: now }, { merge: true });
-      res.set('Cache-Control', 'public, max-age=3600');
+      res.set('Cache-Control', 'public, max-age=300');
       const out = await withWindGusts(fresh, lat, lon, db);
-      return res.status(200).json({ ...out, cached: false, stale: false, fetchedAt: now });
+      return res.status(200).json({ ...out, cached: false, stale: false, fetchedAt: now, reportsThrough: now });
     } catch (err) {
       logger.error('stormReport: build failed', err);
       res.set('Cache-Control', 'no-store');                // a failure is retried, never held by a browser or the CDN
-      if (cached && cached.data) {
+      if (cached && cached.data && typeof cached.data.counts?.hailNear === 'number') {
         const out = await withWindGusts(cached.data, lat, lon, db);
-        return res.status(200).json({ ...out, cached: true, stale: true, fetchedAt: cached.fetchedAt || 0 });
+        return res.status(200).json({ ...out, cached: true, stale: true, fetchedAt: cached.fetchedAt || 0, reportsThrough: cached.fetchedAt || null });
       }
       return res.status(200).json({
         lat, lon, radiusMi: RADIUS_MI, years: YEARS,
         counts: { total: 0, stormDays: 0, hail: 0, wind: 0, tornado: 0 },
-        maxHail: null, events: [], source: 'NWS LSR via IEM', empty: true, fetchedAt: now,
+        maxHail: null, events: [], source: 'NWS LSR via IEM', empty: true, fetchedAt: now, reportsThrough: null,
       });
     }
   }

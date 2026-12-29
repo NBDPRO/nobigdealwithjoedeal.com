@@ -34,9 +34,21 @@ function ok(label, cond, detail) {
 
 console.log('A. one PDF per guide');
 ok('build-guides registers the 7 guides', B.GUIDES.length >= 7, B.GUIDES.length);
+// Taken down 2026-12-22 (J-046, Lincoln F1-F10): these PDFs still printed
+// labor-warranty years (and the card the $100 referral) after the pages
+// dropped them. They come back when Docs Studio rebuilds them from the
+// current Markdown; until then the page shows "Printable PDF coming soon".
+// Remove a slug here when its PDF is back. #3477 (J-019) carries the same set
+// for two of them.
+const AWAITING_REBUILD = new Set(['home-care-warranty-card', 'compare-roofing-quotes-checklist', 'siding-gutter-buyers-guide', 'kentucky-ohio-storm-claim-guide']);
+
 for (const g of B.GUIDES) {
   const rel = 'docs/guides/pdf/' + g.slug + '.pdf';
   const file = path.join(ROOT, rel);
+  if (AWAITING_REBUILD.has(g.slug)) {
+    ok(rel + ' stays down until rebuilt (old PDF printed warranty years)', !fs.existsSync(file));
+    continue;
+  }
   if (!fs.existsSync(file)) { ok(rel + ' exists', false); continue; }
   const buf = fs.readFileSync(file);
   const head = buf.subarray(0, 8).toString('latin1');

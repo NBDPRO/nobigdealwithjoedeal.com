@@ -96,6 +96,42 @@ function pickPortalEstimate(estimates, isShared, deals) {
   return list.find(live) || list[0] || null;
 }
 
+const _msOf = (v) => {
+  if (v && typeof v.toMillis === 'function') return v.toMillis();
+  const n = typeof v === 'number' ? v : (v instanceof Date ? v.getTime() : NaN);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * The estimates shown beside the one on the card (2026-12-22). One estimate
+ * holds the card (pickPortalEstimate), so once the roof was signed an add-on
+ * the rep shared afterwards had nowhere to show, and a second one out for
+ * signature hid the signed one. In the caller's order (newest first).
+ *
+ * Only once an estimate is signed. Then: the signed one when it is not on the
+ * card, any other that is out for signature, and any other shared AFTER that
+ * signature. An option the customer saw before signing and did not choose is
+ * not "open", so it stays off; with no signing time on record there is no
+ * telling, and it stays off too.
+ * @param {object[]} estimates newest first, tenant-filtered, not deleted
+ */
+function estimatesBeside(estimates, isShared, card, deals) {
+  const list = (Array.isArray(estimates) ? estimates : []).filter(isShared);
+  const accepted = (Array.isArray(deals) ? deals : []).filter(dealIsAccepted);
+  const isSigned = (e) => estimateIsSigned(e) || accepted.some((d) => d.estimateId === e.id);
+  const outForSignature = (e) => e.signatureStatus === 'sent' || e.signatureStatus === 'viewed';
+  const signed = card && isSigned(card) ? card : list.find((e) => isSigned(e) && !outForSignature(e));
+  if (!card || !signed) return [];
+  const deal = accepted.find((d) => d.estimateId === signed.id);
+  const signedMs = _msOf(signed.signedAt) || _msOf(signed.signedPrice && signed.signedPrice.at) || _msOf(deal && deal.acceptedAt);
+  return list.filter((e) => {
+    if (e.id === card.id) return false;
+    if (e.id === signed.id || outForSignature(e)) return true;
+    if (isSigned(e) || e.signatureStatus === 'declined' || e.signatureStatus === 'expired') return false;
+    return signedMs > 0 && (_msOf(e.sharedAt) || _msOf(e.sentAt) || _msOf(e.createdAt)) > signedMs;
+  });
+}
+
 /** A live (sent, not void/draft/deleted) invoice. */
 function _liveInvoice(inv) {
   return !!inv && inv.deleted !== true && !NOT_LIVE_INVOICE[String(inv.status || '').toLowerCase()];
@@ -187,9 +223,18 @@ function _isoOf(v) {
   return null;
 }
 
+// Money returned on an invoice: refunds[] (stripe-ledger.js recordMoneyBack,
+// connect-refund-logic.js). The same "did it really go back" test they use.
+const NOT_RETURNED = { failed: 1, canceled: 1, won: 1 };
+function _countedRefunds(inv) {
+  return (inv && Array.isArray(inv.refunds) ? inv.refunds : [])
+    .filter((r) => r && Number(r.amount) > 0 && !NOT_RETURNED[r.status]);
+}
+
 /**
  * Every payment on the job, oldest first, redacted to what the homeowner
- * needs: { date (ISO or null), amountCents, method, invoiceNumber }.
+ * needs: { date (ISO or null), amountCents, method, invoiceNumber }. Money
+ * returned to them is its own row with refund: true (2026-12-22).
  * No processor ids, no proof paths, no notes.
  */
 function paymentsFor(invoices) {
@@ -206,16 +251,19 @@ function paymentsFor(invoices) {
         invoiceNumber: num || null,
       });
     });
+    _countedRefunds(inv).forEach((r) => {
+      out.push({ date: _isoOf(r.at), amountCents: cents(r.amount), method: 'Refund', invoiceNumber: num || null, refund: true });
+    });
   });
   out.sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
   return out;
 }
 
-/** { payments, totalPaidCents } or null when nothing has been paid. */
+/** { payments, totalPaidCents } or null when nothing has been paid. The total is what was paid less what was returned. */
 function paidSummaryFor(invoices) {
   const payments = paymentsFor(invoices);
   if (!payments.length) return null;
-  return { payments, totalPaidCents: payments.reduce((s, p) => s + p.amountCents, 0) };
+  return { payments, totalPaidCents: Math.max(0, payments.reduce((s, p) => s + (p.refund ? -p.amountCents : p.amountCents), 0)) };
 }
 
 const ALREADY_SIGNED_MSG = 'This job is already signed, so there is nothing more to sign here.';
@@ -269,6 +317,7 @@ module.exports = {
   dealIsAccepted,
   signedVia,
   pickPortalEstimate,
+  estimatesBeside,
   anyPaid,
   portalJobStatus,
   paymentsFor,

@@ -639,7 +639,7 @@ section('Hail (HailTrace + NOAA SPC)');
   const src = read(path.join(FUNCTIONS, 'integrations/hail.js'));
   assert('exports getHailHistory', /exports\.getHailHistory\s*=/.test(src));
   assert('uses NOAA/IEM JSON endpoint',
-    /mesonet\.agron\.iastate\.edu/.test(src));
+    /mesonet\.agron\.iastate\.edu/.test(read(path.join(FUNCTIONS, 'integrations/iem-hail.js'))) && /require\('\.\/iem-hail'\)/.test(src));
   assert('falls back to NOAA if HailTrace fails',
     /noaa-fallback/.test(src));
 }
@@ -835,7 +835,9 @@ section('Wave A3: privacy sub-processor disclosure');
 {
   const pv = read(path.join(ROOT, 'docs/privacy.html'));
   // BoldSign left the list 2026-10-04 (retired; e-sign is in-house).
-  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','HOVER','EagleView','Nearmap','Regrid','HailTrace','Cal.com','Sentry','Cloudflare Turnstile']) {
+  // HOVER, EagleView, Nearmap and HailTrace left it 2026-12-22: their
+  // adapters and secrets were removed 2026-10-04 and nothing calls them.
+  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','Regrid','Cal.com','Sentry','Cloudflare Turnstile']) {
     assert('privacy lists ' + vendor, new RegExp(vendor.replace('.','\\.'), 'i').test(pv));
   }
 }
@@ -870,8 +872,9 @@ section('Wave C2: hail cron');
   const src = read(path.join(FUNCTIONS, 'integrations/hail-cron.js'));
   assert('onSchedule declared', /onSchedule\(/.test(src));
   assert('daily schedule', /schedule:\s*'every day/.test(src));
-  assert('slack summary posted when newHits > 0',
-    /newHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
+  // 2026-12-25: the summary lists NBD's own matches only (NBD's ops channel).
+  assert('slack summary posted when NBD has new hail matches',
+    /slackHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
   const idx = readFunctionsIndex();
   assert('index.js registers hail-cron', /require\(['"]\.\/integrations\/hail-cron['"]\)/.test(idx));
 }
@@ -1042,8 +1045,10 @@ section('Signatures PR4/5: remote canvas signing');
   assert('getSignDocument + submitSignature are public onRequest (POST-only, IP-limited)',
     /exports\.getSignDocument\s*=\s*onRequest/.test(rs) && /exports\.submitSignature\s*=\s*onRequest/.test(rs)
       && /docsign-get:ip/.test(rs) && /docsign-submit:ip/.test(rs));
-  assert('ONLY the rep callable enforces App Check (homeowner endpoints open by design)',
-    (rs.match(/enforceAppCheck:\s*true/g) || []).length === 1);
+  // 2026-12-26: three rep callables now (mint, cancel, countersign).
+  assert('every rep callable enforces App Check, and ONLY those (homeowner endpoints open by design)',
+    (rs.match(/=\s*onCall\(\s*\{[^}]*enforceAppCheck:\s*true/g) || []).length === (rs.match(/=\s*onCall\(/g) || []).length
+      && (rs.match(/enforceAppCheck:\s*true/g) || []).length === (rs.match(/=\s*onCall\(/g) || []).length);
   assert('getSignDocument refuses expired / already-signed tokens',
     /getSignDocument[\s\S]*?expiresAt[\s\S]{0,200}status !== 'pending'/.test(rs));
   assert('submitSignature burns the token atomically (pending->signed in a txn)',

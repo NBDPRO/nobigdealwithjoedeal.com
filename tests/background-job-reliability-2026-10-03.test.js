@@ -275,8 +275,9 @@ async function settles(p, ms) {
   // NBD_HAIL_PROVIDER=hailtrace plus a key must now select NOAA and never
   // reach api.hailtrace.com.
   ok('hail: a hung NOAA provider rejects instead of hanging the callable', r !== 'HUNG' && !!r.e, r === 'HUNG' ? 'HUNG' : r);
-  ok('hail: provider=hailtrace now selects NOAA — one bounded leg, nothing sent to HailTrace', log.length === 1 && log.every((x) => x.signal) && /mesonet/.test(log[0].url) && !log.some((x) => /hailtrace/i.test(x.url)), log.map((x) => x.url.slice(0, 40)));
-  ok('hail: the NOAA leg fits inside getHailHistory\'s 20s', timeouts.length === 1 && timeouts[0] <= 18000, timeouts);
+  ok('hail: provider=hailtrace now selects NOAA — one bounded leg, nothing sent to HailTrace', log.length >= 1 && log.every((x) => x.signal && /mesonet/.test(x.url)) && !log.some((x) => /hailtrace/i.test(x.url)), log.map((x) => x.url.slice(0, 40)));
+  // 2026-12-27: a year is read as a few requests side by side (iem-hail.js), so the leg is as long as the longest one.
+  ok('hail: the NOAA leg fits inside getHailHistory\'s 20s', timeouts.length === log.length && Math.max(...timeouts) <= 18000, timeouts);
   delete process.env.NBD_HAIL_PROVIDER; delete process.env.HAILTRACE_API_KEY;
 }
 {

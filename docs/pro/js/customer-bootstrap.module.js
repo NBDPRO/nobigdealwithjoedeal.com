@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=7';
+const QQ_SRC = '/pro/js/quick-quote.js?v=13';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -977,19 +977,20 @@ async function loadCustomerData(id) {
       const copyBtn = document.getElementById('copyBookingBtn');
       const kindSel = document.getElementById('bookingKindSelect');
 
-      // M1: NBD keeps 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its
+      // M1: NBD keeps 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its
       // own smsSignOff, or its legalName if unset — never NBD's sign-off.
-      const _bSms = (window._brand && window._brand()) || {};
-      const _signOff = _bSms.smsSignOff || ((!_bSms.legalName || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
+      const _bSms = (window._brand && (window._msgBrand || window._brand)()) || {};
+      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _bSms.legalName);
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
       const ASK = {
         inspection: 'set up a free roof inspection',
         question:   'answer your roofing questions on a quick 15-minute call',
-        adjuster:   'meet your insurance adjuster at the house',
+        adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
+        interior:   'get you an interior repair estimate',
         lexington:  'set up a free roof inspection'
       };
 
@@ -1007,7 +1008,7 @@ async function loadCustomerData(id) {
           // Audit CC: same defense as the call link above — phone may
           // arrive as a number from a CSV import.
           const cleanPhone = String(lead.phone).replace(/\D/g, '');
-          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}, this is ${_signOff}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
+          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}${_signOff ? ', this is ' + _signOff : ''}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
           smsBtn.href = `sms:${cleanPhone}?&body=${smsBody}`;
           smsBtn.style.display = '';
         }
@@ -2358,6 +2359,14 @@ async function loadEstimates(leadId) {
 // up tokens.
 // Already in front of the customer: shared before, sent for signature, or a
 // status past draft. Anything else is a Draft as far as the homeowner knows.
+// Share-sheet title: NBD keeps "No Big Deal"; another company that has not
+// named itself gets a plain title, never NBD's name (Lincoln, 2026-12-25).
+function _estShareTitle() {
+  let b = null;
+  try { b = (window._brand && (window._msgBrand || window._brand)()) || null; } catch (_) { b = null; }
+  const name = (b && b.displayName) || ((b && b.notPlatform) ? '' : 'No Big Deal');
+  return name ? 'Your estimate from ' + name : 'Your estimate';
+}
 function _estimateAlreadyOut(est) {
   const e = est || {};
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
@@ -2478,7 +2487,7 @@ window.shareEstimateViewLink = async function(estId) {
   if (navigator.share && (/Mobi|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
     try {
       await navigator.share({
-        title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'),
+        title: _estShareTitle(),
         text: 'Here’s your estimate. Tap the link to review:',
         url,
       });
@@ -2489,7 +2498,7 @@ window.shareEstimateViewLink = async function(estId) {
       // copy box). One more tap on the confirm gives Safari a fresh gesture.
       const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
       if (e && e.name === 'NotAllowedError' && await ask('Your estimate link is ready. Share it now?')) {
-        try { await navigator.share({ title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
+        try { await navigator.share({ title: _estShareTitle(), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
         catch (_) { /* cancelled: fall through to clipboard */ }
       }
       /* user cancelled; fall through to clipboard */
@@ -4029,131 +4038,15 @@ window.exportCustomerEstimate = async function(estimateId) {
       return;
     }
     const { jsPDF } = window.jspdf;
+    // The drawing loads on first use: this page is at its script-size ceiling.
+    if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
+      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=3');
+    }
     const pdf = new jsPDF('p', 'mm', 'letter');
-    const pw = pdf.internal.pageSize.getWidth();
-    let y = 20;
-
-    // Branding — tenant-aware (Phase B). This export hardcoded NBD's legal name
-    // and navy, so a homeowner of ANY other tenant received a quote carrying
-    // Joe's company. Same resolver + hex idiom as customer-photo-report-generator.js;
-    // NBD renders byte-identical (its own colors ARE #1A3057 / #BD5728).
-    const _b = (window._brand && window._brand()) || {};
-    const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
-    const _hx = (h) => { const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(h || '')); return m ? [parseInt(m[1],16), parseInt(m[2],16), parseInt(m[3],16)] : null; };
-    const _pri = (!_isNbd && _hx(_b.colors && _b.colors.primary)) || [26, 48, 87];   // #1A3057 navy
-    const _acc = (!_isNbd && _hx(_b.colors && _b.colors.accent)) || [189, 87, 40];  // #BD5728 orange
-    const _legalName = _isNbd ? 'No Big Deal Home Solutions' : String(_b.legalName || '');
-
-    // Header
-    pdf.setFillColor(_pri[0], _pri[1], _pri[2]);
-    pdf.rect(0, 0, pw, 28, 'F');
-    pdf.setTextColor(255, 255, 255);
-    pdf.setFontSize(18);
-    pdf.text(_legalName, 14, 14);
-    pdf.setFontSize(9);
-    pdf.text('ESTIMATE', 14, 22);
-    pdf.setFontSize(9);
-    pdf.text(new Date().toLocaleDateString(), pw - 14, 14, { align: 'right' });
-    y = 38;
-
-    // Customer info
     const lead = window._currentLead || {};
-    pdf.setTextColor(30, 30, 30);
-    pdf.setFontSize(11);
-    pdf.text(`Customer: ${(lead.firstName || '') + ' ' + (lead.lastName || '')}`.trim(), 14, y); y += 6;
-    if (lead.address) { pdf.text(`Address: ${lead.address}`, 14, y); y += 6; }
-    if (lead.phone) { pdf.text(`Phone: ${lead.phone}`, 14, y); y += 6; }
-    y += 4;
-
-    // Estimate details. Title reads through the two-shape helper: V2 docs name
-    // the estimate in `name`, Classic docs in `title`.
-    const _rowsApi = window.NBDCustomerEstimateRows;
-    pdf.setFontSize(13);
-    pdf.setTextColor(_acc[0], _acc[1], _acc[2]);
-    pdf.text((_rowsApi && typeof _rowsApi.estimateName === 'function')
-      ? _rowsApi.estimateName(est)
-      : (est.title || est.name || est.addr || 'Estimate'), 14, y); y += 8;
-    // Homeowner PDF: no "Tier: BETTER" line when no tier applies (2026-09-25).
-    const tier = (_rowsApi && typeof _rowsApi.tierApplies === 'function' && _rowsApi.tierApplies(est) === false)
-      ? '' : (est.tier || est.tierName || '');
-    if (tier) { pdf.setFontSize(9); pdf.setTextColor(100,100,100); pdf.text(`Tier: ${tier.toUpperCase()}`, 14, y); y += 6; }
-
-    // Customer-facing lines at RETAIL. Reading est.lineItems ONLY printed a
-    // homeowner PDF with no lines at all for V2 docs (rows/name/grandTotal — the
-    // default for every new estimate): a header, the customer block and a Total.
-    // buildDisplayRows is the shared derivation (rows[].retailTotal →
-    // material×(1+markup)+labor → face value, plus the O&P line that makes the
-    // lines foot to the subtotal); pre-sweep V2 rows hold the internal COST basis
-    // in rate/total, so printing est.rows verbatim would expose the margin.
-    // If that script is missing we fail CLOSED for margin data: V2-priced docs
-    // print no lines (the Total still renders), classic rows/lineItems still do.
-    // buildDisplayRows deliberately returns NO rows for per-SQ docs, whose rows
-    // are the internal cost basis — empty rows AND no lineItems is the correct
-    // summary-only render, not an error.
-    const _hasV2Cost = Number.isFinite(Number(est.materialMarkupPct))
-      || est.priceMode === 'per-sq' || est.prices != null;
-    const displayRows = (_rowsApi && typeof _rowsApi.buildDisplayRows === 'function')
-      ? _rowsApi.buildDisplayRows(est)
-      : (_hasV2Cost ? [] : (est.rows || []));
-    const lineItems = Array.isArray(est.lineItems) ? est.lineItems : [];
-    // One print shape for both doc families: {desc, qty, rate(string), total(number)}.
-    const printRows = displayRows.length
-      ? displayRows.map(r => ({
-          desc:  r.desc || r.description || '—',
-          qty:   r.qty == null ? '' : r.qty,
-          rate:  r.rate == null ? '' : r.rate,
-          total: Number(r.total) || 0
-        }))
-      : lineItems.map(item => ({
-          desc:  item.description || item.name || '—',
-          qty:   item.qty || item.quantity || 1,
-          rate:  '$' + (parseFloat(item.unitPrice || item.price || 0) || 0).toFixed(2),
-          total: parseFloat(item.total || item.lineTotal || 0) || 0
-        }));
-
-    if (printRows.length > 0) {
-      pdf.setFontSize(9);
-      pdf.setTextColor(100,100,100);
-      pdf.text('DESCRIPTION', 14, y);
-      pdf.text('QTY', 120, y);
-      pdf.text('PRICE', 150, y);
-      pdf.text('TOTAL', 180, y);
-      y += 2;
-      pdf.setDrawColor(200, 200, 200);
-      pdf.line(14, y, pw - 14, y);
-      y += 5;
-
-      pdf.setTextColor(30, 30, 30);
-      printRows.forEach(r => {
-        if (y > 250) { pdf.addPage(); y = 20; }
-        pdf.text(String(r.desc).substring(0, 40), 14, y);
-        pdf.text(String(r.qty), 125, y);
-        pdf.text(String(r.rate), 148, y);
-        pdf.text('$' + r.total.toFixed(2), 178, y);
-        y += 6;
-      });
-      y += 4;
-      pdf.line(14, y, pw - 14, y); y += 6;
-    }
-
-    // Totals
-    pdf.setFontSize(12);
-    pdf.setTextColor(_pri[0], _pri[1], _pri[2]);
-    const total = (_rowsApi && typeof _rowsApi.estimateValue === 'function')
-      ? _rowsApi.estimateValue(est)
-      : (Number(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount) || 0);
-    pdf.text(`Total: $${total.toLocaleString()}`, pw - 14, y, { align: 'right' });
-
-    // Notes
-    if (est.notes) {
-      y += 12;
-      pdf.setFontSize(9);
-      pdf.setTextColor(100,100,100);
-      pdf.text('Notes:', 14, y); y += 5;
-      pdf.setTextColor(60,60,60);
-      const noteLines = pdf.splitTextToSize(est.notes, pw - 28);
-      pdf.text(noteLines, 14, y);
-    }
+    const _b = (window._brand && window._brand()) || {};
+    const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
+    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, tenantRules: window.NBDTenantRules });
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
@@ -4241,8 +4134,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
     ? _cfg.tierLabel(_tierKey) : ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[_tierKey] || '';
-  const warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
+  let warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
     ? _cfg.tierWarrantyBlurb(_tierKey) : '';
+  // No GAF System Plus on a roof that is not GAF shingles (tenant-rules.js, 2026-12-22).
+  if (window.NBDTenantRules?.gafSystemPlusFits && !window.NBDTenantRules.gafSystemPlusFits([].concat(est.rows || [], est.lineItems || []))) warrantyBlurb = window.NBDTenantRules.withoutSystemPlus(warrantyBlurb);
   // TIER_DISPLAY when loaded, else the same facts by key (pinned equal to
   // TIER_LABOR_YEARS by tests/warranty-pledge-labor-years-2026-10-06.test.js).
   // Economy: the shingle maker's standard limited warranty, NO system
@@ -4258,8 +4153,9 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _certNbd = !(_TRc && typeof _TRc.isPlatformTenant === 'function' && _TRc.isPlatformTenant() === false);
   const _certOwnW = (!_certNbd && typeof _TRc.ownWarrantyText === 'function') ? (_TRc.ownWarrantyText(_tierKey) || '') : '';
   const _certPledge = !_certNbd ? ''
-    : ((_TRc && typeof _TRc.pledgeLine === 'function' && _TRc.pledgeLine()) || (_cfg && _cfg.PLEDGE_PROMISE)
-      || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.');
+    // Joe, 2026-12-25; same text as warranty-cert.js. No package on a gutter or repair job.
+    : (_jobW ? 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.'
+      : 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.');
   const _roofPeriod = !_certNbd ? (_certOwnW ? 'As stated below' : '')
     : (_tierYears ? _tierYears + '-Year Written Workmanship (Labor)' : 'Written Workmanship (Labor) — see your estimate');
   const _roofBody = !_certNbd ? _certOwnW
@@ -4365,7 +4261,7 @@ window.generateCertFromEstimate = async function(estimateId) {
     ${_certPledge ? `<div class="row"><span class="label">NBD Pledge</span><span class="value">${esc(_certPledge.replace(/^NBD Pledge:\s*/, ''))}</span></div>` : ''}
     <div class="row"><span class="label">Certificate #</span><span class="value">${esc(_certPfx)}-${esc(String(estimateId).slice(0,8).toUpperCase())}</span></div>
   </div>
-  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
+  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + (/\d+-year/i.test(_jobW.text) ? ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : '') : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
   <div class="footer">
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>
@@ -4432,19 +4328,14 @@ window.exportCustomerPDF = async function() {
       address: lead.address || '',
       phone: lead.phone || '',
       email: lead.email || '',
-      stage: lead.stage || '',
+      stage: _reportStageOk(lead.stage) ? lead.stage : '',
       createdAt: lead.createdAt || null
     };
 
+    // The customer's copy (2026-12-26): no job type, damage type, insurer, claim
+    // number or status, deductible, job value or crew. The customer page hides the same things
+    // (functions/portal.js "No claim details, no internal notes").
     const project = {
-      jobType:       lead.jobType || '',
-      damageType:    lead.damageType || lead.serviceType || '',
-      insCarrier:    lead.insCarrier || lead.insuranceCarrier || '',
-      claimNumber:   lead.claimNumber || '',
-      claimStatus:   lead.claimStatus || '',
-      deductible:    lead.deductibleOrOwedByHO || lead.deductible || '',
-      jobValue:      lead.jobValue || '',
-      crew:          lead.crew || '',
       scheduledDate: lead.scheduledDate || '',
       scopeOfWork:   lead.scopeOfWork || ''
     };
@@ -4454,7 +4345,8 @@ window.exportCustomerPDF = async function() {
     // ships rather than blocking on a partial Firestore outage.
     const timeline = await _gatherTimelineForReport(window._customerId, lead).catch(() => []);
 
-    const estimates = Array.isArray(window._customerEstimates) ? window._customerEstimates : [];
+    // Only what the customer signed, at the signed price, and never its notes.
+    const estimates = _reportSignedEstimates(window._customerEstimates);
 
     const slug = ((lead.lastName || '') + '-' + (lead.firstName || ''))
       .replace(/^-+|-+$/g, '').replace(/[^A-Za-z0-9]+/g, '-') || 'Customer';
@@ -4499,18 +4391,21 @@ async function _overlayCallText(leadId, docs) {
 // This paper is for the customer, so nothing the office wrote for itself goes
 // on it (2026-12-22): no notes, no to-dos or appointments (their titles and
 // notes are the rep's own words), and a call or text is a plain dated line
-// without what was said.
+// without what was said. Nor (2026-12-26) the lead source, a claim or office
+// stage, or an estimate the customer has not signed.
 async function _gatherTimelineForReport(leadId, lead) {
   const timeline = [];
 
   if (lead && Array.isArray(lead.stageHistory)) {
     const _shCtx = { uid: (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null };
     lead.stageHistory.forEach(h => {
+      if (!h || !_reportStageOk(h.to)) return;
       const r = _stageHistoryRow(h, _shCtx);   // CRM-001: `at` too; never "System"
+      const to = window.stageLabel(h.to) || h.to;
       timeline.push({
         time: r.time || new Date(0),
         timeUnknown: !r.timeKnown,
-        title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from || '?'} → ${(h.to && window.stageLabel(h.to)) || h.to || '?'}`,
+        title: _reportStageOk(h.from) ? `Stage: ${window.stageLabel(h.from) || h.from} → ${to}` : `Stage: ${to}`,
         desc:  '',
         type:  'stage'
       });
@@ -4520,7 +4415,7 @@ async function _gatherTimelineForReport(leadId, lead) {
     timeline.push({
       time: lead.createdAt?.toDate ? lead.createdAt.toDate() : new Date(lead.createdAt),
       title: 'Lead created',
-      desc:  `Source: ${lead.source || 'Unknown'}`,
+      desc:  '',
       type:  'stage'
     });
   }
@@ -4536,8 +4431,7 @@ async function _gatherTimelineForReport(leadId, lead) {
 
   try {
     const estDocs = await _getEstimateDocsForLead(leadId);
-    estDocs.forEach(d => {
-      const e = d.data();
+    _reportSignedEstimates(estDocs.map(d => d.data())).forEach(e => {
       if (!e.createdAt) return;
       const created = e.createdAt?.toDate ? e.createdAt.toDate() : new Date(e.createdAt);
       timeline.push({
@@ -4595,6 +4489,32 @@ async function _gatherTimelineForReport(leadId, lead) {
   } catch (_) { /* ignore */ }
 
   return _sortReportTimeline(timeline);
+}
+
+// The stages the Customer Report may name. Claim, deductible, financing,
+// collections and lost stages, and a company's own custom ones, are the
+// office's: a stage that is not listed here never prints.
+const _REPORT_STAGES = new Set(('new contacted inspected estimate_submitted estimate_sent_cash service_quoted service_approved '
+  + 'contract_signed job_created permit_pulled materials_ordered materials_delivered crew_scheduled install_in_progress '
+  + 'install_complete final_photos invoiced final_payment closed warranty_scheduled warranty_repaired').split(' '));
+function _reportStageOk(k) {
+  return _REPORT_STAGES.has(String(k || '').trim().toLowerCase().replace(/\s+/g, '_'));
+}
+
+// The estimates the customer signed, as the report prints them: name, day and
+// the price as signed (a later edit is not what they signed). Same signed rule
+// as functions/portal-after-signing.js estimateIsSigned. Notes, cost lines and
+// every unsigned estimate stay behind.
+function _reportSignedEstimates(list) {
+  const R = window.NBDCustomerEstimateRows || {};
+  return (Array.isArray(list) ? list : [])
+    .filter((e) => e && e.deleted !== true
+      && (e.signatureStatus === 'signed' || Number(e.signedPrice && e.signedPrice.totalCents) > 0))
+    .map((e) => {
+      const cents = typeof R.signedTotalCents === 'function' ? R.signedTotalCents(e) : Number(e.signedPrice && e.signedPrice.totalCents);
+      const price = cents > 0 ? cents / 100 : [e.grandTotal, e.total, e.amount].find((v) => v != null && v !== '');
+      return { title: e.title || e.name || '', createdAt: e.createdAt || null, grandTotal: price };
+    });
 }
 
 // An estimate's price, whichever shape saved it (V2 grandTotal, Classic total

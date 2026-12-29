@@ -97,17 +97,22 @@ function todayCard(lead, opts) {
   return { when, days, crew, weather, note, rep: repFirst(o.repName) };
 }
 
+// The CRM's roster form has one Name field, and some subs are entered under a
+// person's name. The card shows a company or nothing (Jo's decision above), so
+// that field counts only when it reads like a business.
+const BUSINESS_RE = /\b(llc|inc|corp|co|company|ltd|roof\w*|siding|gutters?|exteriors?|construction|contract\w*|builders?|building|remodel\w*|restoration|renovations?|services?|solutions|enterprises?|home|homes|improvements?|painting|drywall|carpentry|plumbing|electric\w*|heating|crews?|brothers|bros|sons|group|team)\b/i;
+
 /**
  * The crew COMPANY name for the lead's sub, or null. Tenant-scoped: only the
- * subs of the tenant the portal token was minted for.
+ * subs of `tenant` (the companyId the portal link belongs to, a string).
  */
 async function crewNameFor(db, lead, tenant) {
   const subId = lead && typeof lead.subId === 'string' ? lead.subId : '';
-  if (!subId || !tenant || subId.includes('/') || String(tenant).includes('/')) return null;
+  if (!subId || typeof tenant !== 'string' || !tenant || subId.includes('/') || tenant.includes('/')) return null;
   try {
     const s = await db.doc('companies/' + tenant + '/subs/' + subId).get();
     const d = s && s.exists ? s.data() || {} : null;
-    const name = d && (d.company || d.companyName || d.name);
+    const name = d && (d.company || d.companyName || (BUSINESS_RE.test(String(d.name || '')) ? d.name : ''));
     return typeof name === 'string' && name.trim() ? name.trim() : null;
   } catch (_) { return null; }
 }

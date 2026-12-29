@@ -9,6 +9,7 @@
  *
  * What this adds (no new collection: the same `estimates` doc Log Estimate
  * already writes, with five more fields):
+ *   title           'Garage gutter repair' (the heading the customer reads; optional)
  *   estimateNumber  'NBD-2026-0902-EPPE'  (text, up to 40)
  *   estimateDate    'YYYY-MM-DD'          (the date on the estimate)
  *   status          'Draft' | 'Sent' | 'Approved' | 'Rejected' (the viewer's words)
@@ -66,11 +67,14 @@
 
   /**
    * PURE: the dialog's values → { value } (the extra fields to save) | { error, focus }.
-   * v = { number, date, status, validThrough, sourceDocId, sourceDocName }.
+   * v = { title, number, date, status, validThrough, sourceDocId, sourceDocName }.
    */
   function normalizeLog(v) {
     const x = v || {};
     const out = {};
+    // Blank = no title key, so the save keeps its own fallback.
+    const title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (title) out.title = title;
     const number = String(x.number || '').trim().slice(0, 40);
     if (number) out.estimateNumber = number;
     const date = String(x.date || '').trim();
@@ -147,6 +151,7 @@
   function resetForm(prefill) {
     const p = prefill || {};
     const set = (id, v) => { const el = $(id); if (el) el.value = v; };
+    set('estimateTitle', p.title || '');
     set('estimateNumber', p.number || '');
     set('estimateDate', p.date || '');
     set('estimateStatus', p.status || 'Draft');
@@ -160,7 +165,7 @@
     const sel = $('estimateSourceDoc');
     const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
     return normalizeLog({
-      number: v('estimateNumber'), date: v('estimateDate'), status: v('estimateStatus') || 'Draft',
+      title: v('estimateTitle'), number: v('estimateNumber'), date: v('estimateDate'), status: v('estimateStatus') || 'Draft',
       validThrough: v('estimateValidThrough'), sourceDocId: v('estimateSourceDoc'),
       sourceDocName: opt && opt.value ? opt.textContent : '',
     });

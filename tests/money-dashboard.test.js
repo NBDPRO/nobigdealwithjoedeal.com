@@ -461,6 +461,21 @@ console.log('  owed rule (void / draft / cancelled / deleted):');
     ow.collectionsQueue.map(q => q.id).sort().join(','), 'legacy,open,strBal');
 }
 
+// ── Deleted invoices (2026-12-28) ──
+// A duplicate invoice is cleaned up by marking it deleted; it keeps its payment. Collected still added that
+// payment, so a duplicate counted twice for good. Month close and collected-revenue.js already skipped it.
+console.log('  deleted invoices are not income:');
+{
+  const at = new Date(2026, 5, 10);
+  const inv = (id, dollars, o) => Object.assign({ id, status: 'paid', total: dollars, balanceDue: 0, payments: [{ amount: dollars, at }] }, o);
+  const run = (invoices) => MD.computePnL({ year: 2026, now: new Date(2026, 8, 15), leads: [], expenses: [], suppliers: [], invoices });
+  const kept = inv('kept', 5000), copy = inv('copy', 5000, { deleted: true }), voidCopy = inv('voidCopy', 450, { deleted: true, status: 'void' });
+  eq('a deleted copy of a paid invoice does not add to Collected', run([kept, copy, voidCopy]).collectedCents, 500000);
+  eq('nor does its refund come off', run([kept, inv('r', 900, { deleted: true, refunds: [{ amount: 200, at }] })]).collectedCents, 500000);
+  eq('Net Cash follows', run([kept, copy]).netCashCents, 500000);
+  eq('an invoice explicitly not deleted still counts', run([inv('no', 700, { deleted: false })]).collectedCents, 70000);
+}
+
 // The owed rule is ONE rule: the marked block must be byte-identical in every
 // file that decides "is this invoice owed?" (no shared runtime import — each
 // loads standalone, like paymentsOf).

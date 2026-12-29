@@ -605,9 +605,9 @@
       "priceLow": 1000,
       "priceHigh": 2000,
       "year": 2026,
-      "description": "Wind ripped this gable open two-and-a-half stories up — siding gone, the foam sheathing behind it punctured, gutter bent. We wrapped it fresh, worked in new panels to match, and straightened the gutter line. Storm damage doesn't always mean a whole new wall — sometimes it just needs someone willing to climb.",
+      "description": "Wind ripped this gable open two-and-a-half stories up — siding gone, the foam sheathing behind it punctured, gutter bent. We wrapped it fresh, installed compatible new siding panels, and straightened the gutter line. Storm damage doesn't always mean a whole new wall — sometimes it just needs someone willing to climb.",
       "materials": [
-        "New siding panels to match",
+        "Compatible new siding panels",
         "Fresh wrap behind the siding"
       ],
       "hero": "/assets/images/projects/sharonville-oh-storm-siding-repair-2026-1.jpg",
@@ -731,7 +731,7 @@
       "priceLow": 17500,
       "priceHigh": 18500,
       "year": 2023,
-      "description": "March wind stripped the low-slope section down to felt and nails. We inspected it the same day and got a tarp down before the next rain — then documented it for the claim and met the adjuster, through to a full replacement. The emergency call is the part insurance forgets to tell you about; these photos are that day.",
+      "description": "March wind stripped the low-slope section down to felt and nails. We inspected it the same day and got a tarp down before the next rain — then documented it for the claim, through to a full replacement. The emergency call is the part insurance forgets to tell you about; these photos are that day.",
       "hero": "/assets/images/projects/cincinnati-oh-storm-tarp-replacement-2023-1.jpg",
       "photos": [
         {
@@ -846,7 +846,7 @@
         },
         {
           "src": "/assets/images/projects/cincinnati-oh-soffit-repair-2026-5.jpg",
-          "alt": "The same corner of the overhang repaired, new boards in and painted to match"
+          "alt": "The same corner of the overhang repaired, new boards in and painted"
         }
       ],
       "consentOnFile": true,
@@ -854,7 +854,7 @@
     },
     {
       "slug": "montgomery-oh-siding-rot-repair-2026",
-      "title": "Rot Filled, Sanded, Painted to Blend",
+      "title": "Rot Filled, Sanded, and Painted",
       "services": [
         "siding-repair",
         "wood-siding-repair"
@@ -864,9 +864,9 @@
       "priceLow": 400,
       "priceHigh": 700,
       "year": 2026,
-      "description": "Painted wood lap siding with rot breaches open at two separate spots — the kind of thing that quietly lets water into a wall for years. Every cavity packed with exterior filler, sanded flush, and painted to blend. You have to know where it was to see it.",
+      "description": "Painted wood lap siding with rot breaches open at two separate spots — the kind of thing that quietly lets water into a wall for years. Every cavity packed with exterior filler, sanded flush, and painted. You have to know where it was to see it.",
       "materials": [
-        "Exterior filler, sanded and painted to blend"
+        "Exterior filler, sanded and painted"
       ],
       "hero": "/assets/images/projects/montgomery-oh-siding-rot-repair-2026-1.jpg",
       "photos": [
@@ -884,7 +884,7 @@
         },
         {
           "src": "/assets/images/projects/montgomery-oh-siding-rot-repair-2026-4.jpg",
-          "alt": "The finished repair painted to blend, brush texture feathered into the lap and up to the corner board"
+          "alt": "The finished repair after painting, brush texture feathered into the lap and up to the corner board"
         },
         {
           "src": "/assets/images/projects/montgomery-oh-siding-rot-repair-2026-5.jpg",
@@ -938,7 +938,7 @@
     },
     {
       "slug": "franklin-oh-color-matched-shingle-repair-2023",
-      "title": "Color-Matched Wind Repair",
+      "title": "Wind Damage Shingle Repair",
       "services": [
         "roof-repair",
         "storm-damage"
@@ -948,7 +948,7 @@
       "priceLow": 14500,
       "priceHigh": 15500,
       "year": 2023,
-      "description": "Wind damage on a brick ranch — an insurance job. The part worth looking at is the blend: new shingles woven into the existing field so the repair does not announce itself from the driveway. Matching an aged roof is most of the skill in a repair.",
+      "description": "Wind damage on a brick ranch — an insurance job. The part worth looking at is where new shingles are woven into the existing courses. A repair only holds if the older shingles around it can still be lifted and sealed, and checking that first is most of the skill.",
       "hero": "/assets/images/projects/franklin-oh-color-matched-shingle-repair-2023-1.jpg",
       "photos": [
         {
@@ -965,7 +965,7 @@
         },
         {
           "src": "/assets/images/projects/franklin-oh-color-matched-shingle-repair-2023-4.jpg",
-          "alt": "The finished repair blending into the surrounding field up to the ridge"
+          "alt": "The finished repair in the existing courses up to the ridge"
         },
         {
           "src": "/assets/images/projects/franklin-oh-color-matched-shingle-repair-2023-5.jpg",
@@ -992,7 +992,7 @@
       "photos": [
         {
           "src": "/assets/images/projects/batavia-oh-full-replacement-2025-1.jpg",
-          "alt": "Drone view of the original roof: worn, curling three-tab with several mismatched lighter patch repairs"
+          "alt": "Drone view of the original roof: worn, curling three-tab with several lighter patch repairs"
         },
         {
           "src": "/assets/images/projects/batavia-oh-full-replacement-2025-2.jpg",
@@ -1097,7 +1097,7 @@
         },
         {
           "src": "/assets/images/projects/norwood-oh-victorian-three-system-2026-5.jpg",
-          "alt": "Close view of the steep mansard with granule-worn three-tab shingles and a mismatched patch repair mid-field"
+          "alt": "Close view of the steep mansard with granule-worn three-tab shingles and a patch repair mid-field"
         },
         {
           "src": "/assets/images/projects/norwood-oh-victorian-three-system-2026-6.jpg",
@@ -1812,7 +1812,7 @@
       ],
       "tag": "Gutter & Shingle Repair",
       "city": "Cincinnati, OH",
-      "description": "Replaced a damaged gutter section and tied it back into the existing downspout, then repaired storm-loosened shingles on the roof, matching the field as closely as the existing shingle allowed.",
+      "description": "Replaced a damaged gutter section and tied it back into the existing downspout, then repaired storm-loosened shingles on the roof, using compatible shingles after checking that the existing shingles could be repaired.",
       "hero": "/assets/images/projects/cincinnati-oh-gutter-shingle-repair-2026-1.jpg",
       "photos": [
         {
@@ -1825,7 +1825,7 @@
         },
         {
           "src": "/assets/images/projects/cincinnati-oh-gutter-shingle-repair-2026-3.jpg",
-          "alt": "Overhead view of a repaired section of architectural shingles, color-matched against the surrounding roof field"
+          "alt": "Overhead view of a repaired section of architectural shingles within the surrounding roof field"
         }
       ],
       "consentOnFile": true,
@@ -1842,9 +1842,9 @@
       ],
       "tag": "Woodpecker & Rot Repair",
       "city": "Cincinnati, OH",
-      "description": "Replaced woodpecker-damaged and rotted corner trim and door-surround boards on LP SmartSide siding, primed and painted to match, with a roof walk to catch and seal exposed fasteners along the way.",
+      "description": "Replaced woodpecker-damaged and rotted corner trim and door-surround boards on LP SmartSide siding, primed and painted, with a roof walk to catch and seal exposed fasteners along the way.",
       "materials": [
-        "Trim on LP SmartSide siding, primed and painted to match"
+        "Trim on LP SmartSide siding, primed and painted"
       ],
       "hero": "/assets/images/projects/cincinnati-oh-smartside-trim-repair-2026-1.jpg",
       "photos": [
@@ -1907,9 +1907,9 @@
       ],
       "tag": "Storm Damage",
       "city": "Batavia, OH",
-      "description": "Wind pulled the siding fasteners loose across several courses — we unlocked, refastened and re-locked the wall so it lies flat with no bubbles, plus a matching aluminum gutter extension carried the downspout the rest of the way to the ground.",
+      "description": "Wind pulled the siding fasteners loose across several courses — we unlocked, refastened and re-locked the wall so it lies flat with no bubbles, plus a compatible aluminum gutter extension carried the downspout the rest of the way to the ground.",
       "materials": [
-        "Matching aluminum gutter extension"
+        "Compatible aluminum gutter extension"
       ],
       "hero": "/assets/images/projects/batavia-oh-storm-siding-gutter-repair-2026-1.jpg",
       "photos": [
@@ -2031,7 +2031,7 @@
       ],
       "tag": "Gutter Repair",
       "city": "Cincinnati, OH",
-      "description": "The base section of a downspout had failed where it met the underground drain line — replaced with a new connector, tied back into the existing PVC line, and painted to match.",
+      "description": "The base section of a downspout had failed where it met the underground drain line — replaced with a new connector, tied back into the existing PVC line, and painted.",
       "materials": [
         "New downspout connector into the existing PVC drain line"
       ],
@@ -2092,7 +2092,7 @@
         },
         {
           "src": "/assets/images/projects/white-oak-oh-roof-replacement-2026-4.jpg",
-          "alt": "Finished hip line with new brown architectural shingles and matching ridge caps"
+          "alt": "Finished hip line with new brown architectural shingles and compatible brown ridge caps"
         },
         {
           "src": "/assets/images/projects/white-oak-oh-roof-replacement-2026-5.jpg",
@@ -2154,7 +2154,7 @@
       "priceLow": 1500,
       "priceHigh": 2500,
       "year": 2026,
-      "description": "Lap siding on a second-story overhang had holes punched in it and soft, rotted boards along the bottom course. We opened it up, checked the wrap behind it, replaced the bad boards and painted them to match the wall.",
+      "description": "Lap siding on a second-story overhang had holes punched in it and soft, rotted boards along the bottom course. We opened it up, checked the wrap behind it, replaced the bad boards and painted them.",
       "hero": "/assets/images/projects/west-chester-oh-siding-repair-2026-4.jpg",
       "photos": [
         {
@@ -2171,7 +2171,7 @@
         },
         {
           "src": "/assets/images/projects/west-chester-oh-siding-repair-2026-4.jpg",
-          "alt": "Back of a two-story home with the repaired overhang siding painted to match, ladders still set up"
+          "alt": "Back of a two-story home with the repaired overhang siding painted, ladders still set up"
         }
       ],
       "consentOnFile": true,
