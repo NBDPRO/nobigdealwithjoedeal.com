@@ -973,7 +973,7 @@
         cmp.title = 'Only the owner sees this';
         cmp.onclick = async (e) => {
           e.stopPropagation();
-          await window.ScriptLoader.load('/pro/js/carrier-compare.js?v=1');
+          await window.ScriptLoader.load('/pro/js/carrier-compare.js?v=2');
           if (window.NBDCarrierCompare) window.NBDCarrierCompare.open(est);
           else _toast('That did not load. Check your connection and tap again.', 'error');
         };
