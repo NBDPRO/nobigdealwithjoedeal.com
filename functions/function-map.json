@@ -145,6 +145,8 @@
   "integrationStatus": "./handlers/integrations",
   "invoiceOverdueSweep": "./invoice-overdue",
   "invoiceWebhook": "./stripe",
+  "jobClip": "./job-clips",
+  "jobClipWorker": "./job-clips",
   "jobsMirrorOnLead": "./jobs-mirror",
   "jobsOnJobWrite": "./jobs-mirror",
   "leadAlertCalcom": "./lead-alert",

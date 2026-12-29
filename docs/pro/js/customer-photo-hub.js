@@ -205,6 +205,8 @@
       '</div>';
     // The guided roof check list (js/roof-check-photos.js), only there with its flag on.
     if (window.NBDRoofCheck) html += window.NBDRoofCheck.card(_leadId);
+    // Walkthrough videos (js/job-clips.js), only there with its flag on.
+    if (window.NBDJobClips) html += window.NBDJobClips.card(_leadId);
 
     // 3. Tag filters — only tags actually present, so the row can't lie.
     var present = {};

@@ -94,6 +94,7 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
+const { isClipFile, parseOriginal } = require('./job-clips-logic');
 
 // sharp is loaded lazily so the rest of the functions deploy even
 // when sharp's prebuilt binaries aren't available in the local env.
@@ -129,6 +130,15 @@ exports.onPhotoUploaded = onObjectFinalized(
 
     if (!objectName) return;
     if (!objectName.startsWith('photos/')) return;
+    // A walkthrough video's folder (job-clips-core.js, 2026-12-29): its poster and copies are not job photos. The
+    // phone's own file landing is what starts the conversion.
+    if (isClipFile(objectName)) {
+      if (parseOriginal(objectName)) {
+        const r = await require('./job-clips-core').landed({ db: getFirestore() }, objectName, object.size);
+        logger.info('job_clip_landed', r);
+      }
+      return;
+    }
     // Recursion guard — we write variants back to Storage, which
     // would re-fire this trigger on each one without this check.
     // Substring match, so it covers variants at any nesting depth.

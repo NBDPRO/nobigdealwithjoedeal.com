@@ -67,6 +67,7 @@ const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const { reencodePhoto } = require('./photo-reencode');
 const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
+const jobClipsCore = require('./job-clips-core');
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
 // of docs/pro/js/customer-estimate-rows.js (Functions deploys only functions/;
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
@@ -1043,6 +1044,14 @@ exports.getHomeownerPortalView = onRequest(
     // A homeowner upload sits under the rep who held the lead that day; only
     // the server writes those rows, so each row's own userId names its folder.
     const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant);
+    // Walkthrough videos a person marked "Show the customer" (job-clips-core.js): the silent copy only. No read at
+    // all on a job without one.
+    let clips = [];
+    if (lead.clipsShared === true) {
+      try {
+        clips = await jobClipsCore.forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant));
+      } catch (e) { logger.warn('portal clips read failed', { err: e && e.message }); }
+    }
     const _freshUrls = new Map();
     for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
       const fresh = await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
@@ -1420,6 +1429,7 @@ exports.getHomeownerPortalView = onRequest(
             : (p.uploadedAt && typeof p.uploadedAt.toMillis === 'function') ? p.uploadedAt.toMillis() : null,
         };
       }),
+      clips,
       // D-2.7: auto-pair before/after photos by location. The portal
       // renders a draggable slider per pair; PDFs render side-by-side.
       // Pairing rule: same `location`, one phase='Before' + one

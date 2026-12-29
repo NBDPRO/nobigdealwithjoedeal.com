@@ -187,6 +187,7 @@
     "nbd-os-boot-mark-2026-11-14.test.js",
     "nbd-os-close-window-2026-11-14.test.js",
     "nbd-os-window-polish-2026-11-14.test.js",
+    "job-clips-2026-12-29.test.js",
     "nbd-os-review-bugs-2026-11-14.test.js",
     "nbd-os-review-rough-edges-2026-11-14.test.js",
     "nbd-os-review-nice-to-haves-2026-11-14.test.js",

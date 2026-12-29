@@ -43,6 +43,8 @@
  *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
  *                                              roof check needs, by slope and part, on the job's Photos tab,
  *                                              2026-12-28)
+ *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
+ *                                              Photos tab, 2026-12-29)
  *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
  *                                              wrong to the job template proposal in the
  *                                              customer's email, J-075, 2026-12-26)
@@ -96,6 +98,7 @@
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
+    jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
@@ -117,6 +120,7 @@
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
     roofCheckPhotos: 'roofcheck',
+    jobClips: 'jobclips',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',

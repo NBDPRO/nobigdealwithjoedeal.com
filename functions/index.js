@@ -1218,6 +1218,12 @@ exports.reelRenderWorker = reelStudio.reelRenderWorker;
 exports.reelIngestUpload = reelStudio.reelIngestUpload;
 exports.reelCleanup = reelStudio.reelCleanup;
 
+// Walkthrough videos on a job (2026-12-29, flag jobClips, off): the uploaded clip becomes a playable copy and a
+// silent one, both without its location; a homeowner sees only a clip a person marked. functions/job-clips.js.
+const jobClips = require('./job-clips');
+exports.jobClip = jobClips.jobClip;
+exports.jobClipWorker = jobClips.jobClipWorker;
+
 // My Skin storage caps (2026-10-11, Jo): Storage Security Rules cannot sum
 // objects, so a finalize trigger enforces a person's 1 GB (skins/{uid}/**) and
 // a company's 500 MB (companies/{id}/skins/**) and keeps the company's
