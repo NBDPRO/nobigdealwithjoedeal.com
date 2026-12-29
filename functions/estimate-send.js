@@ -351,7 +351,7 @@ exports.recordEstimateShared = onCall(OPTS, async (request) => {
   return { ok: true, spine: spine ? { moved: !!spine.moved, to: spine.to || null } : null };
 });
 
-async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs) {
+async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs, claims) {
   let room = null;
   if (dealId) {
     if (!L.ID_RE.test(dealId)) throw new HttpsError('invalid-argument', 'A valid dealId is required');
@@ -381,6 +381,7 @@ async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs) {
     deal: room,
     ownerCompanyId: lead.companyId || room.userId,
     mintedBy: uid,
+    sender: { uid, token: claims },
     save: async (tokenRef, tokenDoc, newExpiry) => {
       // Revoke every still-pending link for this deal (same flip as portal links).
       const old = await db.collection('deal_accept_tokens').where('dealId', '==', room.id).get();
@@ -448,7 +449,7 @@ exports.freshEstimateLink = onCall(OPTS, async (request) => {
   const lead = await _loadLeadForShare(db, request, leadId);
   const now = Date.now();
   let out = null;
-  if (kind !== 'review') out = await _freshDealLink(db, uid, lead, leadId, dealId, now);
+  if (kind !== 'review') out = await _freshDealLink(db, uid, lead, leadId, dealId, now, request.auth.token);
   if (!out && kind !== 'deal') {
     out = await _freshReviewLink(db, uid, isAdmin, documentId ? Object.assign({}, lead, { sharedDocId: documentId }) : lead, leadId, now);
   }
