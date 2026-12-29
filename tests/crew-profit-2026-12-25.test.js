@@ -117,7 +117,7 @@ console.log('\n4. Nothing that leaves the office carries it');
   const { execSync } = require('child_process');
   const ROOT = path.join(__dirname, '..');
   const hits = execSync('git grep -lE "crewPlan|subRates|crewLineHtml" -- docs functions ":!documentation"', { cwd: ROOT, encoding: 'utf8' }).trim().split('\n');
-  ok('only the builder, the margin file and the private cost book know the crew\'s pay', hits.every((f) => /(estimate-v2-ui|margin-floor|catalog-costs|template-pricing-settings)\.js$/.test(f)), hits);
+  ok('only the builder, the margin file, the private cost book and the owner's Job Profit screen know the crew\'s pay', hits.every((f) => /(estimate-v2-ui|margin-floor|catalog-costs|template-pricing-settings|layouts\/job-stack-logic)\.js$/.test(f)), hits);
   const est = Object.assign({}, w.JobTemplates.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: { rawSqft: 2000 } }).totals, { crewPlan: { kind: 'sub', flat: 98765 } });
   ok('the priced fields a customer signs do not include it', !/98765|crewPlan/.test(JSON.stringify(w.NBDCustomerEstimateRows.signedPriceSnapshot(est))));
   ok('no rate ships in the code', !/\d/.test((fs.readFileSync(path.join(ROOT, 'docs/pro/js/catalog-costs.js'), 'utf8').match(/const SUB_RATE_LINES = \[[\s\S]*?\n  \];/) || ['9'])[0].replace(/'[^']*'/g, '').replace(/\/\/.*/g, '')));
