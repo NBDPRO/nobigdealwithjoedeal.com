@@ -328,7 +328,7 @@
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
       'js/estimate-catalog-xactimate.js?v=16',
-      'js/estimate-logic-engine.js?v=20',
+      'js/estimate-logic-engine.js?v=21',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
