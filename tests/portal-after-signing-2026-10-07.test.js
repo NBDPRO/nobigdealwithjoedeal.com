@@ -388,7 +388,7 @@ const inv = (f) => Object.assign({ leadId: 'lead-1', userId: 'u1', companyId: 'u
       ok('a javascript: link is never a button', !/<a /.test(F.balancePayActionHtml({ stripePaymentLink: 'javascript:alert(1)' })));
       ok('no link sent → "Ask your rep for a payment link" (unchanged)', /Ask your rep for a payment link/.test(F.balancePayActionHtml({ stripePaymentLink: null, linkPending: false })));
     }
-    ok('renderView builds the pay line with balancePayActionHtml(view.balance)', /const payAction = balancePayActionHtml\(view\.balance\);/.test(PJS));
+    ok('renderView builds the pay line with balancePayActionHtml(bal)', /const payAction = balancePayActionHtml\(bal\);/.test(PJS));
   }
 
   // ══════════════════════════════════════════════════════════════════════

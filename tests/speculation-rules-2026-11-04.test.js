@@ -95,10 +95,9 @@ console.log('\n5. outbound link check workflow');
 {
   const wf = read('.github/workflows/link-check.yml');
   ok('runs weekly', /cron: '\d+ \d+ \* \* \d'/.test(wf));
-  ok('report-only (fail: false)', /^\s*fail: false\s*$/m.test(wf));
-  ok('caches .lycheecache', /--cache\b/.test(wf) && /path: \.lycheecache/.test(wf));
-  ok('checks docs/**/*.html and skips our own domain', /'docs\/\*\*\/\*\.html'/.test(wf) && /nobigdealwithjoedeal\\\.com/.test(wf));
-  ok('third-party actions pinned to a commit SHA', /lycheeverse\/lychee-action@[0-9a-f]{40}\b/.test(wf) && /actions\/cache@[0-9a-f]{40}\b/.test(wf));
+  ok('opens the outside links with check-site-look.js --links', /node scripts\/check-site-look\.js --links/.test(wf));
+  ok('report-only (a dead link never turns the run red)', /check-site-look\.js --links > link-report\.txt \|\| true/.test(wf));
+  ok('every action is pinned to a commit SHA', (wf.match(/uses: /g) || []).length > 0 && !/uses: (?!\S+@[0-9a-f]{40}\b)/.test(wf));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

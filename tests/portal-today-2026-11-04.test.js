@@ -118,7 +118,7 @@ function ok(label, cond, detail) {
   console.log('\n5. wiring');
   const portalFn = stripComments(read('functions/portal.js'));
   ok('view.today is built with the copy attached', /today: _today \? Object\.assign\(\{ copy: PortalToday\.TODAY_COPY \}, _today\) : null/.test(portalFn));
-  ok('the view is tenant-scoped (loadToday gets tenant)', /PortalToday\.loadToday\(db, lead, \{ tenant,/.test(portalFn));
+  ok('the view is tenant-scoped (loadToday gets tenant)', /PortalToday\.loadToday\(db, lead, \{ tenant: tenantKey,/.test(portalFn));
   ok('a Today failure never breaks the portal (try/catch)', /try \{\s*_today = await PortalToday\.loadToday[\s\S]{0,200}\} catch/.test(portalFn));
   const pjs = stripComments(read('docs/pro/js/portal.js'));
   const iToday = pjs.indexOf('id="today-card"'), iProg = pjs.indexOf('Project progress tracker') === -1 ? pjs.indexOf('progress-steps') : pjs.indexOf('Project progress tracker');

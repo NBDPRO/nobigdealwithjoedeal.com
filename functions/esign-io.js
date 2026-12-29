@@ -23,12 +23,16 @@ const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const MessagingControls = require('./messaging-controls');
 const ESL = require('./esign-logic');
 const PO = require('./path-owner');
+const { HttpsError } = require('firebase-functions/v2/https');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
 const SIGN_URL_BASE = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=';
-const TTL_DAYS = 14;
+// A quote or a contract: as long as an estimate is good for (Joe, 2026-12-28; 14 before), and never past the quote's own
+// last day (esign-logic.js linkEnd). Any other uploaded PDF keeps 14. A link already out keeps its own date.
+const TTL_DAYS = 30;
+const OTHER_TTL_DAYS = 14;
 
 // 32-char no-confusable alphabet (no 0/O, 1/I/L) — same as portal.js.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -46,7 +50,25 @@ function inEmulator() {
 }
 
 /**
- * Send one transactional email through Resend. Returns { emailed, stubbed }.
+ * { from, reply_to? } for this company's signing mail: its name on the
+ * platform address and its own email as Reply-To (tenant-ops-logic.js
+ * senderFor, as sendEmail does), so a signer's reply reaches the contractor.
+ * NBD, or a profile that cannot be read → the platform address as before.
+ */
+async function senderOf(db, tenantKey, from) {
+  if (!tenantKey || ESL.senderName('', tenantKey)) return { from };   // NBD
+  try {
+    const snap = await db.doc(`companyProfile/${tenantKey}`).get();
+    const s = ESL.senderFor(tenantKey, snap.exists ? snap.data() : null, from);
+    return s.replyTo ? { from: s.from, reply_to: s.replyTo } : { from: s.from };
+  } catch (e) {
+    logger.warn('[esign] sender lookup failed', { err: e && e.message });
+    return { from };
+  }
+}
+
+/**
+ * Send one transactional email through Resend. opts.tenantKey: whose mail it is. Returns { emailed, stubbed }.
  * Throws on a send failure so the caller decides whether that is fatal (it
  * never is for a signing link — the link is always returned to the rep).
  */
@@ -61,7 +83,9 @@ async function sendMail(msg, opts) {
   // Email category: TRANSACTIONAL — a document the recipient was sent to sign,
   // or their signed copy. Not gated by the unsubscribe register
   // (email-suppression.js SEND_PATHS).
-  const response = await MessagingControls.guardResend(require('firebase-admin/firestore').getFirestore(), resend, { legal: !!(opts && opts.legal) }).emails.send(Object.assign({ from }, msg));
+  const db = require('firebase-admin/firestore').getFirestore();
+  const response = await MessagingControls.guardResend(db, resend, { legal: !!(opts && opts.legal) }).emails.send(
+    Object.assign(await senderOf(db, opts && opts.tenantKey, from), msg));
   if (resendRejected(response)) throw new Error(resendErrorMessage(response));
   // Canary: the mail went to the owner, not the signer - NOT a delivery (a reminder must not be counted).
   if (response && response.canary === true) return { emailed: false, stubbed: false, canary: true };
@@ -176,18 +200,28 @@ async function retireOtherOffers(db, o) {
 /**
  * Mint a single-use link for ONE signer, revoking any other live link on the
  * envelope first (one live link per envelope, always — the signer whose turn
- * it is). Returns { token, link, expiresAtMs }.
+ * it is). Returns { token, link, expiresAtMs, ttlDays }. A quote past its last day
+ * is refused (failed-precondition) before any live link is touched.
  */
 async function mintSignerLink(db, envelopeId, env, signer) {
+  let est = null;
+  if (env.kind === 'estimate' && env.estimateId) {
+    const es = await db.doc(`estimates/${env.estimateId}`).get();
+    est = es.exists ? (es.data() || {}) : null;
+  }
+  // An uploaded PDF is a contract when it carries the cancellation forms (esign-setup.js finds or asks that).
+  const contract = env.kind === 'estimate' || env.cancelFormsIncluded === true;
+  const end = ESL.linkEnd({ nowMs: Date.now(), days: contract ? TTL_DAYS : OTHER_TTL_DAYS, est, timeZone: env.timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
   await revokeLiveTokens(db, envelopeId);
   const token = mintToken();
-  const expiresAtMs = Date.now() + TTL_DAYS * 86_400_000;
+  const expiresAtMs = end.ms;
   await db.doc(`esign_tokens/${token}`).set({
     envelopeId, ownerUid: env.ownerUid, leadId: env.leadId,
     signerId: signer.id,
     status: 'pending', mintedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(expiresAtMs),
   });
-  return { token, link: SIGN_URL_BASE + token, expiresAtMs };
+  return { token, link: SIGN_URL_BASE + token, expiresAtMs, ttlDays: end.days };
 }
 
 /** Email a signer their link. Returns { emailed, stubbed, error }. Never throws. */
@@ -198,7 +232,7 @@ async function emailLink(env, signer, link, opts) {
       brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: signer.name, title: env.title, link,
       ttlDays: (opts && opts.ttlDays) || TTL_DAYS, reminder: !!(opts && opts.reminder),
     });
-    const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html });
+    const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html }, { tenantKey: env.companyId || env.ownerUid });
     return Object.assign({ error: null }, r);
   } catch (e) {
     logger.error('[esign] link email failed', { err: e && e.message });

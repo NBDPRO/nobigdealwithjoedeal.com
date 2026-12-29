@@ -155,7 +155,8 @@ async function prepareDraftSend(input, deps) {
   // The address comes from the draft, and must still be on the lead (the
   // customer's email can change between drafting and sending).
   const to = String(draft.to || '').trim();
-  if (!to || !SendGuard.recipientOnRecord(to, lead, null)) {
+  if (!to || !(SendGuard.recipientOnRecord(to, lead, null)
+      || (spec.altEmails === true && require('./esign-logic').recipientOnRecord(lead, to)))) {
     return { refusal: refuse(422, 'recipient_not_on_record', 'That address is no longer on this customer\'s record. Nothing was sent.') };
   }
 
@@ -216,6 +217,7 @@ async function prepareDraftSend(input, deps) {
       companyId: decoded.companyId || null, uid: decoded.uid,
       draftTo: String(draft.to || ''), draftKind: String(draft.kind || ''),
       draftChannel: String(draft.channel || ''), draftEmailKind: String(draft.emailKind || ''),
+      shareDocId: typeof draft.shareDocId === 'string' && ID_RE.test(draft.shareDocId) ? draft.shareDocId : '',
     },
   };
 }
@@ -299,6 +301,14 @@ async function executeDraftSend(plan, deps) {
   let message;
   try {
     message = await deps.buildMessage(plan);
+    // A signed copy's email points at the customer's project page: the rep's Send is what puts the document there.
+    // A document that is gone stops the send: the link would lead to a page without it.
+    if (plan.shareDocId) {
+      const row = deps.db.doc('leads/' + plan.leadId + '/documents/' + plan.shareDocId);
+      const s = await row.get();
+      if (!s.exists || (s.data() || {}).deleted === true) throw new Error('signed_copy_gone');
+      await row.update({ sharedWithHomeowner: true });
+    }
   } catch (e) {
     logger.error('doc_draft_send build_failed', { draftId: plan.draftId, err: e && e.message });
     await release('build_failed', e && e.message);

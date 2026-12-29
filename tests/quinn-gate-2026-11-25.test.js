@@ -14,7 +14,7 @@
  *      drafts stored quinn 'unchecked'; withdraw_item (own company, pending
  *      only, the filer or Quinn, audited); self-verification refused; the
  *      owner's send refused without confirmUnverified unless Quinn passed it
- *   C. the Agent inbox client: the "Not checked by Quinn" / "Quinn flagged"
+ *   C. the Agent inbox client: the "Not checked by Lincoln" / "Lincoln flagged"
  *      badge from the server check, one extra confirm before sending, and the
  *      confirm flag on the send
  *
@@ -118,8 +118,8 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
     && L.quinnState({ verified: true, quinn: { state: 'flagged', reason: 'x' } }) === 'flagged' && L.quinnState({ quinn: { state: 'bogus' } }) === 'unchecked');
   const bot = (o) => Object.assign({ kind: 'draft_text', botId: 'marcus', companyId: NBD }, o);
   ok('the send gate: unchecked or flagged → a reason; passed, or the owner confirmed → none',
-    /Not checked by Quinn — confirm to send anyway/.test(L.sendGateProblem(bot({ quinn: { state: 'unchecked' } }), false) || '')
-    && /Quinn flagged: says licensed — confirm to send anyway/.test(L.sendGateProblem(bot({ quinn: { state: 'flagged', reason: 'says licensed' } }), false) || '')
+    /Not checked by Lincoln — confirm to send anyway/.test(L.sendGateProblem(bot({ quinn: { state: 'unchecked' } }), false) || '')
+    && /Lincoln flagged: says licensed — confirm to send anyway/.test(L.sendGateProblem(bot({ quinn: { state: 'flagged', reason: 'says licensed' } }), false) || '')
     && L.sendGateProblem(bot({ quinn: { state: 'passed' } }), false) === null
     && L.sendGateProblem(bot({ quinn: { state: 'flagged', reason: 'r' } }), true) === null);
   ok('a pre-gate draft of a house bot (no quinn field) is gated too; an owner-made draft (Storm Mode, Pixel, a company\'s own bot) is not',
@@ -204,9 +204,9 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   ok('the wider social gate refuses through the handler', t.isError && /fully insured|founding|since/i.test(t.text), t.text);
 
   let r = await send({ action: 'sent', id: em, subject: 'Your gutter quote', body: 'Hi Maria, the quote is attached.' });
-  ok('send without confirm while unchecked → failed-precondition "Not checked by Quinn", not sent', !!r.err && r.err.code === 'failed-precondition' && /Not checked by Quinn — confirm to send anyway/.test(r.err.message) && item(em).status === 'pending', r.err ? r.err.message : JSON.stringify(r.r));
+  ok('send without confirm while unchecked → failed-precondition "Not checked by Lincoln", not sent', !!r.err && r.err.code === 'failed-precondition' && /Not checked by Lincoln — confirm to send anyway/.test(r.err.message) && item(em).status === 'pending', r.err ? r.err.message : JSON.stringify(r.r));
   r = await send({ action: 'check', ids: [em, soc] });
-  ok('the owner\'s check carries the Quinn label for each draft (social included)', r.r && r.r.results[em].quinn === 'Not checked by Quinn' && r.r.results[soc].ok === true && r.r.results[soc].quinn === 'Not checked by Quinn', JSON.stringify(r.r || r.err.message));
+  ok('the owner\'s check carries the Quinn label for each draft (social included)', r.r && r.r.results[em].quinn === 'Not checked by Lincoln' && r.r.results[soc].ok === true && r.r.results[soc].quinn === 'Not checked by Lincoln', JSON.stringify(r.r || r.err.message));
 
   t = await tool('quinn', 'file_report', { title: 'Weekly check', text: 'All drafts read.' });
   const qrep = t.json && t.json.item_id;
@@ -218,7 +218,7 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   ok('Quinn flags it: quinn.state flagged with the reason (legacy fields kept)', !t.isError && item(em).quinn.state === 'flagged' && item(em).quinn.reason === 'Quote is not attached.' && item(em).verified === false && item(em).quinnNote === 'Quote is not attached.', t.text);
   ok('the check records which key made it, on the item itself', item(em).quinn.keyId === sha(KEYS.quinn).slice(0, 12) && item(em).quinn.botId === 'quinn', JSON.stringify(item(em).quinn));
   r = await send({ action: 'sent', id: em, subject: 'Your gutter quote', body: 'Hi Maria, the quote is attached.' });
-  ok('send without confirm while flagged → "Quinn flagged: <reason>"', !!r.err && r.err.code === 'failed-precondition' && /Quinn flagged: Quote is not attached\./.test(r.err.message) && item(em).status === 'pending', r.err && r.err.message);
+  ok('send without confirm while flagged → "Lincoln flagged: <reason>"', !!r.err && r.err.code === 'failed-precondition' && /Lincoln flagged: Quote is not attached\./.test(r.err.message) && item(em).status === 'pending', r.err && r.err.message);
   r = await send({ action: 'sent', id: em, subject: 'Your gutter quote', body: 'Hi Maria, the quote is attached.', confirmUnverified: true });
   ok('…with confirmUnverified: sent, and the item records what Quinn said at send time', r.r && r.r.ok === true && item(em).status === 'sent_by_owner' && item(em).quinnAtSend === 'flagged', r.err ? r.err.message : JSON.stringify(item(em)));
 
@@ -266,8 +266,8 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
     { id: 'r1', kind: 'draft_email', leadId: 'q1', bot: 'Tucker', botId: 'tucker', title: 'Hello', text: 'Hi', fromAddress: 'jd@example.test', status: 'pending', companyId: 'co1' },
   ];
   const to = { ok: true, to: 'maria@example.test', name: 'Maria' };
-  const CHECK = { u1: Object.assign({ quinn: 'Quinn flagged: price is wrong' }, to), p1: Object.assign({ quinn: null }, to), t1: { ok: true, to: '+15135550147', name: 'Maria', quinn: 'Not checked by Quinn' },
-    m1: Object.assign({ quinn: 'Not checked by Quinn' }, to), s1: { ok: true, quinn: 'Not checked by Quinn' }, r1: Object.assign({ quinn: null }, to) };
+  const CHECK = { u1: Object.assign({ quinn: 'Lincoln flagged: price is wrong' }, to), p1: Object.assign({ quinn: null }, to), t1: { ok: true, to: '+15135550147', name: 'Maria', quinn: 'Not checked by Lincoln' },
+    m1: Object.assign({ quinn: 'Not checked by Lincoln' }, to), s1: { ok: true, quinn: 'Not checked by Lincoln' }, r1: Object.assign({ quinn: null }, to) };
   let checkFails = false, checkHold = null;
   const inboxGlobals = () => ({
     location: { search: '', pathname: '/pro/dashboard.html', hash: '', assign(h) { assigned.push(h); } }, history: { replaceState() {} }, navigator: { userAgent: '' },
@@ -298,12 +298,12 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   const dom = ctx.__dom;
   const row = (id) => ctx.document.getElementById('aiItem-' + id);
   ok('the check asked about every draft', calls.some((c) => c.name === 'agentDraftAction' && c.payload.action === 'check' && c.payload.ids.join() === 'u1,p1,t1,m1,s1,r1'), JSON.stringify(calls));
-  ok('a flagged draft shows "Quinn flagged: <reason>"; a passed one shows no warning', row('u1') && /Quinn flagged: price is wrong/.test(row('u1').textContent) && row('p1') && !/Quinn flagged|Not checked by Quinn/.test(row('p1').textContent));
+  ok('a flagged draft shows "Lincoln flagged: <reason>"; a passed one shows no warning', row('u1') && /Lincoln flagged: price is wrong/.test(row('u1').textContent) && row('p1') && !/Lincoln flagged|Not checked by Lincoln/.test(row('p1').textContent));
   const mark = (id) => ctx.document.querySelector('#aiItem-' + id + ' [data-ai-act="mailsent"]');
   confirmAnswer = false;
   kit.click(dom, mark('u1'));
   await new Promise((res) => setTimeout(res, 20));
-  ok('tapping send on it asks ONE extra confirm naming why; saying no sends nothing', confirms.length === 1 && /Quinn flagged: price is wrong/.test(confirms[0]) && !calls.some((c) => c.payload.action === 'sent'), JSON.stringify(confirms));
+  ok('tapping send on it asks ONE extra confirm naming why; saying no sends nothing', confirms.length === 1 && /Lincoln flagged: price is wrong/.test(confirms[0]) && !calls.some((c) => c.payload.action === 'sent'), JSON.stringify(confirms));
   confirmAnswer = true;
   kit.click(dom, mark('u1'));
   await new Promise((res) => setTimeout(res, 20));
@@ -320,7 +320,7 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   confirmAnswer = false;
   let ev = kit.click(dom, sel('t1', 'text'));
   await tick();
-  ok('text: the tap asks the Quinn confirm; on no, nothing is logged and Messages does not open', ev.defaultPrevented && confirms.length === 3 && /Not checked by Quinn/.test(confirms[2]) && sentOf('t1').length === 0 && assigned.length === 0, JSON.stringify({ confirms, assigned }));
+  ok('text: the tap asks the Quinn confirm; on no, nothing is logged and Messages does not open', ev.defaultPrevented && confirms.length === 3 && /Not checked by Lincoln/.test(confirms[2]) && sentOf('t1').length === 0 && assigned.length === 0, JSON.stringify({ confirms, assigned }));
   confirmAnswer = true;
   kit.click(dom, sel('t1', 'text'));
   await tick();
@@ -338,7 +338,7 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   await tick();
   ok('mail: Mark sent afterwards does not ask again, and logs confirmUnverified', confirms.length === 6 && sentOf('m1').length === 1 && sentOf('m1')[0].payload.confirmUnverified === true, JSON.stringify(sentOf('m1')));
   // Send to Social Studio (social_draft).
-  ok('social: the draft shows "Not checked by Quinn"', /Not checked by Quinn/.test(row('s1').textContent));
+  ok('social: the draft shows "Not checked by Lincoln"', /Not checked by Lincoln/.test(row('s1').textContent));
   confirmAnswer = false;
   kit.click(dom, sel('s1', 'social'));
   await tick();
@@ -348,19 +348,19 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   await tick();
   ok('social: on yes, it goes to Social Studio', confirms.length === 8 && added.length === 1, JSON.stringify(added));
   // Quinn's verdict changed after the inbox opened: the server refuses; the next tap asks.
-  sentFail.r1 = 'Quinn flagged: wrong name — confirm to send anyway.';
+  sentFail.r1 = 'Lincoln flagged: wrong name — confirm to send anyway.';
   kit.click(dom, sel('r1', 'mailsent'));
   await tick();
   ok('stale: a draft that read as passed is refused by the server, with no confirm yet', confirms.length === 8 && sentOf('r1').length === 1 && !sentOf('r1')[0].payload.confirmUnverified);
   kit.click(dom, sel('r1', 'mailsent'));
   await tick();
-  ok('stale: the next tap asks the confirm with the new reason, then sends with confirmUnverified', confirms.length === 9 && /^Quinn flagged: wrong name\. Send\?$/.test(confirms[8]) && sentOf('r1').length === 2 && sentOf('r1')[1].payload.confirmUnverified === true, JSON.stringify(confirms[8]));
+  ok('stale: the next tap asks the confirm with the new reason, then sends with confirmUnverified', confirms.length === 9 && /^Lincoln flagged: wrong name\. Send\?$/.test(confirms[8]) && sentOf('r1').length === 2 && sentOf('r1')[1].payload.confirmUnverified === true, JSON.stringify(confirms[8]));
 
   // The check never answered (offline / cold start): a social draft still asks.
   checkFails = true;
   const c2 = await loadInbox();
   const n0 = confirms.length, a0 = added.length;
-  ok('check failed: the social draft shows "Not checked by Quinn"', /Not checked by Quinn/.test(c2.document.getElementById('aiItem-s1').textContent));
+  ok('check failed: the social draft shows "Not fact-checked yet"', /Not fact-checked yet/.test(c2.document.getElementById('aiItem-s1').textContent));
   confirmAnswer = false;
   kit.click(c2.__dom, c2.document.querySelector('#aiItem-s1 [data-ai-act="social"]'));
   await tick();
@@ -375,7 +375,7 @@ const audits = () => [...DB.docs.entries()].filter(([k]) => /^agent_audit\//.tes
   const n1 = confirms.length, b3 = c3.document.querySelector('#aiItem-s1 [data-ai-act="social"]');
   if (b3) kit.click(c3.__dom, b3);
   await tick();
-  ok('check still running: Send to Social Studio asks the confirm; on no, nothing is added', !!b3 && confirms.length === n1 + 1 && /^Not checked by Quinn/.test(confirms[n1] || '') && added.length === a0, JSON.stringify(confirms.slice(n1)));
+  ok('check still running: Send to Social Studio asks the confirm; on no, nothing is added', !!b3 && confirms.length === n1 + 1 && /^Not fact-checked yet/.test(confirms[n1] || '') && added.length === a0, JSON.stringify(confirms.slice(n1)));
   release();
   checkHold = null;
   await tick();

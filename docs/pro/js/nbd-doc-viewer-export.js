@@ -168,7 +168,10 @@
       // Clone the body so we don't mutate what the user is viewing.
       // Wait briefly for images to load inside the clone — photo
       // reports have external Firebase Storage URLs that need time.
-      const clone = body.cloneNode(true);
+      // importNode, not cloneNode: a parsed document has no window, so its
+      // images never load. Nothing was fetched in the 2 seconds below, and
+      // html2pdf placed its page breaks with every photo 0px tall.
+      const clone = document.importNode(body, true);
       // Give images 2 seconds to load before generating PDF
       await new Promise(r => setTimeout(r, 2000));
       worker = building = window.html2pdf().set(opt).from(clone);

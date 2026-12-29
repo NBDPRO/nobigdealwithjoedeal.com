@@ -125,7 +125,7 @@
     const ids = new Set(list.map((j) => j.id));
     const first = list[0].id;
     for (const e of expenses || []) {
-      if (!e || e.costType !== 'direct') continue;
+      if (!e || e.deleted === true || e.costType !== 'direct') continue; // a voided row never counts
       // A credit / refund row (flag costCredits, stored positive) nets the job's cost down.
       const raw = parseInt(e.amountCents, 10) || 0;
       const c = e.entryType === 'credit' ? -raw : raw;

@@ -324,23 +324,6 @@ function keptRepForRequest(db, req, row, leadId, knownLead) {
 }
 
 /**
- * The user record of the rep a homeowner page SHOWS (keptRepForRequest names who): the kept rep's own record, else, when that record
- * does not exist or cannot be read, the link owner's (`ownDoc` when the caller already holds it, else it is read). The portal page's
- * card and the rating answer's review link, and the share preview's rep name, all come through here so they never disagree.
- */
-async function shownRepDoc(db, shownUid, ownUid, ownDoc) {
-  if (shownUid && shownUid !== ownUid) {
-    try {
-      const s = await db.doc('users/' + shownUid).get();
-      if (s.exists) return s.data() || {};
-    } catch (_) { /* the link owner's card still renders */ }
-  }
-  if (ownDoc) return ownDoc;
-  const o = await db.doc('users/' + ownUid).get();
-  return o.exists ? (o.data() || {}) : {};
-}
-
-/**
  * Is a deal link (deal_accept_tokens, server-written) a link of company `cid`? By the company it names. A link that names no company, or
  * names its own rep's uid (close-board.js saves a deal that way when the rep's claims had not loaded, and the link copies it), is judged on
  * that rep: he has to be somebody in the company (repInCompany; a users record that cannot be read is an error to the caller).
@@ -591,5 +574,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, dealLinkFirstLead, mergedPrimaryEstimate, dealLinkSameCustomer, dealLinkStamp, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, dealLinkInCompany, keptDealTarget, dealLinkFirstLead, mergedPrimaryEstimate, dealLinkSameCustomer, dealLinkStamp, mergedAwayState, keeperHeldState, removedMergedDups,
 };

@@ -61,6 +61,16 @@
       { id: 'cash', label: 'Cash collected', sel: '[data-cash-slot="focus"]' },
       { id: 'closesweek', label: 'What closes this week', sel: '[data-cwk-slot="focus"]' },
     ],
+    huddle: [
+      { id: 'nextstop', label: 'Next stop', sel: '[data-ns-slot="huddle"]' },
+      { id: 'callback', label: 'Call back now', sel: '[data-stl-slot="huddle"]' },
+      { id: 'tiles', label: 'Numbers', sel: '#nbdHuddleRoot .hu-tiles' },
+      { id: 'route', label: 'Today\'s route', sel: '#nbdHuddleRoot .hu-route' },
+      { id: 'needs', label: 'Needs a decision', sel: '#nbdHuddleRoot .hu-needs' },
+      { id: 'crews', label: 'Crew readiness', sel: '#nbdHuddleRoot .hu-crews' },
+      { id: 'cash', label: 'Cash collected', sel: '[data-cash-slot="huddle"]' },
+      { id: 'closesweek', label: 'What closes this week', sel: '[data-cwk-slot="huddle"]' },
+    ],
     crew: [
       { id: 'nextstop', label: 'Next stop', sel: '[data-ns-slot="crew"]' },
       { id: 'closesweek', label: 'What closes this week', sel: '[data-cwk-slot="crew"]' },
@@ -78,7 +88,7 @@
       { id: 'closesweek', label: 'What closes this week', sel: '[data-cwk-slot="mission"]' },
     ],
   };
-  var NAMES = { classic: 'Classic', bento: 'Bento Board', island: 'Island Dock', field: 'Field App', focus: 'Focus Mode', crew: 'Crew Calendar', inbox: 'Triage Inbox', mission: 'Mission Control' };
+  var NAMES = { classic: 'Classic', bento: 'Bento Board', island: 'Island Dock', field: 'Field App', focus: 'Focus Mode', huddle: 'Morning Huddle', crew: 'Crew Calendar', inbox: 'Triage Inbox', mission: 'Mission Control' };
   var LS_KEY = 'nbd_card_prefs';
   var MAX_USERS = 8;
 

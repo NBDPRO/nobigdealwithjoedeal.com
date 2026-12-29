@@ -81,6 +81,9 @@
   var RETIRED = ['RFG 240-GAF-HD', 'RFG 240-GAF-UHD'];
   // Lines GAF still makes that NBD does not sell. Other companies keep them.
   var NOT_SOLD_BY_NBD = ['RFG ARM-GAF', 'RFG 240-GAF-CS', 'RFG CAM2-GAF', 'RFG GS-GAF', 'RFG SL-GAF'];
+  // Reads like a charge for registering a warranty, which NBD never adds to a quote (J-090, 2026-12-28).
+  // A template that already carries one keeps it, so no saved quote or template total moves.
+  var REGISTRATION_LINES = ['WAR MFG'];
   // The only shingles that may be called Class 4 (UL 2218).
   var CLASS_4 = ['RFG 240-GAF-UHDZ', 'RFG 240-TAMKO-SFFLEX', HAIL];
 
@@ -139,7 +142,23 @@
   function offered(code) {
     var c = String(code || '');
     if (RETIRED.indexOf(c) !== -1) return false;
-    return !(isPlatform() && NOT_SOLD_BY_NBD.indexOf(c) !== -1);
+    return !(isPlatform() && (NOT_SOLD_BY_NBD.indexOf(c) !== -1 || REGISTRATION_LINES.indexOf(c) !== -1));
+  }
+
+  /**
+   * After a swap (before → after, same length): drop a line only when the swap
+   * landed it on a code another line already has. Two lines SAVED with the same
+   * code (two jobs on one quote, or a garage beside the house) are two lines and
+   * both stay: dropping one took its price off a reopened quote.
+   */
+  function dropCollided(before, after) {
+    var first = {};
+    return after.filter(function (x, i) {
+      var c = x && x.code, was = before[i] && before[i].code;
+      if (!c) return true;
+      if (!(c in first)) { first[c] = was; return true; }
+      return first[c] === was;
+    });
   }
 
   /**
@@ -150,7 +169,7 @@
    * eaves and the whole deck also drops a typed quantity.
    */
   function applyToScope(scope, tier, brand, opts) {
-    var list = scope || [], changed = false, seen = {};
+    var list = scope || [], changed = false;
     var skipShingle = !!opts && opts.shingle === false;
     var out = list.map(function (x) {
       var slot = x && slotOf(x.code);
@@ -165,13 +184,8 @@
         delete n.overrides.qty;
       }
       return n;
-    }).filter(function (x) {
-      var c = x && x.code;
-      if (c && seen[c]) { changed = true; return false; }
-      if (c) seen[c] = true;
-      return true;
     });
-    return changed ? out : list;
+    return changed ? dropCollided(list, out) : list;
   }
 
   /**
@@ -237,6 +251,25 @@
   /** The name a customer reads. Economy names no shingle line (Joe). */
   function customerName(code, tier, name) {
     return (tier === 'economy' && isShingleCode(code) && isPlatform()) ? ECONOMY_NAME : name;
+  }
+
+  /**
+   * On a TAMKO roof priced as one package, the jobsite protection line has no price of its own, and its
+   * catalog name ("... & Warranty Registration") belongs to GAF System Plus. Say what the line is. NBD only.
+   * Never used on a line that carries a price: the name must keep saying what is charged.
+   */
+  function packageLineName(code, name, lines) {
+    return (code === 'LAB JSP-SYS' && isPlatform() && brandOf(lines) === 'tamko') ? 'Jobsite Protection (Tarps/Ground Cover)' : name;
+  }
+
+  /**
+   * On an itemized insurance scope that same line is priced, and its price holds the cost of registering a GAF
+   * System Plus warranty. A TAMKO roof never gets that warranty, so a new TAMKO scope carries plain jobsite
+   * protection instead (Joe, 2026-12-27: "Take it out"). Nor does another maker's roof (2026-12-28). GAF, Economy
+   * (no maker named), a cash package and every saved estimate keep the line. NBD only.
+   */
+  function insuranceLineCode(code, lines, tier) {
+    return (code === 'LAB JSP-SYS' && tier !== 'economy' && isPlatform() && !!shingleOf(lines) && brandOf(lines) !== 'gaf') ? 'LAB JSP' : code;
   }
 
   // TAMKO Shield needs three TAMKO accessories from different categories and a
@@ -347,7 +380,7 @@
     VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME,
     isPlatform: isPlatform, makerOf: makerOf, isShingleCode: isShingleCode, shingleOf: shingleOf, brandOf: brandOf,
     brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, tierOfShingle: tierOfShingle, offered: offered,
-    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
+    applyToScope: applyToScope, dropCollided: dropCollided, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, packageLineName: packageLineName, insuranceLineCode: insuranceLineCode, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
     cardBrand: cardBrand, tierCard: tierCard, beyondParts: beyondParts
   };
   if (typeof window !== 'undefined') window.NBDRoofSystems = API;

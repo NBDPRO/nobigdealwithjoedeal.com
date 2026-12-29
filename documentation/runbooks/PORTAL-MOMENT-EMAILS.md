@@ -46,3 +46,21 @@ The wording lives in `MOMENT_COPY` in `functions/portal-moments.js`, the only pl
 ## The link
 
 An existing live portal link with at least 7 days left is reused. Otherwise a fresh 30-day link is minted through `functions/portal-token-mint.js`, the same writer the CRM's portal button now uses.
+
+## The signed copy draft (2026-12-22)
+
+`functions/signed-copy-draft.js`. Same idea, its own switch: after a customer signs, their signed copy becomes one
+**draft** in Docs to review (`leads/{id}/doc_drafts/signedcopy_*`, kind `signed_copy`). Nothing goes out until the rep
+presses Send. **Off by default for every company**, and off means nothing is made.
+
+- **On for NBD:** in Firestore, document `messaging_controls/automations`, field `signedCopyEmail` = `true` (boolean).
+  The customer master switch and the email switch must be on too. There is no env flag. The Messaging Center shows the
+  row "Signed copy email (draft only)" but, like its neighbors, has no on/off button for it.
+- **On for another company:** the field above, plus `companyProfile/{companyId}` field `signedCopyDrafts` = `true`.
+- **When:** a document signed through an emailed or handed-over signing link. An e-sign envelope already emails its
+  signed PDF to each signer, so it makes a draft only for a signer whose PDF did not go out.
+- **No draft:** no email for the signer on this customer (the "Document signed" bell says so), do not contact, archived,
+  or a kind of paper the project page never shows (`functions/portal-doc-policy.js`).
+- **At Send:** the draft send's checks run (kill switch, do not contact, the address is still on the customer). The
+  email is transactional, like the e-sign copies, so the marketing unsubscribe list does not block it. Send then shares
+  the document on the customer's project page, and the email links to that page.

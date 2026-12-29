@@ -36,7 +36,7 @@
   function _v2Brand() {
     let b = null;
     try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { b: b || {}, isNbd };
   }
   function _v2PreparedBy() {
@@ -102,6 +102,23 @@
     if (typeof cfg.checkTierShingles === 'function' && !cfg.checkTierShingles(tier, [it]).ok) return swap.to;
     return prev;
   }
+  // A swap that lands on a code the scope already has leaves one line; lines SAVED
+  // with the same code both stay (roof-systems.js dropCollided).
+  function _dropCollided(before, after) {
+    const rs = window.NBDRoofSystems;
+    return rs && rs.dropCollided ? rs.dropCollided(before, after) : after;
+  }
+  // A quote can hold the same code twice (two jobs, or a garage beside the house).
+  // Each line has its own key: the code, then CODE~2, CODE~3 in scope order. The
+  // engine keeps that order, so a drawn or saved line finds its own entry.
+  function _lineKeys(list) {
+    const n = {};
+    return (list || []).map((x) => { const c = String((x && x.code) || ''); n[c] = (n[c] || 0) + 1; return n[c] > 1 ? c + '~' + n[c] : c; });
+  }
+  function _entryOf(key, scope) {
+    const list = scope || state.scope || [];
+    return list[_lineKeys(list).indexOf(key)];
+  }
   function _v2EnforceTierShingles(tier) {
     const cfg = window.NBD_ESTIMATE_CONFIG;
     const swap = _V2_TIER_SWAP[tier];
@@ -111,8 +128,8 @@
     if (!cat || typeof cat.find !== 'function' || !cat.find(to)) return 0;
     let swapped = 0;
     let fromCode = null;
-    const seen = new Set();
-    state.scope = (state.scope || []).map(x => {
+    const before = state.scope || [];
+    const after = before.map(x => {
       const it = cat.find(x.code);
       if (!it || !cfg.isShingleItem(it) || it.code === to || !swap.when(it)) return x;
       swapped++;
@@ -124,7 +141,8 @@
       const n = Object.assign({}, x, { code: to });
       delete n.savedCost;
       return n;
-    }).filter(x => { if (seen.has(x.code)) return false; seen.add(x.code); return true; });
+    });
+    if (swapped) state.scope = _dropCollided(before, after);
     if (swapped && tier === 'beyond') state._shingleBeforeBeyond = fromCode;
     if (swapped && typeof window.showToast === 'function') {
       const toItem = cat.find(to);
@@ -160,8 +178,9 @@
     { economy: 'RFG RIDG-VNT', good: 'RFG RIDG-VNT', better: 'RFG RIDG-VNT', best: 'RFG RIDG-VNT-PR', beyond: 'RFG RIDG-VNT-PR' },
     { economy: 'RFG NAIL-C',   good: 'RFG NAIL-C',   better: 'RFG NAIL-C',   best: 'RFG NAIL-R',      beyond: 'RFG NAIL-LUMA' },
   ];
+  const VALLEY_METAL = /^RFG VLY-(W|OPN)$/;
   function _v2TierPartsApply() {
-    return state.mode === 'line-item' && state.jobMode !== 'insurance';
+    return (state.mode === 'line-item' || state.modeForced === true) && state.jobMode !== 'insurance';
   }
   // The scope with each slot line on `tier`'s code. Pure: returns the same
   // array when nothing changes. A swapped line drops its saved cost basis
@@ -179,17 +198,18 @@
     const cat = window.NBD_XACT_CATALOG;
     if (!list.length || !cat || typeof cat.find !== 'function') return list;
     let changed = false;
-    const seen = new Set();
     const out = list.map((x) => {
       const slot = x && !(rs && rs.slotOf(x.code)) && _V2_TIER_PARTS.find((sl) => Object.keys(sl).some((t) => sl[t] === x.code));
       const to = slot && slot[tier];
       if (!to || to === x.code || !cat.find(to)) return x;
+      // Valleys picked as another style: a tier's parts never bring valley metal back.
+      if (VALLEY_METAL.test(to) && !VALLEY_METAL.test(x.code) && _valleyMetalUnpicked()) return x;
       changed = true;
       const n = Object.assign({}, x, { code: to });
       delete n.savedCost;
       return n;
-    }).filter((x) => { const c = x && x.code; if (seen.has(c)) { changed = true; return false; } seen.add(c); return true; });
-    return changed ? out : list;
+    });
+    return changed ? _dropCollided(list, out) : list;
   }
   // For a price at another tier (the tier cards, the deal room, the stored
   // tierRows): that tier's parts, or the scope as it stands for the current one.
@@ -244,8 +264,25 @@
     // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
     const next = rs.applyToScope(state.scope, rs.tierOfShingle(rs.shingleOf(state.scope), state.tier), brand);
     if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
+    if (state.jobMode === 'insurance') _syncMakerWarranty();
     render();
     saveDraftDebounced();
+  }
+  // Changing the maker takes the GAF warranty registration cost off a roof that is
+  // no longer GAF's, and puts it back with GAF (roof-systems.js insuranceLineCode).
+  function _syncMakerWarranty() {
+    const rs = window.NBDRoofSystems;
+    let changed = false;
+    const next = (state.scope || []).map((x) => {
+      const was = x.warrantyLine || x.code;
+      const to = was === 'LAB JSP-SYS' ? rs.insuranceLineCode(was, state.scope, state.tier) : x.code;
+      if (to === x.code) return x;
+      changed = true;
+      const n = Object.assign({}, x, { code: to, warrantyLine: was });
+      delete n.savedCost;
+      return n;
+    });
+    if (changed) { state.scope = next; state._reopenedClean = false; }
   }
   function _v2PaintRoofBrand() {
     const rs = window.NBDRoofSystems;
@@ -378,6 +415,8 @@
       // multiply by $8.50/LF. Previously had no UI controls so the
       // rep couldn't enable them in per-SQ mode at all.
       hasChimneyFlash: false,
+      chimneyLarge: false,
+      smallBuilding: false,
       hasSkylightFlash: false,
       valleyMetalLf: 0,
       guttersLf: 0,
@@ -409,6 +448,10 @@
     // 'YYYY-MM-DD' or '' (blank = 30 days from the estimate date). Saved on
     // the estimate doc as validThrough; the PDF prints from the same value.
     validThrough: '',
+    // Roof details (2026-12-28): how the valleys are done, the pipe boot color
+    // and the drip edge color. '' = not picked: no line on the quote, and a
+    // reminder on this screen (estimate-scope-standard.js). They price nothing.
+    roofDetails: { valley: '', boot: '', drip: '' },
     // Game plan row 20 (2026-12-17): two per-estimate choices, both OFF by
     // default so no saved estimate's total moves. ohpInPrices carries the
     // Overhead & Profit in the line prices (same total, no O&P line on the
@@ -416,6 +459,9 @@
     // (the total drops by the tax). Saved with the estimate and reopened.
     ohpInPrices: false,
     noSalesTax: false,
+    // Does this job's town need a permit? Answered on the job template screen
+    // (2026-12-26); false takes the permit out of the per-square price.
+    permitNeeded: null,
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -433,6 +479,10 @@
     // source 'custom' (code 'SVC CUSTOM-<n>'), so it saves, reopens and
     // prints like any flat fee. An OPTIONAL add-on lives here instead: listed
     // with its price, never in the total ({ code, desc, amount }).
+    // Options (2026-12-26): "Option 1 or Option 2", the customer has one. Every
+    // option carries `option: <n>`; the picked one is an ordinary base line in
+    // passThru, the others wait here. A flat line may also carry `cost`: what
+    // it costs the company, for the margin only (saved as lineCosts, on no paper).
     optionalLines: [],
     // Overhead & profit, per estimate. null = as before (the shop's O&P
     // rates); false = no O&P (the "No overhead & profit" box); true = on. The
@@ -467,6 +517,10 @@
     // replacement presets, the V3 Repair-or-roof choice, Job Template
     // inserts, and the rep's "This is repair work" button; saved and reopened.
     workKind: null,
+    // A new cash roof is quoted as a package (_syncCashRoof): modeForced = the builder
+    // switched it. cashByLine = reopened from one saved by line, which stays by line.
+    modeForced: false,
+    cashByLine: false,
     // Margin floor (2026-11-17, js/margin-floor.js): the private note kept when an
     // owner or admin confirms sending this estimate under the company's floor
     // ({ by, role, marginPct, floorPct, atMs }), else null. Saved and reopened;
@@ -488,7 +542,11 @@
     // A discount the rep is thinking about, in cents before tax (2026-12-17).
     // A what-if for the internal line under the total: it never changes the
     // price, is never saved, and no customer document reads it.
-    discountWhatIfCents: null
+    discountWhatIfCents: null,
+    // Who does the work and what they are paid (2026-12-25, margin-floor.js
+    // crewPlan), for the internal profit line. Saved and reopened; it prices
+    // nothing and no customer document reads it.
+    crewPlan: {}
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -500,14 +558,16 @@
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
-    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax,
-    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
+    roofDetails: state.roofDetails,
+    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
+    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
     optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
+    crewPlan: state.crewPlan,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -519,7 +579,7 @@
   // fields NBDCustomerEstimateRows.estimateWarranty() reads; they are copied
   // off the saved doc, carried on every estimate this builder produces, and
   // re-saved with it. null when the doc is not a Job Template estimate.
-  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage'];
+  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage', 'garageRoof'];
   function _jobTypeFieldsOf(doc) {
     if (!doc) return null;
     const out = {};
@@ -614,10 +674,25 @@
     if (!B || typeof B.effectiveAddonPrices !== 'function') return;
     let p;
     try { p = B.effectiveAddonPrices() || {}; } catch (_) { return; }
+    // Two stories or more: the label shows the price those gutters are charged at.
+    if (typeof B.gutterRateFor === 'function') p = Object.assign({}, p, { guttersLf: B.gutterRateFor(p, (state.measurements || {}).stories) });
     document.querySelectorAll('#estV2Modal [data-addon-price]').forEach(el => {
       const v = p[el.getAttribute('data-addon-price')];
       if (v != null && v !== '' && Number.isFinite(Number(v))) el.textContent = _fmtTotal(v);
     });
+  }
+
+  // Two boxes that only mean something once the company set the price behind them.
+  function _refreshCompanyBoxes() {
+    const B = window.EstimateBuilderV2;
+    if (!B || typeof B.minHouseSqOf !== 'function') return;
+    const cp = (window._companyProfile && window._companyProfile.pricing) || {};
+    const minSq = B.minHouseSqOf(cp.minHouseSq);
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+    show('v2chimneyLargeRow', Number((cp.addonPrices || {}).chimneyFlashLarge) > 0);
+    show('v2smallBuildingRow', minSq > 0);
+    const n = document.getElementById('v2minHouseSq');
+    if (n) n.textContent = minSq ? String(minSq) : '';
   }
 
   // Tier buttons show the name the homeowner reads (Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads:
@@ -697,6 +772,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
+      .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
          portrait, small laptops, and phones. */
@@ -928,6 +1004,7 @@
          The whole row is the <label> now (.v2-check), so any tap on it
          toggles; the text span keeps the field-label look. */
       .v2-check { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+      .v2-check[hidden] { display:none; }
       .v2-check > span {
         flex:1; font-size:9px; text-transform:uppercase;
         letter-spacing:.1em; color:var(--m,#888);
@@ -936,6 +1013,18 @@
       .v2-custom-row { display:flex; gap:8px; margin-bottom:6px; }
       .v2-custom-row input#v2customDesc { flex:2; }
       .v2-custom-row input#v2customAmt { flex:1; min-width:80px; }
+      .v2-custom-cost { margin-bottom:6px; }
+      .v2-custom-cost[hidden] { display:none; }
+      /* Roof details on the quote (2026-12-28). */
+      .v2-field[hidden] { display:none; }
+      .v2-rd-title { font-size:13px; font-weight:700; color:var(--m,#888); margin:4px 0 8px; }
+      .v2-rd-row { display:flex; gap:8px; margin-top:8px; }
+      .v2-rd-row > div { flex:1; min-width:0; }
+      .v2-rd-note { margin-top:6px; font-size:12px; line-height:1.5; color:var(--m,#888); overflow-wrap:anywhere; }
+      .v2-opt-use {
+        background:none; border:1px solid var(--br,#2a2f35); color:inherit; border-radius:4px;
+        padding:4px 10px; min-height:44px; cursor:pointer; white-space:nowrap;
+      }
       .v2-custom-add {
         background:var(--bg,#0a0c0f); border:1px solid var(--br,#2a2f35);
         color:inherit; border-radius:4px; padding:8px 12px; cursor:pointer;
@@ -1183,6 +1272,17 @@
       .v2-mbu-row { display:flex; justify-content:space-between; gap:8px; color:var(--t,#e8eaf0); }
       .v2-mbu-total { font-weight:700; border-top:1px solid var(--br,#2a2f35); margin-top:2px; padding-top:2px; }
       .v2-mbu-note { color:var(--m,#888); }
+      /* Who does the work and what they are paid (2026-12-25, margin-floor.js crewPanelHtml). Internal. */
+      .v2-crew { margin-top:12px; }
+      .v2-crew-row { display:flex; gap:8px; }
+      .v2-crew-row .v2-field { flex:1; min-width:0; }
+      .v2-crew-line { display:grid; grid-template-columns:1fr 76px 84px; gap:8px; align-items:center; padding:3px 0; font-size:12px; color:var(--t,#e8eaf0); }
+      .v2-crew-line input { width:100%; min-height:44px; box-sizing:border-box; background:var(--s2,#181c22); color:var(--t,#e8eaf0); border:1px solid var(--br,#2a2f35); border-radius:4px; padding:6px 8px; font:inherit; }
+      .v2-crew-line .ui-money { text-align:right; }
+      .v2-crew summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--m,#888); cursor:pointer; }
+      .v2-crew summary::after { content:'+'; font-size:16px; }
+      .v2-crew details[open] summary::after { content:'−'; }
+      .v2-crew .v2-mbu-note { font-size:12px; margin:4px 0; }
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
@@ -1399,6 +1499,10 @@
             <label>Raw Roof Area (SF)</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
           </div>
+          <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
+          <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
+            📎 Import a QuickMeasure PDF
+          </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
             <select id="v2pitch" data-field="pitch">
@@ -1440,6 +1544,14 @@
             <input type="number" id="v2valleyLf" placeholder="e.g. 32" data-field="valleyLf">
           </div>
           <div class="v2-field">
+            <label>Wall LF (roof meets a wall)</label>
+            <input type="number" id="v2wallLf" placeholder="e.g. 24" data-field="wallLf">
+          </div>
+          <div class="v2-field">
+            <label>Eave overhang (inches)</label>
+            <input type="number" id="v2eaveOverhangIn" placeholder="e.g. 12" min="0" data-field="eaveOverhangIn" title="Ice and water adds a second 3 ft course when one won't reach 24 in. inside the wall.">
+          </div>
+          <div class="v2-field">
             <label>Pipes (count)</label>
             <input type="number" id="v2pipes" placeholder="e.g. 4" data-field="pipes">
           </div>
@@ -1479,6 +1591,10 @@
             <span>Cut-up Roof (+3% waste + $15/SQ)</span>
             <input type="checkbox" id="v2cutup" data-field="cutUpRoof">
           </label>
+          <label class="v2-field inline v2-check" for="v2smallBuilding" id="v2smallBuildingRow" hidden>
+            <span>Garage, shed, porch or repair (no <span id="v2minHouseSq"></span> SQ minimum)</span>
+            <input type="checkbox" id="v2smallBuilding" data-field="smallBuilding">
+          </label>
 
           <!-- Wave 143: per-SQ mode add-ons. Drive the
                estimate-builder-v2.js calculatePerSq() add-on prices
@@ -1490,6 +1606,10 @@
           <label class="v2-field inline v2-check" for="v2chimneyFlash">
             <span>Chimney Flashing (+<span data-addon-price="chimneyFlash">$425</span>)</span>
             <input type="checkbox" id="v2chimneyFlash" data-field="hasChimneyFlash">
+          </label>
+          <label class="v2-field inline v2-check" for="v2chimneyLarge" id="v2chimneyLargeRow" hidden>
+            <span>Large chimney (flashing is <span data-addon-price="chimneyFlashLarge"></span>)</span>
+            <input type="checkbox" id="v2chimneyLarge" data-field="chimneyLarge">
           </label>
           <label class="v2-field inline v2-check" for="v2skylightFlash">
             <span>Skylight Flashing (+<span data-addon-price="skylightFlash">$350</span>)</span>
@@ -1608,16 +1728,52 @@
           <div class="v2-field v2-custom" id="v2customLines">
             <label for="v2customDesc">Custom line: your words, one flat price</label>
             <div class="v2-custom-row">
-              <input type="text" id="v2customDesc" maxlength="120" placeholder="e.g. Seal and flash the wall joint" autocomplete="off">
+              <input type="text" id="v2customDesc" maxlength="600" placeholder="e.g. Seal and flash the wall joint" autocomplete="off">
               <input type="text" id="v2customAmt" inputmode="decimal" placeholder="$ price" autocomplete="off">
             </div>
             <label class="v2-field inline v2-check" for="v2customOpt">
               <span>Optional add-on (listed apart, not in the total)</span>
               <input type="checkbox" id="v2customOpt">
             </label>
+            <label class="v2-field inline v2-check" for="v2customPick">
+              <span>One of the options (Option 1 or 2: only the picked one is in the total)</span>
+              <input type="checkbox" id="v2customPick">
+            </label>
+            <div class="v2-custom-cost" id="v2customCostRow" hidden>
+              <label for="v2customCost">What it costs you (internal, never on the quote)</label>
+              <input type="text" id="v2customCost" inputmode="decimal" placeholder="Blank = not entered" autocomplete="off">
+            </div>
             <button type="button" class="v2-custom-add" data-action="add-custom-line">+ Add line</button>
             <div class="v2-custom-msg" id="v2customMsg" role="status" aria-live="polite"></div>
             <div id="v2optionalList"></div>
+          </div>
+
+          <!-- Roof details (2026-12-28): each one picked prints a line under
+               What Is Included; one left blank prints nothing. -->
+          <div class="v2-field" id="v2roofDetails" role="group" aria-labelledby="v2roofDetailsTitle" hidden>
+            <div class="v2-rd-title" id="v2roofDetailsTitle">Roof details on the quote</div>
+            <label for="v2rdValley">Valleys</label>
+            <select id="v2rdValley" data-roofdetail="valley">
+              <option value="">Not picked</option>
+              <option value="open">Open metal</option>
+              <option value="closed">Closed-cut</option>
+              <option value="california">California style</option>
+              <option value="woven">Woven</option>
+              <option value="none">No valleys on this roof</option>
+            </select>
+            <div class="v2-rd-row">
+              <div>
+                <label for="v2rdBoot">Pipe boot color</label>
+                <input type="text" id="v2rdBoot" data-roofdetail="boot" list="v2rdBootColors" maxlength="40" placeholder="Pick or type" autocomplete="off">
+              </div>
+              <div>
+                <label for="v2rdDrip">Drip edge color</label>
+                <input type="text" id="v2rdDrip" data-roofdetail="drip" list="v2rdDripColors" maxlength="40" placeholder="Pick or type" autocomplete="off">
+              </div>
+            </div>
+            <datalist id="v2rdBootColors"><option value="Black"></option><option value="Brown"></option><option value="Gray"></option><option value="White"></option></datalist>
+            <datalist id="v2rdDripColors"><option value="White"></option><option value="Brown"></option><option value="Black"></option><option value="Mill finish"></option></datalist>
+            <div class="v2-rd-note" id="v2rdNote" role="status" aria-live="polite"></div>
           </div>
 
           <!-- Ohio ORC 4722.04 payment terms (2026-10-11, deposit-rule.js): on an
@@ -1664,6 +1820,7 @@
             <div class="v2-deposit" id="v2deposit" aria-live="polite"></div>
             <div class="v2-rollup" id="v2rollup"></div>
           </div>
+          <div class="v2-crew" id="v2crew" hidden></div>
 
           <div class="v2-field v2-disc" id="v2discountField">
             <label for="v2discountWhatIf">Thinking about a discount? (internal, never on the quote)</label>
@@ -1685,6 +1842,8 @@
             <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="claim-version" title="The like-kind scope only, with quantities and a total: no packages, no upgrades, no payment terms. For insurance documentation">🗂 Claim version</button>
+            <button type="button" id="v2plainScopeBtn" data-action="finalize" data-arg="plain-scope" hidden title="For the insurer: plain names, quantities and one total. The exact products stay on this estimate">📝 Plain scope</button>
+            <button type="button" id="v2buildScopeBtn" data-action="finalize" data-arg="build-scope" hidden title="For the crew: exact products, where they go, how they go on and the photos to take. No prices">🔨 Build scope</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
 
@@ -1858,10 +2017,26 @@
           const d = document.getElementById('v2customDesc');
           const a = document.getElementById('v2customAmt');
           const o = document.getElementById('v2customOpt');
+          const k = document.getElementById('v2customPick');
+          const c = document.getElementById('v2customCost');
           const msg = document.getElementById('v2customMsg');
-          const ok = addCustomLine({ desc: d && d.value, amount: a && a.value, optional: !!(o && o.checked) });
-          if (msg) msg.textContent = ok ? '' : 'Type what the line is and a price, like 450 or 450.00.';
-          if (ok) { if (d) d.value = ''; if (a) a.value = ''; if (o) o.checked = false; }
+          const both = !!(o && o.checked && k && k.checked);
+          const badCost = !!(c && c.value.trim()) && _customCents(c.value) == null;
+          const ok = !both && !badCost && addCustomLine({ desc: d && d.value, amount: a && a.value,
+            optional: !!(o && o.checked), pick: !!(k && k.checked), cost: c && c.value });
+          if (msg) msg.textContent = ok ? '' : both ? 'Tick one box: an add-on, or one of the options.'
+            : badCost ? 'Type your cost like 300 or 300.00, or leave it blank.'
+              : 'Type what the line is and a price, like 450 or 450.00.';
+          // The options box stays ticked: Option 2 comes right after Option 1.
+          if (ok) { if (d) d.value = ''; if (a) a.value = ''; if (c) c.value = ''; if (o) o.checked = false; }
+          break;
+        }
+        case 'use-option':
+          if (target.dataset.code) pickOption(target.dataset.code);
+          break;
+        case 'edit-cost': {
+          const item = target.closest('.v2-scope-item');
+          if (item && item.dataset.code) _openRowEditor(item.dataset.code, 'cost');
           break;
         }
         case 'remove-optional':
@@ -1980,6 +2155,9 @@
         case 'auto-measure':
           autoMeasure();
           break;
+        case 'import-quickmeasure':
+          importQuickMeasure();
+          break;
         case 'send-for-signature':
           sendForSignature();
           break;
@@ -1994,6 +2172,9 @@
           if (code) addToScope(code);
           break;
         }
+        case 'charge-outside':
+          if (target.dataset.code) _chargeOutside(target.dataset.code);
+          break;
         case 'remove-from-scope': {
           const item = target.closest('.v2-scope-item');
           const code = item && item.dataset.code;
@@ -2106,6 +2287,12 @@
         saveDraftDebounced();
         return;
       }
+      if (el.dataset.roofdetail) {
+        _setRoofDetail(el.dataset.roofdetail, el.value);
+        saveDraftDebounced();
+        return;
+      }
+      if (el.dataset.crew) { _crewTyped(el.dataset.crew, el.value); return; }
       if (el.dataset.state) {
         const key = el.dataset.state;
         // Only the keys we explicitly support — defense against a
@@ -2164,8 +2351,39 @@
   // State management
   // ═════════════════════════════════════════════════════════
 
+  // A new cash shingle roof goes out as a package, never by line (Joe, 2026-12-28): by
+  // line it came out under the package price of the same roof. Repairs, insurance, roofs
+  // with no package (metal, cedar, designer, flat) and estimates saved by line stay as
+  // they are. It is this company's rule; another company picks its own way.
+  const PACKAGE_SHINGLES = ['shingles-3tab', 'shingles-arch', 'shingles-impact', 'shingles-cool'];
+  function _cashRoofPackaged() {
+    const rs = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
+    if (state.jobMode !== 'cash' || state.workKind === 'repair' || state.cashByLine || !rs || !rs.isPlatform() || !cat || !cat.byCode) return false;
+    return (state.scope || []).some((s) => {
+      const i = s && !s.savedItem && cat.byCode[s.code], q = s && s.overrides && s.overrides.qty;
+      // A typed count of shingles with no kind of work said may be a patch.
+      return !!i && PACKAGE_SHINGLES.indexOf(i.sub) !== -1 && (state.workKind === 'replacement' || q === undefined || q === null || q === '');
+    });
+  }
+  function _syncCashRoof() {
+    const on = _cashRoofPackaged();
+    if (on ? state.mode === 'line-item' : (state.modeForced && state.mode === 'per-sq')) {
+      state.mode = on ? 'per-sq' : 'line-item';
+      state.modeForced = on;
+      state._reopenedClean = false;
+      _layersChanged();
+    }
+    if (!on) state.modeForced = false;
+    _syncModeToggles();
+    const byLine = document.getElementById('v2modeLine');
+    if (byLine) byLine.disabled = on;
+  }
+
   function setMode(mode) {
+    const changed = state.mode !== mode;
     state.mode = mode;
+    state.modeForced = false;
+    if (changed) _layersChanged();
     state._reopenedClean = false;   // 3B: mode change → re-resolve
     document.getElementById('v2modePerSq').classList.toggle('active', mode === 'per-sq');
     document.getElementById('v2modeLine').classList.toggle('active', mode === 'line-item');
@@ -2175,6 +2393,89 @@
   // Per-SQ only prices when the overlay applies (Cash + a roof area). Without
   // this, picking Per-SQ on a fresh Insurance estimate silently kept
   // line-item pricing and the Settings tier rates looked dead.
+  // ── Roof details on the quote (2026-12-28) ─────────────────────────
+  // `src` is the builder state or a saved doc; null when nothing is picked.
+  function _roofDetailsOf(src) {
+    const S = window.NBDEstimateScope;
+    return (S && S.cleanRoofDetails) ? S.cleanRoofDetails(src && src.roofDetails) : null;
+  }
+  // Does the quote for this estimate print them? EstimateFinalization decides.
+  function _roofDetailsPrint(estimate) {
+    const EF = window.EstimateFinalization;
+    return !!(EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate));
+  }
+  // Is this scope, as it stands, a job whose quote prints them?
+  function _roofDetailsOn() {
+    return _roofDetailsPrint(Object.assign({
+      lines: (state.scope || []).map((s) => ({ code: String((s && s.code) || '') })), workKind: state.workKind, priceMode: _perSqOverlayApplies() ? 'per-sq' : 'line-item',
+    }, state.jobType || {}));
+  }
+  // Valley metal is charged only when open metal is the pick, or nobody picked
+  // (Joe, 2026-12-28). Closed-cut, California style and woven use the shingles.
+  // Cash quotes only: a claim scope is priced by line, for what is on the house.
+  // The rep's reminder still points the metal out on both.
+  function _valleyMetalUnpicked() {
+    const S = window.NBDEstimateScope, v = (_roofDetailsOf(state) || {}).valley;
+    return state.jobMode !== 'insurance' && !!(v && v !== 'open' && S && S.VALLEY_TYPES && S.VALLEY_TYPES[v]);
+  }
+  // Takes the metal off a new quote, and puts it back where it was when the
+  // pick goes back. An estimate that is already saved keeps its lines: the rep
+  // sees the reminder and decides. Returns true when the price inputs moved.
+  function _syncValleyMetal() {
+    if (window._editingEstimateId || window._v2SavedEstimateId) { state._valleyMetalOff = null; return false; }
+    const m = state.measurements || {}, off = state._valleyMetalOff;
+    if (_valleyMetalUnpicked() && _roofDetailsOn()) {
+      const lines = (state.scope || []).filter((x) => x && VALLEY_METAL.test(x.code)), lf = Number(m.valleyMetalLf) || 0;
+      if (!lines.length && !lf) return false;
+      const at = state.scope.indexOf(lines[0]);
+      state._valleyMetalOff = { lines: lines.length ? lines : (off && off.lines) || [], at: lines.length ? at : (off ? off.at : 0), lf: lf || (off && off.lf) || 0 };
+      state.scope = state.scope.filter((x) => lines.indexOf(x) === -1);
+      state.measurements = Object.assign({}, m, { valleyMetalLf: 0 });
+    } else if (off) {
+      state._valleyMetalOff = null;
+      const has = state.scope.some((x) => x && /^RFG VLY-/.test(x.code)), next = state.scope.slice();
+      if (!has) next.splice(Math.min(off.at, next.length), 0, ...off.lines);
+      state.scope = has ? next : _v2PlainSlots(next, _v2TierPartsApply() ? state.tier : '');
+      if (off.lf && !(Number(m.valleyMetalLf) > 0)) state.measurements = Object.assign({}, m, { valleyMetalLf: off.lf });
+    } else return false;
+    state._reopenedClean = false;
+    syncMeasurementInputs();
+    return true;
+  }
+  function _setRoofDetail(key, value) {
+    state.roofDetails = Object.assign({}, state.roofDetails, { [key]: value });
+    if (key === 'valley' && _syncValleyMetal()) render(); else _paintRoofDetails();
+  }
+  // Shown on a shingle roof replacement only (EstimateFinalization decides, the
+  // same answer the quote prints by). The note is for the rep, never on paper.
+  function _paintRoofDetails() {
+    const box = document.getElementById('v2roofDetails');
+    if (!box) return;
+    const S = window.NBDEstimateScope;
+    const codes = (state.scope || []).map((s) => String((s && s.code) || ''));
+    const perSq = _perSqOverlayApplies();
+    const on = !!(S && S.roofDetailGaps && _roofDetailsOn());
+    box.hidden = !on;
+    const note = document.getElementById('v2rdNote');
+    if (!note || !on) return;
+    const has = (re) => codes.some((c) => re.test(c));
+    const m = state.measurements || {};
+    const metalPriced = has(VALLEY_METAL) || (perSq && Number(m.valleyMetalLf) > 0);
+    const gaps = S.roofDetailGaps(state.roofDetails, {
+      valleyLf: m.valleyLf,
+      metalPriced,
+      // A quote saved before 2026-12-28 still prints "Closed Valley (Woven)" until it is edited. A new one never does.
+      wovenPriced: !!(state._reopenedClean && ((state._reopenedDoc || {}).rows || []).some((r) => r && r.code === 'RFG VLY-CLS' && /woven/i.test(String(r.desc || r.name || '')))),
+      // A per-square package price lists no parts, so it cannot say.
+      dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
+      // The maker's own valley rule, read off the shingle on the scope (2026-12-28).
+      shingle: window.NBDRoofSystems ? window.NBDRoofSystems.shingleOf(state.scope) : null,
+      pitch: m.pitch,
+    });
+    // The rep can add the metal back by hand and keep the pick: then it is not off.
+    if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
+    note.textContent = gaps.join(' ');
+  }
   function _paintModeHint() {
     const el = document.getElementById('v2modeHint');
     if (!el) return;
@@ -2185,6 +2486,8 @@
         else msg = 'Enter the raw roof area below — Per-SQ prices from it.';
       } else if (!(state.scope && state.scope.length)) {
         msg = 'Add the roofing system from Items — Per-SQ then prices the job at your tier rate.';
+      } else if (_cashRoofPackaged()) {
+        msg = 'Cash roofs are quoted as packages. Repairs and insurance still price by line.';
       }
     } else if (state.mode === 'line-item' && state.jobMode !== 'insurance' && (state.scope || []).length) {
       // J-006 SWP-003: in Line-item mode the price is the sum of the lines,
@@ -2198,8 +2501,12 @@
   }
 
   function setJobMode(jobMode) {
+    const changed = state.jobMode !== jobMode;
     state.jobMode = jobMode;
+    if (changed) _layersChanged();
+    state._modePicked = true;   // chosen, so a customer added later never changes it (_modeFromCustomer)
     state._reopenedClean = false;   // 3B: job-mode change → re-resolve
+    _syncValleyMetal();
     document.getElementById('v2jobInsurance').classList.toggle('active', jobMode === 'insurance');
     document.getElementById('v2jobCash').classList.toggle('active', jobMode === 'cash');
     render();
@@ -2212,7 +2519,8 @@
     // delegated handler casts to bool only when ev.target.type
     // === 'checkbox' — unifying the cast point here means the engine
     // never sees a stringly-typed bool from a third-party caller.
-    const BOOL_FIELDS = new Set(['cutUpRoof', 'hasChimneyFlash', 'hasSkylightFlash']);
+    const BOOL_FIELDS = new Set(['cutUpRoof', 'hasChimneyFlash', 'hasSkylightFlash', 'chimneyLarge', 'smallBuilding']);
+    const size = _dumpsterSize();
     const STRING_FIELDS = new Set(['accessLevel']);   // tier <select> values are strings, not numbers
     if (BOOL_FIELDS.has(key)) {
       state.measurements[key] = !!value;
@@ -2226,16 +2534,77 @@
     // (correct) waste the per-SQ engine derives. measurements.pitch is the RISE
     // integer, so the rise/run ratio is pitch/12. Without this, waste stayed stuck
     // at the initial default (1.17) regardless of the chosen pitch.
-    if (key === 'pitch' || key === 'cutUpRoof') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-        let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-        if (state.measurements.cutUpRoof) w += 0.03;
-        state.measurements.waste = w;
-      }
-    }
+    if (key === 'pitch' || key === 'cutUpRoof') _syncWaste();
+    if (key === 'tearOffLayers') _layersChanged();
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
+    _syncDumpster(size);
     render();
+  }
+
+  // The tear-off line follows the typed layers (estimate-logic-engine.js
+  // tearOffCode). A line just added follows by itself; a line reopened from a
+  // saved estimate keeps the one it was quoted with until its layers, or the way it
+  // is priced, are changed. A package charges for layers itself, so its scope is left
+  // alone and the margin check still says that charge has no cost behind it.
+  function _layersChanged() {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.TEAR_OFF) return;
+    const to = EL.tearOffCode('LAB TO1', _perSqOverlayApplies() ? 1 : state.measurements.tearOffLayers);
+    state.scope = (state.scope || []).map((x) => {
+      if (EL.TEAR_OFF.indexOf(x.code) === -1 || x.code === to) return x;
+      const n = Object.assign({}, x, { code: to });
+      delete n.savedCost;
+      return n;
+    });
+  }
+  function _v2SyncLayers() {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.tearOffCode || state._reopenedClean || _perSqOverlayApplies()) return;
+    let changed = false;
+    const next = (state.scope || []).map((x) => {
+      const to = x && !x.savedCost && !('savedItem' in x) ? EL.tearOffCode(x.code, state.measurements.tearOffLayers) : (x && x.code);
+      if (!x || to === x.code) return x;
+      changed = true;
+      return Object.assign({}, x, { code: to });
+    });
+    if (changed) state.scope = next;
+  }
+
+  // One dumpster line, in the size the roof needs (Joe, 2026-12-28): a preset's or a
+  // template's four sizes become the one that counts, so a bigger roof changes its
+  // size and never leaves the job with none, or with two. A typed quantity is the
+  // rep's own. A reopened line keeps its size until the roof needs another one
+  // (`was` = the size it needed before the measurement just changed).
+  function _dumpsterSize() {
+    const EL = window.EstimateLogic;
+    return EL && EL.dumpsterCode ? EL.dumpsterCode(state.measurements) : '';
+  }
+  function _syncDumpster(was) {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.dumpsterCode || state._reopenedClean) return;
+    const typed = (x) => { const q = x.overrides && x.overrides.qty; return q !== undefined && q !== null && q !== ''; };
+    const rows = (state.scope || []).filter((x) => x && EL.DUMPSTERS.indexOf(x.code) !== -1 && !x.savedItem && !typed(x));
+    const saved = rows.filter((x) => x.savedCost || 'savedItem' in x);
+    const to = _dumpsterSize();
+    if (!rows.length || (saved.length && (!was || was === to))) return;
+    const right = rows.find((x) => x.code === to);
+    if (right && (saved.length || rows.length === 1)) return;
+    const keep = right || rows[0], next = Object.assign({}, keep, { code: to });
+    if (keep.code !== to) delete next.savedCost;
+    state.scope = state.scope.map((x) => (x === keep ? next : x)).filter((x) => rows.indexOf(x) === -1 || (saved.length && x !== keep));
+  }
+
+  // The waste factor in use: the pitch's own (plus 3% on a cut-up roof), or the
+  // one a QuickMeasure report recommends when that is higher (Joe: always use
+  // the report's; 2026-12-21: never below the pitch's own).
+  function _pitchWaste() {
+    const m = state.measurements;
+    const ratio = (Number(m.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
+    return window.EstimateBuilderV2.wasteFactorForPitch(ratio) + (m.cutUpRoof ? 0.03 : 0);
+  }
+  function _syncWaste() {
+    if (!window.EstimateBuilderV2 || typeof window.EstimateBuilderV2.wasteFactorForPitch !== 'function') return;
+    state.measurements.waste = Math.max(_pitchWaste(), Number(state.measurements.reportWaste) || 0);
   }
 
   function setSearch(q) {
@@ -2251,12 +2620,46 @@
     renderCatalog();
   }
 
+  // The scope line that already does this line's job (catalog ONE_LINE and the sized
+  // lines), or undefined. A template can carry the folded one of a pair.
+  function _sameJob(code) {
+    const cat = window.NBD_XACT_CATALOG, of = (c) => (cat && typeof cat.lineFor === 'function' ? cat.lineFor(c) : c);
+    return (state.scope || []).find((s) => s && s.code && of(s.code) === of(code));
+  }
+  // NBD: one line for each roof part (Joe, 2026-12-28). The line on the estimate for the
+  // same part as `code` (shingles, underlayment, ice and water, starter, ridge cap, nails).
+  function _samePart(code) {
+    const rs = window.NBDRoofSystems, slot = rs && rs.isPlatform() ? rs.slotOf(code) : null;
+    return slot ? (state.scope || []).find((s) => s && rs.slotOf(s.code) === slot) : undefined;
+  }
+  // Picking another line for a part swaps it, keeping a typed quantity unless ice and
+  // water goes between the eaves and the whole deck. Picking a shingle brings its maker's parts.
+  function _putPart(code) {
+    const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
+    if (was) {
+      const n = Object.assign({}, was, { code });
+      delete n.savedCost; delete n.savedItem;
+      if (deck(code) !== deck(was.code)) delete n.overrides;
+      state.scope = state.scope.map((s) => (s === was ? n : s));
+    } else state.scope.push({ code });
+    if (rs.slotOf(code) === 'shingle') {
+      state.scope = rs.applyToScope(state.scope, rs.tierOfShingle(code, state.tier), rs.brandOf(state.scope), { shingle: false });
+      if (state.jobMode === 'insurance') _syncMakerWarranty();
+    }
+    return was;
+  }
   function addToScope(code) {
     if (state.scope.find(s => s.code === code)) return;  // Already in scope
     // Steer, don't block — same call as the esign re-upload fix (PR #1614):
     // still let the add through (a rep may have a real reason to mix), just
     // surface the mismatch immediately instead of silently pricing wrong.
     const cat = window.NBD_XACT_CATALOG;
+    const same = _sameJob(code);
+    if (same) {
+      const has = _itemFor(cat, same) || {};
+      if (typeof window.showToast === 'function') window.showToast('"' + (has.name || same.code) + '" is already on this estimate for that work', 'info');
+      return;
+    }
     const item = cat && typeof cat.find === 'function' ? cat.find(code) : null;
     // Beyond = HailGuard only; Economy = never a 3-tab. These BLOCK, unlike
     // the tier-mismatch steer below: they are what the tier is (Jo, 2026-10-02).
@@ -2274,7 +2677,11 @@
         'warning'
       );
     }
-    state.scope.push({ code });
+    const rs = window.NBDRoofSystems, slot = rs && rs.isPlatform() ? rs.slotOf(code) : null;
+    const was = slot ? _putPart(code) : void state.scope.push({ code });
+    if (was && typeof window.showToast === 'function') {
+      window.showToast('Swapped "' + ((_itemFor(cat, was) || {}).name || was.code) + '" for "' + ((item && item.name) || code) + '"', 'info');
+    }
     state._reopenedClean = false;   // 3B: edit → re-resolve live, stop replaying
     render();
   }
@@ -2360,13 +2767,13 @@
     const wasClean = !!state._reopenedClean;
     const ptBefore = state.passThru || [];
     const ptIdx = ptBefore.findIndex(p => p.code === code);
-    const scIdx = ptIdx >= 0 ? -1 : (state.scope || []).findIndex(s => s.code === code);
+    const scIdx = ptIdx >= 0 ? -1 : _lineKeys(state.scope).indexOf(code);
     const removed = ptIdx >= 0 ? ptBefore[ptIdx] : (scIdx >= 0 ? state.scope[scIdx] : null);
     let label = code;
     if (removed) {
       try {
         const est = getCurrentEstimate();
-        const line = est && est.lines.find(l => l.code === code);
+        const line = est && est.lines[_lineKeys(est.lines).indexOf(code)];
         if (line && line.name) label = line.name;
         else if (removed.desc) label = removed.desc;
       } catch (e) { /* label is cosmetic */ }
@@ -2374,10 +2781,13 @@
     const beforePT = (state.passThru || []).length;
     state.passThru = (state.passThru || []).filter(p => p.code !== code);
     if (state.passThru.length === beforePT) {
-      state.scope = state.scope.filter(s => s.code !== code);
+      state.scope = state.scope.filter((s, i) => i !== scIdx);
     }
     if (_rowEdit && _rowEdit.code === code) _rowEdit = null;
     state._reopenedClean = false;   // 3B
+    // The picked option went: the next one takes its place, so no undo is offered.
+    const next = removed && removed.option ? _optionLines().others[0] : null;
+    if (next) { pickOption(next.code); return; }
     render();
     if (removed) {
       _offerUndo({
@@ -2400,8 +2810,8 @@
   // (_rowEdit, declared above), not `state`, so it never rides a draft or a
   // save.
   function _openRowEditor(code, kind) {
-    const scopeEntry = state.scope.find(s => s.code === code);
-    if (!scopeEntry) return;   // pass-through lines have no qty/note
+    // Pass-through lines have no qty/note; a flat-price line has a cost.
+    if (!(kind === 'cost' ? _customLine(code) : _entryOf(code))) return;
     _rowEdit = { code: code, kind: kind, error: '' };
     renderScope();
     const input = document.getElementById('v2RowEditInput');
@@ -2430,7 +2840,7 @@
   // Apply a typed quantity. Returns false (editor stays open with the reason)
   // on an invalid entry.
   function applyQtyOverride(code, input, badInput) {
-    const scopeEntry = state.scope.find(s => s.code === code);
+    const scopeEntry = _entryOf(code);
     if (!scopeEntry) return true;
     const trimmed = String(input == null ? '' : input).trim();
     if (badInput) {
@@ -2462,7 +2872,7 @@
   }
 
   function applyNote(code, input) {
-    const scopeEntry = state.scope.find(s => s.code === code);
+    const scopeEntry = _entryOf(code);
     if (!scopeEntry) return true;
     scopeEntry.overrides = scopeEntry.overrides || {};
     const trimmed = String(input == null ? '' : input).trim();
@@ -2474,6 +2884,22 @@
     return true;
   }
 
+  // What a flat-price line costs the company. Blank takes it off again.
+  function applyLineCost(code, input) {
+    const line = _customLine(code);
+    if (!line) return true;
+    const blank = !String(input == null ? '' : input).trim();
+    const cents = _customCents(input);
+    if (!blank && cents == null) {
+      if (_rowEdit) _rowEdit.error = 'Type your cost like 300 or 300.00, or leave it blank.';
+      return false;
+    }
+    if (blank) delete line.cost; else line.cost = cents / 100;
+    // NOT an edit for 3B, like a note: a cost never moves the price, so a reopened
+    // estimate keeps its saved numbers (effectiveEstimate reads the new cost).
+    return true;
+  }
+
   // Row-editor buttons + Enter/Escape. `mode` is 'apply' | 'auto' | 'clear'.
   function commitRowEditor(mode) {
     if (!_rowEdit) return;
@@ -2482,7 +2908,7 @@
     const bad = mode === 'apply' && !!(input && input.validity && input.validity.badInput);
     const ok = _rowEdit.kind === 'qty'
       ? applyQtyOverride(_rowEdit.code, value, bad)
-      : applyNote(_rowEdit.code, value);
+      : (_rowEdit.kind === 'cost' ? applyLineCost : applyNote)(_rowEdit.code, value);
     if (!ok) { renderScope(); return; }
     _rowEdit = null;
     render();
@@ -2491,6 +2917,10 @@
   function clearScope() {
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
+    delete state.measurements.minSqRule;
+    delete state.measurements.deckRule;
+    state._valleyMetalOff = null;
+    state.presetExtras = null;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -2702,7 +3132,10 @@
       next.stories = Math.min(3, Math.max(1, Math.round(vendorStories)));
     }
 
-    state.measurements = Object.assign({}, state.measurements, next);
+    // A new measure replaces a QuickMeasure report, its waste included.
+    const size = _dumpsterSize();
+    state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
+    _syncWaste();
 
     // A measurement change has to re-resolve the document live, exactly as
     // updateMeasurement (:1202) and applyImportedMeasurements (:3741) already
@@ -2712,6 +3145,7 @@
     // the presentation view, Save and the deal room all kept the old ones — and
     // a save afterwards wrote the NEW pitch beside the OLD square footage.
     state._reopenedClean = false;
+    _syncDumpster(size);
 
     // Margin opportunity: auto-add a pass-through line for the aerial
     // measurement, billed to the homeowner at retail on the quote. Price
@@ -2759,7 +3193,7 @@
     const map = {
       rawSqft: 'v2rawSqft', pitch: 'v2pitch', eaveLf: 'v2eaveLf',
       rakeLf: 'v2rakeLf', ridgeLf: 'v2ridgeLf', hipLf: 'v2hipLf',
-      valleyLf: 'v2valleyLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
+      valleyLf: 'v2valleyLf', wallLf: 'v2wallLf', eaveOverhangIn: 'v2eaveOverhangIn', pipes: 'v2pipes', chimneys: 'v2chimneys',
       skylights: 'v2skylights', tearOffLayers: 'v2layers', stories: 'v2stories',
       accessLevel: 'v2access'
     };
@@ -2776,6 +3210,11 @@
     // unchecked, and the LF fields showed the previous session's numbers.
     const chimEl = document.getElementById('v2chimneyFlash');
     if (chimEl) chimEl.checked = !!state.measurements.hasChimneyFlash;
+    _refreshCompanyBoxes();
+    const bigEl = document.getElementById('v2chimneyLarge');
+    if (bigEl) bigEl.checked = !!state.measurements.chimneyLarge;
+    const smallEl = document.getElementById('v2smallBuilding');
+    if (smallEl) smallEl.checked = !!state.measurements.smallBuilding;
     const skyEl = document.getElementById('v2skylightFlash');
     if (skyEl) skyEl.checked = !!state.measurements.hasSkylightFlash;
     [['valleyMetalLf', 'v2valleyMetalLf'], ['guttersLf', 'v2guttersLf']].forEach(([key, id]) => {
@@ -2805,31 +3244,39 @@
   // Two-story, 8/12+ and 12/12+ labor. One that does not apply to the roof is
   // left off the estimate (autoCharge, estimate-logic-engine.js).
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
+  // Every size: the roof picks the one it needs and the rest stay at zero.
+  const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
+  // Work only some houses need. A hail preset offers each one and adds none
+  // (Joe, 2026-12-28): the rep adds it when the work will be done.
+  const HAIL_EXTRAS = [
+    { code: 'RFG CHIM-SAD', label: 'Chimney cricket' },
+    { code: 'CUP HC', label: 'Hurricane clips' }
+  ];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
     // chimney + step flashing which the prior preset was missing,
     // so the quote doesn't short the field crew on flashing labor.
     //
-    // Dumpster sizes: we include all three sq-gated sizes so the
+    // Dumpster sizes: we include every sq-gated size so the
     // engine's self-selecting formulas pick exactly one based on
     // the actual roof size. A 22-sq roof gets 20YD, a 33-sq roof
-    // gets 30YD, a 45-sq roof gets 40YD. The other two resolve
-    // to qty=0 and sit at $0 in the scope list. User can remove
-    // the zero-qty ones if they want a cleaner quote.
+    // gets 30YD, a 45-sq roof gets 40YD. The builder then keeps
+    // that one line (_syncDumpster).
     'standard-reroof': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
       measurements: null
     },
     // Storm Claim: Standard Reroof + insurance documentation lines
-    // (LAB PHOTO, LAB WALK for adjuster walk, CUP IWS-E, CUP KICK).
+    // (LAB PHOTO, LAB WALK for adjuster walk, CUP KICK). The eaves' ice & water
+    // is RFG IWS alone: CUP IWS-E billed the same eaves again (Joe, 2026-12-25).
     // Adds step flashing.
     'storm-claim': {
       codes: [
@@ -2837,9 +3284,9 @@
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
-        'LAB WALK', 'CUP IWS-E', 'CUP KICK'
+        'LAB WALK', 'CUP KICK'
       ],
       measurements: null
     },
@@ -2890,7 +3337,7 @@
         'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
       // Partial measurement override — only the keys listed get
@@ -2901,17 +3348,18 @@
       }
     },
     // Hail Damage Insurance: impact-rated shingles, code upgrades,
-    // hurricane clips, chimney saddle, step flashing, full
-    // insurance doc package. This is the premium claim scope.
+    // step flashing, full insurance doc package. The chimney
+    // cricket and hurricane clips are offered, not added. This is the premium claim scope.
     'hail-damage-insurance': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
-        'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
+        ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     },
     // TAMKO HailGuard: Class 4 (tested beyond) + the first
@@ -2924,11 +3372,12 @@
       codes: [
         'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
-        'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
+        ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     }
   };
@@ -2951,15 +3400,17 @@
     state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
+    state.presetExtras = preset.extras || null;
     (preset.codes || []).forEach(c => state.scope.push(HEIGHT_PITCH.indexOf(c) !== -1 ? { code: c, overrides: {}, auto: true } : { code: c, overrides: {} }));
     // A roof preset loads in the picked maker's system for the tier (Joe,
     // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
     // HailGuard preset is TAMKO already; a repair keeps the shingle listed.
     const _rs = window.NBDRoofSystems;
     if (_rs && _rs.isPlatform() && state.workKind === 'replacement' && presetKey !== 'tamko-storm-hailguard') {
-      state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' ? 'best' : state.tier, state.roofBrand || 'gaf');
+      state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' && state.tier !== 'beyond' ? 'best' : state.tier, state.roofBrand || 'gaf');
     }
     if (_rs && state.workKind === 'replacement' && state.jobMode !== 'insurance') state.scope = _rs.ventPlan(state.scope, state.tier, { seed: true });
+    _syncValleyMetal();
     state._reopenedClean = false;   // 3B: loading a preset is an edit
     render();
   }
@@ -2974,10 +3425,17 @@
     const wasEmpty = !(state.scope && state.scope.length);
     const existing = {};
     (state.scope || []).forEach(s => { existing[s.code] = true; });
+    const EL = window.EstimateLogic, sizes = (EL && EL.DUMPSTERS) || [];
+    const typedQty = (e) => !!(e.overrides && e.overrides.qty != null);
+    const hadDumpster = (state.scope || []).some(s => sizes.indexOf(s.code) !== -1);
+    const before = (state.scope || []).slice(), X = window.NBD_XACT_CATALOG;
+    const one = (c) => (X && X.ONE_LINE && X.ONE_LINE[c]) || c;   // the line that does the same job
     let added = 0, skipped = 0;
     (entries || []).forEach(e => {
       if (!e || !e.code) return;
       if (existing[e.code]) { skipped++; return; }   // no double LAB MOB etc.
+      if (before.some(s => one(s.code) === one(e.code))) { skipped++; return; }   // the same job under its other line
+      if (hadDumpster && typedQty(e) && sizes.indexOf(e.code) !== -1) { skipped++; return; }   // one dumpster on the job
       existing[e.code] = true;
       state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
       added++;
@@ -2991,9 +3449,14 @@
     }
     // Roof Care Plan: replacement work anywhere in the job makes it a
     // replacement (no member discount); repair work marks an unmarked job.
+    if (typeof opts.permit === 'boolean') {
+      state.permitNeeded = opts.permit;
+      if (!opts.permit) state.scope = state.scope.filter((s) => !/^PRM RES-/.test(s.code));
+    }
     if (opts.workKind === 'replacement') state.workKind = 'replacement';
     else if (opts.workKind === 'repair' && (wasEmpty || !state.workKind)) state.workKind = 'repair';
     if (added || skipped) {
+      _syncValleyMetal();
       state._reopenedClean = false;
       render();
     }
@@ -3013,16 +3476,25 @@
   // "<rise>/12" (see V2-1 fix).
   function buildPerSqInput() {
     const m = state.measurements || {};
+    const deck = _deckingExtra();
     return {
+      deckingExtra:     deck.retail,
+      deckingCost:      deck.cost,
       rawSqft:          m.rawSqft,
       pitch:            (Number(m.pitch) || 6) + '/12',   // unknown pitch → 6/12 (non-steep), never auto-charge steep
       cutUpRoof:        m.cutUpRoof,
+      // Set only when the report's waste is the higher one; the engine adds the cut-up 3% itself.
+      wasteFactorOverride: (Number(m.reportWaste) > 0 && Number(m.reportWaste) > _pitchWaste()) ? Number(m.reportWaste) - (m.cutUpRoof ? 0.03 : 0) : undefined,
       ridgeLf:          m.ridgeLf,
       eaveLf:           m.eaveLf,
       hipLf:            m.hipLf,
       pipes:            m.pipes,
       tearOffLayers:    m.tearOffLayers,
       hasChimneyFlash:  m.hasChimneyFlash,
+      chimneyLarge:     m.chimneyLarge === true,
+      // Repair work is billed at its own size too (Joe, 2026-12-27).
+      smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
+      minSqRule:        m.minSqRule === 0 ? 0 : 1,
       hasSkylightFlash: m.hasSkylightFlash,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
@@ -3040,8 +3512,96 @@
       // Margin floor: this estimate's own per-square raise, by tier (or none).
       rateAddPerSq:     _floorRateAdd(),
       // This estimate's "No sales tax" choice (2026-12-17; false = as before).
-      noSalesTax:       state.noSalesTax === true
+      noSalesTax:       state.noSalesTax === true,
+      noPermit:         state.permitNeeded === false
     };
+  }
+
+  // ── What a package (per-square) price does not cover (2026-12-28) ───────
+  // The scope as engine items: saved costs and typed quantities on.
+  function _scopeItems(entries) {
+    const cat = window.NBD_XACT_CATALOG;
+    return (entries || []).map(s => {
+      const found = cat && _itemFor(cat, s);
+      if (!found) return null;
+      const base = _v2QuoteNamed(withSavedCost(found, s));
+      const ov = s.overrides && s.overrides.qty;
+      return (ov !== undefined && ov !== null && ov !== '') ? Object.assign({}, base, { _qtyOverride: Number(ov) }) : base;
+    }).filter(Boolean);
+  }
+  // Decking is billed on top of the package at its own line price, as Job
+  // Templates does (Joe, 2026-12-21, J-052). The builder listed it with a price
+  // and left it out of the total. An estimate saved before this (deckRule 0)
+  // keeps its total, and the note below says the decking is not in it.
+  function _priceOnTop(items) {
+    const set = Object.assign(tierSettings(state.tier), { mode: 'cash', minJobCharge: 0 });
+    return window.EstimateLogic.resolveEstimate(items, state.measurements, set);
+  }
+  function _deckingExtra() {
+    const none = { retail: 0, sf: 0 };
+    if ((state.measurements || {}).deckRule === 0 || !window.EstimateLogic) return none;
+    const items = _scopeItems(state.scope).filter((i) => (i.sub || i.subcategory) === 'decking');
+    if (!items.length) return none;
+    const r = _priceOnTop(items);
+    if (!(Number(r.subtotal) > 0)) return none;
+    return { retail: Number(r.subtotal), cost: Number(r.hardCost) || 0,
+      sf: Math.round((r.lines || []).reduce((n, l) => n + (l.unit === 'SF' ? Number(l.quantity) || 0 : 0), 0)) };
+  }
+  // Is this priced scope line outside the package? Roofing, its labor, haul-off,
+  // permit and delivery are inside it. Chimney and skylight flashing are inside
+  // only when their charge is ticked, gutters only when their feet are typed.
+  const PACKAGE_CATS = ['roofing', 'labor', 'disposal', 'permits', 'materials', 'protection', 'warranty', 'code-upgrade'];
+  const NOT_IN_PACKAGE = ['LAB CARP', 'LAB STR', 'LAB DTL-HR', 'LAB BND-M', 'LAB WATR-D', 'CUP HC', 'CUP DCK-R', 'CUP RB', 'CUP FNR'];
+  function _outsidePackage(line) {
+    const code = String((line && line.code) || ''), m = state.measurements || {};
+    if (!line || line.upgrade === true || line.source === 'passthru' || line.source === 'custom' || /^(SVC|JT PKG-)/.test(code) || !(Number(line.quantity) > 0) || !(lineRetail(line) > 0)) return false;
+    if (line.subcategory === 'decking') return m.deckRule === 0;
+    if (/^(RFG CHIM-|LAB CHM-D)/.test(code)) return !m.hasChimneyFlash;
+    if (/^(RFG SKY-|LAB SKY-D)/.test(code)) return !m.hasSkylightFlash;
+    if (line.subcategory === 'gutters' || line.subcategory === 'downspout' || /^GTR (HNG-H|EC|MITR)$/.test(code)) return !(Number(m.guttersLf) > 0);
+    return NOT_IN_PACKAGE.indexOf(code) !== -1 || PACKAGE_CATS.indexOf(line.category) === -1;
+  }
+  // What the loaded preset leaves for the rep to decide, one tap each.
+  function _presetExtrasHtml() {
+    const left = (state.presetExtras || []).filter((x) => !state.scope.some((s) => s.code === x.code));
+    if (!left.length) return '';
+    return '<div class="v2-upg-off" data-preset-extras>Not on this quote. Add only if the work will be done: ' + left.map((x) =>
+      '<button type="button" class="v2-custom-add" data-action="add-to-scope" data-code="' + x.code + '">+ ' + x.label + '</button>').join(' ') + '</div>';
+  }
+  // An outside line with no box of its own to tick can be charged in one tap: it
+  // becomes a flat-price line at the price it has by line.
+  function _chargeable(line) {
+    return _outsidePackage(line) && !/^(RFG (CHIM|SKY)-|LAB (CHM|SKY)-D)/.test(line.code)
+      && line.subcategory !== 'gutters' && line.subcategory !== 'downspout' && !/^GTR (HNG-H|EC|MITR)$/.test(line.code);
+  }
+  function _chargeOf(code) {
+    const row = (state.scope || []).filter((s) => s.code === code);
+    if (row.length !== 1 || !window.EstimateLogic) return null;
+    const r = _priceOnTop(_scopeItems(row)), l = r && r.lines && r.lines[0];
+    if (!l || !(Number(r.subtotal) > 0)) return null;
+    return { amount: Math.round(Number(r.subtotal) * 100) / 100, cost: Math.round((Number(r.hardCost) || 0) * 100) / 100,
+      desc: String(l.name || code) + ' (' + fmtQty(l.quantity, l.unit) + ' ' + l.unit + ')' };
+  }
+  function _chargeOutside(code) {
+    const c = _chargeOf(code);
+    if (!c || !addCustomLine(c.cost > 0 ? c : { amount: c.amount, desc: c.desc })) return false;
+    state.scope = state.scope.filter((s) => s.code !== code);
+    render();
+    return true;
+  }
+  function _outsidePackageHtml(estimate) {
+    if (!estimate || estimate.priceMode !== 'per-sq') return '';
+    const m = state.measurements || {};
+    const names = (estimate.lines || []).filter(_outsidePackage).map((l) => String(l.name || l.code));
+    if (Number(m.chimneys) > 0 && !m.hasChimneyFlash && !names.some((n) => /chimney/i.test(n))) names.push('Chimney flashing');
+    if (Number(m.skylights) > 0 && !m.hasSkylightFlash && !names.some((n) => /skylight/i.test(n))) names.push('Skylight flashing');
+    if (!names.length) return '';
+    const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const shown = names.slice(0, 5).map(esc).join(', ') + (names.length > 5 ? ' and ' + (names.length - 5) + ' more' : '');
+    const taps = (estimate.lines || []).filter(_chargeable).map((l) => ({ l, c: _chargeOf(l.code) })).filter((x) => x.c)
+      .map((x) => ' <button type="button" class="v2-custom-add" data-action="charge-outside" data-code="' + esc(String(x.l.code)) + '">Charge ' + _fmtTotal(x.c.amount) + ' for ' + esc(String(x.l.name || x.l.code)) + '</button>').join('');
+    return '<div class="v2-upg-off" role="status" data-outside-package>⚠ Not in this package price: ' + shown +
+      '. To charge for ' + (names.length === 1 ? 'it' : 'them') + ', add a flat-price line. For chimney or skylight flashing, tick its box; for gutters, type their feet.' + taps + '</div>';
   }
 
   // Overlay a reopened line's SAVED cost basis onto the live catalog item.
@@ -3050,6 +3610,22 @@
   // pins a reopened line to what it was quoted at. Non-destructive: always a
   // fresh object, never a mutation of the shared catalog entry. Used by every
   // path that feeds resolveEstimate — keep them in sync.
+  // A job template's own line, reopened from a saved estimate, is the line that
+  // was saved (2026-12-25): its name, unit and price. The template may have been
+  // edited, shared, undone or deleted since, and none of that moves a quote.
+  function _itemFor(cat, s) {
+    return s.savedItem || cat.find(s.code);
+  }
+  function _savedJtItem(r) {
+    const pkg = /^JT PKG-/.test(r.code), mat = parseFloat(r.materialCostPerUnit), lab = parseFloat(r.laborCostPerUnit);
+    // A row from before the per-unit costs were saved still reads the template.
+    if (!pkg && (!/^JT /.test(r.code) || !Number.isFinite(mat) || !Number.isFinite(lab))) return null;
+    const cat = window.NBD_XACT_CATALOG, live = (!pkg && cat && cat.find(r.code)) || {};
+    return Object.assign({}, live, { code: r.code, name: r.desc || r.name || r.code, category: r.category || live.category || (pkg ? 'roofing' : 'custom'),
+      unit: r.unit || live.unit || (pkg ? 'JOB' : 'EA'), materialCost: mat || 0, laborCost: lab || 0, tier: 'any' },
+      pkg ? { qtyOverride: 1, source: 'job-template-package', tags: ['roof-package'] } : { fixedRetail: null, source: 'job-template' });
+  }
+
   function withSavedCost(base, s) {
     return (s && (s.savedCost || s.auto)) ? Object.assign({}, base, s.savedCost, s.auto ? { autoCharge: true } : {}) : base;
   }
@@ -3365,28 +3941,43 @@
   }
 
   // Economy names no shingle line on the quote (roof-systems.js customerName).
+  // The permit line reads for the job's state (estimate-catalog-xactimate.js permitLine).
   function _v2QuoteNamed(item) {
     const rs = window.NBDRoofSystems;
-    const name = rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
+    const permit = _v2PermitLine(item.code);
+    const name = permit ? (permit.code === item.code ? permit.name : 'Residential Building Permit')
+      : rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
     return name === item.name ? item : Object.assign({}, item, { name });
+  }
+  function _v2PermitLine(code) {
+    const cat = window.NBD_XACT_CATALOG;
+    return (cat && typeof cat.permitLine === 'function') ? cat.permitLine(code, state.customer && state.customer.address) : null;
+  }
+  // A Kentucky job carries Kentucky's permit line, an Ohio job Ohio's (Joe, 2026-12-25). A saved
+  // estimate's own line keeps the cost it was quoted at (savedCost), so it is not swapped.
+  function _v2SyncPermit() {
+    if (state._reopenedClean) return;
+    let changed = false;
+    const seen = {};
+    const next = (state.scope || []).map((x) => {
+      const p = (x && !x.savedCost) ? _v2PermitLine(x.code) : null;
+      if (!p || p.code === x.code) return x;
+      changed = true;
+      return Object.assign({}, x, { code: p.code });
+    }).filter((x) => { const c = x && x.code; if (/^PRM RES-/.test(c)) { if (seen[c]) return false; seen[c] = true; } return true; });
+    if (changed) state.scope = next;
   }
   function getCurrentEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
+    _v2SyncPermit();
+    _v2SyncLayers();
+    _syncDumpster();
     // Merge each scope entry's override.qty onto the catalog item
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
     // untouched and other consumers see clean data.
-    const items = state.scope.map(s => {
-      const found = cat.find(s.code) || s.savedItem;
-      if (!found) return null;
-      const base = _v2QuoteNamed(withSavedCost(found, s));
-      const ov = s.overrides && s.overrides.qty;
-      if (ov !== undefined && ov !== null && ov !== '') {
-        return Object.assign({}, base, { _qtyOverride: Number(ov) });
-      }
-      return base;
-    }).filter(Boolean);
+    const items = _scopeItems(state.scope);
     // Even if the catalog scope is empty, a pass-through line alone
     // can constitute a mini-estimate (e.g. a standalone measurement-
     // report invoice). When both are empty there's nothing to show.
@@ -3423,7 +4014,10 @@
     // produce a valid { lines, subtotal, total } structure.
     const estimate = items.length
       ? window.EstimateLogic.resolveEstimate(items, state.measurements, settings)
-      : { lines: [], subtotal: 0, tax: 0, total: 0 };
+      // null, not 0 and not missing: these lines have no cost behind them. A missing
+      // figure read as $NaN on the review step and stopped the save (2026-12-26).
+      : { lines: [], materialCost: null, laborCost: null, materialRetail: 0, overhead: 0, profit: 0,
+          subtotal: 0, tax: 0, taxRate: null, total: 0 };
 
     // Upgrades BEFORE pass-through fees: the job-minimum unwind in
     // _applyUpgradeLines must see the engine's own totals only (a Services
@@ -3447,7 +4041,7 @@
       estimate.lines = estimate.lines || [];
       estimate.lines.push({
         code:      p.code || 'SVC CUSTOM',
-        name:      p.desc || 'Service',
+        name:      _flatName(p),
         quantity:  1,
         unit:      'ea',
         unitPrice: amt,
@@ -3467,8 +4061,10 @@
       estimate.subtotal = (Math.round((Number(estimate.subtotal) || 0) * 100) + amtCents) / 100;
       estimate.total    = (Math.round((Number(estimate.total)    || 0) * 100) + amtCents) / 100;
       estimate.materialRetail = estimate.materialRetail || 0;
-      // Margin floor: what was passed through at face is cost, not margin.
-      estimate.passThroughCost = (Math.round((Number(estimate.passThroughCost) || 0) * 100) + amtCents) / 100;
+      // Margin floor: what was passed through at face is cost, not margin,
+      // unless the rep said what this line really costs.
+      const costCents = p.cost > 0 ? Math.round(p.cost * 100) : amtCents;
+      estimate.passThroughCost = (Math.round((Number(estimate.passThroughCost) || 0) * 100) + costCents) / 100;
     }
 
     // ── V2-2 / V2-pkb (estimate-qa-2026-06-08): canonical customer total ──
@@ -3483,6 +4079,7 @@
     estimate.priceMode = 'line-item';   // flipped to 'per-sq' only when the overlay applies
     if (_perSqOverlayApplies()) {
       const tiers = window.EstimateBuilderV2.calculateAllTiers(buildPerSqInput());
+      const deck = _deckingExtra();
       // Fold flat pass-through fees (e.g. the $75 aerial-measurement report that
       // applyMeasurementResult auto-adds) into EACH tier's customer total, so the
       // tier cards, the "Your Investment" headline, prices{}, and the saved
@@ -3515,6 +4112,10 @@
         _v2Tiers().forEach(k => { if (tiers[k]) estimate.prices[k] = tiers[k].total; });
         estimate.perSqTiers = tiers;        // .total now passThru-inclusive; reused in finalize
         estimate.priceMode  = 'per-sq';
+        // For the customer's paper: the squares billed and the roof's own size.
+        estimate.roofMin = chosen.minSqApplied ? { sq: Math.round(chosen.sq * 100) / 100, sqft: Math.round(chosen.rawSqft) } : null;
+        // ...and the new decking inside the price.
+        estimate.deckIn = deck.retail > 0 ? { sf: deck.sf } : null;
         // Reconcile the Internal View margin to the per-SQ customer total (it was
         // computed against the line-item cost basis → understated true margin).
         const hardCost = (estimate.hardCost != null)
@@ -3535,6 +4136,12 @@
     // estimateWarranty() gives a repair the repair warranty in every document
     // and the deal room, not roofing's tier sentence.
     if (state.workKind === 'repair' || state.workKind === 'replacement') estimate.workKind = state.workKind;
+    // Only flat-price lines, and every one has its cost: the margin is known.
+    // With one left blank it stays "unknown", never a guess.
+    if (!items.length && estimate.priceMode !== 'per-sq') {
+      const flat = (state.passThru || []).filter((p) => p && p.source === 'custom');
+      if (flat.length && flat.every((p) => p.cost > 0)) estimate.hardCost = 0;   // it is all in passThroughCost
+    }
     _applyCustomLineTotals(estimate, settings);
     return _stampDeposit(estimate);
   }
@@ -3565,7 +4172,21 @@
         estimate.total = (Math.round((Number(estimate.total) || 0) * 100) + t) / 100;
       }
     }
-    const opts = (state.optionalLines || []).filter((o) => o && Math.round((Number(o.amount) || 0) * 100) > 0);
+    // The options, each with the whole total it would make. The minimum charge and
+    // the $25 rounding are on the catalog part, so swapping one flat line for
+    // another moves the total by the difference and its tax.
+    const pick = _optionLines();
+    if (pick.picked && pick.others.length) {
+      const cents = (p) => Math.round((Number(p.amount) || 0) * 100);
+      const base = Math.round((Number(estimate.total) || 0) * 100), was = cents(pick.picked);
+      const taxNow = Math.round(customCents * rate);
+      estimate.quoteOptions = pick.all.map((p, i) => {
+        const diff = cents(p) - was;
+        const total = base + diff + Math.round((customCents + diff) * rate) - taxNow;
+        return { n: i + 1, name: p.desc || '', picked: p === pick.picked, totalCents: total, diffCents: total - base };
+      });
+    }
+    const opts = (state.optionalLines || []).filter((o) => o && !o.option && Math.round((Number(o.amount) || 0) * 100) > 0);
     if (!opts.length) return;
     let oc = 0;
     estimate.optionalLines = opts.map((o) => {
@@ -3594,10 +4215,50 @@
     while (used['SVC CUSTOM-' + n]) n++;
     return 'SVC CUSTOM-' + n;
   }
-  /** Add one custom line: { desc, amount, optional }. True when added. */
+  function _customLine(code) {
+    return (state.passThru || []).find((p) => p && p.source === 'custom' && p.code === code) || null;
+  }
+  // Every option in the order it was added: the picked one and the rest.
+  function _optionLines() {
+    const picked = (state.passThru || []).find((p) => p && p.option) || null;
+    const others = (state.optionalLines || []).filter((o) => o && o.option).sort((a, b) => a.option - b.option);
+    return { picked: picked, others: others, all: (picked ? [picked] : []).concat(others).sort((a, b) => a.option - b.option) };
+  }
+  // A flat line as it prints. "Option 1: " leads the picked option only while
+  // there is another one to pick, so a lone line reads like any other.
+  function _flatName(p) {
+    const name = p.desc || 'Service';
+    if (!p.option) return name;
+    const o = _optionLines();
+    return o.others.length ? 'Option ' + (o.all.indexOf(p) + 1) + ': ' + name : name;
+  }
+  /** Put another option in the total; the one that was in steps out. True when changed. */
+  function pickOption(code) {
+    const next = (state.optionalLines || []).find((o) => o && o.option && o.code === code);
+    if (!next) return false;
+    const was = _optionLines().picked;
+    const line = Object.assign({}, next, { source: 'custom' });
+    const rest = state.optionalLines.filter((o) => o !== next);
+    if (was) {
+      const out = Object.assign({}, was);
+      delete out.source;
+      state.passThru = state.passThru.map((p) => (p === was ? line : p));
+      state.optionalLines = rest.concat([out]);
+    } else {
+      state.passThru = (state.passThru || []).concat([line]);
+      state.optionalLines = rest;
+    }
+    if (_rowEdit && _rowEdit.kind === 'cost') _rowEdit = null;
+    state._reopenedClean = false;
+    render();
+    return true;
+  }
+  // Room for a whole scope sentence or two: 120 cut a real description off mid-word (2026-12-26).
+  const CUSTOM_DESC_MAX = 600;
+  /** Add one custom line: { desc, amount, optional, pick, cost }. True when added. */
   function addCustomLine(opts) {
     opts = opts || {};
-    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX);
     const cents = _customCents(opts.amount);
     if (!desc || cents == null) return false;
     // A new estimate built from custom lines starts with no O&P and no sales tax.
@@ -3610,7 +4271,11 @@
       state.noSalesTax = true;
     }
     const line = { code: _nextCustomCode(), desc: desc, amount: cents / 100 };
-    if (opts.optional === true) {
+    const costCents = _customCents(opts.cost);
+    if (costCents != null) line.cost = costCents / 100;
+    const have = opts.pick === true ? _optionLines() : null;
+    if (have) line.option = have.all.length ? have.all[have.all.length - 1].option + 1 : 1;
+    if (have ? !!have.picked : opts.optional === true) {
       state.optionalLines = (state.optionalLines || []).concat([line]);
     } else {
       state.passThru = (state.passThru || []).concat([Object.assign(line, { source: 'custom' })]);
@@ -3642,12 +4307,21 @@
     const list = document.getElementById('v2optionalList');
     if (list && typeof list.replaceChildren === 'function') {
       list.replaceChildren();
-      (state.optionalLines || []).forEach((o) => {
+      const pick = _optionLines();
+      if (pick.picked) {
+        const head = document.createElement('div');
+        head.className = 'v2-opt-total';
+        head.textContent = pick.others.length
+          ? 'Option ' + (pick.all.indexOf(pick.picked) + 1) + ' is in the total. The quote lists every option with its own total.'
+          : 'Option 1 is in the total. Add the next option the same way.';
+        list.appendChild(head);
+      }
+      pick.others.concat((state.optionalLines || []).filter((o) => o && !o.option)).forEach((o) => {
         const row = document.createElement('div');
         row.className = 'v2-opt-row';
         const name = document.createElement('span');
         name.className = 'v2-opt-name';
-        name.textContent = 'Optional: ' + (o.desc || '');
+        name.textContent = (o.option ? 'Option ' + (pick.all.indexOf(o) + 1) : 'Optional') + ': ' + (o.desc || '');
         const amt = document.createElement('span');
         amt.className = 'v2-opt-amt';
         amt.textContent = _fmtTotal(Number(o.amount) || 0);
@@ -3658,7 +4332,17 @@
         rm.dataset.code = o.code;
         rm.setAttribute('aria-label', 'Remove optional line');
         rm.textContent = '×';
-        row.appendChild(name); row.appendChild(amt); row.appendChild(rm);
+        row.appendChild(name); row.appendChild(amt);
+        if (o.option) {
+          const use = document.createElement('button');
+          use.type = 'button';
+          use.className = 'v2-opt-use';
+          use.dataset.action = 'use-option';
+          use.dataset.code = o.code;
+          use.textContent = 'Use this one';
+          row.appendChild(use);
+        }
+        row.appendChild(rm);
         list.appendChild(row);
       });
       if (estimate && estimate.totalWithOptions != null) {
@@ -3668,6 +4352,8 @@
         list.appendChild(tot);
       }
     }
+    const costRow = document.getElementById('v2customCostRow');
+    if (costRow) costRow.hidden = !_canSeeCosts();
     const noOhp = document.getElementById('v2noOhp');
     if (noOhp) noOhp.checked = state.ohpOn === false;
     const noTax = document.getElementById('v2noSalesTax');
@@ -3698,12 +4384,21 @@
       // construction-loan flag the rep entered on this estimate.
       specialOrder: state.specialOrderAmount,
       constructionLoan: state.constructionLoan === true,
+      priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
+      priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
       // mode — the same test that puts the KY notices on the contract
       // (2026-10-03). null (no linked lead) = the rule as before.
       lead: _linkedLeadForDeposit()
     });
+  }
+  // "New documents only" (Joe, 2026-12-27): an estimate reopened as saved keeps
+  // the payment terms it went out with. The first edit moves it to the
+  // contract's schedule (a signed one can then only be saved as a copy).
+  function _keepsPriorTerms(test) {
+    const doc = state._reopenedDoc;
+    return !!(doc && state._reopenedClean === true && typeof test === 'function' && test(doc));
   }
   function _linkedLeadForDeposit() {
     const id = state.leadId || (state.customer && state.customer.leadId) || null;
@@ -3811,7 +4506,10 @@
         // userId / category / phase / damageType / tags rank the deal packet's
         // inspection photos (deal-packet.js candidates); url is the rep's own
         // thumbnail here and never goes to the homeowner.
-        if (p.url && !p.deleted) list.push({ id: d.id, url: p.url, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
+        // The stripped copy when there is one: the original file can carry the
+        // house's GPS position, and this link prints on paper that leaves the office.
+        const link = (p.urls && (p.urls.full || p.urls.med)) || p.url;
+        if (link && !p.deleted) list.push({ id: d.id, url: link, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
       });
       list.sort((a, b) => b._ms - a._ms);
       state._leadPhotos = { _leadId: leadId, list: list.slice(0, 60) };
@@ -3829,6 +4527,108 @@
     await window.ScriptLoader.load('/pro/js/estimate-pages-core.js?v=1');
     await window.ScriptLoader.load('/pro/js/estimate-pages.js?v=2');
     return window.NBDEstimatePages;
+  }
+
+  // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
+  // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
+  const SCOPE_PAGES = {
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=3'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=3', '/pro/js/build-scope.js?v=7'] },
+  };
+  function _scopePageOn(p) {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
+  }
+  function _paintScopePages() {
+    Object.keys(SCOPE_PAGES).forEach((k) => {
+      const btn = document.getElementById(SCOPE_PAGES[k].btn);
+      if (btn) btn.hidden = !_scopePageOn(SCOPE_PAGES[k]);
+    });
+  }
+  // The roof's measurements as saved on an estimate: the builder's reopen and the build scope read the same ones.
+  function _measurementsOf(doc) {
+    return {
+      rawSqft: Number(doc.raw) || 0,
+      reportSqft: Number(doc.reportSqft) || 0,
+      pitch: _parsePitchRise(doc.pl),
+      waste: Number(doc.wf) || 1.15,
+      ridgeLf: Number(doc.ridge) || 0,
+      eaveLf: Number(doc.eave) || 0,
+      hipLf: Number(doc.hip) || 0,
+      pipes: Number(doc.pipes) || 0,
+      // Restore the complexity + add-on inputs from the saved doc (now persisted
+      // by _buildSavePayload). A still-fresh object (no spread of prior state) so
+      // a previous session's values can't bleed in; docs that predate this
+      // persistence simply lack the keys and fall back to the SAME neutral
+      // defaults as before — but new saves now round-trip faithfully, so a
+      // reopen+edit no longer drops the 2-story/access/cut-up adders, flashing,
+      // or the LF-driven line quantities, and county no longer reverts.
+      rakeLf:          Number(doc.rakeLf) || 0,
+      valleyLf:        Number(doc.valleyLf) || 0,
+      wallLf:          Number(doc.wallLf) || 0,
+      eaveOverhangIn:  Number(doc.eaveOverhangIn) || 0,
+      reportWaste:     Number(doc.reportWaste) || 0,
+      chimneys:        Number(doc.chimneys) || 0,
+      skylights:       Number(doc.skylights) || 0,
+      stories:         Number(doc.stories) || 1,
+      tearOffLayers:   Number(doc.tearOffLayers) || 1,
+      deckReplacePct:  (doc.deckReplacePct != null ? Number(doc.deckReplacePct) : 0.15),
+      cutUpRoof:       !!doc.cutUpRoof,
+      hasChimneyFlash: !!doc.hasChimneyFlash,
+      chimneyLarge:    doc.chimneyLarge === true,
+      smallBuilding:   doc.smallBuilding === true,
+      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      deckRule:        doc.deckRule === 1 ? 1 : 0,
+      hasSkylightFlash: !!doc.hasSkylightFlash,
+      valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
+      guttersLf:       Number(doc.guttersLf) || 0,
+      accessLevel:     doc.accessLevel || 'standard',
+      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
+      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
+      qtyRules:        Number(doc.qtyRules) || 1,
+    };
+  }
+
+  // What the build scope prints from: the estimate AS SIGNED once it is signed (the crew sheet's own source,
+  // signed-paperwork.js), else `live`, the one on screen; and what the job already holds, so the two crew papers agree.
+  function _buildScopeSource(doc, lead, live, edited) {
+    const R = window.NBDCustomerEstimateRows, cat = window.NBD_XACT_CATALOG;
+    const view = doc && R && R.hasSignedPrice && R.hasSignedPrice(doc) ? R.signedView(doc) : null;
+    // Read straight from the signed rows: this page needs no price, so an old estimate that can't replay its prices still
+    // prints what was signed, never the version on screen.
+    const signedEst = view ? { mode: view.mode, tier: view.tier, priceMode: view.priceMode, total: view.grandTotal,
+      lines: (view.rows || []).filter((r) => r && r.code).map((r) => ({ code: r.code, name: r.desc || r.code, category: r.category || '', unit: r.unit || '',
+        quantity: Number(r.quantity), upgrade: _isUpgradeRow(r), repNote: r.note || '', codeRefs: ((cat && cat.byCode && cat.byCode[r.code]) || {}).codeRefs || {} })) } : null;
+    const cs = lead.crewSheet && (lead.crewSheet.jobId || 'j1') === (lead.activeJobId || 'j1') ? lead.crewSheet : null;
+    const mine = cs && doc && cs.estimateId === doc.id ? cs : null;
+    const g = doc && doc.garageRoof && Number(doc.garageRoof.sq) > 0 ? doc.garageRoof : null;
+    return {
+      estimate: signedEst || live,
+      build: {
+        estimateId: doc ? doc.id : null, signedAt: signedEst ? Number(doc.signedPrice.at) : null,
+        changed: !!signedEst && (!!edited || R.hasUnsignedChanges(doc)),
+        crewSheet: mine, color: (mine && mine.color) || lead.jobColorChoice || lead.shingleColor || '', access: lead.accessNotes || '', notes: (mine && mine.notes) || '',
+        roofDetails: (view ? view.roofDetails : state.roofDetails) || null,   // valley, pipe boot and drip edge picks, once the builder has them
+        garage: g ? 'Garage roof too: ' + Number(g.sq) + ' SQ with waste, ' + Number(g.pitch) + '/12 pitch.' : '',
+      },
+    };
+  }
+
+  // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
+  // given and nothing in the builder. Returns '' or what went wrong, in words.
+  async function openBuildScope(doc, lead) {
+    const page = SCOPE_PAGES['build-scope'], l = lead || {};
+    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    await _awaitBrandHydration();
+    try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
+    if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';
+    const src = _buildScopeSource(doc, l, null, false);
+    if (!src.estimate) return 'This estimate is not signed yet. Open it in the builder for its build scope.';
+    const address = (doc && doc.addr) || l.address || '';
+    const out = page.api().format(src.estimate, { customer: { address }, claim: (doc && doc.claim) || null, build: src.build,
+      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
+    const base = 'Build-Scope-' + _nbdTenantTodayYmd() + '.pdf';
+    window.NBDDocViewer.open({ html: out.html, title: 'Build Scope' + (address ? ' — ' + address : ''), filename: window._tenantFileName ? await window._tenantFileName(base) : base });
+    return '';
   }
 
   function renderPhotos() {
@@ -3905,7 +4705,18 @@
       const own = _rs.shingleOf(state.scope);
       if (_rs.inLineup(own) || !_rs.offered(own)) state.scope = _rs.applyToScope(state.scope, arg, _brand);
     }
+    const _was = _rs && _rs.shingleOf(state.scope);
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
+    // A lock that changed the shingle's maker brings that maker's own parts, on an
+    // insurance scope too: Beyond and back left TAMKO parts under a GAF shingle.
+    if (_rs && !_keep && state.jobMode === 'insurance' && _rs.isPlatform()) {
+      const now = _rs.shingleOf(state.scope), maker = _rs.brandOf(state.scope);
+      if (now !== _was && maker) {
+        const mixed = state.scope.some((x) => { const m = _rs.makerOf(x.code); return m && m !== maker; });
+        if (mixed) state.scope = _rs.applyToScope(state.scope, arg, maker, { shingle: false });
+        _syncMakerWarranty();
+      }
+    }
     if (_v2TierPartsApply() && !_keep) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
     if (!_keep) state.scope = _v2VentScope(state.scope, arg, _from);
     _v2Tiers().forEach(t => {
@@ -3934,8 +4745,20 @@
   // it agrees with the like-for-like figure; on disagreement, or when all
   // three price the same, this returns a single tier so the caller renders
   // one honest total instead of a comparison it cannot stand behind.
+  // Work with one price: a repair, or a job with no packages (gutters, siding).
+  // The same rule as layouts/present-logic.js onePrice.
+  function _onePrice(est) {
+    const e = est || {}, jt = state.jobType || {};
+    if (e.priceMode === 'per-sq') return false;
+    return (e.workKind || state.workKind) === 'repair' || (e.tierApplies !== undefined ? e.tierApplies : jt.tierApplies) === false;
+  }
   function triTierTotals(current) {
     const _none = () => { const o = {}; _v2Tiers().forEach(t => { o[t] = null; }); return o; };
+    // The same repair re-priced with a dearer shingle is not a second package.
+    if (_onePrice(current)) return Object.assign(_none(), { [state.tier]: current.total });
+    // An insurance job is one package: its scope doesn't change with the cards, so Economy's
+    // lighter ice and water must not read as a second price (nor every card the same one).
+    if (state.jobMode === 'insurance' && current.priceMode !== 'per-sq') return Object.assign(_none(), { [state.tier]: current.total });
     if (current.prices && current.prices.good != null) {
       const o = _none();
       _v2Tiers().forEach(t => { if (current.prices[t] != null) o[t] = current.prices[t]; });
@@ -4009,7 +4832,7 @@
 
     const tiers = triTierTotals(estimate);
     const BLURB = {
-      economy: 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 1) + '-year labor warranty.',
+      economy: (window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false) ? 'A new roof for less.' : 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 1) + '-year labor warranty.',
       good: 'Solid protection that fits the budget.',
       better: 'Our most popular package — the sweet spot.',
       best: 'Top-of-the-line materials and warranty.',
@@ -4119,14 +4942,17 @@
     // If the last selection was removed while viewing it, fall back to All.
     if (state.categoryFilter === 'selected' && selectedCount === 0) state.categoryFilter = 'all';
 
-    const cats = Object.keys(cat.byCategory || {}).sort();
+    // NBD's list starts short: the package's own roof parts and the lines its jobs use.
+    const pkg = { tier: state.tier, brand: _v2RoofBrand() };
+    const pickable = cat.picks('', true, pkg), inCat = (c) => pickable.filter(i => i.category === c).length;
+    const cats = Object.keys(cat.byCategory || {}).filter(inCat).sort();
     catTabs.innerHTML = [
       selectedCount
         ? `<button type="button" class="${state.categoryFilter === 'selected' ? 'active' : ''}" data-action="set-category" data-arg="selected" style="${state.categoryFilter === 'selected' ? '' : 'border-color:var(--green,#2ecc8a);color:var(--green,#2ecc8a);'}">✓ Selected (${selectedCount})</button>`
         : '',
       `<button type="button" class="${state.categoryFilter === 'all' ? 'active' : ''}" data-action="set-category" data-arg="all">All</button>`,
       ...cats.map(c =>
-        `<button type="button" class="${state.categoryFilter === c ? 'active' : ''}" data-action="set-category" data-arg="${escAttr(c)}">${escAttr(c)} (${cat.byCategory[c].length})</button>`
+        `<button type="button" class="${state.categoryFilter === c ? 'active' : ''}" data-action="set-category" data-arg="${escAttr(c)}">${escAttr(c)} (${inCat(c)})</button>`
       )
     ].join('');
 
@@ -4138,17 +4964,11 @@
     }
 
     // Filter items
-    let items = state.categoryFilter === 'all' ? cat.items : cat.byCategory[state.categoryFilter] || [];
-    // Lines this company no longer sells stay readable, never pickable.
-    if (window.NBDRoofSystems) items = items.filter(i => window.NBDRoofSystems.offered(i.code));
-    if (state.searchFilter) {
-      const q = state.searchFilter.toLowerCase();
-      items = items.filter(i =>
-        (i.name || '').toLowerCase().includes(q) ||
-        (i.code || '').toLowerCase().includes(q) ||
-        (i.tags || []).some(t => t.toLowerCase().includes(q))
-      );
-    }
+    // Lines this company no longer sells, and folded ones, stay readable, never pickable.
+    const items = cat.picks(state.searchFilter, true, pkg).filter(i => state.categoryFilter === 'all' || i.category === state.categoryFilter);
+    // A sized line shows the price of the size this roof takes.
+    const EL = window.EstimateLogic;
+    const sizedTo = (code) => (EL && code === 'DSP 10YD' ? EL.dumpsterCode(state.measurements) : EL && code === 'LAB TO1' ? EL.tearOffCode(code, state.measurements.tearOffLayers) : code);
 
     // Limit to first 50 for performance; user can refine with search
     const limited = items.slice(0, 50);
@@ -4166,9 +4986,10 @@
       .replace(/'/g, '&#39;');
 
     catDiv.innerHTML = limited.map(item => {
-      const inScope = !!state.scope.find(s => s.code === item.code);
-      const mat = Number(item.materialCost) || 0;
-      const lab = Number(item.laborCost) || 0;
+      const inScope = !!_sameJob(item.code), other = inScope ? null : _samePart(item.code);
+      const priced = cat.byCode[sizedTo(item.code)] || item, name = cat.pickName(item);
+      const mat = Number(priced.materialCost) || 0;
+      const lab = Number(priced.laborCost) || 0;
       const unitCost = mat + lab;
       // data-code is read by the delegated click handler installed
       // on #v2items in ensureModal(). No inline onclick attribute so
@@ -4177,12 +4998,12 @@
         <div class="v2-item" data-action="add-to-scope" data-code="${esc(item.code)}" ${inScope ? 'style="border-color:var(--green,#065f46);background:color-mix(in srgb, var(--green,#065f46) 12%, var(--bg,#0a0c0f));"' : ''}>
           <div style="flex:1;min-width:0;">
             <div class="code">${esc(item.code)} ${_v2TierBadgeHtml(item.tier)}</div>
-            <div class="name">${esc((item.name || '').substring(0, 60))}${(item.name || '').length > 60 ? '…' : ''}</div>
+            <div class="name">${esc((name || '').substring(0, 60))}${(name || '').length > 60 ? '…' : ''}</div>
           </div>
           <div class="cost">
             <div style="color:var(--t,#e8eaf0);font-weight:700;">$${unitCost.toFixed(0)}</div>
             <div style="font-size:9px;">/${esc(item.unit)}</div>
-            ${inScope ? '<div style="color:var(--green,#065f46);font-size:9px;margin-top:2px;">✓ IN SCOPE</div>' : ''}
+            ${inScope ? '<div style="color:var(--green,#065f46);font-size:9px;margin-top:2px;">✓ IN SCOPE</div>' : other ? '<div style="font-size:9px;margin-top:2px;">Swaps ' + esc(other.code) + '</div>' : ''}
           </div>
         </div>
       `;
@@ -4190,6 +5011,9 @@
 
     if (totalCount > limited.length) {
       catDiv.innerHTML += `<div class="v2-empty">Showing ${limited.length} of ${totalCount}. Type to refine search.</div>`;
+    }
+    if (!state.searchFilter && pickable.length < cat.picks('', true).length) {
+      catDiv.innerHTML += '<div class="v2-empty">These are the lines most jobs use. Search finds every other line and brand.</div>';
     }
     if (!items.length) {
       catDiv.innerHTML = '<div class="nbd-empty" style="padding:24px 8px;"><div class="ne-icon">🔍</div><div class="ne-msg">No items match your search</div><div class="ne-sub">Try a different code, name, or tag.</div></div>';
@@ -4215,17 +5039,18 @@
     let upOffReason = _upgradesOffReason(0);
     try {
       const est = getCurrentEstimate();
-      (est && est.lines || []).forEach(l => { byCode[l.code] = l; });
+      const lines = (est && est.lines) || [], lk = _lineKeys(lines);
+      lines.forEach((l, i) => { byCode[lk[i]] = l; });
       if (est && est.materialMarkupPct != null) markupPct = est.materialMarkupPct;
       if (est) upOffReason = est.upgradesOffReason || null;
     } catch (e) { byCode = {}; }
 
-    const rows = [];
-    (state.scope || []).forEach(s => {
+    const rows = [], keys = _lineKeys(state.scope);
+    (state.scope || []).forEach((s, i) => {
       const item = (cat && typeof cat.find === 'function' && cat.find(s.code)) || null;
-      const line = byCode[s.code];
+      const line = byCode[keys[i]];
       rows.push({
-        code: s.code,
+        code: s.code, key: keys[i],
         name: (line && line.name) || (item && item.name) || s.code,
         qty: line ? (Number(line.quantity) || 0) : null,
         unit: (line && line.unit) || (item && item.unit) || '',
@@ -4236,7 +5061,7 @@
     });
     (state.passThru || []).forEach(p => {
       rows.push({
-        code: p.code, name: p.desc || 'Service', qty: 1, unit: 'ea',
+        code: p.code, name: _flatName(p), qty: 1, unit: 'ea',
         total: Number(p.amount) || 0, overridden: false, passThru: true,
         custom: p.source === 'custom'   // J-021: the rep's own flat line
       });
@@ -4276,7 +5101,7 @@
             <div style="text-align:right;">
               <div style="color:var(--t,#e8eaf0);font-weight:700;">${r.total != null ? '$' + Math.round(r.total).toLocaleString() : '—'}</div>
             </div>
-            <button type="button" data-action="remove-selected" data-code="${esc(r.code)}" title="Remove from estimate"
+            <button type="button" data-action="remove-selected" data-code="${esc(r.key || r.code)}" title="Remove from estimate"
               style="background:none;border:1px solid var(--br,#2a2f35);color:var(--m,#98a0ab);border-radius:6px;width:30px;height:30px;font-size:15px;line-height:1;cursor:pointer;flex:none;">×</button>
           </div>
         </div>`;
@@ -4293,7 +5118,7 @@
     const kind = _rowEdit.kind;
     const ov = (scopeEntry && scopeEntry.overrides) || {};
     const err = _rowEdit.error ? `<div class="v2-row-edit-err" role="alert">${esc(_rowEdit.error)}</div>` : '';
-    const common = `id="v2RowEditInput" data-code="${esc(line.code)}" data-kind="${kind}" enterkeyhint="done"`;
+    const common = `id="v2RowEditInput" data-code="${esc(_rowEdit.code)}" data-kind="${kind}" enterkeyhint="done"`;
     if (kind === 'qty') {
       const unit = line.unit || '';
       const now = fmtQty(line.quantity, unit);
@@ -4305,6 +5130,19 @@
               <input ${common} type="number" inputmode="decimal" min="0" step="any" value="${manual ? esc(String(ov.qty)) : ''}">
               <button type="button" class="primary" data-action="row-edit-apply">Set</button>
               ${manual ? '<button type="button" data-action="row-edit-auto">Auto</button>' : ''}
+              <button type="button" data-action="row-edit-cancel">Cancel</button>
+            </div>
+            ${err}
+          </div>`;
+    }
+    if (kind === 'cost') {
+      const cost = (_customLine(line.code) || {}).cost;
+      return `
+          <div class="v2-row-edit">
+            <label class="v2-row-edit-lbl" for="v2RowEditInput">What this line costs you. Internal: it sets the margin and is never on the quote.</label>
+            <div class="v2-row-edit-ctl">
+              <input ${common} type="text" inputmode="decimal" value="${cost > 0 ? esc(String(cost)) : ''}">
+              <button type="button" class="primary" data-action="row-edit-apply">Save</button>
               <button type="button" data-action="row-edit-cancel">Cancel</button>
             </div>
             ${err}
@@ -4331,6 +5169,13 @@
     return t ? '<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + escFn(t) + '</div>' : '';
   }
 
+  function _eaveIceHtml(line, escFn) {
+    if (state.jobMode !== 'insurance' || !/iceCourses/.test(line.qtyFormula || '')) return '';
+    const EL = window.EstimateLogic, ky = _kyClassification();
+    const t = EL && EL.eaveIceNote && EL.eaveIceNote([line], state.measurements, { insurance: true, kentucky: !!(ky && ky.kentucky) });
+    return t ? '<div class="tier-warn" role="status">⚠ ' + escFn(t) + '</div>' : '';
+  }
+
   function renderScope() {
     const listDiv = document.getElementById('v2scopeList');
     const totalEl = document.getElementById('v2total');
@@ -4349,6 +5194,7 @@
       rollupEl.innerHTML = '';
       renderDepositLine(null);
       renderDiscountImpact(null);
+      _renderCrew(null);
       return;
     }
 
@@ -4369,14 +5215,12 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
-    // Hide zero-qty dumpster lines (DSP 20YD / 30YD / 40YD) so
-    // when a preset loads all three sizes only the one the engine
-    // self-selected for the actual roof size actually renders.
-    // User can still remove the live one via the × button; if they
-    // want an alternate size, they re-add from the catalog.
+    // Hide the zero-qty dumpster sizes an estimate saved before
+    // 2026-12-28 carries (_syncDumpster keeps one line on a new one).
     // Only dumpster codes are filtered — every other zero-qty line
     // (e.g. step flashing with wallLf=0) still shows so the user
     // can see what's in scope and pencil a quantity in.
+    const lineKeys = _lineKeys(estimate.lines);
     const visibleLines = estimate.lines.filter(line => {
       if (line.quantity > 0) return true;
       // Filter zero-qty auto-gated dumpsters
@@ -4393,14 +5237,18 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _upgradesOffHtml(estimate.upgradesOffReason) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    listDiv.innerHTML = _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+      const key = lineKeys[estimate.lines.indexOf(line)];
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
       // Per-line rep note (overrides.note) — annotation only, shown here
       // and printed under the line on the finalized documents.
-      const noteEntry = state.scope.find(s => s.code === line.code);
+      const noteEntry = _entryOf(key);
       const lineNote = (noteEntry && noteEntry.overrides && noteEntry.overrides.note) || '';
-      const editing = !!(_rowEdit && noteEntry && _rowEdit.code === line.code);
+      // A flat-price line: its cost, for whoever may see costs. No note, no quantity.
+      const flat = line.source === 'custom' ? _customLine(line.code) : null;
+      const costs = !!flat && _canSeeCosts();
+      const editing = !!(_rowEdit && (noteEntry || costs) && _rowEdit.code === key);
       // data-action + data-code get picked up by the delegated click
       // handler on #v2scopeList installed in ensureModal(). Clean under
       // Report-Only CSP (script-src-attr 'none') — zero inline onclicks.
@@ -4418,17 +5266,18 @@
           '<div class="qty">Roof Care Plan member price</div></div>';
       }
       return `
-        <div class="v2-scope-item${overridden ? ' overridden' : ''}${isUpg ? ' upgrade' : ''}" data-code="${escLocal(line.code)}">
+        <div class="v2-scope-item${overridden ? ' overridden' : ''}${isUpg ? ' upgrade' : ''}" data-code="${escLocal(key)}">
           <div class="actions">
-            ${isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
+            ${costs ? '<button class="edit-qty" type="button" data-action="edit-cost" title="Your cost" aria-label="Your cost">$</button>' : isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
             <button class="edit-qty" type="button" data-action="override-qty" title="Edit quantity">✎</button>`}
             <button class="rm" type="button" data-action="remove-from-scope" title="Remove">×</button>
           </div>
           <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
-          <div class="name">${escLocal(isUpg ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
-          <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
+          <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
+          <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
+          ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
-          ${_v2VentNoteHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
+          ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
         </div>
       `;
@@ -4460,16 +5309,24 @@
     if (ivBtn) ivBtn.hidden = !_canSeeCosts();
     if (!_canSeeCosts()) {
       rollupEl.innerHTML = taxDisplay.replace(/^<br>/, '') + '<br>' + _marginLineHtml(estimate);
+      _renderCrew(null);
       return;
     }
+    // Only flat-price lines: there is no material / labor split to show, so say what the price is made of.
+    const _whole = (v) => '$' + Math.round(Number(v) || 0).toLocaleString();
+    const split = estimate.laborCost == null && estimate.materialCost == null
+      ? `Flat-price lines: <strong>${_whole(estimate.subtotal)}</strong>`
+      : `Material: <strong>${_whole(estimate.materialRetail)}</strong><br>
+      Labor: <strong>${_whole(estimate.laborCost)}</strong><br>
+      OH+Profit: <strong>${_whole((Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0))}</strong>`;
     rollupEl.innerHTML = `
-      Material: <strong>$${Math.round(estimate.materialRetail).toLocaleString()}</strong><br>
-      Labor: <strong>$${Math.round(estimate.laborCost).toLocaleString()}</strong><br>
-      OH+Profit: <strong>$${Math.round(estimate.overhead + estimate.profit).toLocaleString()}</strong>
+      ${split}
       ${taxDisplay}
       <br>${_marginLineHtml(estimate)}
+      <div id="v2crewLine"></div>
       ${_marginBuildupHtml(estimate)}
     `;
+    _renderCrew(estimate);
   }
 
   // The cost build-up (2026-12-16, js/margin-floor.js quoteView): every cost
@@ -4483,6 +5340,47 @@
     const MF = window.NBDMarginFloor;
     if (!MF || typeof MF.quoteView !== 'function' || !estimate) return '';
     try { return MF.quotePanelHtml(MF.quoteView(estimate)); } catch (_) { return ''; }
+  }
+
+  // Profit after the crew (2026-12-25, js/margin-floor.js crewView): the line
+  // under the margin and the boxes under the total. The owner and a company
+  // admin only: it draws from their branch of the rollup, and _renderCrew(null)
+  // empties it for anyone else.
+  let _crewEst = null;
+  function _crewView(estimate) {
+    const m = state.measurements, ctx = (estimate && estimate.context) || {};
+    return window.NBDMarginFloor.crewView(estimate, state.crewPlan, {
+      sq: Number(ctx.sq) || (Number(m.rawSqft) || 0) * (Number(m.waste) || 1) / 100, pitch: m.pitch, stories: m.stories,
+      layers: m.tearOffLayers, cutUp: m.cutUpRoof, pipes: m.pipes, chimneys: m.chimneys,
+    });
+  }
+  function _renderCrew(estimate) {
+    const MF = window.NBDMarginFloor, box = document.getElementById('v2crew');
+    _crewEst = (estimate && MF && typeof MF.crewView === 'function' && _canSeeCosts()) ? estimate : null;
+    if (!box) return;
+    box.hidden = !_crewEst;
+    if (!_crewEst) { box.innerHTML = ''; return; }
+    if (!box.contains(document.activeElement)) box.innerHTML = MF.crewPanelHtml(_crewView(_crewEst));
+    _paintCrew();
+  }
+  // The figures only, so a box being typed in keeps its focus.
+  function _paintCrew() {
+    const v = _crewView(_crewEst), line = document.getElementById('v2crewLine');
+    if (line) line.innerHTML = window.NBDMarginFloor.crewLineHtml(v);
+    if (v.sub) v.sub.rows.forEach((r) => {
+      const amt = document.querySelector('[data-crew-amt="' + r.key + '"]'), q = document.getElementById('v2crewQ_' + r.key);
+      if (amt) amt.textContent = '$' + (r.cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (q) q.placeholder = r.auto;
+    });
+  }
+  function _crewTyped(key, value) {
+    if (!_crewEst) return;
+    const p = Object.assign({}, state.crewPlan, { qty: Object.assign({}, state.crewPlan.qty) });
+    if (key.indexOf('qty.') === 0) { if (value === '') delete p.qty[key.slice(4)]; else p.qty[key.slice(4)] = value; } else p[key] = value;
+    state.crewPlan = p;
+    if (key === 'kind') document.getElementById('v2crew').innerHTML = window.NBDMarginFloor.crewPanelHtml(_crewView(_crewEst));
+    _paintCrew();
+    saveDraftDebounced();
   }
 
   // The rollup's margin line (2026-11-17). Margin is measured BEFORE sales tax
@@ -4622,10 +5520,17 @@
   }
   // The fees passed through at face on a saved estimate, in dollars (the same
   // rows rehydrateFromSaved restores as state.passThru).
-  function _passThroughDollarsOfRows(rows) {
+  // `costs` is the doc's lineCosts: a flat line with its cost entered counts at that.
+  function _passThroughDollarsOfRows(rows, costs) {
+    const known = _lineCostMap(costs);
     const cents = (rows || []).filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
-      .reduce((s, r) => s + Math.round((Number(r.total) || Number(r.unitPrice) || 0) * 100), 0);
+      .reduce((s, r) => s + Math.round((known[r.code] || Number(r.total) || Number(r.unitPrice) || 0) * 100), 0);
     return cents / 100;
+  }
+  function _lineCostMap(list) {
+    const out = {};
+    (Array.isArray(list) ? list : []).forEach((c) => { if (c && c.code && Number(c.cost) > 0) out[c.code] = Number(c.cost); });
+    return out;
   }
 
   // A stored per-estimate rate: a finite number from 0 up to 10 (1000%), else null.
@@ -4730,6 +5635,7 @@
   function render() {
     // Tier shingle lock on EVERY scope path (V3 E2E 2026-10-02).
     if (_v2EnforceTierShingles(state.tier)) state._reopenedClean = false;
+    _syncCashRoof();
     renderCatalog();
     renderScope();
     renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null);
@@ -4738,15 +5644,17 @@
     _applyKySigningGate();
     _applySaveCopyGate();
     _paintCustLink();
-    // F7: debounced autosave on every render. Cheap — just a JSON
-    // write to localStorage. Firestore backup fires on a slower
-    // cadence so network blips don't cost the rep their work.
+    // F7: debounced autosave on every render, to localStorage. The Firestore
+    // backup fires on a slower cadence.
     saveDraftDebounced();
     _v2PaintRoofBrand();
+    _paintRoofDetails();
+    _paintScopePages();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
     }
+    _refreshAddonPriceLabels();   // the gutter price follows the stories (2026-12-26)
   }
 
   // ═════════════════════════════════════════════════════════
@@ -4784,9 +5692,15 @@
       specialOrderAmount: state.specialOrderAmount,
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
+      roofDetails: state.roofDetails,
+      _valleyMetalOff: state._valleyMetalOff || null,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
+      permitNeeded: state.permitNeeded,
       workKind: state.workKind,
+      modeForced: state.modeForced === true,
+      cashByLine: state.cashByLine === true,
+      crewPlan: state.crewPlan,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
       upgradeLog: state.upgradeLog,
@@ -4815,9 +5729,11 @@
     if (state._reopenedClean) return;
     // Call to Close P1: the call's choices are never saved by themselves.
     if (state._callPrefillClean) return;
+    if (_slotAsked) return;
     clearTimeout(_draftLocalTimer);
     _draftLocalTimer = setTimeout(() => {
       _draftLocalTimer = null;   // "pending" is observable (_flushDraftNow)
+      if (_slotAsked) return;    // scheduled before the question went up
       if (state._callPrefillClean) return;   // the call's choices are never saved by themselves
       try {
         // _draftPayload: the draft plus who wrote it and whether it holds
@@ -4929,10 +5845,15 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
+  // The question is about a STORED draft, whose only copy is the slot autosave
+  // writes. Nothing is written until it is answered: the blank builder painted
+  // under the question used to replace it, so a reload there lost the draft
+  // (2026-12-27).
+  let _slotAsked = false;
   let _openGen = 0;           // bumped by every open() and close()
   let _drawTrip = null;       // "Draw it on the map" left from the estimate in memory: { uid, at }
   let _remoteLooking = false; // the cross-device copy is being read: no push yet
@@ -5113,20 +6034,34 @@
     if (state.customer && state.customer.leadId) loadLeadPhotos();
   }
 
-  function _unsavedBody(work) {
+  // The caller's customer, when the unsaved work is for nobody at all (no name,
+  // address, phone, email or link). A typed person is never swapped for another.
+  function _adoptLead(work, opts) {
+    const c = (work.draft && work.draft.customer) || {};
+    const typed = ['name', 'address', 'phone', 'email', 'leadId'].some((k) => String(c[k] || '').trim());
+    return (opts.leadId && !typed && !work.wasSaved) ? opts.leadId : null;
+  }
+  function _leadWords(id) {
+    const L = _custMod();
+    const lead = (window._leads || []).find((l) => l && l.id === id);
+    return (lead && L && (L.displayName(lead) || L.displayAddress(lead))) || 'this customer';
+  }
+  function _unsavedBody(work, opts) {
     const who = _unsavedLabel(work.draft);
+    const adopt = _adoptLead(work, opts);
+    if (adopt) return 'You have an unsaved estimate with no customer yet. Continue it for ' + _leadWords(adopt) + ', or start new?';
     if (work.wasSaved) return 'You have unsaved changes to the estimate for ' + (who || 'this customer') + '. Continue it, or start new?';
     return who ? 'You have an unsaved estimate for ' + who + '. Continue it, or start new?'
       : 'You have an unsaved estimate with no customer yet. Continue it, or start new?';
   }
   // → 'continue' | 'new'. No answer (Esc, a tap outside) = continue.
-  function _askUnsaved(work) {
+  function _askUnsaved(work, opts) {
     const L = _linkMod();
     let p;
     try {
       p = L.ask({
         title: 'Unsaved estimate',
-        body: _unsavedBody(work),
+        body: _unsavedBody(work, opts),
         note: 'Start new keeps this one as a draft on this device.',
         buttons: [{ id: 'continue', label: 'Continue it', primary: true }, { id: 'new', label: 'Start new' }],
         escId: 'continue',
@@ -5141,12 +6076,14 @@
   // this estimate is already for (its choices are marked "from call" and are
   // undone if the builder is closed untouched, as before).
   function _continueWork(work, opts, reopenV3) {
+    const adopt = _adoptLead(work, opts);
     if (work.kind !== 'memory') {
       _resetEstimateState();
       _markClean();
       _applyDraft(work.draft);
       if (reopenV3) _v3Open(false);
     }
+    if (adopt) prefillFromLead(adopt);
     const lead = work.kind === 'memory' ? ((state.customer && state.customer.leadId) || state.leadId || null) : null;
     const callSrc = (lead && opts.leadId === lead) ? _callPrefillSource(lead, opts) : null;
     if (callSrc) {
@@ -5191,11 +6128,13 @@
     }
     // What is in memory shows under the question (for a stored draft: a blank
     // builder, never the draft itself before the answer).
+    _asking = true;
+    _slotAsked = work.kind === 'stored';
     syncCustomerInputs();
     render();
-    _asking = true;
-    _askUnsaved(work).then((choice) => {
+    _askUnsaved(work, opts).then((choice) => {
       _asking = false;
+      _slotAsked = false;
       // (true: that render used up the step layer's "customer already filled" skip.)
       _settleWork(work, opts, choice, () => startNew(true), true);
     });
@@ -5336,6 +6275,7 @@
     ['v2coName', 'v2coEmail'].forEach((id) => { const el = byId(id); if (el) el.value = ''; });
     state._typed = null;
     state._noCustomerOk = false;
+    state._modePicked = false;
     state._cust = null;
     state._custGone = false;
   }
@@ -5520,6 +6460,20 @@
     try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
+  // A customer added to an estimate already started sets Cash or Insurance the
+  // way opening from the customer does (estimate-v3-wizard.js maybeSkipJob).
+  // Never over a choice the rep made, a saved estimate, or lines already priced:
+  // those only get a sentence. Returns what to add to the "Attached to" toast.
+  function _modeFromCustomer(customer) {
+    const V3 = window.EstimateV3;
+    const mode = (customer && V3 && typeof V3.modeOf === 'function') ? V3.modeOf(customer) : '';
+    if (!mode || mode === state.jobMode || state._modePicked || _isSavedEstimate()) return '';
+    const priced = ['scope', 'passThru', 'optionalLines'].some((k) => (state[k] || []).length);
+    if (!priced) { setJobMode(mode); return mode === 'cash' ? ' Set to Cash.' : ' Set to Insurance.'; }
+    return mode === 'cash' ? ' Still set to Insurance: switch it to Cash if this isn\'t a claim.'
+      : ' Still set to Cash: switch it to Insurance if this is a claim.';
+  }
+
   function _attachCustomer(id, customer, created, droppedEmail) {
     state.customer = state.customer || {};
     state.customer.leadId = id;
@@ -5527,12 +6481,13 @@
     state._cust = { id, status: (customer && customer.archived === true) ? 'archived' : 'live', customer: customer || null, p: null };
     const dedBefore = state.claim ? state.claim.deductible : null;
     if (customer) _fillFromCustomer(id, customer);
+    const modeSaid = created ? '' : _modeFromCustomer(customer);
     try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
     const L = _custMod();
     const name = (L && customer && (L.displayName(customer) || L.displayAddress(customer))) || 'this customer';
     // The record's deductible moves the deposit, so say when it was filled in.
     const dedNow = state.claim ? state.claim.deductible : null;
-    const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
+    const ded = ((dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '') + modeSaid;
     const left = (created && droppedEmail) ? ' The email was left off: ' + droppedEmail + ' does not look right.' : '';
     const text = created ? 'New customer ' + name + ' added and attached.' + ded + left : 'Attached to ' + name + '.' + ded;
     // A new customer was made from what is typed: nothing is written to them after.
@@ -5839,6 +6794,12 @@
       const _LY = (typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS)
         || { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
       const _ly = (k) => _LY[k] + (_LY[k] === 1 ? ' year' : ' years') + ' (written)';
+      // NBD's labor years and yearly inspection are NBD's. Another company's cards
+      // print its own warranty words, or no labor line (2026-12-26).
+      const _trOwn = window.NBDTenantRules;
+      const _notNbd = !!_trOwn && _trOwn.isPlatformTenant() === false;
+      const _labor = (k, note) => (_notNbd ? [_trOwn.ownWarrantyText && _trOwn.ownWarrantyText(k)].filter(Boolean) : ['Labor warranty: ' + _ly(k) + note]);
+      const _visit = _notNbd ? [] : ['Annual courtesy inspection'];
       // GAF System Plus (Jo, 2026-10-05: "System Plus is Standard and up"):
       // included in Standard/Preferred/Elite, never a separate line. A GAF
       // certification is NBD's, so the bullet prints for the platform tenant
@@ -5852,18 +6813,25 @@
       const _card = (key, laborNote, last) => {
         const c = (_rsc && _rsc.tierCard({ tier: key, lines: estimate.lines, selected: key === _onJob, shingleName: _shLine && _shLine.name, brand: _v2OtherCardsBrand(_onJob) }))
           || { subtitle: 'Architectural shingle', before: ['Shingles as listed in the scope'], after: [] };
-        return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(['Labor warranty: ' + _ly(key) + laborNote], c.after, [last]));
+        return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(_labor(key, laborNote), c.after, last));
       };
       const _eco = _rsc && _rsc.isPlatform();   // NBD names no line on Economy (roof-systems.js)
       tierList = [
         buildTier('economy', _v2TierLabel('economy'), (_eco ? 'Economy shingles' : 'Economy-grade architectural shingle') + ' · standard install',
-          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
+          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing'].concat(_labor('economy', ''), ["Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included'])),
         _card('good', ', non-transferable', 'Full tear-off included'),
         _card('better', ', transferable to 1 subsequent owner', 'Full tear-off included'),
-        _card('best', ', fully transferable', 'Annual courtesy inspection'),
+        _card('best', ', fully transferable', _visit),
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
-          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
+          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], _labor('beyond', ', fully transferable'), _visit)),
       ].filter(Boolean);
+      // "Packages to show" and the order (Settings, tenant-rules.js presentTiers): the
+      // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).
+      const _priced = ['economy', 'good', 'better', 'best', 'beyond'].filter((k) => meta.tiers[k]); // tierList's own order
+      const _keepTier = meta.tiers.recommended || _priced.find((k) => meta.tiers[k].total === estimate.total) || null;
+      const _trSp = window.NBDTenantRules;
+      const _shownKeys = (_trSp && typeof _trSp.presentTiers === 'function') ? _trSp.presentTiers(_priced, { keep: _keepTier }) : _priced;
+      tierList = _shownKeys.map((k) => tierList[_priced.indexOf(k)]);
     }
 
     // Line items mapped to the template shape — priced at RETAIL. The old map
@@ -6059,6 +7027,8 @@
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
+      // "Option 1 or Option 2": the same rows the on-screen quote prints.
+      options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
       // Subtotal + Tax never foots to Total by itself: the engine rounds the
       // total to the nearest $25 (either way) and lifts it to the shop
       // minimum. Print the difference as its own row so the ladder adds up.
@@ -6085,8 +7055,8 @@
         // A job-type estimate prints its own sentence instead, or nothing at
         // all when the job carries no workmanship warranty (estimate.hbs
         // drops the row on a falsy value) — 2026-09-25.
-        // 2026-10-06 (Jo, final): the NBD Pledge is NBD's PROMISE on every
-        // job (never a "lifetime warranty"); the written labor warranty is by
+        // The NBD Pledge line is Joe's Dec 25 2026 sentence (ESTIMATE_WARRANTY,
+        // never a "lifetime warranty"); the written labor warranty is by
         // package (1–20 years, TIER_LABOR_YEARS). Another company's estimate
         // never prints the Pledge: its own per-option sentences
         // (shown above) or no row; the manufacturer warranty follows the
@@ -6100,7 +7070,7 @@
               return own ? 'Workmanship warranty as stated for each option above; manufacturer warranty per the package you choose' : null;
             }
             var _pc = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
-            return ((_pc && _pc.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.')
+            return 'NBD Pledge: ' + ((_pc && _pc.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
               + ' Written labor warranty by package — 1 to 20 years; length and transferability for each option above. Manufacturer warranty: per the package you choose, plus any extended manufacturer warranty sold on this job';
           })()
           : (jobWarranty || null),
@@ -6134,7 +7104,9 @@
 
   function _savedRowsOf(estimate, state) {
     const num = (v) => (v != null && isFinite(Number(v)) ? Number(v) : null);
-    return (estimate.lines || []).map(line => {
+    const keys = _lineKeys(estimate.lines);
+    return (estimate.lines || []).map((line, i) => {
+      const own = _entryOf(keys[i], state.scope);
       const mk = (num(estimate.materialMarkupPct) != null ? num(estimate.materialMarkupPct) : 0.25);
       const matT = Number(line.materialTotal) || 0;
       const labT = Number(line.laborTotal) || 0;
@@ -6167,9 +7139,9 @@
       // Persist a manual per-line qty override so reopen doesn't wipe it (the
       // override lives in state.scope[].overrides.qty; without this the saved
       // qty re-resolves from measurements on the first post-reopen edit).
-      qtyOverride:         ((state.scope || []).find(s => s.code === line.code)?.overrides?.qty ?? null),
+      qtyOverride:         (own?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
-      note:                ((state.scope || []).find(s => s.code === line.code)?.overrides?.note ?? null),
+      note:                (own?.overrides?.note ?? null),
       }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
     });
   }
@@ -6230,9 +7202,9 @@
         tiers[t] = {
           rows,
           grandTotal:        e.total,
-          subtotal:          e.subtotal,
-          tax:               e.tax,
-          taxRate:           e.taxRate,
+          subtotal:          num(e.subtotal),
+          tax:               num(e.tax),
+          taxRate:           num(e.taxRate),
           minJobApplied:     !!e.minJobApplied,
           materialMarkupPct: num(e.materialMarkupPct),
           retailBeforeOHP:   num(e.retailBeforeOHP),
@@ -6347,13 +7319,21 @@
       rakeLf:           num(state.measurements.rakeLf),
       valleyLf:         num(state.measurements.valleyLf),
       wallLf:           num(state.measurements.wallLf),
+      eaveOverhangIn:   num(state.measurements.eaveOverhangIn),
+      reportWaste:      Number(state.measurements.reportWaste) || 0,
       chimneys:         num(state.measurements.chimneys),
       skylights:        num(state.measurements.skylights),
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
+      chimneyLarge:     state.measurements.chimneyLarge === true,
+      smallBuilding:    state.measurements.smallBuilding === true,
+      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
+      minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
+      // 0 = a package saved before decking was billed on top (2026-12-28).
+      deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
-      qtyRules:         state.measurements.qtyRules === 1 ? 1 : 2,
+      qtyRules:         Number(state.measurements.qtyRules) || window.EstimateLogic.QTY_RULES,
       // Height and pitch labor this roof does not need today: kept so a pitch
       // changed after a reopen still brings the charge in.
       autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),
@@ -6388,6 +7368,9 @@
       minJobCharge:     (state.minJobCharge != null) ? num(state.minJobCharge)
         : ((estimate.minJobApplied && Number(estimate.minJobCharge) > 0) ? Number(estimate.minJobCharge) : null),
       prices:           estimate.prices || null,           // {good,better,best} per-SQ tier prices (classic shape, close-board.js reads this)
+      // Always written: null clears it, because the edit save merges top-level keys.
+      roofMin:          (estimate.priceMode === 'per-sq' && estimate.roofMin) || null,
+      deckIn:           (estimate.priceMode === 'per-sq' && estimate.deckIn) || null,
       selectedTier:     estimate.tier || state.tier,
       priceMode:        estimate.priceMode || state.mode,   // 'per-sq' | 'line-item' — tells consumers which model set grandTotal
       // The other tiers' rows, so the deal room may offer them and "Use it"
@@ -6415,11 +7398,16 @@
       // CRM-046: the structured valid-through date the record shows and the
       // PDF prints (blank = 30 days from the save day, the PDF's own default).
       validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
-      materialCost:     estimate.materialCost,
-      laborCost:        estimate.laborCost,
-      subtotal:         estimate.subtotal,
-      tax:              estimate.tax,
-      taxRate:          estimate.taxRate,
+      // The picked roof details, or null: saved only where the quote prints them, because the signed contract prints
+      // what is saved here (functions/esign-envelope.js, doc-preflight.js). Always written, because the edit save
+      // merges top-level keys and a cleared pick has to clear.
+      roofDetails:        _roofDetailsPrint(estimate) ? _roofDetailsOf(state) : null,
+      // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
+      materialCost:     num(estimate.materialCost),
+      laborCost:        num(estimate.laborCost),
+      subtotal:         num(estimate.subtotal),
+      tax:              num(estimate.tax),
+      taxRate:          num(estimate.taxRate),
       // B-8 retail-scope reconstruction: persist the markup + the O&P ladder
       // inputs so a round-tripped insurance estimate's formatInsuranceScope
       // reconciles instead of silently defaulting materialMarkupPct to 0.25.
@@ -6434,6 +7422,7 @@
       ohpInPrices:       state.ohpInPrices === true,
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
+      ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
       // Timestamp handled by _saveEstimate (serverTimestamp)
@@ -6444,13 +7433,23 @@
       memberDiscount: estimate.memberDiscount ? Object.assign({}, estimate.memberDiscount) : null,
       // Margin floor: the private under-floor confirm, or null. Internal only.
       floorConfirm: (state.floorConfirm && typeof state.floorConfirm === 'object') ? Object.assign({}, state.floorConfirm) : null,
+      // Who does the work (internal): null until the owner has picked.
+      crewPlan: (state.crewPlan && state.crewPlan.kind && window.NBDMarginFloor && window.NBDMarginFloor.crewPlan) ? window.NBDMarginFloor.crewPlan(state.crewPlan) : null,
       floorMarkupPct: _floorPctOrNull(state.floorMarkupPct),
       floorProfitPct: _floorPctOrNull(state.floorProfitPct),
       floorPerSq: _floorPerSqOrNull(state.floorPerSq),
       // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
       // estimate's O&P opt-out (null = the shop's usual pricing).
       optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
-        .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 })),
+        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {})),
+      // Options (2026-12-26): which line is the picked one, and every option with
+      // the total it makes, for the papers. Always written: null clears old ones.
+      optionPicked: (() => { const p = _optionLines().picked; return p ? { code: String(p.code), option: p.option, desc: String(p.desc || '') } : null; })(),
+      quoteOptions: estimate.quoteOptions || null,
+      // What the flat-price lines cost the company. Internal, like the cost split
+      // on the rows: kept off the rows themselves, so nothing that prints a line has it.
+      lineCosts: (state.passThru || []).concat(state.optionalLines || []).filter((p) => p && p.code && p.cost > 0)
+        .map((p) => ({ code: String(p.code), cost: Number(p.cost) })),
       optionalCents: Number.isSafeInteger(estimate.optionalCents) ? estimate.optionalCents : 0,
       ohpOn: state.ohpOn === true ? true : (state.ohpOn === false ? false : null),
     });
@@ -6568,7 +7567,7 @@
         : ((doc.materialCost != null && doc.laborCost != null)
             ? Number(doc.materialCost) + Number(doc.laborCost) : null),
       // Margin floor: the fees passed through at face, from the saved rows.
-      passThroughCost: _passThroughDollarsOfRows(doc.rows),
+      passThroughCost: _passThroughDollarsOfRows(doc.rows, doc.lineCosts),
       // materialRetail = materialCost × (1+markup); the internal-view format
       // reads it. Prefer deriving from retailBeforeOHP − laborCost when present.
       materialRetail: (doc.retailBeforeOHP != null && doc.laborCost != null)
@@ -6590,6 +7589,8 @@
       total: n(doc.grandTotal), minJobApplied: !!doc.minJobApplied,
       prices: doc.prices || null, selectedTier: doc.selectedTier || doc.tier,
       priceMode: doc.priceMode || 'line-item',
+      roofMin: doc.roofMin || null,
+      deckIn: doc.deckIn || null,
       deposit: n(doc.deposit),
       // Normalize the internal block so the formatter's marginPct.toFixed(1)
       // can't throw on a partial/legacy block (live 3A docs always carry it).
@@ -6597,7 +7598,7 @@
         ? Object.assign({ margin: null, marginPct: 0 }, doc.internal,
             { marginPct: Number((doc.internal || {}).marginPct) || 0 })
         : null,
-    }, _jobTypeFieldsOf(doc) || {},
+    }, _jobTypeFieldsOf(doc) || {}, Array.isArray(doc.quoteOptions) ? { quoteOptions: doc.quoteOptions } : {},
     // The saved upgrade figures replay as saved (a clean re-save keeps them).
     doc.rows.some(_isUpgradeRow)
       ? { upgradeCents: n(doc.upgradeCents), upgradeTaxCents: n(doc.upgradeTaxCents) }
@@ -6691,9 +7692,13 @@
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
+    // An estimate saved before roof details reopens with none picked.
+    state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
+    state._valleyMetalOff = null;
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
+    state.permitNeeded = typeof doc.permitNeeded === 'boolean' ? doc.permitNeeded : null;
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
@@ -6701,6 +7706,8 @@
     loadLeadPhotos(true);
     state.jobMode = doc.mode || 'insurance';
     state.mode = (doc.priceMode === 'per-sq') ? 'per-sq' : 'line-item';
+    state.modeForced = false;
+    state.cashByLine = state.jobMode === 'cash' && state.mode === 'line-item';
     state.tier = doc.tier || doc.selectedTier || 'better';
     state.roofBrand = null;   // read off the saved shingle
     // A Job Template estimate keeps its job type (and so its workmanship
@@ -6714,40 +7721,7 @@
     // Fully reset measurements to defaults + the doc's saved values, so a field
     // a PREVIOUS reopen/session set (stories, accessLevel, chimney flags, …)
     // that this doc doesn't carry can't bleed into the reopened estimate.
-    state.measurements = {
-      rawSqft: Number(doc.raw) || 0,
-      reportSqft: Number(doc.reportSqft) || 0,
-      pitch: _parsePitchRise(doc.pl),
-      waste: Number(doc.wf) || 1.15,
-      ridgeLf: Number(doc.ridge) || 0,
-      eaveLf: Number(doc.eave) || 0,
-      hipLf: Number(doc.hip) || 0,
-      pipes: Number(doc.pipes) || 0,
-      // Restore the complexity + add-on inputs from the saved doc (now persisted
-      // by _buildSavePayload). A still-fresh object (no spread of prior state) so
-      // a previous session's values can't bleed in; docs that predate this
-      // persistence simply lack the keys and fall back to the SAME neutral
-      // defaults as before — but new saves now round-trip faithfully, so a
-      // reopen+edit no longer drops the 2-story/access/cut-up adders, flashing,
-      // or the LF-driven line quantities, and county no longer reverts.
-      rakeLf:          Number(doc.rakeLf) || 0,
-      valleyLf:        Number(doc.valleyLf) || 0,
-      wallLf:          Number(doc.wallLf) || 0,
-      chimneys:        Number(doc.chimneys) || 0,
-      skylights:       Number(doc.skylights) || 0,
-      stories:         Number(doc.stories) || 1,
-      tearOffLayers:   Number(doc.tearOffLayers) || 1,
-      deckReplacePct:  (doc.deckReplacePct != null ? Number(doc.deckReplacePct) : 0.15),
-      cutUpRoof:       !!doc.cutUpRoof,
-      hasChimneyFlash: !!doc.hasChimneyFlash,
-      hasSkylightFlash: !!doc.hasSkylightFlash,
-      valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
-      guttersLf:       Number(doc.guttersLf) || 0,
-      accessLevel:     doc.accessLevel || 'standard',
-      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
-      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
-      qtyRules:        Number(doc.qtyRules) || 1,
-    };
+    state.measurements = _measurementsOf(doc);
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
     //
@@ -6761,6 +7735,7 @@
     // pass-through fees immediately below — this is that fix applied to cost.
     // Only trusted when BOTH halves are finite: a partially-written legacy row
     // must fall through to the catalog rather than resolve at half its cost.
+    state.presetExtras = null;
     state.scope = (doc.rows || [])
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
@@ -6769,8 +7744,10 @@
         // so a company price changed after the save never re-prices it.
         savedCost: _withSavedRetail(r, (Number.isFinite(Number(r.materialCostPerUnit))
                  && Number.isFinite(Number(r.laborCostPerUnit)))
-          ? { materialCost: Number(r.materialCostPerUnit),
-              laborCost:    Number(r.laborCostPerUnit) }
+          ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
+              laborCost:    Number(r.laborCostPerUnit) },
+            // A garage's line (job-templates.js) shares its code with the house's: keep its name.
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
@@ -6780,8 +7757,7 @@
         // catalog: getCurrentEstimate rebuilds it from the saved row at its
         // saved package price, or the first edit after reopening dropped it
         // and the estimate fell to $0 (its scope rows are included at $0).
-        savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
-          unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
+        savedItem: _savedJtItem(r)
       }));
     (Array.isArray(doc.autoCodes) ? doc.autoCodes : []).forEach((c) => {
       const on = state.scope.find((s) => s.code === c);
@@ -6791,15 +7767,19 @@
     // from the saved SVC/passthru rows — else the FIRST edit after reopen drops
     // them from the live re-resolve (getCurrentEstimate reads state.passThru)
     // and the next save loses the fee + understates grandTotal/deposit.
+    const lineCosts = _lineCostMap(doc.lineCosts), picked = doc.optionPicked || {};
+    const extras = (code) => (lineCosts[code] ? { cost: lineCosts[code] } : {});
     state.passThru = (doc.rows || [])
       .filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
-      .map((r) => ({ code: r.code, desc: r.desc,
+      .map((r) => Object.assign({ code: r.code, desc: r.desc,
         amount: Number(r.total) || Number(r.unitPrice) || 0,
-        source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }));
+        source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }, extras(r.code),
+      // The row says "Option 1: …"; the line itself keeps the rep's own words.
+      picked.code === r.code && picked.option > 0 ? { option: picked.option, desc: picked.desc } : {}));
     // J-021: optional add-ons and this estimate's O&P opt-out.
     state.optionalLines = (Array.isArray(doc.optionalLines) ? doc.optionalLines : [])
       .filter((o) => o && o.code && Number(o.amount) > 0)
-      .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }));
+      .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }, o.option > 0 ? { option: o.option } : {}, extras(o.code)));
     state.ohpOn = (doc.ohpOn === true || doc.ohpOn === false) ? doc.ohpOn : null;
     // A doc that carries the older taxOn:false (a job template's quote) reopens with no tax.
     if (doc.taxOn === false && doc.noSalesTax !== true) state.noSalesTax = true;
@@ -6809,6 +7789,7 @@
     state.minJobCharge = _savedMinJobCharge(doc, state.passThru);
     // The under-floor confirm belongs to the doc, never to the previous session.
     state.floorConfirm = (doc.floorConfirm && typeof doc.floorConfirm === 'object') ? Object.assign({}, doc.floorConfirm) : null;
+    state.crewPlan = (doc.crewPlan && typeof doc.crewPlan === 'object') ? JSON.parse(JSON.stringify(doc.crewPlan)) : {};
     // The per-estimate floor raise, so an edit after reopening keeps it.
     state.floorMarkupPct = _floorPctOrNull(doc.floorMarkupPct);
     state.floorProfitPct = _floorPctOrNull(doc.floorProfitPct);
@@ -6842,8 +7823,9 @@
   // entry lacks one (belt-and-braces for reconstructed docs).
   function _stampLineNotes(estimate) {
     if (!estimate || !Array.isArray(estimate.lines)) return;
-    estimate.lines.forEach(line => {
-      const e = (state.scope || []).find(s => s.code === line.code);
+    const keys = _lineKeys(estimate.lines);
+    estimate.lines.forEach((line, i) => {
+      const e = _entryOf(keys[i]);
       const n = (e && e.overrides && e.overrides.note) || line.note || null;
       if (n) line.repNote = String(n);
     });
@@ -6856,7 +7838,11 @@
       const replay = _reconstructEstimateFromSaved(state._reopenedDoc);
       // The replay carries the doc's SAVED deposit, which may predate the
       // deposit rule (2026-09-25) — re-stamp it from the rule + live claim.
-      if (replay) return _stampDeposit(replay);
+      if (replay) {
+        // The flat lines' costs as they stand now, so one typed since shows in the margin.
+        replay.passThroughCost = _passThroughDollarsOfRows(state._reopenedDoc.rows, state.passThru);
+        return _stampDeposit(replay);
+      }
     }
     return getCurrentEstimate();
   }
@@ -6917,15 +7903,26 @@
       toast('Only the owner or a company admin can open the Internal View.', 'warning');
       return;
     }
+    const page = SCOPE_PAGES[format];
+    if (page) {
+      if (!_scopePageOn(page)) return;
+      try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
+      if (!page.api()) { toast('The ' + page.name + ' did not load. Check your connection and try again.', 'error'); return; }
+    }
+    // The company's own copies: no price reaches a customer on them.
+    const inHouse = format === 'internal-view' || format === 'build-scope';
     // Margin floor: a customer-facing document is a price reaching a customer.
-    // The Internal View is not gated.
-    if (format !== 'internal-view' && !(await _floorGate(effectiveEstimate()))) return;
+    // The Internal View and the build scope are not gated.
+    if (!inHouse && !(await _floorGate(effectiveEstimate()))) return;
 
     // 3B: on a clean reopen of a 3A-capable doc this replays the saved numbers
     // (B-8 retail honored); otherwise it re-resolves live. The claim version
     // prints the like-kind scope instead (claimVersionEstimate, 2026-12-17);
     // the floor above is still checked on the estimate as priced.
-    const estimate = (format === 'claim-version') ? claimVersionEstimate() : effectiveEstimate();
+    const parts = (window.EstimateFinalization || {}).docParts;
+    const src = format === 'build-scope'
+      ? _buildScopeSource(state._reopenedDoc, (parts && parts.quoteLead({ leadId: state.leadId, customer: state.customer })) || {}, effectiveEstimate(), !state._reopenedClean) : null;
+    const estimate = src ? src.estimate : (format === 'claim-version' || format === 'plain-scope') ? claimVersionEstimate() : effectiveEstimate();
     if (!estimate) {
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
@@ -6941,6 +7938,8 @@
       specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
       // Measured roof area (rawSqft) for the scope standard's quantity line.
       measurements: state.measurements,
+      // Roof details picked on this estimate (null = none, no lines).
+      roofDetails: _roofDetailsOf(state),
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -6953,7 +7952,9 @@
     // CRM-046: one valid-through value for this print. A customer document
     // whose date has already passed is not sent out.
     meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
-    if (format !== 'internal-view' && meta.estimate.validThrough.days < 1) {
+    // A signed estimate changed since keeps no roof size on the crew's copy (the crew sheet's rule).
+    if (src) { meta.build = src.build; if (src.build.changed) meta.measurements = null; }
+    if (!inHouse && meta.estimate.validThrough.days < 1) {
       toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
       const vtEl = document.getElementById('v2validThrough');
       if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
@@ -6997,7 +7998,7 @@
         // resolveEstimate, so without it the non-selected tier cards would price
         // a reopened estimate off today's catalog.
         const items = state.scope
-          .map(s => { const f = cat.find(s.code) || s.savedItem; return f ? withSavedCost(f, s) : null; })
+          .map(s => { const f = _itemFor(cat, s); return f ? withSavedCost(f, s) : null; })
           .filter(Boolean);
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
@@ -7016,7 +8017,8 @@
     // is the call threw and the exception bubbled unnoticed.
     let result;
     try {
-      result = window.EstimateFinalization.formatEstimate(estimate, format, meta);
+      result = page ? page.api().format(estimate, meta)
+        : window.EstimateFinalization.formatEstimate(estimate, format, meta);
     } catch (e) {
       console.error('[V2 finalize] formatEstimate threw:', e);
       toast('Preview failed to render: ' + (e.message || 'unknown error'), 'error');
@@ -7829,6 +8831,12 @@
     if (loanEl) loanEl.checked = state.constructionLoan === true;
     const vtEl = document.getElementById('v2validThrough');
     if (vtEl) vtEl.value = state.validThrough || '';
+    const rd = state.roofDetails || {};
+    [['v2rdValley', rd.valley], ['v2rdBoot', rd.boot], ['v2rdDrip', rd.drip]].forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = v || '';
+    });
     const ohpEl = document.getElementById('v2ohpInPrices');
     if (ohpEl) ohpEl.checked = state.ohpInPrices === true;
     const ntEl = document.getElementById('v2noSalesTax');
@@ -7855,20 +8863,36 @@
   // draft restore re-syncing inputs afterwards) and the restored draft
   // silently won while the success toast still fired (NEW-D39, d8 sweep).
   function applyImportedMeasurements(imp) {
+    const size = _dumpsterSize();
     Object.keys(imp).forEach(k => {
       if (imp[k] == null) return;
       state.measurements[k] = Number(imp[k]) || 0;
     });
     // Same pitch→waste rule as updateMeasurement so the imported pitch
-    // doesn't leave a stale waste factor behind.
-    if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-      if (state.measurements.cutUpRoof) w += 0.03;
-      state.measurements.waste = w;
-    }
+    // doesn't leave a stale waste factor behind. A drawing brings no
+    // recommended waste, so an earlier report's goes with the report.
+    if (imp.reportWaste == null) state.measurements.reportWaste = 0;
+    _syncWaste();
     state._reopenedClean = false;
+    _syncDumpster(size);
     syncMeasurementInputs();
+  }
+
+  // "Import a QuickMeasure PDF" (quickmeasure-import.js, loaded on first tap).
+  // The report belongs to the estimate the rep tapped it on: if another one
+  // opened while the PDF was being read, nothing is applied.
+  async function importQuickMeasure() {
+    const say = (msg) => { const el = document.getElementById('v2measureStatus'); if (el) el.textContent = msg; };
+    const gen = _openGen;
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    const QM = window.NBDQuickMeasure;
+    if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
+    QM.open({ onApply: (meas) => {
+      if (gen !== _openGen) return;
+      applyImportedMeasurements(meas);
+      render();
+      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+    } });
   }
 
   // Put the builder back to a NEW estimate (2026-09-25, estimate#8 sibling).
@@ -7898,6 +8922,7 @@
     clearTimeout(_draftLocalTimer);   // an autosave still pending belongs to the estimate being left
     _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
+    state._valleyMetalOff = null;
     state.estimateName = '';
     state.leadId = null;
     state._leadPhotos = null;
@@ -7916,6 +8941,8 @@
     });
     syncCustomerInputs();
     ['v2measureAddr'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const ms = document.getElementById('v2measureStatus');
+    if (ms) ms.textContent = '';   // it speaks of the last estimate's measure
     // The last estimate's link box, status lines and co-owner fields, and a
     // Draw trip that started from it.
     _clearSendUi();
@@ -8160,6 +9187,7 @@
       case 'tearOffLayers':
         if ([1, 2, 3].indexOf(value) === -1) return false;
         state.measurements[key] = value;
+        if (key === 'tearOffLayers') _layersChanged();
         state._reopenedClean = false;
         return true;
       case 'hasChimneyFlash':
@@ -8241,7 +9269,9 @@
     try { r = JT.insertIntoV2([{ templateId: id }]) || {}; } catch (e) { console.warn('[EstimateV2UI] template insert failed:', e); }
     if (r && typeof window.showToast === 'function') {
       const n = Number(r.added) || 0;
-      window.showToast(n ? n + ' line' + (n === 1 ? '' : 's') + ' added from the template' : 'Already in this estimate', n ? 'success' : 'info');
+      const off = Number(r.optionalLeftOff) || 0;
+      window.showToast(n ? n + ' line' + (n === 1 ? '' : 's') + ' added from the template' +
+        (off ? '. ' + off + ' optional extra' + (off === 1 ? '' : 's') + ' left off' : '') : 'Already in this estimate', n ? 'success' : 'info');
     }
     _callPaint();
     return r;
@@ -8617,13 +9647,51 @@
     grid.hidden = !cands.length;
   }
   // Line names only — the deal page's "What's included" (no cost, no qty).
-  function _scopeNames(estimate) {
-    const out = [];
+  // `several`: more than one package is offered, so a part that changes with the
+  // package is not named: the list read one shingle under every price.
+  const _SLOT_WORDS = { shingle: 'Shingles', underlayment: 'Underlayment', iceWater: 'Ice and water shield', starter: 'Starter shingles', ridge: 'Hip and ridge cap', nails: 'Roofing nails', vent: 'Roof vents' };
+  function _scopeNames(estimate, several) {
+    const out = [], rs = window.NBDRoofSystems;
     ((estimate && estimate.lines) || []).forEach((l) => {
-      const n = String((l && (l.name || l.description)) || '').trim();
-      if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
+      if (!l || (l.quantity != null && !(Number(l.quantity) > 0))) return;   // a line at 0 is not work we do
+      let n = String(l.name || l.description || '').replace(/ — Garage roof\. Roof size used .*$/, ', garage roof').split(' — Roof size used for this estimate')[0].trim();
+      const slot = (several && rs && rs.slotOf) ? (rs.slotOf(l.code) || (/^RFG VNT-(FLOW|ROTO)$/.test(l.code) ? 'vent' : null)) : null;
+      if (slot) n = _SLOT_WORDS[slot] + ' for the package you choose' + (/, garage roof$/.test(n) ? ', garage roof' : '');
+      else if (several && /^JT PKG-/.test(String(l.code || ''))) n = 'Roof system for the package you choose' + (/, garage roof$/.test(n) ? ', garage roof' : '');
+      if (n && out.indexOf(n) === -1 && out.length < 40) out.push(n);
+    });
+    // The roof details the rep picked, in the same list (2026-12-28).
+    const S = window.NBDEstimateScope;
+    if (S && S.roofDetailNames && _roofDetailsPrint(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
+    return out;
+  }
+
+  // { good: 'GAF Timberline NS', ... } for the packages offered, so the page still says
+  // which shingle each price buys. NBD's lineup only; {} when the maker is unknown.
+  function _packageShingles(estimate, prices) {
+    const rs = window.NBDRoofSystems, out = {}, keys = Object.keys(prices || {});
+    if (!rs || !rs.isPlatform() || keys.length < 2) return out;
+    const lines = (estimate && estimate.lines) || [], tier = estimate.tier || state.tier;
+    const own = rs.shingleOf(lines), brand = _v2OtherCardsBrand(tier) || rs.makerOf(own);
+    if (!own || !rs.SYSTEMS[brand]) return out;
+    const line = lines.find((l) => l && l.code === own);
+    keys.forEach((t) => {
+      const c = /^(good|better|best)$/.test(t) && rs.tierCard({ tier: t, lines, selected: t === tier, shingleName: line && line.name, brand });
+      if (c) out[t] = c.subtitle.split(' · ')[0];
     });
     return out;
+  }
+
+  // The house-minimum words for the deal page: a per-square estimate's own, or a
+  // Job Template roof line's, which carries them in its name.
+  function _roofMinNoteOf(estimate) {
+    const R = window.NBDCustomerEstimateRows;
+    const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
+    if (own) return own;
+    const said = ((estimate && estimate.lines) || []).filter((x) => x && / — (Garage roof\. )?Roof size used for this estimate/.test(String(x.name || '')))
+      .map((l) => String(l.name).split(' — ').slice(1).join(' — '));
+    const unit = ' One roofing square = 100 square feet.';   // said once, at the end
+    return said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : (said[0] || '');
   }
 
   let _dealBusy = false;
@@ -8697,11 +9765,13 @@
     // page prices each tier through deposit-rule.js fromEstimate on these —
     // the same mode / claim / address the estimate, contract and invoice use.
     const _ov = estimate.depositPlan && estimate.depositPlan.override;
+    const _DR = window.NBDDepositRule;
     const depositBasis = {
       mode: estimate.mode || state.jobMode,
       claim: { deductible: cl.deductible, acv: cl.acv },
       addr: c.address || '',
       depositPlan: _ov ? { override: _ov } : null,
+      payTerms: (_DR && _DR.payTermsOf) ? _DR.payTermsOf(estimate) : null,
       // Ohio ORC 4722.04 inputs (2026-10-11): the deal page's tier deposits
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
@@ -8714,7 +9784,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate, Object.keys(prices).length > 1), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -8914,6 +9984,7 @@
 
   window.EstimateV2UI = {
     open,
+    openBuildScope,
     close,
     setMode,
     setJobMode,
@@ -8933,6 +10004,7 @@
     // J-021 (2026-12-14): custom flat lines, optional add-ons, O&P / tax opt-in.
     addCustomLine,
     removeOptionalLine,
+    pickOption,
     setOptIn,
     finalize,
     save,
@@ -8973,16 +10045,27 @@
     // Test seam — pure builders + reopen helpers, exercised by
     // tests/estimate-v2-payload.test.js.
     _test: {
+      chargeOutside: _chargeOutside,   // tests/cash-roof-packages-2026-12-28.test.js
+      outsidePackageHtml: _outsidePackageHtml,   // tests/package-decking-2026-12-28.test.js
+      presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
+      setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
+      dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
+      roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      enforceTierShingles: _v2EnforceTierShingles, lineKeys: _lineKeys, applyQtyOverride: applyQtyOverride,   // tests/repeated-lines-2026-12-28.test.js
+      applyLineCost: applyLineCost,   // tests/estimate-leftovers-2026-12-26.test.js
+      importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      crewView: _crewView, renderCrew: _renderCrew, crewTyped: _crewTyped,   // tests/crew-profit-2026-12-25.test.js
       marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,

@@ -324,7 +324,7 @@ const PRIV_HOME = {
     const boot = async (home) => {
       const T = win({ home });
       await flush();   // the bundle is attached before the system layer arrives
-      T.W.NotifBell = { items: () => ITEMS.slice(), getCount: () => ITEMS.length };
+      T.W.__NBD_CALL_REGISTRY = { NotifBell: { items: () => ITEMS.slice(), getCount: () => ITEMS.length } };   // where the real notif-bell.js puts it
       vm.runInContext(read('docs/pro/js/os/system.js'), T.W, { filename: 'docs/pro/js/os/system.js' });
       return T;
     };

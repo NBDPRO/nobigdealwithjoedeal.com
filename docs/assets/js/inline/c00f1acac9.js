@@ -436,7 +436,15 @@ function renderPosts() {
   // Homeowner blog — filter out any posts flagged for contractor audience.
   // Contractor-audience posts stay in the POSTS array for a future NBD Pro blog.
   const homeownerPosts = POSTS.filter(p => p.audience !== 'contractor');
-  grid.innerHTML = homeownerPosts.map(buildCard).join('');
+  // Readable posts first, newest at the top. Of the queued ones only the next
+  // to publish shows, last, so the page never opens on a wall of locked cards.
+  // Same day rounding as buildCard, so a card never lands in the wrong group.
+  const day = d => new Date(d).setHours(0,0,0,0);
+  const isQueued = p => !p.url || day(p.published) > day(Date.now());
+  const live = homeownerPosts.filter(p => !isQueued(p));
+  const next = homeownerPosts.filter(p => p.url && isQueued(p))
+    .sort((a, b) => a.published < b.published ? -1 : 1).slice(0, 1);
+  grid.innerHTML = live.concat(next).map(buildCard).join('');
   // Mark the first live (non-coming-soon) post as featured so it reads as the headline.
   var firstLive = grid.querySelector('.post-card:not(.coming-soon)');
   if (firstLive) firstLive.classList.add('featured');

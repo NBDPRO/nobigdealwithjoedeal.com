@@ -122,7 +122,7 @@ console.log('\nA. the pure rules');
   ok('moving the first card up, or the last down, is a no-op', P.move(d, ids[0], -1) === d && P.move(d, ids[ids.length - 1], 1) === d);
   const m = P.move(d, 'cash', -1);
   ok('Move up swaps with the card above', m.order.indexOf('cash') === ids.indexOf('cash') - 1);
-  ok('every layout has cards, and none of them repeats an id', ['classic', 'bento', 'island', 'field', 'focus', 'crew', 'inbox', 'mission'].every((l) => P.idsOf(l).length >= 3 && new Set(P.idsOf(l)).size === P.idsOf(l).length));
+  ok('every layout has cards, and none of them repeats an id', ['classic', 'bento', 'island', 'field', 'focus', 'huddle', 'crew', 'inbox', 'mission'].every((l) => P.idsOf(l).length >= 3 && new Set(P.idsOf(l)).size === P.idsOf(l).length));
   ok('Bento leaves out "Widgets and more" (its board is the widgets)', P.idsOf('bento').indexOf('more') === -1 && P.idsOf('classic').indexOf('more') !== -1);
 }
 

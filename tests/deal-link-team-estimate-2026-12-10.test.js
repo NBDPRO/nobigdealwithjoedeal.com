@@ -61,7 +61,7 @@ const TIERS = { good: { price: 11000 }, better: { price: 12000 }, best: { price:
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 const REAL = ['./cancel-window', './customer-estimate-rows', './deal-accepted-tier', './signed-price', './doc-evidence', './ky-insurance-law', './deal-install-date',
-  './await-briefly', './deal-packet-logic', './deal-view-logic', './deposit-rule', './estimate-send-logic', './portal-after-signing', './thursday-video-gate'];
+  './await-briefly', './deal-packet-logic', './deal-view-logic', './deposit-rule', './estimate-send-logic', './esign-logic', './portal-after-signing', './thursday-video-gate'];
 function world(dealOwner, over) {
   const o = over || {};
   const store = Object.assign({

@@ -425,8 +425,10 @@
       '.tb-tok{background:' + (saver ? '#eee' : k.wash) + ';border:1px dashed ' + k.grey + ';border-radius:3px;padding:0 .35em}',
       '.tb-badges{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:' + gap + 'px 0 0}.tb-badge{border:1px solid ' + k.rule + ';border-radius:5px;padding:7px 12px;text-align:center;font:600 .78em/1.4 ' + FD + ';color:' + k.navy + '}.tb-badge img{display:block;height:50px;width:auto;margin:0 auto 4px}',
       '.tb-foot{margin-top:' + (gap + 8) + 'px;padding-top:9px;border-top:' + (saver ? '1px solid #000' : '2px solid ' + k.accent) + ';display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:.8em;color:' + k.grey + '}',
-      // A phone shows the same page in one column; paper keeps two.
-      '@media screen and (max-width:560px){.tb-page{padding:20px 16px}.tb-c2,.tb-checks,.tb-photos{grid-template-columns:minmax(0,1fr)!important}.tb-c2>.tb-wide{grid-column:auto}.tb-sigs{grid-template-columns:minmax(0,1fr) 96px;gap:0 14px}.h-letterhead,.h-band{gap:12px}.tb-logo{width:112px}td,th{padding-left:6px;padding-right:6px}}'
+      // A narrow page is one column; paper, and a PDF made on a phone, keep two. Measured on the page
+      // itself, because that PDF is letter wide on a phone's screen.
+      '@media screen{.tb-sheet{container-type:inline-size}}',
+      '@container (max-width:560px){.tb-page{padding:20px 16px}.tb-c2,.tb-checks,.tb-photos{grid-template-columns:minmax(0,1fr)!important}.tb-c2>.tb-wide{grid-column:auto}.tb-sigs{grid-template-columns:minmax(0,1fr) 96px;gap:0 14px}.h-letterhead,.h-band{gap:12px}.tb-logo{width:112px}td,th{padding-left:6px;padding-right:6px}}'
     ].join('\n');
   }
 
@@ -530,11 +532,13 @@
     var logo = /^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(String(o.logoSrc || '')) ? o.logoSrc : '';
     var mark = (look.header !== 'plain' && logo) ? '<img class="tb-logo" src="' + esc(logo) + '" alt="' + esc(co) + '">' : '<div class="tb-co">' + esc(co) + '</div>';
     var tag = look.showTagline && brand.tagline ? '<div class="tb-tag">' + esc(brand.tagline) + '</div>' : '';
-    var top = '<header class="tb-top h-' + look.header + '"><div>' + mark + tag + '</div><div class="tb-contact">' + lines.map(esc).join(look.header === 'letterhead' || look.header === 'band' ? '<br>' : ' &nbsp;·&nbsp; ') + '</div></header>';
+    // Plain divs on purpose: Download PDF draws the page inside the CRM, whose own rules for header,
+    // section and footer squashed the letterhead and pushed the words in (2026-12-27).
+    var top = '<div class="tb-top h-' + look.header + '"><div>' + mark + tag + '</div><div class="tb-contact">' + lines.map(esc).join(look.header === 'letterhead' || look.header === 'band' ? '<br>' : ' &nbsp;·&nbsp; ') + '</div></div>';
     var today = look.showDate ? '<div>' + ((map.today && map.today.value) ? esc(map.today.value) : (o.blank ? BLANK : (editing ? '<span class="tb-tok">Today</span>' : ''))) + '</div>' : '';
     var body = t.blocks.map(function (b) {
       var h = draw[b.type](b);
-      return (b.type === 'divider' || b.type === 'pagebreak' || !h) ? h : '<section class="tb-b" data-b="' + esc(b.id) + '">' + h + '</section>';
+      return (b.type === 'divider' || b.type === 'pagebreak' || !h) ? h : '<div class="tb-b" data-b="' + esc(b.id) + '">' + h + '</div>';
     }).join('');
     var badges = '';
     if (look.showBadges && Array.isArray(brand.affiliates)) {
@@ -547,11 +551,11 @@
       }).join('');
       if (badges) badges = '<div class="tb-badges">' + badges + '</div>';
     }
-    var foot = look.showFooter ? '<footer class="tb-foot"><strong>' + esc(co) + '</strong><span>' + lines.map(esc).join(' &nbsp;·&nbsp; ') + '</span></footer>' : '';
+    var foot = look.showFooter ? '<div class="tb-foot"><strong>' + esc(co) + '</strong><span>' + lines.map(esc).join(' &nbsp;·&nbsp; ') + '</span></div>' : '';
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t.name || 'Template') + (co ? ' | ' + esc(co) : '') + '</title>'
       + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:ital,wght@0,400;0,700;1,400&display=swap">'
-      + '<style>' + css(look, brand) + '</style></head><body><div class="tb-page hs-' + look.headings + '">'
-      + top + '<div class="tb-title"><h1>' + esc(t.name) + '</h1>' + today + '</div>' + body + badges + foot + '</div></body></html>';
+      + '<style>' + css(look, brand) + '</style></head><body><div class="tb-sheet"><div class="tb-page hs-' + look.headings + '">'
+      + top + '<div class="tb-title"><h1>' + esc(t.name) + '</h1>' + today + '</div>' + body + badges + foot + '</div></div></body></html>';
   }
   /** The last amount column added up, in cents. null when no row holds an amount. */
   function tableTotal(b, rows) {

@@ -130,6 +130,7 @@ for (const stream of [process.stdout, process.stderr]) {
     log.info = (m, meta) => { if (m === 'hail-cron complete') infoMeta = meta; };
     const L = loadWith('integrations/hail-cron.js', {
       './heartbeat': { onSchedule: capture },
+      '../storm-history': { refreshStormHistory: async () => ({ kept: false }) },   // reads the storm feed: not this test's subject
       'firebase-functions/v2': { logger: log },
       'firebase-admin/firestore': { getFirestore: () => ({ collection: () => query({}) }), FieldValue: FV, FieldPath: { documentId: () => '__name__' } },
     });

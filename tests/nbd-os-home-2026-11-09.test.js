@@ -492,7 +492,7 @@ G(() => {
       && /loadBundle\('osteam'\)/.test(code)
       && /loadBundle\('osnearby'\)/.test(code) && /var NB_BUNDLE = \[([^\]]*)\]/.exec(code)[1].split(',').every((x) => /^\s*'(js|css)\/os\/[a-z-]+\.(js|css)\?v=\d+'\s*$/.test(x))
       && /SL\.bundles\.osdsgoals = \['js\/os\/ds-goals\.js\?v=1'\];/.test(code) && /loadBundle\('osdsgoals'\)/.test(code)
-      && JSON.stringify(files.split(',').map((x) => x.trim())) === JSON.stringify(["'js/os/stack-logic.js?v=1'", "'js/os/widgets-p1.js?v=1'"])
+      && JSON.stringify(files.split(',').map((x) => x.trim())) === JSON.stringify(["'js/os/stack-logic.js?v=1'", "'js/os/widgets-p1.js?v=2'"])
       && /var BIZ = 'osdsbiz'/.test(code) && /SL\.bundles\[BIZ\] = \['js\/os\/ds-business\.js\?v=2'\];/.test(code)
       && !!bundle && bundle[1].split(',').every((x) => /^\s*'(js|css)\/os\/[a-z-]+\.(js|css)\?v=\d+'\s*$/.test(x)) && /loadBundle\('osshutdown'\)/.test(code)
       && /loadBundle\('osp2peek'\)/.test(code) && /var PK_BUNDLE = \[([^\]]*)\]/.exec(code)[1].split(',').every((x) => /^\s*'(js|css)\/os\/[a-z-]+\.(js|css)\?v=\d+'\s*$/.test(x)), files);

@@ -1,7 +1,7 @@
 /**
  * tests/nbd-os-system-2026-11-06.test.js — NBD OS phase 1, the System layer.
  *
- *   1. os/system-logic.js (pure): the tray (calm day = sync + notifs only,
+ *   1. os/system-logic.js (pure): the tray (calm day = nothing beside the clock,
  *      offline / syncing / storm / away / DND), Do Not Disturb holds only
  *      routine toasts, the toast history cap, Notification Center grouping
  *      (fixed order, unknown types kept, newest first), apps from the sidebar
@@ -28,23 +28,21 @@ function ok(name, cond, detail) {
 const ids = (xs) => xs.map((x) => x.id).join(',');
 
 console.log('tray');
-let t = L.trayItems({ online: true, pending: 0, unread: 0 });
-ok('a calm day is sync + notifications only', ids(t) === 'sync,notifs', ids(t));
-ok('synced reads ok', t[0].tone === 'ok' && t[0].text === 'Synced');
-ok('zero unread is quiet', t[1].tone === 'quiet' && t[1].text === '0');
-t = L.trayItems({ online: false, pending: 3, unread: 2 });
-ok('offline with a queue says how many are saved here', t[0].tone === 'warn' && t[0].text === 'Offline · 3' && /3 items saved/.test(t[0].label), JSON.stringify(t[0]));
-ok('unread is an alert', t[1].tone === 'alert' && t[1].text === '2' && t[1].label === '2 unread notifications');
-t = L.trayItems({ online: true, pending: 1, unread: 1 });
-ok('online with a queue is syncing', t[0].text === '1 syncing' && t[0].label === '1 item still uploading');
-ok('one unread is singular', t[1].label === '1 unread notification');
-ok('huge unread caps at 99+', L.trayItems({ unread: 400 })[1].text === '99+');
-ok('junk counts read as zero', L.trayItems({ pending: 'x', unread: -4 })[1].text === '0' && L.trayItems({ pending: NaN })[0].text === 'Synced');
+// 2026-12-28: sync and unread left the tray (one sync button, one bell: tests/top-bar-one-bell-one-sync-2026-12-28.test.js)
+let t = L.trayItems({});
+ok('a calm day has no items beside the clock', ids(t) === '', ids(t));
+ok('sync, photos and unread are never tray items, whatever is passed', ids(L.trayItems({ online: false, pending: 3, unread: 2, photos: 2 })) === '');
+t = L.syncItem({ online: true, pending: 0 });
+ok('the home clock widget: synced reads ok', t.tone === 'ok' && t.text === 'Synced');
+t = L.syncItem({ online: false, pending: 3 });
+ok('...offline with a queue says how many are saved here', t.tone === 'warn' && t.text === 'Offline · 3' && /3 items saved/.test(t.label), JSON.stringify(t));
+t = L.syncItem({ online: true, pending: 1 });
+ok('...online with a queue is syncing', t.text === '1 syncing' && t.label === '1 item still uploading');
+ok('...junk counts read as zero', L.syncItem({ pending: 'x' }).text === 'Synced' && L.syncItem({ pending: NaN }).text === 'Synced');
 t = L.trayItems({ storm: { active: true, warnings: 2 }, away: { on: true }, dnd: true });
-ok('storm, away and DND appear only when on', ids(t) === 'sync,notifs,storm,away,dnd', ids(t));
-ok('storm with warnings counts them', t[2].text === '2 warnings');
-ok('storm mode alone says so', L.trayItems({ storm: { active: true } })[2].text === 'Storm mode');
-ok('the tray never carries a name (counts only)', JSON.stringify(L.trayItems({ unread: 3, pending: 2, storm: { warnings: 1 } })).indexOf('Smith') === -1);
+ok('storm, away and DND appear only when on', ids(t) === 'storm,away,dnd', ids(t));
+ok('storm with warnings counts them', t[0].text === '2 warnings');
+ok('storm mode alone says so', L.trayItems({ storm: { active: true } })[0].text === 'Storm mode');
 
 console.log('Do Not Disturb');
 ok('DND off holds nothing', !L.holdToast('info', false) && !L.holdToast('success', false));
@@ -119,8 +117,8 @@ ok('logic loads before the DOM half', SYS.indexOf("loadScriptPath('js/os/system-
     && !/\.os-tray-time[^{]*\{[^}]*display: none/.test(phone), phone.slice(0, 200));
   ok('phones: an empty tray button gets a visible controls glyph in its own ink (no hex, no emoji)',
     /\.os-tray-clock::before \{[\s\S]*?currentColor[\s\S]*?\}/.test(phone) && !/#[0-9a-f]{3,8}\b/i.test(phone));
-  ok('under 380px the wordmark is hidden cleanly (the logo mark stays), not clipped mid-word',
-    /@media \(max-width: 380px\) \{\s*header \.logo \{ display: none; \}\s*\}/.test(CSS) && !/logo-mark[^{]*\{[^}]*display: none/.test(CSS));
+  ok('under 340px the name is hidden cleanly, never drawn under the tray button',
+    /@media \(max-width: 340px\) \{\s*header \.logo \{ display: none !important; \}\s*\}/.test(CSS) && !/logo-mark[^{]*\{[^}]*display: none/.test(CSS));
   ok('the time is still in the tray button\'s label', /Control Center, /.test(read('docs/pro/js/os/system.js')) || /Control Center/.test(read('docs/pro/js/os/system.js')));
 }
 ok('no <script> tag for the layer in dashboard.html', !/js\/os\//.test(HTML));

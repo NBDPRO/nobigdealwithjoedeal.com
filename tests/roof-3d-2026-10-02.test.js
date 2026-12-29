@@ -44,6 +44,8 @@ const KEYS = ['deck', 'drip', 'ice', 'under', 'starter', 'shingles', 'boot', 'fl
   ok('motion respects prefers-reduced-motion', /@media \(prefers-reduced-motion: reduce\)/.test(svg));
   ok('no script in the SVG', !/<script/i.test(svg));
   const before = svg;
+  const right = [...svg.matchAll(/<text x="972"[^>]*class="sub">([^<]*)/g)].map((m) => m[1]);
+  ok('no label on the right runs past the edge of the picture (228 wide, about 33 characters)', right.length >= 6 && right.every((t) => t.length <= 33), right.filter((t) => t.length > 33).join(' | '));
   require('child_process').execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-roof-diagram.js'), path.join(require('os').tmpdir(), 'roof-layers-check.svg')]);
   // LF-normalised: a Windows checkout (core.autocrlf) holds the SVG as CRLF
   // while the generator writes LF; same convention as build-sitemap / llms.

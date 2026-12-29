@@ -22,6 +22,23 @@ function admin() {
 const setSwitch = (uid, on) => admin().db.doc('feature_flags/' + uid).set({ templateBuilder: on }, { merge: true });
 
 test.describe('Template Builder @engines', () => {
+  // A blank one is often printed and written on, so a last line on its own second sheet is wasted paper.
+  test('every ready-made format prints on one letter page', async ({ page }) => {
+    const B = require('../../docs/pro/js/template-builder-core.js'), formats = require('../../docs/pro/js/template-builder-formats.js');
+    await page.setViewportSize({ width: 720, height: 960 });   // letter paper inside its half inch margins
+    await page.emulateMedia({ media: 'print' });
+    const brand = { legalName: 'Sample Roofing LLC', displayName: 'Sample Roofing', contact: { phone: '555-0100', email: 'office@example.com', website: 'example.com' } };
+    const logo = 'data:image/png;base64,' + require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'docs/assets/images/nbd-logo.png')).toString('base64');
+    const over = [];
+    for (const f of formats) {
+      const t = B.sanitizeTemplate(f);
+      await page.setContent(B.render(t, { brand, logoSrc: logo, answers: B.startAnswers(t, {}) }), { waitUntil: 'load' });
+      const tall = await page.evaluate(() => document.querySelector('.tb-page').scrollHeight);
+      if (tall > 960) over.push(f.name + ': ' + tall);
+    }
+    expect(over).toEqual([]);
+  });
+
   test('off, then on: format -> own template -> customer copy', async ({ page }) => {
     test.setTimeout(180_000);
     const errors = [];

@@ -166,6 +166,8 @@
     const o = opts || {};
     const w = root || {};
     const body = withLink(o.text, o.url);
+    // A blank still in the words ("[pending]") goes nowhere; nbd-comms.js says so.
+    if (w.NBDComms?.unfinished?.(body)) return { shared: false, via: null, blocked: true, code: 'unfilled' };
     const nav = w.navigator || {};
     // Any send that carries a phone number asks the server first.
     if (digits(o.phone)) {
@@ -230,6 +232,7 @@
     const c = _checkedLink(ev);
     if (!c) return;
     ev.preventDefault();
+    if (root.NBDComms?.unfinished?.(c.href)) return;
     if (c.a.__psBusy) return;
     c.a.__psBusy = true;
     return checkText(c.opts).then((chk) => {

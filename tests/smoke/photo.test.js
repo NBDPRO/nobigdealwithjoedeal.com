@@ -1067,11 +1067,26 @@ section('NBDDocGen branding: logo resolves in viewer context, orange/navy theme'
   assert('firebase.json: every CORP header rule uses a glob this check resolves (exact, **, /dir/**)',
     corpRules.every(r => plainGlob(r.source)));
   const globHits = (s, p) => s === '**' || s === p || (s.endsWith('/**') && p.startsWith(s.slice(0, -2)));
-  for (const p of bakedPaths) {
+  const servedCorp = (p) => {
     let corp;
     for (const r of corpRules) if (globHits(r.source, p)) corp = corpOf(r).value;
+    return corp;
+  };
+  for (const p of bakedPaths) {
     assert(`firebase.json: ${p} is served CORP cross-origin (loadable in the sandboxed signing/viewer frame)`,
-      corp === 'cross-origin');
+      servedCorp(p) === 'cross-origin');
+  }
+
+  // The server PDFs print from about:blank, so Chromium asks for the letterhead logo and
+  // the badges at the foot from an opaque origin too. The badges live outside
+  // /assets/images/, so on 2026-12-27 the GAF, TAMKO and American Operator ones printed
+  // as broken pictures on a live estimate PDF.
+  const pdfPaths = [...read(path.join(ROOT, 'functions/render-pdf.js'))
+    .matchAll(/https:\/\/nobigdealwithjoedeal\.com(\/assets\/[^'"`\s]+)/g)].map(m => m[1]);
+  assert('render-pdf: names the logo and the three badges by address', pdfPaths.length >= 4);
+  for (const p of pdfPaths) {
+    assert(`firebase.json: ${p} is served CORP cross-origin (prints on the server PDFs)`,
+      servedCorp(p) === 'cross-origin' && require('fs').existsSync(path.join(ROOT, 'docs', p)));
   }
 }
 

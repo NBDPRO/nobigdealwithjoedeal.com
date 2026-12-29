@@ -4,7 +4,7 @@
  * Runs on a pubsub schedule. For each active lead that has a lat/lng
  * (or an address we can geocode), fetches recent hail reports within
  * a small radius and stamps `lead.hailHit` if anything 0.75"+ was
- * recorded since the lead's lastHailCheck timestamp.
+ * recorded in the last 90 days.
  *
  * Keeps the "⛈ 1.5"" chip on Kanban cards up to date without reps
  * needing to tap the D2D map. Also posts a Slack summary to
@@ -27,41 +27,12 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { FieldValue, FieldPath } = require('firebase-admin/firestore');
 const { SECRETS, hasSecret, getSecret } = require('./_shared');
 
-// The NOAA fetcher is duplicated lightly from hail.js rather than going
-// through the callable — this cron runs with admin rights, no caller token,
-// and its own longer timeout.
+// Same checked feed as hail.js (iem-hail.js), not the callable: this cron runs
+// with admin rights, no caller token, and its own longer timeout.
+const { fetchIemHail } = require('./iem-hail');
 const { retryTransient } = require('./retry-transient');
 const { nbdHailHits } = require('./slack-scope');
-
-async function fetchNoaaHail(lat, lng, radiusMi, daysBack) {
-  const tsEnd = new Date();
-  const tsStart = new Date(tsEnd.getTime() - daysBack * 86_400_000);
-  const fmt = (d) => d.toISOString().slice(0, 10);
-  const latDelta = radiusMi / 69;
-  const lngDelta = radiusMi / (69 * Math.cos(lat * Math.PI / 180));
-  const url = 'https://mesonet.agron.iastate.edu/geojson/lsr.php?'
-    + 'sts=' + encodeURIComponent(fmt(tsStart) + 'T00:00')
-    + '&ets=' + encodeURIComponent(fmt(tsEnd) + 'T23:59')
-    + '&type%5B%5D=H'
-    + '&minlat=' + (lat - latDelta).toFixed(4)
-    + '&maxlat=' + (lat + latDelta).toFixed(4)
-    + '&minlon=' + (lng - lngDelta).toFixed(4)
-    + '&maxlon=' + (lng + lngDelta).toFixed(4);
-  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(20000) });
-  if (!res.ok) return [];
-  const geo = await res.json();
-  return ((geo && geo.features) || []).map(f => {
-    const p = f.properties || {};
-    const g = f.geometry && f.geometry.coordinates;
-    return {
-      at: p.valid || p.utc_valid || null,
-      lat: Array.isArray(g) ? g[1] : null,
-      lng: Array.isArray(g) ? g[0] : null,
-      sizeInches: parseFloat(p.magnitude) || null,
-      source: 'noaa'
-    };
-  }).filter(h => h.lat != null && h.lng != null);
-}
+const { refreshStormHistory } = require('../storm-history');
 
 async function postSlackSummary(summary) {
   if (!hasSecret('SLACK_WEBHOOK_URL')) return;
@@ -120,6 +91,12 @@ exports.hailMatchCron = onSchedule(
     const PAGE = 500;
     const startedAt = Date.now();
     const BUDGET_MS = 480 * 1000; // under the 540s timeout
+
+    // The Roof Check page's five years of storm reports, read once here for every
+    // address (storm-history.js). A bad night keeps yesterday's copy.
+    try { logger.info('stormHistory refresh', await refreshStormHistory(db)); }
+    catch (e) { logger.warn('stormHistory refresh failed', { err: e && e.message }); }
+
     const leadDocs = [];
     let cursor = null;
     for (;;) {
@@ -131,7 +108,11 @@ exports.hailMatchCron = onSchedule(
       cursor = page.docs[page.docs.length - 1];
     }
 
-    const fetcher = fetchNoaaHail;
+    // One answer per group of states, shared by every lead in them: the feed
+    // gets a couple of requests a night instead of one per lead.
+    const cache = new Map();
+    const fetcher = (lat, lng, radiusMi, daysBack) =>
+      fetchIemHail(lat, lng, radiusMi, daysBack, { timeoutMs: 20000, cache });
 
     const newHits = [];
     let checked = 0;
@@ -169,7 +150,7 @@ exports.hailMatchCron = onSchedule(
           update.hailHit = {
             sizeInches: best.sizeInches,
             at:         best.at || null,
-            source:     best.source || 'unknown',
+            source:     'noaa',
             radiusMi:   RADIUS_MI,
             foundAt:    FieldValue.serverTimestamp()
           };

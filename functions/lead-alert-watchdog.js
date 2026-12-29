@@ -35,6 +35,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const LA = require('./lead-alert')._internal;
 const W = require('./call-watch-logic');
+const { isErased } = require('./lead-request-erase');
 
 const GRACE_MS = 10 * 60 * 1000;          // give the trigger (and its retries) time first
 const LOOKBACK_MS = 6 * 60 * 60 * 1000;   // older leads were judged by earlier runs
@@ -100,6 +101,7 @@ async function runWatchdog(deps) {
     for (const doc of snap.docs) {
       const data = doc.data() || {};
       if (!isNbdLead(data, ownerUid)) continue;
+      if (isErased(data)) continue; // the customer was deleted; nobody to alert about
       const plan = LA.alertPlan(collection, data, doc.id);
       if (!plan.alert) continue;
       out.checked++;

@@ -80,6 +80,8 @@
       // A dark layout (2026-11-06, NBD OS phase 0): shown in the picker and
       // resolvable ONLY while this feature flag is on. Classic is never flagged.
       flag: raw.id !== FALLBACK && typeof raw.flag === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(raw.flag) ? raw.flag : null,
+      // The company owner's login only (Job Profit, 2026-12-27): it shows what the company pays.
+      owner: raw.id !== FALLBACK && raw.owner === true,
     };
   }
 
@@ -91,6 +93,26 @@
   function flagOn(d) {
     if (!d || !d.flag) return true;
     try { return flagCheck(d.flag) === true; } catch (e) { return false; }
+  }
+
+  // Is this login the owner's? true / false, or null while it is not known yet.
+  // Offered (picker, Menu, search) only on a true; a false also stops it
+  // resolving, even as a company default or lock. On null it may keep its place:
+  // the layout itself reads and shows nothing until the answer is true.
+  var ownerCheck = function () { return null; };
+  function setOwnerCheck(fn) { ownerCheck = typeof fn === 'function' ? fn : function () { return null; }; }
+  function ownerIs() { try { return ownerCheck(); } catch (e) { return null; } }
+
+  /**
+   * The rule: a solo account, the login the company is keyed by, or role owner / admin
+   * (the same test as numbers-data.js isOwner, which also keeps costs owner-only).
+   * null when the claims are not this login's real token: a failed read leaves {}.
+   */
+  function ownerOf(claims, who) {
+    var c = claims || {}, r = String(c.role || '');
+    if (!who || (c.user_id || c.sub) !== who) return null;
+    if (r === 'viewer' || r === 'sales_rep' || r === 'manager') return false;
+    return r === 'owner' || r === 'admin' || !c.companyId || c.companyId === who;
   }
 
   function pathList(v, re) {
@@ -108,7 +130,7 @@
   // list / forSurface are what the picker shows: a flagged layout whose flag
   // is off is left out. listAll is every registered layout (tests, admin tools).
   function listAll() { return order.map(function (id) { return defs[id]; }); }
-  function list() { return listAll().filter(flagOn); }
+  function list() { return listAll().filter(function (d) { return flagOn(d) && (!d.owner || ownerIs() === true); }); }
   function forSurface(surface) { return list().filter(function (d) { return d.surfaces.indexOf(surface) !== -1; }); }
 
   // ── settings shapes ──────────────────────────────────────────────────
@@ -202,9 +224,10 @@
     function usable(id, honourAllowed) {
       var d = get(id);
       if (!d || d.surfaces.indexOf(surface) === -1) return false;
-      if (!flagOn(d)) return false;
+      if (!flagOn(d) || (d.owner && ownerIs() === false)) return false;
       if (available && !available(d)) return false;
-      if (honourAllowed && id !== FALLBACK && company.allowed && company.allowed.indexOf(id) === -1) return false;
+      // the company's list is what the TEAM may pick; an owner-only layout is not theirs
+      if (honourAllowed && id !== FALLBACK && !d.owner && company.allowed && company.allowed.indexOf(id) === -1) return false;
       return true;
     }
 
@@ -282,6 +305,36 @@
     supports: { wallpaper: true, glass: true, sunlight: false },
   });
 
+  // L09 Morning Huddle (2026-12-27). Every screen. The start of the day on one page.
+  register({
+    id: 'huddle', name: 'Morning Huddle', version: 1,
+    blurb: 'Next stop, weather, who needs an answer, jobs not ready and overdue cash on one screen.',
+    surfaces: SURFACES, tier: 'free',
+    script: 'js/layouts/huddle.js', css: 'css/layouts/huddle.css',
+    needs: { script: ['js/layouts/kit.js', 'js/roof-weather.js'], css: ['css/layouts/kit.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: true },
+  });
+
+  // L17 Kitchen-Table Presentation (2026-12-27). Every screen; made for a tablet or a phone turned to the homeowner.
+  register({
+    id: 'present', name: 'Kitchen-Table Presentation', version: 1,
+    blurb: 'Turn the screen to the homeowner: their photos, packages and prices, with your costs and other customers hidden.',
+    surfaces: SURFACES, tier: 'free',
+    script: 'js/layouts/present.js', css: 'css/layouts/present.css',
+    needs: { script: ['js/layouts/kit.js', 'js/accepted-tier-chip.js?v=5', 'js/roof-systems.js?v=3', 'js/deal-packet.js?v=1', 'js/layouts/present-logic.js'], css: ['css/layouts/kit.css', 'css/layouts/present.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: false },
+  });
+
+  // L18 Job Profit (2026-12-27). Every screen, the company owner's login only.
+  register({
+    id: 'profit', name: 'Job Profit', version: 1,
+    blurb: 'What each job really kept, which jobs are running over, and which have no costs logged. Owner only.',
+    surfaces: SURFACES, tier: 'free', owner: true,
+    script: 'js/layouts/profit.js', css: 'css/layouts/profit.css',
+    needs: { script: ['js/layouts/kit.js', 'js/job-cost-audit-logic.js?v=4', 'js/margin-floor.js?v=8', 'js/layouts/profit-logic.js'], css: ['css/layouts/kit.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: false },
+  });
+
   // L01 Bento Board (D5). A rearrangeable grid of widget tiles on Home, every
   // screen (a phone gets two columns). Wraps the CRM's existing widget modules;
   // its script, stylesheet and the shared kit load only while it is active.
@@ -347,11 +400,11 @@
   var api = {
     SURFACES: SURFACES, FALLBACK: FALLBACK, ID_RE: ID_RE, MAX_STATE_JSON: MAX_STATE_JSON,
     register: register, get: get, list: list, listAll: listAll, forSurface: forSurface,
-    setFlagCheck: setFlagCheck, flagOn: flagOn,
+    setFlagCheck: setFlagCheck, flagOn: flagOn, setOwnerCheck: setOwnerCheck, ownerOf: ownerOf,
     normalizeUser: normalizeUser, normalizeCompany: normalizeCompany,
     resolve: resolve, surfaceFor: surfaceFor, isId: isId, densityFor: densityFor, DENSITIES: DENSITIES,
     // test hook: forget everything but Classic
-    _reset: function () { defs = {}; order = []; flagCheck = function () { return false; }; register({ id: FALLBACK, name: 'Classic' }); },
+    _reset: function () { defs = {}; order = []; flagCheck = function () { return false; }; ownerCheck = function () { return null; }; register({ id: FALLBACK, name: 'Classic' }); },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.LayoutRegistry = api;
@@ -530,8 +583,12 @@
   // opts.source: why this layout (resolve()'s source, or 'preview').
   // Returns a promise of the applied id. A newer apply() supersedes an older
   // one still loading assets (rapid picker clicks never land out of order).
+  // A homeowner has the screen (Kitchen-Table Presentation, js/layouts/present.js): until the rep takes it
+  // back no other layout goes up, and a failed load is tried again instead of showing Classic's customers.
+  function presenting() { return !!(root.classList && root.classList.contains('pz-lock')); }
   function apply(id, opts) {
     var o = opts || {};
+    if (presenting()) id = 'present';
     var def = R.get(id) || R.get(R.FALLBACK);
     var seq = ++applySeq;
     var surf = surface();
@@ -543,6 +600,7 @@
       // overlay, or the sidebar hidden with nothing in its place): show
       // Classic, say so once, and try the real pick again on the next boot.
       if (def.id !== R.FALLBACK && def.script && !impls[def.id]) {
+        if (presenting()) { setTimeout(refresh, 4000); return current.id; }
         noteLoadFailure(def);
         return apply(R.FALLBACK, { source: 'fallback' });
       }
@@ -599,7 +657,47 @@
     applyGlove();
     return apply(r.id, { source: r.source }).then(function (id) {
       writeResolvedCache(surface(), id);
+      listInSearch();
       return id;
+    });
+  }
+
+  // ── quick switch (2026-12-26): a layout's Menu and the search box ────
+  // The same saved, per-screen-size pick as Settings > Layouts, without the
+  // trip there. The customer on screen comes along: a layout may implement
+  // customer() -> id and openCustomer(id); one without them keeps the last.
+  var carried = null;
+  function choices() {
+    if (company.locked) return [];
+    return R.forSurface(surface()).filter(function (d) {
+      return R.flagOn(d) && (d.id === R.FALLBACK || d.owner || !company.allowed || company.allowed.indexOf(d.id) !== -1);
+    }).map(function (d) { return { id: d.id, name: d.name, on: d.id === current.id }; });
+  }
+  function switchTo(id) {
+    function say(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t); }
+    if (!choices().some(function (c) { return c.id === id; })) {
+      say(company.locked ? 'Your company picks the layout, so it can\'t be changed here.' : 'That layout isn\'t available on this screen.', 'info');
+      return Promise.resolve(false);
+    }
+    var from = mounted && impls[mounted];
+    var who = from && from.customer ? safe(function () { return from.customer(); }, 'customer') : null;
+    if (who) carried = String(who);
+    return saveUser({ id: id, device: surface() }).then(function (r) {
+      if (r && r.blocked) { say('Your layout settings haven\'t loaded yet, so nothing changed. Check your connection and try again.', 'error'); return false; }
+      if (current.id !== id) return false;   // it did not load; apply() has said so
+      // the full-screen layouts live on Home
+      var v = document.querySelector('.view.active');
+      if (id !== R.FALLBACK && v && v.id !== 'view-home' && typeof window.goTo === 'function') window.goTo('home');
+      if (carried && impls[id] && impls[id].openCustomer) safe(function () { impls[id].openCustomer(carried); }, 'openCustomer');
+      return true;
+    });
+  }
+  function listInSearch() {
+    var C = window.NBDCommand;
+    if (!C || !C.registerAction) return;
+    R.listAll().forEach(function (d) { C.unregisterAction('layout-' + d.id); });
+    choices().forEach(function (c) {
+      if (!c.on) C.registerAction({ id: 'layout-' + c.id, label: 'Switch to ' + c.name, icon: '🖥️', group: 'Layouts', keywords: 'layout switch screen view mode', run: function () { switchTo(c.id); } });
     });
   }
 
@@ -869,6 +967,7 @@
     else if (systemLoading) systemLoading.then(function () { var S = window.NBDOS; if (S && typeof S.off === 'function') S.off(); });
   }
   R.setFlagCheck(isFlagOn);
+  R.setOwnerCheck(function () { return R.ownerOf(window._userClaims, window._user && window._user.uid); });
 
   // NBD OS System layer (phase 1): the tray, Control Center, Notification
   // Center and Spotlight entries, over EVERY layout. Lazy (no <script> tag, so
@@ -879,9 +978,9 @@
   var systemLoading = null;
   function loadSystemLayer() {
     if (systemLoading) return systemLoading;
-    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=3'] } })
+    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=6'] } })
       .then(function () { return loadScriptPath('js/os/system-logic.js'); })
-      .then(function () { return loadScriptPath('js/os/system.js?v=3'); });
+      .then(function () { return loadScriptPath('js/os/system.js?v=4'); });
     return systemLoading;
   }
 
@@ -919,6 +1018,7 @@
 
   window.LayoutEngine = {
     apply: apply, refresh: refresh, implement: implement, saveUser: saveUser, saveCompany: saveCompany,
+    choices: choices, switchTo: switchTo,
     surface: surface, resolve: resolveNow, hydrate: hydrate,
     current: function () { return { id: current.id, source: current.source, surface: current.surface }; },
     prefs: function () { return { user: user, company: company, hydrated: hydrated, uid: uid }; },

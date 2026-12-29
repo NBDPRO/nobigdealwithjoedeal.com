@@ -40,7 +40,7 @@ Reading rules for this document:
 | `priceBook/{companyId}/priceAudit/{auditId}` | one applied or refused change, link, unit verification or void. Append-only | server | owner, company_admin | 1 |
 | `priceBook/{companyId}/priceMeter/{meterId}` | a counter: `rows_<YYYY-MM-DD>` (rows recorded that UTC day, slice 1), `check_<YYYY-MM>` (live-check spend, slice 5) | server | owner, company_admin, manager | 1 |
 | `priceBook/{companyId}/priceAlerts/{alertId}` | one open question for the owner and its decision | server | owner, company_admin, manager | 3 |
-| `priceBook/{companyId}/priceImports/{batchId}` | one imported file | `priceLedgerRecord` | owner, company_admin, manager | 3 |
+| `priceBook/{companyId}/priceImports/{importId}` | one imported multi-supplier file (built 2026-12-26, not in slice 3: [Phase 1](PRODUCT-LIBRARY-PHASE-1-2026-12-26.md)) | server | owner, company_admin | 3 |
 | `priceBook/{companyId}/priceConfig/main` | thresholds, tax rate, floor, auto-apply rule | `priceLedgerSave` | owner, company_admin, manager | 3 |
 | `priceBook/{companyId}/productLinks/{productId}` | per-product extras: photo, preferred offer, last applied cost marker, estimate line codes | `priceLedgerSave`, `priceAlertDecide` | staff and sales_rep | 4 |
 | `priceBook/{companyId}/priceNotices/{noticeId}` | a manufacturer increase notice the tenant logged | `priceLedgerSave` | staff and sales_rep | 8 |
@@ -1048,7 +1048,7 @@ Gates for every slice: `node scripts/check-js-syntax.js`, `node scripts/check-in
 | # | Slice | Blocked on |
 |---|---|---|
 | 9 | PDF and photo import through `supplierDocRead` (line schema with item number, quantity, unit, unit price; draft rows only) | nothing external; AI spend gates |
-| 10 | Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
+| 10 | (Built 2026-12-25 for `xactCosts`, without the `quoteCosts` switch: [note](../audit/SUPPLIER-PRICE-TO-QUOTES-2026-12-25.md)) Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
 | 11 | ABC adapter, own account, client credentials, with the two-place tenant pin | Jo's sandbox and production credentials |
 | 12 | Per-tenant secrets and ABC OAuth per tenant | ABC aggregator approval; Secret Manager grant |
 | 13 | Opt-in auto-apply | six weeks of approved changes to set a sensible cap |

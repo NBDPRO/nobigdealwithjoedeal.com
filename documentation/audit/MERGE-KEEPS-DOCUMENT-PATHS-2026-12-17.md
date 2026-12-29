@@ -1081,6 +1081,19 @@ link's first rep, so once that rep had left the company nobody's phone was told,
 "they opened it" alerts (estimate page, e-sign page, HTML report) did not pass the merge stamp, so a moved link's open was not recorded at all.
 Each now passes the kept rep, or the stamp. `tests/customer-action-push-2026-12-22.test.js` section 9: 10 of 11 checks failed before.
 
+**Merging main in (2026-12-29).** Main now names the customer's current rep on the portal and in the share preview (`portal-rep.js`) and shows
+the whole company's shared photos, so this branch's own versions of both were taken out; sections 30 and 33 of
+`tests/customer-merge-keeps-paths-2026-12-17.test.js` state main's rule. An accepted install date is now a request on the kept customer, never
+his scheduled date. A fresh link is now made by the same function as the first one, so it names the customer's company. Three things broke only
+on a merged customer and are fixed (section 20 of `tests/customer-merge-deal-link-2026-12-25.test.js`, each failing before):
+- Accepting with an add-on was refused as "your rep changed this estimate". The estimate is checked against the link's rep, the customer
+  against the kept rep.
+- A question or change request rang the kept rep's bell, but nobody's phone once the link's first rep had left the company.
+- The owner could not send a teammate's moved deal again when that deal named only the teammate, or no company.
+
+Limit: a link made *after* a merge between two reps offers no add-ons (`addOnsBlocked` at mint), as for any customer held by somebody else.
+A question sent from a link an older merge left behind is refused with "not available on this link"; accepting on it still works.
+
 **Limits.**
 - **Cross-rep merges from before 2026-12-20** left the other rep's unstamped estimate on the duplicate. The deal lands on the kept customer,
   but that estimate is not priced, locked or billed, and the kept rep gets the "price was not locked" bell (pinned). It is not reached across

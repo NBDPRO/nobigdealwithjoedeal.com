@@ -16,6 +16,9 @@ userInput.addEventListener('keydown', function(e) {
   }
 });
 
+// Send on click or tap (the strict-CSP move dropped the button's onclick)
+sendBtn.addEventListener('click', () => sendMessage());
+
 async function sendMessage() {
   const message = userInput.value.trim();
   if (!message) return;
@@ -128,5 +131,5 @@ function addTypingIndicator() {
   return typingDiv;
 }
 
-// Expose for onclick
+// Exposed for tests
 window.sendMessage = sendMessage;

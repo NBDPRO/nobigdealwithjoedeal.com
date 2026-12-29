@@ -10,7 +10,7 @@
   import { initializeApp } from "/assets/vendor/firebase/10.12.2/firebase-app.js";
   import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "/assets/vendor/firebase/10.12.2/firebase-app-check.js";
   import { getAuth, onAuthStateChanged, signOut, updateProfile, sendPasswordResetEmail } from "/assets/vendor/firebase/10.12.2/firebase-auth.js";
-  import { getFirestore, collection, addDoc, getDocs, getDoc, updateDoc, deleteDoc, doc, orderBy, query, serverTimestamp, where, arrayUnion, increment, limit, startAfter, setDoc, writeBatch, runTransaction, onSnapshot, disableNetwork, enableNetwork, getCountFromServer } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
+  import { getFirestore, collection, addDoc, getDocs, getDoc, updateDoc, deleteDoc, doc, orderBy, query, serverTimestamp, where, arrayUnion, increment, limit, startAfter, setDoc, writeBatch, runTransaction, onSnapshot, getDocsFromCache, disableNetwork, enableNetwork, getCountFromServer } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
   import { getStorage, ref, uploadBytes, getDownloadURL, listAll } from "/assets/vendor/firebase/10.12.2/firebase-storage.js";
   import { connectEmulatorsIfLocal, isLocalEmulatorEnv, emulatorAppCheckFakeToken } from "./nbd-emulator-connect.js"; // Audit #3: localhost-only, no-op in prod
   // Estimate delete/archive + lead primary/jobValue sync, shared with the
@@ -473,11 +473,20 @@
     // admin writable) and flow into innerHTML — escape both, same defence-in-
     // depth reasoning as buildKanbanColumns.
     const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+    // One stage name added to two pipelines is two stages. Say which pipeline each is in.
+    const custom = groups.custom || [];
+    const name = (k) => (META[k] || {}).label || k;
+    const nameIn = (k) => {
+      if (!custom.includes(k) || custom.filter(x => name(x) === name(k)).length < 2) return name(k);
+      const VIEWS = window.KANBAN_VIEWS || KANBAN_VIEWS;
+      const on = Object.keys(VIEWS).filter(v => (VIEWS[v].stages || []).includes(k)).map(v => VIEWS[v].label);
+      return name(k) + ' (' + (on.join(', ') || 'not on a board') + ')';
+    };
     sel.innerHTML = _STAGE_GROUPS.map(([g, label]) => {
       const keys = groups[g];
       if (!keys || !keys.length) return '';
       return `<optgroup label="${label}">` + keys.map(k =>
-        `<option value="${esc(k)}">${esc((META[k] || {}).label || k)}</option>`
+        `<option value="${esc(k)}">${esc(nameIn(k))}</option>`
       ).join('') + '</optgroup>';
     }).join('');
     if (want) sel.value = want;
@@ -1672,6 +1681,13 @@
   }
   let _sessionUid;               // uid onAuthStateChanged last reported (undefined = not yet, null = signed out)
   let _leadsCacheUid = null;     // account whose leads window._leads holds (null = none)
+  // Take the connection the open tabs share over from a stuck one (nbd-auth.js).
+  const _takeConnection = async () => {
+    const s = window.NBDFirestoreSync;
+    if (!s || !s.takeConnection || navigator.onLine === false) return false;
+    try { return await s.takeConnection(); } catch (_) { return false; }
+  };
+  let _repProfileRead = null;    // the boot read of users/{uid}; the iPhone reconnect waits for it
   function _clearAnalyticsCardCaches() {
     // Separately guarded so one card throwing cannot leave the OTHER
     // tenant's board memoized — the whole point of this call.
@@ -1694,6 +1710,7 @@
   }
   function _resetLeadsCache() {
     window._leadsLoaded = false;
+    window._savedCopyUp = false;
     window._leads = [];
     window._archivedLeads = undefined;
     _leadsCacheUid = null;
@@ -1720,6 +1737,9 @@
     // instead of being argued from the current bodies.
     _clearAnalyticsCardCaches();
     try { _resetLeadsCache(); } catch (_) { /* best-effort */ }
+    // And the claims: they pick which company's saved leads loadLeads() reads
+    // off this device, so the last account's must never scope the next one's.
+    window._userClaims = {};
     // The company profile too (2026-09-25, PR #1774 review). Nothing reset
     // it: _companyProfileLoaded stayed true with the previous account's
     // profile in memory (or bare defaults, after the shared-device storage
@@ -2262,8 +2282,18 @@
     // into an SMS / email. Also stash on window._currentRep so
     // sendBookingSMS / sendFollowUpSMS (crm.js) + homeowner portal
     // resolve the right URL without a second Firestore read.
-    try {
-      const usrSnap = await getDoc(doc(db, 'users', user.uid));
+    // Not awaited since 2026-12-27 (J-078): the customers waited 0.5 to 1.5 s
+    // for this read and need nothing from it.
+    _repProfileRead = (async () => {
+      // Still silent once the customers are in: another tab is stuck on it (J-078).
+      const stuck = setInterval(() => {
+        if (!window._leadsLoaded) return;
+        clearInterval(stuck);
+        _takeConnection();
+      }, 10000);
+      try {
+      const usrSnap = await getDoc(doc(db, 'users', user.uid)).finally(() => clearInterval(stuck));
+      if (_sessionUid !== user.uid) return;   // the account changed while this was in flight
       if (usrSnap.exists()) {
         const d = usrSnap.data();
         const calVal = d.calcomUsername || '';
@@ -2312,7 +2342,7 @@
         const revNudgeEl = document.getElementById('settingsReviewNudge');
         if (revNudgeEl) revNudgeEl.checked = d.reviewNudgeEnabled !== false;
       }
-    } catch (e) { /* silent — rules may deny during bootstrap */ }
+    } catch (e) { /* silent — rules may deny during bootstrap */ } })();
     // Seed demo data first if this is the demo account, then load normally
     if(typeof maybeSeedDemoData==='function') await maybeSeedDemoData(user).catch(()=>{});
     // Build dynamic kanban columns before loading leads
@@ -3036,6 +3066,8 @@
       showKanbanSkeleton();
     }
     
+    let _answered = false; // the server has spoken: the saved copy may no longer paint
+    const _askedFor = _sessionUid;
     try {
       const uid = window._user?.uid;
       
@@ -3067,35 +3099,6 @@
       // the read below is in flight — or keeps it as a "stale cache" if the
       // read fails.
       if (_leadsCacheUid !== null && _leadsCacheUid !== finalUid) _resetLeadsCache();
-
-      // Wave 187: PRE-FLIGHT connection cycle on FIRST loadLeads per
-      // page load. The Firestore SDK's WebSocket/long-poll often
-      // survives same-tab reloads in a "warm-but-dead" state — the
-      // browser killed the underlying socket during navigation but
-      // the SDK doesn't notice until getDocs hits the 10s timeout
-      // below. Doing the cycle BEFORE the first query (instead of
-      // reactively in the catch path) eliminates the "every other
-      // reload shows skeleton" alternation pattern: the user used to
-      // hit 50% stuck loads because each successful load "warmed" a
-      // socket that the next reload would inherit and then hang on.
-      //
-      // Cost: ~250-400ms added to cold start, ONCE per tab (gated by
-      // window._firestoreCycledOnBoot so subsequent loadLeads calls
-      // — view switches, manual refreshes — skip the cycle).
-      //
-      // Escape hatch: append ?nocycle=1 to the URL to skip this if it
-      // ever regresses on a specific browser. Mirror of ?nosw=1.
-      const _nocycle = new URLSearchParams(location.search).has('nocycle');
-      if (!window._firestoreCycledOnBoot && !_nocycle) {
-        window._firestoreCycledOnBoot = true;
-        try {
-          await disableNetwork(db);
-          await new Promise(r => setTimeout(r, 100));
-          await enableNetwork(db);
-        } catch (preflightErr) {
-          console.warn('Pre-flight network cycle failed (non-fatal):', preflightErr.message);
-        }
-      }
 
       // 10s timeout — getDocs on a stale iOS bfcache connection hangs
       // forever instead of rejecting, leaving healthBadge stuck on the
@@ -3182,6 +3185,107 @@
         return { docs: allDocs, size: allDocs.length };
       };
 
+      // Docs -> window._leads: the one filter, sort and stage pass, for the
+      // server's answer and for the saved copy alike.
+      const _hydrateBook = (docs) => {
+        const _userRole = (window._userClaims && window._userClaims.role) || null;
+        // Archive (2026-11-14): archived leads leave the board, kanban, map,
+        // search and every other reader of window._leads; the Archived drawer
+        // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
+        const _split = _splitArchived(docs
+          .map(d => ({id:d.id,...d.data()}))
+          .filter(l => !l.deleted)
+          .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
+          .filter(l => {
+            if (_userRole !== 'sales_rep') return true;
+            // sales_rep: keep only own leads
+            return l.userId === (window._user && window._user.uid);
+          })
+          .sort((a,b) => {
+            const ta = a.createdAt?.toDate?.()?.getTime() || 0;
+            const tb = b.createdAt?.toDate?.()?.getTime() || 0;
+            return tb - ta;
+          }));
+        window._leads = _split.live;
+        window._archivedLeads = _split.archived;
+        // Normalize stages: convert legacy display names → internal keys
+        window._leads.forEach(l => {
+          if (l.stage) l._stageKey = normalizeStage(l.stage);
+          else l._stageKey = S.NEW;
+          // Use the TENANT-AWARE window.stageRole (applyPipelineConfig upgrades
+          // it to the custom pipeline's roleOf) — NOT the module-local built-in
+          // stageRole, which only knows built-in keys and returns 'active' for
+          // every custom/freeform stage. loadLeads re-runs on every save/refresh,
+          // so the built-in was clobbering custom won/lost leads back to 'active'
+          // each time, silently dropping them out of role-keyed revenue/close-rate
+          // KPIs (money-dashboard isWon, analytics-kpi win-rate) for the session.
+          l._stageRole = (window.stageRole || stageRole)(l._stageKey);
+        });
+      };
+
+      // Saved copy first (2026-12-27, J-078). The server's answer waits for
+      // every other read that starts with it, so the customers took 5 to 29 s to
+      // show while the same book sat on this device, readable in under a second.
+      // Paint that copy now; the server's answer replaces it. It is shown, never
+      // confirmed: _leadsLoaded stays false, so the guards that need the real
+      // book (sample data, CSV import, stage delete) still wait for the server.
+      const _showSavedCopy = async () => {
+        if (window._leadsLoaded || _leadsCacheUid !== null) return;
+        if (!window.__NBD_FS_CACHE || window.__NBD_FS_CACHE === 'memory') return;
+        try {
+          const saved = new Map();
+          for (const scope of _leadScopes) {
+            (await getDocsFromCache(query(collection(db,'leads'), scope))).docs.forEach(d => saved.set(d.id, d));
+          }
+          // Too late, nothing saved, a lead was just added here, or the account changed.
+          if (_answered || !saved.size || _leadsCacheUid !== null || finalUid !== _sessionUid) return;
+          _hydrateBook([...saved.values()]);
+          window._leadsFromCache = true;
+          window._savedCopyUp = true; // editLead waits for the server's answer while this is set
+          _leadsCacheUid = finalUid;
+          if (healthBadge) healthBadge.title = `Showing ${window._leads.length} saved leads while they refresh`;
+          for (let i = 0; i < 40 && !_answered && !_innerRender(); i++) await new Promise(r => setTimeout(r, 250));
+          try { if (!_answered && window.NBDWidgets) window.NBDWidgets.render(); } catch (_) {}
+        } catch (e) { console.warn('[loadLeads] saved copy not shown:', e && e.message); }
+      };
+      _showSavedCopy();
+
+      // Wave 187: PRE-FLIGHT connection cycle on FIRST loadLeads per
+      // page load. The Firestore SDK's WebSocket/long-poll often
+      // survives same-tab reloads in a "warm-but-dead" state — the
+      // browser killed the underlying socket during navigation but
+      // the SDK doesn't notice until getDocs hits the 10s timeout
+      // below. Doing the cycle BEFORE the first query (instead of
+      // reactively in the catch path) eliminates the "every other
+      // reload shows skeleton" alternation pattern: the user used to
+      // hit 50% stuck loads because each successful load "warmed" a
+      // socket that the next reload would inherit and then hang on.
+      //
+      // Cost: ~250-400ms added to cold start, ONCE per tab (gated by
+      // window._firestoreCycledOnBoot so subsequent loadLeads calls
+      // — view switches, manual refreshes — skip the cycle).
+      //
+      // Escape hatch: append ?nocycle=1 to the URL to skip this if it
+      // ever regresses on a specific browser. Mirror of ?nosw=1.
+      //
+      // Not on a desktop browser ('multi' cache) since 2026-12-27 (J-078). By
+      // the time this runs the first reads are already on the wire, so the
+      // cycle threw their answers away and left the page with no connection for
+      // 1.5 to 2 s (measured). The dead-socket case it covers is iOS, which
+      // keeps it, and the cycle after a timeout below still covers everyone.
+      const _nocycle = window.__NBD_FS_CACHE === 'multi' || new URLSearchParams(location.search).has('nocycle');
+      if (!window._firestoreCycledOnBoot && !_nocycle) {
+        window._firestoreCycledOnBoot = true;
+        try {
+          await _repProfileRead; // the cycle would throw its answer away
+          await disableNetwork(db);
+          await new Promise(r => setTimeout(r, 100));
+          await enableNetwork(db);
+        } catch (preflightErr) {
+          console.warn('Pre-flight network cycle failed (non-fatal):', preflightErr.message);
+        }
+      }
+
       let snap;
       try {
         snap = await _runQuery();
@@ -3198,11 +3302,20 @@
         } catch (cycleErr) {
           console.warn('Network cycle failed (non-fatal):', cycleErr.message);
         }
+        // The cycle above only helps if the stuck connection is this tab's own.
+        const took = /timeout/.test(firstErr.message) && await _takeConnection();
         // Second attempt — if this fails the outer catch handles it.
         snap = await _runQuery();
+        // Mid-hand-over a read answers from this device: ask again, so Edit waits.
+        for (let i = 0; took && _anyFromCache && i < 3; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          snap = await _runQuery();
+        }
         console.log('✅ loadLeads recovered on retry');
       }
 
+      _answered = true;
+      window._savedCopyUp = false;
       // The signed-in account changed (or signed out) while this read was in
       // flight: these are the PREVIOUS account's leads. Committing them would
       // re-arm _leadsLoaded over the wrong book, so drop the result — the new
@@ -3221,39 +3334,7 @@
       // lead), but the client-side cache leaked the read shape.
       // Sourcing the filter at hydration so the data isn't in the
       // browser at all.
-      const _userRole = (window._userClaims && window._userClaims.role) || null;
-      // Archive (2026-11-14): archived leads leave the board, kanban, map,
-      // search and every other reader of window._leads; the Archived drawer
-      // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
-      const _split = _splitArchived(snap.docs
-        .map(d => ({id:d.id,...d.data()}))
-        .filter(l => !l.deleted)
-        .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
-        .filter(l => {
-          if (_userRole !== 'sales_rep') return true;
-          // sales_rep: keep only own leads
-          return l.userId === (window._user && window._user.uid);
-        })
-        .sort((a,b) => {
-          const ta = a.createdAt?.toDate?.()?.getTime() || 0;
-          const tb = b.createdAt?.toDate?.()?.getTime() || 0;
-          return tb - ta;
-        }));
-      window._leads = _split.live;
-      window._archivedLeads = _split.archived;
-      // Normalize stages: convert legacy display names → internal keys
-      window._leads.forEach(l => {
-        if (l.stage) l._stageKey = normalizeStage(l.stage);
-        else l._stageKey = S.NEW;
-        // Use the TENANT-AWARE window.stageRole (applyPipelineConfig upgrades
-        // it to the custom pipeline's roleOf) — NOT the module-local built-in
-        // stageRole, which only knows built-in keys and returns 'active' for
-        // every custom/freeform stage. loadLeads re-runs on every save/refresh,
-        // so the built-in was clobbering custom won/lost leads back to 'active'
-        // each time, silently dropping them out of role-keyed revenue/close-rate
-        // KPIs (money-dashboard isWon, analytics-kpi win-rate) for the session.
-        l._stageRole = (window.stageRole || stageRole)(l._stageKey);
-      });
+      _hydrateBook(snap.docs);
       // Flag so downstream modules (Ask Joe Proactive morning briefing,
       // widgets, etc.) know the lead cache is hydrated vs still pending.
       //
@@ -3305,6 +3386,12 @@
     } catch(e) {
       console.error('❌ loadLeads failed:', e.message, e.code, e);
       console.error('Full error:', e);
+      // Refused, not unreachable (a removed team member, say): the copy saved on
+      // this device comes down with it.
+      if (_askedFor === _sessionUid && /permission-denied|unauthenticated/.test(e.code)) {
+        _answered = true;
+        if (window._savedCopyUp) _resetLeadsCache();
+      }
       // W159 P1: stash last error so the on-page mobile diagnostic
       // banner can show it without devtools.
       try {
@@ -3879,6 +3966,9 @@
     try {
       const editId = data.id;
       delete data.id;
+      // Quick Proposal asks about duplicates before the phone is turned around.
+      const dedupDone = data.dedupDone === true;
+      delete data.dedupDone;
 
       // LITE (trial-expired free): hard-cap new leads at the free-tier
       // allowance. 10 matches PLAN_LIMITS.free.leads in
@@ -3912,7 +4002,7 @@
       // dupe instead of creating a second one. Skipped if the dedup
       // module hasn't loaded yet (degrades gracefully).
       let _duplicateOf = null;
-      if ((!editId || editId.startsWith('d-')) && window.LeadDedup) {
+      if ((!editId || editId.startsWith('d-')) && window.LeadDedup && !dedupDone) {
         try {
           const result = await window.LeadDedup.checkAndPrompt(data, window._leads || []);
           if (!result.proceed) {
@@ -4477,9 +4567,25 @@
     window._saveEstimateWarning = _LEAD_STAMP_WARN;
     try { if (typeof window.showToast === 'function') window.showToast(_LEAD_STAMP_WARN, 'warning'); } catch (_) {}
   }
+  // Firestore refuses the WHOLE document over one undefined field, so a figure a
+  // builder left out cost the rep the estimate (2026-12-26). undefined becomes
+  // null here; Timestamps, Dates and field sentinels pass through untouched.
+  function _noUndefined(v, at) {
+    if (v === undefined) { console.warn('[_saveEstimate] no value for ' + at + ', saved as null'); return null; }
+    if (Array.isArray(v)) return v.map((x, i) => _noUndefined(x, at + '[' + i + ']'));
+    if (!v || typeof v !== 'object') return v;
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) return v;
+    const out = {};
+    Object.keys(v).forEach((k) => { out[k] = _noUndefined(v[k], (at ? at + '.' : '') + k); });
+    return out;
+  }
+  // $1,250 or $525.50, never $525.5
+  const _usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   window._saveEstimate = async (data) => {
     window._saveEstimateWarning = null;
     try {
+      data = _noUndefined(data, '');
       const editId = window._editingEstimateId;
       if (editId) {
         // The estimate as it was BEFORE this write (its lead, signed price):
@@ -4616,8 +4722,9 @@
                 } else {
                   const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
                   const useNew = await ask(
-                    `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                    `Use this new estimate's $${newVal.toLocaleString()} instead?`
+                    `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                    `Use this new estimate's ${_usd(newVal)} instead? The estimate is saved either way.`,
+                    { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                   );
                   if (useNew) {
                     await updateDoc(leadRef, {
@@ -4818,8 +4925,9 @@
                 // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
                 const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
                 const useNew = !sameAmount && await ask(
-                  `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                  `Use this estimate's $${newVal.toLocaleString()} instead?`
+                  `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                  `Use this estimate's ${_usd(newVal)} instead?`,
+                  { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                 );
                 if (sameAmount) {
                   await updateDoc(leadRef, {
@@ -5557,10 +5665,13 @@
     addonField('v2addonAccessModerate',  'accessModeratePerSq',  'ADDON_ACCESS_MODERATE_PER_SQ',  15);
     addonField('v2addonAccessDifficult', 'accessDifficultPerSq', 'ADDON_ACCESS_DIFFICULT_PER_SQ', 35);
     addonField('v2addonChimney',         'chimneyFlash',         'ADDON_CHIMNEY_FLASH',           425);
+    addonField('v2addonChimneyLarge',    'chimneyFlashLarge',    null,                            '');
+    addonField('v2addonDownspoutEach',   'downspoutEach',        null,                            '');
     addonField('v2addonSkylight',        'skylightFlash',        'ADDON_SKYLIGHT_FLASH',          350);
     addonField('v2addonPipeBoot',        'extraPipeBoot',        null,                            85);
     addonField('v2addonValleyLf',        'valleyMetalLf',        null,                            8.5);
     addonField('v2addonGuttersLf',       'guttersLf',            null,                            8.5);
+    addonField('v2addonGutters2Lf',      'guttersTwoStoryLf',    null,                            '');
     addonField('v2addonMatDelivery',     'matDelivery',          'ADDON_MAT_DELIVERY',            150);
 
     // Remember what each company input was painted with, so a late landing
@@ -5983,10 +6094,13 @@
           accessModeratePerSq:  num('v2addonAccessModerate', 15),
           accessDifficultPerSq: num('v2addonAccessDifficult', 35),
           chimneyFlash:         num('v2addonChimney', 425),
+          chimneyFlashLarge:    num('v2addonChimneyLarge', null),
+          downspoutEach:        num('v2addonDownspoutEach', null),
           skylightFlash:        num('v2addonSkylight', 350),
           extraPipeBoot:        num('v2addonPipeBoot', 85),
           valleyMetalLf:        num('v2addonValleyLf', 8.5),
           guttersLf:            num('v2addonGuttersLf', 8.5),
+          guttersTwoStoryLf:    num('v2addonGutters2Lf', null),
           matDelivery:          num('v2addonMatDelivery', 150)
         };
         // My Jurisdictions rows ride the same per-tenant save (county-
@@ -6418,7 +6532,35 @@
   // output stay byte-identical. Mutates + returns `out`. (Editing a
   // previously-custom field back to the exact default won't clear the old stored
   // override under merge:true — accepted edge for now.)
+  // Another contractor's Settings (J-006 sweep SWP-007). The profile is NBD's
+  // defaults deep-merged under the tenant's own values, so a new company's
+  // Company Profile opened full of NBD's tagline, service area, finance
+  // partner and NBD-named clauses, as if they were its own. For a company
+  // that is not the platform tenant, a field still equal to NBD's default
+  // shows blank, with the standard wording as its placeholder; and a blank
+  // box saves nothing, so its documents keep the standard (tenant-resolved)
+  // wording. NBD itself, and any page with no tenant rules loaded, is as before.
+  function _cpNeutralForm() {
+    try {
+      const TR = window.NBDTenantRules;
+      return !!(TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false);
+    } catch (_) { return false; }
+  }
+  function _cpStillDefault(stored, dv) {
+    try { return JSON.stringify(stored == null ? '' : stored) === JSON.stringify(dv == null ? '' : dv); } catch (_) { return false; }
+  }
+
   function _cpStripDefaults(out, defaults) {
+    if (typeof _cpNeutralForm === 'function' && _cpNeutralForm()) {
+      const cur = window._companyProfile || {};
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays' || !(k in out)) return;
+        if (out[k] === '' && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+      ['services', 'valueProps'].forEach(k => {
+        if (Array.isArray(out[k]) && out[k].length === 0 && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+    }
     _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).concat(_CP_LETTERHEAD_FIELDS).forEach(k => {
       if (!(k in out)) return;
       const dv = defaults[k];
@@ -6498,7 +6640,7 @@
     };
     // Sales links (2026-10-03): deal accept-link life in days, 1–90. Blank /
     // out of range keeps the default (14) — the server clamps the same way.
-    const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
+    const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 30;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
     // Referral thank-you (2026-12-16): blank by default, no amount built in.
@@ -6640,6 +6782,22 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // typeof: a test harness may cut this function out without its helpers.
+    const _neutral = typeof _cpNeutralForm === 'function' && _cpNeutralForm();
+    if (_neutral) {
+      let resolved = {};
+      try { resolved = (typeof window._legal === 'function' && window._legal()) || {}; } catch (_) { resolved = {}; }
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays') return;
+        const el = document.getElementById('cp_' + k);
+        if (!el || !_cpStillDefault(p[k], defaults[k])) return;
+        el.value = '';
+        // The standard wording as it prints for THIS company (_legal swaps
+        // NBD's name and statutes out); nothing when it would still be NBD's.
+        const hint = resolved[k];
+        if (typeof hint === 'string' && hint && !_cpStillDefault(hint, defaults[k]) && !/\bNBD\b|No Big Deal/.test(hint)) el.placeholder = hint;
+      });
+    }
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
     if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
@@ -6651,14 +6809,16 @@
       const label = document.getElementById('cp_tier' + i + '_label');   if (label)  label.value = t.label || '';
       const badge = document.getElementById('cp_tier' + i + '_badge');   if (badge)  badge.value = t.badge || '';
     });
-    const services = (Array.isArray(p.services) ? p.services : (defaults.services || []));
+    const services = (_neutral && _cpStillDefault(p.services, defaults.services)) ? []
+      : (Array.isArray(p.services) ? p.services : (defaults.services || []));
     for (let i = 0; i < 6; i++) {
       const s = services[i] || {};
       const iconEl = document.getElementById('cp_svc' + i + '_icon'); if (iconEl) iconEl.value = s.icon || '';
       const nameEl = document.getElementById('cp_svc' + i + '_name'); if (nameEl) nameEl.value = s.name || '';
       const descEl = document.getElementById('cp_svc' + i + '_desc'); if (descEl) descEl.value = s.desc || '';
     }
-    const valueProps = (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
+    const valueProps = (_neutral && _cpStillDefault(p.valueProps, defaults.valueProps)) ? []
+      : (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
     for (let i = 0; i < 4; i++) {
       const v = valueProps[i] || {};
       const iconEl = document.getElementById('cp_vp' + i + '_icon');   if (iconEl)  iconEl.value = v.icon || '';

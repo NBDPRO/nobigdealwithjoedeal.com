@@ -29,10 +29,10 @@
  *     required defensively: a no-op until the spine is on main).
  *   freshEstimateLink { leadId, dealId? }
  *       → { kind: 'deal'|'review', url, expiresAt }
- *     Stuck leads outlive their links (deal links 14 days, review links 30;
+ *     Stuck leads outlive their links (both kinds last 30 days unless the company set its own;
  *     stuck median 46). Re-mints the newest open deal room's accept link
  *     (TTL = the company setting companyProfile.salesLinks.dealLinkDays,
- *     default 14) or the shared PDF's review link, and REVOKES the old
+ *     default 30) or the shared PDF's review link, and REVOKES the old
  *     link(s) with the same flip revokePortalToken uses (expiry into the past
  *     + revokedAt/revokedBy) — so the homeowner can't be holding two live
  *     links and the old one says "expired — ask your rep for a fresh one".
@@ -47,6 +47,7 @@ const { callableRateLimit, assertNotViewer } = require('./shared');
 const L = require('./estimate-send-logic');
 const PO = require('./path-owner');
 const DLL = require('./doc-link-logic');
+const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -226,13 +227,21 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
     Object.assign(extra, await DLL.hashPassword(plain), { passwordRequired: true, passwordSetAt: FieldValue.serverTimestamp() });
   }
   // Another tenant's customers see THEIR name in the tracking notice; NBD keeps the approved wording.
+  // A company that is not NBD and has no legal name gets the neutral notice, never NBD's name (Lincoln, 2026-12-26).
+  const noticeKey = String(lead.companyId || lead.userId || uid || '');
+  const repFirst = () => String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
+  // NBD's own rep on a lead with no company id is still NBD.
+  const { isNbdCompany } = require('./zelle-contact');
+  const isNbd = isNbdCompany(noticeKey) || isNbdCompany((request.auth.token || {}).companyId || uid);
+  if (noticeKey && !isNbd) { extra.noticeNeutral = true; extra.noticeRep = repFirst(); }
   try {
     const key = lead.companyId || lead.userId || uid;
     const cp = await db.doc(`companyProfile/${key}`).get();
     const ln = cp.exists ? String(((cp.data() || {}).brand || {}).legalName || '').trim().slice(0, 60) : '';
     if (ln && ln !== 'No Big Deal Home Solutions') {
       extra.noticeBrand = ln;
-      extra.noticeRep = String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
+      extra.noticeRep = repFirst();
+      delete extra.noticeNeutral;
     }
   } catch (_) { /* default wording */ }
   const { token, expiresAt } = await mintReviewToken(db, { uid, lead, leadId, documentId, pdf }, now, { ttlDays: days, extra });
@@ -258,6 +267,7 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
     password: generated || null,
     noticeBrand: extra.noticeBrand || null,
     noticeRep: extra.noticeRep || null,
+    noticeNeutral: extra.noticeNeutral === true,
   };
 }
 
@@ -365,52 +375,46 @@ async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs) {
   }
   if (!room) return null;
 
-  const profKey = room.companyId || lead.companyId || room.userId;
-  let profile = null;
-  try { const p = await db.doc(`companyProfile/${profKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { /* default */ }
-  const days = L.dealLinkDays(profile);
+  // The deal must be this lead's own company's: a deal room names its lead
+  // itself, so another company's could name this one. A teammate's deal that a
+  // merge moved here may name only the teammate (path-owner.js dealLinkInCompany).
+  if (room.userId !== lead.userId && !(await PO.dealLinkInCompany(db, { ownerUid: room.userId, companyId: room.companyId }, lead.companyId))) {
+    throw new HttpsError('not-found', 'Deal not found');
+  }
 
-  // Revoke every still-pending link for this deal (same flip as portal links).
-  const old = await db.collection('deal_accept_tokens').where('dealId', '==', room.id).get();
-  const batch = db.batch();
+  // Minted by the same function as the first send (deal-acceptance.js
+  // mintDealLink), with every check it runs, on the page as it stands now. A
+  // refusal leaves the link already out as it was.
   let revoked = 0;
-  old.forEach((t) => {
-    const v = t.data() || {};
-    if (v.status !== 'pending' || v.revokedAt) return;
-    batch.update(t.ref, L.revokedTokenPatch(uid, nowMs, Timestamp, FieldValue));
-    revoked++;
-  });
-
-  const token = mintToken();
-  const mergeStamp = await PO.dealLinkStamp(db, room, leadId, String(lead.companyId || lead.userId || ''));
-  const expiresAt = Timestamp.fromMillis(nowMs + days * L.DAY_MS);
-  const tiers = room.tiers || {};
-  const tierPrices = {};
-  ['economy', 'good', 'better', 'best', 'beyond'].forEach((t) => { tierPrices[t] = Number(tiers[t] && tiers[t].price) || 0; });
-  batch.set(db.doc(`deal_accept_tokens/${token}`), {
+  const { token, expiresAt, ttlDays: days } = await require('./deal-acceptance')._mintDealLink(db, {
+    uid: room.userId,
     dealId: room.id,
-    ownerUid: room.userId,
-    companyId: room.companyId || room.userId,
-    leadId: room.leadId || null,
-    ...mergeStamp,
-    customerName: String(room.customerName || '').slice(0, 120),
-    htmlPath: `deal_rooms/${room.userId}/${room.id}.html`,
-    tierPrices,
-    status: 'pending',
+    deal: room,
+    ownerCompanyId: lead.companyId || room.userId,
     mintedBy: uid,
-    mintedAt: FieldValue.serverTimestamp(),
-    expiresAt,
-    freshLink: true,
+    save: async (tokenRef, tokenDoc, newExpiry) => {
+      // Revoke every still-pending link for this deal (same flip as portal links).
+      const old = await db.collection('deal_accept_tokens').where('dealId', '==', room.id).get();
+      const batch = db.batch();
+      revoked = 0;
+      old.forEach((t) => {
+        const v = t.data() || {};
+        if (v.status !== 'pending' || v.revokedAt) return;
+        batch.update(t.ref, L.revokedTokenPatch(uid, nowMs, Timestamp, FieldValue));
+        revoked++;
+      });
+      batch.set(tokenRef, Object.assign({}, tokenDoc, { freshLink: true }));
+      // The Close Board lapses a deal to "expired" off its own expiresAt; carry
+      // the new date so a refreshed deal is live there too.
+      batch.update(db.doc(`deal_rooms/${room.id}`), {
+        expiresAt: new Date(newExpiry.toMillis()).toISOString(),
+        acceptUrl: DEAL_URL_BASE + tokenRef.id,
+        linkRefreshedAt: FieldValue.serverTimestamp(),
+        ...(room.status === 'expired' ? { status: 'sent' } : {}),
+      });
+      await batch.commit();
+    },
   });
-  // The Close Board lapses a deal to "expired" off its own expiresAt; carry
-  // the new date so a refreshed deal is live there too.
-  batch.update(db.doc(`deal_rooms/${room.id}`), {
-    expiresAt: new Date(expiresAt.toMillis()).toISOString(),
-    acceptUrl: DEAL_URL_BASE + token,
-    linkRefreshedAt: FieldValue.serverTimestamp(),
-    ...(room.status === 'expired' ? { status: 'sent' } : {}),
-  });
-  await batch.commit();
   logger.info('[freshEstimateLink] deal', { leadId, dealId: room.id, revoked, days });
   return { kind: 'deal', url: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), revoked, dealId: room.id };
 }

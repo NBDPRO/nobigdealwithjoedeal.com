@@ -535,6 +535,8 @@ const DISPOSITIONS_FOLLOW_UP = { ins_has_claim: 2, ins_needs_file: 1, storm_dama
 // like the CRM's payments[] (collected-revenue.js sums it that way).
 function addWave4({ S, ROWS, docs, add }) {
   const R = require(DEPOSIT_RULE);
+  // The sample company is not NBD: its own deposit rule, never NBD's contract dates.
+  const own = Object.assign({}, R.DEFAULTS, { INSURANCE_SCHEDULE: 0 });
   const KY = require(KY_LAW);
   const lead = (n) => docs['leads/sample-lead-' + String(n).padStart(2, '0')];
   const id = (n) => 'sample-lead-' + String(n).padStart(2, '0');
@@ -583,7 +585,7 @@ function addWave4({ S, ROWS, docs, add }) {
     const L = lead(n);
     const invId = 'sample-inv-' + String(k + 1).padStart(2, '0');
     const insurance = L.jobType === 'insurance';
-    const plan = R.fromEstimate({ total, mode: insurance ? 'insurance' : 'cash' }, { totalCents: total * 100, lead: Object.assign({}, L, { carrierDecisionAt: null }) });
+    const plan = R.fromEstimate({ total, mode: insurance ? 'insurance' : 'cash' }, { totalCents: total * 100, config: own, lead: Object.assign({}, L, { carrierDecisionAt: null }) });
     const ky = !!plan.kyHold;
     if (insurance && L.state === 'KY' && (!ky || plan.depositCents !== 0)) throw new Error('build-demo-seed: ' + invId + ' is a Kentucky insurance job; the deposit rule must ask nothing at signing');
     const depositDollars = plan.depositCents / 100;

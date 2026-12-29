@@ -167,6 +167,12 @@ function publicEnvelope(env, signer) {
   };
 }
 
+/** The estimate contract's words for a phone-size page (estimate-esign-pdf.js), or null: the signing page then shows the PDF pages. */
+function readableBlocks(env) {
+  if (typeof env.readable !== 'string' || !env.readable) return null;
+  try { const b = JSON.parse(env.readable); return Array.isArray(b) && b.length ? b : null; } catch (_) { return null; }
+}
+
 // Team access (2026-12-10): the fail-closed pre-send checks are feature flags read PER PERSON, and before team access the sender
 // was always the record's creator, so each followed the creator. A check is now on when EITHER the sender OR the record's owner has
 // it on: a manager sending a rep's estimate never skips a check the rep would have met. Same sender = one read, as before.
@@ -225,10 +231,10 @@ async function dispatchToSigner(db, ref, envelopeId, env, signers, uid, opts) {
       throw new HttpsError('failed-precondition', ESL.SIGN_EMAIL_NOT_ON_RECORD);
     }
   }
-  const { link, token, expiresAtMs } = await IO.mintSignerLink(db, envelopeId, env, signer);
+  const { link, token, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, envelopeId, env, signer);
   let mail = { emailed: false, stubbed: false, error: null };
   if (o.sendEmail !== false) {
-    mail = await IO.emailLink(env, signer, link);
+    mail = await IO.emailLink(env, signer, link, { ttlDays });
     if (mail.error && mail.error !== 'no email') {
       // Do NOT swallow this into a cheerful response. The old path told the
       // rep "still sending" on a hard failure and never showed the link, so
@@ -712,6 +718,9 @@ exports.sendEstimateEnvelope = onCall(
     const { safeDepositPlan } = require('./deposit-plan-view');
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
+    // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).
+    const lapsed = ESL.linkEnd({ nowMs: Date.now(), days: 1, est, timeZone }).refuse;
+    if (lapsed) throw new HttpsError('failed-precondition', lapsed);
     const address = est.addr || est.address || lead.address || '';
     const title = ('Roofing Contract — ' + (address || signers[0].name)).slice(0, 200);
 
@@ -755,6 +764,8 @@ exports.sendEstimateEnvelope = onCall(
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
         lines: estimateLines(est),
+        scopeNote: require('./customer-estimate-rows').minRoofNote(est),
+        roofDetails: est.roofDetails || null, // valley, pipe boot and drip edge picks; the builder checks and words them
         tierName: tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null,
         totalCents: Math.round(price * 100),
         depositPlan: safeDepositPlan(est),
@@ -821,6 +832,9 @@ exports.sendEstimateEnvelope = onCall(
       // Filled by the server with the signing date when the last signer
       // signs (the FTC Notice of Cancellation's date + deadline).
       systemFields: pdf.systemFields,
+      // The same words as the PDF, as blocks a phone lays out at reading size (written by the calls that drew it).
+      // One string, so Firestore does not index every word.
+      readable: JSON.stringify(pdf.readable || []),
       // The completed FTC forms are already in this document — a later
       // "append the cancellation notice to contract envelopes" step must not
       // add a second set.
@@ -970,6 +984,7 @@ exports.getEsignEnvelope = onRequest(
 
     res.status(200).json(Object.assign(publicEnvelope(env, signer), {
       pdf: buf.toString('base64'),
+      readable: readableBlocks(env),
       consentText: ESL.CONSENT_TEXT,
     }));
   }
@@ -1106,6 +1121,8 @@ exports.submitEsignEnvelope = onRequest(
     const when = Date.now();
     const ip = clientIp(req) || null;
     const ua = String(req.get('user-agent') || '').slice(0, 300);
+    // Which view they signed from: the PDF's pages, or its words at reading size (kept on the envelope as `readable`).
+    const shownView = (req.body || {}).view === 'reading' && readableBlocks(env) ? 'reading' : 'pages';
     const valuesJson = JSON.stringify(mine);
     const evidence = ESL.buildSignerEvidence({
       typedName: (typeof signerName === 'string' ? signerName : '') || signer.name,
@@ -1154,7 +1171,7 @@ exports.submitEsignEnvelope = onRequest(
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp() });
         tx.set(envRef, {
           signers: list,
-          audit: FieldValue.arrayUnion({ event: 'signer_signed', at: when, ip, ua, signerId: signer.id }),
+          audit: FieldValue.arrayUnion({ event: 'signer_signed', at: when, ip, ua, signerId: signer.id, view: shownView }),
         }, { merge: true });
         return list;
       });
@@ -1174,8 +1191,8 @@ exports.submitEsignEnvelope = onRequest(
     if (next) {
       let mail = { emailed: false };
       try {
-        const { link, expiresAtMs } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next);
-        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link);
+        const { link, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next);
+        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link, { ttlDays });
         const remindersOn = !!(env.reminders && env.reminders.enabled) && !!next.email && env.sendEmails !== false;
         await envRef.set({
           status: 'sent',
@@ -1310,7 +1327,7 @@ exports.submitEsignEnvelope = onRequest(
       try {
         const m = ESL.signedCopyEmail({ brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: s.typedName || s.name, title: env.title, attached: attach });
         const r = await IO.sendMail(Object.assign({ to: s.email, subject: m.subject, html: m.html },
-          attach ? { attachments: [{ filename: 'signed-' + tok.envelopeId + '.pdf', content: signedBuf.toString('base64') }] } : {}), { legal: true });
+          attach ? { attachments: [{ filename: 'signed-' + tok.envelopeId + '.pdf', content: signedBuf.toString('base64') }] } : {}), { legal: true, tenantKey: env.companyId || env.ownerUid });
         copies.push({ signerId: s.id, emailed: !!r.emailed, attached: attach, stubbed: !!r.stubbed, at: Date.now() });
       } catch (e) {
         logger.error('[submitEsignEnvelope] signed copy email failed', { envelopeId: tok.envelopeId, err: e.message });
@@ -1353,17 +1370,27 @@ exports.submitEsignEnvelope = onRequest(
     // Job spine (2026-10-03): an envelope titled as the contract moves the
     // job to Contract Signed and stamps Contract Filed. Best-effort, never
     // throws — the signature is already recorded.
-    await spineAfterEsign(db, env, tok.envelopeId, evidence.typedName || signerName);
+    const spineOut = await spineAfterEsign(db, env, tok.envelopeId, evidence.typedName || signerName);
 
     // The estimate's contract is signed: retire its other open contract links and envelopes. Never throws.
     if (env.kind === 'estimate') {
       await IO.retireOtherOffers(db, { leadId: env.leadId, estimateId: env.estimateId, before: when, why: 'contract_signed', by: 'e-sign envelope', reason: 'signed on ' + tok.envelopeId, keepEnvelopeId: tok.envelopeId });
     }
 
+    // Switch signedCopyEmail (default off): a signer whose copy did not go out above gets it as a DRAFT for the rep, once.
+    let draftNote = '';
+    if (stored) {
+      try {
+        const SC = require('./signed-copy-draft');
+        const got = copies.filter((c) => c.emailed && c.attached).map((c) => c.signerId);
+        const signers = signersAfter.filter((s) => got.indexOf(s.id) === -1).map((s) => ({ name: s.typedName || s.name, email: s.email }));
+        if (signers.length) draftNote = SC.bellText(await SC.draftSignedCopy(db, { leadId: env.leadId, sourceId: 'env-' + tok.envelopeId, title: env.title, signers }));
+      } catch (e) { logger.warn('[submitEsignEnvelope] signed copy draft left out', { msg: e.message }); }
+    }
     await IO.notifyRep(db, env, {
       type: 'esign_completed',
       title: 'Document signed',
-      message: `${signersAfter.map((s) => s.typedName || s.name).filter(Boolean).join(' & ') || 'A homeowner'} signed ${env.title || 'a document'}.`,
+      message: `${signersAfter.map((s) => s.typedName || s.name).filter(Boolean).join(' & ') || 'A homeowner'} signed ${env.title || 'a document'}.${draftNote}`,
     });
 
     // A signer who gave an email and did NOT get their copy is something the rep must act on:
@@ -1381,7 +1408,15 @@ exports.submitEsignEnvelope = onRequest(
     // copyEmailed = THIS signer's copy went out WITH the PDF attached (a too-large
     // PDF sends an "ask your rep" email), so their page only promises what
     // actually arrives (2026-11-14).
-    res.status(200).json({ ok: true, complete: true, copyEmailed: copies.some((c) => c.emailed && c.attached && c.signerId === signer.id) });
+    // What the page may say comes next (functions/after-signing.js).
+    let after = {};
+    try {
+      await require('./await-briefly').awaitBriefly([require('./after-signing').afterSigning(db, {
+        leadId: env.leadId, spine: spineOut, isContract: !!(spineOut && spineOut.spine),
+        emailedTo: env.lastLinkEmailed === true ? signer.email : '',
+      }).then((a) => { after = a; })]);
+    } catch (e) { logger.warn('[submitEsignEnvelope] next steps left out', { msg: e.message }); }
+    res.status(200).json({ ok: true, complete: true, copyEmailed: copies.some((c) => c.emailed && c.attached && c.signerId === signer.id), ...after });
   }
 );
 

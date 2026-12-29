@@ -32,6 +32,10 @@ const j = OS.indexOf('  function mount(ctx) {', i);
 const body = i >= 0 && j > i ? OS.slice(i, j) : '';
 ok('control: found the VISITS section', /function visitItems/.test(body) && /function onVisitTap/.test(body));
 
+const ic0 = OS.indexOf('  function appIc(a) {');   // the shared icon helper sits outside the section
+const APP_IC = ic0 > 0 ? OS.slice(ic0, OS.indexOf('\n  }', ic0) + 4) + '\n' : '';
+ok('control: found appIc', APP_IC.length > 0);
+
 function load(unfiled) {
   const calls = [];
   const store = { nbd_vr_unfiled: unfiled == null ? null : String(unfiled) };
@@ -45,7 +49,7 @@ function load(unfiled) {
   let S = null;
   // eslint-disable-next-line no-new-func -- runs this repo's own source, not input
   const api = new Function('W', 'esc', 'safe', 'setStart', 'phonePaint', 'startListHtml', 'on', 'getS',
-    'var S = getS();\n' + body + '\nreturn { visitItems: visitItems, visitTaskHtml: visitTaskHtml, visitStartRows: visitStartRows, visitBarHtml: visitBarHtml, visitPhoneRowHtml: visitPhoneRowHtml, onVisitTap: function (el) { S = getS(); return onVisitTap(el); } };')(
+    'var S = getS();\n' + APP_IC + body + '\nreturn { visitItems: visitItems, visitTaskHtml: visitTaskHtml, visitStartRows: visitStartRows, visitBarHtml: visitBarHtml, visitPhoneRowHtml: visitPhoneRowHtml, onVisitTap: function (el) { S = getS(); return onVisitTap(el); } };')(
     W, esc, safe, setStart, () => calls.push('phonePaint'), () => '', () => {}, () => S);
   return { api, calls, store, setS: (x) => { S = x; } };
 }

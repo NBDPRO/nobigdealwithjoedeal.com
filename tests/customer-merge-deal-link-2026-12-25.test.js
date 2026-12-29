@@ -156,7 +156,8 @@ const CER = require(path.join(FN, 'customer-estimate-rows.js'));
 const CO = 'companyCo1', OWNER = 'ownerUid1', REPB = 'repBUid7', REPC = 'repCUid8', OTHER = 'otherUid9';
 const ROOM = 'DEALROOM01', SIG = 'data:image/png;base64,' + 'A'.repeat(400), DATE = '2027-03-15';
 const lead = (uid, extra) => Object.assign({ userId: uid, companyId: CO, firstName: 'Pat', lastName: 'Doe', phone: '5135550101', email: 'pat@example.test', address: '12 Elm St, Cincinnati, OH 45202', state: 'OH', stage: 'estimate_sent_cash', jobType: 'cash' }, extra || {});
-const estimate = (uid, leadId, extra) => Object.assign({ userId: uid, companyId: CO, leadId, priceMode: 'per-sq', prices: { good: 11500, better: 12000, best: 16000 }, tier: 'better', selectedTier: 'better', grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, mode: 'cash', createdAt: 1 }, extra || {});
+const MADE = Date.now();   // one time for every estimate: a quote older than its own last day gets no link
+const estimate = (uid, leadId, extra) => Object.assign({ userId: uid, companyId: CO, leadId, priceMode: 'per-sq', prices: { good: 11500, better: 12000, best: 16000 }, tier: 'better', selectedTier: 'better', grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, mode: 'cash', createdAt: MADE }, extra || {});
 const auth = (uid) => ({ uid, token: { companyId: CO } });
 const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth: auth(OWNER), data: { keepId, dupId, dryRun: dryRun === true } }, { db, FieldValue: FV });
 const caught = async (p) => { try { return { v: await p }; } catch (e) { return { e }; } };
@@ -176,6 +177,7 @@ async function world(o) {
   Object.keys(w.room).forEach((k) => { if (w.room[k] === undefined) delete store.get('deal_rooms/' + ROOM)[k]; });
   objects.set('deal_rooms/' + REPB + '/' + ROOM + '.html', Buffer.from('<!doctype html><html><head><title>Proposal</title></head><body>Your proposal<!--nbd:deal-photos--></body></html>'));
   w.token = w.mint === 'fresh' ? await freshLink(REPB, 'dupL') : await repLink();
+  if (w.ownCo) store.get('deal_accept_tokens/' + w.token).companyId = REPB;   // a fresh link sent before 2026-12-29 copied the deal room's company
   return w;
 }
 async function repLink() { const r = await caught(DEAL.createDealAcceptToken.run({ auth: auth(REPB), data: { dealId: ROOM }, rawRequest: { headers: {} } })); if (r.e) throw r.e; return r.v.token; }
@@ -198,7 +200,8 @@ const bells = (type) => under('notifications/').map(get).filter((n) => n.type ==
 const room = () => get('deal_rooms/' + ROOM);
 const kept = (id) => get('leads/' + (id || 'keepL'));
 /** Everything an accepted package puts on the customer. */
-const landed = (id) => { const l = kept(id); return { date: l.scheduledDate, cancelBy: /^\d{4}-\d\d-\d\d$/.test(l.cancelBy || ''), tier: l.acceptedTier, value: l.jobValue, stage: l.stage }; };
+// The date they asked for is a request on the customer (deal-date-request.js), never the scheduled date.
+const landed = (id) => { const l = kept(id), ask = under('leads/' + (id || 'keepL') + '/activity/').map(get).find((a) => a.type === 'install_date_requested'); return { date: ask && !l.scheduledDate ? ask.requestedDate : l.scheduledDate, cancelBy: /^\d{4}-\d\d-\d\d$/.test(l.cancelBy || ''), tier: l.acceptedTier, value: l.jobValue, stage: l.stage }; };
 const ALL = J({ date: DATE, cancelBy: true, tier: 'best', value: 16000, stage: 'contract_signed' });
 const accPushes = []; // the phone push of an acceptance (customer-action-push.js): it goes where the bell goes
 const bellIs = (uid, leadId) => accPushes[accPushes.length - 1] === uid + ' ' + leadId && bellOnly(uid, leadId);
@@ -213,8 +216,8 @@ const CONTROL = {
     ['deal_rooms/DEALROOM01', 'cancelBy'],
     ['leads/dupL', 'cancelBy,cancelPacketStale'],
     ['deal_rooms/DEALROOM01', 'acceptedEvidence.clauseIds'],
+    ['leads/dupL/activity/install-date-DEALROOM01', 'createdAt,dealId,label,message,requestedDate,type,userId'],
     ['notifications/auto', 'createdAt,leadId,message,priority,read,title,type,userId'],
-    ['leads/dupL', 'scheduledDate,updatedAt'],
     ['estimates/E1', 'acceptedAt,acceptedDealId,acceptedPrice,acceptedTier,acceptedTierApplied,acceptedTierDepositKept,acceptedTierReplaced,deposit,depositPlan,grandTotal,selectedTier,subtotal,tax,tier,updatedAt'],
     ['leads/dupL', 'acceptedPrice,acceptedTier,acceptedTierAt,jobValue,primaryEstimateId,updatedAt'],
     ['job_events/dupL__deal_accepted__deal_DEALROOM01', 'actor,at,companyId,createdAt,event,leadId,meta,result,sourceId'],
@@ -259,7 +262,8 @@ async function section(title, fn) {
 
     // A deal saved before the rep's claims loaded carries his own uid as its company (close-board.js), and a fresh link copies it.
     w = await world({ room: { companyId: REPB }, mint: 'fresh' });
-    ok('a fresh link on such a deal names the rep himself as its company', tok(w).companyId === REPB && tok(w).ownerUid === REPB);
+    ok('a fresh link on such a deal names the customer\'s company', tok(w).companyId === CO && tok(w).ownerUid === REPB);
+    store.get('deal_accept_tokens/' + w.token).companyId = REPB;   // the ones made before that named the rep himself
     await merge('keepL', 'dupL');
     ok('...the deal room moves on the maker\'s proof; that link row stays and is resolved through the room and the trail', tok(w).leadId === 'dupL' && room().leadId === 'keepL' && room().mergedFromLeadId === 'dupL');
     w = await world(); put('deal_accept_tokens/SELFSTAMPOTHER', Object.assign(clone(tok(w)), { ownerUid: OTHER, companyId: OTHER }));
@@ -276,7 +280,7 @@ async function section(title, fn) {
       ok('...one bell, to the kept customer\'s rep, on the kept customer', bellIs(keeper, 'keepL'), J(bells('deal_accepted')));
       ok('...the package reached the link\'s own estimate (still rep B\'s) and its price is locked at $16,000', e.acceptedTierApplied === true && e.grandTotal === 16000 && e.userId === REPB && !!e.signedPrice && e.signedPrice.totalCents === 1600000, J(e));
       ok('...the deal room is accepted, the link is burned, the trashed duplicate got nothing', room().status === 'accepted' && tok(w).status === 'accepted' && !kept('dupL').cancelBy && !kept('dupL').acceptedTier && !kept('dupL').scheduledDate);
-      ok('...a second submit is refused', (await accept(w)).code === 409);
+      ok('...the same request sent again gets a plain yes and records nothing twice; another signature is refused', (await accept(w)).code === 200 && bells('deal_accepted').length === 1 && (await accept(w, { signature: SIG + 'AAAA' })).code === 409);
       ok('...the deposit draft is the kept customer\'s', under('invoices/').map(get).every((i) => i.leadId === 'keepL') && under('invoices/').length === 1, J(under('invoices/').map(get)));
     }
     let w = await world(); await merge('keepL', 'dupL'); await merge('lastL', 'keepL');
@@ -547,18 +551,18 @@ async function section(title, fn) {
   await section('13. a second signature, whatever company the link and the estimate name', async () => {
     const S = { signatureStatus: 'signed' };
     for (const older of [false, true]) for (const co of [undefined, CO]) for (const roomCo of [undefined, REPB]) for (const gone of [false, true]) {
-      const w = await world({ est: Object.assign({ companyId: co }, S), room: { companyId: roomCo }, mint: 'fresh' });
+      const w = await world({ est: Object.assign({ companyId: co }, S), room: { companyId: roomCo }, mint: 'fresh', ownCo: true });
       await go(w, older); if (gone) store.delete('users/' + REPB);
       const g = await open(w), r = await accept(w);
       ok((older ? 'older' : 'new') + ' merge, link in the rep\'s own uid, estimate ' + (co ? 'with' : 'without') + ' a company, deal room ' + (roomCo ? 'in his uid' : 'without one') + (gone ? ', rep gone' : '') + ': refused', tok(w).companyId === REPB && E1().leadId === 'keepL' && r.code === 410 && g.code === 410 && tok(w).status === 'pending', r.code + ' ' + g.code);
     }
-    let w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); failReads.add('leads/keepL');
+    let w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh', ownCo: true }); await merge('keepL', 'dupL'); failReads.add('leads/keepL');
     let r = await accept(w); ok('the customer the estimate names cannot be read: not signed on a guess', r.code === 500 && tok(w).status === 'pending', r.code);
-    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); store.delete('leads/keepL');
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh', ownCo: true }); await merge('keepL', 'dupL'); store.delete('leads/keepL');
     ok('the customer the estimate names is gone for good, the duplicate still in Trash: refused', (await accept(w)).code === 410);
-    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); store.get('estimates/E1').leadId = 'lastL';
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh', ownCo: true }); store.get('estimates/E1').leadId = 'lastL';
     ok('no merge between the two customers: accepted, as before', (await accept(w)).code === 200);
-    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); under('customer_merges/').forEach((k) => { store.get(k).companyId = OTHER; });
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh', ownCo: true }); await merge('keepL', 'dupL'); under('customer_merges/').forEach((k) => { store.get(k).companyId = OTHER; });
     ok('a trail row of a company neither customer is in proves nothing', (await accept(w)).code === 200);
     for (const n of [8, 9, 11]) {
       w = await world({ est: S }); const before = tok(w); let from = 'dupL';
@@ -682,6 +686,32 @@ async function section(title, fn) {
       await (older ? olderMerge(w) : merge('keepL', 'dupL')); const r = await accept(w), st = (p) => get(p).status;
       ok((older ? 'older' : 'new') + ' merge: the same estimate\'s envelope and contract link are closed', r.code === 200 && st('esign_envelopes/ENVSAME') === 'voided' && st('esign_tokens/TENVSAME') === 'revoked' && st('doc_sign_tokens/LINKSAME') === 'superseded', [r.code, st('esign_envelopes/ENVSAME'), st('esign_tokens/TENVSAME'), st('doc_sign_tokens/LINKSAME')].join(' '));
       ok('...and another estimate\'s stay open', st('esign_envelopes/ENVOTHER') === 'sent' && st('esign_tokens/TENVOTHER') === 'pending' && st('doc_sign_tokens/LINKOTHER') === 'pending');
+    }
+  });
+
+  await section('20. what main added while this waited: add-ons, a question from the page, a fresh link for a teammate\'s deal', async () => {
+    const DC = require(path.join(FN, 'deal-choices.js')), QQ = require(path.join(FN, 'quote-question.js'));
+    const SKY = { id: 'sky', code: 'UPG SKY1', name: 'Skylight replaced', cents: 90000, qty: 1, unit: 'EA', unitCents: 90000 };
+    const est = { priceMode: 'line-item', prices: undefined, rows: [{ code: 'A', retailTotal: 12000 }] };
+    for (const older of [false, true]) {
+      const w = await world({ est, room: { choices: { v: 1, addOns: [SKY], colors: {} } } }), c = tok(w).choicesV1;
+      ok('premise: the link offers the add-on', !!c && c.addOns.length === 1, J(c));
+      await (older ? olderMerge(w) : merge('keepL', 'dupL'));
+      const r = await accept(w, { tier: 'better', addOns: ['sky'], shownTotalCents: 1290000 });
+      ok((older ? 'older' : 'moved') + ' link, the package with an add-on: accepted at $12,900, on the estimate and the kept customer', r.code === 200 && room().acceptedPrice === 12900 && E1().grandTotal === 12900 && kept().jobValue === 12900 && bellIs(OWNER, 'keepL') && !bells('deal_accepted').some((b) => /by hand/.test(b.title)), r.code + J(r.body) + J(E1()));
+    }
+    ok('...an estimate of somebody who is not the link\'s rep still takes no add-on', DC.addOnsBlocked({ est: estimate(REPC, 'keepL', est), lead: kept(), leadId: 'keepL', ownerUid: OWNER, estimateOwnerUid: REPB, deal: {} }) === 'not_on_customer');
+
+    let w = await world(); await merge('keepL', 'dupL'); put('users/' + REPB, { companyId: OTHER }); pushes.length = 0;
+    const q = await QQ.submitQuoteQuestion(db, { kind: 'question', text: 'How long does it take?', dealToken: w.token, requestId: 'request-0001-0001' }, { isSharedEstimate: () => true, logger });
+    ok('a question from a moved link whose rep has left: the bell and the phone push both go to the kept customer\'s rep', q.status === 200 && bells('portal_message').length === 1 && bells('portal_message')[0].userId === OWNER && J(pushes) === J([OWNER]), J(q) + J(bells('portal_message')) + J(pushes));
+
+    for (const co of [undefined, REPB]) {
+      w = await world({ room: { companyId: co } }); await merge('keepL', 'dupL');
+      const r = await caught(freshLink(OWNER, 'keepL'));
+      ok('the owner sends a teammate\'s moved deal again, the deal naming ' + (co ? 'only the teammate' : 'no company') + ': a link is made', !!r.v && get('deal_accept_tokens/' + r.v).leadId === 'keepL', r.e && r.e.message);
+      put('users/' + REPB, { companyId: OTHER });
+      ok('...and refused once the teammate belongs to another company', ((await caught(freshLink(OWNER, 'keepL'))).e || {}).code === 'not-found');
     }
   });
 

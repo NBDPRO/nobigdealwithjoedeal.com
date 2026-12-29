@@ -312,6 +312,7 @@ exports.leadBridgeFreeRoof = onDocumentCreated({ ...TRIGGER_OPTS, document: 'fre
 exports.leadBridgeStorm    = onDocumentCreated({ ...TRIGGER_OPTS, document: 'storm_alert_subscribers/{leadId}' }, onStormBridge());
 exports.leadBridgeGuideCopy = onDocumentCreated({ ...TRIGGER_OPTS, document: 'guide_copy_requests/{leadId}' }, onLeadCreated('guide_copy_requests'));
 exports.leadBridgeThumbtack = onDocumentCreated({ ...TRIGGER_OPTS, document: 'thumbtack_leads/{leadId}' }, onThumbtackBridge());
+exports.leadBridgeYelp = onDocumentCreated({ ...TRIGGER_OPTS, document: 'yelp_leads/{leadId}' }, onLeadCreated('yelp_leads')); // a test delivery is never stored (yelp.js)
 
 // Exposed for tests / wiring sanity.
 exports._bridgeCollections = BRIDGE_COLLECTIONS;

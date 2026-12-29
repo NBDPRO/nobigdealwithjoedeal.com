@@ -156,7 +156,7 @@ group('nbd-nav.css is linked in <head>, exactly once (render-blocking perf, 2026
 
   // The partials are stamped into <body>, so they must not carry it either —
   // re-adding it there would put it back mid-body on ~290 pages at once.
-  for (const name of ['nav-standard', 'nav-blog', 'nav-tool', 'nav-microsite']) {
+  for (const name of ['nav-standard', 'nav-tool']) {
     const src = read(path.join(ROOT, 'site-src', 'partials', name + '.html'));
     assert('partial ' + name + ' does not link nbd-nav.css', !src.includes('nbd-nav.css'));
   }
@@ -323,7 +323,7 @@ group('Desktop dropdown and mobile drawer stay in sync', () => {
     const html = read(p);
     const menu = html.match(/<ul class="dropdown-menu">[\s\S]*?<\/ul>/);
     if (!menu) return false;
-    // Only menus that carry the tools group — nav-blog's is a services-only list.
+    // Only menus that carry the tools group — nav-standard's is a services-only list.
     // (/roof-score merged into /roof-check on 2026-11-25: the tools group now carries /roof-check.)
     if (menu[0].indexOf('/roof-check') === -1) return false;
     return menu[0].indexOf('/visualizer') === -1;

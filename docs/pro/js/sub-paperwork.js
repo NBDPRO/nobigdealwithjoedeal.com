@@ -30,6 +30,7 @@
   const ENTITY_TYPES = ['', 'Individual / sole proprietor', 'LLC', 'S corporation', 'C corporation', 'Partnership', 'Other'];
   const LG = () => w.NBDSubPaperworkLogic;
   const PP = () => w.NBDProofPhotos;
+  const CV = () => w.NBDSubCoverage; // what the company asks subs to carry (js/sub-coverage.js, flag subCoverage)
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -39,7 +40,9 @@
   function claims() { return w._userClaims || {}; }
   function uid() { return (w._user && w._user.uid) || null; }
   function tenant() { return claims().companyId || uid(); }
-  function canWrite() { return !!uid() && WRITE_ROLES.indexOf(claims().role || '') !== -1; }
+  // A platform admin (role 'admin') writes only for their OWN tenant (company id = their uid): that is the owner the
+  // rules admit (ownsTenantByUid). On any other company they stay view only, the same as before.
+  function canWrite() { return !!uid() && (WRITE_ROLES.indexOf(claims().role || '') !== -1 || (claims().role === 'admin' && tenant() === uid())); }
   function canRead() { return !!uid() && READ_ROLES.indexOf(claims().role || '') !== -1; }
   const expenses = () => ((w.Expenses && typeof w.Expenses.list === 'function') ? w.Expenses.list() : []).filter((e) => e && e.deleted !== true);
 
@@ -77,9 +80,11 @@
   // ── pieces ────────────────────────────────────────────────────────────
   const today = () => LG().localYmd(new Date());
   function chipHtml(c) { return '<span class="spw-chip spw-' + esc(c.state) + '"><b>' + esc(c.label) + '</b> ' + esc(c.text) + '</span>'; }
+  function chipsOf(s, t) { const c = CV() && CV().chip(s, t); return LG().chipsFor(s, t).concat(c ? [c] : []); }
+  function needs(s, t) { return LG().worstOf(chipsOf(s, t)) > 0; }
   function sortedRoster() {
     const t = today();
-    return S.roster.slice().sort((a, b) => LG().worstOf(LG().chipsFor(b, t)) - LG().worstOf(LG().chipsFor(a, t)) || String(a.name).localeCompare(String(b.name)));
+    return S.roster.slice().sort((a, b) => LG().worstOf(chipsOf(b, t)) - LG().worstOf(chipsOf(a, t)) || String(a.name).localeCompare(String(b.name)));
   }
 
   function listHtml() {
@@ -88,15 +93,15 @@
     if (!S.roster.length) return '<div class="spw-empty">No subs on your roster yet. Add them under Production, then come back here.</div>';
     const yt = L.yearTotals(expenses(), S.roster, new Date().getFullYear());
     const paid = Object.create(null); yt.subs.forEach((x) => { paid[x.sub.id] = x.totals; });
-    const need = S.roster.filter((s) => L.needsAttention(s, t)).length;
+    const need = S.roster.filter((s) => needs(s, t)).length;
     return '<p class="spw-lede"><b>' + need + '</b> of ' + S.roster.length + ' sub' + (S.roster.length === 1 ? '' : 's') + ' need paperwork attention. Paid this year is what is logged in the CRM.</p>' +
       sortedRoster().map((s) => {
         const p = paid[s.id] || { cents: 0, count: 0 };
         return '<button type="button" class="spw-card" data-spw-act="sheet" data-spw-sub="' + esc(s.id) + '">' +
           '<span class="spw-top"><b class="spw-name">' + esc(s.name) + '</b><span class="spw-sub">' + esc(s.trade || '') + '</span></span>' +
-          '<span class="spw-chips">' + L.chipsFor(s, t).map(chipHtml).join('') + '</span>' +
+          '<span class="spw-chips">' + chipsOf(s, t).map(chipHtml).join('') + '</span>' +
           '<span class="spw-sub">Paid ' + new Date().getFullYear() + ': <b>' + money(p.cents) + '</b> · ' + p.count + ' payment' + (p.count === 1 ? '' : 's') + '</span></button>';
-      }).join('');
+      }).join('') + (CV() ? CV().askHtml() : '');
   }
 
   function fieldVal(s, k) { return s && s[k] != null ? s[k] : ''; }
@@ -122,6 +127,7 @@
       field('License / registration (name, not the number)', '<input class="spw-in" id="spwLicNote" maxlength="200" autocomplete="off" value="' + esc(fieldVal(s, 'licenseNote')) + '"' + ro + '>') +
       date('spwLicExp', 'licenseExpiry', 'License ends') +
       field('Notes', '<textarea class="spw-in spw-ta" id="spwNote" maxlength="500" rows="3"' + ro + '>' + esc(fieldVal(s, 'paperworkNote')) + '</textarea>') +
+      (CV() ? CV().subFormHtml(s, !canWrite()) : '') +
       '<p class="spw-hint">Do not type a Social Security or tax ID number here. Keep the W-9 as a file below.</p>' +
       '<div class="spw-err" id="spwErr" role="alert">' + esc(S.err) + '</div>' +
       (canWrite() ? '<button type="button" class="spw-btn spw-primary" data-spw-act="save"' + (S.busy ? ' disabled' : '') + '>Save paperwork</button>' : '<div class="spw-sub">View only.</div>');
@@ -207,9 +213,11 @@
       licenseExpiry: val('spwLicExp'), paperworkNote: val('spwNote'), paperworkReviewedAt: today(),
     });
     if (!c.ok) { S.err = c.message; render(); return; }
+    const cov = CV() ? CV().readSubForm() : { ok: true, fields: {} };
+    if (!cov.ok) { S.err = cov.message; render(); return; }
     S.err = ''; S.busy = true; render();
     // insuranceExpiry stays the older name for the liability date, so the Production roster warning keeps working.
-    const data = Object.assign({}, c.fields, { insuranceExpiry: c.fields.glExpiry || null, updatedAt: w.serverTimestamp() });
+    const data = Object.assign({}, c.fields, cov.fields, { insuranceExpiry: c.fields.glExpiry || null, updatedAt: w.serverTimestamp() });
     try {
       await w.setDoc(w.doc(w.db, 'companies', tenant(), 'subs', s.id), data, { merge: true });
       const fresh = await loadRoster();
@@ -324,7 +332,7 @@
       loadRoster().then((r) => {
         if (!r) return;
         const t = today();
-        lastNeed = { need: r.filter((s) => LG().needsAttention(s, t)).length, total: r.length };
+        lastNeed = { need: r.filter((s) => needs(s, t)).length, total: r.length };
         const el = document.getElementById('spwCount');
         if (el) el.textContent = lastNeed.need + ' of ' + lastNeed.total + ' subs need paperwork attention';
       });
@@ -334,5 +342,5 @@
       '<div class="spw-sub" id="spwCount">' + (lastNeed ? esc(lastNeed.need + ' of ' + lastNeed.total + ' subs need paperwork attention') : 'W-9s, insurance papers and 1099 prep for your subs') + '</div></section>';
   }
 
-  w.NBDSubPaperwork = { panelHtml: panelHtml, open: open, close: close, enabled: enabled };
+  w.NBDSubPaperwork = { panelHtml: panelHtml, open: open, close: close, enabled: enabled, refresh: () => { if (S && S.view === 'list') render(); } };
 })();

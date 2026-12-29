@@ -78,18 +78,18 @@ console.log('\nTRIAL — Team AND Growth get 14 days (functions/stripe.js grants
      countAcross('14-day free trial on Growth</div>') === 0);
 }
 
-console.log('\nE-SIGN — 3 of 25 doc types ship a default signer block; links expire in 14 days (functions/esign-envelope.js TTL_DAYS)');
+console.log('\nE-SIGN — 3 of 25 doc types ship a default signer block; links expire in 30 days (functions/esign-envelope.js TTL_DAYS)');
 {
   // TTL_DAYS moved to esign-io.js (2026-10-04) — shared by the envelope
   // functions and the reminder sweep.
   const ttl = read('functions/esign-io.js');
   const m = ttl.match(/const TTL_DAYS\s*=\s*(\d+)/);
-  ok('code truth: TTL_DAYS is still 14 (this test needs updating if that ever changes)', m && m[1] === '14');
+  ok('code truth: TTL_DAYS is 30 since 2026-12-28 (this test needs updating if that ever changes)', m && m[1] === '30');
   ok('demo.html no longer says 9 are e-sign ready', countAcross('9 e-sign ready with homeowner') === 0);
   ok('demo.html no longer says links expire after 7 days', countAcross('expire after 7 days') === 0);
   // demo.html was retired 2026-10-06 (301 → /pro/sandbox, the guided demo).
   ok('demo.html is retired; the guided demo states the real TTL', !fs.existsSync(path.join(DOCS, 'pro', 'demo.html'))
-    && read('docs/pro/sandbox.html').includes('links expire after 14 days'));
+    && read('docs/pro/sandbox.html').includes('links expire after 30 days'));
 }
 
 // 2026-10-04: the 09-13 fix said texts "send and receive on a shared NBD Pro
@@ -253,13 +253,12 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   tie('03 the V3 wizard is the default estimate builder', /estimate wizard asks one thing per screen/, 'docs/pro/js/estimate-v3-wizard.js', 'V3 is what opens by default');
   tie('03 five packages, Economy to Beyond', /Five packages, Economy to Beyond/, 'docs/pro/js/estimate-config.js', "TIER_ORDER: Object.freeze(['economy', 'good', 'better', 'best', 'beyond'])");
   tie('03 open alert covers estimate, portal and signing link', /alert when the homeowner opens the estimate, portal or signing link/, 'functions/estimate-view-alert.js', "const SOURCES = ['portal', 'review_link', 'deal_room', 'remote_sign', 'secure_link'];");
-  tie('03 signing links expire after 14 days', /Signing links expire after 14 days/, 'functions/esign-io.js', 'const TTL_DAYS = 14');
+  tie('03 signing links expire after 30 days', /Signing links expire after 30 days/, 'functions/esign-io.js', 'const TTL_DAYS = 30');
   // 04 getting paid
   ok('04 every recorded-payment method named on /pro exists in the Record Payment sheet',
     has(/Log a check, cash, Zelle or a bank transfer/) && ["key: 'check'", "key: 'zelle'", "key: 'cash'", "key: 'ach'"].every((k) => code('docs/pro/js/invoice-pipeline.js', k)));
-  ok('04 the deposit rule on /pro is the one in deposit-rule.js ($2,000 / 50%)',
-    has(/none on cash jobs of \$2,000 or less, 50% at signing over \$2,000/)
-      && code('docs/pro/js/deposit-rule.js', 'CASH_NO_DEPOSIT_UNDER_CENTS: 200000') && code('docs/pro/js/deposit-rule.js', 'CASH_DEPOSIT_PCT: 50'));
+  tie('04 each company sets its own deposit rule (2026-12-27; the page used to state one rule for all)',
+    /Each company sets its own deposit rules\. Payment terms appear on the quote, contract and invoice\./, 'docs/pro/js/tenant-rules.js', 'depositConfig');
   ok('04 online ACH is not claimed (only "once activated" in Stripe)', !/pay (by|with) ACH online|online ACH/i.test(idx));
   ok('04 receipts are not claimed as emailed (the receipt PDF is NBD-only and not emailed)', !/receipt[s]? (is |are )?emailed|emails? (a |the )?receipt/i.test(idx));
   // 05 portal — the 9-step tracker (#2130). Step names come from the ONE

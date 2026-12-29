@@ -536,4 +536,5 @@ const ago = (d) => NOW - d * DAY;
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('\nFailures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
+  process.exit(0);   // an open timer kept this suite idle for 30 s after its last check
 })().catch((e) => { console.error(e); process.exit(1); });

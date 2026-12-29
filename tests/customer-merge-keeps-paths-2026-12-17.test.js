@@ -307,6 +307,8 @@ app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/report/:t/unlock', (req, res) => SR.getSharedReport(req, res));
 app.get('/deal/:t', (req, res) => DEAL.getDealRoom(req, res));
 app.get('/share/:t', (req, res) => SSR.shareSSR(req, res));
+// What the portal opens (2026-12-22): a shared document of a kind a homeowner may see.
+const SHARED = { type: 'contract', sharedWithHomeowner: true };
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 app.post('/portalview', (req, res) => PORTAL.getHomeownerPortalView(req, res));
 app.post('/portalupload', (req, res) => PORTAL.uploadHomeownerPhoto(req, res));
@@ -586,7 +588,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   console.log('\n8. the homeowner portal opens a merged document');
   reset();
   seedLead('dupL', 'D');
-  put('leads/dupL/documents/doc-D', Object.assign({}, store.get('leads/dupL/documents/doc-D'), { generated: true }));
+  put('leads/dupL/documents/doc-D', Object.assign({}, store.get('leads/dupL/documents/doc-D'), SHARED));
   put('portal_tokens/PORTALTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER });
   r = await portalDoc('PORTALTOKEN1234', 'doc-D');
   ok('before the merge the portal opens the duplicate\'s document', r.code === 200 && r.hasHtml, JSON.stringify(r));
@@ -594,7 +596,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   r = await portalDoc('PORTALTOKEN1234', 'doc-D');
   ok('after the merge the same portal link still opens it', r.code === 200 && r.hasHtml, JSON.stringify(r));
   seedLead('thirdL', 'T');
-  put('leads/keepL/documents/forgeP', { generated: true, htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' });
+  put('leads/keepL/documents/forgeP', { ...SHARED, htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' });
   r = await portalDoc('PORTALTOKEN1234', 'forgeP');
   ok('a row claiming a third lead\'s file gets nothing from the portal', r.code === 500, JSON.stringify(r));
 
@@ -1001,7 +1003,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     await removeFromTrash('dupL');
     // Another company re-creates the freed id as its own lead and plants rows that name the kept files.
     put('leads/dupL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
-    put('leads/dupL/documents/plantH', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: gf.hp });
+    put('leads/dupL/documents/plantH', { typeName: 'Contract', ...SHARED, htmlPath: gf.hp });
     put('leads/dupL/documents/plantP', { name: 'x.pdf', filename: 'x.pdf', type: 'application/pdf', pdfPath: gf.pp });
     put('portal_tokens/PORTALPLANT0001', { leadId: 'dupL', ownerUid: OTHER, companyId: OTHER });
     return gf;
@@ -1026,7 +1028,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('users/' + REPB, { companyId: OWNER });
   put('leads/repL', { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
   const rf = seedLead('repL', 'R', REPB);
-  put('leads/repL/documents/doc-R', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: rf.hp });
+  put('leads/repL/documents/doc-R', { typeName: 'Contract', ...SHARED, htmlPath: rf.hp });
   put('portal_tokens/PORTALREPTOKEN1', { leadId: 'repL', ownerUid: OWNER, companyId: OWNER });
   r = await viewHtml('repL', 'doc-R');
   ok('a document a rep of the lead\'s company made opens for the owner', !r.e && /contract repL/.test(r.v.html), r.e && r.e.message);
@@ -1044,11 +1046,11 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   seedLead('oldL', 'G');
   r = await viewHtml('oldL', 'doc-G');
   ok('a lead with no companyId still opens its owner\'s own document (no users read needed)', !r.e && /contract oldL/.test(r.v.html), r.e && r.e.message);
-  put('leads/oldL/documents/doc-G', Object.assign({}, store.get('leads/oldL/documents/doc-G'), { generated: true }));
+  put('leads/oldL/documents/doc-G', Object.assign({}, store.get('leads/oldL/documents/doc-G'), SHARED));
   put('portal_tokens/PORTALOLDTOKEN01', { leadId: 'oldL', ownerUid: OWNER, companyId: OWNER });
   r = await portalDoc('PORTALOLDTOKEN01', 'doc-G');
   ok('...and so does that lead\'s homeowner portal (no caller there: the lead\'s own owner uid passes on its own)', r.code === 200 && r.hasHtml, JSON.stringify(r));
-  put('leads/repL/documents/stray', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  put('leads/repL/documents/stray', { typeName: 'Contract', ...SHARED, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
   put('leads/repL/documents/strayP', { name: 'x.pdf', type: 'application/pdf', pdfPath: `documents/${STRAY}/repL/inv-X.pdf` });
   putFile(`documents/${STRAY}/repL/doc-X.html`, '<html>stray</html>'); putFile(`documents/${STRAY}/repL/inv-X.pdf`, PDF, 'application/pdf');
   r = await viewHtml('repL', 'stray');
@@ -1070,7 +1072,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('...for the PDF link as well', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
   r = await sendForReview('repL', 'strayP');
   ok('...and Send for review', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
-  put('leads/repL/documents/strayQ', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  put('leads/repL/documents/strayQ', { typeName: 'Contract', ...SHARED, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
   r = await portalDoc('PORTALREPTOKEN1', 'strayQ');
   ok('...and the portal', r.code === 500, JSON.stringify(r));
   const adminHp = htmlPathFor(ADMINU, 'repL', 'doc-A'); const adminPdf = `documents/${ADMINU}/repL/inv-A.pdf`;
@@ -2171,6 +2173,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   console.log('\n30. a moved portal link shows the kept customer\'s own shared photos too (third review, Joe 2026-12-20)');
   // getHomeownerPortalView read only the photos whose userId is the LINK's owner (rep B). After a cross-rep merge both reps' photos sit on the kept
   // customer, and the page built from rep B's link showed rep B's and dropped the owner's own: an incomplete gallery on a link that "keeps working".
+  // The page now shows the whole company's shared photos (portal.js _companyPhotos, 2026-12-22), whoever took them, so a moved link needs no proof of its own here.
   // The rep card and every homeowner action (callback, message, upload, rating) went to the link's owner then, on purpose: they were one rep. Round 7b moved the actions to the
   // kept customer's owner (31) and round 7c the card (33), so the card below is the kept rep's.
   const galleryOf = async (token) => { const res = await hit('POST', '/portalview', { token }); return { code: res.code, urls: ((res.json && res.json.photos) || []).map((x) => x.url).sort(), rep: res.json && res.json.rep && res.json.rep.displayName }; };
@@ -2198,7 +2201,8 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   g = await galleryOf(pw);
   ok('the moved link opens', g.code === 200, JSON.stringify(g));
   ok('...and its gallery has rep B\'s photo AND the kept customer\'s own shared photo', g.urls.indexOf('https://example.test/dup.jpg') !== -1 && g.urls.indexOf('https://example.test/keep.jpg') !== -1, JSON.stringify(g.urls));
-  ok('...and nothing else: not a photo that is not shared, another rep\'s, another company\'s', g.urls.join() === 'https://example.test/dup.jpg,https://example.test/keep.jpg', JSON.stringify(g.urls));
+  const TEAM30 = 'https://example.test/dup.jpg,https://example.test/keep.jpg,https://example.test/repc.jpg';
+  ok('...with a third teammate\'s, and nothing else: not a photo that is not shared, not another company\'s', g.urls.join() === TEAM30, JSON.stringify(g.urls));
   ok('the rep card is the kept customer\'s rep (round 7c, Joe 2026-12-25: the one who now receives a callback or a message from this page)', g.rep === 'Owner Oh', String(g.rep));
   // the homeowner's own upload through the KEPT customer's own link is one of the kept customer's shared photos: it shows too
   pw = await photoWorld();
@@ -2209,23 +2213,23 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   pw = await photoWorld({ legacy: true });
   ok('premise: the legacy link names no company and the merge still moved it', rowAt('portal_tokens', pw).companyId === null && isMoved(rowAt('portal_tokens', pw), 'keepL', 'dupL'), JSON.stringify(rowAt('portal_tokens', pw)));
   g = await galleryOf(pw);
-  ok('legacy link: rep B\'s photo and the kept customer\'s own, nothing else', g.code === 200 && g.urls.join() === 'https://example.test/dup.jpg,https://example.test/keep.jpg', JSON.stringify(g));
-  // fail closed: no proof, no widening (the link still opens, as before, with the link owner's photos only)
+  ok('legacy link: the company\'s shared photos, nothing else', g.code === 200 && g.urls.join() === TEAM30, JSON.stringify(g));
+  // the merge's proof plays no part in the gallery: the same photos, and never another company's
   const galleryStaysNarrow = async (what, breakIt) => {
     const t = await photoWorld({ legacy: true });
     const restore = breakIt();
     const q = await galleryOf(t);
     if (restore) restore();
-    ok('fail closed, ' + what + ': the link opens and shows only the link owner\'s photos', q.code === 200 && q.urls.join() === 'https://example.test/dup.jpg', JSON.stringify(q));
+    ok(what + ': the link opens with the company\'s shared photos, never another company\'s', q.code === 200 && q.urls.join() === TEAM30, JSON.stringify(q));
   };
   await galleryStaysNarrow('a legacy link with no merge trail row (a stamp alone is no proof)', () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); });
   await galleryStaysNarrow('a legacy link and a trail row of ANOTHER company', () => { [...store.entries()].filter(([k]) => k.startsWith('customer_merges/')).forEach(([k, v]) => { v.companyId = OTHER; }); });
   await galleryStaysNarrow('a legacy link and a merge trail that cannot be read', () => { failTrailRead = true; return () => { failTrailRead = false; }; });
-  // a link with no merge stamp is never widened, whoever owns the lead it names
+  // a link with no merge stamp shows the same company photos
   pw = await photoWorld({ noMerge: true });
   put('portal_tokens/PORTALPLAINTOKEN', { leadId: 'keepL', ownerUid: REPB, companyId: OWNER, maxUses: 100, uses: 0 });
   g = await galleryOf('PORTALPLAINTOKEN');
-  ok('a link carrying no merge stamp keeps the old gallery (only its own owner\'s photos), even on another rep\'s customer', g.code === 200 && g.urls.length === 0, JSON.stringify(g));
+  ok('a link carrying no merge stamp, on another rep\'s customer: the company\'s shared photos of that customer', g.code === 200 && g.urls.join() === 'https://example.test/keep.jpg,https://example.test/repc.jpg', JSON.stringify(g));
 
   // ══════════════════════════════════════════════════════════════════════════
   console.log('\n31. what the homeowner does on a moved portal link is told to the KEPT customer\'s owner (Joe, round 7b)');
@@ -2901,7 +2905,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('33a control, the KEPT customer\'s own link after the merge: the owner\'s card, no trail query', cardIs33(v33, w33, OWN_CARD) && v33.trailReads === 0 && v33.userReads === 1, show33(v33) + ' trail=' + v33.trailReads + ' users=' + v33.userReads);
   w33 = await portalWorld33('plain');
   v33 = await view33(w33.token);
-  ok('33a control, rep B\'s link on the owner\'s customer that no merge moved (no stamp): still rep B\'s card, never widened, no trail query', cardIs33(v33, w33, BEE_CARD) && v33.trailReads === 0 && v33.userReads === 1, show33(v33) + ' trail=' + v33.trailReads + ' users=' + v33.userReads);
+  ok('33a control, rep B\'s link on the owner\'s customer that no merge moved (no stamp): the customer\'s rep today (portal-rep.js), no trail query', cardIs33(v33, w33, OWN_CARD) && v33.trailReads === 0 && v33.userReads === 2, show33(v33) + ' trail=' + v33.trailReads + ' users=' + v33.userReads);
 
   // 33b. a moved link: the kept customer's rep, with the company's proof and with the trail's proof
   for (const [what, kind, opt, who, others] of [
@@ -2934,35 +2938,33 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('33b the Today card names the rep the card names: Beatrice on an unmoved link, Olive on a moved one', !!todayOwn33 && !!todayMoved33 && todayOwn33.rep === 'Beatrice' && todayMoved33.rep === 'Olive', JSON.stringify([todayOwn33 && todayOwn33.rep, todayMoved33 && todayMoved33.rep]));
   w33 = await portalWorld33('team', { legacy: true });
   v33 = await view33(w33.token);
-  ok('33b a moved link with no company asks the merge trail twice for the whole page: once for the card and the gallery, which share the answer, and once for the "portal opened" alert (estimate-view-alert.js, as in 7b)', v33.trailReads === 2 && cardIs33(v33, w33, OWN_CARD), v33.trailReads + ' trail reads');
+  ok('33b a moved link with no company asks the merge trail once for the whole page, for the "portal opened" alert (estimate-view-alert.js, as in 7b): the card and the gallery need no trail', v33.trailReads === 1 && cardIs33(v33, w33, OWN_CARD), v33.trailReads + ' trail reads');
 
-  // Only the card, the booking link and the review link follow the kept rep (Joe's decision names those three). The company block is the link's own company: its name falls back to the
-  // LINK owner's record when the company has no profile name, exactly as before, so a company block never changes with a merge.
+  // The company block: its name falls back to the record of the rep the page shows when the company has no profile name (portal-rep.js), so card and company always agree.
   const named33 = { [REPB]: Object.assign({}, cards33(OWNER)[REPB], { companyName: 'Bee Roofing Co' }), [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { companyName: 'Owner Roofing LLC' }) };
-  w33 = await portalWorld33('own', { users: named33 });
-  const ownCompany33 = (await view33(w33.token)).json.company;
   w33 = await portalWorld33('team', { users: named33 });
   v33 = await view33(w33.token);
-  ok('33b the company block of a moved link is the link\'s own, byte for byte what the unmoved link shows (only the card, booking link and review link follow the kept rep)', JSON.stringify(v33.json.company) === JSON.stringify(ownCompany33) && v33.json.company.name === 'Bee Roofing Co' && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([ownCompany33.name, v33.json.company.name, v33.json.rep.displayName]));
+  ok('33b with no company profile name, the company block and the card come from the same rep\'s record', v33.json.company.name === 'Owner Roofing LLC' && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([v33.json.company.name, v33.json.rep.displayName]));
 
-  // 33c. every doubt stays with the link's own rep: today's card, today's reads, no error
+  // 33c. the card needs no merge proof: it is the customer's rep today. A rep with no record is nobody by name (never the old rep); a record that cannot be read keeps the link's own rep.
+  const NOBODY33 = { name: 'Your Rep', nobody: true };
   const STAYS33 = [
-    ['a stamp with no trail row, the leads\' own mergedInto / mergedLeadIds forged (client-writable)', 'team', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); store.get('leads/dupL').mergedInto = 'keepL'; store.get('leads/keepL').mergedLeadIds = ['dupL']; } }],
-    ['a trail row of ANOTHER company (no company on the link)', 'team', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => { store.get(k).companyId = OTHER; }); } }],
-    ['the merge trail cannot be read (no company on the link)', 'team', { legacy: true, after: () => { failTrailRead = true; } }],
-    ['the kept customer\'s rep belongs to ANOTHER company', 'team', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', googleReviewUrl: REVIEW_C } } }],
-    ['the kept customer\'s rep has no company on his record', 'team', { keeper: REPC33, users: { [REPC33]: { displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', googleReviewUrl: REVIEW_C } } }],
-    ['the kept customer\'s rep has no users record', 'team', { keeper: REPC33, users: { [REPC33]: null } }],
-    ['the kept customer\'s rep record cannot be read', 'team', { keeper: REPC33, unreadable: ['users/' + REPC33] }],
-    // the company owner is in the company by being its id (no read proves it), so only the DISPLAY read can fail here: the card falls back to the link\'s own rep
-    ['the kept rep is the company owner and has no users record', 'team', { users: { [OWNER]: null } }],
-    ['the kept rep is the company owner and his users record cannot be read', 'team', { unreadable: ['users/' + OWNER] }],
+    ['a stamp with no trail row, the leads\' own mergedInto / mergedLeadIds forged (client-writable)', 'team', OWN_CARD, { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); store.get('leads/dupL').mergedInto = 'keepL'; store.get('leads/keepL').mergedLeadIds = ['dupL']; } }],
+    ['a trail row of ANOTHER company (no company on the link)', 'team', OWN_CARD, { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => { store.get(k).companyId = OTHER; }); } }],
+    ['the merge trail cannot be read (no company on the link)', 'team', OWN_CARD, { legacy: true, after: () => { failTrailRead = true; } }],
+    ['the kept customer\'s rep has no company on his record', 'team', CEE_CARD, { keeper: REPC33, users: { [REPC33]: { displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', googleReviewUrl: REVIEW_C } } }],
+    ['the kept customer\'s rep has no users record', 'team', NOBODY33, { keeper: REPC33, users: { [REPC33]: null } }],
+    ['the kept customer\'s rep record cannot be read', 'team', BEE_CARD, { keeper: REPC33, unreadable: ['users/' + REPC33] }],
+    ['the kept rep is the company owner and has no users record', 'team', NOBODY33, { users: { [OWNER]: null } }],
+    ['the kept rep is the company owner and his users record cannot be read', 'team', BEE_CARD, { unreadable: ['users/' + OWNER] }],
   ];
-  for (const [what, kind, opt] of STAYS33) {
+  for (const [what, kind, who, opt] of STAYS33) {
     w33 = await portalWorld33(kind, opt);
     v33 = await view33(w33.token);
     failTrailRead = false;
-    ok('33c unproven (' + what + '): the link\'s own rep, the page still opens', cardIs33(v33, w33, BEE_CARD) && leakOf33(v33.text, CEE).length === 0, show33(v33));
+    ok('33c ' + what + ': ' + who.name + ', the page still opens', who.nobody
+      ? v33.code === 200 && v33.json.rep.displayName === 'Your Rep' && !v33.json.bookingUrl && !v33.json.rating.googleReviewUrl && leakOf33(v33.text, BEE).length === 0
+      : cardIs33(v33, w33, who) && (who === CEE_CARD || leakOf33(v33.text, CEE).length === 0), show33(v33));
   }
   // the kept lead's id created again by ANOTHER company: the link is refused as it always was, and nothing of that company's rep reaches the page
   w33 = await portalWorld33('team', { after: () => { put('leads/keepL', Object.assign({ userId: STRANGER33, companyId: OTHER, stage: 'final_payment' }, LEAD33)); } });
@@ -2988,18 +2990,17 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   w33 = await portalWorld33('chain');
   q33 = await rate33(w33.token);
   ok('33d chain: the last customer\'s rep\'s link', q33.code === 200 && q33.url === REVIEW_C, JSON.stringify(q33));
-  for (const [what, opt] of [
-    ['kept rep of another company', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, googleReviewUrl: REVIEW_C } } }],
-    ['kept rep with no users record', { keeper: REPC33, users: { [REPC33]: null } }],
-    ['kept rep record unreadable', { keeper: REPC33, unreadable: ['users/' + REPC33] }],
-    ['kept rep is the company owner with no users record', { users: { [OWNER]: null } }],
-    ['kept rep is the company owner and his record cannot be read', { unreadable: ['users/' + OWNER] }],
-    ['no trail row for a link with no company', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); } }],
+  for (const [what, url, opt] of [
+    ['kept rep with no users record', null, { keeper: REPC33, users: { [REPC33]: null } }],
+    ['kept rep record unreadable', REVIEW_B, { keeper: REPC33, unreadable: ['users/' + REPC33] }],
+    ['kept rep is the company owner with no users record', null, { users: { [OWNER]: null } }],
+    ['kept rep is the company owner and his record cannot be read', REVIEW_B, { unreadable: ['users/' + OWNER] }],
+    ['no trail row for a link with no company', REVIEW_O, { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); } }],
   ]) {
     w33 = await portalWorld33('team', opt);
     q33 = await rate33(w33.token);
     failReadPaths.clear();
-    ok('33d unproven (' + what + '): the rating answer is the link owner\'s review link, as today', q33.code === 200 && q33.url === REVIEW_B, JSON.stringify(q33));
+    ok('33d ' + what + ': the rating answer is the review link the page offers', q33.code === 200 && q33.url === url, JSON.stringify(q33));
   }
   // the rule is judged on the rep actually shown: a kept rep whose saved link is not a Google review page gets NO link (rep B's good one is never used for him)
   w33 = await portalWorld33('team', { users: { [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { googleReviewUrl: 'https://example.test/not-a-google-page' }) } });
@@ -3028,12 +3029,10 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('33e moved link: the preview names the kept customer\'s rep, not rep B', /Owner Oh/.test(sh33) && !/Rep Bee/.test(sh33), sh33.slice(0, 80));
   w33 = await portalWorld33('team', { users: { [REPB]: Object.assign({}, cards33(OWNER)[REPB], { companyName: 'Bee Roofing Co' }), [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { companyName: 'Owner Roofing LLC' }) } });
   sh33 = await share33(w33.token);
-  ok('33e moved link: the preview names the kept rep but keeps the company name the link\'s own record gives (the company is not the rep)', /Owner Oh/.test(sh33) && /Bee Roofing Co/.test(sh33) && !/Owner Roofing LLC/.test(sh33), sh33.length + '');
-  w33 = await portalWorld33('team', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, displayName: 'Rep Cee' } } });
-  sh33 = await share33(w33.token);
-  ok('33e unproven (the kept rep is of another company): the preview names rep B, as today', /Rep Bee/.test(sh33) && !/Rep Cee/.test(sh33));
+  ok('33e moved link: with no company profile name, the preview\'s company name is the shown rep\'s, as on the page', /Owner Oh/.test(sh33) && /Owner Roofing LLC/.test(sh33) && !/Bee Roofing Co/.test(sh33), sh33.length + '');
   w33 = await portalWorld33('plain');
-  ok('33e a link no merge moved keeps its own rep in the preview', /Rep Bee/.test(await share33(w33.token)));
+  sh33 = await share33(w33.token);
+  ok('33e a link no merge moved, on another rep\'s customer: the customer\'s rep today', /Owner Oh/.test(sh33) && !/Rep Bee/.test(sh33));
 
   // 33f-33i. the alerts. The same ten situations go through the four alert paths: the lock bell, the 24-hour reminder and its bell, the "viewing right now" bell and push, and
   // the deal room's view alert. The Secure Document Link is minted by the real createEstimateReviewLink { secure } and the deal link by the real createDealAcceptToken, both
@@ -3296,9 +3295,15 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   gp33 = await hit('GET', '/report/' + nw33.token);
   ok('33m moved link, a first name longer than the mint allows (40): cut at 40, as the mint cuts it', sentenceNames33(noticeOf33(gp33.text), 'Bartholomew'.repeat(5).slice(0, 40)) && noticeOf33(gp33.text).indexOf('Bartholomew'.repeat(5)) === -1, noticeOf33(gp33.text));
   nw33 = await noticeWorld33('team', {}, '');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m a company with no name of its own: the neutral wording, naming the kept rep', /private link to your estimate\. It&#039;s tracked: Olive can see/.test(noticeOf33(gp33.text)), noticeOf33(gp33.text));
+  // NBD's own links freeze no name
+  ['noticeRep', 'noticeNeutral', 'noticeBrand'].forEach((k) => delete store.get('report_share_tokens/' + nw33.token)[k]);
+  const nbdWas33 = process.env.NBD_OWNER_UID; process.env.NBD_OWNER_UID = OWNER;
   userReads = 0; trailReadCount = 0;
   gp33 = await hit('GET', '/report/' + nw33.token);
   ok('33m NBD\'s own wording (a link with no frozen name) is untouched by a merge: still "Joe", and the page asks nobody who the kept rep is', store.get('report_share_tokens/' + nw33.token).noticeRep === undefined && /tracked: Joe can see when it&#039;s opened/.test(noticeOf33(gp33.text)) && userReads === 0 && trailReadCount === 0, noticeOf33(gp33.text) + ' ' + userReads + '/' + trailReadCount);
+  if (nbdWas33 === undefined) delete process.env.NBD_OWNER_UID; else process.env.NBD_OWNER_UID = nbdWas33;
   delete process.env.SECURE_DOC_LINK_ENABLED;
   }
 

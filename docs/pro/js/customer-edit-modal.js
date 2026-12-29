@@ -245,6 +245,7 @@ async function saveCustomerEdits() {
       (updates.address || '—') + (_extra ? '  (+' + _extra + ' more ' + (_extra === 1 ? 'property' : 'properties') + ')' : '');
     document.getElementById('customerPhone').textContent = updates.phone || '—';
     document.getElementById('customerEmail').textContent = updates.email || '—';
+    repointPhoneLinks((window._currentLead || window._leadDoc || {}).phone, updates.phone);
     const callLink = document.getElementById('callLink');
     if (callLink) callLink.href = 'tel:' + updates.phone.replace(/\D/g, '');
     const emailLink = document.getElementById('emailLink');
@@ -287,6 +288,22 @@ async function saveCustomerEdits() {
   }
   btn.disabled = false;
   btn.textContent = 'SAVE CHANGES';
+}
+
+// Every Call and Text button on the page that dialed the old number dials the new
+// one (2026-12-28). Only the header's Call link moved: the others kept dialing the
+// number just corrected until a reload. A Text link keeps its message.
+function repointPhoneLinks(oldPhone, newPhone) {
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const key = (v) => digits(v).replace(/^1(?=\d{10}$)/, '');
+  const was = key(oldPhone), now = digits(newPhone);
+  if (was === key(newPhone)) return;
+  document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach((a) => {
+    const m = /^(tel|sms):\+?(\d*)(.*)$/.exec(a.getAttribute('href') || '');
+    if (!m || key(m[2]) !== was) return;
+    a.setAttribute('href', m[1] + ':' + now + m[3]);
+    if (a.closest('#roofActionRow')) a.hidden = !now;
+  });
 }
 
 // Backdrop click + Esc dismiss are handled by nbdModal (batch-4 consolidation).

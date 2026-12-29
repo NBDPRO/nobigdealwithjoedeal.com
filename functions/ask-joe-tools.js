@@ -77,7 +77,7 @@ const JOE_ACTIONS_V1 = [
   },
   {
     name: 'agent_inbox_summary',
-    description: 'What the bot team (Chief of Staff, Marcus, Quinn…) has filed in the Agent inbox and is still waiting on Jo: counts by bot and kind, plus the newest few. Read-only.',
+    description: 'What the company\'s bots have filed in the Agent inbox and is still waiting on Jo: counts by bot and kind, plus the newest few. Read-only.',
     input_schema: { type: 'object', properties: {}, required: [] },
   },
   {

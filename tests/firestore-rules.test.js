@@ -2241,6 +2241,89 @@ async function run() {
   await assertSucceeds(getDoc(doc(admin, 'users/alice/jobTemplates/jt_custom_deck_x1')));
   // ✅ owner delete (JobTemplates.remove() cloud cleanup path)
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/jobTemplates/jt_custom_deck_x1')));
+  // 29c. CARRIER COMPARISON (2026-12-26, J-060): companies/{cid}/carrierScopes/{leadId}.
+  //      The owner alone reads and writes it: not a company admin, a rep or the platform admin.
+  {
+    const { serverTimestamp } = require('firebase/firestore');
+    const PT = 'companies/co-cc/carrierScopes/L1';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-cc', { role: 'company_admin', companyId: 'co-cc' });
+    const v = (uid, extra) => Object.assign({ leadId: 'L1', lines: [{ desc: 'Drip edge', qty: 1, unit: 'LF' }], totals: {}, skipped: 0, moves: [], updatedAt: serverTimestamp(), updatedBy: uid }, extra || {});
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-cc')));                       // control
+    await assertSucceeds(getDoc(doc(boss, PT)));
+    for (const [uid, role] of [['cc-adm', 'company_admin'], ['cc-mgr', 'manager'], ['cc-rep', 'sales_rep'], ['cc-vic', 'viewer']]) {
+      const them = as(uid, { role, companyId: 'co-cc' });
+      await assertFails(getDoc(doc(them, PT)));
+      await assertFails(setDoc(doc(them, PT), v(uid)));
+      await assertFails(deleteDoc(doc(them, PT)));
+    }
+    for (const them of [admin, bob, anon]) await assertFails(getDoc(doc(them, PT)));
+    await assertFails(setDoc(doc(boss, PT), v('someone')));
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { leadId: 'L2' })));
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { share: true })));         // no extra field
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { lines: 'x' })));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-cc'), { ownerId: 'cc-new' }); });
+    const next = as('cc-new', { role: 'company_admin', companyId: 'co-cc' });
+    await assertFails(getDoc(doc(boss, PT)));
+    await assertSucceeds(getDoc(doc(next, PT)));
+    await assertSucceeds(deleteDoc(doc(next, PT)));
+  }
+  // 29d. PROOF OF TEXT CONSENT (2026-12-27, J-058): companies/{cid}/textConsentProofs/{id}.
+  //      The owner alone reads it; no client writes or deletes it, the owner included.
+  {
+    const PT = 'companies/co-tp/textConsentProofs/p1';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-tp', { role: 'company_admin', companyId: 'co-tp' });
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), PT), { phone: '5135550101' }); });
+    await assertSucceeds(getDoc(doc(boss, PT)));
+    for (const [uid, role] of [['tp-adm', 'company_admin'], ['tp-mgr', 'manager'], ['tp-rep', 'sales_rep'], ['tp-vic', 'viewer']]) {
+      await assertFails(getDoc(doc(as(uid, { role, companyId: 'co-tp' }), PT)));
+    }
+    for (const them of [admin, bob, anon]) await assertFails(getDoc(doc(them, PT)));
+    await assertFails(setDoc(doc(boss, PT), { phone: '5135550102' }));
+    await assertFails(setDoc(doc(boss, 'companies/co-tp/textConsentProofs/forged'), { phone: '5135550102' }));
+    await assertFails(deleteDoc(doc(boss, PT)));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-tp'), { ownerId: 'tp-new' }); });
+    await assertFails(getDoc(doc(boss, PT)));
+    await assertSucceeds(getDoc(doc(as('tp-new', { role: 'company_admin', companyId: 'co-tp' }), PT)));
+  }
+  // 29b. COMPANY JOB TEMPLATES (2026-12-25, J-060): companies/{cid}/jobTemplates/{id}.
+  //      Only the owner writes (uid == company id, or the uid the company doc names);
+  //      everyone in the company reads. version + 1 on every write. Never deleted.
+  {
+    const { serverTimestamp } = require('firebase/firestore');
+    const PT = 'companies/co-jt/jobTemplates/jt_x';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-jt', { role: 'company_admin', companyId: 'co-jt' });
+    const cadm = as('jt-adm', { role: 'company_admin', companyId: 'co-jt' });
+    const jrep = as('jt-rep', { role: 'sales_rep', companyId: 'co-jt' });
+    const jvic = as('jt-vic', { role: 'viewer', companyId: 'co-jt' });
+    const tpl = (name) => ({ id: 'jt_x', name, items: [{ code: 'RFG X' }] });
+    const v = (uid, version, extra) => Object.assign({ id: 'jt_x', tpl: tpl('v' + version), prev: null, version, updatedAt: serverTimestamp(), updatedBy: uid }, extra || {});
+    await assertFails(setDoc(doc(cadm, PT), v('jt-adm', 1)));
+    await assertFails(setDoc(doc(jrep, PT), v('jt-rep', 1)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 2)));                       // a first write is version 1
+    await assertFails(setDoc(doc(boss, PT), v('someone', 1)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1, { cost: 5 })));          // no extra field
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1, { tpl: 'x' })));
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-jt', 1)));                    // control
+    await assertSucceeds(getDoc(doc(jrep, PT)));
+    await assertSucceeds(getDoc(doc(jvic, PT)));
+    await assertFails(getDoc(doc(bob, PT)));
+    await assertFails(getDoc(doc(anon, PT)));
+    await assertFails(setDoc(doc(cadm, PT), v('jt-adm', 2)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1)));                       // a stale device
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 3)));
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-jt', 2, { tpl: null, prev: tpl('v1') })));   // stop sharing
+    await assertFails(deleteDoc(doc(boss, PT)));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-jt'), { ownerId: 'jt-new' }); });
+    const next = as('jt-new', { role: 'company_admin', companyId: 'co-jt' });
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 3)));
+    await assertSucceeds(setDoc(doc(next, PT), v('jt-new', 3)));
+  }
   // …and the /templates twin (template-suite mirror — writes there were
   // silently denied by the same missing-match class of bug):
   await assertSucceeds(setDoc(doc(alice, 'users/alice/templates/tpl1'),
@@ -4142,6 +4225,9 @@ async function run() {
   await x63('backfilledBy', 'deny', setDoc(doc(t63, 'leads/s63-f'), Object.assign({}, base63, { backfilledBy: 'x' })));
   await x63('reserved id calcom__<booking> with a plain body', 'deny', setDoc(doc(t63, 'leads/calcom__bk63'), base63));
   await x63('reserved id thumbtack_leads__<raw> with a plain body', 'deny', setDoc(doc(t63, 'leads/thumbtack_leads__r63'), base63));
+  await x63('reserved id yelp_leads__<raw> with a plain body', 'deny', setDoc(doc(t63, 'leads/yelp_leads__r63'), base63));
+  await x63('yelp_leads (raw webhook store): no client write', 'deny', setDoc(doc(t63, 'yelp_leads/r63'), { firstName: 'x' }));
+  await x63('yelp_leads (raw webhook store): no client read', 'deny', getDoc(doc(t63, 'yelp_leads/r63')));
   // An id the prefix regex's '.*' would not span (a newline) still cannot
   // carry the claim: the provenance FIELDS are refused on their own.
   await x63('forged booking shape at a newline-suffixed calcom__ id', 'deny', setDoc(doc(t63, 'leads/' + 'calcom__bk63nl' + String.fromCharCode(10)),

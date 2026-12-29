@@ -146,6 +146,11 @@
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
     if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
+    // A line saved at quantity 0 with no price is not work included: it used to
+    // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
+    // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
+    rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
+
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
@@ -299,6 +304,7 @@
         const amt = numFrom(it.amount != null ? it.amount : it.total);
         const rate = numFrom(it.unitPrice != null ? it.unitPrice : it.rate);
         const q = Number.isFinite(qty) && qty !== 0 ? qty : 1;
+        if (qty === 0 && !(Number.isFinite(amt) && amt !== 0)) return null; // quantity 0, no price: not included work
         const t = Number.isFinite(amt) ? amt : (Number.isFinite(rate) ? rate * q : 0);
         return shape({
           code: it.code, desc: it.description || it.name, unit: it.unit,
@@ -327,7 +333,7 @@
       const rawTier = String(est.selectedTier || est.tier || '');
       const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
       return [shape({
-        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : ''),
+        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '') + (minRoofNote(est) ? '. ' + minRoofNote(est) : ''),
         unit: 'ea', qty: 1, rate: grand, total: grand,
       })];
     }
@@ -342,6 +348,33 @@
         qty: q, rate: numFrom(r.rate), total: r.total,
       });
     });
+  }
+
+  /**
+   * What a homeowner reads when a per-square roof was billed at the company's
+   * minimum squares (Lincoln, 2026-12-27): the billed squares and the roof's own
+   * size. '' when no minimum applied. est.roofMin is saved with the estimate and
+   * locks at signing, so a later settings change cannot alter it.
+   */
+  function minRoofNote(est) {
+    return [_minSquaresNote(est), _deckingNote(est)].filter(Boolean).join(' ');
+  }
+  // A package price that carries new decking says so (2026-12-28): the paper
+  // prints one price, so the decking inside it would otherwise go unnamed.
+  // est.deckIn is saved with the estimate and locks at signing, like roofMin.
+  function _deckingNote(est) {
+    const d = est && est.deckIn;
+    if (!d) return '';
+    const sf = Math.round(Number(d.sf));
+    return sf > 0 ? 'This price includes ' + sf.toLocaleString('en-US') + (sf === 1 ? ' square foot' : ' square feet') + ' of new roof decking.'
+      : 'This price includes the extra decking, framing or related roof work in your scope.';
+  }
+  function _minSquaresNote(est) {
+    const m = est && est.roofMin, sq = m ? Number(m.sq) : NaN, sqft = m ? Number(m.sqft) : NaN;
+    if (!(sq > 0) || !(sqft > 0) || !isFinite(sq) || !isFinite(sqft)) return '';
+    const n = round2(sq);
+    return 'Minimum pricing applies: priced at ' + n + (n === 1 ? ' roofing square' : ' roofing squares') +
+      '. Roof size used for this estimate: ' + Math.round(sqft).toLocaleString('en-US') + ' square feet before waste. One roofing square = 100 square feet.';
   }
 
   // ── Two-shape estimate readers ──────────────────────────────────────
@@ -378,11 +411,19 @@
   // "Show N hidden" toggle. Junk is any of:
   //   - a stored total of $1 or less (grandTotal / total / amount present
   //     and ≤ 1 — a record with no total at all is a draft, not junk)
-  //   - "(COPY)" in its name (an untouched Duplicate)
+  //   - "(COPY)" in its name (an untouched Duplicate). One made in the last
+  //     week, or saved again since, stays: Duplicate used to hide its own copy
   //   - the word TEST in its name
   // and never: the lead's primary estimate, one out for or through e-sign,
   // one shared with the homeowner, or a quick quote that was sent.
-  const JUNK_RULE_TEXT = 'a total of $1 or less, "(COPY)" in the name, or the word TEST in the name';
+  const JUNK_RULE_TEXT = 'a total of $1 or less, an old untouched "(COPY)", or the word TEST in the name';
+  function stampMs(v) {
+    if (!v) return 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const n = new Date(v).getTime();
+    return isFinite(n) ? n : 0;
+  }
   function isJunkEstimate(est, opts) {
     if (!est || typeof est !== 'object') return false;
     const o = opts || {};
@@ -392,7 +433,10 @@
     if (est.sharedWithHomeowner === true) return false;
     if (est.type === 'quick_quote' && est.status && String(est.status).toLowerCase() !== 'draft') return false;
     const label = [est.title, est.name].filter(function (s) { return typeof s === 'string'; }).join(' ');
-    if (/\(\s*copy\s*\)/i.test(label)) return true;
+    if (/\(\s*copy\s*\)/i.test(label)) {
+      const made = stampMs(est.createdAt);
+      if (!(made && ((o.now || Date.now()) - made < 7 * 86400000 || stampMs(est.updatedAt) > made))) return true;
+    }
     if (/\btest\b/i.test(label)) return true;
     const hasTotal = est.grandTotal != null || est.total != null || est.amount != null;
     return hasTotal && estimateValue(est) <= 1;
@@ -552,6 +596,22 @@
   }
 
   /**
+   * A builder estimate made only of flat-price lines (codes 'SVC …': the rep's
+   * own words, one price each). Nothing in it says roof, and its tier is the
+   * builder's silent default, so it gets no package name and no roofing
+   * warranty sentence. Until 2026-12-26 such an estimate could not be saved.
+   * Reads a saved doc (builder 'v2', rows) and the live builder estimate (lines).
+   */
+  function isFlatPriceOnly(est) {
+    if (!est || isPerSqEstimate(est) || isJobTemplateEstimate(est)) return false;
+    const saved = Array.isArray(est.rows);
+    if (saved && est.builder !== 'v2') return false;
+    const list = saved ? est.rows : est.lines;
+    return Array.isArray(list) && list.length > 0
+      && list.every(function (l) { return /^SVC /.test(String((l && l.code) || '')); });
+  }
+
+  /**
    * Does a Good/Better/Best tier apply to this saved estimate?
    * false → print nothing tier-related (no "Preferred", no "Better tier").
    * true for anything that is not a Job Template estimate, so every other
@@ -563,7 +623,7 @@
     if (est.tierApplies === true) return true;
     if (est.tierApplies === false) return false;
     if (isJobTemplateEstimate(est)) return hasRoofingSource(est);
-    return true;
+    return !isFlatPriceOnly(est);
   }
 
   function warrantyYears(kind, repairWarranty) {
@@ -588,6 +648,16 @@
     return { years: warrantyYears(kind, est.repairWarranty), qual: '', terms: '' };
   }
 
+  // Another company's paper (2026-12-22): the years in the table are NBD's own
+  // terms, and no setting lets another company enter its own by job type yet.
+  // Its paper prints this sentence (tenant-rules.js uses the same one for
+  // roofs) instead of a length NBD chose. The ticked repair box stays: the rep
+  // who ticks it reads "1-year" on it.
+  const COMPANY_TERMS_TEXT = 'Workmanship warranty terms are as stated in your written agreement.';
+  function isOtherCompany() {
+    return typeof window !== 'undefined' && window.NBDTenantRules?.isPlatformTenant() === false;
+  }
+
   function joinNames(names) {
     if (names.length <= 1) return names[0] || '';
     return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -599,7 +669,8 @@
    *   null — not a Job Template estimate (or per-SQ, or a pre-2026-09-25
    *          roofing one). The caller keeps its existing tier wording.
    *          Exception: a non-template REPAIR (workKind 'repair') gets
-   *          { kind:'repair', years, text } like a repair template job.
+   *          { kind:'repair', years, text } like a repair template job, and
+   *          one with only flat-price lines gets { kind:'custom', text:'' }.
    *   { kind:'roof', wordingTier, text:null } — roofing: print the caller's
    *          existing tier wording for `wordingTier`. A new roofing template
    *          estimate has no tier, so this is 'better', the value that flow
@@ -619,6 +690,8 @@
    *          workmanship warranty (Preferred package); transferable to one
    *          subsequent owner within 30 days of sale." Elite adds "; annual
    *          courtesy inspection included" (the same as roof Elite).
+   *   Another company: COMPANY_TERMS_TEXT and years null for every kind but a
+   *          ticked repair, never NBD's years.
    */
   function estimateWarranty(est) {
     if (!est || isPerSqEstimate(est)) return null;
@@ -631,7 +704,9 @@
       // Plus" warranty in the deal room. A repair carries the repair warranty:
       // 1 year only when the rep ticked it (repairWarranty === true), else
       // none. Any other non-template estimate keeps the caller's wording.
-      if (est.workKind !== 'repair') return null;
+      if (est.workKind !== 'repair') {
+        return isFlatPriceOnly(est) ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
+      }
       const ry = warrantyYears('repair', est.repairWarranty);
       return { kind: 'repair', wordingTier: '', years: ry || null, text: ry ? ry + '-year workmanship warranty.' : '' };
     }
@@ -661,14 +736,17 @@
     // (2026-10-15); every other kind has empty qual/terms, so its sentence is
     // byte-for-byte what it was.
     const covered = [];
+    const otherCo = isOtherCompany();
+    let companyTerms = false;
     parts.forEach(function (p) {
       const t = warrantyTerms(p && p.kind, est);
-      if (t.years > 0) {
+      if (t.years > 0 && otherCo && p.kind !== 'repair') companyTerms = true;
+      else if (t.years > 0) {
         covered.push({ name: String((p && p.name) || '').trim(), years: t.years, qual: t.qual, terms: t.terms,
           key: t.years + '|' + t.qual + '|' + t.terms });
       }
     });
-    if (!covered.length) return result(null, '');
+    if (!covered.length) return result(null, companyTerms ? COMPANY_TERMS_TEXT : '');
     const tail = function (c) { return c.terms ? '; ' + c.terms + '.' : '.'; };
     const uniform = covered.every(function (c) { return c.key === covered[0].key; });
     if (uniform && covered.length === parts.length) {
@@ -687,7 +765,7 @@
       const g = byKey[k];
       return g.c.years + '-year workmanship warranty' + g.c.qual + (g.names.length ? ' on ' + joinNames(g.names) : '') + tail(g.c);
     }).join(' ');
-    return result(null, text);
+    return result(null, companyTerms ? text + ' ' + COMPANY_TERMS_TEXT : text);
   }
 
   // ── Signed price (review R6-2-2 / R6-2-5; Jo's rules, 2026-10-07) ────────
@@ -721,11 +799,13 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty',
+    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails',
   ];
   // Carried with the signed price, but not part of its version: the deposit
-  // stamp is derived from the price (and carries display text).
-  const UNVERSIONED = { deposit: true, depositPlan: true };
+  // stamp is derived from the price (and carries display text), and the roof
+  // details (valleys, pipe boot and drip edge color) price nothing: the crew
+  // sheet and the material order read the ones that were signed.
+  const UNVERSIONED = { deposit: true, depositPlan: true, roofDetails: true };
   // Locked fields that a stamp made before their lock does not carry: for such
   // a stamp they stay as saved (signedView) and out of the comparison.
   const LEGACY_UNLOCKED = ['repairWarranty'];
@@ -774,8 +854,9 @@
       if (est[k] === undefined) return;
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
-      // since keeps its fingerprint and does not show an unsigned change.
-      if (k === 'warrantyPackage' && est[k] == null) return;
+      // since keeps its fingerprint and does not show an unsigned change. The same goes
+      // for roofMin, deckIn and roofDetails.
+      if (est[k] == null && /^(warranty|roof|deckIn$)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
@@ -855,8 +936,89 @@
   }
   // ── end signed price ──
 
+  // ── change orders on the bill (Joe, 2026-12-28) ──
+  // A change order logged on the customer (leads.changeOrders, Catch up screen)
+  // raised the job's value and showed on the statement, but no invoice billed
+  // it. ONE rule for the invoice makers, the statement and the job packet.
+  /**
+   * Which logged change orders the job is billed for.
+   *   lead = { changeOrders: [{ label, cents, at, signed? }], originalJobValue? }
+   *   o    = { jobs, est?, takenCents? }
+   *     jobs       = leads/{id}/jobs; anything but a list = could not be read
+   *     est        = the estimate being billed (its signed view)
+   *     takenCents = amounts already on this job's bills another way (insurance
+   *                  supplements, a paid invoice the job's credits do not see)
+   * → { bill: [{ label, cents }], cents, left: [{ label, cents, why }] }
+   * Left off, never guessed:
+   *   'unsigned' - not marked approved in writing (signed by both, or the customer's
+   *                email or text, contract CO-1): it is not in effect yet;
+   *   'jobs'     - change orders sit on the customer, so with two jobs (or the
+   *                jobs unread) there is no telling whose it is;
+   *   'price'    - the estimate's price already moved by that much since the
+   *                job was sold (a price signed before the change order cannot
+   *                hold it). $12.50 slack: a quote rounds to the nearest $25;
+   *   'taken'    - the same amount is already billed on this job.
+   */
+  function changeOrderPlan(lead, o) {
+    const l = lead || {};
+    o = o || {};
+    const out = { bill: [], cents: 0, left: [] };
+    const list = (Array.isArray(l.changeOrders) ? l.changeOrders : []).filter(function (c) { return c && Math.round(Number(c.cents)); });
+    if (!list.length) return out;
+    const live = Array.isArray(o.jobs) ? o.jobs.filter(function (j) { return j && j.deleted !== true; }).length : 2;
+    const est = o.est || null;
+    const signedMs = est && hasSignedPrice(est) ? _ms((est.signedPrice && est.signedPrice.at) || est.signedAt) : 0;
+    const orig = l.originalJobValue == null || l.originalJobValue === '' ? NaN : moneyValue(l.originalJobValue);
+    const price = est ? Number(estimateValue(est)) : NaN;
+    let moved = orig > 0 && price > 0 ? Math.round(price * 100) - Math.round(orig * 100) : 0;
+    const taken = (Array.isArray(o.takenCents) ? o.takenCents : []).map(function (c) { return Math.round(Number(c) || 0); });
+    list.forEach(function (c) {
+      const cents = Math.round(Number(c.cents));
+      const row = { label: String(c.label || 'Change').trim().slice(0, 80), cents: cents };
+      const leave = function (why) { out.left.push(Object.assign(row, { why: why })); };
+      if (c.signed !== true) return leave('unsigned');
+      if (live > 1) return leave('jobs');
+      const after = signedMs > 0 && _ms(c.at) > signedMs;
+      if (!after && (moved < 0) === (cents < 0) && moved !== 0 && Math.abs(cents) <= Math.abs(moved) + 1250) {
+        moved = Math.abs(cents) >= Math.abs(moved) ? 0 : moved - cents;
+        return leave('price');
+      }
+      const i = taken.indexOf(cents);
+      if (i !== -1) { taken.splice(i, 1); return leave('taken'); }
+      out.bill.push(row);
+      out.cents += cents;
+    });
+    return out;
+  }
+  function _ms(v) {
+    if (!v) return 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.toDate === 'function') return v.toDate().getTime();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : 0;
+  }
+  const CHANGE_ORDER_LEFT = {
+    unsigned: 'it is not marked approved in writing',
+    jobs: 'this customer has more than one job, so add it to the right one by hand',
+    price: 'the estimate price already went up or down by that much',
+    taken: 'the same amount is already billed on this job',
+  };
+  /** What the rep reads about the change orders on a bill ('' = none logged). Never printed for the customer. */
+  function changeOrderNote(plan, o) {
+    const p = plan || {};
+    const usd = function (c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
+    const out = (p.left || []).map(function (c) { return 'Change order "' + c.label + '" (' + usd(c.cents) + ') is not included: ' + CHANGE_ORDER_LEFT[c.why] + '.'; });
+    if (o && o.taxed && (p.bill || []).length) out.push('Change orders are billed at the amount you typed, with no sales tax added.');
+    return out.join(' ');
+  }
+  // ── end change orders ──
+
   const _api = {
+    changeOrderPlan: changeOrderPlan,
+    changeOrderNote: changeOrderNote,
     buildDocLineItems: buildDocLineItems,
+    minRoofNote: minRoofNote,
     buildDisplayRows: buildDisplayRows,
     footingRows: footingRows,
     spreadCents: spreadCents,

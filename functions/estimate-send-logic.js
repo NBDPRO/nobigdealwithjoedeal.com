@@ -42,7 +42,7 @@ const RENDER_PATH_RE = /^pdf-renders\/[A-Za-z0-9_-]{1,128}\/[^/\\]{1,240}$/;
 
 const DAY_MS = 86400000;
 const REVIEW_LINK_TTL_DAYS = 30;          // same as createReportShareToken
-const DEAL_LINK_DEFAULT_DAYS = 14;        // deal-acceptance.js before 2026-10-03
+const DEAL_LINK_DEFAULT_DAYS = 30;        // as long as an estimate is good for (Joe, 2026-12-28; 14 before)
 const DEAL_LINK_MIN_DAYS = 1;
 const DEAL_LINK_MAX_DAYS = 90;
 

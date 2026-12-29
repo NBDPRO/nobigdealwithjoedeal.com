@@ -1,0 +1,8 @@
+/* weekly-start-update.css: the weekly note for customers waiting to start (js/weekly-start-update.js,
+   flag weeklyStartUpdate). Rows and buttons are production.css. */
+#schedUpdates { margin-bottom: 12px; }
+#schedUpdates[hidden], #homeStartUpdate[hidden] { display: none; }
+.su-lead { margin: 0 0 8px; }
+.su-text { white-space: pre-line; font-size: 14px; color: var(--t); }
+.su-note { margin: 8px 0; }
+.su-note textarea { min-height: 150px; line-height: 1.45; }

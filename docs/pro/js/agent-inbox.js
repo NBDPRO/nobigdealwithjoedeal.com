@@ -59,7 +59,9 @@
   const KINDS = { note: '📝 Note', reminder: '⏰ Reminder', report: '📄 Report', draft_text: '💬 Text draft', draft_email: '✉️ Email draft', social_draft: '📣 Social draft' };
   const DRAFTS = ['draft_text', 'draft_email', 'social_draft'];
   const isDraft = (it) => !!it && DRAFTS.indexOf(it.kind) !== -1;
-  const Q0 = 'Not checked by Quinn';
+  // Said before the server's check answers. No bot name here: another company's
+  // drafts can show it, and the house checker's name is NBD's own.
+  const Q0 = 'Not fact-checked yet';
   const askYes = (m) => (window.nbdConfirm || ((x) => Promise.resolve(window.confirm(x))))(m);
   let _items = [];
   // The last load failed (offline / denied). paint() then says so instead of
@@ -168,7 +170,7 @@
       '<span class="ai-cust">' + esc(it.leadId ? name : (it.title || '')) + '</span></div>' +
       '<div class="ai-meta">drafted by ' + esc(it.bot || 'Agent') + (it.kind === 'draft_text' ? ' · ' + (it.consentOnFile ? '<span class="ai-ok">texting consent on file</span>' : '<span class="ai-unv">no written texting consent on file — a one-to-one text from your phone</span>') : '') + '</div>' +
       (it.reason ? '<div class="ai-qnote">Why: ' + esc(it.reason) + '</div>' : '') +
-      (c.quinn ? '<div class="ai-flag">⚠ ' + esc(c.quinn) + '</div>' : it.quinnNote ? '<div class="ai-qnote">' + esc((it.verified ? 'Quinn: ' : '⚠ Quinn: ') + it.quinnNote) + '</div>' : '');
+      (c.quinn ? '<div class="ai-flag">⚠ ' + esc(c.quinn) + '</div>' : it.quinnNote ? '<div class="ai-qnote">' + esc((it.verified ? 'Fact check: ' : '⚠ Fact check: ') + it.quinnNote) + '</div>' : '');
     const toss = '<button type="button" class="ai-btn" data-ai-act="dismiss" data-ai-id="' + id + '">Toss</button>';
     const blocked = c.ok ? '' : '<div class="ai-flag ai-draft-block">' + esc(c.reason || 'Checking the Do-Not-Text / unsubscribe lists…') + '</div>';
     if (it.kind === 'draft_text') {
@@ -226,7 +228,7 @@
       // texted right now): nothing is opened, nothing is logged.
       const why = (e && e.message) || 'error';
       // Quinn's verdict changed since the inbox opened: the next tap asks.
-      if (/Quinn/.test(why)) _checks[id] = Object.assign({}, _checks[id], { quinn: why.split(' — ')[0], qy: 0 });
+      if (/confirm to send anyway/.test(why)) _checks[id] = Object.assign({}, _checks[id], { quinn: why.split(' — ')[0], qy: 0 });
       if (window.showToast) window.showToast('Not sent: ' + why, 'error');
       const row = document.getElementById('aiItem-' + id);
       if (row) {
@@ -338,12 +340,12 @@
     // Quinn either checks an item (verified) or flags it with what is wrong
     // (verified false + quinnNote) — a flag must read as a flag, not "unverified".
     const flagged = !it.verified && it.quinnNote;
-    const verified = it.verified ? '<span class="ai-ok">✓ checked by ' + esc(it.verifiedBy || 'Quinn') + '</span>'
-      : flagged ? '<span class="ai-flag">⚠ flagged by ' + esc(it.verifiedBy || 'Quinn') + '</span>' : '<span class="ai-unv">unverified</span>';
+    const verified = it.verified ? '<span class="ai-ok">✓ checked by ' + esc(it.verifiedBy || 'the fact checker') + '</span>'
+      : flagged ? '<span class="ai-flag">⚠ flagged by ' + esc(it.verifiedBy || 'the fact checker') + '</span>' : '<span class="ai-unv">unverified</span>';
     return '<div class="ai-item" id="aiItem-' + id + '">' +
       '<div class="ai-top"><span class="ai-kind">' + esc(KINDS[it.kind] || it.kind) + '</span>' + who + due + '</div>' +
       '<div class="ai-meta">from ' + esc(it.bot || 'Agent') + ' · ' + verified + '</div>' +
-      (it.quinnNote ? '<div class="ai-qnote">' + esc((it.verified ? 'Quinn: ' : '⚠ Quinn: ') + it.quinnNote) + '</div>' : '') +
+      (it.quinnNote ? '<div class="ai-qnote">' + esc((it.verified ? 'Fact check: ' : '⚠ Fact check: ') + it.quinnNote) + '</div>' : '') +
       (it.title ? '<div class="ai-title">' + esc(it.title) + '</div>' : '') +
       '<textarea class="ai-text" id="aiText-' + id + '" rows="3" maxlength="2000">' + esc(it.text || '') + '</textarea>' +
       '<div class="ai-actions"><button type="button" class="ai-btn" data-ai-act="dismiss" data-ai-id="' + id + '">Toss</button>' +
@@ -363,7 +365,7 @@
     const checked = bulkIds(pend, true).length;
     const bulkOk = document.getElementById('aiBulkChecked');
     // Only worth a second button when it differs from "Add all".
-    if (bulkOk) { bulkOk.hidden = checked < 1 || checked === notesAndReminders; bulkOk.textContent = '✓ Add the ' + checked + ' Quinn checked'; }
+    if (bulkOk) { bulkOk.hidden = checked < 1 || checked === notesAndReminders; bulkOk.textContent = '✓ Add the ' + checked + ' fact-checked'; }
     // Drafts need their send buttons, so the deck takes the rest.
     const deckable = pend.filter((i) => !isDraft(i)).length;
     const deckBtn = document.getElementById('aiDeck');
@@ -455,8 +457,8 @@
     return '<div><span class="deck-tag">' + esc(KINDS[it.kind] || it.kind) + '</span></div>' +
       (it.leadId ? '<div class="deck-name">' + esc(leadName(it.leadId)) + '</div>' : '') +
       '<div class="deck-sub">from ' + esc(it.bot || 'Agent') + (it.kind === 'reminder' && it.dueDate ? ' · due ' + esc(it.dueDate) : '') +
-        ' · ' + (it.verified ? '✓ checked by ' + esc(it.verifiedBy || 'Quinn') : flagged ? '⚠ flagged by ' + esc(it.verifiedBy || 'Quinn') : 'unverified') + '</div>' +
-      (it.quinnNote ? '<div class="deck-why">' + esc((it.verified ? 'Quinn: ' : '⚠ Quinn: ') + it.quinnNote) + '</div>' : '') +
+        ' · ' + (it.verified ? '✓ checked by ' + esc(it.verifiedBy || 'the fact checker') : flagged ? '⚠ flagged by ' + esc(it.verifiedBy || 'the fact checker') : 'unverified') + '</div>' +
+      (it.quinnNote ? '<div class="deck-why">' + esc((it.verified ? 'Fact check: ' : '⚠ Fact check: ') + it.quinnNote) + '</div>' : '') +
       (it.title ? '<div class="deck-big">' + esc(it.title) + '</div>' : '') +
       '<div class="deck-why">' + esc(it.text || '') + '</div>';
   }
@@ -575,7 +577,7 @@
     const tick = () => {
       if (!(window._user && window.getDocs)) { if (++tries < 60) setTimeout(tick, 500); return; }
       if (window.NBDCommand && typeof window.NBDCommand.registerAction === 'function' && canUse()) {
-        window.NBDCommand.registerAction({ id: 'agent-inbox', label: 'Agent inbox (bots)', icon: '🤖', run: open, keywords: ['agent', 'bot', 'grok', 'inbox', 'marcus', 'quinn', 'mcp'], group: 'Tools' });
+        window.NBDCommand.registerAction({ id: 'agent-inbox', label: 'Agent inbox (bots)', icon: '🤖', run: open, keywords: ['agent', 'bot', 'grok', 'inbox', 'mcp'], group: 'Tools' });
         window.NBDCommand.registerAction({ id: 'agent-bots', label: 'Bots & API settings', icon: '🔌', run: () => { if (window.NBDAgentBots) window.NBDAgentBots.open(); }, keywords: ['bot', 'api', 'mcp', 'key', 'claude', 'chatgpt', 'grok'], group: 'Tools' });
       }
       // The nav entries are hidden until we know the reader may open it.
