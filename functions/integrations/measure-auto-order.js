@@ -1,5 +1,5 @@
 /**
- * integrations/measure-auto-order.js — order the Instant Roofer measure
+ * integrations/measure-auto-order.js — order the roof measure
  * before the rep has to ask for it.
  *
  * WHY (2026-10-04, Jo approved)
@@ -127,7 +127,7 @@ async function autoOrderForLead(db, { leadId, lead, trigger }, deps) {
   const now = deps.now || Date.now;
   const skip = leadSkipReason(lead);
   if (skip) return { ok: false, reason: skip };
-  if ((deps.provider || PROVIDERS.measurement) !== 'instantroofer') return { ok: false, reason: 'provider-not-instantroofer' };
+  if (!AUTO_ORDER_PROVIDERS.has(deps.provider || PROVIDERS.measurement)) return { ok: false, reason: 'provider-unsupported' };
 
   const flags = deps.flags || await (deps.getFlags || require('./killswitch').getFlags)();
   if (flags && flags.autoMeasureDisabled === true) return { ok: false, reason: 'disabled' };
@@ -162,6 +162,13 @@ async function autoOrderForLead(db, { leadId, lead, trigger }, deps) {
   return out;
 }
 
+// The measurement providers this path can order from: Instant Roofer, Google
+// Solar, or Solar first with Instant Roofer behind it ('auto'). The same list
+// measureLeadAndPublish accepts. It used to be Instant Roofer only, so
+// switching NBD_MEASUREMENT_PROVIDER to Solar would have quietly stopped every
+// automatic measure (2026-12-29).
+const AUTO_ORDER_PROVIDERS = new Set(['instantroofer', 'solar', 'auto']);
+
 const TRIGGER_OPTS = {
   region: 'us-central1',
   timeoutSeconds: 60,
@@ -169,7 +176,7 @@ const TRIGGER_OPTS = {
   // A retry would be a second paid call; the reservation already makes it a
   // no-op, but there is nothing a retry could fix either.
   retry: false,
-  secrets: [SECRETS.INSTANTROOFER_API_KEY],
+  secrets: [SECRETS.INSTANTROOFER_API_KEY, SECRETS.SOLAR_API_KEY],
 };
 
 // Door 1 — the lead reached Inspected.

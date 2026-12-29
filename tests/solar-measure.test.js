@@ -552,6 +552,43 @@ function fakeDb() {
     }
   }
 
+  // ── the auto-order runs on Solar too, and the month's calls are counted ──
+  section('auto-order on Solar + the monthly count (2026-12-29)');
+  {
+    const AO = require(path.join(FUNCTIONS, 'integrations', 'measure-auto-order.js'))._test;
+    const lead = { userId: 'u1', lat: PIN.lat, lng: PIN.lng };
+    for (const provider of ['solar', 'auto', 'instantroofer']) {
+      const ordered = [];
+      const out = await AO.autoOrderForLead(fakeDb(), { leadId: 'S1', lead, trigger: 'stage' }, { flags: {}, provider, measure: async (d, a2) => { ordered.push(a2); return { ok: true, jobId: a2.jobDocId }; } });
+      ok('provider ' + provider + ' orders the measure by itself', out.ok === true && ordered.length === 1, JSON.stringify(out));
+    }
+    const none = await AO.autoOrderForLead(fakeDb(), { leadId: 'S2', lead, trigger: 'stage' }, { flags: {}, provider: 'none', measure: async () => { throw new Error('called'); } });
+    ok('an unknown provider orders nothing', none.ok === false && none.reason === 'provider-unsupported');
+    // Load the triggers with a recorder in place of firebase-functions, to see
+    // the options they are deployed with.
+    const Module = require('module'), realLoad = Module._load, file = path.join(FUNCTIONS, 'integrations', 'measure-auto-order.js');
+    const opts = [], rec = (o) => { opts.push(o); return () => {}; };
+    delete require.cache[require.resolve(file)];
+    Module._load = function (id) { return id === 'firebase-functions/v2/firestore' ? { onDocumentCreated: rec, onDocumentUpdated: rec } : realLoad.apply(this, arguments); };
+    try { require(file); } finally { Module._load = realLoad; delete require.cache[require.resolve(file)]; }
+    const SEC = require(path.join(FUNCTIONS, 'integrations', '_shared.js')).SECRETS;
+    ok('both triggers are given the Solar key and the Instant Roofer key', opts.length === 2 && opts.every((o) => o.secrets.includes(SEC.SOLAR_API_KEY) && o.secrets.includes(SEC.INSTANTROOFER_API_KEY)));
+
+    const db = fakeDb();
+    await T.reserveDailyQuota(db, 'c_a', NOW, 40);
+    await T.reserveDailyQuota(db, 'c_b', NOW, 40);
+    const refused = await T.reserveDailyQuota(db, 'c_a', NOW, 1);
+    const use = await S.readMonthlyUsage(db, NOW);
+    ok('every company\'s calls add up in one monthly count; a refused call does not', refused.ok === false && use.calls === 2 && use.month === '2026-10', JSON.stringify(use));
+    ok('a new month starts at zero', (await S.readMonthlyUsage(db, Date.parse('2026-11-01T00:00:00Z'))).calls === 0);
+
+    const HD = require(path.join(FUNCTIONS, 'health-digest.js'))._test;
+    const issue = (calls, month) => HD.healthIssues({ vision: { userTotal: 0 }, renderPdf: {}, imagePipe: {}, emailQueue: { pending: 0, failed: 0 }, solar: calls === null ? null : { calls, month }, nowMs: NOW }).filter((i) => i.key === 'solar-calls');
+    ok('no warning under 8,000 calls, or when the count cannot be read', !issue(7999, '2026-10').length && !issue(null).length);
+    const [w1] = issue(8000, '2026-10'), [w2] = issue(9100, '2026-10'), [w3] = issue(8000, '2026-11');
+    ok('one warning at 8,000 calls, and not again until the next month', !!w1 && w1.sig === w2.sig && w1.sig !== w3.sig && /8,000/.test(w1.line), w1 && w1.line);
+  }
+
   section('harness');
   {
     const h = read('scripts/measure-compare.js');
