@@ -290,9 +290,10 @@ console.log('\n10. no carrier-pays / claim-approval promises');
   // 2026-11-26: the Mason hail page was merged into storm-damage-mason-oh (GSC content merge).
   const mason = stripComments(read('docs/services/storm-damage-mason-oh.html'), 'x.html');
   ok('the Mason hail & storm page uses the neutral documentation line', /how to document every strike, so you have clear photos and an itemized estimate to share with your insurer\./.test(mason));
-  const neutral = FILES.filter((f) => /so you have clear photos and an itemized estimate to share with your insurer/.test(f.text)).length;
+  const neutral = FILES.filter((f) => /so you have clear photos and an itemized estimate( to share with your insurer)?\b/.test(f.text)).length;
   // 2026-11-26: 18 after the hail-damage-<town> pages were folded into their storm twins (one file per town now carries both).
-  ok('the neutral line replaced the promises across the hail/storm/area pages (>= 18 files)', neutral >= 18, String(neutral));
+  // 2026-12-29 (J-114): town and service pages say the same line without the insurer part, and a few drop it where the FAQ was about coverage.
+  ok('the neutral line replaced the promises across the hail/storm/area pages (>= 15 files)', neutral >= 15, String(neutral));
 }
 
 // ── 11. Jo's final warranty model (2026-10-06) ─────────────────────────
