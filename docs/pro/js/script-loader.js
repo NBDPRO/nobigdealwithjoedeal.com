@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=24'
+      'js/analytics-kpi.js?v=25'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
