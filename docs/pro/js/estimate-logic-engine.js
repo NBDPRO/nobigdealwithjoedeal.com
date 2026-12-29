@@ -58,6 +58,7 @@
     'valleyLf',
     'wallLf',           // Roof-to-wall LF (headwall + sidewall combined)
     'iceCourses',       // 3 ft ice & water courses the eaves need (buildContext)
+    'iceOpenSf',        // Ice & water around pipes, chimneys and skylights (ICE_AT below)
     'guttersLf',        // Drawn / measured gutter-run LF; 0 = not measured (see GUTTER_LF)
     // Counts
     'pipes',
@@ -109,6 +110,10 @@
     const overhangIn = Number(input.eaveOverhangIn);
     const iceCourses = overhangIn > 0 && Number.isFinite(overhangIn)
       ? Math.ceil(((overhangIn + 24) * Math.sqrt(1 + pitchRatio * pitchRatio) - 0.5) / 36) : 1;
+    const qtyRules = qtyRulesOf(input.qtyRules);
+    const n = (v) => Math.max(0, Number(v) || 0);
+    const iceOpenSf = qtyRules < 4 ? 0
+      : n(input.pipes) * ICE_AT.pipe + n(input.chimneys) * ICE_AT.chimney + n(input.skylights) * ICE_AT.skylight;
 
     return {
       rawSqft:         rawSqft,
@@ -134,13 +139,14 @@
       pipes:           Number(input.pipes) || 0,
       chimneys:        Number(input.chimneys) || 0,
       skylights:       Number(input.skylights) || 0,
+      iceOpenSf:       iceOpenSf,
       structures:      Number(input.structures) || 1,
       tearOffLayers:   Number(input.tearOffLayers) || 1,
       deckReplacePct:  Number(input.deckReplacePct != null ? input.deckReplacePct : 0.15),
       ownHipCap:       input.ownHipCap ? 1 : 0,
       ownApron:        input.ownApron ? 1 : 0,
       // Which counting rules this estimate uses (QTY_RULES below).
-      qtyRules:        [1, 2].indexOf(Number(input.qtyRules)) !== -1 ? Number(input.qtyRules) : QTY_RULES
+      qtyRules:        qtyRules
     };
   }
 
@@ -673,9 +679,22 @@
   // On an insurance scope, tear-off, steep, height and other labor sold by the square
   // is counted on the MEASURED squares (Joe, 2026-12-28): waste is shingles bought, not
   // roof torn off. Materials keep it. Cash quotes are unchanged.
-  const QTY_RULES = 3;
-  // 3 ft of membrane up every valley, on top of the eaves and penetrations.
-  const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
+  //
+  // Version 4 (Joe, 2026-12-28): ice & water also goes around every pipe, chimney and
+  // skylight, Standard and up, as the package cards say. Economy covers eaves and
+  // valleys only; Beyond's whole-deck lines already cover the openings.
+  const QTY_RULES = 4;
+  // The rules a saved estimate was counted by; anything else reads today's.
+  function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
+  // Square feet of membrane at one opening, as laid, from the makers' sheets:
+  //   pipe      a 24 in square (IKO; GAF's least is 20 in)
+  //   chimney   a full 36 in roll all round, 5 in of it up the sides (GAF), at 30 x 30 in
+  //   skylight  12 in onto the roof and 6 in up, all round (IKO; GAF gives no width), at 2 x 4 ft
+  // TAMKO says to use it there and gives no widths.
+  const ICE_AT = { pipe: 4, chimney: 55, skylight: 22 };
+  // The tenth-of-the-roof floor is the eaves and openings together, never on top
+  // of them. Then 3 ft of membrane up every valley.
+  const ICE_WATER = 'max(sq * 0.10, (eaveLf * 3 * iceCourses + iceOpenSf) / 100) + valleyLf * 3 / 100';
   // One piece per course: 5-5/8 in of exposure.
   const STEP_PIECES = 'Math.ceil(wallLf * 12 / 5.625)';
   const RIDGE_CAP = 'ownHipCap ? ridgeLf : ridgeLf + hipLf';
@@ -954,6 +973,7 @@
     opts = opts || {};
     const context = measurements && measurements.__resolved ? measurements : buildContext(measurements);
     const tier = opts.tier || 'better';
+    if (tier === 'economy') context.iceOpenSf = 0;   // Economy: eaves and valleys only
 
     // 1. Quantity — per-line override wins over formula. This is how
     //    the V2 Builder supports "Edit qty" on each scope item, and
@@ -1076,7 +1096,7 @@
 
     const tier = settings.tier || 'better';
     const mode = settings.mode || 'cash';
-    if (mode === 'insurance' && context.qtyRules === 3) context.laborSq = context.rawSqft / 100;
+    if (mode === 'insurance' && context.qtyRules >= 3) context.laborSq = context.rawSqft / 100;
     const overheadPct = Number(settings.overheadPct != null ? settings.overheadPct : 0.10);
     const profitPct   = Number(settings.profitPct != null ? settings.profitPct : 0.10);
     const materialMarkupPct = Number(settings.materialMarkupPct != null ? settings.materialMarkupPct : 0.25);
@@ -1391,6 +1411,7 @@
     QTY_BY_SUB,
     QTY_BY_CODE,
     QTY_RULES,
+    ICE_AT,
     TEAR_OFF: TEAR_OFF.slice(),
     tearOffCode,
     DUMPSTERS: DUMPSTERS.slice(),

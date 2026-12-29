@@ -4529,8 +4529,8 @@
   // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
   // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
   const SCOPE_PAGES = {
-    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=2'] },
-    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=2', '/pro/js/build-scope.js?v=5'] },
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=3'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=3', '/pro/js/build-scope.js?v=6'] },
   };
   function _scopePageOn(p) {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
@@ -4753,6 +4753,9 @@
     const _none = () => { const o = {}; _v2Tiers().forEach(t => { o[t] = null; }); return o; };
     // The same repair re-priced with a dearer shingle is not a second package.
     if (_onePrice(current)) return Object.assign(_none(), { [state.tier]: current.total });
+    // An insurance job is one package: its scope doesn't change with the cards, so Economy's
+    // lighter ice and water must not read as a second price (nor every card the same one).
+    if (state.jobMode === 'insurance' && current.priceMode !== 'per-sq') return Object.assign(_none(), { [state.tier]: current.total });
     if (current.prices && current.prices.good != null) {
       const o = _none();
       _v2Tiers().forEach(t => { if (current.prices[t] != null) o[t] = current.prices[t]; });
@@ -7327,7 +7330,7 @@
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
-      qtyRules:         [1, 2].indexOf(state.measurements.qtyRules) !== -1 ? state.measurements.qtyRules : window.EstimateLogic.QTY_RULES,
+      qtyRules:         Number(state.measurements.qtyRules) || window.EstimateLogic.QTY_RULES,
       // Height and pitch labor this roof does not need today: kept so a pitch
       // changed after a reopen still brings the charge in.
       autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),

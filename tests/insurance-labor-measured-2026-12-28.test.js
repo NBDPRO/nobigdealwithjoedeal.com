@@ -32,7 +32,7 @@ ok('a flat one-story roof still pays no steep or height labor', ['LAB ADR-2S', '
 
 // A whole scope: only labor moves, by exactly its waste.
 const scope = (jobMode, m) => JT.resolveSelection('jt_fr_storm_claim', { tier: 'better', jobMode, taxOn: false, measurements: Object.assign({}, M, m) });
-const now = scope('insurance'), was = scope('insurance', { qtyRules: 2 }), by = (r) => Object.fromEntries(r.lines.map((l) => [l.code, l]));
+const now = scope('insurance', { qtyRules: 3 }), was = scope('insurance', { qtyRules: 2 }), by = (r) => Object.fromEntries(r.lines.map((l) => [l.code, l]));
 const a = by(was), b = by(now), moved = Object.keys(b).filter((c) => a[c] && !near(a[c].quantity, b[c].quantity));
 ok('only tear-off, steep and height labor moves on a storm scope', moved.length > 0 && moved.every((c) => /^LAB (TO|ADR)/.test(c)), moved);
 ok('...and the price falls by that labor only', near(was.totals.retailBeforeOHP - now.totals.retailBeforeOHP, moved.reduce((s, c) => s + a[c].retailTotal - b[c].retailTotal, 0)));

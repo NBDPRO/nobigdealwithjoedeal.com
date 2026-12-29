@@ -75,6 +75,7 @@
   ));
   // One line in the catalog, two places on the roof.
   const ICE_WATER = /^RFG (IWS|IWS-HT|IWS-GAF-WW|IWS-GAF-SG|IWS-TAMKO|RNB-MEM)$/;
+  const OPENINGS = 'Ice barrier around pipes, chimneys and skylights';
   const RIDGE_CAP = /^RFG RIDG(-(ARC|PRE|IMP|GAF|GAF-TT|TAMKO|TAMKO-PL))?$/;
 
   // Printed under the total. Says nothing about the contract: not every contract lists products and colors
@@ -97,18 +98,20 @@
     return (EL && typeof EL.buildContext === 'function' && measurements) ? EL.buildContext(measurements) : null;
   }
 
-  // The eave and valley parts of an ice and water line, counted the way
-  // estimate-logic-engine.js counts the line: the eave rows (or a tenth of the
-  // roof, when that is more, for the openings) plus 3 ft up every valley. A typed
+  // The parts of an ice and water line, counted the way estimate-logic-engine.js
+  // counts it: the eave rows and the openings (or a tenth of the roof for both,
+  // when that is more) plus 3 ft up every valley. A typed
   // quantity, an estimate on the older count, or a roof not measured has no such
   // parts: one row, with no claim about where on the roof it goes.
-  function _iceRows(line, ctx) {
+  function _iceRows(line, ctx, tier) {
     const whole = [{ name: 'Ice barrier', quantity: line.quantity, unit: line.unit }];
     const qty = Number(line.quantity);
     if (!ctx || line.unit !== 'SQ' || line.qtyOverridden || ctx.qtyRules === 1 || !(ctx.eaveLf > 0)) return whole;
     const rows = ctx.eaveLf * 3 * ctx.iceCourses / 100, floor = ctx.sq * 0.10, valley = ctx.valleyLf * 3 / 100;
-    if (Math.abs(Math.max(rows, floor) + valley - qty) > 0.005) return whole;
-    const out = [{ name: floor > rows ? 'Ice barrier at eaves and openings' : 'Ice barrier at eaves', quantity: Math.max(rows, floor) * 100, unit: 'SF' }];
+    const open = tier === 'economy' ? 0 : (ctx.iceOpenSf || 0) / 100, both = rows + open;
+    if (Math.abs(Math.max(both, floor) + valley - qty) > 0.005) return whole;
+    const out = [floor > both ? { name: 'Ice barrier at eaves and openings', quantity: floor * 100, unit: 'SF' } : { name: 'Ice barrier at eaves', quantity: rows * 100, unit: 'SF' }];
+    if (open > 0 && both >= floor) out.push({ name: OPENINGS, quantity: open * 100, unit: 'SF' });
     if (ctx.valleyLf > 0) out.push({ name: 'Valley lining', quantity: ctx.valleyLf, unit: 'LF' });
     return out;
   }
@@ -124,7 +127,7 @@
     lines.forEach((line) => {
       const code = String(line.code || '');
       let rows;
-      if (ICE_WATER.test(code)) rows = _iceRows(line, ctx);
+      if (ICE_WATER.test(code)) rows = _iceRows(line, ctx, estimate.tier);
       else if (RIDGE_CAP.test(code)) {
         // The count takes in the hips unless they have a line of their own (or it is an older count).
         const hips = !!ctx && ctx.hipLf > 0 && ctx.qtyRules !== 1 && !ownHipCap;
