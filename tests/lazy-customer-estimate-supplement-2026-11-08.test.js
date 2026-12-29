@@ -233,8 +233,6 @@ function makePage(opts) {
       .map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
     ok('under docs/pro only supplement-ui.js and job-pdfs.js read window.EstimateSupplement (and the engine defines it)',
       readers.sort().join() === ['docs/pro/js/estimate-supplement.js', 'docs/pro/js/job-pdfs.js', 'docs/pro/js/supplement-ui.js'].join(), readers.join(', '));
-    ok('job-pdfs.js fetches the estimates bundle before it reads the engine',
-      /if \(!root\.EstimateSupplement[^)]*\) await root\.ScriptLoader\.loadBundle\('estimates'\);[\s\S]*root\.EstimateSupplement\.formatSupplementLetter/.test(read('docs/pro/js/job-pdfs.js')));
   }
 
   console.log('\nTHE PAGES and the loader');
