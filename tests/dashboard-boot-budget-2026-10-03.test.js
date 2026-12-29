@@ -655,9 +655,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
-// +1 KB customer page, deliberate (2026-12-29, needs Joe's OK with the merge): #3843, see the dashboard line.
-// CI measured 849 B over. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 1024;
+// +1.5 KB customer page, deliberate (2026-12-29, needs Joe's OK with the merge): #3843, see the dashboard line; the
+// certificate also asks for the years when the signed contract could not be read (about 370 B).
+// CI measured 849 B over before that. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
