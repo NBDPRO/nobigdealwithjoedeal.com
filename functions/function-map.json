@@ -147,6 +147,8 @@
   "invoiceWebhook": "./stripe",
   "jobsMirrorOnLead": "./jobs-mirror",
   "jobsOnJobWrite": "./jobs-mirror",
+  "leadAlertAttachedThumbtack": "./marketplace-alert",
+  "leadAlertAttachedYelp": "./marketplace-alert",
   "leadAlertCalcom": "./lead-alert",
   "leadAlertContact": "./lead-alert",
   "leadAlertEstimate": "./lead-alert",
