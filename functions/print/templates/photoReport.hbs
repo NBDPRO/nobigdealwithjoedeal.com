@@ -231,6 +231,14 @@
 {{/if}}
 {{/each}}
 
+{{!-- ─────────── 7b. SHOTS SKIPPED, WITH THE REASON (photo-report.js _shotsNotTaken) ─────────── --}}
+{{#if notTaken.length}}
+<section class="avoid-break" style="margin-top: var(--s-6);">
+  <h2 class="keep-with-next">Photos not taken</h2>
+  {{#each notTaken}}<p class="pr-prose"><strong>{{this.shot}}</strong>: {{this.why}}</p>{{/each}}
+</section>
+{{/if}}
+
 {{!-- ─────────── 8. CLOSING NOTE ─────────── --}}
 {{#if notes.closing}}
 <section class="avoid-break" style="margin-top: var(--s-6);">

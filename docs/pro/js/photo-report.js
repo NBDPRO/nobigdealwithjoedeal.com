@@ -199,6 +199,9 @@
         return;
       }
 
+      // Shots skipped on the job's photo list, with the reason. Read against every photo, before any is left out.
+      const notTaken = await _shotsNotTaken(lead, photos);
+
       // Honour the rep's drag-rearranged gallery order.
       //
       // persistCustomerPhotoOrder (customer-bootstrap.module.js:1304) writes an
@@ -304,7 +307,7 @@
         const ok = await _tryServerRenderPhotoReport(Object.assign({
           lead, name, before, during, after, other, hasPhases,
           mode: reportMode,
-          allPhotos: photos,
+          allPhotos: photos, notTaken,
         }, build));
         if (ok) return auto ? 'filed' : undefined;
       } catch (e) {
@@ -314,7 +317,7 @@
       // automatic report stops here rather than popping a window unasked.
       if (auto) return 'render-failed';
 
-      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other);
+      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other, notTaken);
 
       // Route through the Universal Document Viewer so the user
       // can Print or Download PDF via the action bar instead of
@@ -349,6 +352,20 @@
       console.error('Photo report failed:', e);
       if (typeof showToast === 'function') showToast('Report generation failed: ' + e.message, 'error');
     }
+  }
+
+  /**
+   * [{ shot, why }] for shots the job's photo list skipped with a reason and that still have no photo
+   * (photo-lists-data.js, flag jobPhotoLists). Reasons pass the same wording filter as a caption. A lead with no
+   * reason on it, or the flag off, is [] with nothing fetched, and the report prints as it always has.
+   */
+  async function _shotsNotTaken(lead, photos) {
+    if (!(window.NBDFlags && window.NBDFlags.enabled('jobPhotoLists')) || !lead || !((lead.roofCheckList && lead.roofCheckList.why) || lead.photoLists)) return [];
+    try {
+      if (!window.NBDPhotoLists && window.ScriptLoader) await window.ScriptLoader.load('js/photo-lists-data.js?v=1');
+      const CW = window.NBDClaimWording, clean = (t) => (CW && typeof CW.cleanText === 'function' ? CW.cleanText(t) : t);
+      return window.NBDPhotoLists.notTaken(lead, photos).map((r) => ({ shot: clean(r.shot), why: clean(r.why) })).filter((r) => r.shot && r.why);
+    } catch (e) { console.warn('[photo-report] skipped shots not read:', e && e.message); return []; }
   }
 
   // Tiny inline HTML escaper for interpolation safety. Captions and
@@ -605,7 +622,7 @@
     return out.slice(0, 8);
   }
 
-  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode, other) {
+  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode, other, notTaken) {
     const isAdjuster = mode === 'adjuster';
     other = other || [];
     const allPhotos  = before.concat(during).concat(after).concat(other);
@@ -1169,6 +1186,11 @@
     <h2 class="section-title">Other Photos<span class="section-count">${other.length} photo${other.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Photographic record of the property.' : 'Photos of your project.'}</p>
     <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other)}</div>
+  </section>` : ''}${(notTaken || []).length ? `
+
+  <section class="section">
+    <h2 class="section-title">Photos not taken</h2>
+    ${notTaken.map((r) => '<p class="section-lead">' + _esc(r.shot) + ': ' + _esc(r.why) + '</p>').join('')}
   </section>` : ''}
 
 </main>
@@ -1715,6 +1737,7 @@
       pairs: O.showPairs ? pairs : [],
       hasAnnotated: sections.some((s) => s.photos.some((p) => p.annotated)),
     };
+    if ((opts.notTaken || []).length) payload.notTaken = opts.notTaken;
 
     const fn = window._httpsCallable(window._functions, 'renderPdf');
     const slug = (name || 'photos').replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
