@@ -237,7 +237,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token } });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -262,7 +262,8 @@ exports.createDealAcceptToken = onCall(
  * freshEstimateLink) both come here, so a refreshed link is checked like the
  * first one. The caller has already decided who may act on the deal and
  * refused an accepted one.
- *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, save? }
+ *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, sender, save? }
+ *     sender { uid, token } of the person sending, for the price floor (quote-floor.js)
  *     uid   whose settings the checks read (the deal's owner on a refresh)
  *     save  (ref, doc, expiresAt) => Promise, to write the token together
  *           with other documents; default: the token alone
@@ -344,14 +345,24 @@ async function mintDealLink(db, o) {
   {
     const okEst = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
     const offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+    let offered = null;
     if (offerEstId) {
       try {
         const os = await db.doc(`estimates/${offerEstId}`).get();
         const oe = os.exists ? (os.data() || {}) : null;
         if (oe && oe.deleted !== true && oe.userId === deal.userId) {
           Object.assign(tierPrices, require('./deal-accepted-tier').dealTierPrices(tierPrices, oe));
+          offered = oe;
         }
       } catch (e) { logger.warn('[createDealAcceptToken] offerable-tier read failed', { msg: e && e.message }); }
+    }
+    // The company's own price floor and house minimum, on every package this link offers: a rep or manager
+    // cannot send under them (quote-floor.js).
+    if (offered) {
+      const floorMsg = await require('./quote-floor').refusalAtSend(db, {
+        est: offered, sender: o.sender, companyId: ownerCompanyId, tiers: VALID_TIERS.filter((t) => tierPrices[t] > 0),
+      });
+      if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     }
   }
 

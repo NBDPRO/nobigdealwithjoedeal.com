@@ -6677,6 +6677,8 @@
   }
 
   function _buildEstimatePayload(format, estimate, meta) {
+    // Which job the monthly line is asked about: never an insurance one (estimate-finalization.js financeFor).
+    const _payEst = Object.assign({}, estimate, { mode: estimate.mode || state.jobMode || null });
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
       || customer.name
@@ -6779,7 +6781,7 @@
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
           // Per-tier monthly payment (off unless the company turns it on and sets a real APR); same helper as the on-screen cards.
-          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal, _payEst, meta) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -6987,7 +6989,7 @@
     // "As low as" monthly line (off unless the company turns it on, 2026-12-17): on each package card above
     // (payLine), or under the Project Total when there are no cards. The note prints once, only with a line.
     const _EF = window.EstimateFinalization;
-    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0)) || null) : null;
+    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0), _payEst, meta) || null) : null;
     const _payShown = tierList ? tierList.some(t => t && t.payLine) : !!totalPayLine;
 
     return {
