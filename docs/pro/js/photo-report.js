@@ -157,6 +157,8 @@
     if (!auto && typeof showToast === 'function') showToast('Building ' + reportMode + ' photo report...', 'ok');
 
     try {
+      // Soft metal and test square lines (flag photoSoftMetal, off), insurance report only.
+      if (reportMode === 'adjuster' && window.NBDFlags && window.NBDFlags.enabled('photoSoftMetal') && window.ScriptLoader) await window.ScriptLoader.load('js/photo-soft-metal.js?v=1');
       // Get lead data
       const lead = (window._leads || []).find(l => l.id === leadId);
       if (!lead) throw new Error('Lead not found');
@@ -644,6 +646,7 @@
               (dmg ? '<div class="ph-row"><span class="ph-k">Damage</span><span class="ph-v">' + _esc(dmg) + (sev ? ' · ' + _esc(sev) : '') + '</span></div>' : '') +
               (cap ? '<div class="ph-cap">' + _esc(cap) + '</div>' : '') +
               (scale ? '<div class="ph-scale">Scale: ' + _esc(scale) + '</div>' : '') +
+              (window.NBDSoftMetal ? window.NBDSoftMetal.reportLines(p, mode).map((l) => '<div class="ph-scale">' + _esc(l) + '</div>').join('') : '') +
               (day ? '<div class="ph-date">' + _esc(day) + '</div>' : '') +
             '</div>' +
           '</div>'
@@ -1542,6 +1545,7 @@
         dateLabel: _dateLabel(p),
         // The rep's scale reference ("chalk circle = 1 test square").
         scaleNote: _scaleNote(p),
+        ...(window.NBDSoftMetal ? { factLines: window.NBDSoftMetal.reportLines(p, mode) } : {}),
         // A marked-up frame has to be declarable, because the attestation says
         // so. photo-editor.js bakes drawn markup into the saved image, so a
         // report that called every frame unmodified was making a false

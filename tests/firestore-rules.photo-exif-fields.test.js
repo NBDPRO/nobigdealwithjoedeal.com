@@ -51,7 +51,7 @@ async function run() {
   const rep = ctx('rep1', { role: 'sales_rep', companyId: 'co-a' });
   const vera = ctx('vera', { role: 'viewer', companyId: 'co-a' });
   const eve = ctx('eve', { role: 'company_admin', companyId: 'co-b' });
-  const { setDoc, addDoc, collection, doc, serverTimestamp } = require('firebase/firestore');
+  const { setDoc, addDoc, updateDoc, collection, doc, serverTimestamp, Timestamp } = require('firebase/firestore');
 
   await env.withSecurityRulesDisabled(async (c) => {
     const f = c.firestore();
@@ -94,10 +94,34 @@ async function run() {
     setDoc(doc(solo, 'photos/P3'), engineDoc('co-a', 'L1', { storagePath: 'photos/someone-else/L1/x.jpg' })));
   await check("another tenant's admin still CANNOT attach to this tenant's lead", 'deny', addDoc(collection(eve, 'photos'), Object.assign(customerDoc('eve', 'L1'), { companyId: 'co-b' })));
 
+  // Soft metal and test square on a photo (2026-12-29, flag photoSoftMetal): the browser may write only the
+  // signed-in person's own uid and the server's time, and a whole number.
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'photos/M1'), { userId: 'rep1', companyId: 'co-a', leadId: 'LR', url: 'https://dl.example/x' }); });
+  const M1 = (db) => doc(db, 'photos/M1');
+  const metal = (extra) => ({ softMetal: Object.assign({ part: 'gutter', seen: ['dents', 'scrapes'], by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
+  const square = (extra) => ({ testSquare: Object.assign({ marks: 7, slope: 'Front', widthFt: 10, heightFt: 10, by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
+  await check('soft metal: the photo\'s owner CAN save it', 'allow', updateDoc(M1(rep), metal()));
+  await check('test square: the photo\'s owner CAN save a count', 'allow', updateDoc(M1(rep), square()));
+  await check('another edit leaves a saved count alone and still saves', 'allow', updateDoc(M1(rep), { location: 'Ridge' }));
+  await check('a count of zero is a count', 'allow', updateDoc(M1(rep), square({ marks: 0 })));
+  await check('a count in somebody else\'s uid', 'deny', updateDoc(M1(rep), square({ by: 'mike' })));
+  await check('soft metal in somebody else\'s uid', 'deny', updateDoc(M1(rep), metal({ by: 'mike' })));
+  await check('a backdated count', 'deny', updateDoc(M1(rep), square({ at: Timestamp.fromMillis(TAKEN) })));
+  await check('changing only the number keeps neither the old who nor the old when', 'deny', updateDoc(M1(rep), { 'testSquare.marks': 30 }));
+  await check('a count that is not a whole number', 'deny', updateDoc(M1(rep), square({ marks: 7.5 })));
+  await check('a count typed as text', 'deny', updateDoc(M1(rep), square({ marks: '7' })));
+  await check('a count with an extra field', 'deny', updateDoc(M1(rep), square({ source: 'ai' })));
+  await check('a count with no name', 'deny', updateDoc(M1(rep), square({ byName: '' })));
+  await check('a metal part not on the list', 'deny', updateDoc(M1(rep), metal({ part: 'roof' })));
+  await check('a cause in place of what is seen', 'deny', updateDoc(M1(rep), metal({ seen: ['hail'] })));
+  await check('a viewer CANNOT save a count', 'deny', updateDoc(M1(vera), square({ by: 'vera' })));
+  await check('clearing a count CAN save', 'allow', updateDoc(M1(rep), { testSquare: null, softMetal: null }));
+  await check('a new photo CANNOT carry a count in somebody else\'s uid', 'deny', addDoc(collection(rep, 'photos'), Object.assign(customerDoc('rep1', 'LR'), square({ by: 'mike' }))));
+
   await env.cleanup();
   const bad = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ✓ ' : '  ✗ ') + r.label + (r.ok ? '' : '  >>> ' + r.note)));
-  console.log('\nphoto EXIF fields rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
+  console.log('\nphoto EXIF, soft metal and test square rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
   if (bad.length) process.exit(1);
 }
 

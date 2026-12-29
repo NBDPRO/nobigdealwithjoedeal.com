@@ -2077,6 +2077,7 @@
       // added. refreshTags() re-renders the same chips + binds their handlers.
       refreshTags();
       refreshAnnList(); // the same for the saved shapes' list and its delete buttons
+      mountSoftMetal();
       render();
 
       // Fit after layout settles — double rAF ensures DOM has painted
@@ -2092,6 +2093,16 @@
       toast('Failed to open editor: ' + err.message, 'error');
       closeEditor();
     }
+  }
+
+  // Soft metal and test square at the end of the panel (photo-soft-metal.js, flag photoSoftMetal, off).
+  // It saves on its own buttons, not with Save or Save Tags. Not without the record: what is saved is unknown.
+  function mountSoftMetal() {
+    if (!S.photoId || !S.recordRead || !window.NBDFlags || !window.NBDFlags.enabled('photoSoftMetal') || !window.ScriptLoader) return;
+    const panel = root.querySelector('.nbd-panel-scroll'), photo = Object.assign({}, S.photoData, { id: S.photoId });
+    window.ScriptLoader.load('js/photo-soft-metal.js?v=1').then(() => {
+      if (window.NBDSoftMetal && panel && panel.isConnected) window.NBDSoftMetal.mount(panel, photo);
+    });
   }
 
   // Sync the brightness/contrast slider positions + value labels from S.
