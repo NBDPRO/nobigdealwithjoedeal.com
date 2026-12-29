@@ -26,6 +26,7 @@ const MAX_LOGINS = 50;
 const MAX_PHOTOS_A_DAY = 200;
 const PHOTOS_SHOWN = 60;
 const PHASES = Object.freeze({ before: 'Before', during: 'During', after: 'After' });
+const SHOWN = Object.freeze(['Property', 'Damage', 'Repair']);   // photos.category (types.js); 'Reference' can be a paper
 const ID_RE = /^[a-f0-9]{32}$/;              // a login's id, and the page's id for one photo
 const JOB_RE = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -133,7 +134,7 @@ function jobView(lead, jobId, job, orders) {
 function photoShown(p, lead, jobId, leadId) {
   if (!p || p.deleted === true || p.leadId !== leadId) return false;
   if (p.companyId ? p.companyId !== tenantOf(lead) : p.userId !== lead.userId) return false;
-  if (p.source === 'homeowner' || (p.category && p.category !== 'Property')) return false;   // a customer's own upload can be any paper
+  if (p.source === 'homeowner' || !SHOWN.includes(p.category || 'Property')) return false;   // a customer's own upload can be any paper
   const active = lead.activeJobId || J.FIRST_JOB_ID;
   if ((p.jobId || active) !== jobId) return false;
   return pathOk(p.storagePath);

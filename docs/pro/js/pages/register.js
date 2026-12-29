@@ -137,8 +137,12 @@ function renderPlanBanner() {
 // verification.
 // ─────────────────────────────────────────────────
 let inviteIntent = false;
+// ?invite=crew (2026-12-29): someone invited to a crew login (js/crew-logins.js). No tenant either; crew.html joins them.
+let inviteDest = '/pro/dashboard.html';
 try {
-  inviteIntent = new URLSearchParams(window.location.search).get('invite') === '1';
+  const invite = new URLSearchParams(window.location.search).get('invite');
+  inviteIntent = invite === '1' || invite === 'crew';
+  if (invite === 'crew') inviteDest = '/pro/crew';
 } catch (_) { /* best-effort */ }
 
 // Access-code failures split into two classes: the visitor's problem (typo,
@@ -239,7 +243,7 @@ async function register(e) {
       // provisioning AND the owner wizard entirely: the dashboard's
       // claimInvite joins them to their team once the email is verified.
       if (inviteIntent) {
-        markSignedIn(); window.location.replace('/pro/dashboard.html');
+        markSignedIn(); window.location.replace(inviteDest);
         return;
       }
       // PILLAR1 Phase 2: turn the account into a real tenant (companies/{uid}
@@ -465,7 +469,7 @@ async function googleRegister() {
     // first, else the setup wizard); code-holders, invitees, and returning
     // users go straight to the dashboard.
     const isNewOwner = !code && isNewUser && !inviteIntent;
-    const dest = isNewOwner ? ownerDest() : '/pro/dashboard.html';
+    const dest = isNewOwner ? ownerDest() : inviteDest;
     document.getElementById('regOk').textContent = (isNewOwner && dest === '/pro/pricing.html')
       ? 'Signed in! Taking you to checkout…'
       : 'Signed in! Taking you to your workspace…';

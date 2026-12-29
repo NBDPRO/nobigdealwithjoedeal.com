@@ -487,6 +487,8 @@
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
+    // Who has a crew login, and who can open this job with one (flag crewLogin; the owner and admins only, the panel checks).
+    if (window.NBDFlags?.enabled('crewLogin')) window.ScriptLoader.load('/pro/js/crew-logins.js?v=1').then(() => window.NBDCrewLogins.render(), () => {});
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
     if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});

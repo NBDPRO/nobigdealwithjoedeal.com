@@ -1799,6 +1799,8 @@ function renderCustomerPhotoStrip() {
     })(photo, esc, { sizes: '160px' });
     html += '<div class="photo-item nbd-photo-item" draggable="true" data-photo-id="' + esc(photo.id) + '" data-photo-idx="' + i + '">'
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
+         // Filed by a crew login (functions/crew-login.js): who took it.
+         + (photo.source === 'crew_login' ? '<span class="crew-by">' + esc(photo.crewName || 'Crew') + '</span>' : '')
          + '</div>';
   }
   html += '</div>';

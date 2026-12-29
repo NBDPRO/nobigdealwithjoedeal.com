@@ -55,9 +55,13 @@ const auth = getAuth(app);
 // The layout preboot (shape-preboot.js) paints the layout cached on this
 // device before Firebase knows who is signed in. Saying who just signed in
 // lets it skip a cache another account left behind (#2467 follow-up D34).
-function goDashboard() {
+// A crew login (2026-12-29) has one page. The dashboard would send it there too (nbd-auth.js), after a blank wait.
+async function isCrewLogin() {
+  try { return !!auth.currentUser && (await auth.currentUser.getIdTokenResult()).claims.role === 'crew'; } catch (_) { return false; }
+}
+async function goDashboard() {
   try { if (auth.currentUser) localStorage.setItem('nbd_signin_uid', auth.currentUser.uid); } catch (_) { /* private mode: the engine corrects it */ }
-  window.location.replace(POST_LOGIN_DEST);
+  window.location.replace((await isCrewLogin()) ? '/pro/crew' : POST_LOGIN_DEST);
 }
 const db = getFirestore(app);
 const functions = getFunctions(app);
@@ -324,8 +328,9 @@ async function doGoogleLogin() {
   try {
     const cred = await signInWithPopup(auth, new GoogleAuthProvider());
     signedIn = true;
-    const profile = await getDoc(doc(db, 'users', cred.user.uid));
-    if (!profile.exists()) {
+    // A crew login may not read users/{uid} at all, and needs no profile here: its own page checks it.
+    const profile = POST_LOGIN_DEST === '/pro/crew' || (await isCrewLogin()) ? null : await getDoc(doc(db, 'users', cred.user.uid));
+    if (profile && !profile.exists()) {
       // No NBD Pro account behind this Google identity. Do NOT write
       // users/{uid} or call createCompany here — sign out and point at signup.
       await signOut(auth);

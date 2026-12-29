@@ -179,6 +179,11 @@
  * @property {TimestampLike=} variantsGeneratedAt
  *   Server timestamp written by image-pipeline when variants land.
  *
+ * @property {string=} source
+ *   Set by the server only, and only on a photo no team member took:
+ *   'homeowner' (their project page) or 'crew_login' (a crew login,
+ *   functions/crew-login.js, with `crewName` and `crewLoginId`).
+ *
  * @property {string=} originalUrl
  *   The pristine pre-annotation camera photo's download URL. Backed up
  *   ONCE, idempotently, the first time the photo editor's flatten-and-
