@@ -994,6 +994,7 @@ async function exportEstimate() {
   <div class="footer"><span>${_tFoot}</span></div>
   </body></html>`;
   // The estimate check (J-104). This builder prices at its own rates, so they are held against the saved ones.
+  if (!window.NBDEstimateCheck && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1');
   if (window.NBDEstimateCheck) {
     const _tier = selectedTier || 'better';
     if (!(await window.NBDEstimateCheck.clear({ paper: 'classic', html, estimate: d, rates: { [_tier]: TIER_RATES[_tier] } }))) return;

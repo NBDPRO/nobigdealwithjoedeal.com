@@ -5,7 +5,8 @@ Every estimate PDF is read before it opens. When something looks wrong the rep s
 
 - **Rules:** `estimateFindings()` in `docs/pro/js/doc-send-checks.js` (twin in `functions/`), the module that already
   checks contracts. Facts in, a list out.
-- **Facts and the question:** `docs/pro/js/estimate-check.js`.
+- **Facts and the question:** `docs/pro/js/estimate-check.js`. Each caller loads it when a PDF is made. It is in no
+  `ScriptLoader` bundle: those lists are boot bytes, and the dashboard is a few bytes from its blocking ceiling.
 - **What the server PDF really printed:** `renderPdf` returns `printed` (text and table rows) for the estimate template.
 - **Test:** `tests/estimate-pdf-check-2026-12-29.test.js`, one section per rule, then the real papers.
 

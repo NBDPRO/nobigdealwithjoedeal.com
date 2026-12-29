@@ -251,8 +251,6 @@
       // 2026-11-18: the fail-closed contract check (flag docEvidenceFoundation); the generator
       // reads window.NBDDocSendChecks at call time, so load order does not matter.
       'js/doc-send-checks.js?v=12',
-      // The estimate check (J-104): the generator asks it before it opens a proposal.
-      'js/estimate-check.js?v=1',
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.
@@ -354,12 +352,10 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=45',
+      'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      // The estimate check (J-104, 2026-12-29): read by both builders before they open a PDF.
-      'js/estimate-check.js?v=1',
-      'js/estimate-v2-ui.js?v=167',
+      'js/estimate-v2-ui.js?v=171',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',

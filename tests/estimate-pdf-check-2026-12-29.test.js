@@ -246,9 +246,10 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
   }
 
   // The classic builder's Export PDF: the real function and its own rows.
+  let classic;
   {
     const src = K.read('docs/pro/js/estimates.js');
-    const run = async (rate, over) => {
+    const run = classic = async (rate, over) => {
       Object.assign(app, { toasts: [], asked: [], opened: [] });
       const box = { window: app.W, showToast: app.W.showToast, console, document: {}, selectedTier: 'better', TIER_RATES: { better: rate }, ROUND_TO_CENTS: 2500, tierLabel: () => 'Preferred',
         _toCents: (n) => Math.round(Number(n) * 100), _fromCents: (n) => n / 100, getLineItems: () => [],
@@ -265,9 +266,10 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
   }
 
   // The Proposal document.
+  let proposal;
   {
     const G = app.W.NBDDocGen;
-    const make2 = async (over) => {
+    const make2 = proposal = async (over) => {
       Object.assign(app, { toasts: [], asked: [], opened: [] });
       await G.generate('proposal', Object.assign({ homeownerName: 'Pat Sample', address: LEAD.address, totalPrice: 6660, warrantyTier: 'better', scopeItems: ['Remove the old roof'], lineItems: [{ description: 'Preferred roof', qty: 1, unit: 'JOB', unitPrice: 6660, total: 6660 }] }, over));
     };
@@ -317,7 +319,7 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
   }
   ok('the buttons say what they do', (fill(app, named('Matching shingles', 5)), await app.UI.finalize('retail-quote'), app.asked[0].o.confirmText === 'Open it anyway' && app.asked[0].o.cancelText === 'Go back and fix it'), app.asked);
   // Seen in a real browser: eight findings pushed both buttons off the screen, so the list scrolls inside the box.
-  ok('a long list scrolls, so both buttons stay on the screen', /\.sa-msg\{[^}]*max-height:\d+vh;overflow-y:auto\}/.test(K.read('docs/pro/js/standalone-compat.js')));
+  ok('a long list scrolls, so both buttons stay on the screen', /\.sa-msg\{[^}]*max-height:\d+vh;overflow:auto\}/.test(K.read('docs/pro/js/standalone-compat.js')));
   {
     fill(app, lineItem);
     await app.UI.finalize('internal-view');
@@ -338,7 +340,31 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
     ok('another company is never held to NBD\'s warranty sentence, name or email', f.needs.pledge === false && f.needs.entity === '' && f.needs.email === '', f.needs);
   }
 
-  section('12. No false alarms');
+  section('12. The check loads when a PDF is made, not with the page');
+  {
+    // The bundle lists are boot bytes, and the dashboard sits at its blocking-byte ceiling (dashboard-boot-budget).
+    ok('it is in no bundle list', !/estimate-check/.test(K.read('docs/pro/js/script-loader.js')));
+    const keep = app.W.NBDEstimateCheck, bad = { lineItems: [{ description: 'Skylight flashing', qty: 1, unit: 'EA', unitPrice: 0, total: 0 }] };
+    const ways = {
+      'the builder': async () => { fill(app, named('Matching shingles', 5)); app.answer = false; await app.UI.finalize('retail-quote'); },
+      'the classic builder': async () => { app.answer = false; await classic(RATES.better - 40); },
+      'the proposal': async () => { app.answer = false; await proposal(bad); },
+    };
+    for (const [who, go] of Object.entries(ways)) {
+      const got = [];
+      app.W.NBDEstimateCheck = undefined;
+      app.W.ScriptLoader = { load: async (src) => { got.push(src); app.W.NBDEstimateCheck = keep; } };
+      await go();
+      ok(who + ' loads it on first use, then asks', got.join() === '/pro/js/estimate-check.js?v=1' && app.asked.length === 1 && app.opened.length === 0, [got, app.asked, app.toasts]);
+      app.W.NBDEstimateCheck = undefined;
+      app.W.ScriptLoader = { load: async () => {} };     // ScriptLoader.load resolves on a failed fetch too
+      await go();
+      ok('…and when it cannot load, the PDF opens and the rep is told it was not checked', app.opened.length === 1 && /was not checked/.test(app.toasts.join()), app.toasts);
+    }
+    app.W.NBDEstimateCheck = keep; app.W.ScriptLoader = undefined; app.answer = true;
+  }
+
+  section('13. No false alarms');
   {
     const names = new Set(), seen = new Set();
     (function walk(v, d) {
