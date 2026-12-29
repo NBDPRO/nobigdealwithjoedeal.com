@@ -192,8 +192,8 @@
   }
   async function remove() {
     if (viewer() || S.busy || !S.id) return;
-    var mine = S, id = S.id;
-    if (typeof w.nbdConfirm !== 'function' || !(await w.nbdConfirm('Delete the view "' + S.name + '"?' + (S.shared ? ' It goes away for everyone it is shared with.' : '') + ' Your customers and numbers are not touched.'))) return;
+    var mine = S, id = S.id, ask = w.nbdConfirm || function (m) { return Promise.resolve(w.confirm(m)); };
+    if (!(await ask('Delete the view "' + S.name + '"?' + (S.shared ? ' It goes away for everyone it is shared with.' : '') + ' Your customers and numbers are not touched.'))) return;
     try { await w.deleteDoc(w.doc(w.db, 'companies', companyId(), 'reportViews', id)); toast('View deleted', 'success'); } catch (e) { toast('That view was not deleted. Try again.', 'error'); return; }
     if (S !== mine) return;
     S.views = (S.views || []).filter(function (v) { return v.id !== id; });

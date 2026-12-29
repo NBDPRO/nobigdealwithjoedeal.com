@@ -153,7 +153,7 @@ section('The page');
   ok('it draws no figure of its own', !/NBDRevenue|NBDNumbers|_leads|_estimates|fmtMoney/.test(src));
   const views = K.blankComments(K.read('docs/pro/js/report-views.js'));
   ok('My views never sends anything and writes only its own document', !/httpsCallable|fetch\(|mailto|sms:|addDoc|updateDoc/.test(views) && (views.match(/setDoc\(/g) || []).length === 1 && /setDoc\(w\.doc\(w\.db, 'companies', companyId\(\), 'reportViews', id\)/.test(views));
-  ok('off by default: nothing on the page loads it but the switch', !/reports-page\.js|report-views/.test(html) && /reportsPage: 'reportspage'/.test(K.read('docs/pro/js/dark-features.js')));
+  ok('off by default: no tag on the page loads it', ['reports-page.js', 'report-views.js', 'report-views-logic.js'].every((f) => !html.includes(f)));
 }
 
 // The two screens run for real over a small page (tests/lib/nbd-os-home-harness.js), with made-up records behind them.

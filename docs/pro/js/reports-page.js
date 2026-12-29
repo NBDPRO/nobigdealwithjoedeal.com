@@ -20,7 +20,7 @@
   var VIEW_FILES = ['js/report-views-logic.js?v=1', 'js/report-views.js?v=1'];
   var TABS = [['money', 'Money'], ['sales', 'Sales'], ['production', 'Production'], ['claims', 'Claims'], ['photo', 'Photo and rep reports'], ['views', 'My views']];
   // Where each panel already on the page belongs, by the id inside it. One that is not listed stays under Sales.
-  var PANELS = { reportsTrendsPanel: 'money', reportsBasicsPanel: 'money', reportsDashboardPanel: 'sales', reportsNumbersPanel: 'sales', leadSourceROIPanel: 'sales',
+  var PANELS = { reportsTrendsPanel: 'money', reportsBasicsWrap: 'money', reportsDashboardPanel: 'sales', reportsNumbersPanel: 'sales', leadSourceROIPanel: 'sales',
     forecastPanel: 'sales', claimOutcomesPanel: 'claims', reportGeneratorContainer: 'photo', myReportsList: 'photo' };
 
   function flag(n) { var F = w.NBDFlags; return !!(F && typeof F.enabled === 'function' && F.enabled(n)); }
