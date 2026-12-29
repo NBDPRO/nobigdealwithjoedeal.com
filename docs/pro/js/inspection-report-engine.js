@@ -340,6 +340,10 @@
         return s + (isFinite(c) ? c : 0);
       }, 0);
 
+      // Facts, limits and findings apart, with a summary (flag roofCheckFindings, off). null = the report as it was.
+      const RF = this._findings();
+      const check = RF && this._checkReport(data);
+
       const html = `
         <!DOCTYPE html>
         <html>
@@ -348,7 +352,7 @@
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>Roof Condition Report</title>
           <style>
-            ${this._getPrintStyles()}
+            ${this._getPrintStyles()}${check ? RF.PRINT_CSS : ''}
           </style>
         </head>
         <body>
@@ -390,7 +394,7 @@
               </div>
             </div>
 
-            <!-- PROPERTY OVERVIEW -->
+            ${check ? RF.summaryHtml(check) : ''}<!-- PROPERTY OVERVIEW -->
             <div class="page">
               <h1>Property Overview</h1>
 
@@ -430,7 +434,7 @@
               </table>
             </div>
 
-            <!-- ROOF COMPONENTS CHECKLIST -->
+            ${check ? RF.partsHtml(check) + RF.notesHtml(check) + RF.photosHtml(check) : `<!-- ROOF COMPONENTS CHECKLIST -->
             <div class="page">
               <h1>Roof Components Checklist</h1>
 
@@ -504,7 +508,7 @@
                 `).join('')}
               </div>
             </div>
-            ` : ''}
+            ` : ''}`}
 
             <!-- RECOMMENDATIONS -->
             ${recommendations ? `
@@ -567,12 +571,12 @@
               <hr style="margin: 40px 0;">
 
               <h2>Disclaimer</h2>
-              <p style="font-size: 11px; line-height: 1.6;">
+              ${check ? RF.smallHtml(check) : `<p style="font-size: 11px; line-height: 1.6;">
                 This report covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.
                 Opinions expressed are those of the roofing contractor and may be subject to change upon further investigation.
                 This report does not provide structural engineering analysis or estimate future maintenance costs.
                 For detailed analysis, consult with a professional engineer or contractor.
-              </p>
+              </p>`}
             </div>
           </div>
         </body>
@@ -1564,6 +1568,12 @@
         return;
       }
 
+      // Flag roofCheckFindings: its file loads the first time the builder opens, never with the flag off.
+      if (window.NBDFlags && window.NBDFlags.enabled('roofCheckFindings')) {
+        if (!window.NBDRoofFindings && window.ScriptLoader) await window.ScriptLoader.load('js/roof-check-findings.js?v=1');
+        if (window.NBDRoofFindings) window.NBDRoofFindings.reset();
+      }
+
       // Initialize wizard state
       const state = {
         leadId,
@@ -1587,7 +1597,7 @@
       return `
         <div class="report-builder">
           <style>
-            ${this._getBuilderStyles()}
+            ${this._getBuilderStyles()}${this._findings() ? this._findings().FORM_CSS : ''}
           </style>
 
           <div class="builder-header">
@@ -1835,7 +1845,9 @@
             </div>
           </form>
 
-          <h3 style="margin-top: 30px;">Roof Components Checklist</h3>
+          ${this._findings() ? `<h3 class="rf-title">Roof parts</h3>
+          <p class="rf-note">Open a part to fill it in. A part with nothing filled in stays off the report.</p>
+          <div id="components-checklist">${this._findings().formHtml(ROOF_COMPONENTS, CONDITIONS, state.data.components)}</div>` : `<h3 style="margin-top: 30px;">Roof Components Checklist</h3>
           <p style="font-size:12px;color:#666;margin-bottom:10px;">Rate each component you inspected. Leave the condition blank to omit a component from the report.</p>
           <div id="components-checklist">
             ${ROOF_COMPONENTS.map(comp => {
@@ -1851,7 +1863,7 @@
                 </div>
               `;
             }).join('')}
-          </div>
+          </div>`}
 
           <h3 style="margin-top: 30px;">Estimated Scope of Work (optional)</h3>
           <p style="font-size:12px;color:#666;margin-bottom:10px;">Items recommended for repair or replacement. Area &amp; severity fill the inspection report's scope table; the costs total into its "Estimated total scope value".</p>
@@ -2496,6 +2508,7 @@
       }
 
       if (step === 2 && state.templateId === 'full-inspection') {
+        if (this._findings()) this._findings().bind(container.querySelector('#components-checklist'));
         container.querySelector('#btn-add-scope')?.addEventListener('click', () => {
           this._collectCurrentStep(container, state);
           if (!Array.isArray(state.data.estimatedWork)) state.data.estimatedWork = [];
@@ -2565,6 +2578,7 @@
       if (!pool.length) {
         grid.innerHTML = '<p style="color:#666;font-size:13px;">No photos found for this lead. Add photos from the Photos tab to include them in the report.</p>';
         state.data.photos = [];
+        this._photoPartStep(grid, state);
         return;
       }
 
@@ -2586,7 +2600,8 @@
         description: p.caption || p.description || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
         aiAnalysis: p.aiAnalysis || null,
         // "Oct 4, 2026 · 2:14 PM · On-site" (2026-10-04) — never coordinates.
-        stamp: this._photoStamp(this._stampSource(p))
+        stamp: this._photoStamp(this._stampSource(p)),
+        ...(this._findings() ? this._findings().photoFields(p) : {})
       });
 
       // First visit: default-select all so reports aren't accidentally empty.
@@ -2614,8 +2629,10 @@
             if (rp && rp.url) chosen.push(rp);
           });
           state.data.photos = chosen;
+          this._photoPartStep(grid, state);
         });
       });
+      this._photoPartStep(grid, state);
     },
 
     /**
@@ -2659,7 +2676,7 @@
           const notes = row.querySelector('.comp-notes')?.value || '';
           if (condition || notes) components[name] = { condition, notes };
         });
-        d.components = components;
+        d.components = this._findings() ? this._findings().collect(container) : components;
         const scope = [];
         container.querySelectorAll('#scope-items-container .scope-item').forEach(row => {
           const area = (row.querySelector('.scope-area')?.value || '').trim();
@@ -2888,11 +2905,12 @@
       showToast('Rendering report…', 'info');
 
       const fn = window._httpsCallable(window._functions, 'renderPdf');
+      const base = payload.check ? 'Roof-Check-' : 'Inspection-';
       const slug = (payload.leadName || 'inspection').replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
       // Tenant-resolved prefix. Same class as the estimate/photo-report server
       // renders: functions/render-pdf.js takes this string verbatim, so it is
       // what lands on the homeowner's or adjuster's disk.
-      const _inspBase = 'Inspection-' + slug + '-' + payload.reportNumber + '.pdf';
+      const _inspBase = base + slug + '-' + payload.reportNumber + '.pdf';
       const filename = window._tenantFileName ? await window._tenantFileName(_inspBase) : _inspBase;
 
       const r = await fn({
@@ -2930,7 +2948,8 @@
       if (!lead) return null;
 
       const leadName = (lead.name && String(lead.name).trim()) || 'Customer';
-      const reportNumber = 'INS-' + Date.now().toString().slice(-6);
+      const check = this._findings() ? this._checkReport(this._claimSafe(d)) : null;
+      const reportNumber = (check ? 'RC-' : 'INS-') + Date.now().toString().slice(-6);
 
       // Components → findings rows (only those with a recorded condition).
       const findings = [];
@@ -3118,12 +3137,14 @@
         photoPairs,
         // D-2.5 cover fields
         coverPhoto:    (photos[0] && photos[0].url) || null,
-        coverCaption:  (photos[0] && photos[0].caption) || (photos[0] && photos[0].area) || null,
+        // With the findings on, only words a person typed (never an AI caption).
+        coverCaption:  check ? this._findings().houseWords(((d.photos || [])[0] || {}).typed) || null : (photos[0] && photos[0].caption) || (photos[0] && photos[0].area) || null,
         coverTagline:  'Where your roof<br>stands today.',
         coverSub:      'A visual record of the property on the day we checked it — components, conditions, and the scope we recommend bringing the roof back to standard.',
         preparedFor,
         preparedBy,
         projectMeta,
+        ...(check ? { check } : {}),
       };
     },
 
@@ -3281,6 +3302,23 @@
         phone: d.phone || base.phone,
         email: d.email || base.email
       });
+    },
+
+    /** js/roof-check-findings.js when its flag is on and it has loaded, else null (every report as it was). */
+    _findings() {
+      const RF = window.NBDRoofFindings;
+      return RF && RF.on() ? RF : null;
+    },
+
+    /** The homeowner's words for the parts, the summary and the photos: one object for the page and the PDF. */
+    _checkReport(d) {
+      return this._findings().report({
+        parts: ROOF_COMPONENTS, components: d.components, damage: d.damageAssessment, photos: d.photos, photoParts: d.photoParts
+      });
+    },
+
+    _photoPartStep(grid, state) {
+      if (state.templateId === 'full-inspection' && this._findings()) this._findings().photoStep(grid, state.data);
     },
 
     /**

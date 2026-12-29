@@ -115,7 +115,8 @@ function makeStore(user, claims, profileLoaded) {
     ymd: localDay,
     async load() {
       const snap = await getDocs(formats());
-      const rows = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+      // The ready sentences for roof checks (roof-check-findings.js) are kept here too; they have their own editor.
+      const rows = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id })).filter((r) => r.category !== 'roofFindings');
       const byNew = (a, b) => ((b.updatedAt && b.updatedAt.seconds) || 0) - ((a.updatedAt && a.updatedAt.seconds) || 0);
       return {
         templates: rows.filter((r) => r.kind === 'template').sort(byNew).map((r) => Object.assign(r, { updatedText: savedText(r.updatedAt) })),
