@@ -961,6 +961,9 @@ async function verifyOTPCode() {
 var _otpSkipBusy = false;
 var _otpSkipDone = false;
 
+// Which consent wording this copy of the page showed (functions/tcpa-consent.js consentVersionShown).
+function _consentShown() { return document.getElementById('tcpaConsent').getAttribute('data-consent-version') || ''; }
+
 async function skipOtpAndRequestCall(btn) {
   if (_otpSkipBusy || _otpSkipDone || _otpVerified) return;
 
@@ -1017,6 +1020,7 @@ async function skipOtpAndRequestCall(btn) {
     // optional (2026-10-15), so false is a normal value here: the lead is
     // saved and Joe is alerted, and the server sends no automatic text.
     tcpaConsent: consent === true,
+    tcpaConsentShown: _consentShown(),
     requestType: 'otp_skipped_call_request'
   };
 
@@ -1234,7 +1238,8 @@ function _step1Fields() {
     lon: funnelData.lon,
     firstName: document.getElementById('firstName').value.trim(),
     phone: document.getElementById('phoneNumber').value.trim(),
-    tcpaConsent: document.getElementById('tcpaConsent').checked === true
+    tcpaConsent: document.getElementById('tcpaConsent').checked === true,
+    tcpaConsentShown: _consentShown()
   };
 }
 function _saveStartedLead() {
@@ -1365,6 +1370,7 @@ async function submitAndGetEstimate() {
     // false: stored explicitly either way so the record is audit-ready and the
     // SMS-ack trigger texts only a lead that ticked it.
     tcpaConsent: document.getElementById('tcpaConsent').checked === true,
+    tcpaConsentShown: _consentShown(),
     ballpark: funnelData.ballpark,
     // Ask for the one-time grant the thank-you screen's optional questions
     // (and photos) are saved with — see saveFollowUp.
