@@ -114,6 +114,7 @@
       // because the callable addresses the lead subcollection.
       shareable: !legacy && d.source === 'photo_report'
         && typeof d.storagePath === 'string' && !!d.storagePath,
+      shareEnds: toDate(d.shareExpiresAt),
       shareUrl: (typeof d.shareUrl === 'string' && /^https?:/i.test(d.shareUrl)) ? d.shareUrl : '',
       reportNumber: (typeof d.reportNumber === 'string' && d.reportNumber) ? d.reportNumber : '',
       deleted: d.deleted === true,
@@ -268,6 +269,10 @@
       bits.push('Awaiting signature');
     } else if (doc.source === 'signed_upload' || doc.source === 'dnd_upload') {
       bits.push('Uploaded');
+    }
+    // A photo report's link, on or run out (customer-doc-open.js turns it off).
+    if (doc.shareUrl && doc.shareEnds && window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder')) {
+      bits.push((doc.shareEnds > Date.now() ? 'Shared link is on until ' : 'Shared link ran out ') + doc.shareEnds.toLocaleDateString());
     }
     return bits.join(' · ');
   }
@@ -579,7 +584,7 @@
     e.preventDefault();
     var is = function (a) { return btn.getAttribute(a); };
     if ((is('data-doc-cosign') || is('data-doc-unlink')) && window.NBDRole && !window.NBDRole.guard()) return;
-    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=2').catch(function () {});
+    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=3').catch(function () {});
     if (!window.NBDDocOpen) {
       if (typeof showToast === 'function') showToast('That did not load. Check your signal and try again', 'error');
     } else if (is('data-doc-unlink')) window.NBDDocOpen.cancelLink(is('data-doc-unlink'), btn);
@@ -957,6 +962,7 @@
     refresh: refresh,
     call: _docCallable,
     render: render,
+    dialog: _dlg,
     fetchAll: fetchAll,
     normalize: normalize
   };

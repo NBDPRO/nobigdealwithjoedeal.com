@@ -1422,6 +1422,7 @@
     "draw-reticle-css-scope.test.js",
     "upgrade-price-settings.test.js",
     "upgrades-builder-card.test.js",
+    "photo-report-builder-parts-2026-12-29.test.js",
     "deposit-rule.test.js",
     "deposit-rule-properties-2026-11-07.test.js",
     "deposit-over-2000-2026-12-17.test.js",
