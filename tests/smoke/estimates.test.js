@@ -216,11 +216,14 @@ section('Phase 1b: V2 builder mobile step navigation + always-visible total');
   // The bar's total mirrors the grand total in BOTH renderScope branches
   // (empty state + priced), so it never shows a stale number. Since the
   // review of #1763 (2026-09-25) both print through _fmtTotal — cents when
-  // the total has them (upgrade tax) — and must stay the SAME formatter.
+  // the total has them (upgrade tax) — and must stay the SAME formatter. Since
+  // 2026-12-29 (J-099) both print one string, made once: that total, or a dash
+  // while the company's saved roof rates have not loaded.
   assert('live total mirrored into the step bar (both branches)',
     /mT0\.textContent = '\$0'/.test(src)
-    && /totalEl\.textContent = _fmtTotal\(estimate\.total\)/.test(src)
-    && /mT\.textContent = _fmtTotal\(estimate\.total\)/.test(src));
+    && /const totalText = ratesOff \? '—' : _fmtTotal\(\(rateStop \? replay : estimate\)\.total\);/.test(src)
+    && /totalEl\.textContent = totalText;/.test(src)
+    && /mT\.textContent = totalText;/.test(src));
   // Reopen lands on Review (look-at-it step); fresh estimates on Setup.
   assert('open() starts at Review for reopen, Setup for fresh',
     /setMobileStep\(opts\.estimateId \? 3 : 1\)/.test(src));
