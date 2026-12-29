@@ -46,6 +46,9 @@
  *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
  *                                              left to register each TAMKO warranty and the year's count,
  *                                              platform company's owner only, J-090, 2026-12-28)
+ *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
+ *                                              shingle wrapper photo is in, 2026-12-28; the customer page
+ *                                              loads it from production.js)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -87,7 +90,8 @@
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
-    tamko: ['js/tamko-load.js?v=2']
+    tamko: ['js/tamko-load.js?v=2'],
+    shinglecheck: ['js/shingle-color-check.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -105,7 +109,8 @@
     rehashRecap: 'rehashrecap',
     roofCheckPhotos: 'roofcheck',
     quickProposal: 'quickproposal',
-    tamkoRegistrations: 'tamko'
+    tamkoRegistrations: 'tamko',
+    shingleColorCheck: 'shinglecheck'
   };
   var requested = {};
 
