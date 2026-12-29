@@ -327,7 +327,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
-      'js/estimate-catalog-xactimate.js?v=16',
+      'js/estimate-catalog-xactimate.js?v=17',
       'js/estimate-logic-engine.js?v=20',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -370,7 +370,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=29',
+      'js/job-templates-data.js?v=30',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
