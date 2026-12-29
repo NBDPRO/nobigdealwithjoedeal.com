@@ -230,7 +230,7 @@ const browserSays = (w, est, lead) => {
     ok('three read as a list', Supp.seePhotos([7, 4, 1]) === 'See photos 1, 4 and 7.' && Supp.seePhotos([]) === '');
     ok('claim wording and the word "match" are taken out, and the rep is told where', !/negotiat|match/i.test(t) && /Rotted under the old felt\./.test(t) && j(out.removed) === j(['Added item 2 justification', 'Supplement reason']), j(out.removed));
     ok('no unit cost, markup, setting, note or original photo address', !/token=ORIGINAL|secret|4448|0\.25|CostPerUnit|markup|margin|settings/i.test(t) && !/\b(3\.19|1\.71|1\.11|0\.77|2\.05|6\.40?|1\.37|0\.83|3\.99)\b/.test(t), (t.match(/token=ORIGINAL|secret|4448|markup|margin/i) || [])[0]);
-    ok('a photo carries its number, its picture and the lines it backs, nothing else', p.photos.every((x) => j(Object.keys(x)) === j(['n', 'src', 'lines'])));
+    ok('a photo carries its number, its picture, the lines it backs and its place as a heading, nothing else', p.photos.every((x) => j(Object.keys(x)) === j(['n', 'src', 'lines', 'heading'])) && p.photos[0].heading === 'Place not recorded' && p.storm === null);
     const old = Object.assign({}, sup, { settingsSnapshot: null });
     ok('saved with no settings: the rate its own totals show, so the amounts hold', j(pack(old).payload.added.map((l) => l.amount)) === j(p.added.map((l) => l.amount)));
     ok('a code reason with no section on file claims none', pack(Object.assign({}, sup, { addedItems: [Object.assign({}, sup.addedItems[2], { codeRefs: {} })] })).payload.added[0].why === '');
@@ -241,7 +241,9 @@ const browserSays = (w, est, lead) => {
     'feature_flags/_default': {}, 'feature_flags/rep': { crewSupplementPdfs: true }, 'feature_flags/mgr': { crewSupplementPdfs: true }, 'feature_flags/own': { crewSupplementPdfs: true }, 'feature_flags/other': { crewSupplementPdfs: true }, 'feature_flags/view': { crewSupplementPdfs: true }, 'feature_flags/rep2': { crewSupplementPdfs: true }, 'feature_flags/plat': { crewSupplementPdfs: true },
     'companyProfile/co': { brand: { legalName: 'Sample Roofing LLC', contact: { phone: '555-0199', email: 'office@example.test' } } },
     'leads/L1': LEAD, 'estimates/e1': DIRTY, 'supplements/s1': sup, 'leads/L1/jobs/j1/orders/o1': ORDERS[0],
-    'photos/p1': { leadId: 'L1', companyId: 'co', userId: 'rep', lat: 39.1, lng: -84.5, url: pics('p1')[0].url, urls: { full: 'https://firebasestorage.googleapis.com/v0/b/' + BUCKET + '/o/photos%2Frep%2F_variants%2Fp1_full.webp?alt=media&token=CLEANCOPY' } },
+    'leads/L1/storm_proofs/w1': { companyId: 'co', userId: 'rep', provider: 'noaa', lat: 39.1, lng: -84.5, radiusMi: 3, daysBack: 365, hitCount: 2, address: LEAD.address, verifiedAt: Date.UTC(2026, 11, 29), strongestHit: { at: '2026-05-01T22:10:00Z', sizeInches: 1.25, lat: 39.12, lng: -84.5, source: 'Trained Spotter' }, wind: null },
+    'users/rep': { displayName: 'Rae Rep', email: 'rae@example.test' },
+    'photos/p1': { leadId: 'L1', companyId: 'co', userId: 'rep', location: 'Ridge', capturedAt: Date.UTC(2026, 4, 2, 18, 14), capturedAtSource: 'exif', lat: 39.1, lng: -84.5, url: pics('p1')[0].url, urls: { full: 'https://firebasestorage.googleapis.com/v0/b/' + BUCKET + '/o/photos%2Frep%2F_variants%2Fp1_full.webp?alt=media&token=CLEANCOPY' } },
     'photos/p2': { leadId: 'L1', companyId: 'co', userId: 'rep', url: pics('p2')[0].url, urls: { full: pics('p2')[0].url }, storagePath: 'photos/rep/p2.jpg', gps: { lat: 39.1 } },
     'photos/p3': { leadId: 'L9', companyId: 'co', userId: 'rep', url: pics('p3')[0].url, urls: { full: 'https://firebasestorage.googleapis.com/v0/b/' + BUCKET + '/o/photos%2Frep%2F_variants%2Fp3_full.webp' } },
     'photos/p4': { leadId: 'L1', companyId: 'elsewhere', userId: 'x', url: pics('p4')[0].url, storagePath: 'photos/x/p4.jpg' },
@@ -276,6 +278,7 @@ const browserSays = (w, est, lead) => {
     const srow = Object.values(W.docs).find((d) => d && d.source === 'supplement_packet_pdf');
     ok('the packet draws its lines, reasons, total and photos', /Hip and ridge cap/.test(hs) && /See photos 1 and 2\./.test(hs) && /Supplement total/.test(hs) && (hs.match(/<img src=/g) || []).length >= 2);
     ok('a photo prints from the copy with its place taken out, or is made again without it, never from the file as shot', /CLEANCOPY/.test(hs) && hs.includes(esc('data:image/jpeg;base64,' + Buffer.from('CLEAN').toString('base64'))) && !/token&#x3D;ORIGINAL|39\.1/.test(hs));
+    ok('the packet draws the photos by place, the photo log and the saved storm record, with no position on the page', /<h3 class="sp-place">Ridge<\/h3>/.test(hs) && /Photo Log/.test(hs) && /May 2, 2026, 2:14 PM/.test(hs) && /Rae Rep/.test(hs) && /Date not recorded/.test(hs) && /Storm Record/.test(hs) && /reported at 1\.25 inches/.test(hs) && !/39\.1|84\.5|rae@/.test(hs), hs.slice(hs.indexOf('Photo Log'), hs.indexOf('Photo Log') + 900));
     ok('a photo from another customer or company is left out, and the rep is told', /3 photos couldn’t be read/.test(s.notes.join(' ')) && !/p3_full|photos\/x/.test(hs), j(s.notes));
     ok('and it is kept on the job as supplement 2', !!srow && /^Supplement #2 packet, /.test(srow.name) && srow.supplementId === 's1');
     ok('a homeowner can’t be shown either one, even if someone turns sharing on', [row[1], srow].every((d) => !Policy.isDocVisibleToHomeowner(Object.assign({}, d, { sharedWithHomeowner: true }))));

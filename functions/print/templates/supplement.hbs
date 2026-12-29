@@ -2,8 +2,8 @@
   SUPPLEMENT PACKET (2026-12-29). One PDF for the insurer's adjuster: the letter,
   the lines and their numbered photos.
   Payload: functions/supplement-packet.js build() and nothing else. Every amount
-  arrives as printed text; no unit cost, markup, place or file address reaches
-  this template.
+  arrives as printed text; no unit cost, markup, GPS position or file address
+  reaches this template.
 --}}
 <section class="sp-top avoid-break">
   <div>
@@ -93,11 +93,34 @@
   <h2>Photos</h2>
   <div class="sp-photos">
     {{#each photos}}
+    {{#if this.heading}}<h3 class="sp-place">{{this.heading}}</h3>{{/if}}
     <figure class="avoid-break">
       <img src="{{this.src}}" alt="Photo {{this.n}}">
       <figcaption><strong>Photo {{this.n}}</strong>{{#if this.lines}}: {{this.lines}}{{/if}}</figcaption>
     </figure>
     {{/each}}
   </div>
+</section>
+<section>
+  <h2 class="keep-with-next">Photo Log</h2>
+  <p class="meta">{{photoLog.note}}</p>
+  <table class="sp-lines sp-log">
+    <thead><tr><th class="sp-n">#</th><th>Place</th><th>Date and time taken</th><th>Added by</th><th>Original file</th></tr></thead>
+    <tbody>
+      {{#each photoLog.rows}}<tr class="avoid-break"><td>{{this.n}}</td><td>{{this.place}}</td><td>{{this.taken}}</td><td>{{this.by}}</td><td>{{this.original}}</td></tr>{{/each}}
+    </tbody>
+  </table>
+</section>
+{{/if}}
+
+{{#if storm}}
+<section class="avoid-break">
+  <h2>Storm Record</h2>
+  <div class="kv-grid">
+    {{#each storm.facts}}
+    <div class="kv"><div class="kv-label">{{this.label}}</div><div class="kv-value">{{this.value}}</div></div>
+    {{/each}}
+  </div>
+  <p class="meta">{{storm.note}}</p>
 </section>
 {{/if}}

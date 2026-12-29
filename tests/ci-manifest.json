@@ -184,6 +184,7 @@
     "nbd-os-system-2026-11-06.test.js",
     "ds-cloud-win-streak-2026-11-14.test.js",
     "nbd-os-tenant-mark-2026-11-08.test.js",
+    "supplement-photo-log-and-writer-2026-12-29.test.js",
     "nbd-os-boot-mark-2026-11-14.test.js",
     "nbd-os-close-window-2026-11-14.test.js",
     "nbd-os-window-polish-2026-11-14.test.js",

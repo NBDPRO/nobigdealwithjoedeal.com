@@ -12,12 +12,15 @@
  *
  * payload() copies the fields named in it and no others. The saved supplement holds our unit costs, the markup and the
  * settings it was priced with: none of them leaves here. A line shows its amount, not a material and labor split,
- * because the labor half of that split is what labor costs the company. Photos carry a number and nothing else: no
- * place, no caption, no date and no address of the file they came from.
+ * because the labor half of that split is what labor costs the company. Photos are grouped by the place saved with each
+ * one and numbered straight through; the log at the back (supplement-evidence.js) gives each number its place, date,
+ * who added it and whether the first file is kept. No caption, no GPS position and no address of a file. A storm record
+ * prints only when the server saved one on the job.
  */
 'use strict';
 
 const { cleanText } = require('./claim-wording-filter');
+const Ev = require('./supplement-evidence');
 
 // The word itself stays off a claim paper, whatever it is about (Joe's rule). The shared filter holds the same rule
 // once claims wording ships; until then this keeps it here.
@@ -62,6 +65,8 @@ function lineCents(sup, it) {
 
 const photoIds = (it) => (Array.isArray(it && it.photos) ? it.photos : []).map((p) => str(p && typeof p === 'object' ? p.id : p)).filter((id) => /^[A-Za-z0-9_-]{1,128}$/.test(id));
 const linesOf = (sup) => [].concat(Array.isArray(sup.addedItems) ? sup.addedItems : [], Array.isArray(sup.modifiedItems) ? sup.modifiedItems : []).filter((x) => x && typeof x === 'object');
+/** The code section a line prints: a code line's own, or one that was typed. */
+const lineCode = (it, address) => (kindOf(it) === 'code' ? codeRefFor(it, address) : str(it && it.codeRef));
 /** Every photo on the supplement, once, in the order its lines name them. */
 const photoOrder = (sup) => [...new Set([].concat(...linesOf(sup).map(photoIds)))];
 
@@ -72,7 +77,8 @@ function seePhotos(ns) {
 }
 
 /**
- * { sup, est, lead, photos: Map id → src, fmtQty, fmtDate, nowMs, preparedBy, company } → { payload, removed }.
+ * { sup, est, lead, photos: Map id → src, photoFacts: Map id → { place, taken, by, kept, marked }, storms: [saved storm
+ *   records], fmtQty, fmtDate, nowMs, preparedBy, company } → { payload, removed, stormSay }.
  * photos holds only pictures that are safe to print (job-paper-pdf.js photoSources).
  */
 function build(d) {
@@ -85,15 +91,19 @@ function build(d) {
     return t;
   };
   const address = flat(est.customerAddress || est.address || est.addr || lead.address, 200);
-  const numbers = new Map();
-  photoOrder(sup).filter((id) => d.photos && d.photos.has(id)).slice(0, MAX_PHOTOS).forEach((id) => numbers.set(id, numbers.size + 1));
+  const numbers = new Map(), about = new Map();
+  photoOrder(sup).filter((id) => d.photos && d.photos.has(id)).slice(0, MAX_PHOTOS).forEach((id) => {
+    const f = (d.photoFacts && d.photoFacts.get(id)) || {};
+    about.set(id, { place: say('Photo place', f.place, 80), taken: flat(f.taken, 80), by: say('Photo added by', f.by, 60), kept: f.kept === true, marked: f.marked === true });
+  });
+  Ev.orderByPlace([...about.keys()], (id) => about.get(id).place).forEach((id) => numbers.set(id, numbers.size + 1));
   const usedBy = new Map();
 
   const line = (it, i, added) => {
     const what = (added ? 'Added item ' : 'Quantity adjustment ') + (i + 1), code = flat(added ? it.code : it.originalCode, 40);
     const unit = flat(it.unit, 20), kind = kindOf(it);
     const name = say(what + ' name', it.name, 200) || code || what;
-    const ref = added ? say(what + ' code reference', kind === 'code' ? codeRefFor(it, address) : it.codeRef, 200) : '';
+    const ref = added ? say(what + ' code reference', lineCode(it, address), 200) : '';
     const ns = [...new Set(photoIds(it).map((id) => numbers.get(id)).filter(Boolean))];
     ns.forEach((n) => usedBy.set(n, (usedBy.get(n) || []).concat(name)));
     return {
@@ -130,24 +140,34 @@ function build(d) {
   const foundText = !found ? '' : found === all.length
     ? ` ${found === 1 ? 'It was' : 'They were'} found during the work and could not be seen at the first inspection.`
     : ` ${found} of the ${all.length} ${found === 1 ? 'was' : 'were'} found during the work and could not be seen at the first inspection.`;
-  const photos = [...numbers.entries()].map(([id, n]) => ({ n, src: d.photos.get(id), lines: [...new Set(usedBy.get(n) || [])].join('; ') }));
+  let last = null;
+  const photos = [...numbers.entries()].map(([id, n]) => {
+    const g = Ev.groupOf(about.get(id).place) || Ev.NO_PLACE, heading = last !== null && g.toLowerCase() === last ? '' : g;
+    last = g.toLowerCase();
+    return { n, src: d.photos.get(id), lines: [...new Set(usedBy.get(n) || [])].join('; '), heading };
+  });
+  const log = [...numbers.entries()].map(([id, n]) => Ev.logRow(n, about.get(id)));
+  const { storm, say: stormSay } = Ev.stormRecord(d.storms, day ? day[0] : '');
+  if (storm) storm.facts.forEach((f) => { f.value = say('Storm record', f.value, 300) || '—'; });
+  const opening = say('Opening words', sup.opening, 600);
   const made = sup.createdAt && typeof sup.createdAt.toMillis === 'function' ? sup.createdAt.toMillis() : Date.parse(str(sup.createdAt));
   const date = fmtDate(Number.isFinite(made) ? made : d.nowMs);
 
   return {
-    removed,
+    removed: [...new Set(removed)], stormSay,
     payload: {
       docNumber: 'Supplement #' + (Math.round(num(sup.version)) || 1), date, facts, total: money(total),
       letter: [
         `Dear ${adjuster || 'Adjuster'},`,
+        ...(opening ? [opening] : []),
         `This supplement asks for the lines below for the repair of the above property. Each line says why it is requested.${foundText} Pricing follows the same method as the original scope.`,
         'We respectfully request approval of the itemized supplement below.' + (photos.length ? ' Each line names the photos that support it by number. The photos follow the lines.' : ''),
       ],
-      added, adjusted, summary, photos, delta: origC > 0 ? `Delta from original: ${(total / origC * 100).toFixed(1)}% increase` : '',
+      added, adjusted, summary, photos, photoLog: { rows: log, note: Ev.logNote(log) }, storm, delta: origC > 0 ? `Delta from original: ${(total / origC * 100).toFixed(1)}% increase` : '',
       sign: { contractor: flat(d.preparedBy, 100), company: flat(d.company, 120), date, adjuster, carrier },
       terms: 'This supplement is submitted in good faith. Pricing is consistent with the original estimate methodology and reflects current market rates. Thank you for your timely review.',
     },
   };
 }
 
-module.exports = { build, photoOrder, seePhotos, lineCents, REASONS, MAX_PHOTOS };
+module.exports = { build, photoOrder, seePhotos, lineCents, lineCode, REASONS, MATCHING, MAX_PHOTOS };

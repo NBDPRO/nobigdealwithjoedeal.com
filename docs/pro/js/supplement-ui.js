@@ -220,7 +220,7 @@
     // failed fetch is asked for again on the next tap (ScriptLoader drops the
     // dead tag), so the toast below says to tap again.
     if (!window.EstimateSupplement && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=12'); }
+      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=13'); }
       catch (e) { console.warn('[supplement-ui] estimate-supplement.js failed to load:', e && e.message); }
     }
     if (!window.EstimateSupplement) {
@@ -269,6 +269,8 @@
     }
     modal.innerHTML = _renderModalBody();
     _wireModalEvents(modal);
+    // The words on each line and the draft writer, with its flag on (supplement-writer.js).
+    if (window.NBDFlags?.enabled('supplementWriter')) window.ScriptLoader.load('/pro/js/supplement-writer.js?v=1').then(() => window.NBDSupplementWriter.attach(modal, _currentSupplement), () => {});
   }
 
   function _renderModalBody() {

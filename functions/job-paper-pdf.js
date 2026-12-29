@@ -2,7 +2,8 @@
  * functions/job-paper-pdf.js: two more PDFs from one job (ADD-50, 2026-12-29).
  *
  *   crewSheet    the crew's build sheet from the signed estimate (crew-sheet-pdf.js)
- *   supplement   a saved insurance supplement as one packet: letter, lines, numbered photos (supplement-packet.js)
+ *   supplement   a saved insurance supplement as one packet: letter, lines, numbered photos and their log, the storm
+ *                record saved on the job (supplement-packet.js, supplement-evidence.js)
  *
  * renderPdf calls prepare() for these two templates, prints the payload it returns, and calls file() to keep the PDF on
  * the job. The caller names a customer and, if it wants, an estimate or a supplement. Every word on the paper is read
@@ -19,6 +20,7 @@
 
 const Crew = require('./crew-sheet-pdf');
 const Supp = require('./supplement-packet');
+const Ev = require('./supplement-evidence');
 const { photoAllowed } = require('./estimate-pages');
 const { strippedUrl } = require('./customer-photo-url');
 const LAP = require('./lead-artifact-paths');
@@ -31,6 +33,7 @@ const KINDS = {
 };
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_ORIGINAL_BYTES = 25 * 1024 * 1024;
+const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
 
 /** Does this record belong to the customer's company? A record with no company is its writer's: the customer's own rep. */
 function sameTenant(rec, lead, companyId) {
@@ -39,28 +42,78 @@ function sameTenant(rec, lead, companyId) {
   return !!rec.userId && rec.userId === lead.userId;
 }
 
+/** A photo saved on this customer, by this company, or null. */
+async function photoOf(id, db, lead, leadId, companyId) {
+  if (!ID.test(String(id || ''))) return null;
+  const s = await db.doc('photos/' + id).get(), p = s.exists ? (s.data() || {}) : null;
+  return !p || p.deleted === true || p.deletedAt || p.leadId !== leadId || !sameTenant(p, lead, companyId) ? null : p;
+}
+
+/** What the photo log says about each one that printed: Map id → { place, taken, by, kept, marked }. */
+async function photoFacts(found, ctx, lead, leadId) {
+  const { db, bucket } = ctx, memo = new Map(), names = new Map(), out = new Map();
+  const nameOf = async (uid) => {
+    if (!ID.test(str(uid))) return '';
+    if (!names.has(uid)) {
+      const s = await db.doc('users/' + uid).get(), u = s.exists ? (s.data() || {}) : {};
+      names.set(uid, str(u.displayName || u.name || [u.firstName, u.lastName].filter(Boolean).join(' ')));
+    }
+    return names.get(uid);
+  };
+  // Kept: the record holds the first file's fingerprint (photo-original.js) and a file of that same size is there now.
+  const kept = async (p) => {
+    const first = p.originalPhotoId ? await photoOf(p.originalPhotoId, db, lead, leadId, ctx.companyId) : p;
+    if (!first || !/^[0-9a-f]{64}$/.test(str(first.originalSha256)) || !(first.originalBytes > 0)) return false;
+    const path = first.originalStoragePath || (first.isAnnotated === true ? '' : first.storagePath);
+    if (!path || !(await LAP.photoObjectAllowed(db, path, first, memo))) return false;
+    const [meta] = await bucket.file(path).getMetadata();
+    return Number(meta.size) === first.originalBytes;
+  };
+  await Promise.all([...found].map(async ([id, p]) => {
+    const by = await nameOf(p.userId).catch(() => ''), has = await kept(p).catch(() => false);
+    out.set(id, { place: Ev.placeOf(p), taken: Ev.takenText(p, ctx.nowMs), by: Ev.addedBy(p, by), kept: has, marked: p.isAnnotated === true || !!p.originalPhotoId });
+  }));
+  return out;
+}
+
 /**
  * The supplement's photos as pictures safe to print: Map id → src. Only photos saved on this customer, by this company.
  * The copy with its location taken out is used when there is one; otherwise the picture is made again here without it.
- * The address of the file as the phone wrote it is never returned.
+ * The address of the file as the phone wrote it is never returned. found (a Map) gets each printed photo's record.
  */
-async function photoSources(ids, ctx, lead, leadId) {
+async function photoSources(ids, ctx, lead, leadId, found) {
   const { db, bucket } = ctx, ok = photoAllowed(bucket.name), out = new Map(), memo = new Map();
   for (const id of ids.slice(0, Supp.MAX_PHOTOS)) {
     try {
-      const s = await db.doc('photos/' + id).get(), p = s.exists ? (s.data() || {}) : null;
-      if (!p || p.deleted === true || p.deletedAt || p.leadId !== leadId || !sameTenant(p, lead, ctx.companyId)) continue;
+      const p = await photoOf(id, db, lead, leadId, ctx.companyId);
+      if (!p) continue;
       const copy = strippedUrl(p);
-      if (copy && ok(copy) && /(%2F|\/)_variants(%2F|\/)/i.test(copy)) { out.set(id, copy); continue; }
+      if (copy && ok(copy) && /(%2F|\/)_variants(%2F|\/)/i.test(copy)) { out.set(id, copy); if (found) found.set(id, p); continue; }
       const path = p.storagePath || p.path;
       if (!path || !(await LAP.photoObjectAllowed(db, path, p, memo))) continue;
       const file = bucket.file(path), [meta] = await file.getMetadata();
       if (Number(meta.size) > MAX_ORIGINAL_BYTES) continue;
       const jpeg = await ctx.reencode((await file.download())[0], 'jpeg', { maxEdge: 1600 });
       out.set(id, 'data:image/jpeg;base64,' + jpeg.toString('base64'));
+      if (found) found.set(id, p);
     } catch (_) { /* a photo that can't be read is left out, and the rep is told how many */ }
   }
   return out;
+}
+
+/** The customer, when this person may open it for their own company. ctx: { db, uid, token, companyId, mayOpen, HttpsError } */
+async function openCustomer(id, ctx) {
+  const { db, uid, token, companyId, HttpsError } = ctx, leadId = String(id || '');
+  const no = (code, message) => { throw new HttpsError(code, message); };
+  if (!ID.test(leadId)) no('invalid-argument', 'leadId required');
+  const read = async (path) => { const s = await db.doc(path).get(); return s.exists ? Object.assign({}, s.data(), { id: s.id }) : null; };
+  const lead = await read('leads/' + leadId);
+  // The same answer for a customer that isn't there and one that isn't theirs.
+  // A platform admin opens any customer elsewhere; this paper carries the caller's own company, so not here.
+  const mine = !!lead && (await ctx.mayOpen(db, token || {}, uid, lead)) && (lead.companyId ? lead.companyId === companyId : lead.userId === uid || (token || {}).role !== 'admin');
+  if (!mine) no('permission-denied', 'You can’t open this customer.');
+  if (lead.deleted === true) no('not-found', 'Customer not found');
+  return { lead, leadId, read };
 }
 
 /**
@@ -74,15 +127,7 @@ async function prepare(kind, ask, ctx) {
   if (!KINDS[kind]) no('invalid-argument', 'Unknown paper');
   if (String((token || {}).role || '').toLowerCase() === 'viewer') no('permission-denied', 'View-only access can’t make this PDF.');
   if (!(await ctx.flagOn(FLAG))) no('failed-precondition', 'This PDF is switched off.');
-  const leadId = String(a.leadId || '');
-  if (!ID.test(leadId)) no('invalid-argument', 'leadId required');
-  const read = async (path) => { const s = await db.doc(path).get(); return s.exists ? Object.assign({}, s.data(), { id: s.id }) : null; };
-  const lead = await read('leads/' + leadId);
-  // The same answer for a customer that isn't there and one that isn't theirs.
-  // A platform admin opens any customer elsewhere; this paper carries the caller's own company, so not here.
-  const mine = !!lead && (await ctx.mayOpen(db, token || {}, uid, lead)) && (lead.companyId ? lead.companyId === companyId : lead.userId === uid || (token || {}).role !== 'admin');
-  if (!mine) no('permission-denied', 'You can’t open this customer.');
-  if (lead.deleted === true) no('not-found', 'Customer not found');
+  const { lead, leadId, read } = await openCustomer(a.leadId, ctx);
   if (!company.footerName) no('failed-precondition', 'Add your company name in Settings first. It prints on every page.');
   const rows = (s) => s.docs.map((x) => Object.assign({}, x.data(), { id: x.id }));
   const K = KINDS[kind], notes = [], more = (n, one, many) => (n === 1 ? one : n + ' ' + many);
@@ -112,12 +157,14 @@ async function prepare(kind, ask, ctx) {
     if (!Array.isArray(sup.addedItems) && !Array.isArray(sup.modifiedItems)) no('failed-precondition', 'That supplement has no lines yet.');
     const est = ID.test(String(sup.parentEstimateId || '')) ? await read('estimates/' + sup.parentEstimateId) : null;
     const own = est && est.leadId === leadId && sameTenant(est, lead, companyId) ? est : null;
-    const ids = Supp.photoOrder(sup), photos = await photoSources(ids, ctx, lead, leadId);
-    const out = Supp.build({ sup, est: own, lead, photos, fmtQty: Crew.fmtQty, fmtDate, nowMs, company: company.footerName,
+    const found = new Map(), ids = Supp.photoOrder(sup), photos = await photoSources(ids, ctx, lead, leadId, found);
+    const [facts, storms] = await Promise.all([photoFacts(found, ctx, lead, leadId), db.collection('leads').doc(leadId).collection('storm_proofs').get().then(rows)]);
+    const out = Supp.build({ sup, est: own, lead, photos, photoFacts: facts, storms: storms.filter((r) => sameTenant(r, lead, companyId)), fmtQty: Crew.fmtQty, fmtDate, nowMs, company: company.footerName,
       preparedBy: (own && own.preparedBy) || (company.isNbd ? 'Joe Deal' : company.footerName) });
     if (!out.payload.added.length && !out.payload.adjusted.length) no('failed-precondition', 'That supplement has no lines yet.');
     payload = out.payload;
     if (out.removed.length) notes.push('Claim-wording rules took text out of: ' + out.removed.join('; ') + '.');
+    if (out.stormSay) notes.push(out.stormSay);
     const missing = ids.length - out.payload.photos.length;
     if (missing) notes.push(more(missing, 'One photo', 'photos') + ' couldn’t be read, so ' + (missing === 1 ? 'it isn’t' : 'they aren’t') + ' in the packet.');
     about = { name: 'Supplement #' + (Math.round(Number(sup.version)) || 1) + ' packet', supplementId: supId, estimateId: own ? own.id : null, jobId: null };
@@ -137,4 +184,4 @@ async function file(prepared, pdf, ctx) {
   return id;
 }
 
-module.exports = { FLAG, KINDS, prepare, file, photoSources, sameTenant };
+module.exports = { FLAG, KINDS, prepare, file, openCustomer, photoOf, photoSources, sameTenant };
