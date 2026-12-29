@@ -1127,7 +1127,7 @@ window.NBDDocGen = {
     if (!this._docSendGate(type, data, html)) return;
     // The estimate check (J-104, estimate-check.js): a proposal is a priced estimate the homeowner signs. It warns only.
     if (type === 'proposal' && !data._isBlankPreview && !data._handFill && (window.NBDEstimateCheck || window.ScriptLoader)) {
-      if (!window.NBDEstimateCheck && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1');
+      if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
       if (!window.NBDEstimateCheck) { if (typeof showToast === 'function') showToast('This estimate was not checked. Read it through before it goes out.', 'warning'); }
       else if (!(await window.NBDEstimateCheck.clear({ paper: 'proposal', html, lines: [], pledge: this._jobWarrantyText(data) === null }))) return;
     }

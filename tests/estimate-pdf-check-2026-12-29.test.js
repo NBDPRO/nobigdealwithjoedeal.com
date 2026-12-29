@@ -357,9 +357,13 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
       await go();
       ok(who + ' loads it on first use, then asks', got.join() === '/pro/js/estimate-check.js?v=1' && app.asked.length === 1 && app.opened.length === 0, [got, app.asked, app.toasts]);
       app.W.NBDEstimateCheck = undefined;
-      app.W.ScriptLoader = { load: async () => {} };     // ScriptLoader.load resolves on a failed fetch too
-      await go();
-      ok('…and when it cannot load, the PDF opens and the rep is told it was not checked', app.opened.length === 1 && /was not checked/.test(app.toasts.join()), app.toasts);
+      const told = [];
+      for (const load of [async () => {}, async () => { throw new Error('offline'); }]) {     // the real loader resolves on a failed fetch
+        app.W.ScriptLoader = { load };
+        await go();
+        told.push(app.opened.length === 1 && /was not checked/.test(app.toasts.join()));
+      }
+      ok('…and when it cannot load, the PDF opens and the rep is told it was not checked', told.join() === 'true,true', app.toasts);
     }
     app.W.NBDEstimateCheck = keep; app.W.ScriptLoader = undefined; app.answer = true;
   }

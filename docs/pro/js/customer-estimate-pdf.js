@@ -278,7 +278,7 @@
     var w = root || {}, said = [], write = pdf.text;
     pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
     draw(pdf, est, opts);
-    if (!w.NBDEstimateCheck && w.ScriptLoader) await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1');
+    if (!w.NBDEstimateCheck && w.ScriptLoader) try { await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
     if (w.NBDEstimateCheck) return w.NBDEstimateCheck.clear({ paper: 'customer', text: said.join(' '), estimate: est, rows: checkRows(est, opts && opts.rows) });
     if (typeof w.showToast === 'function') w.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
     return true;

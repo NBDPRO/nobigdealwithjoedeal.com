@@ -6587,7 +6587,7 @@
   // The estimate check (J-104, estimate-check.js): true = open the PDF. It warns; it never changes the estimate.
   async function _estimateCheck(paper, estimate, html, server) {
     // Loaded on first use: the bundle lists are boot bytes on every page load.
-    if (!window.NBDEstimateCheck && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1');
+    if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
     if (!window.NBDEstimateCheck) {
       if (typeof window.showToast === 'function') window.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
       return true;
