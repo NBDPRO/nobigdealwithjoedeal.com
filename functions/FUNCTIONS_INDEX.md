@@ -101,6 +101,7 @@ If you add a new export, list it here so the next audit doesn't have to re-deriv
 | `previewAiPersona` | onCall | T-4 live persona preview for Settings → AI Texting |
 | `resolveAddress` | onCall | D2D address engine — geocode/normalize a knocked address (handlers/geocode.js) |
 | `attachStormProof` | onCall | Attaches hail/wind history proof to the caller's lead (handlers/storm-proof.js) |
+| `propertyFacts` | onCall | "Property facts" on a customer card (property-facts.js, 2026-12-29): FEMA flood zone at the lead's pin and the last City of Cincinnati building permit. The lead's own company only; 60/hour; App Check; two allow-listed public hosts, no key; kept 30 days per company. Never reads or returns an owner name. Refuses while flag `propertyFacts` is off |
 | `getAdjusterTacticBoard` | onCall | Adjuster tactic board read for the caller's claim (handlers/adjuster-board.js, #1137) |
 | `reserveCompanyPrefix` | onCall | Pillar 1 — reserves the tenant's unique customer-ID doc prefix (handlers/provisioning.js, claims-scoped) |
 | `sendEmail` | onRequest | Generic Resend email send — ID-token verified + 60/hr/IP rate limit. Per-request `kind` → commercial (default) / transactional; a commercial send to an address on the tenant's email_suppressions register answers 403 `unsubscribed` (503 `suppression_unverified` when the register can't be read), checked BEFORE the limiters; commercial sends get the unsubscribe footer + RFC 8058 List-Unsubscribe headers (functions/email-suppression.js) |

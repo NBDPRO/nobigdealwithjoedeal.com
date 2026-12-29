@@ -481,6 +481,7 @@ const VERDICTS = {
   // Reel Studio (2026-10-04): the same requireSocialManager gate (viewer / rep / manager refused).
   reelStartUpload: 'role-gated', reelJobMedia: 'role-gated', reelCreate: 'role-gated', reelConfirmPrivacy: 'role-gated',
   reelApplyBlur: 'role-gated', reelRetry: 'role-gated', reelToPosts: 'role-gated', reelAiImagePost: 'role-gated',
+  propertyFacts: 'read', // 2026-12-29: public flood and permit records, no vendor bill, nothing written to the lead
   attachStormProof: 'refused', backfillAnalytics: 'refused', claimInvite: 'self',
   cleanupE2ETestData: 'role-gated', convertUnmatchedSms: 'role-gated',
   createCalendarFeedToken: 'refused', createCompany: 'self', createConnectAccount: 'role-gated',

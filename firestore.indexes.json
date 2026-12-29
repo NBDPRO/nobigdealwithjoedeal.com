@@ -1417,6 +1417,13 @@
       "indexes": []
     },
     {
+      "_comment": "Property facts (2026-12-29): companies/{id}/propertyFacts rows (server-only, no address in them) carry expireAt = read time + 30 days; the callable treats them as stale then. TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
+      "collectionGroup": "propertyFacts",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "_comment": "Supplier price ledger slice 6 (2026-12-20): retail_shelf_cache/{id} public shelf prices (server-only) carry expireAt = fetch time + 30 days; the check itself treats them as stale after the tenant's staleAfterDays. TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
       "collectionGroup": "retail_shelf_cache",
       "fieldPath": "expireAt",

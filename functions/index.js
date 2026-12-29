@@ -133,6 +133,8 @@ exports.reverifyCompanyKnocks = reverifyKnocksHandlers.reverifyCompanyKnocks;
 // frozen leads/{id}/storm_proofs subcollection.
 const stormProofHandlers = require('./handlers/storm-proof');
 exports.attachStormProof = stormProofHandlers.attachStormProof;
+// Flood zone and City of Cincinnati permits on a customer card (2026-12-29). Refuses while flag propertyFacts is off.
+exports.propertyFacts = require('./property-facts').propertyFacts;
 
 // Admin / team-management callables
 const adminHandlers = require('./handlers/admin');
