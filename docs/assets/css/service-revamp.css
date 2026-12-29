@@ -22,17 +22,16 @@
 
 /* ── hero ───────────────────────────────────────────────────────────── */
 .service-hero.svc-hero { position: relative; overflow: hidden; }
+/* Photo heroes (2026-12-29): the photo is shown whole at a size it can hold, never as a full-window backdrop.
+ * Before, an 800 px job photo was stretched across the window behind the headline, so it looked soft and
+ * tightly cropped. Phones and tablets: photo on top, words under it. Computers (1024px up, at the end of
+ * this file): words left, a 4:3 photo right. Files: /assets/images/service-heroes/<service>-{800,1200,1600}. */
 .service-hero.svc-hero--photo { padding-top: 0; padding-bottom: 32px; min-height: 0; }
 .service-hero.svc-hero--photo::before { display: none; }
-.svc-hero-img { position: absolute; inset: 0; display: block; z-index: 0; }
-.svc-hero-img img { width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: center 40%; display: block; }
-.svc-hero-img::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(18,34,61,.10) 0%, rgba(18,34,61,.25) 16%, rgba(18,34,61,.88) 36%, #12223d 62%);
-}
-.svc-hero--photo .hero-inner { position: relative; z-index: 1; padding-top: 170px; }
+.svc-hero-img { position: relative; z-index: 0; display: block; width: 100vw; margin-left: calc(50% - 50vw); aspect-ratio: 3 / 2; max-height: 440px; overflow: hidden; background: #1a3057; }
+.svc-hero-img img { width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: center; display: block; }
+.svc-hero--photo .hero-inner { position: relative; z-index: 1; padding-top: 24px; }
 .svc-hero--photo .hero-badge { display: none; }
-.svc-hero--photo h1 { text-shadow: 0 2px 18px rgba(18,34,61,.55); }
 .svc-hero--photo h1 span { color: #dd875f; }
 .svc-hero-cap {
   position: absolute; z-index: 2; top: 14px; left: 16px;
@@ -197,10 +196,11 @@
   .storm-band { padding: 48px 16px; }
 }
 @media (min-width: 1024px) {
-  .service-hero.svc-hero--photo { min-height: 600px; display: flex; align-items: flex-end; padding-bottom: 64px; }
-  .svc-hero--photo .hero-inner { padding-top: 140px; }
-  .svc-hero-img::after { background: linear-gradient(90deg, rgba(18,34,61,.95) 0%, rgba(18,34,61,.82) 40%, rgba(18,34,61,.75) 45%, rgba(18,34,61,.62) 51%, rgba(18,34,61,.46) 57%, rgba(18,34,61,.32) 63%, rgba(18,34,61,.22) 69%, rgba(18,34,61,.15) 75%); }
-  .svc-hero-cap { top: auto; bottom: 24px; left: auto; right: 5%; }
+  .service-hero.svc-hero--photo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: 56px; align-items: center; padding: 56px max(5%, calc((100% - 1240px) / 2)); }
+  .svc-hero--photo .hero-inner { grid-column: 1; grid-row: 1; padding-top: 0; }
+  .svc-hero--photo h1 { font-size: clamp(2.8rem, 4.6vw, 4.25rem); }
+  .svc-hero-img { grid-column: 2; grid-row: 1; width: 100%; margin-left: 0; max-height: none; aspect-ratio: 4 / 3; border-radius: 8px; }
+  .svc-hero-cap { position: relative; top: auto; left: auto; grid-column: 2; grid-row: 1; align-self: end; justify-self: start; margin: 0 0 14px 14px; }
   .svc-cta .btn-primary { min-height: 60px; }
   .svc-alt { text-align: left; }
 }
@@ -219,3 +219,23 @@
    (under the 4.5:1 AA floor), so source links there are white and underlined like the body copy's links.
    The .svc-alt "Call Joe" link above was never meant to match: it keeps its own white (.svc-alt a). */
 .combo-hero:has(> .hv) .combo-hero-content p:not(.svc-alt) a:not([class]) { color: #fff; }
+
+/* Job photos further down (2026-12-29), computers and tablets only; phones keep the swipe row above.
+ * Cards: the whole 4:3 photo instead of a 230px slice, and the town line sits on the card's bottom edge
+ * so a short card has no blank block under it. One lone card, and one lone before-and-after pair, fill the
+ * row with the photo left and the words right (each used to leave the right side of the section empty). */
+@media (min-width: 769px) {
+  .nbd-recent-jobs .gallery > .project { display: flex; flex-direction: column; }
+  .nbd-recent-jobs .gallery > .project .project-body { display: flex; flex-direction: column; align-items: flex-start; flex: 1; }
+  .nbd-recent-jobs .gallery > .project .project-meta { margin-top: auto; padding-top: 10px; }
+  .nbd-recent-jobs .gallery > .project .project-img { height: auto; aspect-ratio: 4 / 3; }
+}
+@media (min-width: 900px) {
+  .nbd-recent-jobs .gallery > .project:only-child { display: grid; grid-template-columns: 400px minmax(0, 1fr); max-width: none; }
+  .nbd-recent-jobs .gallery > .project:only-child .project-body { align-self: center; }
+  .nbd-ba .bac-grid-one { grid-template-columns: minmax(0, 1fr); }
+  .nbd-ba .bac-grid-one .bac { display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); align-items: center; }
+  .nbd-ba .bac-grid-one .bac-cap { padding: 28px 40px; font-size: .95rem; }
+  .nbd-ba .bac-grid-one .bac-cap strong { font-size: 1.2rem; line-height: 1.35; margin-bottom: 8px; }
+  .nbd-ba .bac-grid-one .bac-loc { margin-top: 10px; }
+}
