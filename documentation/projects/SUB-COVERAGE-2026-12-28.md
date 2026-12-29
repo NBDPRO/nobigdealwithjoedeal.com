@@ -1,0 +1,32 @@
+# Sub coverage warning (flag `subCoverage`), 2026-12-28
+
+Joe, 2026-12-28 (J-087): warn when a subcontractor's insurance falls short of what a program asks. It warns and
+never blocks a job. Ships dark. Builds on [Sub paperwork](SUB-PAPERWORK-2026-10-19.md).
+
+## What it does
+
+| Piece | Where |
+| --- | --- |
+| Rules and screen | `docs/pro/js/sub-coverage.js` (one file) |
+| What the company asks for: a liability limit, up to four names on the policy, waiver of subrogation, workers' comp from every sub, who to tell before a sub starts | `companies/{id}/settings/subCoverage` |
+| Each sub's answers: `glLimitCents`, `coverageNamed`, `coverageWaiver`, `coverageToldOn` | `companies/{id}/subs/{subId}`, edited on Expenses > Sub paperwork > the sub |
+| The warning on a job | Production, beside the certificate warning, wherever a sub is picked |
+| Tests | `tests/sub-coverage-2026-12-28.test.js`, `tests/sub-coverage-ui-2026-12-28.test.js`, `tests/firestore-rules.sub-paperwork.test.js` |
+
+- Nothing typed = nothing asked = no warning. No program's name, number or wording is in this repo: each company
+  types what its own agreement asks for.
+- Judged on the job's first day, so a workers' comp certificate that ends before the job is caught early.
+- The liability certificate's own end date is not repeated: Production already warns about it.
+- Only the owner and a `company_admin` change either side; everybody in the company who sees a sub sees the warning.
+- Nothing is sent. "Told" is a day the owner types after telling the program.
+
+## Turning it on
+
+Both flags, on one login's `feature_flags/{uid}` first: `subPaperwork` (the screen the answers are typed on) and
+`subCoverage`. Then Expenses > Sub paperwork > What you ask subs to carry > Set it up.
+
+## Left out
+
+- The subcontractor agreement's wording is untouched. Whether it should require these terms is an attorney question.
+- Commercial auto and completed-operations terms: add them if a program asks and the certificate shows them.
+- The daily paperwork watch (`functions/sub-paperwork-watch.js`) still watches dates only.

@@ -447,10 +447,18 @@ function decideFinalDraft(ctx) {
   }
 
   const t = IFE.invoiceTotalsFromEstimate(est0, { estimateValue: CER.estimateValue });
-  const totalCents = Math.round(Number(t.total) * 100);
+  const contractCents = Math.round(Number(t.total) * 100);
+  if (!(contractCents > 0)) return { action: 'skip', reason: 'no_total', jobId };
+  // The change orders both sides signed (Joe, 2026-12-28), the rule the rep's
+  // own Create Invoice uses. ctx.supplementCents: every supplement on the estimate.
+  const earlier = IFE.jobEarlierBills(invoices, jobId, jobOpts);
+  const co = CER.changeOrderPlan(lead, { est: est0, jobs: ctx.jobs, takenCents: earlier.takenCents.concat(ctx.supplementCents || []) });
+  const w = IFE.applyChangeOrders(t, co, earlier.supplementCents);
+  const totalCents = Math.round(Number(w.total) * 100);
   if (!(totalCents > 0)) return { action: 'skip', reason: 'no_total', jobId };
 
   const plan = IFE.planJobInvoice(totalCents, invoices, jobId, jobOpts);
+  if (co.bill.length && plan.credits) plan.credits = IFE.changeOrderCredits(plan.credits, contractCents);
   if (plan.action === 'open') {
     if (plan.reason === 'billed_in_full') {
       const live = mine.filter(IFE.isLiveInvoice);
@@ -460,7 +468,7 @@ function decideFinalDraft(ctx) {
     return { action: 'use_existing', invoiceId: plan.invoiceId, jobId, reason: plan.reason };
   }
 
-  const billed = IFE.applyJobCredits({ items: t.items, subtotal: t.subtotal, tax: t.tax, total: t.total }, plan.credits);
+  const billed = IFE.applyJobCredits({ items: w.items, subtotal: w.subtotal, tax: t.tax, total: w.total }, plan.credits);
   const nowMs = Number(ctx.nowMs) || Date.now();
   const ky = J.classifyLead(lead, est0).kyInsurance === true;
   const invoice = {
@@ -472,7 +480,7 @@ function decideFinalDraft(ctx) {
     customerPhone: est0.customerPhone || lead.phone || '',
     status: 'draft',
     items: billed.items,
-    subtotal: t.subtotal,
+    subtotal: w.subtotal,
     tax: t.tax,
     taxRate: t.taxRate,
     total: billed.total,
@@ -490,7 +498,7 @@ function decideFinalDraft(ctx) {
     viewedAt: null,
     notes: '',
     depositTerms: '',
-    depositRepNote: '',
+    depositRepNote: CER.changeOrderNote(co, { taxed: Number(t.tax) > 0 }),
     // Informational, like the rep's invoice: the pay link is still held by
     // createStripePaymentLink (ky-pay-link-gate) and every surface's
     // payUrlUnlessHeld until the Kentucky window has run.

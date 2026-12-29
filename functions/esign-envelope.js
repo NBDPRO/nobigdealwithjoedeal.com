@@ -231,10 +231,10 @@ async function dispatchToSigner(db, ref, envelopeId, env, signers, uid, opts) {
       throw new HttpsError('failed-precondition', ESL.SIGN_EMAIL_NOT_ON_RECORD);
     }
   }
-  const { link, token, expiresAtMs } = await IO.mintSignerLink(db, envelopeId, env, signer);
+  const { link, token, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, envelopeId, env, signer);
   let mail = { emailed: false, stubbed: false, error: null };
   if (o.sendEmail !== false) {
-    mail = await IO.emailLink(env, signer, link);
+    mail = await IO.emailLink(env, signer, link, { ttlDays });
     if (mail.error && mail.error !== 'no email') {
       // Do NOT swallow this into a cheerful response. The old path told the
       // rep "still sending" on a hard failure and never showed the link, so
@@ -718,6 +718,9 @@ exports.sendEstimateEnvelope = onCall(
     const { safeDepositPlan } = require('./deposit-plan-view');
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
+    // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).
+    const lapsed = ESL.linkEnd({ nowMs: Date.now(), days: 1, est, timeZone }).refuse;
+    if (lapsed) throw new HttpsError('failed-precondition', lapsed);
     const address = est.addr || est.address || lead.address || '';
     const title = ('Roofing Contract — ' + (address || signers[0].name)).slice(0, 200);
 
@@ -1188,8 +1191,8 @@ exports.submitEsignEnvelope = onRequest(
     if (next) {
       let mail = { emailed: false };
       try {
-        const { link, expiresAtMs } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next);
-        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link);
+        const { link, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next);
+        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link, { ttlDays });
         const remindersOn = !!(env.reminders && env.reminders.enabled) && !!next.email && env.sendEmails !== false;
         await envRef.set({
           status: 'sent',

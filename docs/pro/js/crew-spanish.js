@@ -21,7 +21,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = 1;
+  const VERSION = 2;
 
   // [Spanish, every English name it stands for, exactly as the catalog writes it]
   const TERMS = [
@@ -94,7 +94,8 @@
     ['Metal del alero a la canaleta (gutter apron)', 'Gutter Apron (F-5 Profile)'],
     ['Metal para la limahoya, perfil W (valley)', 'Valley Metal W-Profile'],
     ['Metal abierto de aluminio para la limahoya (valley)', 'Valley Metal Open-Style Aluminum'],
-    ['Limahoya cerrada, tejida (woven valley)', 'Closed Valley (Woven)'],
+    ['Limahoya cerrada con tejas (closed valley)', 'Closed Valley (Shingled)'],
+    ['Limahoya cerrada, tejida (woven valley)', 'Closed Valley (Woven)'],   // quotes saved before 2026-12-28
     ['Tapajuntas escalonado de aluminio (step flashing)', 'Step Flashing Aluminum'],
     ['Contratapajuntas (counter flashing)', 'Counter Flashing'],
     ['Tapajuntas de pared frontal (headwall)', 'Headwall Flashing (Apron)'],
