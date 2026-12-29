@@ -412,14 +412,15 @@ section('Team visibility: estimates readable by company_admin/manager (rules + c
 {
   const rules = read(path.join(ROOT, 'firestore.rules'));
   const estBlock = rules.slice(rules.indexOf('match /estimates/'),
-                              rules.indexOf('match /estimates/') + 2400);
+                              rules.indexOf('match /estimates/') + 2900);
   // Rule: every company reader (admin/manager/viewer) reads the tenant's estimates.
   assert('estimates rule grants isCompanyReader a company-scoped read',
     /allow read:[\s\S]{0,240}isCompanyReader\(\)[\s\S]{0,160}resource\.data\.companyId == myCompanyId\(\)/.test(estBlock));
   // Delete stays owner-only (not widened with read).
   // 2026-09-25 (Jo's decision B): and the owner must not be a viewer.
   assert('estimates delete stays owner-only (and never a viewer)',
-    /allow delete:\s*if \(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\);/.test(estBlock));
+    // 2026-12-29: and not while its finished job is locked (recordUnlocked).
+    /allow delete:\s*if \(\(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\)\) && recordUnlocked\(\);/.test(estBlock));
   // Create pins companyId to the caller's tenant (no cross-tenant injection).
   assert('estimates create pins companyId to the caller tenant',
     /allow create:[\s\S]{0,240}request\.resource\.data\.companyId == request\.auth\.token\.get\(\s*['"]companyId['"]/.test(estBlock));

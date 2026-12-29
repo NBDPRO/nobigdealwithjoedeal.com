@@ -135,7 +135,7 @@
      stay BEFORE dashboard-bootstrap.module.js (deferred scripts and modules
      run in document order): it installs the accessors the bootstrap then
      assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=13"></script>
+<script defer src="js/role-gate.js?v=14"></script>
 <!-- 2026-09-29: the "Join team / Not now" prompt claimInvite now requires of
      anyone who owns a company. Before the bootstrap, which calls it. -->
 <script defer src="js/invite-join.js?v=1"></script>
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=491"></script>
+<script src="js/script-loader.js?v=508"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=99"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=100"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -6468,7 +6468,7 @@
 <script defer src="js/customer-estimate-rows.js?v=23"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
-<script defer src="js/customer-photo-hub.js?v=5"></script>
+<script defer src="js/customer-photo-hub.js?v=6"></script>
 <!-- Mobile job-detail Voice Intel tab. voice-intelligence.js's initVoiceIntel
      is an ES export; this bridge exposes it as window.VoiceIntel for the
      classic dashboard-actions.js mount/unmount wiring to call. -->
@@ -7562,7 +7562,7 @@
 <script defer src="js/claim-core.js?v=9"></script>
 <!-- Job Checklist panel reuse (mobile Details tab) — not loaded on this
      page before. -->
-<script defer src="js/customer-checklist.js?v=61"></script>
+<script defer src="js/customer-checklist.js?v=62"></script>
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>

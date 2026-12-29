@@ -4420,7 +4420,12 @@
       if (!(await getDocs(query(collection(db,'leads',id,'documents'), where('signedAt','!=',null), limit(1)))).empty) return 'Kept: it has a signed document.';
     } catch(e) { return false; }
     try { await deleteDoc(doc(db,'leads',id)); return true; }
-    catch(e) { console.error('permanentDelete error:', e && e.code, e); return false; }
+    catch(e) {
+      console.error('permanentDelete error:', e && e.code, e);
+      const R = window.NBDRole;
+      const why = (R && R.explainLocked) ? await R.explainLocked(e, doc(db,'leads',id)) : e;
+      return why && why.code === 'job-locked' ? 'Kept: it has a closed and paid job that is locked. Unlock the job first.' : false;
+    }
   };
 
   // Deleted bin (CRM audit 2026-11-06, PL-F13). Was own-userId only (a
@@ -4599,7 +4604,8 @@
           } catch (_) { /* the stamp-back below degrades to data.leadId */ }
         }
         // Update existing estimate
-        await updateDoc(doc(db,'estimates',editId), {...data, updatedAt:serverTimestamp()});
+        try { await updateDoc(doc(db,'estimates',editId), {...data, updatedAt:serverTimestamp()}); }
+        catch (e) { throw (window.NBDRole && window.NBDRole.explainLocked) ? await window.NBDRole.explainLocked(e, doc(db,'estimates',editId)) : e; }
         window._editingEstimateId = null;
         // Re-save of the lead's PRIMARY estimate (V2 reopen / re-send): the
         // pipeline, Home KPIs, Numbers and crm_summary read lead.jobValue, so
@@ -4791,6 +4797,7 @@
       return true;
     } catch (e) {
       console.error('Delete estimate error:', e);
+      if (e && e.code === 'job-locked' && typeof window.showToast === 'function') window.showToast(e.message, 'info');
       return false;
     }
   }
@@ -4814,7 +4821,7 @@
       // A copy is a new, unsigned estimate: no signature state, and never the
       // server-only signed price (firestore.rules refuses it on create). It was
       // never sent either, so it carries no "Estimate sent" stamp.
-      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents']
+      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents', 'jobLock']
         .forEach((k) => { delete copy[k]; });
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);
@@ -4832,6 +4839,12 @@
     }
   };
 
+  // A refused write on a finished job's locked record says so in words (role-gate.js).
+  function _tellLocked(e, coll, id) {
+    const R = window.NBDRole;
+    if (R && R.tellLocked && id) R.tellLocked(e, doc(db, coll, id)).catch(() => {});
+  }
+
   // Rename an estimate in place — just writes back the name field.
   // Cheap and atomic.
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
@@ -4846,6 +4859,7 @@
       return true;
     } catch (e) {
       console.error('Rename estimate error:', e);
+      _tellLocked(e, 'estimates', id);
       return false;
     }
   }
@@ -4966,6 +4980,7 @@
       return true;
     } catch (e) {
       console.error('Assign estimate error:', e);
+      _tellLocked(e, 'estimates', id);
       return false;
     }
   }
@@ -5037,6 +5052,7 @@
       return true;
     } catch (e) {
       console.error('[Reports] deleteReport failed:', e);
+      _tellLocked(e, 'reports', id);
       return false;
     }
   }

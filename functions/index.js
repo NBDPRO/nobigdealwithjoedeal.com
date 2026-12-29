@@ -676,6 +676,9 @@ exports.invoiceOverdueSweep = require('./invoice-overdue').invoiceOverdueSweep;
 exports.jobsMirrorOnLead = require('./jobs-mirror').jobsMirrorOnLead;
 // Stage 2b: a job changed → promote the next open job when the active one is done.
 exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
+// Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
+exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
+exports.setJobLock = require('./job-lock').setJobLock;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;
