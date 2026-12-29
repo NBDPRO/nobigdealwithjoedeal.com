@@ -54,6 +54,7 @@
 'use strict';
 
 const CER = require('./customer-estimate-rows');
+const ET = require('./economy-term');
 const { envelopeOfferMs } = require('./esign-logic');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -150,6 +151,12 @@ function planSignedStamp(ctx) {
     at: Number(ctx.nowMs) || Date.now(),
   };
   if (offerMs > 0) signedPrice.mintedAtMs = offerMs;
+  // The labor years this Economy roof was signed with (economy-term.js). 0 =
+  // not read yet: stampSignedPrice reads the signed page next. An e-sign
+  // envelope carries the term it was SENT at; one sent before that says 1.
+  if (CER.signedAsEconomy({ signedPrice })) {
+    signedPrice.economyLaborYears = fromEnvelope ? (env.economyLaborYears === 2 ? 2 : 1) : 0;
+  }
   // The estimate was re-priced while the link was out: the snapshot (what
   // was signed) wins; record the estimate's price now so the rep is told.
   if (fromSignRequest && CER.pricedFingerprint(est) !== fingerprint) {
@@ -307,10 +314,24 @@ async function stampSignedPrice(db, args, deps) {
       tx.update(estRef, Object.assign({ signedPrice: plan.signedPrice },
         est && est.priceLockIssue ? { priceLockIssue: (deps.FieldValue || require('firebase-admin/firestore').FieldValue).delete() } : {}));
       const res = { stamped: true, estimateId, totalCents: plan.signedPrice.totalCents, from: plan.signedPrice.from, lead };
+      if (plan.signedPrice.economyLaborYears === 0) res.readYearsAt = plan.signedPrice.at;
       if (plan.signedPrice.movedSinceSent) Object.assign(res, { movedSinceSent: true, currentTotalCents: plan.signedPrice.currentTotalCents });
       return res;
     });
     const lead = out.lead; delete out.lead;
+    if (out.readYearsAt) {
+      const at = out.readYearsAt; delete out.readYearsAt;
+      const years = await ET.readSignedYears(db, { leadId, lead, event, sourceId, htmlPath: meta.dealPagePath }, Object.assign({}, deps, { logger }));
+      // Only onto the stamp this signature made: a newer signature keeps its own.
+      if (years) {
+        const ref = db.collection('estimates').doc(out.estimateId);
+        await db.runTransaction(async (tx) => {
+          const s = await tx.get(ref);
+          const sp = s.exists ? (s.data() || {}).signedPrice : null;
+          if (sp && sp.at === at && sp.sourceId === (sourceId.slice(0, 140) || null)) tx.update(ref, { 'signedPrice.economyLaborYears': years });
+        }).catch((e) => logger.warn('[signedPrice] economy years not saved', { leadId, estimateId: out.estimateId, err: e && e.message }));
+      }
+    }
     logger.info('[signedPrice] ' + (out.stamped ? 'stamped' : 'not stamped'), { leadId, event, sourceId, estimateId: out.estimateId || null, reason: out.reason || null, totalCents: out.totalCents || null });
     if (out.movedSinceSent) {
       logger.warn('[signedPrice] estimate re-priced while the sign link was out — billing the signed snapshot', { leadId, estimateId: out.estimateId, signedCents: out.totalCents, currentCents: out.currentTotalCents });

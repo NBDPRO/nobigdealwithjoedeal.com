@@ -355,10 +355,10 @@ function liftedSection() {
   const b = cb.indexOf('\n\n  // Accent is a literal here');
   ok('certificate tier block found', a > 0 && b > a);
   const block = cb.slice(a, b);
-  const CER = require('../docs/pro/js/customer-estimate-rows.js'); // the page's _spApi
+  const CER = require('../docs/pro/js/customer-estimate-rows.js');
   for (const withCfg of [true, false]) {
     const run = (tier) => {
-      const ctx = { window: withCfg ? { NBD_ESTIMATE_CONFIG: CFG } : {}, _jobW: null, _jw: null, _spApi: CER, est: { tier }, String, Number };
+      const ctx = { window: withCfg ? { NBD_ESTIMATE_CONFIG: CFG } : {}, _jobW: null, _jw: null, _ecoYears: CER.economyLaborYears({ tier }), est: { tier }, String, Number };
       vm.createContext(ctx);
       vm.runInContext(block + '\nthis.__o = { period: _roofPeriod, body: _roofBody, label: tierLabelStr };', ctx);
       return ctx.__o;

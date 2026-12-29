@@ -16,12 +16,25 @@ var WC_LABOR_YEARS = WC_LABOR_YEARS || (function () {
   return { economy: y.economy, standard: y.good, preferred: y.better, elite: y.best, beyond: y.beyond };
 })();
 function _wcYears(n) { return n === 1 ? 'one (1) year' : n + ' years'; }
-// An Economy roof signed before 2026-12-29 is certified for the 1 year it was signed
-// with (customer-estimate-rows.js economyLaborYears); every other tier has one term.
+// An Economy roof is certified for the years on its own signed contract
+// (customer-estimate-rows.js economyLaborYears); every other tier has one term.
+// 0 = the signed contract could not be read: _wcAskYears asks before anything prints.
 function _wcLaborYears(tier) {
   var fx = _wcCurrentJob.fixed;
   return (tier === 'economy' && fx && fx.economyYears) || WC_LABOR_YEARS[tier];
 }
+function _wcYearsUnread(tier) {
+  var fx = _wcCurrentJob.fixed;
+  return tier === 'economy' && !!fx && fx.product === 'roof' && fx.economyYears === 0;
+}
+// The years as the signed contract writes them, typed by the rep. → 1 | 2 | 0 (nothing usable typed).
+async function _wcAskYears() {
+  var v = typeof window.nbdPrompt !== 'function' ? '' : await window.nbdPrompt('NBD Pro could not read the workmanship warranty on this Economy roof\u2019s signed contract. Open the contract and enter its years: 1 or 2.', '');
+  var n = /^\s*([12])\s*(years?)?\s*$/i.exec(String(v == null ? '' : v));
+  if (!n && typeof showToast === 'function') showToast('No certificate made. Enter 1 or 2, as the signed contract says.', 'error');
+  return n ? Number(n[1]) : 0;
+}
+window._wcAskYears = _wcAskYears;
 var WC_TIER_DESCS = WC_TIER_DESCS || {
   standard: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.standard) + ' from the installation date (written workmanship warranty). Does not transfer on sale of property.',
   preferred: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.preferred) + ' from the installation date (written workmanship warranty). Transferable to one subsequent owner within 30 days of sale.',
@@ -295,7 +308,8 @@ function updateCertPreview() {
   const raw = _wcTierDesc(tier);
   // Another company never inherits NBD's lifetime terms (2026-10-06): its own
   // configured workmanship sentence, or nothing.
-  const _terms = isNbd ? raw : _wcOwnWorkmanship(tier);
+  const _terms = !isNbd ? _wcOwnWorkmanship(tier)
+    : _wcYearsUnread(tier) ? 'You\u2019ll be asked for the warranty years on the signed contract, because NBD Pro could not read them.' : raw;
   desc.textContent = _wcCurrentJob.fixed
     ? (_terms ? _terms + ' ' : '') + '(From the estimate. To change it, make a new estimate for the homeowner to sign.)'
     : _terms;
@@ -376,6 +390,7 @@ function _wcForPacket(lead, est) {
     t = _wcTerms(fx.tier, fx, isNbd);
   } finally { _wcCurrentJob = was; }
   if (!isNbd && fx.tier === 'workmanship' && !t.lines.workmanship) return { none: true, noWarranty: true };
+  if (isNbd && fx.tier === 'economy' && fx.economyYears === 0) return { none: true, yearsUnread: true };
   // The customer page loads no estimate-config.js, so tenant-rules.js can't name NBD's years there.
   const years = fx.economyYears || WC_LABOR_YEARS[fx.tier];
   const work = isNbd && years && /see your estimate/.test(t.lines.workmanship || '')
@@ -444,6 +459,11 @@ async function generateWarrantyCertPDF() {
   // or no workmanship line at all. brandSeal is also the subject the
   // guarantee descriptions name.
   const brandSeal = isNbd ? 'NBD' : (_b.seal || _b.legalName || '');
+  if (isNbd && _wcYearsUnread(tier)) {
+    const _y = await _wcAskYears();
+    if (!_y) return;
+    _fxJob.economyYears = _y;
+  }
   const { lines, tierLabel, tierDesc, isEconomy, isBeyond, isElite, isPreferred, laborYears, noShingles } = _wcTerms(tier, _fxJob, isNbd);
   // Legacy-fallback wording that differs by tier. Economy: a 2-year labor
   // warranty + the manufacturer's standard limited warranty, no system

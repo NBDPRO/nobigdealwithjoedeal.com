@@ -276,13 +276,14 @@ function _sign(brand) {
 }
 function _hi(lead) { const f = firstNameOf(lead); return f ? 'Hi ' + f + ',' : 'Hi,'; }
 
-/** economyYears: what an Economy roof was SIGNED with (1 before 2026-12-29).
+/** economyYears: what an Economy roof was SIGNED with (1 or 2; 0 = its signed page could not be read, so the blank stays).
  * The warranty email's two separate warranty lines. → { labor, manufacturer } */
 function warrantyLines(tier, isNbd, economyYears) {
   const t = String(tier || '').toLowerCase();
   // Own-property reads only: a tier of 'constructor' / '__proto__' / 'toString'
   // must never reach the text as a function.
-  const years = Object.prototype.hasOwnProperty.call(TIER_LABOR_YEARS, t) ? ((t === 'economy' && Number(economyYears)) || TIER_LABOR_YEARS[t]) : undefined;
+  const years = !Object.prototype.hasOwnProperty.call(TIER_LABOR_YEARS, t) ? undefined
+    : (t === 'economy' && economyYears != null) ? Number(economyYears) : TIER_LABOR_YEARS[t];
   let labor;
   if (isNbd && years) {
     labor = 'Workmanship (labor) warranty: ' + years + (years === 1 ? ' year' : ' years') + ' from the installation date, as written in your signed paperwork.';

@@ -248,8 +248,8 @@
     // proposal, options sheet, company page, estimate emails). PLEDGE_PROMISE stays on
     // contracts (attorney question open); certificates carry their own version (warranty-cert.js).
     ESTIMATE_WARRANTY: 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.',
-    // Economy went from 1 year to 2 on 2026-12-29 (Joe). An Economy roof signed
-    // before that keeps the 1 year it was signed with: customer-estimate-rows.js
+    // Economy went from 1 year to 2 on 2026-12-29 (Joe). A signed Economy roof has
+    // the years on its own signed contract: customer-estimate-rows.js
     // economyLaborYears(est) is what a certificate or warranty email reads.
     TIER_LABOR_YEARS: Object.freeze({ economy: 2, good: 5, better: 10, best: 20, beyond: 20 }),
 

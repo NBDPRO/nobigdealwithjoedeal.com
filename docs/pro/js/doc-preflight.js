@@ -729,6 +729,15 @@
           return String(lead.cancelPacketSignedOn);
         }
         return toDateInput(new Date());
+      case 'economyTermChange':
+        // An Economy roof signed on the 1-year paper since the 2-year term began
+        // (Joe, 2026-12-29: "Give them 2 years"). Older ones keep their 1 year.
+        // functions/economy-term.js looks for these words on the signed change order.
+        var _er = window.NBDCustomerEstimateRows;
+        var _sp = est && est.signedPrice;
+        return (_er && _sp && _er.signedAsEconomy(est) && _er.economyLaborYears(est) === 1
+          && Number(_sp.at) >= _er.ECONOMY_TWO_YEARS_SINCE
+          && !(window.NBDTenantRules?.isPlatformTenant?.() === false)) ? ECONOMY_TERM_CHANGE : '';
       case 'signedContractDate':
         // The change order's "Original Contract Date": only a date the CRM
         // actually holds — never today, which would misstate the contract.
@@ -828,6 +837,10 @@
   // The tier's workmanship sentence: estimate-config.js tierWarrantyText when
   // loaded (it isn't on customer.html), else this copy of it. An unknown tier
   // gets a plain "per your package" sentence with no transfer/inspection perks.
+  // Lincoln's wording (J-119, 2026-12-29).
+  var ECONOMY_TERM_CHANGE = 'Written contract amendment. For an Economy full roof replacement signed on or after December 29, 2026, '
+    + 'the contractor\'s written workmanship warranty is 2 years from the installation date. '
+    + 'This amendment changes only that term. The signed paperwork otherwise stays as written.';
   function tierWarrantySentence(tier) {
     var cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     if (cfg && typeof cfg.tierWarrantyText === 'function') return cfg.tierWarrantyText(tier);
@@ -1411,7 +1424,7 @@
           id: 'changes', title: 'Changes', collapsed: false,
           fields: [
             { key: 'changeDescription', label: 'Description of Changes', type: 'textarea', rows: 4, required: true,
-              source: 'literal:', persist: PERSIST.DOCUMENT,
+              source: 'computed.economyTermChange', persist: PERSIST.DOCUMENT,
               placeholder: 'What is being added, removed, or changed and why.' },
             { key: 'changeAmount', label: 'Change Amount (+/-)', type: 'currency', required: true,
               source: 'literal:0', persist: PERSIST.DOCUMENT,
@@ -3631,6 +3644,11 @@
 
     // Derive extra fields the templates expect
     hydrateDerivedFields(mergedData);
+    if (mergedData.economyLaborYears === 0 && !(window.NBDTenantRules?.isPlatformTenant?.() === false)) {
+      await window.ScriptLoader?.loadBundle?.('warranty');
+      mergedData.economyLaborYears = await window._wcAskYears?.();
+      if (!mergedData.economyLaborYears) return;
+    }
 
     // Which law the document is written under (ky-insurance-law.js). The
     // generator re-derives it too and only ever ADDS a Kentucky signal.
@@ -3871,7 +3889,7 @@
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
     }
-    // An Economy roof signed before 2026-12-29 is certified for the 1 year it was signed with.
+    // An Economy roof is certified for the years on its own signed contract (0 = unread; submit() asks).
     if (state.type === 'warranty_certificate' && data.warrantyTier === 'economy' && window.NBDCustomerEstimateRows?.economyLaborYears) {
       data.economyLaborYears = window.NBDCustomerEstimateRows.economyLaborYears(_est);
     }

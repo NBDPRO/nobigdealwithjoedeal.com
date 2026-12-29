@@ -894,17 +894,29 @@
 
   // Economy's written labor years on a full roof: 2 since 2026-12-29 (Joe), 1
   // before (estimate-config.js TIER_LABOR_YEARS.economy, pinned equal by test).
-  // Paperwork signed, or sent and then signed, before that day keeps its 1 year:
-  // the stamp's mintedAtMs is when the signed offer went out.
   const ECONOMY_LABOR_YEARS = 2;
-  const ECONOMY_TWO_YEARS_SINCE = Date.UTC(2026, 11, 29, 5); // Dec 29 2026, midnight Eastern
+  // Roofs signed from here on get the 2 years by a signed amendment when their contract says 1 (Joe, 2026-12-29).
+  const ECONOMY_TWO_YEARS_SINCE = Date.UTC(2026, 11, 29, 5); // midnight Eastern
+
+  /** Is Economy the package the homeowner signed? */
+  function signedAsEconomy(est) {
+    const sp = _signed(est);
+    return !!sp && [sp.fields.tier, sp.fields.selectedTier, sp.fields.tierName].some(function (t) { return /^economy$/i.test(t || ''); });
+  }
+
+  /**
+   * The years on THIS roof's own paper: 1 or 2, or 0 when the signed page could
+   * not be read (ask the rep; never guess). The server reads them off the page
+   * the homeowner signed (functions/economy-term.js) and keeps them on the
+   * signed price. A signed roof with nothing kept was signed before that, at 1.
+   */
   function economyLaborYears(est) {
     const sp = _signed(est);
     if (!est || !(sp || est.signedAt || est.signatureStatus === 'signed' || est.status === 'signed')) return ECONOMY_LABOR_YEARS;
     // Signed as another package: Economy is a change they have not signed yet.
-    if (sp && ![sp.fields.tier, sp.fields.selectedTier, sp.fields.tierName].some(function (t) { return /^economy$/i.test(t || ''); })) return ECONOMY_LABOR_YEARS;
-    const at = (sp && (Number(sp.mintedAtMs) || _ms(sp.at))) || _ms(est.signedAt) || _ms(est.createdAt);
-    return at && at < ECONOMY_TWO_YEARS_SINCE ? 1 : ECONOMY_LABOR_YEARS;
+    if (sp && !signedAsEconomy(est)) return ECONOMY_LABOR_YEARS;
+    const y = sp && sp.economyLaborYears;
+    return y === 0 || y === 2 ? y : 1;
   }
 
   /** Has this estimate been signed (a server-stamped signed price)? */
@@ -1060,6 +1072,9 @@
     hasSignedPrice: hasSignedPrice,
     signedView: signedView,
     economyLaborYears: economyLaborYears,
+    signedAsEconomy: signedAsEconomy,
+    ECONOMY_LABOR_YEARS: ECONOMY_LABOR_YEARS,
+    ECONOMY_TWO_YEARS_SINCE: ECONOMY_TWO_YEARS_SINCE,
     hasUnsignedChanges: hasUnsignedChanges,
     signedTotalCents: signedTotalCents,
   };

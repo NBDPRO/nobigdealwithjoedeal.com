@@ -102,6 +102,7 @@
     if (!est) return { off: 'There’s no signed estimate to read the warranty from, so it’s left out.' };
     var t = typeof root._wcForPacket === 'function' ? root._wcForPacket(lead, est) : null;
     if (!t) return { off: 'The warranty couldn’t be loaded, so it’s left out. Close this and try again.' };
+    if (t.yearsUnread) return { off: 'NBD Pro could not read the warranty years on the signed contract, so the warranty is left out. Make the certificate on its own, with the years from the contract.' };
     if (t.none) return { off: t.noWarranty ? 'This estimate carries no workmanship warranty, so there’s none to put in.' : 'The estimate doesn’t name a package, so its warranty can’t be read. It’s left out.' };
     var f = facts.jobId && job && lead.activeJobId && facts.jobId !== lead.activeJobId ? {} : filedCert(lead.warranty, t);
     if (f.mismatch) return { off: 'The certificate on file and the estimate name different packages, so the warranty is left out. File a new certificate first.' };
