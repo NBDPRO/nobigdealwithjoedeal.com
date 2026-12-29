@@ -110,7 +110,7 @@ const quiet = { info() {}, warn() {} };
     const odd = R.tenantAutoBody('Acmé “Roofing” <b>Co</b>');
     ok('characters outside GSM-7 basic and markup are dropped', !!odd && /^[A-Za-z0-9 &'.,?-]+$/.test(odd) && odd.indexOf('<') === -1, odd);
     ok('a trailing full stop is not doubled', R.tenantAutoBody('Smith & Sons, Inc.').indexOf('Inc. Sorry') !== -1);
-    ok('NBD\'s own text is unchanged', /^Hi, it's Joe with No Big Deal Home Solutions\./.test(R.AUTO_BODY));
+    ok('NBD\'s own text is signed by Joe and NBD', /Joe Deal \/ No Big Deal Home Solutions\. Reply STOP to opt out\.$/.test(R.AUTO_BODY));
   }
 
   // ═══════════════════════════════════════════════════════════════════════
