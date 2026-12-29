@@ -49,6 +49,10 @@
 .spw-papers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .spw-paper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .spw-pay { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+/* What the company asks subs to carry (js/sub-coverage.js, flag subCoverage) */
+.scv-gaps, .scv-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.4; }
+.scv-gaps { color: #fca5a5; }
+.scv-list { color: var(--t, #fff); overflow-wrap: anywhere; }
 
 @media print {
   body > *:not(#spwOverlay) { display: none !important; }
