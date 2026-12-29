@@ -3013,7 +3013,7 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;text
 
 <h2>Scope of Work</h2>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Remove existing roof covering</span><span class="scope-qty">${sq}</span></div>
-<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install synthetic underlayment over entire deck</span><span class="scope-qty">${sq}</span></div>
+<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">${_t.isNbd ? 'Install synthetic underlayment, lapped onto the ice and water barrier at eaves and valleys (whole deck on Beyond)' : 'Install synthetic underlayment over entire deck'}</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ice & water shield at eaves and valleys</span><span class="scope-qty">${eaveLF} LF + ${valleyLF} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install architectural shingles</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install starter strip at eaves</span><span class="scope-qty">${eaveLF} LF</span></div>
