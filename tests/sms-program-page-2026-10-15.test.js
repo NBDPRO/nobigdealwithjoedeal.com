@@ -7,7 +7,7 @@
  * Twilio rejected NBD's campaign twice for the call to action (error 30909,
  * field MESSAGE_FLOW). The registered brand is No Big Deal Solutions LLC; the
  * site only said "No Big Deal Home Solutions". This page names the LLC and the
- * d/b/a, lists the message types and frequency, shows each of the three opt-in
+ * d/b/a, lists the message types and frequency, shows each of the opt-in
  * forms with a screenshot of its consent area, and quotes the exact wording.
  * The quotes are only proof if they match the live boxes, so they are pinned
  * here to functions/tcpa-consent.js (which tests/tcpa-consent.test.js T35 pins
@@ -44,23 +44,26 @@ ok('P3 program name "No Big Deal Home Solutions Text Messages"', /No Big Deal Ho
 ok('P4 legal entity + d/b/a, Goshen OH, phone and email', /No Big Deal Solutions LLC , d\/b\/a No Big Deal Home Solutions|No Big Deal Solutions LLC, d\/b\/a No Big Deal Home Solutions/.test(text)
   && /Goshen, OH/.test(text) && /\(859\) 420-7382/.test(text) && /jd@nobigdealwithjoedeal\.com/.test(text));
 ok('P5 message types listed', ['Appointment confirmations and reminders', 'Estimate and project updates', 'Invoice and payment notices',
-  'Replies to questions you send us', 'Storm alerts'].every((t) => text.includes(t)));
+  'Replies to questions you send us', 'An automatic text if we miss a call', 'Storm alerts'].every((t) => text.includes(t)));
 ok('P6 frequency and rates', /Message frequency varies/.test(text) && /2–4 texts per season/.test(text) && /Message and data rates may apply/.test(text));
 ok('P7 STOP, HELP and START', /reply STOP/.test(text) && /reply HELP/.test(text) && /reply START/.test(text) && /Carriers are not liable/.test(text));
-ok('P8 optional on /roof-health-report and /estimate, required on /storm-alerts', /Consent is optional on \/roof-health-report and \/estimate/.test(text) && /Consent is required on \/storm-alerts/.test(text));
+ok('P8 optional on /roof-health-report and /estimate, required on /storm-alerts', /Consent is optional on \/roof-health-report and \/estimate , and on the short request form|Consent is optional on \/roof-health-report and \/estimate, and on the short request form/.test(text) && /Consent is required on \/storm-alerts/.test(text));
 ok('P9 the /privacy no-sharing sentence, verbatim',
   text.includes('No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Text messaging opt-in data and consent will not be shared with any third parties.'));
 ok('P10 links /privacy, /privacy#sms-terms and /terms', ['href="/privacy"', 'href="/privacy#sms-terms"', 'href="/terms"'].every((h) => own.includes(h)));
+ok('P12 a phone call is not an opt-in, and Storm Alerts alone does not cover missed-call texts (2026-12-29)', /A phone call to us is not an opt-in/.test(text) && /not for Storm Alerts-only sign-ups/.test(text));
 ok('P11 no "text us first" opt-in path', !/text(ing)? us first/i.test(text));
 
-console.log('\nThe three opt-in forms: link, screenshot, exact wording');
+console.log('\nThe opt-in forms: link, screenshot, exact wording');
 const FORMS = [
   ['inspect', '/roof-health-report', C.INSPECT_CONSENT_VERSION],
   ['estimate', '/estimate', C.ESTIMATE_CONSENT_VERSION],
   ['storm-alerts', '/storm-alerts', C.STORM_ALERTS_CONSENT_VERSION],
+  // 2026-12-29: the short form (homepage, service and city pages) and /roof-check share one wording.
+  ['request', '/roof-check', C.CONSENT_VERSION],
 ];
 const blocks = [...own.matchAll(/<div class="sms-form" id="form-([\w-]+)">([\s\S]*?)<\/blockquote>/g)];
-ok('F0 exactly the three forms', JSON.stringify(blocks.map((m) => m[1])) === JSON.stringify(FORMS.map((f) => f[0])), blocks.map((m) => m[1]).join(','));
+ok('F0 exactly the four forms', JSON.stringify(blocks.map((m) => m[1])) === JSON.stringify(FORMS.map((f) => f[0])), blocks.map((m) => m[1]).join(','));
 for (const [name, url, version] of FORMS) {
   const m = blocks.find((b) => b[1] === name);
   const block = m ? m[2] : '';

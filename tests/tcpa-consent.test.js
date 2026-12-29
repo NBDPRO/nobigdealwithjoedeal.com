@@ -388,7 +388,8 @@ check('T34 /estimate, /storm-alerts and /inspect record THEIR wording versions; 
   // Old versions are never deleted: records already stamped with them must
   // keep pointing at the words those people saw.
   for (const v of ['tcpa-v1-2026-10-03', 'tcpa-estimate-v1-2026-10-03', 'tcpa-v2-2026-10-05',
-    'tcpa-estimate-v2-2026-10-05', 'tcpa-storm-alerts-v2-2026-10-05']) assert.ok(C.CONSENT_TEXTS[v], v + ' was removed');
+    'tcpa-estimate-v2-2026-10-05', 'tcpa-storm-alerts-v2-2026-10-05', 'tcpa-v3-2026-10-15',
+    'tcpa-inspect-v3-2026-10-15', 'tcpa-estimate-v3-2026-10-15', 'tcpa-storm-alerts-v3-2026-10-15']) assert.ok(C.CONSENT_TEXTS[v], v + ' was removed');
   assert.strictEqual(Object.isFrozen(C.CONSENT_TEXTS), true);
 });
 
@@ -422,6 +423,54 @@ check('T35 every consent label is word-for-word the text its stored version id n
   assert.strictEqual(labelText(est, 'tcpaConsent'), C.CONSENT_TEXTS[C.ESTIMATE_CONSENT_VERSION]);
   const sa = fs.readFileSync(path.join(ROOT, 'docs', 'storm-alerts.html'), 'utf8');
   assert.strictEqual(labelText(sa, 'sa-consent'), C.CONSENT_TEXTS[C.STORM_ALERTS_CONSENT_VERSION]);
+});
+
+// 2026-12-29 (J-097): v4 names the automatic text after a missed call.
+check('T35b only v4 mentions missed calls: every older version still says exactly what those people saw', () => {
+  const sha = (s) => require('crypto').createHash('sha256').update(s).digest('hex').slice(0, 16);
+  const pinned = {
+    'tcpa-v1-2026-10-03': '793ac7e29432b02f',
+    'tcpa-estimate-v1-2026-10-03': 'bf5bb76d24157812',
+    'tcpa-v2-2026-10-05': '3d22323942b1d680',
+    'tcpa-estimate-v2-2026-10-05': '1fabed73caa951de',
+    'tcpa-storm-alerts-v2-2026-10-05': 'ec5183f662763cf8',
+    'tcpa-v3-2026-10-15': 'f7a6e6a7143b4c8d',
+    'tcpa-inspect-v3-2026-10-15': '928fc70abfac368f',
+    'tcpa-estimate-v3-2026-10-15': 'b70d8ad36d11abb3',
+    'tcpa-storm-alerts-v3-2026-10-15': 'd379611265a8fc22',
+  };
+  for (const [v, h] of Object.entries(pinned)) assert.strictEqual(sha(C.CONSENT_TEXTS[v] || ''), h, v + ': the stored wording changed');
+  for (const [v, t] of Object.entries(C.CONSENT_TEXTS)) assert.strictEqual(/miss a call/.test(t), /-v4-/.test(v), v);
+  assert.ok(!/miss a call/.test(C.CONSENT_TEXTS[C.STORM_ALERTS_CONSENT_VERSION]), 'Storm Alerts is its own opt-in');
+});
+
+check('T35c each box carries the version of the words printed beside it, and its script posts it', () => {
+  for (const [file, id, v, js] of [
+    ['docs/roof-health-report.html', 'ins-consent', C.INSPECT_CONSENT_VERSION, 'docs/assets/js/inspect-form.js'],
+    ['docs/estimate.html', 'tcpaConsent', C.ESTIMATE_CONSENT_VERSION, 'docs/assets/js/inline/4053149b2f.js'],
+    ['docs/roof-check.html', 'rc-consent', C.CONSENT_VERSION, 'docs/assets/js/roof-check.js'],
+    ['docs/assets/js/quick-lead-form.js', "' + uid + '-consent", C.CONSENT_VERSION, 'docs/assets/js/quick-lead-form.js'],
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(src.includes('id="' + id + '" data-consent-version="' + v + '"'), file + ': the box does not carry ' + v);
+    const code = fs.readFileSync(path.join(ROOT, js), 'utf8');
+    const posts = (code.match(/tcpaConsent(?::| =) (?:consent|document)/g) || []).length;
+    assert.ok(posts > 0 && (code.match(/tcpaConsentShown(?::| =) /g) || []).length === posts, js + ': a save posts the box without the wording it showed');
+  }
+});
+
+check('T35d the stored version is the one the page showed; a page that says nothing gets v3, never the newer words', () => {
+  const shown = C.consentVersionShown;
+  assert.strictEqual(shown('tcpa-inspect-v4-2026-12-29', 'inspect', '/inspect'), 'tcpa-inspect-v4-2026-12-29');
+  assert.strictEqual(shown('tcpa-inspect-v3-2026-10-15', 'inspect', '/inspect'), 'tcpa-inspect-v3-2026-10-15');
+  for (const [kind, src, v3] of [['inspect', '/inspect', 'tcpa-inspect-v3-2026-10-15'], ['inspect', '/roof-check', 'tcpa-v3-2026-10-15'],
+    ['contact', 'homepage', 'tcpa-v3-2026-10-15'], ['estimate', undefined, 'tcpa-estimate-v3-2026-10-15'], ['storm', undefined, 'tcpa-storm-alerts-v3-2026-10-15']]) {
+    // Silent, another form's version, an unknown one, an inherited key, or not a string.
+    for (const bad of [undefined, '', 'tcpa-other-v4-2026-12-29', kind === 'estimate' ? 'tcpa-v4-2026-12-29' : 'tcpa-estimate-v4-2026-12-29', 'constructor', { a: 1 }, true]) {
+      assert.strictEqual(shown(bad, kind, src), v3, kind + ' ' + String(src) + ' ' + String(bad));
+    }
+    assert.ok(C.CONSENT_TEXTS[v3], v3 + ' is not registered');
+  }
 });
 
 // 2026-10-15 (Twilio A2P reapply): the box is OPTIONAL on the homepage and
@@ -491,8 +540,11 @@ async function gatewayRoundTrip(kind, body, headers) {
 const ROUND_TRIPS = [
   ['storm', { name: 'Sam', phone: '8594207382', zip: '45122', source: 'storm-alerts-page', tcpaConsent: true },
     'https://nobigdealwithjoedeal.com/storm-alerts', 'storm_alert_subscribers', '/storm-alerts'],
-  ['contact', { firstName: 'Sam', phone: '8594207382', address: '12 Main St, Mason, OH', source: 'homepage', tcpaConsent: true },
+  ['contact', { firstName: 'Sam', phone: '8594207382', address: '12 Main St, Mason, OH', source: 'homepage', tcpaConsent: true, tcpaConsentShown: 'tcpa-v4-2026-12-29' },
     'https://nobigdealwithjoedeal.com/', 'contact_leads', '/'],
+  ['inspect', { name: 'Sam', phone: '8594207382', address: '12 Main St, Mason, OH', source: '/inspect', tcpaConsent: true, tcpaConsentShown: 'tcpa-inspect-v4-2026-12-29' },
+    undefined, 'inspect_leads', '/inspect'],
+  // A page cached before v4 posts no version: it showed v3.
   ['inspect', { name: 'Sam', phone: '8594207382', address: '12 Main St, Mason, OH', source: '/inspect', tcpaConsent: true },
     undefined, 'inspect_leads', '/inspect'],
 ];
@@ -507,7 +559,8 @@ for (const [kind, body, referer, coll, srcPath] of ROUND_TRIPS) {
     assert.strictEqual(name, coll);
     assert.strictEqual(row.tcpaConsent, true, kind + ': the boolean was dropped');
     assert.strictEqual(row.tcpaConsentAt, '__server_ts__', kind + ': no server timestamp on the consent');
-    assert.strictEqual(row.tcpaConsentText, C.consentVersionForKind(kind, body.source));
+    assert.strictEqual(row.tcpaConsentText, body.tcpaConsentShown || { storm: 'tcpa-storm-alerts-v3-2026-10-15', inspect: 'tcpa-inspect-v3-2026-10-15' }[kind]);
+    assert.ok(!('tcpaConsentShown' in row), 'the page\'s claim is resolved, not stored');
     assert.strictEqual(row.tcpaConsentSource, srcPath);
     assert.strictEqual(row.tcpaConsentIp, '198.51.100.7');
   }]);
