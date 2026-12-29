@@ -128,7 +128,7 @@
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
       'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=3',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
-      'css/sub-paperwork.css?v=1', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=3',
+      'css/sub-paperwork.css?v=2', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=4',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
       'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only

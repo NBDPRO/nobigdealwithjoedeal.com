@@ -204,6 +204,39 @@ async function run() {
   await check('...but CHANGING the notes to another tax-id-looking value is denied', 'deny', updateDoc(sub(owner, 'leg1'), { notes: 'ssn 987-65-4321' }));
   await check('control: changing the notes to plain text is allowed', 'allow', updateDoc(sub(owner, 'leg1'), { notes: 'plain note' }));
 
+  // -- coverage the company asks for (2026-12-28, flag subCoverage): the sub's answers
+  const COV = { glLimitCents: 100000000, coverageNamed: ['Sample Shingle Co'], coverageWaiver: true, coverageToldOn: '2026-12-28' };
+  await check('the owner saves a sub with the coverage fields', 'allow', setDoc(sub(owner, 'cv1'), goodSub(COV)));
+  await check('control: cleared answers (null limit, no names, no day) save', 'allow', setDoc(sub(owner, 'cv1'), goodSub({ glLimitCents: null, coverageNamed: [], coverageWaiver: false, coverageToldOn: null })));
+  for (const [k, v] of Object.entries(COV)) await check('a manager CANNOT set ' + k, 'deny', updateDoc(sub(mike, 'm2'), { [k]: v }));
+  await check('control: the same manager edits the phone of that sub', 'allow', updateDoc(sub(mike, 'm2'), { phone: '5135550188' }));
+  await check('a limit that is not a whole number of cents is denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ glLimitCents: 1.5 })));
+  await check('a limit typed as text is denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ glLimitCents: '1,000,000' })));
+  await check('five names are denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ coverageNamed: ['a', 'b', 'c', 'd', 'e'] })));
+  await check('a very long name is denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ coverageNamed: ['x'.repeat(331)] })));
+  await check('a waiver that is not yes or no is denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ coverageWaiver: 'yes' })));
+  await check('a malformed told day is denied', 'deny', setDoc(sub(owner, 'cv2'), goodSub({ coverageToldOn: '12/28/2026' })));
+
+  // -- what the company asks for: companies/{id}/settings/subCoverage
+  const ask = (db, co) => doc(db, 'companies/' + (co || 'co-a') + '/settings/subCoverage');
+  const goodAsk = (over) => Object.assign({ glLimitCents: 100000000, named: ['Sample Shingle Co', 'Example Roofing LLC'], waiver: true, workersComp: true, tell: 'Sample Shingle Co', updatedAt: serverTimestamp(), updatedBy: 'co-a' }, over || {});
+  await check('the solo owner saves what the company asks for', 'allow', setDoc(ask(owner), goodAsk()));
+  await check('a company_admin saves it too', 'allow', setDoc(ask(carol), goodAsk({ updatedBy: 'carol', glLimitCents: null, named: [], tell: '' })));
+  await check('a manager CANNOT change it', 'deny', setDoc(ask(mike), goodAsk({ updatedBy: 'mike' })));
+  await check('a sales rep CANNOT change it', 'deny', setDoc(ask(alice), goodAsk({ updatedBy: 'alice' })));
+  await check('a viewer CANNOT change it', 'deny', setDoc(ask(vic), goodAsk({ updatedBy: 'vic' })));
+  await check('another tenant CANNOT change it', 'deny', setDoc(ask(bobCA), goodAsk({ updatedBy: 'bobca' })));
+  await check('control: that tenant saves its own', 'allow', setDoc(ask(bobCA, 'co-b'), goodAsk({ updatedBy: 'bobca' })));
+  await check('a sales rep reads it (the warning shows where a sub is picked)', 'allow', getDoc(ask(alice)));
+  await check('another tenant CANNOT read it', 'deny', getDoc(ask(bobOwner)));
+  await check('anonymous CANNOT read it', 'deny', getDoc(ask(anon)));
+  await check('an extra key is denied', 'deny', setDoc(ask(owner), goodAsk({ policyNumber: 'x' })));
+  await check('a limit under $10,000 (a missing zero) is denied', 'deny', setDoc(ask(owner), goodAsk({ glLimitCents: 100000 })));
+  await check('five names are denied', 'deny', setDoc(ask(owner), goodAsk({ named: ['a', 'b', 'c', 'd', 'e'] })));
+  await check('someone else as the writer is denied', 'deny', setDoc(ask(owner), goodAsk({ updatedBy: 'carol' })));
+  await check('a manager CANNOT delete it', 'deny', deleteDoc(ask(mike)));
+  await check('control: the owner deletes it', 'allow', deleteDoc(ask(owner)));
+
   await env.withSecurityRulesDisabled(async (c) => {
     const s = await getDoc(doc(c.firestore(), 'companies/co-a/subs/s1'));
     const d = s.data() || {};
