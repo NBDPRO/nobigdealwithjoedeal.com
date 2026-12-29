@@ -959,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -972,6 +972,13 @@ async function _nbdInvoicePipeline(fnName) {
 // is already on this page, resolves immediately if the file is present, and
 // dedupes concurrent calls.
 window.NBDCustomerInvoices = {
+  // Billing stages (flag progressBills, off): progress-bills.js, loaded on the tap.
+  stages: async (id) => {
+    try {
+      await Promise.all([window.ScriptLoader.load('css/progress-bills.css?v=1'), window.ScriptLoader.load('js/progress-bills.js?v=1')]);
+      window.NBDProgressBills.open(id || window._customerId);
+    } catch (e) { showToast('Could not open the billing stages. Reload and try again.', 'error'); }
+  },
   // Total, paid, left on one page (job-statement.js, on demand).
   statement: (id) => window.ScriptLoader.load('js/job-statement.js?v=2').then(() => window.NBDJobStatement.open(id)),
   // Record payment (2026-10-03): ONE sheet for money that came in on this
@@ -1077,7 +1084,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1130,7 +1137,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1161,6 +1168,8 @@ window.NBDCustomerInvoices = {
 };
 
 // ── Invoices & Payments ─────────────────────────
+// The panel can be drawn before the flags arrive: draw it again when Billing stages is on.
+window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags.enabled('progressBills') && window._customerId && window._customerEstimates) window.loadInvoices(window._customerId); });
 window.loadInvoices = async function(leadId) {
   // #2112's owed rule, copied byte-for-byte from collected-revenue.js
   // (that file is not loaded on this page); pinned by
@@ -1313,7 +1322,9 @@ window.loadInvoices = async function(leadId) {
       + ' data-action="NBDCustomerInvoices.newInvoice" data-arg="' + esc(leadId) + '">+ New invoice</button>';
     const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
       + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>'
-      + '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.statement">Statement</button>';
+      + '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.statement">Statement</button>'
+      + (window.NBDFlags && window.NBDFlags.enabled('progressBills') && (window._userClaims || {}).role !== 'viewer'
+        ? '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.stages" data-arg="' + esc(leadId) + '">Billing stages</button>' : '');
 
     if (!invoices.length && !externals.length) {
       document.getElementById('invoiceList').innerHTML = newInvBtn + recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';

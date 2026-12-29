@@ -243,6 +243,9 @@ function decideDepositDraft(ctx) {
   if (existing.some((inv) => inv.id === invoiceId)) return { action: 'skip', reason: 'duplicate' };
   if (existing.length) return { action: 'skip', reason: 'invoice_exists' };
 
+  // The office set billing stages on this job (progress-bills.js): they say what is due first.
+  if (ctx.billingStages === true) return { action: 'skip', reason: 'billing_stages' };
+
   // Lines + totals — invoice-pipeline.js's own code.
   const t = IFE.invoiceTotalsFromEstimate(est, { estimateValue: CER.estimateValue });
   if (!(Number(t.total) > 0)) return { action: 'skip', reason: 'no_total' };

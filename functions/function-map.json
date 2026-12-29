@@ -239,6 +239,7 @@
   "priceLedgerRecord": "./price-ledger",
   "priceLedgerSave": "./price-ledger",
   "priceRetailRefresh": "./price-retail-check",
+  "progressBills": "./progress-bills",
   "promiseCleanup": "./promise-cleanup",
   "provisionE2ETestUser": "./handlers/auth",
   "publicFunnelAI": "./handlers/ai",

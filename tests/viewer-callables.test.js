@@ -404,6 +404,8 @@ const CASES = [
   { fn: 'expenseImport', file: 'expense-import.js', kind: 'call', data: { action: 'list' } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
+  // 2026-12-29: billing stages (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'progressBills', file: 'progress-bills.js', kind: 'call', data: { action: 'get', leadId: 'L1', estimateId: 'E1' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
@@ -461,6 +463,7 @@ const VERDICTS = {
   // callables
   expenseImport: 'refused',
   yearEndPackage: 'refused',
+  progressBills: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
