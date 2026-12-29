@@ -211,12 +211,11 @@
       if (!bucket || !isDue(l, now)) return;
       const skipAt = G ? G.skippedAt(l, 'estimate') : 0;
       if (skipAt > sent && !isDue(Object.assign({}, l, { lastEstimateNudgeAt: skipAt }), now)) return;
-      const hold = G ? G.check(l, 'estimate') : null;
-      const stop = !!hold && hold.ok === false;
+      const hold = G && G.hold(l, 'estimate');
       const opened = openedAtMs(l);
       const url = linkLive(l, now);
-      if (!stop) counts[bucket][opened ? 'opened' : 'notOpened']++;
-      (stop ? held : rows).push({
+      if (!hold) counts[bucket][opened ? 'opened' : 'notOpened']++;
+      (hold ? held : rows).push({
         leadId: l.id, name: nameOf(l), firstName: firstNameOf(l),
         phone: l.phone || '', email: l.email || '', stage: l.stage || '',
         sentAtMs: sent, daysOut, bucket, opened: !!opened, openedAtMs: opened,
@@ -225,7 +224,7 @@
         message: followupMessage({ firstName: firstNameOf(l), from: o.from || '', url, bucket, opened: !!opened }),
         lead: l,
       });
-      if (stop) held[held.length - 1].hold = hold;
+      if (hold) held[held.length - 1].hold = hold;
     });
     // Oldest bucket first; inside it, not-opened first (they need the nudge
     // most), then longest out.
@@ -285,16 +284,8 @@
       + '<div class="ef-acts">' + send + fresh + '</div></div>';
   }
 
-  // Why a customer is not offered, in plain words. They can still be written to.
-  function heldHtml(held) {
-    if (!held || !held.length) return '';
-    return '<div class="ef-bucket"><div class="ef-bucket-hdr">On hold (' + held.length + ')</div>' + held.map((r) => '<div class="ef-row" data-lead-id="' + esc(r.leadId) + '"><div class="ef-who"><a class="ef-name" href="/pro/customer.html?id='
-      + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a><div class="ef-meta">' + esc(r.hold.why) + '</div></div>'
-      + (r.hold.code === 'dnc' ? '' : '<div class="ef-acts"><button type="button" class="btn btn-ghost ef-btn" ' + (pending[r.leadId] ? 'data-ef-share-now' : 'data-ef-send') + '="' + esc(r.leadId) + '">Write anyway</button></div>') + '</div>').join('') + '</div>';
-  }
-
   function cardHtml(res) {
-    if (!res.total && !(res.held && res.held.length)) return '';
+    if (!res.total) return '';
     let html = '<div class="ef-card panel"><div class="panel-hdr"><div><div class="panel-label">Nothing sends by itself — you tap, it goes from your phone</div>'
       + '<div class="panel-title">📨 Estimate follow-ups (' + res.total + ')</div></div></div><div class="panel-body">';
     ['d10', 'd5', 'd2'].forEach((b) => {
@@ -305,7 +296,7 @@
         + ' <span class="ef-split">' + c.notOpened + ' not opened · ' + c.opened + ' opened</span></div>'
         + inB.map(rowHtml).join('') + '</div>';
     });
-    return html + heldHtml(res.held) + '</div></div>';
+    return html + '</div></div>';
   }
 
   let _last = null;

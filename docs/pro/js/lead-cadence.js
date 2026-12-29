@@ -116,13 +116,13 @@
   function rowHtml(r) {
     var next = r.done ? 'All ' + r.total + ' touches logged' : 'Next touch: ' + r.dueLabel + ' (' + when(r.nextDueMs) + ')';
     // Follow-up guard (follow-up-guard.js, flag followUpGuard, off): they answered, or this week's most already went.
-    var g = w.NBDFollowUpGuard, c = g && g.on() ? g.check(myLeads().filter(function (l) { return l && l.id === r.leadId; })[0], 'lead') : null;
-    if (c && c.ok === false) next = 'On hold: ' + c.why;
+    var g = w.NBDFollowUpGuard, c = g ? g.hold(myLeads().filter(function (l) { return l && l.id === r.leadId; })[0], 'lead') : null;
+    if (c) next = 'On hold: ' + c.why;
     return '<li class="fub-row" data-lcad-id="' + esc(r.leadId) + '"><div class="fub-top">'
       + '<a class="fub-name" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a>'
       + '<span class="fub-chip">' + esc(r.bucketLabel) + '</span></div>'
       + '<div class="fub-meta"><span>' + r.logged + ' logged · ' + r.due + ' due by now · ' + r.total + ' in the cadence</span>'
-      + '<span class="' + (r.overdue && !(c && c.ok === false) ? 'opp-flag' : 'fub-step') + '">' + esc(next) + '</span></div></li>';
+      + '<span class="' + (r.overdue && !c ? 'opp-flag' : 'fub-step') + '">' + esc(next) + '</span></div></li>';
   }
 
   /** The section, or '' when the flag is off. */

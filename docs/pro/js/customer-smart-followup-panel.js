@@ -168,8 +168,7 @@
     // Primary = the suggestion's channel (tinted in the priority tone);
     // the others are quiet. Disabled = no contact info on file.
     const guard = window.NBDFollowUpGuard;
-    const checked = guard && guard.on() ? guard.check(lead) : null;
-    const hold = checked && checked.ok === false ? checked : null;
+    const hold = guard ? guard.hold(lead) : null;
     const noWrite = !!hold && hold.code === 'dnc';
     const callPrimary  = channel === 'call';
     const smsPrimary   = channel === 'sms' && !hold;
@@ -415,7 +414,7 @@
     setTimeout(update, 1500);
     window.addEventListener('nbd:data-refreshed', update);
     window.addEventListener('nbd:follow-up-guard', update);
-    window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags && window.NBDFlags.enabled('followUpGuard')) update(); });
+    window.addEventListener('nbd:flags-loaded', () => { if (window._currentLead) loadGuard(window._currentLead); });
   }
 
   const CustomerSmartFollowupPanel = {

@@ -66,8 +66,8 @@
     var d = L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }), g = guard();
     if (g) d.sections.forEach(function (s) {
       if (GUARDED[s.key]) s.rows.forEach(function (r) {
-        var c = g.check(myLeads().filter(function (l) { return l && l.id === r.leadId; })[0], GUARDED[s.key]);
-        if (c.ok === false) r.hold = c;
+        var c = g.hold(myLeads().filter(function (l) { return l && l.id === r.leadId; })[0], GUARDED[s.key]);
+        if (c) r.hold = c;
       });
     });
     return d;

@@ -408,9 +408,7 @@
   /** Why this customer is on hold (follow-up-guard.js, flag followUpGuard), or null. */
   function holdOf(leadId) {
     var g = w.NBDFollowUpGuard;
-    if (!g || !g.on()) return null;
-    var c = g.check(myLeads().filter(function (l) { return l && l.id === leadId; })[0], 'estimate');
-    return c.ok === false ? c : null;
+    return g ? g.hold(myLeads().filter(function (l) { return l && l.id === leadId; })[0], 'estimate') : null;
   }
   function rowHtml(r) {
     var hold = holdOf(r.leadId);

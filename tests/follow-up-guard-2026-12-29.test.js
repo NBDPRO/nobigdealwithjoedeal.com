@@ -28,6 +28,7 @@ const sees = (shown, re) => re.exec(shown) !== null;
 const H = 3600000, D = 24 * H;
 const NOW = Date.UTC(2026, 11, 29, 17);   // Tuesday noon Eastern
 const est = (o) => Object.assign({ id: 'L1', firstName: 'Zed', lastName: 'Test', phone: '5135550100', email: 'zed@example.com', userId: 'co', companyId: 'co', stage: 'estimate_sent_cash', createdAt: NOW - 20 * D, lastSharedAt: NOW - 6 * D }, o);
+const hold = (now) => (l, k) => { const c = L.decide({ lead: l, kind: k, nowMs: now }); return c.ok ? null : c; };
 const ask = (lead, o) => L.decide(Object.assign({ lead, kind: 'estimate', nowMs: NOW }, o));
 
 console.log('1. mirror');
@@ -170,7 +171,7 @@ const ON = { 'feature_flags/_default': { followUpGuard: true } };
     const book = [est({ id: 'go' }), est({ id: 'back', lastInboundAt: NOW - H }), est({ id: 'dnc', doNotContact: true })];
     const off = EF.computeFollowups(book, NOW);
     ok('switch off: every row as before, and no new field on the result', off.total === 3 && Object.keys(off).join() === 'rows,counts,total');
-    const g = { check: (l, k) => L.decide({ lead: l, kind: k, nowMs: NOW }), skippedAt: (l, k) => (l.followUpSkipped || {})[k] || 0 };
+    const g = { hold: hold(NOW), skippedAt: (l, k) => (l.followUpSkipped || {})[k] || 0 };
     const on = EF.computeFollowups(book, NOW, { guard: g });
     ok('on: held customers leave the list and the counts, each with the reason', on.rows.map((r) => r.leadId).join() === 'go' && on.total === 1 && on.counts.d5.notOpened === 1 && on.held.map((r) => r.leadId + ':' + r.hold.why).join('|') === 'back:They texted back today|dnc:Marked do not contact', on.held.map((r) => r.hold));
     ok('the words are the same words', on.rows[0].message === off.rows.find((r) => r.leadId === 'go').message);
@@ -207,8 +208,9 @@ const ON = { 'feature_flags/_default': { followUpGuard: true } };
       win.window = win;
       const g = () => win.NBDFollowUpGuard;
       win.NBDEstimateFollowups = {
-        followupMessage: EF.followupMessage, currentFrom: () => 'Pat with Test Roofing', render() {},
+        followupMessage: EF.followupMessage, computeFollowups: EF.computeFollowups, currentFrom: () => 'Pat with Test Roofing', render() {},
         current: () => EF.computeFollowups(win._leads, NOW, { guard: g() && g().on() ? g() : null }),
+        isPending: () => false,
         shareFor: async (id, text, x) => { calls.push(['share', id, text, x]); const l = win._leads.find((y) => y.id === id); l.followUpSentLog = g().sentLog(l, 'estimate', NOW); l.lastEstimateNudgeAt = NOW; return { shared: true }; },
         stampNudge: async (id, v) => { calls.push(['stamp', id, v]); return true; },
         callable: async (n, d) => { calls.push(['callable', n, d]); return d.action === 'check' ? { results: Object.fromEntries(d.ids.map((i) => [i, (o.checks || {})[i] || { ok: true, to: '+15135550100' }])) } : { ok: true }; },
@@ -236,6 +238,8 @@ const ON = { 'feature_flags/_default': { followUpGuard: true } };
     ok('opening sent, wrote and logged nothing', b.out().length === 0, b.out());
     ok('there is no send all, no inline handler and no inline style', !sees(h, /send all/i) && !sees(h, / on\w+=|style=/));
 
+    const tr = b.win.NBDFollowUpGuard.todayRows(false).join('');
+    ok('Today lists who is on hold, why, and Write anyway; nothing to press for a viewer', b.win.NBDFollowUpGuard.todayRows(true).join('').indexOf('data-ef-send') === -1 && tr.indexOf('data-ef-send="H"') > 0 && tr.indexOf('texted back today') > 0 && tr.indexOf('<b>') === -1, tr);
     await b.A.act('send', 'est:H');
     ok('Send on a held customer does nothing until "Write anyway"', b.out().length === 0);
     await b.A.act('anyway', 'est:H'); await b.A.act('send', 'est:H');
@@ -277,7 +281,7 @@ const ON = { 'feature_flags/_default': { followUpGuard: true } };
       const lead = est({ id: 'Q', lastSharedAt: NOW - 8 * D, lastInboundAt: NOW - 5 * D, lastOutboundAt: NOW - 5 * D + H });
       const win = { document, _leads: [lead, est({ id: 'P', lastSharedAt: null, stage: 'contacted', estimatePromisedAt: NOW - 9 * H, lastEstimateNudgeAt: NOW - D, followUpSentLog: [{ k: 'lead', t: NOW - 2 * D }] })], _user: { uid: 'co' }, _userClaims: {}, addEventListener() {},
         NBDFlags: { enabled: (n) => n !== 'proposalTouches' }, NBDEstimateFollowups: EF, NBDEstimateFollowBoard: { _pure: EB }, NBDFollowUpLogic: FL,
-        NBDFollowUpGuard: { on: () => guardOn, check: (l, k) => L.decide({ lead: l, kind: k, nowMs: NOW }) }, NBDFollowUpApprove: { html: () => (guardOn ? 'APPROVE-LIST' : ''), open() {}, close() {} } };
+        NBDFollowUpGuard: { on: () => guardOn, hold: guardOn ? hold(NOW) : () => null }, NBDFollowUpApprove: { html: () => (guardOn ? 'APPROVE-LIST' : ''), open() {}, close() {} } };
       win.window = win;
       const FakeDate = class extends Date { constructor(...a) { super(...(a.length ? a : [NOW])); } static now() { return NOW; } };
       vm.runInNewContext(read('docs/pro/js/follow-up-board.js'), { window: win, document, setTimeout: () => 0, setInterval: () => 0, console, Date: FakeDate, Promise });
@@ -297,7 +301,7 @@ const ON = { 'feature_flags/_default': { followUpGuard: true } };
       const win = { document, location: { pathname: '/pro/customer.html' }, _currentLead: lead, addEventListener() {}, NBDEstimateFollowups: EF,
         ScriptLoader: { load: async (s) => { loads.push(s); } }, NBDFlags: { enabled: (n) => guardOn && n === 'followUpGuard' },
         SmartFollowup: { computeSuggestion: () => ({ priority: 'today', action: 'text', channel: 'sms', headline: 'Text Zed', reasoning: 'Quiet', draft: 'Hello', confidence: 70, signals: [] }) } };
-      if (guardOn) win.NBDFollowUpGuard = { on: () => true, check: (l, k) => L.decide({ lead: l, kind: k, nowMs: NOW }), load: async () => true };
+      if (guardOn) win.NBDFollowUpGuard = { on: () => true, hold: (l) => hold(NOW)(l, 'estimate'), load: async () => true };
       win.window = win;
       vm.runInNewContext(read('docs/pro/js/customer-smart-followup-panel.js'), { window: win, document, setTimeout: (fn) => { fn(); return 0; }, console, Promise });
       await new Promise((r) => setImmediate(r));

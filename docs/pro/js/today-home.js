@@ -228,9 +228,9 @@
     var leads = w._leads || [];
     // Estimates to follow up (#2136): its own pure rule over the same leads.
     var EF = w.NBDEstimateFollowups;
-    var estRows = [], estHeld = [];
+    var estRows = [];
     if (EF && typeof EF.computeFollowups === 'function') {
-      try { var ec = EF.computeFollowups(leads, now); estRows = ec.rows || []; estHeld = ec.held || []; } catch (_) { estRows = []; computeFailed.push('estimate follow-ups'); }
+      try { estRows = EF.computeFollowups(leads, now).rows || []; } catch (_) { estRows = []; computeFailed.push('estimate follow-ups'); }
     }
     var hiddenCalls = 0;
     if (HA && typeof HA.hiddenPeople === 'function' && Array.isArray(HA.lastRows)) {
@@ -280,7 +280,6 @@
     }
     var plan_ = P.buildTodayPlan(planOpts);
     plan_.hiddenCalls = hiddenCalls;
-    plan_.estHeld = estHeld;
     plan_.computeFailed = computeFailed;
     publishToTracker(plan_);
     return plan_;
@@ -450,11 +449,8 @@
         '<div class="tp-main"><div class="tp-name">' + esc(r.name) + '</div><div class="tp-sub">' + sub + '</div></div>' +
         '<div class="tp-acts">' + go + link(custUrl(r.leadId), 'Open') + '</div></div>';
     });
-    // Customers the follow-up guard holds back, and why (flag followUpGuard; estHeld is [] while it is off).
-    var eh = (p.estHeld || []).map(function (r) {
-      return '<div class="tp-row ef-row" data-lead-id="' + esc(r.leadId) + '"><div class="tp-main"><div class="tp-name">' + esc(r.name) + '</div><div class="tp-sub">' + esc(r.hold.why) + '</div></div><div class="tp-acts">' +
-        (ro || r.hold.code === 'dnc' ? '' : '<button type="button" class="tp-btn" ' + (EF && EF.isPending(r.leadId) ? 'data-ef-share-now' : 'data-ef-send') + '="' + esc(r.leadId) + '">Write anyway</button>') + link(custUrl(r.leadId), 'Open') + '</div></div>';
-    });
+    // Customers the follow-up guard holds back, and why (follow-up-guard.js, flag followUpGuard, off).
+    var FG = w.NBDFollowUpGuard, eh = FG ? FG.todayRows(ro) : [];
     var m = p.money.map(function (r) {
       if (r.kind === 'stripe') return row(r.key, '💳 ' + r.count + ' Stripe payment' + (r.count === 1 ? '' : 's') + ' need' + (r.count === 1 ? 's' : '') + ' a customer', '', btn('goto', 'money', 'Assign', 'tp-go'));
       // Money figures carry .ui-money (the --font-money face, tabular).

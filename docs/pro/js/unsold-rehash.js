@@ -77,9 +77,9 @@
   function rowHtml(r, showRehash) {
     var id = esc(r.leadId), dis = st.busy[r.leadId] ? ' disabled' : '';
     // Follow-up guard (follow-up-guard.js, flag followUpGuard, off): answered since, or this week's most already went.
-    var g = w.NBDFollowUpGuard, hold = g && g.on() ? g.check((w._leads || []).filter(function (l) { return l && l.id === r.leadId; })[0], 'estimate') : null;
+    var g = w.NBDFollowUpGuard, hold = g ? g.hold((w._leads || []).filter(function (l) { return l && l.id === r.leadId; })[0], 'estimate') : null;
     // A lost lead is what a rehash is for, so "lost" alone does not hold it here.
-    if (hold && (hold.ok !== false || hold.code === 'lost')) hold = null;
+    if (hold && hold.code === 'lost') hold = null;
     var h = '<li class="fub-row" data-urh-row="' + id + '"><div class="fub-top">'
       + '<a class="fub-name" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a>'
       + '<span class="fub-val">' + (r.estimateCents ? esc(money(r.estimateCents)) + ' <span class="fub-proj">estimate, internal</span>' : 'No estimate') + '</span></div>'

@@ -5,6 +5,7 @@
  * This file reads what is already logged and answers for one customer:
  *   check(lead, kind)  → { ok: true } or { ok: false, stop, why, nextAtMs? }; kind is estimate | lead | doc | review
  *                        (left out: estimate when an estimate is out, else lead)
+ *   hold(lead, kind)         that answer when it is "not now", else null
  *   sentLog(lead, kind, ms)  the followUpSentLog a send stamps on the lead (the estimate stamp keeps one moment only)
  *   skip(lead, kind)         "Skip" on the approval list: hides this step, sends nothing, counts as nothing
  * estimate-followups.js, the two follow-up boards, the review deck and the customer page's Smart follow-up card
@@ -28,6 +29,7 @@
   var st = { by: {}, extra: {}, missing: [], loadedAt: 0, loading: null, scope: '' };
 
   function L() { return w.NBDFollowUpGuardLogic || null; }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function claims() { return w._userClaims || {}; }
   function role() { return String(claims().role || '').toLowerCase(); }
   function uid() { return w._user && w._user.uid; }
@@ -42,6 +44,18 @@
   function check(lead, kind) {
     if (!on() || !lead || !lead.id) return { ok: true };
     return L().decide({ lead: lead, kind: kind || kindOf(lead), logs: logsFor(lead.id), nowMs: Date.now(), max: max(), tz: tz() });
+  }
+  /** The answer when it is "not now", else null: what the screens ask. */
+  function hold(lead, kind) { var c = check(lead, kind); return c.ok === false ? c : null; }
+  /** Today's "Follow-ups on hold" rows: who, why, and Write anyway (estimate-followups.js owns the button). */
+  function todayRows(readOnly) {
+    var ef = w.NBDEstimateFollowups, res = on() && ef && ef.computeFollowups ? ef.computeFollowups(w._leads || [], Date.now(), { guard: w.NBDFollowUpGuard }) : null;
+    return ((res && res.held) || []).map(function (r) {
+      var id = esc(r.leadId);
+      return '<div class="tp-row ef-row" data-lead-id="' + id + '"><div class="tp-main"><div class="tp-name">' + esc(r.name) + '</div><div class="tp-sub">' + esc(r.hold.why) + '</div></div><div class="tp-acts">'
+        + (readOnly || r.hold.code === 'dnc' ? '' : '<button type="button" class="tp-btn" ' + (ef.isPending(r.leadId) ? 'data-ef-share-now' : 'data-ef-send') + '="' + id + '">Write anyway</button>')
+        + '<a class="tp-btn" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">Open</a></div></div>';
+    });
   }
   /** A send that just happened, before its log row can be read back. */
   function noteSent(leadId, kind, atMs) {
@@ -109,7 +123,7 @@
     try { w.dispatchEvent(new CustomEvent('nbd:follow-up-guard')); } catch (e) { /* no DOM events */ }
   }
 
-  w.NBDFollowUpGuard = { on: on, check: check, noteSent: noteSent, noteFollowUp: noteFollowUp, sentLog: sentLog, skip: skip, skippedAt: skippedAt, load: load,
+  w.NBDFollowUpGuard = { on: on, check: check, hold: hold, todayRows: todayRows, noteSent: noteSent, noteFollowUp: noteFollowUp, sentLog: sentLog, skip: skip, skippedAt: skippedAt, load: load,
     max: max, companyKey: companyKey, missing: function () { return st.missing.slice(); }, loaded: function () { return !!st.loadedAt; } };
 
   var onDashboard = !/\/pro\/customer(?:\.html)?$/.test((w.location && w.location.pathname) || '');
