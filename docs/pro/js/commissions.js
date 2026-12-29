@@ -89,7 +89,8 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (!root || !root.document || root.NBDCommissions) return;
 
-  const doc = root.document, FLAG = 'jobCommissions';
+  const doc = root.document;
+  var FLAG = 'jobCommissions';
   let S = null;
   const claims = () => root._userClaims || {};
   // Which screen to ask for. The server decides again, and refuses anybody who is not the company's owner.
