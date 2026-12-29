@@ -36,6 +36,9 @@
  * checked; deps.sendWindow only replaces the check (tests). The text also
  * carries the customer, deps.companyProfile and the run's nowMs to
  * guardTwilio, so its own window check gives the same answer after the claim.
+ *
+ * Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off =
+ * unchanged): checked after the send window and before any claim, so a held ask is still owed.
  */
 
 const { onSchedule } = require('./integrations/heartbeat');
@@ -52,6 +55,7 @@ const TextingGate = require('./sms-texting-gate');
 const ConsentDeclined = require('./sms-consent-declined');
 const SendWindow = require('./send-window');
 const V2 = require('./review-ask-v2-logic');
+const FollowUpGuard = require('./follow-up-guard');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const TWILIO_ACCOUNT_SID = defineSecret('TWILIO_ACCOUNT_SID');
@@ -136,6 +140,8 @@ async function askOne(db, entry, uid, deps) {
     // Outside the customer's send window: nothing claimed, retried next run.
     const win = typeof d.sendWindow === 'function' ? d.sendWindow(entry, nowMs) : SendWindow.check(nowMs, entry, d.companyProfile || null);
     if (!win.ok) return { sent: false, reason: 'outside_send_window' };
+    const fg = await FollowUpGuard.check(db, { lead: entry, leadId: entry.id, companyId: RA.NBD_OWNER_UID, kind: 'review', nowMs });
+    if (!fg.ok) return { sent: false, reason: 'follow_up_' + fg.code };
     const reviewUrl = RA.reviewUrlFor(entry, d.repUrl);
     const pe = RA.planEmail(args);
     if (pe.send) {

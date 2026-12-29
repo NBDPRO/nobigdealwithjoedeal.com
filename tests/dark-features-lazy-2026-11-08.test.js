@@ -48,6 +48,7 @@ const FEATURES = {
   qualifyLeads: ['qualifyleads', 'docs/pro/js/lead-qualify.js'], // 2026-12-21 (J-045): the four first-call questions and the lead sort
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
+  followUpGuard: ['followupguard', 'docs/pro/js/follow-up-guard.js'], // 2026-12-29: hold a follow-up when the customer answered or got this week's most
   roofCheckPhotos: ['roofcheck', 'docs/pro/js/roof-check-photos.js'], // 2026-12-28: the photos a roof check needs, by slope and part
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count

@@ -405,7 +405,15 @@
   }
 
   // ── rendering (every CRM string goes through esc) ───────────────────
+  /** Why this customer is on hold (follow-up-guard.js, flag followUpGuard), or null. */
+  function holdOf(leadId) {
+    var g = w.NBDFollowUpGuard;
+    if (!g || !g.on()) return null;
+    var c = g.check(myLeads().filter(function (l) { return l && l.id === leadId; })[0], 'estimate');
+    return c.ok === false ? c : null;
+  }
   function rowHtml(r) {
+    var hold = holdOf(r.leadId);
     var busy = !!st.busy[r.leadId], dis = busy ? ' disabled' : '';
     var h = '<li class="efb-row" data-efb-id="' + esc(r.leadId) + '"><div class="efb-top">'
       + '<a class="efb-name" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a>'
@@ -415,9 +423,10 @@
       + '<div class="efb-meta"><span>' + esc(r.lastTouch) + '</span><span class="efb-step">Next: ' + esc(r.step.label) + '</span></div>';
     var waiting = r.draftWaiting || st.drafted[r.leadId];
     if (waiting) h += '<div class="efb-note">Draft waiting in your Agent inbox. Edit it there and send it from your phone.</div>';
+    if (hold) h += '<div class="efb-note">' + esc(hold.why) + '</div>';
     h += '<div class="efb-acts">';
     if (r.channel === 'text' && !waiting) {
-      h += '<button type="button" class="efb-btn efb-go" data-efb-act="draft" data-efb-id="' + esc(r.leadId) + '" data-efb-key="' + esc(r.step.key) + '"' + dis + '>Draft text</button>';
+      h += '<button type="button" class="efb-btn' + (hold ? '' : ' efb-go') + '" data-efb-act="draft" data-efb-id="' + esc(r.leadId) + '" data-efb-key="' + esc(r.step.key) + '"' + dis + '>' + (hold ? 'Write anyway' : 'Draft text') + '</button>';
     } else if (r.channel !== 'text') {
       h += '<span class="efb-chan">' + (r.channel === 'email' ? 'No text consent on file: email or call' : 'No text or email on file: call') + '</span>';
       if (r.channel === 'email') h += '<button type="button" class="efb-btn" data-efb-act="emailpanel" data-efb-id="' + esc(r.leadId) + '">Email wording</button>';

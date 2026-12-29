@@ -61,6 +61,13 @@
       '<a class="deck-link" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '" target="_blank" rel="noopener">Open customer ↗</a>';
   }
 
+  // Follow-up guard (follow-up-guard.js, flag followUpGuard, off): they answered the last ask, or already got this week's most.
+  function hold(l) {
+    const G = window.NBDFollowUpGuard;
+    const h = G && G.on() ? G.check(l, 'review') : null;
+    return h && h.ok === false ? h : null;
+  }
+
   async function sentOrThrow(p) { if (!(await p)) throw new Error('Not sent — see the message above.'); }
 
   async function open() {
@@ -75,11 +82,12 @@
       id: 'review-asks',
       title: 'Review asks',
       items,
-      card: (it) => card(it.lead),
-      right: (it) => (it.lead.phone ? { label: 'Text the ask', act: () => sentOrThrow(RE.sendReviewSMS(it.lead.id)) } : null),
+      card: (it) => { const h = hold(it.lead); return card(it.lead) + (h ? '<div class="deck-why"><b>Not now:</b> ' + esc(h.why) + '</div>' : ''); },
+      right: (it) => (it.lead.phone && !hold(it.lead) ? { label: 'Text the ask', act: () => sentOrThrow(RE.sendReviewSMS(it.lead.id)) } : null),
       left: { label: 'Later' },
       more: (it) => [].concat(
-        it.lead.email ? [{ label: 'Email the ask', act: () => sentOrThrow(RE.sendReviewEmail(it.lead.id)) }] : [],
+        it.lead.phone && hold(it.lead) && hold(it.lead).code !== 'dnc' ? [{ label: 'Text the ask anyway', act: () => sentOrThrow(RE.sendReviewSMS(it.lead.id)) }] : [],
+        it.lead.email && !(hold(it.lead) && hold(it.lead).code === 'dnc') ? [{ label: hold(it.lead) ? 'Email the ask anyway' : 'Email the ask', act: () => sentOrThrow(RE.sendReviewEmail(it.lead.id)) }] : [],
         [
           { label: 'Already asked', act: async () => { await RE.markAsked(it.lead.id, 'manual'); it.lead.reviewRequested = true; } },
           { label: "Don't ask this one", act: async () => {

@@ -39,6 +39,7 @@ const PIF = require('./paid-in-full');
 const Suppression = require('./email-suppression');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
+const FollowUpGuard = require('./follow-up-guard');
 const { resendRejected, resendErrorMessage } = require('./resend-guard');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
@@ -324,6 +325,9 @@ async function askOneTenant(db, companyId, ready, entry, deps) {
     }
     const win = typeof d.sendWindow === 'function' ? d.sendWindow(lead, nowMs) : SendWindow.check(nowMs, lead, d.companyProfile || null);
     if (!win.ok) return skip('outside_send_window');
+    // Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off = unchanged).
+    const fg = await FollowUpGuard.check(db, { lead, leadId: entry.id, companyId, kind: 'review', nowMs });
+    if (!fg.ok) return skip('follow_up_' + fg.code);
 
     // Read-only unsubscribe check BEFORE any claim, on the exact address AND the
     // mailbox behind it (+tag / Gmail dots), so a retyped address never dodges an opt-out.

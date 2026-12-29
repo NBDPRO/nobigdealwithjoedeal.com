@@ -304,7 +304,7 @@ function seed(co, flags, extra) {
   dfWin.window = dfWin;
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8'), vm.createContext(dfWin));
   const DFX = dfWin.NBDDarkFeatures;
-  ok('loaded lazily: its own ScriptLoader bundle under the rehashRecap flag', DFX.flags.rehashRecap === 'rehashrecap' && JSON.stringify(DFX.bundles.rehashrecap) === JSON.stringify(['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1']));
+  ok('loaded lazily: its own ScriptLoader bundle under the rehashRecap flag', DFX.flags.rehashRecap === 'rehashrecap' && JSON.stringify(DFX.bundles.rehashrecap) === JSON.stringify(['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=2']));
   ok('...and not a boot tag on the dashboard', !/unsold-rehash/.test(read('docs/pro/dashboard.html')));
   ok('the Follow-up board asks for the sections (html / open / close)', /NBDUnsoldRehash/.test(read('docs/pro/js/follow-up-board.js')));
   const man = JSON.parse(read('tests/ci-manifest.json'));

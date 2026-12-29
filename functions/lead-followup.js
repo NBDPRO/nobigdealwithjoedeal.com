@@ -20,7 +20,9 @@
  *    request; estimate follow-up event docs excluded via isFollowUpEvent;
  *  - the customer send window (send-window.js, 8:00-20:00 in the homeowner's
  *    time, 2026-11-22): outside it the lead is left UNCLAIMED and the first
- *    sweep inside it sends (the 24-48h span always holds a daytime sweep).
+ *    sweep inside it sends (the 24-48h span always holds a daytime sweep);
+ *  - follow-up-guard.js (2026-12-29, switch followUpGuard, off): held when the customer has answered or
+ *    already got the company's most follow-ups for the week. It can only hold, never send.
  *
  * Index note: all Firestore queries here use range-on-createdAt only, or
  * equality-only filters — no composite indexes needed.
@@ -36,6 +38,7 @@ const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const Suppression = require('./email-suppression');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
+const FollowUpGuard = require('./follow-up-guard');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -205,6 +208,11 @@ exports.leadFollowUpSweep = onSchedule(
         const win = SendWindow.check(now, Object.assign({}, d, card), await profileOf(tenantKey));
         if (!win.ok) { deferred++; continue; }
 
+        // Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off = no
+        // change): they answered, the job moved, or they already got this week's follow-ups. Nothing is claimed.
+        const guard = await FollowUpGuard.check(db, { lead: card, leadId: crm.docs[0].id, companyId: tenantKey, kind: 'lead', nowMs: now });
+        if (!guard.ok) { logger.info('leadFollowUp: held', { collection, leadId: doc.id, why: guard.code }); skipped++; continue; }
+
         // Email unsubscribe (CAN-SPAM, 2026-09-22). This follow-up is
         // COMMERCIAL: an address on the lead's tenant's suppression register
         // is skipped (and stamped so it is not re-checked), and every one that
@@ -287,6 +295,8 @@ exports.leadFollowUpSweep = onSchedule(
           delivered = true;
           sent++;
           await doc.ref.update({ followUpEmailSentAt: FieldValue.serverTimestamp(), followUpEmailStatus: 'sent' });
+          // This email leaves no log row: note it on the card so the other follow-ups count it.
+          if (guard.on) await crm.docs[0].ref.update({ followUpSentLog: require('./follow-up-guard-logic').sentLog(card, 'lead', now) }).catch(() => {});
         } catch (e) {
           if (delivered) {
             // The email is out; the 'sending' claim keeps this lead excluded.

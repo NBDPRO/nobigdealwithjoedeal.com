@@ -13,6 +13,9 @@
  * lead field ("I replied" = lastOutboundAt, "I promised an estimate" =
  * estimatePromisedAt) or snooze the lead.
  *
+ * The "Ready for your OK" list (flag followUpGuard, follow-up-approve.js, 2026-12-29) is the first section: every
+ * waiting follow-up draft of every kind, with the words. The same flag marks a customer who answered or already got
+ * this week's most: the row says why and its button reads Write anyway.
  * The Thumbtack Opportunities approval cards (flag thumbtackOpportunities, opp-approval.js) render as
  * one more section at the top of this overlay when that second flag is on; this file only asks for
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
@@ -55,7 +58,20 @@
     return role() === 'sales_rep' ? all.filter(function (l) { return l && l.userId === uid; }) : all;
   }
   function cadenceMode() { var b = w.NBDEstimateFollowBoard; return b && typeof b.cadenceMode === 'function' ? b.cadenceMode() : ''; }
-  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }); }
+  // Follow-up guard (follow-up-guard.js, flag followUpGuard; off = no row carries a hold). Only the two sections that
+  // chase a quiet customer are held; an answer you owe and an estimate you promised never are.
+  var GUARDED = { quiet: 'estimate', stale: 'lead' };
+  function guard() { var g = w.NBDFollowUpGuard; return g && g.on() ? g : null; }
+  function data() {
+    var d = L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }), g = guard();
+    if (g) d.sections.forEach(function (s) {
+      if (GUARDED[s.key]) s.rows.forEach(function (r) {
+        var c = g.check(myLeads().filter(function (l) { return l && l.id === r.leadId; })[0], GUARDED[s.key]);
+        if (c.ok === false) r.hold = c;
+      });
+    });
+    return d;
+  }
   function fmt(c) { return EB().fmtMoney(c); }
 
   function syncButton() {
@@ -151,8 +167,9 @@
       + '<span>' + esc(r.age) + '</span><span>' + esc(r.lastAction) + '</span>' + (r.step ? '<span class="fub-step">Next: ' + esc(r.step) + '</span>' : '') + '</div>';
     var waiting = r.draftWaiting || st.drafted[r.leadId];
     if (waiting) h += '<div class="fub-note">Draft waiting in your Agent inbox. Edit it there and send it from your phone.</div>';
+    if (r.hold) h += '<div class="opp-flag">' + esc(r.hold.why) + '</div>';
     h += '<div class="fub-acts">';
-    if (r.canDraft && !waiting) h += '<button type="button" class="fub-btn fub-go" data-fub-act="draft" data-fub-id="' + id + '" data-fub-key="' + esc(r.templateKey) + '"' + dis + '>Draft text</button>';
+    if (r.canDraft && !waiting) h += '<button type="button" class="fub-btn' + (r.hold ? '' : ' fub-go') + '" data-fub-act="draft" data-fub-id="' + id + '" data-fub-key="' + esc(r.templateKey) + '"' + dis + '>' + (r.hold ? 'Write anyway' : 'Draft text') + '</button>';
     if (!r.canDraft) h += '<span class="fub-chan">' + (r.channel === 'email' ? 'No text consent on file: email or call' : 'No text on file: call') + '</span>';
     if (r.section === 'waiting' || r.section === 'stale') h += '<button type="button" class="fub-btn" data-fub-act="replied" data-fub-id="' + id + '"' + dis + '>' + (r.section === 'waiting' ? 'I replied' : 'I reached out') + '</button>';
     if (r.section === 'promised') h += '<button type="button" class="fub-btn" data-fub-act="clearpromise" data-fub-id="' + id + '"' + dis + '>Clear promise</button>';
@@ -182,6 +199,8 @@
     h += '<button type="button" class="fub-btn fub-promise" data-fub-act="promisepanel">I promised an estimate</button>';
     if (st.picking) h += pickerHtml();
     if (st.msg) h += '<div class="fub-result" role="status">' + esc(st.msg) + '</div>';
+    var fa = w.NBDFollowUpApprove;
+    if (fa && typeof fa.html === 'function') h += fa.html();   // '' unless followUpGuard is on
     var opp = w.NBDOppApproval;
     if (opp && typeof opp.html === 'function') h += opp.html();   // '' unless thumbtackOpportunities is on
     var ar = w.NBDApptReminders;
@@ -222,6 +241,7 @@
     overlay.setAttribute('data-fub-overlay', '1');
     doc.body.appendChild(overlay);
     paint();
+    if (w.NBDFollowUpApprove && typeof w.NBDFollowUpApprove.open === 'function') w.NBDFollowUpApprove.open(paint);   // reads the waiting drafts, repaints when they land
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
     if (w.NBDApptReminders && typeof w.NBDApptReminders.open === 'function') w.NBDApptReminders.open(paint);   // reads the bookings, repaints when they land
     if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.open === 'function') w.NBDUnsoldRehash.open(paint);   // reads its waiting drafts, repaints
@@ -231,6 +251,7 @@
     return true;
   }
   function close() {
+    if (w.NBDFollowUpApprove && typeof w.NBDFollowUpApprove.close === 'function') w.NBDFollowUpApprove.close();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
     if (w.NBDApptReminders && typeof w.NBDApptReminders.close === 'function') w.NBDApptReminders.close();
     if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.close === 'function') w.NBDUnsoldRehash.close();
@@ -272,6 +293,7 @@
   // 'nbd:flags-loaded' = flags arrived; 'nbd:view-entered' (goTo, after the template is hydrated) = the
   // Pipeline view just mounted. Leads loading/changing already arrive as 'nbd:data-refreshed' above.
   w.addEventListener('nbd:flags-loaded', function () { syncButton(); });
+  w.addEventListener('nbd:follow-up-guard', function () { if (overlay) paint(); });
   w.addEventListener('nbd:view-entered', function (ev) {
     var n = ev && ev.detail && ev.detail.name;
     if (n === 'crm') syncButton();

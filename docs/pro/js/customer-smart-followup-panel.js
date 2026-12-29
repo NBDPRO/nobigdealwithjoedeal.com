@@ -82,6 +82,16 @@
     return urls.every((u) => u === urls[0]);
   }
 
+  // Follow-up guard (follow-up-guard.js, flag followUpGuard, 2026-12-29): the two files are fetched only with the flag
+  // on. They answered, the job moved, or this week's most already went: the card says so and the buttons say "anyway".
+  let _guardAsked = '';
+  function loadGuard(lead) {
+    if (_guardAsked === lead.id || !window.ScriptLoader || !(window.NBDFlags && window.NBDFlags.enabled('followUpGuard'))) return;
+    _guardAsked = lead.id;
+    window.ScriptLoader.load('/pro/js/follow-up-guard-logic.js?v=1').then(() => window.ScriptLoader.load('/pro/js/follow-up-guard.js?v=1'))
+      .then(() => { if (window.NBDFollowUpGuard) window.NBDFollowUpGuard.load(lead.id); });
+  }
+
   // ─── Render ──────────────────────────────────────────────────────
   // W114: render-once-then-enrich pattern. The heuristic suggestion
   // appears instantly (no waiting on the network), then we kick off
@@ -108,6 +118,7 @@
       host.innerHTML = '';
       return;
     }
+    loadGuard(lead);
     // Render the heuristic version immediately, then enrich.
     _renderSuggestion(host, lead, sug);
     if (typeof window.SmartFollowup.enrichSuggestionAI === 'function') {
@@ -156,9 +167,13 @@
     // Determine which channel button is the primary.
     // Primary = the suggestion's channel (tinted in the priority tone);
     // the others are quiet. Disabled = no contact info on file.
+    const guard = window.NBDFollowUpGuard;
+    const checked = guard && guard.on() ? guard.check(lead) : null;
+    const hold = checked && checked.ok === false ? checked : null;
+    const noWrite = !!hold && hold.code === 'dnc';
     const callPrimary  = channel === 'call';
-    const smsPrimary   = channel === 'sms';
-    const emailPrimary = channel === 'email';
+    const smsPrimary   = channel === 'sms' && !hold;
+    const emailPrimary = channel === 'email' && !hold;
     const cls = (primary, on) => 'csf-btn' + (primary ? ' is-primary' : '') + (on ? '' : ' is-off');
 
     const callBtnHtml = `
@@ -168,11 +183,11 @@
 
     const smsBtnHtml = `
       <button class="${cls(smsPrimary, phone)}" type="button" data-csf-action="sms"
-        title="Review, then send the draft below">💬 SMS</button>`;
+        title="Review, then send the draft below">💬 SMS${hold ? ' anyway' : ''}</button>`;
 
     const emailBtnHtml = `
       <button class="${cls(emailPrimary, email)}" type="button" data-csf-action="email"
-        title="Review, then send the draft below">📧 Email</button>`;
+        title="Review, then send the draft below">📧 Email${hold ? ' anyway' : ''}</button>`;
 
     const dismissBtnHtml = `
       <button class="csf-btn csf-dismiss" type="button" data-csf-action="dismiss"
@@ -202,10 +217,11 @@
         <div class="csf-why">
           ${escapeHtml(sug.reasoning)}
         </div>
+        ${hold ? '<div class="csf-why"><b>Not now:</b> ' + escapeHtml(hold.why) + '</div>' : ''}
         ${draftHtml}
         <div class="csf-acts">
-          ${phone ? callBtnHtml + smsBtnHtml : ''}
-          ${email ? emailBtnHtml : ''}
+          ${phone ? callBtnHtml + (noWrite ? '' : smsBtnHtml) : ''}
+          ${email && !noWrite ? emailBtnHtml : ''}
           ${dismissBtnHtml}
         </div>
       </div>`;
@@ -319,6 +335,7 @@
               // (the helper would send a different message), and not on an
               // unknown outcome: a second, different message the rep never
               // saw is exactly what the confirm step exists to stop.
+              if (result && result.success && window.NBDFollowUpGuard) window.NBDFollowUpGuard.noteFollowUp(lead);
               const refused = !!result && result.success === false && result.mode === 'platform';
               const localOnly = !!result && result.success === false
                 && ['comms-unavailable', 'no-phone', 'no-email'].indexOf(result.error) !== -1;
@@ -397,6 +414,8 @@
   function init() {
     setTimeout(update, 1500);
     window.addEventListener('nbd:data-refreshed', update);
+    window.addEventListener('nbd:follow-up-guard', update);
+    window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags && window.NBDFlags.enabled('followUpGuard')) update(); });
   }
 
   const CustomerSmartFollowupPanel = {

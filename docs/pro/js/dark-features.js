@@ -40,6 +40,11 @@
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
+ *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
+ *                                              follow-up when the customer answered or already got this week's
+ *                                              most; js/follow-up-approve.js: every waiting follow-up in one
+ *                                              list on the Follow-up board, 2026-12-29; the customer page loads
+ *                                              the first two from customer-smart-followup-panel.js)
  *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
  *                                              roof check needs, by slope and part, on the job's Photos tab,
  *                                              2026-12-28)
@@ -77,24 +82,25 @@
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
     reputation: ['js/reputation.js?v=3'],
-    estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    estimatefollowboard: ['js/estimate-follow-board.js?v=4'],
     followupboard: [
-      'js/estimate-follow-board.js?v=3',
+      'js/estimate-follow-board.js?v=4',
       'js/follow-up-board-logic.js?v=3',
-      'js/follow-up-board.js?v=6',
+      'js/follow-up-board.js?v=7',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1',
       'js/lead-cadence-logic.js?v=1',
-      'js/lead-cadence.js?v=1'
+      'js/lead-cadence.js?v=2'
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
-    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
+    apptreminders: ['js/estimate-follow-board.js?v=4', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
-    rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
+    rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=2'],
+    followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
     tamko: ['js/tamko-load.js?v=2'],
@@ -116,6 +122,7 @@
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
+    followUpGuard: 'followupguard',
     roofCheckPhotos: 'roofcheck',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
