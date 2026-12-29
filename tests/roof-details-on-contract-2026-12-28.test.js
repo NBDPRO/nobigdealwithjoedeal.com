@@ -7,6 +7,8 @@
  *   1. the contract built from the estimate (functions/estimate-esign-pdf.js), its PDF and its phone reading view
  *   2. the contract made from the customer's Documents (document-generator.js, through doc-preflight.js)
  *   3. the same contract drawn on the server when nobody signs on screen (functions/print/templates/contract.hbs)
+ * With a pipe boot or drip edge color picked, the same block ends with one more line: the colors can still change, by a
+ * written change order (Joe, 2026-12-28; the words are Lincoln's). A valley alone does not print it.
  * Nothing picked, nothing added. The recorded contracts in tests/fixtures/clause-set-v1-golden.json guard that byte for
  * byte; here each paper is compared with and without an empty pick.
  *
@@ -25,13 +27,18 @@ const strip = (html) => String(html).replace(/<style[\s\S]*?<\/style>/g, '').rep
 
 const PICKED = { valley: 'closed', boot: 'Black', drip: 'White' };
 const LINES = S.roofDetailLines(PICKED).map((l) => l.label + ': ' + l.text);
-const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
+const COLOR_LINE = 'Pipe boot and drip edge colors are subject to confirmation. A change to either is documented as a written change order.';
+const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: |subject to confirmation/;
+const VALLEY_ONLY = { valley: 'closed', boot: '', drip: '' }, ONE_COLOR = [{ valley: '', boot: 'Black', drip: '' }, { valley: 'none', boot: '', drip: 'White' }];
 
 (async () => {
   section('0. one wording');
   ok('the server\'s copy of the wording file is the browser\'s, byte for byte', H.read('functions/estimate-scope-standard.js') === H.read('docs/pro/js/estimate-scope-standard.js'),
     'copy docs/pro/js/estimate-scope-standard.js over functions/estimate-scope-standard.js');
   ok('gate: three lines to look for', LINES.length === 3 && /^Valleys: Closed-cut\./.test(LINES[0]) && LINES[1] === 'Pipe boots: New pipe boots. Color: Black.' && LINES[2] === 'Drip edge: New drip edge. Color: White.', LINES.join(' | '));
+
+  ok('the color line: Lincoln\'s words, when either color is picked', [PICKED].concat(ONE_COLOR).every((d) => S.contractColorLine(d) === COLOR_LINE));
+  ok('...and nothing for a valley alone, an empty pick, no pick or junk', [VALLEY_ONLY, { valley: '', boot: ' . ', drip: '' }, {}, null, undefined, 'Black', { boot: 9 }].every((d) => S.contractColorLine(d) === ''));
 
   section('1. the contract built from the estimate');
   {
@@ -42,6 +49,9 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
     const r = await H.esignPdf('OH', { roofDetails: PICKED }), t = texts(r);
     const at = t.indexOf('ROOF DETAILS');
     ok('picked: a Roof Details heading and the three lines, in order', at > 0 && JSON.stringify(t.slice(at + 1, at + 4)) === JSON.stringify(LINES), t.slice(at, at + 5).join(' | '));
+    ok('then the color line, once, right under them', t[at + 4] === COLOR_LINE && t.filter((x) => x === COLOR_LINE).length === 1, t[at + 4]);
+    const v = texts(await H.esignPdf('OH', { roofDetails: VALLEY_ONLY }));
+    ok('a valley alone: its line, and no color line', v.includes(LINES[0]) && !v.includes(COLOR_LINE));
     ok('inside the scope, above the contract price and the signature', at > t.indexOf('SCOPE OF WORK') && at < t.findIndex((x) => /^Contract price: /.test(x)) && at < t.indexOf('ACCEPTANCE'));
     ok('the price is the same', t.find((x) => /^Contract price: /.test(x)) === texts(bare).find((x) => /^Contract price: /.test(x)));
     const src = H.read('functions/esign-envelope.js');
@@ -58,6 +68,9 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
     ok('nothing picked: the same page, byte for byte', html() === html(null) && html() === html({ valley: 'none', boot: '', drip: '' }) && !WORDS.test(strip(html())));
     const t = strip(html(PICKED));
     ok('picked: the three lines, above the contract price', t.includes('Roof Details: ' + LINES.join(' ')) && t.indexOf('Roof Details:') < t.indexOf('Contract Price:'), t.slice(t.indexOf('Project Details'), t.indexOf('Project Details') + 600));
+    ok('then the color line, once, above the price', t.includes(LINES[2] + ' ' + COLOR_LINE) && t.split(COLOR_LINE).length === 2);
+    const one = ONE_COLOR.map((d) => strip(html(d))), v0 = strip(html(VALLEY_ONLY));
+    ok('one color is enough; a valley alone prints none', one.every((x) => x.includes(COLOR_LINE)) && v0.includes(LINES[0]) && !v0.includes(COLOR_LINE));
     const evil = html({ valley: '', boot: '<img src=x onerror=1>', drip: '{{totalPrice}}' });
     ok('a typed color is escaped, and never read as a blank to fill', !/<img src=x/.test(evil) && !/Color: \$18,500/.test(strip(evil)));
     ok('a Kentucky insurance contract carries them too', strip(H.render(env, 'renderContract', H.VARIANTS.ky_insurance, { roofDetails: PICKED })).includes(LINES[0]));
@@ -95,11 +108,12 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
     const G = env.win.NBDDocGen;
     ['money', 'json', 'eq'].forEach((h) => { if (!Handlebars.helpers[h]) Handlebars.registerHelper(h, (x) => String(x)); });
     const src = H.read('functions/print/templates/contract.hbs');
-    const block = /\{\{#if roofDetails\.length\}\}[\s\S]*?\{\{\/if\}\}/.exec(src);
+    const block = /\{\{#if roofDetails\.length\}\}[\s\S]*?\n {2}\{\{\/if\}\}/.exec(src);
     ok('gate: the template has the block, right after the scope', !!block && src.indexOf(block[0]) > src.indexOf('1 · Scope of Work') && src.indexOf(block[0]) < src.indexOf('2 · Payment Schedule'));
     const draw = (rd) => strip(Handlebars.compile(block[0])(G._buildServerPayload('contract', H.contractData(env.win, H.VARIANTS.oh_cash, { roofDetails: rd })))).trim();
     ok('nothing picked prints nothing', draw(undefined) === '' && draw(null) === '');
     ok('picked prints the three lines', LINES.every((l) => draw(PICKED).includes(l)), draw(PICKED));
+    ok('...and the color line under them, only when a color is picked', draw(PICKED).endsWith(COLOR_LINE) && draw(ONE_COLOR[0]).endsWith(COLOR_LINE) && draw(VALLEY_ONLY).includes(LINES[0]) && !draw(VALLEY_ONLY).includes(COLOR_LINE), draw(PICKED));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

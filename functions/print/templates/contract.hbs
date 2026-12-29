@@ -8,6 +8,7 @@
     contract { number, date, startDate, completionDate }
     scope (string or array)
     roofDetails[] { label, text }  — valley, pipe boot and drip edge picks from the estimate; none, no block
+    roofColorLine (string)         — under them when a pipe boot or drip edge color is picked
     contractPrice (number)
     paymentSchedule[] { stage, amount, dueDescription, amountText? }
       (from deposit-rule.js via doc pre-flight, 2026-09-25; amountText
@@ -75,6 +76,7 @@
   <ul>
     {{#each roofDetails}}<li><strong>{{label}}:</strong> {{text}}</li>{{/each}}
   </ul>
+  {{#if roofColorLine}}<p>{{roofColorLine}}</p>{{/if}}
   {{/if}}
 
   {{#if paymentSchedule.length}}
