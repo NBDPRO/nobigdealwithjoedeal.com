@@ -10,7 +10,7 @@
  * for the two warranty surfaces that need a DOM or a Handlebars engine.
  *
  *    1  "Backed personally by Joe Deal" gone (CRM wizard + server .hbs)
- *    2  Inspection Report (Homeowner): no hard-coded urgency, "Inspector"
+ *    2  Inspection Report (Homeowner): no hard-coded urgency, no "Inspector"
  *    3  Pre-flight: no pre-filled assessment / damage notes (still required)
  *    4  Supplement Request: no default justification, boxes unticked
  *    5  Material Delivery: no invented product list
@@ -107,10 +107,10 @@ section('2. Inspection Report (Homeowner): no hard-coded urgency, no "Certified"
   ok('the report renders (positive control)', h.length > 800 && h.indexOf('RENDER_ERROR') !== 0 && /Granule loss on the south slope/.test(h), h.slice(0, 80));
   ok('no "immediate attention ... prevent further water damage" sentence on a report that never said it', !/immediate attention|prevent further water damage/i.test(text(h)));
   ok('the Next Steps contact line still prints (positive control)', /Next Steps/.test(h));
-  ok('the signer is "Inspector", not "Certified NBD Inspector"', /Inspector/.test(text(h)) && !/Certified/i.test(text(h)));
+  ok('the signer is the company representative, never an "Inspector" (2026-12-29)', /Managing Member/.test(text(h)) && !/Inspector|Certified/i.test(text(h)));
   const hi = html('inspectionInsurance', { claimNumber: 'C-1', damageNotes: 'Creased shingles on the west slope.' });
   ok('the insurance report renders (positive control)', hi.length > 800 && hi.indexOf('RENDER_ERROR') !== 0 && /Creased shingles/.test(hi), hi.slice(0, 80));
-  ok('its signer is "Damage Assessor", not "Certified NBD Damage Assessor"', /Damage Assessor/.test(text(hi)) && !/Certified/i.test(text(hi)));
+  ok('its signer is the company representative, never a "Damage Assessor" (2026-12-29)', /Managing Member/.test(text(hi)) && !/Assessor|Certified/i.test(text(hi)));
   const oaks = loadEnv({ brand: { legalName: 'Oaks Roofing', seal: 'OAKS', colors: {}, contact: {} } });
   const ho = oaks.dg.getHTML('inspectionHomeowner', { homeownerName: 'T', address: '1 Test St' }) || '';
   ok('another company\'s homeowner report carries no "Certified" signer either', ho.length > 800 && !/Certified/i.test(text(ho)));
