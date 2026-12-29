@@ -173,6 +173,7 @@ async function draftDepositAfterSign(db, args, deps) {
  *
  *   reads   leads/{leadId}, estimates/{primaryEstimateId},
  *           invoices where leadId == leadId, leads/{leadId}/jobs,
+ *           supplements of that estimate (only with a signed change order),
  *           invoices/{finaldraft_…},
  *           leads/{leadId}/tasks/send-final-invoice-…
  *   writes  invoices/{finaldraft_<lead>_<job>}   tx.create (only when needed)
@@ -208,7 +209,15 @@ async function draftFinalAtInstall(db, args, deps) {
       // (mirrored from the Stripe dashboard) is credited (soleJobOf).
       const jobSnap = await tx.get(leadRef.collection('jobs').limit(5));
       const jobs = (jobSnap.docs || []).map((d) => Object.assign({ id: d.id }, d.data() || {}));
-      const decision = D.decideFinalDraft({ leadId, lead, est, estimateId, invoices, jobs, nowMs, sourceId });
+      // A change order may be the same extra an insurance supplement already
+      // carries: read those only when one is up for billing (2026-12-28).
+      let supplementCents = [];
+      if (estimateId && (Array.isArray(lead.changeOrders) ? lead.changeOrders : []).some((c) => c && c.signed === true)) {
+        const sq = await tx.get(db.collection('supplements').where('parentEstimateId', '==', estimateId));
+        supplementCents = (sq.docs || []).map((d) => d.data() || {}).filter((s) => s.deleted !== true)
+          .map((s) => Math.round((Number(s.status === 'partial' ? (s.submission && s.submission.approvedAmount) : s.status === 'approved' ? s.supplementTotal : 0) || 0) * 100)).filter(Boolean);
+      }
+      const decision = D.decideFinalDraft({ leadId, lead, est, estimateId, invoices, jobs, supplementCents, nowMs, sourceId });
       if (decision.action === 'skip' && decision.reason !== 'no_estimate') {
         return { created: false, reason: decision.reason, invoiceId: null, taskId: null };
       }

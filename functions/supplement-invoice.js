@@ -213,16 +213,24 @@ function planSupplementInvoice(o) {
   const supItems = billed.map((b) => b.line).concat(o.bill.map((b) => b.line));
   const newC = o.bill.reduce((s, b) => s + b.cents, 0);
   const allC = newC + billed.reduce((s, b) => s + b.cents, 0);
-  const items = (t.items || []).concat(supItems);
-  const subtotal = round2((Number(t.subtotal) || 0) + allC / 100);
   const tax = Number(t.tax) || 0;
-  let total = round2((Number(t.total) || 0) + allC / 100);
+  const base = { items: (t.items || []).concat(supItems), subtotal: round2((Number(t.subtotal) || 0) + allC / 100), tax,
+    total: round2((Number(t.total) || 0) + allC / 100) };
+  const contractC = cents(base.total);
+  const jobOpts = { soleJob: IFE.soleJobOf(o.jobs, o.jobId), since: est.createdAt, estimateId: o.estimateId || null };
+  // The change orders both sides signed (Joe, 2026-12-28): the same rule as the
+  // rep's Create Invoice. The earlier supplements are already counted in allC.
+  const co = CER.changeOrderPlan(lead, { est, jobs: o.jobs,
+    takenCents: IFE.jobEarlierBills(o.invoices, o.jobId, jobOpts).takenCents.concat(billed.map((b) => b.cents), o.bill.map((b) => b.cents)) });
+  const coNote = CER.changeOrderNote(co, { taxed: tax > 0 });
+  const full = IFE.applyChangeOrders(base, co, 0);
+  const items = full.items, subtotal = full.subtotal;
+  let total = full.total;
   const supplementTotal = round2(newC / 100);
 
   let jobCredits = [];
   if (o.leadId) {
-    const plan = IFE.planJobInvoice(Math.round(total * 100), o.invoices || [], o.jobId,
-      { soleJob: IFE.soleJobOf(o.jobs, o.jobId), since: est.createdAt, estimateId: o.estimateId || null });
+    const plan = IFE.planJobInvoice(Math.round(total * 100), o.invoices || [], o.jobId, jobOpts);
     if (plan.action === 'open' && plan.invoiceId) return { action: 'open', invoiceId: plan.invoiceId, reason: plan.reason };
     if (plan.action === 'create') jobCredits = (plan.credits || []).slice();
     // Every invoice an already-billed supplement is on is credited, paid or
@@ -251,10 +259,10 @@ function planSupplementInvoice(o) {
     // has no window.NBDTenantRules, so without o.depositConfig every company's
     // supplement invoice billed NBD's 50%. undefined (NBD) keeps that rule.
     depositPlan = DR.fromEstimate(est, o.depositConfig
-      ? { totalCents: Math.round(total * 100), lead: lead || null, config: o.depositConfig }
-      : { totalCents: Math.round(total * 100), lead: lead || null });
+      ? { totalCents: contractC, lead: lead || null, config: o.depositConfig }
+      : { totalCents: contractC, lead: lead || null });   // the contract price: a change order is due with the balance
     depositSplit = DR.invoiceDeposit(depositPlan);
-    depositAmount = depositSplit.depositCents / 100;
+    depositAmount = Math.min(depositSplit.depositCents, cents(total)) / 100;
   }
   let finalItems = items;
   if (jobCredits.length) {
@@ -290,8 +298,8 @@ function planSupplementInvoice(o) {
     viewedAt: null,
     notes: '',
     depositTerms: depositPlan ? depositPlan.summary : '',
-    depositRepNote: (depositSplit && depositSplit.awaitingCarrierNumbers) ? depositSplit.note
-      : ((depositPlan && depositPlan.repNote) ? depositPlan.repNote : ''),
+    depositRepNote: [(depositSplit && depositSplit.awaitingCarrierNumbers) ? depositSplit.note
+      : ((depositPlan && depositPlan.repNote) ? depositPlan.repNote : ''), coNote].filter(Boolean).join(' '),
     awaitingCarrierNumbers: !!(depositSplit && depositSplit.awaitingCarrierNumbers),
     ohioHold: !!(depositPlan && depositPlan.ohio && depositPlan.ohio.reduced === true),
     milestoneAmount: (depositSplit && depositSplit.milestoneCents > 0) ? depositSplit.milestoneCents / 100 : 0,
@@ -381,7 +389,7 @@ async function handleCreateSupplementInvoice(request, deps) {
         const iq = await tx.get(db.collection('invoices').where('leadId', '==', leadId));
         invoices = iq.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((inv) => inv.companyId === companyId
           || (!inv.companyId && (inv.createdBy === saved.userId || (lead && inv.createdBy === lead.userId))));
-        if (jobId) {
+        if (jobId || (lead && (lead.changeOrders || []).length)) {
           const jq = await tx.get(db.collection('leads').doc(leadId).collection('jobs'));
           jobs = jq.docs.map((d) => Object.assign({ id: d.id }, d.data()));
         }

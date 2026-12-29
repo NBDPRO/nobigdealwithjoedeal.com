@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const S = require('../docs/pro/js/job-statement.js');
+const CER = require('../docs/pro/js/customer-estimate-rows.js');
 let pass = 0; let fail = 0;
 function ok(name, cond, got) {
   if (cond) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (got === undefined ? '' : '\n      got: ' + JSON.stringify(got).slice(0, 700))); }
@@ -18,9 +19,9 @@ function ok(name, cond, got) {
 const at = (s) => new Date(s + 'T15:00:00Z');
 const signedTotalCents = (e) => e.signedCents || null;
 function run(d, i) {
-  const all = Object.assign({ lead: {}, jobs: [{ id: 'j1' }], estimates: [], invoices: [], signedTotalCents }, d);
+  const all = Object.assign({ lead: { changeOrders: d.changeOrders }, jobs: [{ id: 'j1' }], estimates: [], invoices: [], signedTotalCents, changeOrderPlan: CER.changeOrderPlan, changeOrderNote: CER.changeOrderNote }, d);
   const p = S.split(all); const g = p.groups[i || 0];
-  g.changeOrders = d.changeOrders; g.outside = d.outside;
+  g.outside = d.outside;
   return Object.assign(S.build(g, all), { loose: p.loose.length });
 }
 const pay = (amount, day, method, x) => Object.assign({ amount, at: at(day), method: method || 'check' }, x);
@@ -35,7 +36,7 @@ s = run({ estimates: [EST], invoices: [FINAL, DEP] });
 ok('deposit + final invoice add up to the job, oldest first', s.totalCents === 1450000 && s.billedCents === 1450000 && s.paidCents === 925000 && s.leftCents === 525000 && s.toInvoiceCents === 0 && s.invoices[0].label === 'Invoice NBD-0101', s);
 s = run({ estimates: [{ id: 'e1', jobId: 'j1', grandTotal: 9999 }], lead: { jobValue: 9999 }, invoices: [DEP] });
 ok('no signed price: only what was invoiced, never the draft estimate or job value', s.totalCents === 725000 && !s.signed && s.leftCents === 0, s);
-s = run({ estimates: [EST], invoices: [], changeOrders: [{ label: 'Two more sheets', cents: 18000 }, { label: 'No skylight', cents: -50000 }] });
+s = run({ estimates: [EST], invoices: [], changeOrders: [{ label: 'Two more sheets', cents: 18000, signed: true }, { label: 'No skylight', cents: -50000, signed: true }] });
 ok('change orders add and take off', s.totalCents === 1418000 && s.rows.length === 3, s);
 s = run({ estimates: [EST], invoices: [Object.assign({}, DEP, { total: 16000, payments: [] , status: 'sent', balanceDue: 16000 })] });
 ok('billed above the signed price: the rows still add up', s.totalCents === 1600000 && s.rows.reduce((a, r) => a + r.cents, 0) === 1600000 && s.rows[1].label === 'Added on your invoices', s);
@@ -105,7 +106,7 @@ console.log('\n5b. A company that never typed its name (Lincoln, S-1)');
 
 console.log('\n6. On the customer page');
 const ui = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-tasks-ui.js'), 'utf8');
-ok('the Invoices & Payments panel has the button, and loads the file only on a tap', /data-action="NBDCustomerInvoices\.statement"/.test(ui) && /statement: \(id\) => window\.ScriptLoader\.load\('js\/job-statement\.js\?v=1'\)/.test(ui)
+ok('the Invoices & Payments panel has the button, and loads the file only on a tap', /data-action="NBDCustomerInvoices\.statement"/.test(ui) && /statement: \(id\) => window\.ScriptLoader\.load\('js\/job-statement\.js\?v=\d+'\)/.test(ui)
   && !/job-statement\.js/.test(fs.readFileSync(path.join(ROOT, 'docs/pro/customer.html'), 'utf8')));
 const src = fs.readFileSync(path.join(ROOT, 'docs/pro/js/job-statement.js'), 'utf8');
 ok('it writes nothing and sends nothing', !/addDoc|setDoc|updateDoc|sendEmail|sendSMS|fetch\(/.test(src));
