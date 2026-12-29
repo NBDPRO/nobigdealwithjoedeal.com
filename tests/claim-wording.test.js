@@ -84,11 +84,18 @@ function sentences(text) {
   return text.split(/(?<=[.!?])\s+|\r?\n|",\s*"|"\s*:\s*"/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
+// 2026-12-29 (J-114): the one-line disclaimer Lincoln wrote for the public pages
+// and Joe approved. It says NBD does NOT negotiate, which is what the statute
+// asks for, so the `negotiate` rule skips this exact sentence and nothing else.
+// The tail allows only the JSON-LD closers a stripped page can leave on it.
+const APPROVED_DISCLAIMER = /^We do not advise on insurance coverage or negotiate with insurers\.["}\]\s,;]*$/;
+
 // `win` is the sentence with its neighbours; only `near` rules read it.
 function checkSentence(s, win = s) {
   const hits = [];
   for (const r of RULES) {
     if (!r.re.test(s)) continue;
+    if (r.id === 'negotiate' && APPROVED_DISCLAIMER.test(s)) continue;
     if (r.ctx && !(r.ctx === true ? CTX : r.ctx).test(r.near ? win : s)) continue;
     if (r.unless && r.unless.test(s)) continue;
     hits.push(r.id);
@@ -285,6 +292,18 @@ const GOOD = [
   'If your current stage isn\'t valid in the insurance pipeline (e.g., you were in "Negotiating"), you\'ll see a small warning under the stage select.',
 ];
 for (const g of GOOD) ok(checkSentence(g).length === 0, `passes: "${g.slice(0, 70)}"${checkSentence(g).length ? ' — fired ' + checkSentence(g).join(',') : ''}`);
+// 2026-12-29 (J-114): the approved disclaimer passes; anything close to it that
+// says NBD does negotiate, or adds a promise to it, is still caught.
+for (const g of [
+  'We do not advise on insurance coverage or negotiate with insurers.',
+  'We do not advise on insurance coverage or negotiate with insurers."}}]}',
+]) ok(checkSentence(g).length === 0, `the approved disclaimer passes: "${g.slice(-24)}"`);
+for (const s of [
+  'We negotiate with insurers.',
+  'We do not advise on insurance coverage but we do negotiate with insurers.',
+  'We do not advise on insurance coverage or negotiate with insurers, but I negotiate supplements.',
+  'Unlike others, We do not advise on insurance coverage or negotiate with insurers.',
+]) ok(checkSentence(s).includes('negotiate'), `near the disclaimer is still caught: "${s.slice(0, 80)}"`);
 // Windowed context: advocacy talk about a third party, or far from any claim, passes.
 const GOOD_NEAR = [
   ['If the insurer and you disagree on the claim.', 'A public adjuster or an attorney can advocate for you; I stick to the documentation and the estimate.'],
