@@ -355,7 +355,7 @@
       'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=166',
+      'js/estimate-v2-ui.js?v=167',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -392,6 +392,8 @@
       'js/upgrade-pricing.js?v=3',
       'js/upgrade-price-settings.js?v=3'
     ],
+    // Tap the roof (2026-12-29, flag tapRoofLines): estimate-v2-ui.js asks for it when the builder is open.
+    taproof: ['css/tap-roof.css?v=1', 'js/tap-roof.js?v=1'],
     // Photo + inspection engine (PR 2d). Camera capture / gallery / lightbox /
     // bulk-analyze (photo-engine), the photo-report doc (photo-report), and the
     // inspection report builder (inspection-report-engine). ~200 KB off boot.
