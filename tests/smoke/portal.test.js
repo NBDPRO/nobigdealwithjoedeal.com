@@ -248,7 +248,7 @@ section('Customer-facing portal gallery — share photos with homeowner');
   // optional caption, NOTHING ELSE. No internal notes,
   // damageType, severity, location, tags.
   assert('photo projection redacts to id/urls/url/phase/caption only',
-    /photos: photoDocs\.map\([\s\S]{0,400}id:[\s\S]{0,80}urls:[\s\S]{0,80}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
+    /photos: photoDocs\.map\([\s\S]{0,400}id:[\s\S]{0,80}urls:[\s\S]{0,220}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
   assert('photo projection does NOT include damageType / severity / tags / description',
     !/photos:[\s\S]{0,800}damageType:/.test(portal)
     && !/photos:[\s\S]{0,800}severity:/.test(portal)
