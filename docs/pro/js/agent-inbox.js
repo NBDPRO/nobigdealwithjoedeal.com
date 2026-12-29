@@ -511,7 +511,7 @@
   function openDeck() {
     if (!window.NBDTriageDeck) return;
     const decideOrThrow = async (id, approve) => { if (!(await decide(id, approve))) throw new Error('That did not save — try again.'); };
-    const items = sortItems(_items).filter((it) => !isDraft(it) && it.kind !== 'draft_estimate').map((it) => Object.assign({}, it));
+    const items = sortItems(_items).filter((it) => !isDraft(it)).filter((it) => it.kind !== 'draft_estimate').map((it) => Object.assign({}, it));
     // The inbox overlay sits above the deck's layer: step out of it, and come
     // back (re-read) when the deck closes.
     close();
