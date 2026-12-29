@@ -86,6 +86,7 @@
         window.NBDDocViewer.open(Object.assign({
           html: viewHtml,
           title: data.typeName || 'Document',
+          emailSubject: (window.ClaimCore && _row) ? window.ClaimCore.paperSubject(_row.docType, window._currentLead) : '',
           filename: (data.filename || 'document').replace(/(\.(pdf|html?))?$/i, '.pdf'),
           onFile: true
         }, sign && sign.opts, co));
