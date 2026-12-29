@@ -1252,7 +1252,7 @@ ${footer}
   // Add-ons the homeowner accepted online with a per-square package (2026-12-29):
   // the package at its own price, each add-on and the add-ons' tax, adding up to
   // the total. null (nothing prints) on every other estimate.
-  const PACKAGE_PRICE_NOTE = 'Each package price above includes the upgrades listed here.';
+  const PACKAGE_PRICE_NOTE = 'The package prices above include the upgrades listed here, and the breakdown below shows the package, each upgrade, and the sales tax on the upgrades.';
   function packagePriceRows(estimate) {
     const R = window.NBDCustomerEstimateRows;
     const p = R && typeof R.packageAddOns === 'function' ? R.packageAddOns(estimate) : null;
@@ -1261,7 +1261,8 @@ ${footer}
   function _packagePriceHtml(estimate, withPackages) {
     const rows = packagePriceRows(estimate);
     return rows ? `
-      <h2>Your Price</h2>
+      <h2>Your Price</h2>${withPackages ? `
+      <p>${escapeHtml(PACKAGE_PRICE_NOTE)}</p>` : ''}
       <table>
         <tbody>
           ${rows.map(r => `
@@ -1274,8 +1275,7 @@ ${footer}
             <td class="num"><strong>${fmtMoneyBig(estimate.total)}</strong></td>
           </tr>
         </tbody>
-      </table>${withPackages ? `
-      <p>${escapeHtml(PACKAGE_PRICE_NOTE)}</p>` : ''}
+      </table>
     ` : '';
   }
 

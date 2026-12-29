@@ -383,7 +383,7 @@
     // package, each add-on and their tax, adding up to the total below.
     if (Array.isArray(est.priceLines) && est.priceLines.length && !est.pricePending) {
       html += '<h2 class="ev-section-title">Your price</h2>';
-      html += '<p class="ev-pay-terms">Each package price above includes the upgrades listed here.</p><ul class="ev-line-list">';
+      html += '<p class="ev-pay-terms">The package prices above include the upgrades listed here, and the breakdown below shows the package, each upgrade, and the sales tax on the upgrades.</p><ul class="ev-line-list">';
       est.priceLines.forEach(function (l) {
         html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>'
           + (l.quantity ? '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + '</span>' : '')

@@ -220,6 +220,7 @@
 {{#if priceRows.length}}
 <section class="avoid-break" style="margin-top: var(--s-5);">
   <h2>Your Price</h2>
+  {{#if priceNote}}<p style="margin-bottom: var(--s-3); line-height:1.6;">{{priceNote}}</p>{{/if}}
   <div class="kv-grid">
     {{#each priceRows}}
     <div class="kv">
@@ -228,7 +229,6 @@
     </div>
     {{/each}}
   </div>
-  {{#if priceNote}}<p style="margin-top: var(--s-3); line-height:1.6;">{{priceNote}}</p>{{/if}}
 </section>
 {{/if}}
 <section class="avoid-break total-block">
