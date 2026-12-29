@@ -1756,7 +1756,8 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
     await wait(10);
     ok('(an "acking" receipt is not re-applied while its page may still be at it)', got.length === 0);
     await h.ob.flush('later');
-    await until(() => got.length === 1);
+    // Both halves of the check below: the receipt is deleted a moment AFTER the handler ran.
+    await until(() => got.length === 1 && h.rows().length === 0);
     ok('an orphaned "acking" receipt (2+ min) goes back to "sent" and is applied', got.join() === 'inv-E' && h.rows().length === 0);
   }
   {
