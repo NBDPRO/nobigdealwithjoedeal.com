@@ -207,6 +207,7 @@ function view(ctx) {
   const notes = [];
   if (plan && plan.contractCents !== f.contractCents) notes.push('The contract price changed from ' + usd(plan.contractCents) + ' to ' + usd(f.contractCents) + '. Save the stages again before you bill one.');
   if (plan && out.length && !f.final) notes.push('An invoice was made outside these stages. Open Change stages and save them again to count it.');
+  if (stages.some((s) => s.status === 'draft' && s.invoiceId !== (f.final && f.final.id))) notes.push('An invoice below is still a draft. The final invoice takes it off as billed, so send it too.');
   if (f.co.cents > 0) notes.push('Signed change orders (' + usd(f.co.cents) + ') go on the last invoice.');
   if (f.co.cents < 0) notes.push('Signed change orders take ' + usd(-f.co.cents) + ' off. They come off the last invoice.');
   if (f.ky) notes.push('Kentucky insurance job: nothing can be due before work begins, and no stage can be billed until the insurer\'s decision is on file and the cancellation window has ended.');
