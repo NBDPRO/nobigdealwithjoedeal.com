@@ -100,6 +100,17 @@ window.NBDFlags={on:${o.flag !== false},enabled(n){return n==='subPaperwork'||(n
     await card(v.pg, 's1').click();
     ok('or a sub\'s answers', await v.pg.locator('#scvForm input:not([disabled])').count() === 0);
     await v.close();
+    // The owner can also hold the platform admin role: on their own company they are the owner the rules admit.
+    const a = await open('dash', [1280, 900], { ask: null, claims: { role: 'admin', companyId: 'owner-1' } });
+    ok('an owner with the admin role can set what is asked', await a.pg.locator('[data-scv-act="edit"]').count() === 1);
+    if (await a.pg.locator('[data-scv-act="edit"]').count()) {
+      await a.pg.locator('[data-scv-act="edit"]').click();
+      await a.pg.locator('#scvAskLimit').fill('1,000,000');
+      await a.pg.locator('[data-scv-act="save"]').click();
+      await a.pg.locator('.scv-list').waitFor();
+    }
+    ok('and it saves to their own company', await a.pg.evaluate(() => window.__writes.length === 1 && window.__writes[0][0] === 'companies/owner-1/settings/subCoverage' && window.__writes[0][1].glLimitCents === 100000000));
+    await a.close();
     const f = await open('dash', [1280, 900], { denyRead: true });
     ok('a list that did not load says so, and never reads as "meets it"', /Could not load what you ask/.test(await f.pg.locator('.spw-sheet').innerText()) && !/Coverage/.test(await card(f.pg, 's2').innerText()));
     await f.pg.evaluate(() => { window.__denyRead = false; });
