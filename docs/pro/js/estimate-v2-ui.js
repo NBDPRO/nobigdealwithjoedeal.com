@@ -3293,7 +3293,8 @@
     // Small Repair: 2 squares, ~20 LF of eave. Uses DSP HAUL (manual)
     // so a 10-yd dumpster doesn't get auto-zero'd by its sq-gate.
     // User can tweak rawSqft/eaveLf for their specific repair area.
-    // $2,500 min-job floor applies — a crew roll-out isn't worth less.
+    // The floor is the company's own Repair Minimum (Settings, Estimates) when it set one: Joe, 2026-12-29. The $2,500
+    // here is what a company that left that box at 0 keeps, as before.
     'small-repair': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG STRT', 'RFG DRPE-AL',
@@ -3305,7 +3306,8 @@
         pipes: 0, chimneys: 0, skylights: 0, stories: 1,
         tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
       },
-      minJobCharge: 2500
+      minJobCharge: 2500,
+      useRepairMinimum: true
     },
     // Shingle Patch: truly tiny — 10 SF / ~1 square foot of repair.
     // Barebones scope: tear-off labor, shingles, detail hourly,
@@ -3397,7 +3399,9 @@
     // to the engine default ($2500). Repair presets drop it to $500
     // so a Shingle Patch quote shows the real cost instead of the
     // full-job crew-rollout minimum.
-    state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
+    // Small Repair charges the company's own Repair Minimum when there is one, set on the estimate as its floor so a
+    // saved quote keeps the number it was priced on.
+    state.minJobCharge = (preset.useRepairMinimum && shopRepairMinimum()) || (preset.minJobCharge != null ? preset.minJobCharge : null);
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
     state.presetExtras = preset.extras || null;
