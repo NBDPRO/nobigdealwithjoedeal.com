@@ -281,7 +281,7 @@ function apptHeldStage(key) {
   return APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
 }
 
-// NBD's own words for two of these (crm-stages.js NBD_STAGE_LABELS / NBD_ACTION_LABELS, J-111).
+// NBD's own words for two of these (the same as crm-stages.js, J-111).
 // nbd is true only when the job is NBD's (zelle-contact.js isNbdCompany).
 const NBD_STAGE_LABELS = { inspected: 'Roof Check Done' };
 const NBD_ACTION_LABELS = { sched_inspect: 'Schedule Roof Check' };

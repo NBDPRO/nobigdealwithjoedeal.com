@@ -175,11 +175,8 @@ export const LEGACY_MAP = {
 // NBD calls its free visit a Roof Check (J-111, 2026-12-29). These are words on
 // the screen for NBD only: the stored stage stays 'inspected', other companies
 // keep the generic words, and a company's own pipeline label still wins.
-const NBD_STAGE_LABELS = { [S.INSPECTED]: 'Roof Check Done' };
-const NBD_ACTION_LABELS = { sched_inspect: 'Schedule Roof Check' };
-function _isNbd() {
-  try { return typeof window !== 'undefined' && typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) { return false; }
-}
+const NBD_INSPECTED = 'Roof Check Done';
+const _isNbd = () => globalThis.window?._isNbdPlatformTenant?.() === true;
 
 // Reverse: new stage key → closest legacy name (for backward compat)
 export const REVERSE_LEGACY = {};
@@ -220,7 +217,8 @@ export function normalizeStage(raw) {
  */
 export function stageLabel(stageKey) {
   const normalized = normalizeStage(stageKey);
-  return (_isNbd() && NBD_STAGE_LABELS[normalized]) || STAGE_META[normalized]?.label || stageKey || 'New Lead';
+  if (normalized === S.INSPECTED && _isNbd()) return NBD_INSPECTED;
+  return STAGE_META[normalized]?.label || stageKey || 'New Lead';
 }
 
 /**
@@ -1145,7 +1143,7 @@ export const STAGE_ACTIONS = {
 export function actionsForStage(stage, jobType) {
   const normalized = normalizeStage(stage);
   let list = STAGE_ACTIONS[normalized] || [];
-  if (_isNbd()) list = list.map(a => (NBD_ACTION_LABELS[a.id] ? Object.assign({}, a, { label: NBD_ACTION_LABELS[a.id] }) : a));
+  if (_isNbd()) list = list.map(a => (a.id === 'sched_inspect' ? { ...a, label: 'Schedule Roof Check' } : a));
   if (!jobType) return list.filter(a => !a.jobTypes);
   return list.filter(a => !a.jobTypes || a.jobTypes.includes(trackOf(jobType)));
 }
@@ -1514,7 +1512,7 @@ export const DEFAULT_PIPELINE_CONFIG = { version: 1, stages: {}, views: {} };
 function _cloneDefaultStageMeta() {
   const out = {};
   for (const k of Object.keys(STAGE_META)) out[k] = Object.assign({}, STAGE_META[k]);
-  if (_isNbd()) for (const k of Object.keys(NBD_STAGE_LABELS)) out[k].label = NBD_STAGE_LABELS[k];
+  if (_isNbd()) out.inspected.label = NBD_INSPECTED;
   return out;
 }
 

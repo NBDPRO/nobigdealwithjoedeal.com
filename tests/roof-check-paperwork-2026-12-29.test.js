@@ -44,7 +44,7 @@ const NBD = require('../functions/zelle-contact').NBD_OWNER_UID;
   console.log('warranties');
   const load = (nbd, saved) => {
     const w = { _userClaims: { companyId: nbd ? NBD : 'co_other' }, _isNbdPlatformTenant: () => nbd, addEventListener() {} };
-    if (saved) w._companyProfile = { rules: { tiers: { warranty: saved } }, tenantRules: { tiers: { warranty: saved } }, estimateRules: { tiers: { warranty: saved } } };
+    if (saved) w._companyProfile = { businessRules: { tiers: { warranty: saved } } };
     const sb = { window: w, console, globalThis: w }; vm.createContext(sb);
     for (const f of ['estimate-config.js', 'tenant-rules.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js', f), 'utf8'), sb);
     return w.NBD_ESTIMATE_CONFIG;
@@ -52,6 +52,9 @@ const NBD = require('../functions/zelle-contact').NBD_OWNER_UID;
   const cfg = load(true);
   ok('Elite and Beyond promise the same yearly visit, by its new name', ['best', 'beyond'].every((k) => /20-year/.test(cfg.tierWarrantyText(k, true)) && /; annual courtesy Roof Check included/.test(cfg.tierWarrantyText(k, true)) && !/inspection/i.test(cfg.tierWarrantyText(k, true) + cfg.tierWarrantyBlurb(k, true))), cfg.tierWarrantyText('best', true));
   ok('no other package gained or lost it', ['economy', 'good', 'better'].every((k) => !/Roof Check|inspection/i.test(cfg.tierWarrantyText(k, true))));
+  const old = cfg.tierWarrantyText('best', true).replace('Roof Check', 'inspection');
+  ok("NBD's saved copy of the old sentence follows the new wording", /inspection/.test(old) && load(true, { best: old }).tierWarrantyText('best') === cfg.tierWarrantyText('best', true));
+  ok("another company's saved sentence stays exactly as it saved it", load(false, { best: old }).tierWarrantyText('best') === old);
   // Siding Elite keeping "annual courtesy inspection" is siding-warranty-by-package-2026-10-15.
 
   console.log('certificate PDF');

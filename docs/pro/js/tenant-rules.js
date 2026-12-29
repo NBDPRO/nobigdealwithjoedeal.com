@@ -217,14 +217,12 @@
   var LEGACY_BUILTIN_BLURB = {
     good: 'Non-transferable', better: 'Transferable to 1 subsequent owner', best: 'Fully transferable + annual inspection'
   };
-  // The yearly visit was "annual courtesy inspection" until J-111 named it a Roof
-  // Check: a saved copy of the old sentence still means "NBD's own".
-  function _visitNow(v) { return v.replace('annual courtesy inspection included', 'annual courtesy Roof Check included'); }
   function _ownWarranty(tier) {
     var raw = (_rawRules().tiers || {}).warranty || {};
     var v = _str(raw[tier], 400);
     if (!v) return '';
-    if (isPlatformTenant() && (_visitNow(v) === _builtin('tierWarrantyText', tier) || v === LEGACY_BUILTIN_WARRANTY[tier])) return '';
+    // The yearly visit read "courtesy inspection" until J-111 (2026-12-29); NBD's saved copy of that is still the built-in.
+    if (isPlatformTenant() && (v.replace('courtesy inspection', 'courtesy Roof Check') === _builtin('tierWarrantyText', tier) || v === LEGACY_BUILTIN_WARRANTY[tier])) return '';
     // NBD never prints a "lifetime" warranty term (Jo, 2026-10-06): a saved
     // copy of the old lifetime ladder is stale — the package's written years win.
     if (isPlatformTenant() && /lifetime/i.test(v)) return '';
@@ -241,8 +239,6 @@
     // A company that adopted NBD's own sentence for this tier gets NBD's
     // short blurb with it, not a truncation.
     if (v && v === _builtin('tierWarrantyText', tier)) return _builtin('tierWarrantyBlurb', tier);
-    // …in its own words: one saved before the rename keeps "inspection".
-    if (v && _visitNow(v) === _builtin('tierWarrantyText', tier)) return String(_builtin('tierWarrantyBlurb', tier)).replace('annual Roof Check', 'annual inspection');
     // …and one that adopted NBD's pre-System-Plus sentence keeps that
     // sentence's own short blurb (it says nothing about System Plus).
     if (v && v === LEGACY_BUILTIN_WARRANTY[tier]) return LEGACY_BUILTIN_BLURB[tier];
