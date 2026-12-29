@@ -937,7 +937,9 @@ async function exportEstimate() {
   const _tName = _tIsNbd ? 'No Big Deal Home Solutions' : String(_tB.legalName || _tB.displayName || '');
   const _tTitle = _tIsNbd ? 'NBD Roofing Estimate' : ((_tName ? _tName + ' ' : '') + 'Estimate');
   const _tMark = _tIsNbd ? '<div class="brand">No Big <span>Deal</span></div><div class="sub">Home Solutions</div>' : '<div class="brand">' + esc(_tName) + '</div>';
-  const _tFoot = _tIsNbd ? 'No Big Deal Home Solutions — Greater Cincinnati' : esc(_tName);
+  // The footer names the registered entity (brand.entityName) when it is set, else the brand name as before.
+  const _tEntity = String(_tB.entityName || '').trim();
+  const _tFoot = _tIsNbd ? esc(_tEntity || 'No Big Deal Home Solutions') + ' — Greater Cincinnati' : esc(_tEntity || _tName);
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(_tTitle)} — ${esc(d.addr)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif;padding:36px;max-width:860px;margin:0 auto;}

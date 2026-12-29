@@ -177,7 +177,7 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
 (async () => {
   let deps = fakeDeps();
   const pv = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
-  ok('preview shows the From address for NBD', pv.from === 'Joe Deal <jd@nobigdealwithjoedeal.com>' && pv.replyTo === 'jd@nobigdealwithjoedeal.com', pv.from);
+  ok('preview shows the From address for NBD', pv.from === 'Joe Deal <jd@nobigdealwithjoedeal.com>' && pv.replyTo === 'info@nobigdealwithjoedeal.com', pv.from);
   ok('preview shows To from the customer record', pv.to === 'qq-test@example.com');
   ok('preview offers no deposit link under $2,000', !pv.linkChoices.some((c) => c.choice === 'deposit') && pv.linkChoices.some((c) => c.choice === 'withOption'));
   ok('preview: a test key may make links', pv.linkMode.allowed === true && pv.linkMode.livemode === false);

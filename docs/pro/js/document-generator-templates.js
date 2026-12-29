@@ -325,11 +325,20 @@
       <div class="letterhead-contact">${[C.phone, C.email, C.website].filter(Boolean).join('<br>')}</div></div>`;
   }
 
-  function footer(extra) {
+  // Money and claim paper (invoice, receipt, supplement request, lien waiver) names the
+  // registered entity (Company Profile brand.entityName) in its footer. None set: the
+  // brand name, as before. The letterhead and sign-off keep the brand.
+  function legalName() {
+    let n = '';
+    try { n = String(((typeof window._brand === 'function' && window._brand()) || {}).entityName || '').trim(); } catch (_) { n = ''; }
+    return n || C.name;
+  }
+
+  function footer(extra, useLegalName) {
     // Every caller passes plain text; some carry record fields (a claim # the
     // phone-intake AI copies from a caller) — escaped (security audit 2026-09-29).
     return `<div class="footer">
-      <span class="footer-brand">${esc(C.name)}</span>
+      <span class="footer-brand">${esc(useLegalName ? legalName() : C.name)}</span>
       <span>${[C.phone, C.email, C.website].filter(Boolean).map(esc).join(' &middot; ')}</span>
       <span>${esc(extra || C.tagline || '')}</span>
     </div>`;
@@ -905,7 +914,7 @@
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
           + sigBlock(['Homeowner authorization', contractorLine()], d)
         : sigBlock([contractorLine()])}
-      ${footer('Supplement Request — Claim #' + d.claimNumber)}
+      ${footer('Supplement Request — Claim #' + d.claimNumber, true)}
     `);
   };
 
@@ -1411,7 +1420,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Invoice #'+d.invoiceNumber)}
+      ${footer('Invoice #'+d.invoiceNumber, true)}
     `);
   };
 
@@ -1549,7 +1558,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Receipt #'+d.receiptNumber)}
+      ${footer('Receipt #'+d.receiptNumber, true)}
     `);
   };
 

@@ -3079,6 +3079,11 @@ window.NBDDocGen = {
     `;
   },
 
+  /** The tenant's registered entity (Company Profile brand.entityName), raw text; '' when it has set none. */
+  _legalEntityName() {
+    try { return String(((typeof window._brand === 'function' && window._brand()) || {}).entityName || '').trim(); } catch (_) { return ''; }
+  },
+
   /**
    * Render branded document footer
    * @param {object} data - Footer data (pageNumber optional)
@@ -3086,13 +3091,15 @@ window.NBDDocGen = {
    */
   renderFooter(data = {}) {
     const L = this._letterhead(data);
+    // Money and claim paper names the legal entity (CRM-060); no entity set: the brand name, as before.
+    const footName = (data.legalName && this._escHtml(this._legalEntityName())) || L.name;
     const pageNum = data.pageNumber || '';
     const pageText = pageNum ? `<span class="footer-page-number">Page ${pageNum}</span>` : '';
     const licenseLine = L.license ? `<div class="footer-license">License #${L.license}</div>` : '';
 
     return `
       <div class="document-footer">
-        <span class="footer-brand">${L.name}</span>
+        <span class="footer-brand">${footName}</span>
         <div>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
         ${licenseLine}
         ${pageText}
@@ -3571,7 +3578,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>
@@ -4118,7 +4125,7 @@ window.NBDDocGen = {
             </div><!--end-auth-->` : ''}
           </div>
 
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>

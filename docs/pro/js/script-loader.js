@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=83',
-      'js/document-generator-templates.js?v=48',
-      'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator.js?v=87',
+      'js/document-generator-templates.js?v=51',
+      'js/document-generator-library.js?v=35', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=58',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -340,7 +340,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=19',
+      'js/estimates.js?v=30',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -454,7 +454,7 @@
     // (standalone-compat.js) and the export file asks for it again if that
     // tag failed, so no other platform downloads it for a Download PDF.
     docexport: [
-      'js/nbd-doc-viewer-export.js?v=2'
+      'js/nbd-doc-viewer-export.js?v=3'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [

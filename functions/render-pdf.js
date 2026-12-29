@@ -366,6 +366,7 @@ const NBD_DOC_COMPANY = {
   logoUrl: 'https://nobigdealwithjoedeal.com/assets/images/apple-touch-icon.png',
   nameHtml: 'No Big <span class="accent">Deal</span> Home Solutions',
   footerName: 'No Big Deal Home Solutions',
+  legalEntityName: 'No Big Deal Solutions LLC', // money paper's running footer (buildFooterTemplate)
   // Was 'Insurance Restoration Specialists' — KRS 367.628(1)(a)2 bars a
   // contractor holding itself out as an insurance/claims specialist (2026-09-27).
   brandTag: 'Roofing · Siding · Gutters · Greater Cincinnati',
@@ -422,6 +423,7 @@ const NEUTRAL_DOC_COMPANY = {
   logoUrl: '',
   nameHtml: '',
   footerName: '',
+  legalEntityName: '',
   brandTag: '',
   brandContact: '',
   footerContact: '',
@@ -453,9 +455,12 @@ function hbsEsc(s) {
 // else's document. Values are escaped — footerName is tenant-controlled input.
 // numbered false: the pages are put together afterwards (estimate-pages.js) and
 // numbered there; the space stays so the other two columns sit where they do.
+// Money paper (estimate, invoice, receipt) names the registered entity
+// (companyProfile brand.entityName); any other paper, or none set: footerName.
 function buildFooterTemplate(company, tmplCfg, docNumber, numbered) {
   const c = company || {};
-  const left = [c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
+  const money = !!tmplCfg && ['Project Estimate', 'Invoice', 'Payment Receipt'].includes(tmplCfg.docType);
+  const left = [(money && c.legalEntityName) || c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
   const doc = [tmplCfg && tmplCfg.docType, docNumber].filter(Boolean).map(hbsEsc).join(' &middot; ');
   // Barlow is loaded by _layout for the page body, but NOT inside this isolated
   // footer document — name a real system stack so the footer never falls back
@@ -546,6 +551,7 @@ async function resolveDocCompany(companyId) {
           logoUrl: b.logoUrl || '',
           nameHtml: hbsEsc(b.legalName),
           footerName: b.legalName,
+          legalEntityName: String(b.entityName || '').trim(),
           brandTag: b.tagline || '',
           brandContact: [c.phone, c.email].filter(Boolean).join(' · '),
           footerContact: [c.phone, c.email, c.address].filter(Boolean).join(' · '),
@@ -564,6 +570,9 @@ async function resolveDocCompany(companyId) {
           reviewUrl: (b.integrations && typeof b.integrations.reviewUrl === 'string') ? b.integrations.reviewUrl : '',
         };
       }
+      // NBD keeps its fixed chrome; only a legal name saved in its Company Profile replaces the one above.
+      const entity = isPlatform ? String(b.entityName || '').trim() : '';
+      if (entity) return Object.assign({}, NBD_DOC_COMPANY, { legalEntityName: entity });
     }
   } catch (e) {
     logger.error('[renderPdf] tenant resolve failed', { companyId, err: e && e.message });

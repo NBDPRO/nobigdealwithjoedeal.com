@@ -4,7 +4,8 @@
  * and print the LATE-4 pointer line instead ("Late-payment terms are in your signed contract.").
  * Flag off: both documents render BYTE-IDENTICAL to the goldens in tests/fixtures/invoice-late-line-golden.json
  * (recorded before the renderers were touched; the two .default entries re-recorded 2026-12-11 when the shipped
- * late-interest default moved from 1.5% monthly to 8% simple per year).
+ * late-interest default moved from 1.5% monthly to 8% simple per year; the two invoice.* entries 2026-12-29, when
+ * the invoice's footer began to name the LLC).
  * Run: node tests/invoice-late-line-v1-2026-11-18.test.js          --print  prints the goldens
  */
 'use strict';
