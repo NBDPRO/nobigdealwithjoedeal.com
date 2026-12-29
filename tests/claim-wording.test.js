@@ -87,15 +87,15 @@ function sentences(text) {
 // 2026-12-29 (J-114): the one-line disclaimer Lincoln wrote for the public pages
 // and Joe approved. It says NBD does NOT negotiate, which is what the statute
 // asks for, so the `negotiate` rule skips this exact sentence and nothing else.
-// The tail allows only the JSON-LD closers a stripped page can leave on it.
-const APPROVED_DISCLAIMER = /^We do not advise on insurance coverage or negotiate with insurers\.["}\]\s,;]*$/;
+// The only thing trimmed is the JSON-LD closers a stripped page can leave on it.
+const APPROVED_DISCLAIMER = 'We do not advise on insurance coverage or negotiate with insurers.';
 
 // `win` is the sentence with its neighbours; only `near` rules read it.
 function checkSentence(s, win = s) {
   const hits = [];
   for (const r of RULES) {
     if (!r.re.test(s)) continue;
-    if (r.id === 'negotiate' && APPROVED_DISCLAIMER.test(s)) continue;
+    if (r.id === 'negotiate' && s.replace(/["}\]\s,;]+$/, '') === APPROVED_DISCLAIMER) continue;
     if (r.ctx && !(r.ctx === true ? CTX : r.ctx).test(r.near ? win : s)) continue;
     if (r.unless && r.unless.test(s)) continue;
     hits.push(r.id);
