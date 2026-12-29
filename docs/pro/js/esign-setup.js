@@ -571,9 +571,12 @@ el.send.addEventListener('click', async () => {
     const d = r.data || {};
     el.link.value = d.link || '';
     el.open.href = d.link || '#';
+    // The server decides how long the link lasts: 30 days for a contract, 14 for anything else, and never past the quote.
+    const days = Math.max(1, Math.ceil((Number(d.expiresAt) - Date.now()) / 86400000)) || 14;
+    const ends = `expires in ${days} day${days === 1 ? '' : 's'} and can only be used once.`;
     el.sentNote.textContent = d.emailed
-      ? `Emailed to ${el.signerEmail.value.trim()}. The link expires in 14 days and can only be used once.`
-      : 'Link ready — text it to the signer or hand them the phone. It expires in 14 days and can only be used once.';
+      ? `Emailed to ${el.signerEmail.value.trim()}. The link ${ends}`
+      : `Link ready — text it to the signer or hand them the phone. It ${ends}`;
     el.sent.hidden = false;
     currentStatus = 'sent';
     updateVoidVisibility();

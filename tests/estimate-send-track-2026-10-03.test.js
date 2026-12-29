@@ -455,15 +455,15 @@ function baseWorld(extra) {
     // Server: createDealAcceptToken reports the flag + uses the company link days.
     resetWorld({ 'deal_rooms/deal-123456': { userId: 'u1', companyId: 'u1', leadId: 'lead-1', tiers: { good: { price: 9000 } }, status: 'draft' } });
     const r1 = await call(DEAL.createDealAcceptToken, { dealId: 'deal-123456' }, OWNER);
-    ok('createDealAcceptToken: a2pApproved false by default, 14-day link', r1.value && r1.value.a2pApproved === false && r1.value.ttlDays === 14, r1.err && r1.err.message);
+    ok('createDealAcceptToken: a2pApproved false by default, 30-day link', r1.value && r1.value.a2pApproved === false && r1.value.ttlDays === 30, r1.err && r1.err.message);
     W.docs['integrations/sms'] = { a2pApproved: true };
     W.docs['companyProfile/u1'] = { salesLinks: { dealLinkDays: 45 } };
     const r2 = await call(DEAL.createDealAcceptToken, { dealId: 'deal-123456' }, OWNER);
     const exp = W.docs['deal_accept_tokens/' + r2.value.token].expiresAt.toMillis();
     ok('…a2pApproved true from integrations/sms; link life from companyProfile.salesLinks.dealLinkDays',
       r2.value.a2pApproved === true && r2.value.ttlDays === 45 && Math.abs(exp - (Date.now() + 45 * 86400000)) < 60000);
-    ok('dealLinkDays clamps 1..90 and defaults to 14',
-      ESL.dealLinkDays({ salesLinks: { dealLinkDays: 500 } }) === 90 && ESL.dealLinkDays({ salesLinks: { dealLinkDays: 'x' } }) === 14 && ESL.dealLinkDays(null) === 14);
+    ok('dealLinkDays clamps 1..90 and defaults to 30',
+      ESL.dealLinkDays({ salesLinks: { dealLinkDays: 500 } }) === 90 && ESL.dealLinkDays({ salesLinks: { dealLinkDays: 'x' } }) === 30 && ESL.dealLinkDays(null) === 30);
     ok('smsA2pApproved is strict', ESL.smsA2pApproved({ a2pApproved: true }) && !ESL.smsA2pApproved({ a2pApproved: 'true' }) && !ESL.smsA2pApproved(null));
   }
   {

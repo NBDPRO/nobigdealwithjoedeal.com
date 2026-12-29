@@ -513,7 +513,7 @@
   function _dealLinkDays() {
     const p = window._companyProfile || {};
     const n = Math.floor(Number(p.salesLinks && p.salesLinks.dealLinkDays));
-    return Number.isFinite(n) && n > 0 ? Math.min(90, n) : 14;
+    return Number.isFinite(n) && n > 0 ? Math.min(90, n) : 30;
   }
 
   // Packet choice → deal fields. deal-packet.js when loaded (it is, in this
@@ -544,7 +544,7 @@
       status: DEAL_STATUS.DRAFT,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      // Company setting since 2026-10-03 (Settings → Sales links), default 14 —
+      // Company setting since 2026-10-03 (Settings → Sales links), default 30 —
       // the same number createDealAcceptToken gives the accept link.
       expiresAt: new Date(Date.now() + _dealLinkDays() * 24 * 60 * 60 * 1000).toISOString(),
 
