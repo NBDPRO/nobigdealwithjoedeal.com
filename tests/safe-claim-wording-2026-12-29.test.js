@@ -157,7 +157,7 @@ console.log('\nPaper');
   const guide = strip(DG.renderClaimGuide({ insCarrier: 'Erie', claimNumber: 'C-778' }));
   ok('claim guide says it is for after a claim, prints the claim number', /after you have submitted a claim/.test(guide) && guide.includes('C-778'));
   ok('…does not tell anyone to file or what insurance pays', !FILE.test(guide) && hits(guide).length === 0, hits(guide).join());
-  ok('…answers a low insurer estimate with the set wording', guide.includes(SHORT));
+  ok('…answers a low insurer estimate with the set wording, and the homeowner decides what goes to the insurer', guide.includes(SHORT + ' You decide what to send your insurer.'));
 
   const s = { homeownerName: 'Dana Whitfield', address: 'x', claimNumber: 'C-1', supplementItems: [], originalApproved: '100' };
   ok('supplement request opens with the set line', strip(DG.renderSupplementRequest(s)).includes(supp('No Big Deal Home Solutions')));

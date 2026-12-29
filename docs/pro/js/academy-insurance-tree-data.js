@@ -1390,7 +1390,7 @@
       subtitle: `Keep to your scope and your price. The settlement is the homeowner's`,
       icon: '🤝',
       content: `<div class="rda-content">
-        <p>Sometimes the insurer's number stays below your price. You do not negotiate it. In Ohio and Kentucky, negotiating a claim for a homeowner is work for a licensed public adjuster or an attorney, not a contractor.</p>
+        <p>Sometimes the insurer's number stays below your price. You do not negotiate it. Never negotiate a claim for a homeowner. If the homeowner wants someone to represent them on the claim, that is a licensed public adjuster or an attorney they choose.</p>
 
         <p><strong>What to say:</strong> "We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer."</p>
 

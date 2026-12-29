@@ -2478,7 +2478,7 @@
         </div>
         <div class="faq-item">
           <div class="faq-q">What if the insurance estimate is too low?</div>
-          <div class="faq-a">We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer.</div>
+          <div class="faq-a">We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer. You decide what to send your insurer.</div>
         </div>
       </div>
 
