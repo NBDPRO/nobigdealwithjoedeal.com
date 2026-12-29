@@ -428,7 +428,21 @@ function browserPrices(o) {
   const ui = read('docs/pro/js/estimate-agent-ui.js');
   const bundle = read('docs/pro/js/script-loader.js') + read('docs/pro/dashboard.html') + ui;
   ok('every engine file is one the browser loads too', LIST.files.every((f) => bundle.indexOf('js/' + f + '?v=') !== -1), LIST.files.filter((f) => bundle.indexOf('js/' + f + '?v=') === -1));
-  ok('the two screens fetch the file on use, and it is not in the dashboard\'s first load', /_items\.some\(\(i\) => i\.estimate\)\) window\.ScriptLoader\.load\('js\/estimate-agent-ui\.js\?v=1'\)/.test(read('docs/pro/js/agent-inbox.js')) && /ScriptLoader\.load\('js\/estimate-agent-ui\.js\?v=1'\)/.test(read('docs/pro/js/prod-flags-panel.js')) && read('docs/pro/dashboard.html').indexOf('estimate-agent') === -1);
+  // The two screens fetch the file on use: open the inbox with and without a draft waiting, and load Settings' panel.
+  const fetched = async (file, items, run) => {
+    const got = [], el = () => ({ querySelector: () => null, remove() {} });
+    const w = { addEventListener() {}, location: { search: '' }, _userClaims: { role: 'admin', companyId: NBD }, _user: { uid: NBD }, db: {}, ScriptLoader: { load: async (x) => { got.push(x); } } };
+    w.window = w; ['collection', 'where', 'orderBy', 'limit', 'query'].forEach((n) => { w[n] = (...a) => a; });
+    w.getDocs = async (q) => (JSON.stringify(q).indexOf('sent_by_owner') !== -1 ? { docs: [] } : { docs: items.map((x, n) => ({ id: 'i' + n, data: () => x })) });
+    const document = { readyState: 'complete', body: { appendChild() {}, contains: () => false }, addEventListener() {}, getElementById: () => null, createElement: el, querySelector: () => null };
+    vm.runInContext(read(file), vm.createContext({ window: w, document, navigator: { userAgent: 'x' }, setTimeout: () => 0, setInterval: () => 0, clearInterval() {}, console }));
+    if (run) await run(w);
+    return got.join();
+  };
+  const FILE = 'js/estimate-agent-ui.js?v=1', openInbox = (w) => w.NBDAgentInbox.open();
+  ok('the inbox fetches the DRAFT row\'s file only when a draft is waiting', await fetched('docs/pro/js/agent-inbox.js', [{ kind: 'estimate_draft', status: 'pending', estimate: {} }], openInbox) === FILE && await fetched('docs/pro/js/agent-inbox.js', [{ kind: 'note', status: 'pending', text: 'x' }], openInbox) === '');
+  ok('Settings fetches the switch\'s file', await fetched('docs/pro/js/prod-flags-panel.js', []) === FILE);
+  ok('neither draft file is in the dashboard\'s first load', read('docs/pro/dashboard.html').indexOf('estimate-agent') === -1);
   ok('the new function is in the map a running function loads from', JSON.parse(read('functions/function-map.json')).draftEstimatePdf === './estimate-draft-pdf');
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'engine-'));
   fs.mkdirSync(path.join(tmp, 'functions')); fs.mkdirSync(path.join(tmp, 'docs/pro/js'), { recursive: true });
