@@ -3,7 +3,7 @@
  * missed-call-reply-logic.js — speed-to-lead on a missed call (2026-10-15).
  * ═══════════════════════════════════════════════════════════════════════
  *
- * Jo is on a roof when the phone rings. Two answers, both pure here:
+ * Jo can't always pick up when the phone rings. Two answers, both pure here:
  *
  *   1. THE DRAFT (live now). Every missed inbound call (the Call Center's own
  *      rule, call-watch-logic.js isMissedCall: an inbound, non-text call under
@@ -37,11 +37,13 @@ const CustomerWindow = require('./send-window');
 
 // Kept GSM-7 (no em dash, no curly quotes) so each body is ONE segment.
 // tests/missed-call-reply-2026-10-15.test.js pins both under 160 characters.
-const REPLY_BODY = "Hi, it's Joe with No Big Deal Home Solutions. Sorry I missed your call, I'm on a roof. "
-  + 'What can I help with? Free inspection: nobigdealwithjoedeal.com/inspect';
+// Signed the way Joe signs, and it never says where he is (Joe, 2026-12-29).
+const WORDS = 'Sorry I missed your call. What can I help with? You can reply right here. '
+  + 'Joe Deal / No Big Deal Home Solutions';
+// Joe sends this one himself, from his own phone.
+const REPLY_BODY = WORDS;
 // The automated text goes from the A2P number, so it carries the opt-out.
-const AUTO_BODY = "Hi, it's Joe with No Big Deal Home Solutions. Sorry I missed your call, I'm on a roof. "
-  + 'What can I help with? Reply STOP to opt out.';
+const AUTO_BODY = WORDS + '. Reply STOP to opt out.';
 
 // Another company's auto-text (2026-12-15): it goes from THAT company's own
 // registered number, so it names that company (its registered legal name,
