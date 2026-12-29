@@ -556,7 +556,7 @@ const settle = () => new Promise((r) => setImmediate(r));
     // 31 or later: every change to production.js since raises it (asset-version-consistency holds that).
     const PROD_V = /js\/production\.js\?v=(?:3[1-9]|[4-9]\d)\b/;
     ok('cache-busters were bumped for every changed served script', ['schedule-planner-logic.js?v=5', 'review-engine.js?v=16', 'review-deck.js?v=3', 'ask-joe-proactive.js?v=6']
-      .every((x) => read('docs/pro/dashboard.html').includes(x)) && read('docs/pro/js/production.js').includes('schedule-planner.js?v=20')
+      .every((x) => read('docs/pro/dashboard.html').includes(x)) && read('docs/pro/js/production.js').includes('schedule-planner.js?v=21')
       && read('docs/pro/customer.html').includes('review-engine.js?v=16') && read('docs/pro/customer.html').includes('schedule-planner-logic.js?v=5')
       && read('docs/pro/js/script-loader.js').includes('winback-logic.js?v=2'));
     // The tag is read off the parsed <script src> of each page, not matched in the page's text.

@@ -413,7 +413,7 @@
 
   // A crew with Spanish on: crew-spanish.js (lazy) makes the sheet and the note under the preview.
   const wantsEs = (sub) => !!sub && sub.spanish === true;
-  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=2').catch(() => {}) : Promise.resolve());
+  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=3').catch(() => {}) : Promise.resolve());
   function sheetOf(lead, orders, sub) {
     const text = P().jobSheet({ lead, orders, sub }), es = window.NBDCrewSpanish;
     if (!wantsEs(sub)) return { text, note: '' };
@@ -904,7 +904,7 @@
   // file runs before DOMContentLoaded, so a #/schedule deep link finds it.
   const SL = window.ScriptLoader;
   if (SL && SL.bundles && SL.views) {
-    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=20'];
+    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=21'];
     if (!SL.views.schedule) SL.views.schedule = ['schedule'];
   }
 

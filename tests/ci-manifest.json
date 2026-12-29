@@ -606,6 +606,7 @@
     "review-attribution-2026-12-17.test.js",
     "invoice-followups-2026-10-20.test.js",
     "speed-to-lead-2026-10-19.test.js",
+    "scrolling-lists-never-squash-2026-12-29.test.js",
     "lead-wait-logic-2026-12-10.test.js",
     "lead-wait-ui-2026-12-10.test.js",
     "estimate-follow-board-2026-10-19.test.js",

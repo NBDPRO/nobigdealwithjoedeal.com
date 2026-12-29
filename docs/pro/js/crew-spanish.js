@@ -287,7 +287,7 @@
     panel.innerHTML = '<div class="panel-hdr"><div><div class="panel-label">Optional. Turn Spanish on for a crew in the sub roster. English always stays on the sheet.</div>'
       + '<div class="panel-title">Crew sheets in Spanish</div></div></div>'
       + '<div class="panel-body"><p>' + esc(status) + '</p>'
-      + '<details><summary>Read the words</summary><pre class="fs-11">' + esc(wordList()) + '</pre></details>'
+      + '<details><summary>Read the words</summary><pre class="fs-11" style="white-space:pre-wrap;overflow-wrap:anywhere;">' + esc(wordList()) + '</pre></details>'
       + '<div><button type="button" class="btn btn-ghost" data-cs-act="copy">Copy the word list</button></div>'
       + (!edit ? '<p class="fs-11">Only the owner or an admin can mark the words as read.</p>'
         : done ? '<div><button type="button" class="btn btn-ghost" data-cs-act="clear">Take the mark off</button></div>'
