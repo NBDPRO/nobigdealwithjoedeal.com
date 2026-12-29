@@ -746,6 +746,7 @@
     "ds-restore-from-file-2026-11-29.test.js",
     "ds-photos-save-all-2026-11-29.test.js",
     "tracker-barcode-decoder-2026-10-20.test.js",
+    "no-expired-energy-credit-2026-12-29.test.js",
     "tracker-adaptive-calories-2026-10-20.test.js",
     "ds-food-items-2026-11-29.test.js",
     "schedule-planner-2026-09-29.test.js",
