@@ -302,7 +302,7 @@
       // only "DEAL / Home Solutions" — a different letterhead from every
       // Templates document. Same cache key as the docgen bundle.
       'js/nbd-logo-asset.js?v=3',
-      'js/product-data.js?v=7',
+      'js/product-data.js?v=8',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=10',
       'js/product-library.js?v=28',
@@ -370,7 +370,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=28',
+      'js/job-templates-data.js?v=29',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
