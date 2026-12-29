@@ -10,7 +10,8 @@
  * filed. It is the same rule on Joe's cell (which forwards to her) and on the
  * Twilio line (which rings his cell first).
  *   - Monday to Saturday, 8 AM to 6 PM, where the homeowner is.
- *   - Only a customer on file whose web-form texting consent covers the number.
+ *   - Only a customer on file who typed THIS number on the form where they agreed
+ *     to texts (request-consent.js). The storm-alerts box does not count.
  *     Everyone else, and every call outside those hours, is a one-tap draft
  *     (replyDraft) that Joe sends himself.
  *
@@ -33,6 +34,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const R = require('./missed-call-reply-logic');
 const AutoText = require('./missed-call-autotext');
 const OptOut = require('./sms-optout');
+const ConsentDeclined = require('./sms-consent-declined');
 const MessagingControls = require('./messaging-controls');
 const { NBD_OWNER_UID } = require('./tenant-ops-logic');
 
@@ -69,16 +71,20 @@ async function tryText({ db, call, nowMs, send, logger }) {
 
 /**
  * No automatic text went out: leave the one-tap reply on the Call Center row.
- * Not for a number that said stop, was texted already, or talked to Thursday.
+ * Not for a number that said stop, was texted already, talked to Thursday, or
+ * left the texting box unticked on a form (Lincoln, 2026-12-29: Joe can call).
  */
 async function leaveDraft({ db, call, lead, reason, nowMs }) {
-  if (['sent', 'send_failed', 'cooldown', 'duplicate', 'thursday_answered', 'opted_out', 'do_not_contact', 'error'].indexOf(reason) !== -1) return false;
+  if (['sent', 'send_failed', 'cooldown', 'duplicate', 'thursday_answered', 'opted_out', 'do_not_contact', 'consent_declined', 'error'].indexOf(reason) !== -1) return false;
   const l = lead || {};
   if (R.flagOn(l.doNotContact) || R.flagOn(l.dnc) || R.flagOn(l.doNotText) || R.flagOn(l.smsOptOut)) return false;
-  const draft = R.replyDraftFor(call, nowMs);
+  const draft = R.replyDraftFor(call, nowMs, R.ONE_RULE_DRAFT);
   if (!draft) return false;
   const opt = await OptOut.isOptedOut(db, '+1' + R.digits10(call.phoneDigits), { companyId: NBD_OWNER_UID, timeoutMs: OptOut.READ_TIMEOUT_MS });
   if (opt.optedOut) return false;
+  // Asked again here: hours, or a missing consent, can stop the text before the sender gets to this check.
+  const no = await ConsentDeclined.decide(db, { phone: call.phoneDigits, lead: l, leadId: call.leadId, tenants: [NBD_OWNER_UID], kind: 'automated', nowMs });
+  if (!no.allowed) return false;
   await db.collection('phone_calls').doc(call.id).set({ replyDraft: draft }, { merge: true });
   return true;
 }

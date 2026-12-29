@@ -80,16 +80,19 @@ Code: `functions/missed-call-one-rule.js` (the two fast triggers) and
 
 | Who | What happens |
 |---|---|
-| A customer with web-form texting consent, Monday to Saturday, 8 AM to 6 PM where they are | One text, at most once per number per 24 hours |
+| A customer who typed this number on the form where they agreed to texts, Monday to Saturday, 8 AM to 6 PM where they are | One text, at most once per number per 24 hours |
 | The same customer outside those hours | A one-tap draft on the call |
-| A new caller, or a customer with no web-form consent | A one-tap draft on the call |
+| A new caller, a customer with no web-form consent, or one who agreed only to storm alerts or with another number | A one-tap draft on the call |
+| A customer who left the texting box unticked | No text and no draft: Joe can call |
 | A number on the STOP or Do Not Text list | Nothing |
 
 - **Switch:** `MISSED_CALL_ONE_RULE_ENABLED`, not set, so off. It also needs
   `MISSED_CALL_AUTOTEXT_ENABLED`, and in `messaging_controls/automations` both
   `missedCallAutotext` and `twilioInbound` exactly `true`. Off = the older
   missed-call text (Call Center ingest, 8 AM to 8 PM) works as it did.
-- **Before turning it on:** Lincoln clears the wording. Texting people who never
+- **Before turning it on:** Lincoln cleared the wording 2026-12-29. Joe checks in
+  Twilio that the registered campaign covers missed-call texts (the packet does not
+  list them) and that HELP still answers with the business name. Texting people who never
   agreed to texts stays a draft until the attorney answers and, if needed, the
   carrier registration is changed.
 - **Limits.** A caller who hangs up on Joe's cell before Thursday picks up is only

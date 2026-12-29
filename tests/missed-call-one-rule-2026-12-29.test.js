@@ -115,11 +115,13 @@ Date.now = () => NOW;
 
 const FROM = '+15135550100', D = '5135550100';
 const LEAD = { userId: 'OWNER', companyId: 'OWNER', firstName: 'Pat', lastName: 'Example', phone: '(513) 555-0100', phoneDigits: D, state: 'OH', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05' };
+// The website request his card came from: the number as typed, and the box ticked.
+const REQ = { attachedLeadId: 'A', companyId: 'OWNER', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05', tcpaConsentAt: 1 };
 const flags = (on) => { process.env.MISSED_CALL_AUTOTEXT_ENABLED = 'true'; process.env.TWILIO_INBOUND_ENABLED = 'true'; if (on === false) delete process.env.MISSED_CALL_ONE_RULE_ENABLED; else process.env.MISSED_CALL_ONE_RULE_ENABLED = 'true'; };
 function world(extra, autos) {
   store = new Map(Object.entries(clone(Object.assign({}, require('./lib/messaging-controls-open').OPEN_CONTROLS, {
     'messaging_controls/automations': Object.assign({ missedCallAutotext: true, twilioInbound: true }, autos || {}),
-    'sms_settings/OWNER': { registered: true }, 'leads/A': LEAD,
+    'sms_settings/OWNER': { registered: true }, 'leads/A': LEAD, 'contact_leads/r1': REQ,
   }, extra || {}))));
   sent.length = 0;
   if (MC._resetCache) MC._resetCache(); else NOW += 11000;   // the controls are cached for 10 s
@@ -213,6 +215,19 @@ async function thursday(o) {
   world({ 'leads/A': Object.assign({}, LEAD, { tcpaConsent: undefined }) });
   r = await twilioMiss();
   ok('a customer who never agreed to texts: no text, a draft on the call', sent.length === 0 && R.isSafeSmsHref((r.row().replyDraft || {}).smsHref), r.row());
+  ok('...signed his way, with no STOP line, since he sends it from his own phone', r.row().replyDraft.body === R.ONE_RULE_DRAFT && !/roof|STOP|inspection/i.test(R.ONE_RULE_DRAFT));
+  const only = async (extra) => { world(extra); const x = await twilioMiss(); return sent.length === 0 && !!x.row().replyDraft; };
+  ok('agreed with one number, called from the card\'s second number: a draft', await only({ 'leads/A': Object.assign({}, LEAD, { phone: '(513) 555-0199', phoneDigits: '5135550199', altPhone: FROM }), 'contact_leads/r1': Object.assign({}, REQ, { phone: '(513) 555-0199' }) }));
+  ok('a rep changed the phone on the card: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { phone: '(513) 555-0199' }) }));
+  ok('no request on file for the number: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { attachedLeadId: 'B' }) }));
+  ok('the request was another company\'s: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { companyId: 'oaks' }) }));
+  for (const v of ['tcpa-storm-alerts-v2-2026-10-05', 'tcpa-storm-alerts-v3-2026-10-15']) {
+    ok(v + ' on the card: a draft', await only({ 'leads/A': Object.assign({}, LEAD, { tcpaConsentText: v }) }));
+    ok(v + ' on the request: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { attachedLeadId: 'B' }), 'storm_alert_subscribers/s1': Object.assign({}, REQ, { tcpaConsentText: v }) }));
+  }
+  world({ 'contact_leads/r1': Object.assign({}, REQ, { attachedLeadId: 'B' }), 'leads/contact_leads__r9': LEAD, 'contact_leads/r9': Object.assign({}, REQ, { attachedLeadId: undefined }) });
+  store.delete('leads/A'); r = await twilioMiss();
+  ok('a card made straight from the request: text', sent.length === 1, r.row());
   world(); r = await twilioMiss('+15135550177');
   ok('a new caller on the Twilio line: no text, a draft', sent.length === 0 && !!r.row().replyDraft);
   world(); t = await thursday({ secs: 5, from: '+15135550177' });
@@ -233,6 +248,11 @@ async function thursday(o) {
   world({ 'leads/A': Object.assign({}, LEAD, { doNotContact: true, tcpaConsent: undefined }) });
   r = await twilioMiss();
   ok('marked do not contact: no text and no draft', sent.length === 0 && !r.row().replyDraft);
+  const NO = { tcpaConsent: false, tcpaConsentAt: undefined, createdAt: TUE - 90 * 24 * H };
+  world({ 'leads/A': Object.assign({}, LEAD, NO) }); r = await twilioMiss();
+  ok('left the texting box unticked: no text and no draft', sent.length === 0 && !!r.row() && !r.row().replyDraft);
+  NOW = Date.parse('2027-01-03T17:00:00Z'); world({ 'leads/A': Object.assign({}, LEAD, NO) }); r = await twilioMiss(); NOW = TUE;
+  ok('...on a Sunday too, when no text was tried', sent.length === 0 && !r.row().replyDraft);
   world({}, { missedCallAutotext: false }); r = await twilioMiss();
   ok('his console switch off: a draft, no text', sent.length === 0 && !!r.row().replyDraft);
   world({}, { missedCallAutotext: true, maxPerRun: 0 }); await twilioMiss();

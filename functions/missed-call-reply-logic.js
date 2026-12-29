@@ -59,8 +59,11 @@ function tenantAutoBody(name) {
 
 // One missed-call rule for both numbers (Joe, 2026-12-29; missed-call-one-rule.js).
 // Signed the way Joe signs. GSM-7, one segment, with the opt-out.
-const ONE_RULE_BODY = "Sorry I missed your call. What can I help with? You can reply right here. "
-  + 'Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.';
+const ONE_RULE_DRAFT = 'Sorry I missed your call. What can I help with? You can reply right here. '
+  + 'Joe Deal / No Big Deal Home Solutions';  // Joe sends this from his own phone, where nothing reads a STOP
+const ONE_RULE_BODY = ONE_RULE_DRAFT + '. Reply STOP to opt out.';
+// Storm alerts are their own opt-in (weather near a ZIP code). They don't cover a missed-call text.
+const isStormAlertConsent = (v) => /^tcpa-storm-alerts-/.test(String(v == null ? '' : v));
 const ONE_RULE_FLAG = 'MISSED_CALL_ONE_RULE_ENABLED';
 const ONE_RULE_FRESH_MS = 3600000;        // older than an hour is a draft: Joe may have called back
 const ONE_RULE_START_H = 8, ONE_RULE_END_H = 18;
@@ -104,11 +107,12 @@ const SMS_HREF_RE = /^sms:\+1[0-9]{10}\?body=[A-Za-z0-9%._~!*'()-]{1,600}$/;
 const isSafeSmsHref = (h) => typeof h === 'string' && SMS_HREF_RE.test(h);
 
 /** The reply draft for a call doc, or null when it is not a missed call with a number. */
-function replyDraftFor(call, nowMs) {
+function replyDraftFor(call, nowMs, words) {
   if (!isMissedCall(call)) return null;
-  const href = smsHref(call.phoneDigits, REPLY_BODY);
+  const body = words || REPLY_BODY;
+  const href = smsHref(call.phoneDigits, body);
   if (!href) return null;
-  return { kind: 'manual', body: REPLY_BODY, smsHref: href, createdAtMs: Number(nowMs) || Date.now() };
+  return { kind: 'manual', body, smsHref: href, createdAtMs: Number(nowMs) || Date.now() };
 }
 
 /** The draft's link, when a stored doc carries a valid one. */
@@ -131,7 +135,7 @@ function webFormConsent(lead) {
  * → { send: true, to, body } | { send: false, reason }
  * reason ∈ flag_disabled | not_missed | stale | no_number | no_lead | deleted |
  *          number_mismatch | no_consent | do_not_contact | quiet_hours |
- *          wrong_company | no_company_name | outside_call_hours
+ *          wrong_company | no_company_name | outside_call_hours | storm_alerts_only
  *
  * tenant ({ companyId, name }, 2026-12-15): another company's text, from its
  * own number. The lead must be that company's, its consent that company's own
@@ -159,6 +163,7 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   const leadNums = [lead.phone, lead.phoneNumber, lead.altPhone, lead.phoneDigits].map(digits10).filter(Boolean);
   if (leadNums.indexOf(d) === -1) return { send: false, reason: 'number_mismatch' };
   if (!(co ? C.hasCompanyConsent(lead, co.companyId) : webFormConsent(lead))) return { send: false, reason: 'no_consent' };
+  if (oneRule && isStormAlertConsent(lead.tcpaConsentText)) return { send: false, reason: 'storm_alerts_only' };
   const body = co ? tenantAutoBody(co.name) : (oneRule ? ONE_RULE_BODY : AUTO_BODY);
   if (!body) return { send: false, reason: 'no_company_name' };
   if (flagOn(lead.doNotContact) || flagOn(lead.dnc) || flagOn(lead.doNotText) || flagOn(lead.smsOptOut)) {
@@ -255,5 +260,5 @@ module.exports = {
   FLAG, REPLY_BODY, AUTO_BODY, TENANT_NAME_MAX, tenantAutoBody, AUTOTEXT_FRESH_MS, AUTOTEXT_COOLDOWN_MS,
   isMissedCall, digits10, smsHref, isSafeSmsHref, replyDraftFor, draftHref,
   webFormConsent, planAutoText, cooldownClear, claimId, thursdayAnswered,
-  ONE_RULE_FLAG, ONE_RULE_BODY, ONE_RULE_FRESH_MS, inOneRuleHours, thursdayHungUp, oneRuleBlock, flagOn, msOf,
+  ONE_RULE_FLAG, ONE_RULE_BODY, ONE_RULE_DRAFT, isStormAlertConsent, ONE_RULE_FRESH_MS, inOneRuleHours, thursdayHungUp, oneRuleBlock, flagOn, msOf,
 };

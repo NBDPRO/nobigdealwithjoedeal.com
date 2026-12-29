@@ -47,6 +47,7 @@ const ConsentDeclined = require('./sms-consent-declined');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
 const TenantSender = require('./tenant-text-sender-logic');
+const RequestConsent = require('./request-consent');
 
 const CLAIMS = 'missed_call_autotext';
 const THURSDAY_ROWS = 20;
@@ -103,6 +104,8 @@ async function maybeAutoTextMissedCall(args) {
       const why = R.oneRuleBlock(call, thuRows, THURSDAY_ROWS, nowMs);
       if (why) return done(why);
     } else if (R.thursdayAnswered(call, thuRows)) return done('thursday_answered');
+    // The card's phone can be corrected, or gain a second number, after the customer agreed. Ask the request itself.
+    if (oneRule && !(await RequestConsent.agreedForNumber(db, { leadId: call.leadId, digits: R.digits10(call.phoneDigits), companyId: tenantKey }))) return done('number_not_agreed');
 
     const opt = await OptOut.isOptedOut(db, plan.to, { companyId: tenantKey, timeoutMs: OptOut.READ_TIMEOUT_MS });
     if (opt.optedOut) return done('opted_out');
