@@ -2521,7 +2521,7 @@
     if (note) {
       note.textContent = pack ? 'This roof is sold as a package: every paper shows the package and one price, never lines.'
         : !v ? 'Not picked: every paper prints the way it always has.'
-          : 'The Customer Total copy, the link, the deal page and the contract all show this. The total, sales tax and deposit always show. '
+          : 'The Customer Total copy, the link, the deal page and the contract all show this. The total and the deposit always show. '
             + 'Unit price prints only with quantity and line total, because any two of them give away the third.'
             + (v.section ? ' A section with one line in it shows that line\'s price.' : '')
             + ' The Itemized copy still prints every number, and Single Quote prints none.';

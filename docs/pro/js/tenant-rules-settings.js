@@ -97,7 +97,7 @@
       };
       linesHtml = '<div class="tr-deposit" id="tenantRulesLines">' +
         '<div class="tr-h">What the homeowner sees on each line</div>' +
-        '<p class="tr-muted">Where a new estimate starts. Each estimate can still be changed on its Review step. Package roofs show one price and no lines, and insurance scopes keep their own lines. The total, sales tax and deposit always show.</p>' +
+        '<p class="tr-muted">Where a new estimate starts. Each estimate can still be changed on its Review step. Package roofs show one price and no lines, and insurance scopes keep their own lines. The total and the deposit always show.</p>' +
         lineBox('pick', 'Start new estimates with these') +
         lineBox('qty', 'Quantity') + lineBox('unit', 'Unit price (prints only with quantity and line total)') +
         lineBox('line', 'Line total') + lineBox('section', 'Section totals') +
