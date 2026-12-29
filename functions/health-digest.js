@@ -38,6 +38,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const AiSpend = require('./ai-spend');
 const Scorecard = require('./ops-scorecard');
 const SystemMail = require('./system-mail');
+const Solar = require('./integrations/solar-measure');
 
 // Destination — single recipient, the platform owner. Could become a
 // multi-recipient allowlist if we ever onboard ops staff.
@@ -373,7 +374,7 @@ function visionSpendSpike(vision, nowMs) {
 // it names the SHAPE of the problem (a new failed email row changes the sig, a
 // failed row that was already there does not). emailQueueBad() is the single
 // definition of a bad queue, so the subject, the body and this list agree.
-function healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, nowMs }) {
+function healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, solar, nowMs }) {
   const out = [];
   if (renderPdfBroken(renderPdf)) {
     out.push({ key: 'render-pdf', sig: 'render-pdf', line: 'Every server PDF render failed in the last 24h (stage ' + (renderPdf.lastFailStage || 'unknown') + ').' });
@@ -390,6 +391,10 @@ function healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, nowMs
   if (ai) out.push({ key: 'ai-spend', sig: 'ai-spend:' + ai.dayKey, line: 'AI spend spike: ' + fmtUsd(ai.usd) + ' on ' + ai.dayKey + ' (a normal day is cents).' });
   const vis = visionSpendSpike(vision, nowMs);
   if (vis) out.push({ key: 'vision-spend', sig: 'vision-spend:' + vis.dayKey, line: 'Vision spend spike: ' + fmtUsd(vis.usd) + ' in the last 24h.' });
+  // Once a month: the sig is the month, so a count that keeps growing is not news.
+  if (solar && solar.calls >= Solar.SOLAR_MONTHLY_WARN) {
+    out.push({ key: 'solar-calls', sig: 'solar-calls:' + solar.month, line: 'Google roof measures: ' + fmtNum(solar.calls) + ' calls so far in ' + solar.month + '. The warning is set at ' + fmtNum(Solar.SOLAR_MONTHLY_WARN) + ', ahead of the monthly free limit.' });
+  }
   return out;
 }
 
@@ -570,15 +575,16 @@ exports.healthDigestCron = onSchedule(
       // silence, not as a false alarm — same convention as the gathers above.
       gatherRenderPdf(db, cutoffMs).catch(e => { logger.warn('health_digest.render_pdf_failed', e.message); return { attempted: false, okCount: 0, failCount: 0, failRecent: false, okRecent: false, neverOk: false, lastFailStage: '', lastFailErr: '', lastFailAtIso: '', lastOkAtIso: '' }; }),
     ]);
-    const [aiSpend, emailQueue] = await Promise.all([
+    const [aiSpend, emailQueue, solar] = await Promise.all([
       AiSpend.readAiSpend(db, now).catch(e => { logger.warn('health_digest.ai_spend_failed', e.message); return null; }),
       gatherEmailQueue(db).catch(e => { logger.warn('health_digest.email_queue_failed', e.message); return null; }),
+      Solar.readMonthlyUsage(db, now).catch(e => { logger.warn('health_digest.solar_failed', e.message); return null; }),
     ]);
 
     // Is there news? (alert-only + weekly, 2026-12-10). The stored state is the
     // problem set the last run already told Jo about; a failed read is "no
     // state", i.e. say it again rather than lose it.
-    const issues = healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, nowMs: now });
+    const issues = healthIssues({ vision, renderPdf, imagePipe, emailQueue, aiSpend, solar, nowMs: now });
     let state = null;
     try { const s = await db.doc(STATE_DOC).get(); state = s.exists ? s.data() : null; }
     catch (e) { logger.warn('health_digest.state_read_failed', e && e.message); }
