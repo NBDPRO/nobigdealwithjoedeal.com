@@ -96,18 +96,19 @@ ok(has('.exx-dflex-gap8px', /flex-wrap:\s*wrap/), 'the Expenses buttons wrap, so
 ok(has('.ec-day-head', /flex-wrap:\s*wrap/), 'a calendar day name and its date wrap instead of colliding');
 ok(/id="kanbanDensityGroup"[^>]*flex-wrap:\s*wrap/.test(read('docs/pro/dashboard.html')), 'the Card Density choices wrap');
 
-// Every tool a bot can be given shows a plain name, never withdraw_item.
-const labels = new Set([...read('docs/pro/js/agent-bots-settings.js').split('const TOOL_LABELS = {')[1].split('\n  };')[0]
-  .matchAll(/(?:^|[\s,{])([a-z_]+):\s*'/g)].map((m) => m[1]));
-const names = Object.keys(require('../functions/agent-mcp-logic.js').TOOLS || {});
+// Every tool a bot can be given shows as words, never as withdraw_item.
+const vm = require('vm');
+const L = require('../functions/agent-mcp-logic.js');
+const win = { location: { search: '' } }; win.window = win;
+vm.runInContext(read('docs/pro/js/agent-bots-settings.js'), vm.createContext({ window: win, document: { readyState: 'complete', addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; } }, console, setTimeout, setInterval, clearInterval, URLSearchParams }));
+const names = Object.keys(L.TOOLS);
 ok(names.length > 20, `read the tool list (got ${names.length})`);
-// This one may not be named anywhere under docs/ (margin-review-2026-10-23.test.js); plainName() still turns it into words.
-const UNNAMED = 'margin_' + 'review';
-for (const n of names) if (n !== UNNAMED) ok(labels.has(n), `Bots & API shows "${n}" with no plain name; add it to TOOL_LABELS`);
-const src = read('docs/pro/js/agent-bots-settings.js');
-const m = /const plainName = (.+);\n/.exec(src);
-ok(m && new Function('TOOL_LABELS', `return ${m[1]}`)({})('some_new_tool') === 'Some new tool', 'a tool with no label shows words, not some_new_tool');
-ok(!/TOOL_LABELS\[[^\]]+\] \|\| t/.test(src), 'every tool name on the page goes through plainName');
+const html = win.NBDAgentBots.pageHtml({ url: 'https://example.com/mcp', canManage: true, enabled: true, planOk: true, plan: 'team', timezone: 'UTC', timezoneSet: true, houseRules: '', keys: [], bots: [],
+  toolCatalog: names.map((n) => ({ name: n, description: 'x', files: false })), customBots: [{ botId: 'c_a', name: 'A', role: '', tools: names, routeTo: 'owner' }] });
+const shown = [...html.matchAll(/<b>([^<]+)<\/b>|ab-chip">([^<]+)</g)].map((m) => m[1] || m[2]);
+ok(shown.length >= names.length * 2, `every tool shows in the list and on a bot card (got ${shown.length})`);
+for (const s of shown) ok(!/_/.test(s) && /^[A-Z]/.test(s), `Bots & API shows a tool as "${s}"`);
+ok(shown.includes('Take back a waiting item'), 'withdraw_item has a plain name');
 
 if (fails.length) { console.error(`FAIL ${fails.length} (${pass} passed)\n - ` + fails.join('\n - ')); process.exit(1); }
 console.log(`scrolling lists never squash: ${pass} passed`);
