@@ -326,6 +326,7 @@ async function verifyAuth(req) {
 
   try {
     const decoded = await getAuth().verifyIdToken(idToken);
+    if (require('./crew-guard').isCrew(decoded)) return null; // a crew login sends nothing
     // Owner hand-off (2026-10-12): a ghost (claim-less former owner) is signed out here.
     if (await require('./tenant-guard').isGhost(decoded.uid, decoded)) return null;
     return decoded;

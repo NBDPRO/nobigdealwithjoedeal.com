@@ -1787,6 +1787,7 @@ async function syncThursdayReviewed(db, call, auth, handled, nowMs) {
 }
 async function callAction({ db, auth, data, nowMs }) {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  require('./crew-guard').assertNotCrew(auth.token);
   const id = String((data && data.id) || '');
   // cube_… = a phone call; txt_… = a day of texts (phone_text_days, 2026-10-02).
   const isText = /^txt_[0-9_]{10,40}$/.test(id);
