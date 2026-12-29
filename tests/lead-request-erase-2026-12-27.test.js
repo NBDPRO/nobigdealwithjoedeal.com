@@ -117,7 +117,7 @@ const card = (o) => Object.assign({ userId: NBD, companyId: NBD, firstName: 'Pat
 const PERSON = { firstName: 'Pat', lastName: 'Doe', name: 'Pat Doe', nomineeName: 'Pat Doe', phone: '5135550101', email: 'Pat@example.test', address: '1 Test St', zip: '45202', story: 'my roof', message: 'my roof', notes: 'my roof', lat: 39.1, lon: -84.5, ip: '192.0.2.1', raw: { customer: { name: 'Pat Doe' } }, tcpaConsent: true, details: 'my roof', link: 'https://example.test/x', someFutureField: 'Pat Doe' };
 const request = (o) => Object.assign({}, PERSON, { source: 'web', createdAt: 'T0', utm_source: 'google' }, o);
 const ALLOWED = new Set(['companyId', 'source', 'type', 'requestType', 'estimateStage', 'isTest', 'createdAt', 'receivedAt', 'utm_source', 'utm_medium', 'utm_campaign', 'ackEmailSentAt', 'followUpEmailSentAt', 'completedAt', 'recoveryEmailSentAt', 'currentStep', 'active', 'recoveryEmailStatus', 'erasedAt', 'erasedReason']);
-const clean = (d) => !!d && !!d.erasedAt && Object.keys(d).every((k) => ALLOWED.has(k)) && !/Pat|555|Test St|roof/i.test(JSON.stringify(d));
+const clean = (d) => !!d && !!d.erasedAt && Object.keys(d).every((k) => ALLOWED.has(k)) && !/Pat|555|Test St|roof/i.test(JSON.stringify(Object.assign({}, d, { erasedAt: null }))); // the erase time can hold 555 by chance
 const untouched = (d) => !!d && !d.erasedAt && d.phone === PERSON.phone;
 
 (async () => {
