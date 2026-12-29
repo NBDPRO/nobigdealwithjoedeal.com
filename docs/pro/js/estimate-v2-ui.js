@@ -8498,6 +8498,22 @@
   // The homeowner gets the signed PDF by email; the rep gets a bell, the
   // estimate flips to signed, and the PDF files on the customer.
   // ═════════════════════════════════════════════════════════
+  // How long the quote is good for (Joe, 2026-12-28; send-term.js): asked when it is
+  // sent, and otherwise only when its own last day has passed. The save that follows
+  // puts the day on the quote, and its link ends that same day. false = the rep backed out.
+  async function _askLastDay(say, sending) {
+    const term = _v2ValidThrough(state.validThrough);
+    if (!window.NBDSendTerm || (!sending && term.days >= 0)) return true;
+    const pick = await window.NBDSendTerm.ask({ lastDay: term.ymd, quote: true, send: sending ? 'Send' : 'Continue' });
+    if (!pick) { say('Nothing was sent.'); return false; }
+    if (pick.validThrough) {
+      state.validThrough = pick.validThrough;
+      const box = document.getElementById('v2validThrough');
+      if (box) box.value = pick.validThrough;
+    }
+    return true;
+  }
+
   let _signBusy = false;
   let _lastSignLink = '';
   async function sendForSignature(opts) {
@@ -8532,19 +8548,7 @@
     // customer card is up must not start a second request (repair F1).
     _signBusy = true;
     if (btn) btn.disabled = true;
-    // How long the quote is good for (Joe, 2026-12-28): asked when it is sent,
-    // and in person only when its own last day has passed. The save below puts
-    // the day on the quote, and the signing link ends that same day.
-    const term = _v2ValidThrough(state.validThrough);
-    if (window.NBDSendTerm && (!inPerson || term.days < 0)) {
-      const pick = await window.NBDSendTerm.ask({ lastDay: term.ymd, quote: true, send: inPerson ? 'Continue' : 'Send' });
-      if (!pick) { _signBusy = false; if (btn) btn.disabled = false; say('Nothing was sent.'); return 'cancel'; }
-      if (pick.validThrough) {
-        state.validThrough = pick.validThrough;
-        const box = document.getElementById('v2validThrough');
-        if (box) box.value = pick.validThrough;
-      }
-    }
+    if (!(await _askLastDay(say, !inPerson))) { _signBusy = false; if (btn) btn.disabled = false; return 'cancel'; }
     let w = null;
     const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
     try {
@@ -9709,7 +9713,7 @@
   let _lastShare = null;
 
   // Steps 1–3. Resolves { deal, url } or null (the reason is on `say`).
-  async function _prepareDealLink(say) {
+  async function _prepareDealLink(say, sending) {
     let estimate = effectiveEstimate();
     if (!estimate) { say('Add line items to the scope first.', 'error'); return null; }
     // Before the customer card, as in sendForSignature: no customer for a send that cannot be saved.
@@ -9734,6 +9738,8 @@
     estimate = effectiveEstimate();
     prices = _dealPricesFor(estimate);
     if (!estimate || !prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
+
+    if (!(await _askLastDay(say, sending))) return null;
 
     // 1. Save. Re-sending the same estimate updates it instead of adding a
     //    copy; save() pins it, runs the signed / changed-elsewhere checks and
@@ -9943,7 +9949,7 @@
     const say = _statusSetter('v2shareStatus');
     if (btn) btn.disabled = true;
     try {
-      const r = await _prepareDealLink(say);
+      const r = await _prepareDealLink(say, true);
       if (!r) return 'failed';
       const c = state.customer || {};
       _lastShare = {

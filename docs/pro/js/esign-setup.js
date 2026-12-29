@@ -556,7 +556,7 @@ el.save.addEventListener('click', save);
 
 // How long the link lasts (send-term.js): 30 days unless the rep changes it. A PDF prints its own words, so match them.
 const term = window.NBDSendTerm.field({});
-$('suTerm').append(term.el);
+$('suTerm').appendChild(term.el);
 
 el.send.addEventListener('click', async () => {
   if (!term.ok()) { status('Pick a last day from tomorrow up to a year from now.', true); return; }

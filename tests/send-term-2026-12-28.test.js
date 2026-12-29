@@ -108,7 +108,7 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
   console.log('\nD. every way to send asks');
   {
     const has = (f, re) => re.test(read(f));
-    ok('the estimate builder, and the day goes on the quote before it is saved', has('docs/pro/js/estimate-v2-ui.js', /NBDSendTerm\.ask\(\{ lastDay: term\.ymd, quote: true[\s\S]{0,400}state\.validThrough = pick\.validThrough;[\s\S]*?estimateId = await save\(/));
+    ok('the estimate builder, both ways, and the day goes on the quote before it is saved', has('docs/pro/js/estimate-v2-ui.js', /state\.validThrough = pick\.validThrough;[\s\S]*?_askLastDay\(say, !inPerson\)[\s\S]*?estimateId = await save\([\s\S]*?_askLastDay\(say, sending\)[\s\S]*?estimateId = await save\([\s\S]*?_prepareDealLink\(say, true\)/));
     const cb = read('docs/pro/js/close-board.js');
     ok('the Close Board: text, email and copy', (cb.match(/const term = await _askLastDay\(/g) || []).length === 3 && (cb.match(/getDealAcceptLink\(deal, term\.validThrough\)/g) || []).length === 3);
     ok('a contract sent as a document, by email or on the panel', has('docs/pro/js/nbd-doc-viewer.js', /askForDocument\(/) && has('docs/pro/js/sign-link-panel.js', /askForDocument\(/) && has('docs/pro/js/document-generator.js', /payload\.validThrough = sendOpts\.validThrough/));
