@@ -152,6 +152,8 @@ what is recorded.
 
 ### 2C. Work promises: warranty
 
+> 2026-12-29: on roofs, Elite's and Beyond's "annual courtesy inspection" is drafted as "annual courtesy Roof Check" (Joe, J-111, pending Lincoln). Same yearly visit; siding keeps "inspection". See [the note](ROOF-CHECK-PAPERWORK-2026-12-29.md).
+
 | Family | Where | Exact current wording | Applies to | Gaps / contradictions | Seen / accepted / proof |
 |---|---|---|---|---|---|
 | **Written workmanship (labor) warranty by tier** | `estimate-config.js:246-247 (PLEDGE_PROMISE, TIER_LABOR_YEARS), 268-355 (TIER_DISPLAY, tierWarrantyText)`; deal `close-board.js:84-114`; copies pinned by `tests/warranty-pledge-labor-years-2026-10-06.test.js`; dead copy `dashboard-ui.js:1470-1480` | Economy: "1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer's standard limited warranty applies; no system warranty." Standard 5y non-transferable; Preferred 10y "transferable to one subsequent owner within 30 days of sale"; Elite/Beyond 20y fully transferable + annual courtesy inspection | Roofing | Years/transfer text is single-sourced. Non-roof jobs carry job-type warranty (`estimate-config.js:401-408`: gutter 5y, guard-only 2y, install 2y, repair 1y opt-in) | Deal page tier cards (accepted with the tier); contract/warranty certificate |

@@ -294,7 +294,7 @@
       '<div style="background:var(--s, #13171d);border:1px solid var(--br, #2a2f35);border-radius:8px;padding:14px 16px;">' +
         '<div style="font-size:11px;color:var(--m, #888);letter-spacing:0.06em;text-transform:uppercase;font-weight:600;margin-bottom:10px;">Conversion funnel</div>' +
         funnelRow('Leads',          f.leads,          'rgba(59, 130, 246, 0.55)') +
-        funnelRow('Inspected',      f.inspected,      'rgba(59, 130, 246, 0.7)') +
+        funnelRow((typeof window.stageLabel === 'function' && window.stageLabel('inspected')) || 'Inspected', f.inspected,      'rgba(59, 130, 246, 0.7)') +
         funnelRow('Estimate sent',  f.estimateSent,   'rgba(155, 109, 255, 0.7)') +
         funnelRow('Viewed',         f.estimateViewed, 'rgba(46, 204, 138, 0.7)') +
         funnelRow('Signed',         f.signed,         'rgba(16, 185, 129, 0.85)') +

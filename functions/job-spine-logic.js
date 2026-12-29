@@ -61,7 +61,7 @@ const STAGE_LABELS = {
 // crm-stages.js LEGACY_MAP — old display names still sitting on some leads
 // (the Cal.com bridge itself writes 'New').
 const LEGACY_MAP = {
-  'New': 'new', 'New Lead': 'new', 'Inspected': 'inspected', 'Estimate Sent': 'estimate_submitted',
+  'New': 'new', 'New Lead': 'new', 'Inspected': 'inspected', 'Roof Check Done': 'inspected', 'Estimate Sent': 'estimate_submitted',
   'Approved': 'contract_signed', 'In Progress': 'install_in_progress', 'Complete': 'closed', 'Lost': 'lost',
   'Contacted': 'contacted', 'Negotiating': 'negotiating', 'Closed Won': 'closed', 'Closed Lost': 'lost',
   'Sold': 'contract_signed', 'Scheduled': 'crew_scheduled', 'Sold/Scheduled': 'crew_scheduled',
@@ -281,7 +281,11 @@ function apptHeldStage(key) {
   return APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
 }
 
-function stageLabel(key) { return STAGE_LABELS[key] || key; }
+// NBD's own words for two of these (crm-stages.js NBD_STAGE_LABELS / NBD_ACTION_LABELS, J-111).
+// nbd is true only when the job is NBD's (zelle-contact.js isNbdCompany).
+const NBD_STAGE_LABELS = { inspected: 'Roof Check Done' };
+const NBD_ACTION_LABELS = { sched_inspect: 'Schedule Roof Check' };
+function stageLabel(key, nbd) { return (nbd && NBD_STAGE_LABELS[key]) || STAGE_LABELS[key] || key; }
 
 // ── Stage-entry task (port of stage-checklist.js + crm-stages.js) ────────
 // crm-stages.js STAGE_ACTIONS (id / label / icon / kind / jobTypes only).
@@ -355,18 +359,18 @@ function stageGetsTask(stageKey) {
  * client move and a spine move to the same stage resolve to ONE task.
  * → { id, doc } (doc without createdAt — the caller stamps it) | null.
  */
-function stageEntryTask(stageKey, jobType, todayYmd) {
+function stageEntryTask(stageKey, jobType, todayYmd, nbd) {
   if (!stageGetsTask(stageKey)) return null;
   const action = preferredActionFor(stageKey, jobType || null);
   if (!action || !action.id) return null;
   const id = 'stage-' + String(stageKey).slice(0, 60) + '-' + String(action.id).slice(0, 60);
-  const actionLabel = action.label || String(action.id).replace(/_/g, ' ');
+  const actionLabel = (nbd && NBD_ACTION_LABELS[action.id]) || action.label || String(action.id).replace(/_/g, ' ');
   return {
     id,
     doc: {
       text: (action.icon ? action.icon + ' ' : '') + actionLabel,
       title: actionLabel,
-      notes: 'Suggested when this lead moved to "' + stageLabel(stageKey) + '".',
+      notes: 'Suggested when this lead moved to "' + stageLabel(stageKey, nbd) + '".',
       source: 'stage_entry',
       stageKey,
       actionId: action.id,
@@ -430,8 +434,8 @@ function markerId(leadId, event, sourceId) {
 // Timeline note text — the client writes `Stage moved to "<label>"`
 // (type 'stage_change'); the spine adds why, so the timeline says it moved
 // itself.
-function moveNoteText(toKey, event, detail) {
-  return 'Stage moved to "' + stageLabel(toKey) + '" — automatic: ' + (EVENT_LABELS[event] || event)
+function moveNoteText(toKey, event, detail, nbd) {
+  return 'Stage moved to "' + stageLabel(toKey, nbd) + '" — automatic: ' + (EVENT_LABELS[event] || event)
     + (detail ? ' (' + String(detail).slice(0, 200) + ')' : '') + '.';
 }
 
@@ -542,8 +546,8 @@ function undoPayload(lead, plan, ctx, fv) {
   return { payload: p, historyEvent };
 }
 
-function undoNoteText(toKey, event, sourceId) {
-  return 'Stage moved back to "' + stageLabel(toKey) + '" — automatic: payment reversed'
+function undoNoteText(toKey, event, sourceId, nbd) {
+  return 'Stage moved back to "' + stageLabel(toKey, nbd) + '" — automatic: payment reversed'
     + (sourceId ? ' (invoice ' + String(sourceId).slice(0, 120) + ')' : '') + '.';
 }
 

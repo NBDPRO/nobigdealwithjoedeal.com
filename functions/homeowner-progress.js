@@ -77,6 +77,13 @@ const HOMEOWNER_PROGRESS_COPY = Object.freeze({
   }),
 });
 
+// NBD's customers read "Roof Check" (J-111, 2026-12-29); every other company's read the words above.
+const NBD_COPY = Object.freeze({
+  labels: Object.freeze({ inspection: 'Roof Check' }),
+  ui: Object.freeze(Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: 'Pick your Roof Check time' })),
+});
+const uiCopyFor = (isNbd) => (isNbd === true ? NBD_COPY.ui : HOMEOWNER_PROGRESS_COPY.ui);
+
 const STEP_KEYS = HOMEOWNER_PROGRESS_COPY.steps.map((s) => s.key);
 const IDX = Object.fromEntries(STEP_KEYS.map((k, i) => [k, i]));
 
@@ -121,7 +128,7 @@ const NOT_INSPECTED = new Set(['new', 'contacted', 'qualified']);
 // Legacy raw display stages (crm-stages.js LEGACY_MAP + the stage-roles.js
 // won/lost ALIASes), matched case-insensitively.
 const LEGACY_STAGE = Object.freeze({
-  'new': 'new', 'new lead': 'new', 'contacted': 'contacted', 'inspected': 'inspected',
+  'new': 'new', 'new lead': 'new', 'contacted': 'contacted', 'inspected': 'inspected', 'roof check done': 'inspected',
   'estimate sent': 'estimate_submitted', 'negotiating': 'negotiating',
   'approved': 'contract_signed', 'in progress': 'install_in_progress',
   'sold': 'contract_signed', 'scheduled': 'crew_scheduled', 'sold/scheduled': 'crew_scheduled',
@@ -224,12 +231,13 @@ function resolveHomeownerProgress(lead, opts) {
   }
 
   const ci = IDX[current];
+  const labelOf = (s) => (o.isNbd === true && NBD_COPY.labels[s.key]) || s.label;
   const steps = HOMEOWNER_PROGRESS_COPY.steps.map((s, i) => {
     let state = i < ci ? 'done' : (i === ci ? 'current' : 'upcoming');
     // Warranty paperwork is not issued on every job (repairs, gutters). Once
     // the job is past it, a missing cert is skipped, not shown as done.
     if (s.key === 'warranty' && state === 'done' && !warrantyOnFile) state = 'skipped';
-    return { key: s.key, label: s.label, state };
+    return { key: s.key, label: labelOf(s), state };
   });
   const total = steps.filter((s) => s.state !== 'skipped').length;
   const doneCount = steps.filter((s) => s.state === 'done').length + (pending ? 0 : 1);
@@ -243,7 +251,7 @@ function resolveHomeownerProgress(lead, opts) {
   return {
     currentKey: current,
     currentIndex: ci,
-    currentLabel: step.label,
+    currentLabel: labelOf(step),
     currentBlurb: _fill(blurb, o.repName),
     pending,
     paidInFull,
@@ -253,7 +261,7 @@ function resolveHomeownerProgress(lead, opts) {
     doneCount,
     total,
     nextKey: next ? next.key : null,
-    nextLabel: next ? next.label : null,
+    nextLabel: next ? labelOf(next) : null,
   };
 }
 
@@ -293,6 +301,7 @@ function milestoneDatesFor(lead) {
 
 module.exports = {
   HOMEOWNER_PROGRESS_COPY,
+  uiCopyFor,
   STAGE_TO_STEP,
   LEGACY_STAGE,
   STEP_KEYS,

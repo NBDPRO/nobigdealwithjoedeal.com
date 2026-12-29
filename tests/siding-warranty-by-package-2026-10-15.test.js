@@ -31,7 +31,8 @@
  *   7. V2          a siding estimate reopened in estimate-v2-ui.js keeps its
  *                  package through print and re-save.
  * Follow-up (Jo, 2026-10-15):
- *   - Elite siding includes the annual courtesy inspection, like roof Elite.
+ *   - Elite siding includes the annual courtesy inspection, like roof Elite
+ *     (roof Elite calls the same visit a Roof Check since J-111, 2026-12-29).
  *   8. LOCK        warrantyPackage locks at contract signing the way the roof
  *                  tier does (customer-estimate-rows.js PRICED_FIELDS →
  *                  signedPrice): a later change is an unsigned change, and
@@ -203,8 +204,8 @@ section('2. SENTENCE — 5/10/20 by package with the transfer terms');
     ROWS.estimateWarranty(std).years === 5 && ROWS.estimateWarranty(pref).years === 10 && ROWS.estimateWarranty(elite).years === 20);
   ok('kind "siding", no tier wording', ROWS.estimateWarranty(pref).kind === 'siding' && ROWS.estimateWarranty(pref).wordingTier === '');
   ok('no tier recorded (packages are not roof tiers)', pref.tier === null && pref.selectedTier === null && pref.tierApplies === false);
-  ok('Elite siding includes the annual courtesy inspection (same words as roof Elite)', /; annual courtesy inspection included\.$/.test(txt(elite))
-    && /annual courtesy inspection included/.test(CFG.tierWarrantyText('best', true)), txt(elite));
+  ok('Elite siding includes the annual courtesy inspection (roof Elite calls it a Roof Check)', /; annual courtesy inspection included\.$/.test(txt(elite))
+    && /annual courtesy Roof Check included/.test(CFG.tierWarrantyText('best', true)), txt(elite));
   ok('Standard and Preferred siding carry no inspection', !/inspection/i.test(txt(std)) && !/inspection/i.test(txt(pref)));
   ok('Elite siding promises no GAF/shingle warranty', !/GAF|shingle/i.test(txt(elite)));
   const bogus = payloadFor([SIDING], { warrantyPackage: 'beyond' });
@@ -542,7 +543,7 @@ const has = (html, s) => !!html && (html.indexOf(s) !== -1 || html.indexOf(esc(s
     ok('the siding terms match the roof tiers word for word (labor part)', ['good', 'better', 'best'].every((k, i) => {
       const roof = r.tiers.find((t) => t.key === k).warranty;
       const sid = pk[['standard', 'preferred', 'elite'][i]].warranty;
-      return roof.indexOf(sid) === 0;
+      return roof.replace('annual Roof Check', 'annual inspection').indexOf(sid) === 0; // a roof's yearly visit is a Roof Check (J-111)
     }));
     ok('the package years equal the config byPackage years', Object.keys(bp).every((p) => pk[p] && pk[p].years === bp[p].years
       && (bp[p].inspection === true) === /annual inspection/.test(pk[p].warranty)));

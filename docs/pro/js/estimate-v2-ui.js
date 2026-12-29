@@ -6799,7 +6799,7 @@
       const _trOwn = window.NBDTenantRules;
       const _notNbd = !!_trOwn && _trOwn.isPlatformTenant() === false;
       const _labor = (k, note) => (_notNbd ? [_trOwn.ownWarrantyText && _trOwn.ownWarrantyText(k)].filter(Boolean) : ['Labor warranty: ' + _ly(k) + note]);
-      const _visit = _notNbd ? [] : ['Annual courtesy inspection'];
+      const _visit = _notNbd ? [] : ['Annual courtesy Roof Check'];
       // GAF System Plus (Jo, 2026-10-05: "System Plus is Standard and up"):
       // included in Standard/Preferred/Elite, never a separate line. A GAF
       // certification is NBD's, so the bullet prints for the platform tenant
