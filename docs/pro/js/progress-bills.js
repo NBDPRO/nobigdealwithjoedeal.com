@@ -105,8 +105,14 @@
   }
   async function call(st, data) {
     st.busy = true; st.msg = ''; draw();
-    try { return (await root._httpsCallable(root._functions, 'progressBills')(Object.assign({ leadId: st.leadId, estimateId: st.estimateId }, data))).data; }
-    catch (e) { st.msg = e && e.message && !/^internal$/i.test(e.message) ? e.message : 'That did not go through. Try again in a minute.'; return null; }
+    try {
+      if (!(root._functions && root._httpsCallable)) {
+        const mod = await (root.__importFunctions ? root.__importFunctions() : import('/assets/vendor/firebase/10.12.2/firebase-functions.js'));
+        root._functions = root._functions || mod.getFunctions();
+        root._httpsCallable = root._httpsCallable || mod.httpsCallable;
+      }
+      return (await root._httpsCallable(root._functions, 'progressBills')(Object.assign({ leadId: st.leadId, estimateId: st.estimateId }, data))).data;
+    } catch (e) { st.msg = e && e.message && !/^internal$/i.test(e.message) ? e.message : 'That did not go through. Try again in a minute.'; return null; }
     finally { st.busy = false; if (S === st) draw(); }
   }
   async function refresh(st) { const v = await call(st, { action: 'get' }); if (v) { st.view = v; if (S === st) draw(); } }
@@ -120,7 +126,7 @@
     if (!r) return;
     let invoiceId = r.invoiceId;
     if (r.useInvoicePath) {
-      try { invoiceId = await (await root._nbdInvoicePipeline('createInvoiceFromEstimate')).createInvoiceFromEstimate(st.estimateId); }
+      try { invoiceId = await root.NBDCustomerInvoices.fromEstimate(st.estimateId); }
       catch (e) { st.msg = (e && e.message) || 'The invoice was not made. Try again.'; draw(); return; }
     }
     if (typeof root.loadInvoices === 'function') Promise.resolve(root.loadInvoices(st.leadId)).catch(() => {});

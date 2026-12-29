@@ -188,7 +188,7 @@ const REST = { name: 'Finished' };
     ok('an estimate from another customer is refused', /can't bill this job/.test(await no((w.store.set('estimates/E2', Object.assign({}, w.store.get('estimates/E1'), { leadId: 'L9' })), w.call(owner, { action: 'get', estimateId: 'E2' })))));
     ok('no client rule names the stages', !/progress_plans/.test(read('firestore.rules')));
     const src = read('functions/progress-bills.js');
-    ok('viewer, app check, flag and the ghost guard', /assertNotViewer\(auth\.token\)/.test(src) && /enforceAppCheck: true/.test(src) && /flagForUid\(db, auth\.uid, \{ flag: FLAG_NAME \}\)/.test(src) && /wrapCallable\(/.test(src));
+    ok('app check, the ghost guard, the viewer check, then the flag', /enforceAppCheck: true[\s\S]*wrapCallable\([\s\S]*assertNotViewer\(auth\.token\)[\s\S]*flagForUid\(db, auth\.uid, \{ flag: FLAG_NAME \}\)/.test(src));
   }
 
   section('paid stages do not close the job');
@@ -207,6 +207,27 @@ const REST = { name: 'Finished' };
     const v = { contractCents: 100000, billedCents: 0, leftCents: 100000, maxFirstCents: 0, warnings: [], notes: [], canEdit: false, contract: { signed: false, rows: [] }, stages: [{ id: 's1', name: '<i>x</i>', cents: 100000, status: 'open' }] };
     ok('names are escaped, and a rep gets no Change stages', !/<i>x/.test(UI.html({ view: v })) && !/Change stages/.test(UI.html({ view: v })));
     ok('a billed row goes back by id alone', JSON.stringify(UI.payload([{ id: 's1', billed: true, name: 'x', cents: 5 }, { id: 's2', name: 'Finished' }])) === '[{"id":"s1"},{"name":"Finished","before":false,"id":"s2"}]');
+  }
+  {
+    // The real screen on a stand-in page, talking to the real server file.
+    const w = world({ docs: { 'supplements/S1': { parentEstimateId: 'E1', companyId: 'co-a', status: 'approved', supplementTotal: 900 } } });
+    const els = {}, listen = {}, opened = [], made = [];
+    const el = () => ({ dataset: {}, classList: { add() {} }, addEventListener(t, f) { listen[t] = f; }, remove() { delete els.pbOverlay; }, set innerHTML(h) { this.h = h; if (/id="pbBody"/.test(h)) els.pbBody = el(); }, get innerHTML() { return this.h; } });
+    const W = { _user: { uid: 'own1' }, _customerEstimates: [{ id: 'E1', leadId: 'L1' }], nbdConfirm: async () => true, __importFunctions: async () => ({ getFunctions: () => ({}), httpsCallable: () => async (d) => ({ data: await w.call(owner, d) }) }),
+      NBDCustomerInvoices: { review: (id) => opened.push(id), fromEstimate: async (id) => { made.push(id); return 'from_' + id; } },
+      document: { getElementById: (id) => els[id] || null, createElement: el, body: { appendChild(x) { els[x.id] = x; } }, querySelector: () => null } };
+    require('vm').runInNewContext(read('docs/pro/js/progress-bills.js'), { window: W });
+    const tick = () => new Promise((r) => setTimeout(r, 15));
+    const press = async (pb, id) => { const t = { dataset: { pb, id } }; listen.click({ target: { closest: () => t } }); await tick(); };
+    const type = (row, f, value) => listen.input({ target: { dataset: { pbF: f }, value, closest: () => ({ dataset: { row } }) } });
+    W.NBDProgressBills.open('L1'); await tick();
+    ok('it opens on the job\'s estimate and offers to set stages up', /Set up stages/.test(els.pbBody.innerHTML) && /\$10,000.00/.test(els.pbBody.innerHTML));
+    await press('edit'); type(0, 'name', 'Dry-in'); type(0, 'text', '40'); await press('save');
+    ok('what is typed is what is saved', /Dry-in/.test(els.pbBody.innerHTML) && w.store.get('leads/L1/progress_plans/E1').stages.map((s) => s.cents).join() === '400000,600000');
+    await press('bill', 's1');
+    ok('one press makes the draft and opens it', opened.length === 1 && w.store.has('invoices/' + opened[0]));
+    W.NBDProgressBills.open('L1'); await tick(); await press('bill', 's2');
+    ok('the last stage of a job with a supplement goes through Create Invoice', made.join() === 'E1' && opened[1] === 'from_E1');
   }
   done();
 })().catch((e) => { console.error(e); process.exit(1); });

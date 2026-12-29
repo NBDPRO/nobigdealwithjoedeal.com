@@ -979,6 +979,8 @@ window.NBDCustomerInvoices = {
       window.NBDProgressBills.open(id || window._customerId);
     } catch (e) { showToast('Could not open the billing stages. Reload and try again.', 'error'); }
   },
+  // The job's ordinary invoice, for the last billing stage of a job with insurance supplements.
+  fromEstimate: async (estimateId) => (await _nbdInvoicePipeline('createInvoiceFromEstimate')).createInvoiceFromEstimate(estimateId),
   // Total, paid, left on one page (job-statement.js, on demand).
   statement: (id) => window.ScriptLoader.load('js/job-statement.js?v=2').then(() => window.NBDJobStatement.open(id)),
   // Record payment (2026-10-03): ONE sheet for money that came in on this
