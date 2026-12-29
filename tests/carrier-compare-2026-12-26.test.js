@@ -204,7 +204,9 @@ section('D. Side by side');
     (function walk(d) { fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).forEach((f) => { if (f.name === 'node_modules') return; const p = d + '/' + f.name; if (f.isDirectory()) walk(p); else if (/\.(js|mjs|html|hbs)$/.test(f.name)) files.push(p); }); })('functions');
     (function walk(d) { fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).forEach((f) => { const p = d + '/' + f.name; if (f.isDirectory()) walk(p); else if (/\.(js|html)$/.test(f.name)) files.push(p); }); })('docs/pro');
     const users = files.filter((f) => /carrierScopes|NBDCarrier|carrier-compare/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
-    ok('no function, portal, document or PDF knows about it', same(users.sort(), ['docs/pro/js/carrier-compare-logic.js', 'docs/pro/js/carrier-compare.js', 'docs/pro/js/supplement-ui.js']), users);
+    // ask-joe-docs.js (2026-12-29) borrows only rowsOf, the PDF line joiner: it never opens or reads a comparison.
+    ok('Ask Joe’s documents use only its line joiner', !/carrierScopes|NBDCarrierLogic|NBDCarrierCompare(?!\.rowsOf|\))/.test(kit.read('docs/pro/js/ask-joe-docs.js')));
+    ok('no function, portal, document or PDF knows about it', same(users.filter((f) => f !== 'docs/pro/js/ask-joe-docs.js').sort(), ['docs/pro/js/carrier-compare-logic.js', 'docs/pro/js/carrier-compare.js', 'docs/pro/js/supplement-ui.js']), users);
     ok('it is left out of a printed page', kit.cssRule(kit.read('docs/pro/css/carrier-compare.css'), '.cc-dialog', { media: 'print' }).display !== undefined);
   }
   done();

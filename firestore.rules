@@ -4126,6 +4126,38 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ── DOCUMENTS ASK JOE CAN USE (2026-12-29, switch askJoeDocuments) ──
+      // companies/{companyId}/joeDocuments/{d01..d40}: the company's own words (how we do things, code
+      // notes) that Ask Joe searches as the signed-in person (docs/pro/js/ask-joe-docs.js). The owner and
+      // the company's admins write them; the team reads them, except that a 'managers' document reaches
+      // only the owner, an admin or a manager. The rep's own query must ask for audience 'everyone'.
+      // The forty fixed ids are the count cap; the sizes below are the size cap.
+      match /joeDocuments/{docId} {
+        function jdRole(roles) {
+          return isAuth() && request.auth.token.get('companyId', '') == companyId
+            && request.auth.token.get('role', '') in roles;
+        }
+        function jdWriter() {
+          return notViewer() && (jdRole(['company_admin', 'admin']) || ownsTenantByUid(companyId));
+        }
+        function jdDocOk() {
+          let d = request.resource.data;
+          return docId.matches('^d(0[1-9]|[1-3][0-9]|40)$')
+            && d.keys().hasOnly(['title', 'audience', 'text', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['title', 'audience', 'text', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+            && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+            && d.audience in ['everyone', 'managers']
+            && d.text is string && d.text.size() >= 1 && d.text.size() <= 60000
+            && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+        }
+        allow read: if jdWriter() || jdRole(['manager'])
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId && resource.data.audience == 'everyone');
+        allow create: if jdDocOk() && jdWriter()
+          && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid;
+        allow update: if jdDocOk() && jdWriter() && didNotChange(['createdAt', 'createdBy']);
+        allow delete: if jdWriter();
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.

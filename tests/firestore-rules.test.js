@@ -2289,6 +2289,48 @@ async function run() {
     await assertFails(getDoc(doc(boss, PT)));
     await assertSucceeds(getDoc(doc(as('tp-new', { role: 'company_admin', companyId: 'co-tp' }), PT)));
   }
+  // 29e. DOCUMENTS ASK JOE CAN USE (2026-12-29): companies/{cid}/joeDocuments/{d01..d40}.
+  //      Owner and company admins write; the team reads 'everyone', and only an owner, admin or
+  //      manager reads 'managers'. Another company, the platform admin and a stranger read nothing.
+  {
+    const { serverTimestamp, collection, query, where, getDocs } = require('firebase/firestore');
+    const AT = 'companies/co-jd/joeDocuments';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-jd', { role: 'company_admin', companyId: 'co-jd' });
+    const cadm = as('jd-adm', { role: 'company_admin', companyId: 'co-jd' });
+    const mgr = as('jd-mgr', { role: 'manager', companyId: 'co-jd' });
+    const jrep = as('jd-rep', { role: 'sales_rep', companyId: 'co-jd' });
+    const jvic = as('jd-vic', { role: 'viewer', companyId: 'co-jd' });
+    const other = as('co-jx', { role: 'company_admin', companyId: 'co-jx' });
+    const v = (uid, extra) => Object.assign({ title: 'Crew handbook', audience: 'everyone', text: 'Run the magnet twice.',
+      createdAt: serverTimestamp(), createdBy: uid, updatedAt: serverTimestamp(), updatedBy: uid }, extra || {});
+    await assertSucceeds(setDoc(doc(boss, AT + '/d01'), v('co-jd')));                          // control
+    await assertSucceeds(setDoc(doc(cadm, AT + '/d40'), v('jd-adm', { audience: 'managers' })));
+    await assertSucceeds(setDoc(doc(as('solo-jd', {}), 'companies/solo-jd/joeDocuments/d01'), v('solo-jd')));   // no claims at all
+    for (const [them, uid] of [[mgr, 'jd-mgr'], [jrep, 'jd-rep'], [jvic, 'jd-vic'], [other, 'co-jx'], [admin, 'joe']]) {
+      await assertFails(setDoc(doc(them, AT + '/d02'), v(uid)));
+      await assertFails(updateDoc(doc(them, AT + '/d01'), { title: 'x', updatedAt: serverTimestamp(), updatedBy: uid }));
+      await assertFails(deleteDoc(doc(them, AT + '/d01')));
+    }
+    for (const them of [boss, cadm, mgr]) { await assertSucceeds(getDoc(doc(them, AT + '/d40'))); await assertSucceeds(getDocs(collection(them, AT))); }
+    for (const them of [jrep, jvic]) {
+      await assertSucceeds(getDoc(doc(them, AT + '/d01')));
+      await assertFails(getDoc(doc(them, AT + '/d40')));
+      await assertFails(getDocs(collection(them, AT)));                                        // must ask for 'everyone'
+      await assertSucceeds(getDocs(query(collection(them, AT), where('audience', '==', 'everyone'))));
+    }
+    for (const them of [other, admin, bob, anon]) {
+      await assertFails(getDoc(doc(them, AT + '/d01')));
+      await assertFails(getDocs(query(collection(them, AT), where('audience', '==', 'everyone'))));
+    }
+    await assertFails(setDoc(doc(boss, AT + '/d41'), v('co-jd')));                             // forty is the most
+    await assertFails(setDoc(doc(boss, AT + '/d02'), v('co-jd', { text: 'a'.repeat(60001) })));
+    await assertFails(setDoc(doc(boss, AT + '/d02'), v('co-jd', { audience: 'public' })));
+    await assertFails(setDoc(doc(boss, AT + '/d02'), v('co-jd', { share: true })));
+    await assertFails(setDoc(doc(boss, AT + '/d01'), v('co-jd')));                             // a taken place is not written over
+    await assertSucceeds(updateDoc(doc(cadm, AT + '/d01'), { text: 'Run it three times.', updatedAt: serverTimestamp(), updatedBy: 'jd-adm' }));
+    await assertSucceeds(deleteDoc(doc(cadm, AT + '/d40')));
+  }
   // 29b. COMPANY JOB TEMPLATES (2026-12-25, J-060): companies/{cid}/jobTemplates/{id}.
   //      Only the owner writes (uid == company id, or the uid the company doc names);
   //      everyone in the company reads. version + 1 on every write. Never deleted.

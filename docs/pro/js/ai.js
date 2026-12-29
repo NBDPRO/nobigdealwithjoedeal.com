@@ -263,6 +263,7 @@ function initJoeChat() {
 
   const ctx = buildJoeContext();
   updateJoeContextBar(ctx);
+  if (window.NBDJoeDocs) window.NBDJoeDocs.mount(); // the documents button (switch askJoeDocuments)
 }
 
 // ── Render ──────────────────────────────────────────────────────────
@@ -532,7 +533,7 @@ function joeQuick(msg) {
 // saved transcript wait for it (joeActionsReady); if it cannot load, the chat
 // stays text-only.
 if (window.ScriptLoader && window.ScriptLoader.bundles && !window.ScriptLoader.bundles.askjoe) {
-  window.ScriptLoader.bundles.askjoe = ['js/ask-joe-actions.js?v=3'];
+  window.ScriptLoader.bundles.askjoe = ['js/ask-joe-actions.js?v=4'];
 }
 if (window.ScriptLoader && window.ScriptLoader.views && !window.ScriptLoader.views.joe) {
   window.ScriptLoader.views.joe = ['askjoe'];
