@@ -415,7 +415,13 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
         i = j + rest[0].length;
       }
     };
-    for (const id of Object.keys(Prompts.PROMPTS)) {
+    // byId prompts (daily-log, 2026-12-29) live on the server alone: the page names the id and never holds the text.
+    const byId = Object.keys(Prompts.PROMPTS).filter((id) => Prompts.PROMPTS[id].byId);
+    for (const id of byId) {
+      const p = Prompts.PROMPTS[id], page = fs.readFileSync(path.join(ROOT, p.source), 'utf8');
+      ok(id + ': ' + p.source + ' sends the promptId and never the prompt', page.includes("promptId: '" + id + "'") && !page.includes(p.system.slice(0, 40)));
+    }
+    for (const id of Object.keys(Prompts.PROMPTS).filter((x) => !byId.includes(x))) {
       const p = Prompts.PROMPTS[id];
       const file = p.source && path.join(ROOT, p.source);
       const pageSrc = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -431,8 +437,8 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
     const proxyCallers = walkJs(path.join(ROOT, 'docs', 'pro', 'js'))
       .map((f) => ({ rel: path.relative(ROOT, f).split(path.sep).join('/'), src: stripJsComments(fs.readFileSync(f, 'utf8')) }))
       .filter((f) => !PLUMBING.includes(f.rel) && /callClaude\s*\(|\/claudeProxy\b/.test(f.src)).map((f) => f.rel).sort();
-    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file).sort();
-    ok('FREE_FORM_CALLERS is exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
+    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file).concat(byId.map((id) => Prompts.PROMPTS[id].source)).sort();
+    ok('FREE_FORM_CALLERS and the byId pages are exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
   }
 
   // ═══════════════════════════════════════════════════════════════

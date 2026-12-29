@@ -348,7 +348,10 @@ async function transcribeGroq({ bucket, path, mimeType, companyId }) {
 // avg_logprob and no_speech_prob (verbose_json already returns them) as
 // `avgLogprob` / `noSpeechProb`. Same request; default off, so every other
 // caller's segments keep exactly { start, end, text }.
-async function transcribeGroqBuffer({ buffer, mimeType, filename, timeoutMs, words, feature, prompt, confidence, companyId }) {
+//
+// `language: 'auto'` (daily job log, 2026-12-29) lets Whisper hear which language
+// it is, for Spanish speech. Default: English, as every other caller sends.
+async function transcribeGroqBuffer({ buffer, mimeType, filename, timeoutMs, words, feature, prompt, confidence, companyId, language }) {
   if (!hasSecret('GROQ_API_KEY')) {
     throw new VoiceError('groq-not-configured',
       'GROQ_API_KEY secret is unset. Set via firebase functions:secrets:set GROQ_API_KEY.');
@@ -361,7 +364,7 @@ async function transcribeGroqBuffer({ buffer, mimeType, filename, timeoutMs, wor
   form.append('response_format', 'verbose_json');
   form.append('timestamp_granularities[]', 'segment');
   if (words) form.append('timestamp_granularities[]', 'word');
-  form.append('language', 'en');
+  if (language !== 'auto') form.append('language', 'en');
   // Vocabulary hint (visit recorder, 2026-10-13): customer names, streets and
   // shingle brands. Whisper reads ~224 tokens; callers keep it well under.
   // Absent for every existing caller, so their request is unchanged.

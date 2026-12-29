@@ -1,0 +1,13 @@
+/* daily-log.css: the daily log on a job (js/daily-log.js, flag dailyLog, 2026-12-29). Buttons, fields and rows are production.css. */
+.dl-form { display: grid; gap: 10px; margin-bottom: 12px; }
+.dl-wide textarea { width: 100%; font: inherit; font-size: 16px; line-height: 1.45; padding: 8px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); }
+.dl-file { position: relative; overflow: hidden; }
+.dl-file input { position: absolute; inset: 0; opacity: 0; font-size: 0; cursor: pointer; }
+.dl-file:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
+.dl-log { padding: 10px 0; border-top: 1px solid var(--br); font-size: 14px; color: var(--t); overflow-wrap: anywhere; }
+.dl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dl-part { margin-top: 6px; }
+.dl-part p, .dl-said p { margin: 2px 0 0; white-space: pre-line; }
+.dl-said { margin-top: 6px; font-size: 13px; color: var(--m); }
+.dl-said summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
+@media (max-width: 900px) { .cpo-overview #dailyLog { order: 10; } }
