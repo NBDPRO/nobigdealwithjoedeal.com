@@ -59,6 +59,7 @@ const sandbox = {
   // click event, whose currentTarget is the document.
   event: undefined,
   toast() {},
+  NBDAskJoeRules: { text: () => 'rules' }, // the page sends nothing without them (2026-12-29)
   callClaude: async (req) => { calls.push(req); return { content: [{ text: 'ok' }] }; }
 };
 sandbox.window = sandbox;
