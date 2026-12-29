@@ -50,7 +50,8 @@ async function reportDeliveryFailure(reason, leadKey, deps) {
   const part = f.perDay || !leadKey ? etDay(nowMs) : String(leadKey).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 200);
   try {
     await db.collection('alert_outbox').doc(['delivery', 'yelp', reason, part].join('__')).create({
-      kind: 'delivery-failure', collection: 'yelp_leads', reason, leadId: f.perDay ? null : (leadKey || null), createdAt: FieldValue.serverTimestamp(),
+      // No company on it = the platform owner's own, as on a watchdog row for a lead with none.
+      kind: 'delivery-failure', collection: 'yelp_leads', reason, companyId: null, leadId: f.perDay ? null : (leadKey || null), createdAt: FieldValue.serverTimestamp(),
     });
   } catch (e) {
     if (e && (e.code === 6 || /already exists/i.test(e.message || ''))) return 'already-told';
