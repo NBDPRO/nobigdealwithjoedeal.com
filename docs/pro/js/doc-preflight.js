@@ -3517,8 +3517,9 @@
 
     // A thank-you letter asks for a review: Yelp forbids asking, so no Yelp link goes on one.
     var RE = window.ReviewEngine;
-    if (state.fieldIndex.reviewLink && RE && RE.isYelpLink && RE.isYelpLink(state.values.reviewLink)) {
-      toast(RE.YELP_NOTE, 'error');
+    var badLink = state.fieldIndex.reviewLink && RE && RE.linkProblem ? RE.linkProblem(state.values.reviewLink) : '';
+    if (badLink) {
+      toast(badLink, 'error');
       return;
     }
 

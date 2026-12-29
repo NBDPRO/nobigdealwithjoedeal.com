@@ -34,6 +34,7 @@ const GOOGLE = 'https://g.page/r/ABCdef123/review', YELP = 'https://www.yelp.com
   const no = [GOOGLE, 'https://maps.app.goo.gl/AbCd1234', 'https://example.com/help.com', 'https://notyelp.example/r', 'https://my-yelp.com.example', '', null, undefined, 'https://x.example/%E0%A4%A'];
   ok('the browser refuses every Yelp shape', yes.every((u) => E.isYelpLink(u)), yes.filter((u) => !E.isYelpLink(u)));
   ok('and nothing else', no.every((u) => !E.isYelpLink(u)), no.filter((u) => E.isYelpLink(u)));
+  ok('and says why in plain words', /doesn't allow asking/.test(E.linkProblem(YELP)) && E.linkProblem(GOOGLE) === '' && E.linkProblem('') === '');
   ok('the server copy agrees on all of them', yes.concat(no).every((u) => DD.isYelpLink(u) === E.isYelpLink(u)));
   ok('a Yelp link saved earlier is skipped, the Google one is used', (await engine(YELP, { legalName: 'Example Roofing', notPlatform: true, integrations: { reviewUrl: GOOGLE } }).getReviewLink()) === GOOGLE);
   ok('a Yelp link in the company profile or an old browser key is skipped too', !/yelp/i.test(await engine('', { legalName: 'Example Roofing', notPlatform: true, integrations: { reviewUrl: YELP } }, YELP).getReviewLink()));

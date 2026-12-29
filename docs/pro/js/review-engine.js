@@ -615,7 +615,8 @@
     // Needs-you strip's "Draft an ask" (home-attention.js) writes it into a draft
     getReviewLink: getReviewLink,
     isYelpLink: isYelpLink,
-    YELP_NOTE: YELP_NOTE,
+    // Why a link may not be the review link, in plain words, or ''.
+    linkProblem: (url) => (isYelpLink(url) ? YELP_NOTE : ''),
     referralLinkFor: referralLinkFor,
     assignReferralCode,
     sendReferralSMS,

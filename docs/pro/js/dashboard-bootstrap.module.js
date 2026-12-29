@@ -5346,7 +5346,7 @@
     const rawReview = (document.getElementById('settingsGoogleReview')?.value || '').trim();
     const googleReviewUrl = /^https?:\/\//i.test(rawReview) ? rawReview.slice(0, 500) : '';
     // Yelp forbids asking for reviews: a Yelp link is refused, and the link saved before it stays.
-    const yelpLink = !!window.ReviewEngine?.isYelpLink?.(rawReview);
+    const badReviewLink = window.ReviewEngine?.linkProblem?.(rawReview) || '';
     // Company / Role / License # had no writer: typed values vanished on the
     // next load while the save said "Settings saved!". Kept on the rep's own
     // user doc (never `role` — that key is claims-owned and rules-protected).
@@ -5369,7 +5369,7 @@
           dormantNudgeEnabled,
           reviewNudgeEnabled,
           phone,
-          ...(yelpLink ? {} : { googleReviewUrl }),
+          ...(badReviewLink ? {} : { googleReviewUrl }),
           profileCompany,
           jobTitle,
           licenseNumber
@@ -5384,10 +5384,10 @@
         calcomUsername: calcomUsername || '',
         displayName: name,
         phone,
-        ...(yelpLink ? {} : { googleReviewUrl })
+        ...(badReviewLink ? {} : { googleReviewUrl })
       } : { displayName: name });
-      if (yelpLink) {
-        showToast('Your other settings are saved. ' + window.ReviewEngine.YELP_NOTE, 'warning');
+      if (badReviewLink) {
+        showToast('Your other settings are saved. ' + badReviewLink, 'warning');
       } else if (rawReview && !googleReviewUrl) {
         showToast('Saved — but the Google review link must start with https:// and was cleared', 'warning');
       } else {
