@@ -3,7 +3,7 @@
  *
  * Joe, 2026-12-29, taken out of draft #3474 plus one new item:
  *   A. money and claim papers name the registered company ("No Big Deal Solutions LLC") in the footer;
- *      the letterhead, contracts and every other paper keep the brand name
+ *      the letterhead, contracts and every other paper keep the brand name. Checks are payable to it too
  *   B. replies to customer emails go to info@ (From and Zelle stay on jd@)
  *   C. Download PDF writes "Page 2 of 3" in the bottom margin, tried here with the shipped PDF engine
  *      (the viewer's side of it is in doc-viewer-installed-pdf-2026-12-10.test.js)
@@ -45,6 +45,16 @@ for (const t of ['proposal', 'inspectionInsurance', 'supplement_request', 'invoi
 for (const t of ['contract', 'work_authorization', 'warranty_certificate', 'certificate_of_completion', 'inspectionHomeowner']) {
   ok(t + ': the footer keeps the brand name', footerName(paper(nbd, t)) === BRAND, footerName(paper(nbd, t)));
 }
+// Checks are payable to the LLC (Joe, 2026-12-29: "The LLC"): the three papers that name a payee.
+const payee = (h) => (/payable to (?:<strong>)?([^<]*?)(?:<\/strong>|\. Questions)/.exec(h) || [])[1];
+for (const t of ['invoice', 'payment_agreement']) {
+  const got = [nbd, oaksLlc, oaks].map((w) => payee(paper(w, t)));
+  ok(t + ': checks go to the LLC; another company\'s to its legal name, or its brand name with none set', JSON.stringify(got) === JSON.stringify([LLC, 'Oaks &amp; Sons LLC', 'Oaks Roofing']), got);
+}
+ok('Stripe invoice: checks go to the LLC, with or without bank payment offered', (() => {
+  const src = file('functions/stripe-crm-invoice.js'), run = vm.runInNewContext('(' + sliceFn(src, 'footerFor') + ')');
+  return [run('jd@x.test', true), run('', false)].every((h) => payee(h) === LLC);
+})());
 ok('the invoice letterhead keeps the brand name', /class="letterhead-name">No Big Deal Home Solutions</.test(paper(nbd, 'invoice')));
 
 // The server's own PDFs: the running footer Chromium prints on every page.

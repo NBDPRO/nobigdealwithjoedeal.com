@@ -326,8 +326,9 @@
   }
 
   // Money and claim paper (invoice, receipt, supplement request, lien waiver) names the
-  // registered entity (Company Profile brand.entityName) in its footer. None set: the
-  // brand name, as before. The letterhead and sign-off keep the brand.
+  // registered entity (Company Profile brand.entityName) in its footer, and checks are
+  // payable to it (Joe, 2026-12-29: "The LLC"). None set: the brand name, as before.
+  // The letterhead and sign-off keep the brand.
   function legalName() {
     let n = '';
     try { n = String(((typeof window._brand === 'function' && window._brand()) || {}).entityName || '').trim(); } catch (_) { n = ''; }
@@ -1399,7 +1400,7 @@
           payQr: d.payQr || '',
           amount: money(balance),
           alternatives: [
-            'Check — payable to <strong>' + esc(C.name) + '</strong>',
+            'Check — payable to <strong>' + esc(legalName()) + '</strong>',
             zelleTo() ? 'Zelle — ' + esc(zelleTo()) : '',
             d.payUrl ? '' : 'Credit Card — ask for secure link',
             _invFinancePartner ? 'Financing — through ' + esc(_invFinancePartner) : '',
@@ -2861,7 +2862,7 @@
         <div class="section-title">Terms and Conditions</div>
         <ol style="font-size:13px;line-height:2;padding-left:24px;color:#444;">
           <li>All payments are due as specified above. ${_paLateLine ? esc(_paLateLine) : 'Late payments may be subject to a ' + esc(latePaymentText) + '.'}</li>
-          <li>Checks should be made payable to <strong>${C.name || 'the Contractor'}</strong>.</li>
+          <li>Checks should be made payable to <strong>${esc(legalName()) || 'the Contractor'}</strong>.</li>
           ${zelleTo() ? `<li>For Zelle payments, send to <strong>${esc(zelleTo())}</strong>.</li>` : ''}
           <li>Credit card payments are accepted via secure link provided by ${C.name || 'the Contractor'}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
           ${financePartner ? `<li>Financing is available through ${esc(financePartner)}, subject to credit approval and separate terms.</li>` : ''}
