@@ -290,7 +290,7 @@
     return own.length ? own : list === ROOF_CHECK && (c.at || c.since) ? shotsOf(list) : [];
   }
   const cleanReason = (v) => text(v, MAX.reason);
-  const reasonsFor = (s) => [s.no || NOT_JOB, 'Could not get to it safely', 'Already covered', 'Owner asked us not to'].filter((r, i, all) => all.indexOf(r) === i);
+  const reasonsFor = (s) => [s.no || NOT_JOB, 'Could not get to it safely', 'Hidden before we got there', 'Owner asked us not to'].filter((r, i, all) => all.indexOf(r) === i);
   /** Shots skipped with a reason and still with no photo, for a report: [{ shot, why }]. `only`: one list. */
   function notTaken(lead, photos, only) {
     const out = [], seen = {};
