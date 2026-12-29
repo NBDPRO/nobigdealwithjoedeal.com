@@ -139,6 +139,14 @@ const lines = (w) => (w.store.get('companies/co-a/commission_jobs/A') || { lines
     const lost = world({ docs: { 'expenses/big': { companyId: 'co-a', userId: 'own1', leadId: 'A', category: 'materials', costType: 'direct', amountCents: 900000, date: at(1) } } });
     await lost.own({ action: 'plan', uid: 'rep1', plan: P('profit', 1000) }); await approve(lost);
     ok('a job that lost money is a $0.00 line for the owner, and is not shown to the rep', lines(lost)[0].amountCents === 0 && !(await lost.rep({ action: 'mine' })).lines.length && /nothing to pay/.test(await no(lost.own({ action: 'paid', leadId: 'A', lineId: 'c1', paid: true }))));
+    // The screen itself, for a rep, on a stand-in page: one call, for their own lines, and nothing an owner sees.
+    const els = { 'stab-panel-profile': { appendChild(x) { els[x.id] = x; } } }, asked = [], on = {}, el = () => ({ dataset: {}, classList: { add() {} }, addEventListener(t, f) { on[t] = f; }, remove() {}, querySelector: () => ({ addEventListener(t, f) { on.open = f; } }), set innerHTML(h) { this.h = h; if (/id="cmBody"/.test(h)) els.cmBody = el(); }, get innerHTML() { return this.h; } });
+    const page = { _user: { uid: 'rep1' }, _userClaims: { role: 'sales_rep', companyId: 'co-a' }, NBDFlags: { enabled: (n) => n === 'jobCommissions' && page.on }, on: false, addEventListener(t, f) { on[t] = f; }, __importFunctions: async () => ({ getFunctions: () => ({}), httpsCallable: () => async (d) => { asked.push(d.action); return { data: await w.rep(d) }; } }),
+      document: { getElementById: (id) => els[id] || null, createElement: el, body: { appendChild(x) { els[x.id] = x; } } } };
+    vm.runInNewContext(read('docs/pro/js/commissions.js'), { window: page });
+    ok('flag off: no card', !els.cmCard);
+    page.on = true; on['nbd:flags-loaded'](); on.open(); await new Promise((r) => setTimeout(r, 15));
+    ok('a rep\'s screen asks once, for their own, and shows the amount', asked.join() === 'mine' && /Pat Customer/.test(els.cmBody.innerHTML) && /\$240.00/.test(els.cmBody.innerHTML) && !/data-cm=/.test(els.cmBody.innerHTML));
     ok('no client rule opens the records', !/commission_jobs|commission_plans/.test(read('firestore.rules')));
   }
 
