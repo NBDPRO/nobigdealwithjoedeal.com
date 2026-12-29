@@ -94,6 +94,7 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
+const PhotoOriginal = require('./photo-original');
 
 // sharp is loaded lazily so the rest of the functions deploy even
 // when sharp's prebuilt binaries aren't available in the local env.
@@ -203,6 +204,16 @@ exports.onPhotoUploaded = onObjectFinalized(
       });
       try { fs.unlinkSync(localSource); } catch (_) {}
       return;
+    }
+
+    // Fingerprint of the file as stored, before anything is made from it.
+    // Best-effort: a photo without one still gets its variants.
+    let sourceInfo = null;
+    try {
+      const buf = fs.readFileSync(localSource);
+      sourceInfo = { sha256: crypto.createHash('sha256').update(buf).digest('hex'), bytes: buf.length };
+    } catch (err) {
+      logger.warn('image_pipeline_fingerprint_failed', { objectName, error: String(err) });
     }
 
     const generated = {};
@@ -367,12 +378,7 @@ exports.onPhotoUploaded = onObjectFinalized(
           logger.warn('image_pipeline_owner_mismatch_skipped', { objectName, uid, docOwner: doc.data().userId || null });
           return;
         }
-        writes.push(
-          doc.ref.update({
-            urls: generated,
-            variantsGeneratedAt: FieldValue.serverTimestamp(),
-          })
-        );
+        writes.push(stampPhoto(db, doc, objectName, sourceInfo, generated));
       });
       await Promise.all(writes);
 
@@ -389,6 +395,25 @@ exports.onPhotoUploaded = onObjectFinalized(
     }
   }
 );
+
+/** Variants, plus what the record is still missing about its first file and job. */
+async function stampPhoto(db, doc, objectName, sourceInfo, urls) {
+  const photo = doc.data();
+  let job = {};
+  if (photo.leadId && !photo.jobId) {
+    try {
+      const lead = await db.doc(`leads/${photo.leadId}`).get();
+      if (lead.exists) job = PhotoOriginal.jobFields(photo, lead.data());
+    } catch (err) {
+      logger.warn('image_pipeline_job_lookup_failed', { objectName, error: String(err) });
+    }
+  }
+  return doc.ref.update(Object.assign(
+    { urls, variantsGeneratedAt: FieldValue.serverTimestamp() },
+    PhotoOriginal.firstFileFields(photo, objectName, sourceInfo),
+    job
+  ));
+}
 
 function cleanupTempFiles(paths) {
   for (const p of paths) {

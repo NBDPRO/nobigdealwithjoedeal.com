@@ -2468,6 +2468,11 @@ service cloud.firestore {
       // storagePath / thumbStoragePath may stay as they are or move to the
       // writer's own prefix — the annotation save-over re-points storagePath
       // at the flattened copy it just uploaded under photos/{uid}/.
+      // The first file (2026-12-29): originalUrl / originalStoragePath name the
+      // clean picture under a marked-up one. They are set once, by the first
+      // markup, and then stay; a second markup used to be able to replace them
+      // with the already-marked picture. originalSha256 / originalBytes are the
+      // image pipeline's fingerprint of that file: no client writes them.
       function ownPhotoObject(v) {
         return v == null || v == ''
           || (v is string
@@ -2479,7 +2484,8 @@ service cloud.firestore {
         return ownPhotoObject(request.resource.data.get(field, null));
       }
       allow update: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin())
-        && didNotChange(['userId', 'companyId', 'source', 'path'])
+        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes'])
+        && writeOnce('originalUrl') && writeOnce('originalStoragePath')
         && leadIdStable()
         && (didNotChange(['storagePath']) || photoPathFieldOk('storagePath'))
         && (didNotChange(['thumbStoragePath']) || photoPathFieldOk('thumbStoragePath'));
@@ -2491,6 +2497,7 @@ service cloud.firestore {
       // still passes, as before.
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
         && request.resource.data.get('source', '') != 'homeowner'
+        && !request.resource.data.keys().hasAny(['originalSha256', 'originalBytes'])
         && photoPathFieldOk('storagePath')
         && photoPathFieldOk('thumbStoragePath')
         && photoPathFieldOk('path')

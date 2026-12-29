@@ -3635,6 +3635,7 @@ async function uploadSinglePhoto(item, index) {
   // space / paren issues that can choke the storage path parser.
   const safeName = (file.name || 'upload').replace(/[^A-Za-z0-9._-]+/g, '_').substring(0, 120);
   const filename = `${window._customerId}_${timestamp}_${safeName}`;
+  const _jobParam = new URLSearchParams(location.search).get('job') || '';
   const storageRef = window.ref(window.storage, `photos/${uid}/${filename}`);
 
   // Durable enqueue BEFORE the network attempt (2026-09-14). Until now this
@@ -3743,6 +3744,9 @@ async function uploadSinglePhoto(item, index) {
             filename: file.name,
             size: file.size,
             type: file.type,
+            // Opened from another job's card (?job=): the photo is that job's.
+            // Otherwise the image pipeline files it under the current job.
+            ...(/^[\w-]{1,40}$/.test(_jobParam) && { jobId: _jobParam }),
             // The canonical ordering field, and NOT optional. Firestore's
             // orderBy silently EXCLUDES documents missing the ordered field,
             // and both photo-engine getPhotosForLead and the dashboard's
