@@ -29,7 +29,7 @@ function ok(name, cond, detail) {
 const CW = require('../docs/pro/js/claim-wording-filter.js');
 const SERVER = require('../functions/claim-wording-filter.js');
 const SOCIAL = require('../functions/social-claim-wording.js');
-const matching = (F, s) => F.scanText(s).filter((h) => /^matching-/.test(h.rule)).length > 0;
+const matching = (F, s, rules) => F.scanText(s, rules).filter((h) => /^matching-/.test(h.rule)).length > 0;
 
 const ARGUES = [
   'Ohio law requires matching shingles across the whole roof.',
@@ -43,24 +43,39 @@ const ARGUES = [
   'Matching is required on the front slope.',
   'Cite the Ohio matching statute.',
   "The new siding won't match exactly, so the entire house needs siding.",
+  // Lincoln, 2026-12-29: an ordinary word in the sentence no longer excuses the argument.
+  'Ohio law requires matching shingles across the whole roof, ridge caps included.',
+  'The carrier owes matching shingles on every slope, as the photos show.',
+  'Mismatched shingles on the south slope around the nails.',
+  'Replace the undamaged slopes for a consistent appearance.',
+  'Replace all slopes so the roof has a similar look.',
+  'The insurer owes like kind and quality across the undamaged slopes.',
 ];
 const FINE = [
   'The original shingle is discontinued and no compatible shingle is available.',
   'The shingles are too brittle to repair.',
-  'Drywall patch with texture match.',
-  'The carrier estimate matches our measurements for the roof.',
-  'Fascia wrap, color to match trim.',
-  'GAF requires matching hip and ridge with this shingle.',
+  'Drywall patch, similar texture.',
+  'The carrier estimate agrees with our measurements for the roof.',
+  'Fascia wrap, in the closest available color.',
+  'GAF requires compatible hip and ridge from the same product line.',
+  'Previous repair visible near the chimney.',
+  'Replace the damaged shingles with like kind and quality.',
+];
+// Outside a paper, a sentence that only compares figures, or tells a cash
+// customer what to expect, still passes. On a paper the word goes too.
+const NOT_ON_A_PAPER = [
   'Weathered existing gutters will not match new stock exactly.',
-  'Prefab cricket flashed and shingled to match.',
   'The invoice does not match the shingle order.',
   'We match any written roof price.',
-  'Mismatched shingles from a past repair near the chimney.',
+  'Fascia wrap, color to match trim.',
+  'Drywall patch with texture match.',
+  'Matching hip and ridge caps.',
 ];
 console.log('\nThe rule, in all three copies');
 [['browser', CW], ['server', SERVER], ['social', SOCIAL]].forEach(([n, F]) => {
   ARGUES.forEach((s) => ok(n + ' catches: ' + s, matching(F, s)));
-  FINE.forEach((s) => ok(n + ' leaves: ' + s, !matching(F, s)));
+  FINE.forEach((s) => ok(n + ' leaves: ' + s, !matching(F, s, F.PAPER_RULES) && F.cleanText(s) === s));
+  NOT_ON_A_PAPER.forEach((s) => ok(n + ' takes it off a paper, not out of a chat: ' + s, !matching(F, s) && F.cleanText(s) === ''));
 });
 ok('the browser and server copies are the same file', read('docs/pro/js/claim-wording-filter.js') === read('functions/claim-wording-filter.js'));
 ok('only the arguing sentence goes, the rest stays', CW.cleanText('Two slopes took hail. New shingles will not match, so replace all slopes. The ridge is cracked.') === 'Two slopes took hail. The ridge is cracked.');
@@ -107,6 +122,11 @@ console.log('\nSupplement Request');
   DG.renderSupplementRequest(data);
   ok('and says it once, not on every redraw', toasts.length === 1);
   ok('no justification left: no empty heading', !/Justification/.test(DG.renderSupplementRequest({ justification: BAD })));
+  const stop = (item) => { try { DG.renderSupplementRequest({ supplementItems: [{ item: 'Starter strip', qty: 1, unit: 'LF', price: 2 }, { item, qty: 1, unit: 'SQ', price: 9 }] }); return null; } catch (e) { return e; } };
+  const hit = stop('Shingles to match the front slope');
+  ok('a priced line with claim wording stops the paper and names the line', !!hit && hit.nbdStop === true && /Line 2/.test(hit.message) && /Reword/.test(hit.message), hit && hit.message);
+  ok('...even when only part of the line would go', !!stop('Ridge cap. Match the rest of the roof.'));
+  ok('...and a clean line prints', stop('Compatible ridge cap') === null);
   const bare = docEnv(false).DG;
   ok('no filter: it refuses to print the words', throwsNoFilter(() => bare.renderSupplementRequest({ justification: GOOD })));
 }
@@ -149,6 +169,8 @@ console.log('\nStage emails');
   const inspected = /inspected: \{[\s\S]*?body: `([^`]*)`/.exec(src)[1];
   ok('the Inspected email leaves filing to the homeowner', /decide whether to file a claim/.test(inspected) && /That choice is yours/.test(inspected));
   ok('...and offers no filing help', !/recommend filing|assist with|walk you through/i.test(inspected));
+  const meeting = /adjuster_meeting_scheduled: \{[\s\S]*?body: `([^`]*)`/.exec(src)[1];
+  ok('the adjuster email comes only if asked', /If you ask me to/.test(meeting) && !/I'll be there|I'll arrive/.test(meeting));
   ok('no stage email promises the adjuster misses nothing', !/ensure nothing is missed/.test(src + read('functions/email-functions.js')));
 }
 

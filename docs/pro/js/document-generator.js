@@ -1115,7 +1115,14 @@ window.NBDDocGen = {
       }
     }
 
-    let html = this.getHTML(type, data);
+    let html;
+    try { html = this.getHTML(type, data); }
+    catch (e) {
+      // A paper that refuses to print says why (claim wording on a priced line).
+      if (!e || !e.nbdStop) throw e;
+      if (typeof showToast === 'function') showToast(e.message, 'error'); else console.error(e.message);
+      return;
+    }
     if (html && hasSigners) {
       html = this._injectSignatureAssets(html);
     }

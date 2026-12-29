@@ -832,6 +832,16 @@
     return CW.cleanPaperText(s, field);
   }
 
+  // A priced line is never printed with its words taken out: stop, and ask the
+  // rep to reword it (generate() shows the message).
+  function claimLine(text, n) {
+    const s = String(text == null ? '' : text);
+    if (claimText(s, 'line ' + n) === s) return s;
+    const err = new Error('Line ' + n + ' ("' + s.slice(0, 60) + '") has claim wording that can\'t go to an insurer. Reword it and print again.');
+    err.nbdStop = true;
+    throw err;
+  }
+
   DG.renderSupplementRequest = function(data) {
     const d = Object.assign({ homeownerName:'[Homeowner Name]', address:'[Property Address]',
       claimNumber:'[Claim #]', policyNumber:'[Policy #]', insuranceCompany:'[Insurance Company]',
@@ -840,7 +850,7 @@
       justification:'' }, data);
 
     let suppTotal = 0;
-    const rows = d.supplementItems.map(i => {
+    const rows = d.supplementItems.map((i, n) => {
       // Accept either the renderer's native {item,price} shape OR the estimate /
       // normalized line-item shapes ({description,rate} from mapEstimateLineItems,
       // {description,unitPrice} from hydrateDerivedFields) — otherwise supplement
@@ -848,7 +858,7 @@
       const price = (i.price != null ? i.price : (i.unitPrice != null ? i.unitPrice : i.rate)) || 0;
       const lineTotal = (i.qty||0) * price;
       suppTotal += lineTotal;
-      return `<tr><td>${esc(claimText(i.item || i.description, 'a line item'))}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
+      return `<tr><td>${esc(claimLine(i.item || i.description, n + 1))}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
         <td>${esc(i.unit)}</td><td class="right">${money(price)}</td><td class="right">${money(lineTotal)}</td></tr>`;
     }).join('');
     const justification = claimText(d.justification, 'the justification');

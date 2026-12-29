@@ -31,8 +31,8 @@
 
 // Matching arguments (Joe: claims work never argues "matching") come from the
 // one shared rule set, so the caption gate and the papers cannot drift apart.
-const { scanText } = require('./claim-wording-filter');
-const arguesMatching = (s) => scanText(s).some((h) => /^matching-/.test(h.rule));
+const { scanText, PAPER_RULES } = require('./claim-wording-filter');
+const arguesMatching = (s) => scanText(s, PAPER_RULES).some((h) => /^matching-/.test(h.rule));
 
 // Any of these in a caption sentence means the sentence is about the claim,
 // not the photo.

@@ -90,15 +90,15 @@ See you then!
   
   // Resolve the logged-in rep's display name for the email signature.
   // Auto-injected by populateTemplate so callers don't have to pass it.
-  // NBD's owner signs "Joe Deal, Owner" (one sign-off, 2026-12-25); a rep signs
+  // NBD's owner signs "Joe Deal" (no title, Joe 2026-12-28); a rep signs
   // their own name, never an email address.
   _repName() {
     const nbd = this._isNbdBrand(), u = (window.auth && window.auth.currentUser) || window._user || {};
-    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
+    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal';
     if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
     // No name on file: NBD → the owner; another company → '<their name> Team',
     // or 'Your project team' when it never typed its name either. Never Joe.
-    if (nbd) return 'Joe Deal, Owner';
+    if (nbd) return 'Joe Deal';
     let b = null;
     try { b = (window._msgBrand || window._brand)(); } catch (e) {}
     return b && b.legalName ? b.legalName + ' Team' : 'Your project team';
@@ -502,7 +502,7 @@ Best regards,
 
 I've completed the inspection at {address}. Here's a summary of what I found:
 
-{damageType} damage identified. I'm putting together the photos and my estimate for the repair.
+Damage identified: {damageType}. I'm putting together the photos and my estimate for the repair.
 
 Next steps:
 1. I'll send you the photos and my estimate
@@ -527,7 +527,7 @@ What happens next:
 2. The adjuster will schedule an inspection (usually within 7-14 days)
 3. If you ask me to, I can be at the home that day to point out the damage
 
-I'll keep you updated as things move forward. Don't hesitate to reach out with questions.
+I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.
 
 {repName}
 {companyName}
@@ -542,12 +542,12 @@ The adjuster meeting has been scheduled for your property at {address}.
 
 What to expect:
 - The adjuster will inspect the damage (30-60 minutes)
-- I'll be there to walk through the damage with the adjuster
+- If you ask me to, I can be at the home to point out the damage
 - They'll document findings and take measurements
 
-Please make sure someone is home to provide access if needed. I'll arrive a few minutes early.
+Please make sure someone is home to provide access if needed.
 
-If you need to reschedule, call the adjuster to set a new time, then let me know so I can be there.
+If you need to reschedule, call the adjuster to set a new time, then let me know if you'd like me to be there.
 
 {repName}
 {companyName}
@@ -736,7 +736,7 @@ window.emailSystem.buildStageEmail = async function(leadId) {
   const data = {
     customerName,
     address: lead.address || 'your property',
-    damageType: lead.damageType || 'storm/hail',
+    damageType: lead.damageType || 'storm or hail',
     carrier: lead.insCarrier || lead.insuranceCarrier || 'your insurance company',
     claimNumber: lead.claimNumber || '[pending]',
     estimateAmount: lead.estimateAmount ? '$' + parseFloat(lead.estimateAmount).toLocaleString() : '[pending]',

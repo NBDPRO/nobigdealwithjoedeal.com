@@ -171,7 +171,8 @@ const DRY_TEMPLATES = {
          <li>The adjuster will schedule an inspection (usually within 7-14 days)</li>
          <li>If you ask me to, I can be at the home that day to point out the damage</li>
        </ol>
-       <p>I'll keep you updated as things move forward. Don't hesitate to reach out with questions.</p>`
+       <p>I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.</p>
+       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
     )
   },
   approved: {
