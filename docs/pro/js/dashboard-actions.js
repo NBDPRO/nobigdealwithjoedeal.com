@@ -2071,7 +2071,9 @@ function _mountDocumentsHub() {
       + '<span class="m-jd-act-item-ico">📤</span>'
       + '<span class="m-jd-act-item-body"><span class="m-jd-act-item-t">Upload a file</span></span>'
       + '<span class="m-jd-act-item-chev">›</span></button>';
-    const actionRows = genBtn + scanBtn + uploadBtn;
+    // Several pages into one PDF (doc-scan.js, flag docScanner, default off).
+    const pagesBtn = window.NBDFlags && window.NBDFlags.enabled('docScanner') ? scanBtn.replace('data-arg="camera"', 'data-arg="pages"').replace('📷', '🗂').replace('Scan a signed document', 'Scan pages into one PDF') : '';
+    const actionRows = genBtn + scanBtn + uploadBtn + pagesBtn;
 
     if (!docs.length) {
       host.innerHTML = '<div class="m-jd-act-list">' + actionRows + '</div>'

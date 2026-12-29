@@ -85,6 +85,7 @@
       // generated contract from an uploaded scan.
       docType: d.type && !/\//.test(String(d.type)) ? d.type : null,
       typeName: d.typeName || null,
+      scanLabel: d.scanKind === 'insurer_scope' ? 'Insurer scope' : d.scanKind === 'other' ? 'Scanned paper' : '',   // doc-scan.js
       generated: !!(d.typeName || (d.type && !/\//.test(String(d.type)))),
       url: /^https?:/i.test(url) ? url : '',
       htmlPath: (typeof d.htmlPath === 'string' && d.htmlPath) ? d.htmlPath : null,
@@ -266,7 +267,7 @@
       bits.push(linkLine(doc.link));
     } else if (doc.status === 'sent') {
       bits.push('Awaiting signature');
-    } else if (doc.source === 'signed_upload' || doc.source === 'dnd_upload') {
+    } else if (doc.source === 'signed_upload' || doc.source === 'dnd_upload' || doc.source === 'scan_upload') {
       bits.push('Uploaded');
     }
     return bits.join(' · ');
@@ -298,8 +299,8 @@
     return '<div class="doc-item" data-doc-id="' + esc(doc.id) + '">'
       + '<div class="doc-icon">' + iconFor(doc) + '</div>'
       + '<div class="doc-content" style="min-width:0;">'
-      + (doc.typeName || doc.docType
-          ? '<div class="doc-type">' + esc(doc.typeName || doc.docType) + '</div>' : '')
+      + (doc.typeName || doc.docType || doc.scanLabel
+          ? '<div class="doc-type">' + esc(doc.typeName || doc.docType || doc.scanLabel) + '</div>' : '')
       + '<div class="doc-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + label + '</div>'
       + '<div class="doc-date">' + esc(metaLine(doc)) + '</div>'
       + (secureFlagOn() && secureTrackFor(doc) && window.NBDDocLinkCopy

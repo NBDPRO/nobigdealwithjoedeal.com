@@ -5388,7 +5388,7 @@ section('Mobile job-detail Documents tab (leads/{id}/documents parity)');
   // and nothing else. actionRows must now be built once and used by BOTH
   // branches.
   assert('_mountDocumentsHub builds its action rows once, before branching on docs.length (not only inside the populated branch)',
-    /const actionRows = genBtn \+ scanBtn \+ uploadBtn;[\s\S]{0,40}if \(!docs\.length\)/.test(mountFn));
+    /const actionRows = genBtn \+ scanBtn \+ uploadBtn \+ pagesBtn;[\s\S]{0,40}if \(!docs\.length\)/.test(mountFn));
   assert('the EMPTY-documents branch still renders actionRows, not just the empty message',
     /if \(!docs\.length\) \{[\s\S]{0,120}actionRows[\s\S]{0,120}No documents yet/.test(mountFn));
   assert('the populated-documents branch renders the SAME actionRows (not a second, divergent set)',
