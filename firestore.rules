@@ -2439,6 +2439,30 @@ service cloud.firestore {
     // shape) but still ACCEPTS its absence: open sessions run cached
     // pre-stamp bundles for days, and their uploads must not break.
     // Requiring the field outright is a follow-up once sessions cycle.
+
+    // Soft metal and test square (2026-12-29, flag photoSoftMetal): both can
+    // print in an insurance photo report, so who and when are the writer's
+    // own uid and the server's clock, the count is a whole number, and an
+    // unchanged field is never checked. null clears one.
+    function photoNoteStamped(n, keys) {
+      return n is map && n.keys().hasOnly(keys.concat(['by', 'byName', 'at']))
+        && n.get('by', '') == request.auth.uid
+        && n.get('at', null) == request.time
+        && n.get('byName', '') is string && n.get('byName', '').size() > 0 && n.get('byName', '').size() <= 80;
+    }
+    function softMetalOk(n) {
+      return n == null || (photoNoteStamped(n, ['part', 'seen'])
+        && n.get('part', '') in ['gutter', 'downspout', 'vent_cap', 'pipe_flashing', 'chimney_cap', 'ac_fins', 'window_wrap', 'drip_edge']
+        && n.get('seen', null) is list && n.seen.size() > 0 && n.seen.hasOnly(['dents', 'scrapes', 'spatter', 'nothing']));
+    }
+    function testSquareOk(n) {
+      return n == null || (photoNoteStamped(n, ['marks', 'slope', 'widthFt', 'heightFt'])
+        && n.get('marks', null) is int && n.marks >= 0 && n.marks <= 999
+        && n.get('slope', '') is string && n.get('slope', '').size() > 0 && n.get('slope', '').size() <= 40
+        && n.get('widthFt', null) is int && n.widthFt >= 1 && n.widthFt <= 100
+        && n.get('heightFt', null) is int && n.heightFt >= 1 && n.heightFt <= 100);
+    }
+
     match /photos/{photoId} {
       allow read: if isOwner(resource.data.userId) || isAdmin()
         || (isCompanyReader()
@@ -2477,28 +2501,6 @@ service cloud.firestore {
       }
       function photoPathFieldOk(field) {
         return ownPhotoObject(request.resource.data.get(field, null));
-      }
-      // Soft metal and test square (2026-12-29, flag photoSoftMetal): both can
-      // print in an insurance photo report, so who and when are the writer's
-      // own uid and the server's clock, the count is a whole number, and an
-      // unchanged field is never checked. null clears one.
-      function photoNoteStamped(n, keys) {
-        return n is map && n.keys().hasOnly(keys.concat(['by', 'byName', 'at']))
-          && n.get('by', '') == request.auth.uid
-          && n.get('at', null) == request.time
-          && n.get('byName', '') is string && n.get('byName', '').size() > 0 && n.get('byName', '').size() <= 80;
-      }
-      function softMetalOk(n) {
-        return n == null || (photoNoteStamped(n, ['part', 'seen'])
-          && n.get('part', '') in ['gutter', 'downspout', 'vent_cap', 'pipe_flashing', 'chimney_cap', 'ac_fins', 'window_wrap', 'drip_edge']
-          && n.get('seen', null) is list && n.seen.size() > 0 && n.seen.hasOnly(['dents', 'scrapes', 'spatter', 'nothing']));
-      }
-      function testSquareOk(n) {
-        return n == null || (photoNoteStamped(n, ['marks', 'slope', 'widthFt', 'heightFt'])
-          && n.get('marks', null) is int && n.marks >= 0 && n.marks <= 999
-          && n.get('slope', '') is string && n.get('slope', '').size() > 0 && n.get('slope', '').size() <= 40
-          && n.get('widthFt', null) is int && n.widthFt >= 1 && n.widthFt <= 100
-          && n.get('heightFt', null) is int && n.heightFt >= 1 && n.heightFt <= 100);
       }
       allow update: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin())
         && didNotChange(['userId', 'companyId', 'source', 'path'])
