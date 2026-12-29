@@ -1,0 +1,34 @@
+/* roof-check-photos.css: the guided roof check list and the part name over the camera (js/roof-check-photos.js,
+   2026-12-28, flag roofCheckPhotos). Theme tokens only, except over the live camera, which is always dark. */
+.rc-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); }
+.rc-card-t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 14px; }
+.rc-card-m { font-size: 13px; line-height: 1.4; color: var(--m); }
+.rc-card .cph-btn { min-height: 44px; }
+
+.modal.rc-modal { max-width: 620px; padding: 22px 20px; color: var(--t); }
+.rc-title { margin: 0; padding-right: 44px; font-size: 20px; line-height: 1.2; color: var(--t); }
+.rc-for { margin-top: 2px; font-size: 14px; color: var(--m); }
+.rc-sum { margin: 14px 0 4px; font-size: 16px; color: var(--t); }
+.rc-note { margin: 0 0 12px; font-size: 14px; line-height: 1.4; color: var(--m); }
+.rc-go, .rc-new { width: 100%; min-height: 48px; justify-content: center; }
+.rc-new { margin-top: 18px; }
+.rc-h { margin: 20px 0 4px; font-size: 13px; letter-spacing: .04em; color: var(--m); }
+.rc-list { list-style: none; margin: 0; padding: 0; }
+.rc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--br); }
+.rc-what { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.rc-tip { font-size: 13px; line-height: 1.35; color: var(--m); }
+.rc-stat { font-size: 13px; font-weight: 700; color: var(--green); }
+.rc-row.is-missing .rc-stat { color: var(--red); }
+.rc-row.is-off .rc-stat, .rc-row.is-off .rc-what > b { color: var(--m); }
+.rc-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-btns .btn { min-height: 44px; }
+
+/* Over the live camera, under its top bar. */
+.rc-cam { position: absolute; left: 12px; right: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 60px); z-index: 11; max-width: 520px; margin: 0 auto; padding: 12px; border-radius: 12px; background: rgba(0, 0, 0, .72); color: #FFFFFF; font-family: 'Barlow', -apple-system, sans-serif; }
+.rc-cam-t { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.rc-cam-t b { font-size: 20px; }
+.rc-cam-t span { flex: none; font-size: 14px; font-weight: 700; }
+.rc-cam-tip { margin-top: 2px; font-size: 14px; line-height: 1.35; color: #E6EAF0; }
+.rc-cam-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rc-cam-b button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 10px; background: transparent; color: #FFFFFF; font: 700 15px 'Barlow', -apple-system, sans-serif; cursor: pointer; }
+.rc-cam-b button.on { background: var(--orange); border-color: var(--orange); }
