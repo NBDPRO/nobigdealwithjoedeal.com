@@ -120,7 +120,7 @@ function showNewEstimateChooser(leadId) {
   sheet.appendChild(makeOption({
     icon: '✏️',
     name: 'Start Blank',
-    desc: 'Open the V2 builder empty — full 270-item catalog, presets, tiers.',
+    desc: 'Open the V2 builder empty — item list, presets, tiers.',
     onClick: () => {
       // opts.leadId (estimate-v2-ui.js open()) prefills from the lead and
       // suppresses the stale-draft restore prompt — blank of LINE ITEMS, not
