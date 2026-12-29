@@ -28,6 +28,9 @@
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
+ *   weeklyStartUpdate   → startupdate         (js/weekly-start-update.js: a drafted note for each signed
+ *                                              customer waiting to start, under Tomorrow's installs on the
+ *                                              Schedule, 2026-12-28)
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
@@ -88,6 +91,7 @@
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
+    startupdate: ['js/weekly-start-update.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
@@ -108,6 +112,7 @@
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
+    weeklyStartUpdate: 'startupdate',
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',

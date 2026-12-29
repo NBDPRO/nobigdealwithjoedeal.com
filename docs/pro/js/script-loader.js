@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=23'
+      'js/analytics-kpi.js?v=24'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -302,7 +302,7 @@
       // only "DEAL / Home Solutions" — a different letterhead from every
       // Templates document. Same cache key as the docgen bundle.
       'js/nbd-logo-asset.js?v=3',
-      'js/product-data.js?v=7',
+      'js/product-data.js?v=8',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=10',
       'js/product-library.js?v=28',
@@ -363,14 +363,14 @@
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
       'js/estimate-supplement.js?v=12',
-      'js/supplement-ui.js?v=12',
+      'js/supplement-ui.js?v=13',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=28',
+      'js/job-templates-data.js?v=29',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
