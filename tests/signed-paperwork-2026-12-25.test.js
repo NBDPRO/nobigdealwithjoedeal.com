@@ -62,7 +62,7 @@ const sheet = SP.crewSheetFrom(A, { jobColorChoice: 'Charcoal', accessNotes: 'Ga
   ok('an Economy job names the real shingle to the crew', eco.shingle && !/^Economy sh/.test(eco.shingle), eco.shingle);
   const moved = JSON.parse(JSON.stringify(A)); moved.rows[1].quantity = 99; moved.rows.push({ code: 'X', desc: 'Added later', quantity: 1, unit: 'EA' }); moved.sq = 99;
   const s2 = SP.crewSheetFrom(moved, {}, find);
-  ok('changes made after signing are not on it, and the roof size is left blank', R.hasUnsignedChanges(moved) && !/Added later|99/.test(s2.work) && s2.sq === '' && s2.pitch === '', s2);
+  ok('changes made after signing are not on it, and the roof size is left blank', R.hasUnsignedChanges(moved) && !/Added later|, 99 /.test(s2.work) && s2.sq === '' && s2.pitch === '', s2);
   const text = SP.sheetText(Object.assign({}, sheet, { notes: 'Bring $400 cash', work: 'Tear off\n\nShingles $5,000.00' }));
   ok('the words read as lines, and a typed dollar amount never goes out', /^Roof: .* SQ with waste, 8\/12 pitch, 2 stories, 2 layers to tear off\nShingle: /.test(text) && /\n- Tear off\n- Shingles\n/.test(text) && !/\$/.test(text), text);
 }

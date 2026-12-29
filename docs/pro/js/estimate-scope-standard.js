@@ -84,6 +84,11 @@
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
 
+  // New NBD quotes (counting rules 5, 2026-12-28): the crews lay no underlayment under the ice and water at the eaves and
+  // in the valleys, and the quote does not charge for it. A quote saved before keeps its sentence and its count.
+  const ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves, valleys and other vulnerable areas, and underlayment covers the rest of the deck.';
+  const NON_SHINGLE_ICE_ALONE_TEXT = 'The underlayment or base layers your roof system calls for are installed on the deck before the new roofing goes on.';
+
   // ── roof details picked per estimate (2026-12-28) ──────────────────────
   // Stored on the estimate as roofDetails { valley, boot, drip }. They price nothing.
   // valley is one of these keys; 'none' (this roof has no valleys) prints no line. Joe does all of them, by the job
@@ -135,6 +140,13 @@
     return out;
   }
 
+  /** The contract's line under those details, only when a color is on it (Joe, 2026-12-28; Lincoln's words). */
+  const CONTRACT_COLOR_TEXT = 'Pipe boot and drip edge colors are subject to confirmation. A change to either is documented as a written change order.';
+  function contractColorLine(raw) {
+    const d = cleanRoofDetails(raw);
+    return d && (d.boot || d.drip) ? CONTRACT_COLOR_TEXT : '';
+  }
+
   /** The same details as short names, for the homeowner deal page's What's Included list. */
   function roofDetailNames(raw) {
     const d = cleanRoofDetails(raw), out = [];
@@ -159,6 +171,7 @@
    * What the rep should look at before the quote goes out. For the builder's screen only, never on paper.
    * facts: { valleyLf, metalPriced, dripPriced, wovenPriced }: valley feet on the roof; is valley metal, drip edge or
    * a woven valley line on this estimate. true / false, or undefined when the builder cannot tell (then nothing is said).
+   * shingle and pitch: the shingle's catalog code and the rise per 12, for _valleyMakerNote.
    */
   function roofDetailGaps(raw, facts) {
     const d = cleanRoofDetails(raw) || { valley: '', boot: '', drip: '' }, f = facts || {}, out = [];
@@ -175,7 +188,29 @@
     if (VALLEY_TYPES[d.valley] && d.valley !== 'open' && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
     if (VALLEY_TYPES[d.valley] && d.valley !== 'woven' && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
     if (d.drip && f.dripPriced === false) out.push('A drip edge color is picked, but no drip edge is on this estimate.');
+    const maker = _valleyMakerNote(d.valley, f);
+    if (maker) out.push(maker);
     return out;
+  }
+
+  // What the shingle's own maker says about the picked valley (Joe, 2026-12-28): a reminder, never a block.
+  //   GAF bulletin R-136: no woven valleys with laminated shingles like Timberline (they tend to crack); California
+  //   valleys on Timberline at 4:12 or steeper; open and closed-cut with any shingle.
+  //   TAMKO Heritage instructions (sheet 2919810): they show California style, and send any other valley to TAMKO
+  //   Technical Services. No sheet for the other TAMKO shingles was found, so the words name Heritage.
+  // A shingle these two do not cover, or none on the estimate yet, says nothing.
+  function _valleyMakerNote(valley, f) {
+    const code = String((f && f.shingle) || '');
+    if (!VALLEY_TYPES[valley]) return '';
+    if (/^RFG (240-GAF-|ARM-GAF$)/.test(code)) {
+      if (valley === 'woven') return 'GAF says not to weave the valleys on Timberline shingles, because they tend to crack.';
+      const pitch = _posNum(f.pitch);
+      if (valley === 'california' && pitch !== null && pitch < 4) return 'GAF accepts California style valleys on Timberline at 4/12 or steeper, and this roof is entered as ' + pitch + '/12.';
+    }
+    if (/TAMKO/.test(code) && valley !== 'california') {
+      return 'TAMKO\'s Heritage instructions show California style valleys. Check with TAMKO Technical Services before doing ' + _valleyWords(valley) + ' valleys on this shingle.';
+    }
+    return '';
   }
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
@@ -349,6 +384,7 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
+   *                          { iceAlone } true when no underlayment goes under the ice and water (see ICE_ALONE_TEXT)
    *                          { roofDetails } the details picked on this estimate (roofDetailLines), after the flashings line
    *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
@@ -368,6 +404,7 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
+      if (def.key === 'underlayment' && ctx.iceAlone === true) template = ctx.covering === 'other' ? NON_SHINGLE_ICE_ALONE_TEXT : ICE_ALONE_TEXT;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }
@@ -528,6 +565,7 @@
     ROOF_DETAIL_COLOR_MAX: ROOF_DETAIL_COLOR_MAX,
     cleanRoofDetails: cleanRoofDetails,
     roofDetailLines: roofDetailLines,
+    contractColorLine: contractColorLine,
     roofDetailNames: roofDetailNames,
     roofDetailsForCrew: roofDetailsForCrew,
     roofDetailGaps: roofDetailGaps,

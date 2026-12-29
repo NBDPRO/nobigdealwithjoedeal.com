@@ -44,6 +44,7 @@
     'rawSqft',          // Actual roof area (pitch applied)
     'sq',               // Adjusted squares (rawSqft × waste ÷ 100)
     'adjustedSqft',     // rawSqft × waste
+    'undlSq',           // Squares underlayment is laid on (QTY_RULES 5 below)
     'laborSq',          // Squares roof labor is counted on (QTY_RULES 3 below)
     'pitchRatio',       // Rise/run (e.g., 8/12 = 0.667)
     'pitch',            // Numeric pitch rise (e.g., 8)
@@ -58,6 +59,7 @@
     'valleyLf',
     'wallLf',           // Roof-to-wall LF (headwall + sidewall combined)
     'iceCourses',       // 3 ft ice & water courses the eaves need (buildContext)
+    'iceOpenSf',        // Ice & water around pipes, chimneys and skylights (ICE_AT below)
     'guttersLf',        // Drawn / measured gutter-run LF; 0 = not measured (see GUTTER_LF)
     // Counts
     'pipes',
@@ -109,10 +111,15 @@
     const overhangIn = Number(input.eaveOverhangIn);
     const iceCourses = overhangIn > 0 && Number.isFinite(overhangIn)
       ? Math.ceil(((overhangIn + 24) * Math.sqrt(1 + pitchRatio * pitchRatio) - 0.5) / 36) : 1;
+    const qtyRules = qtyRulesOf(input.qtyRules);
+    const n = (v) => Math.max(0, Number(v) || 0);
+    const iceOpenSf = qtyRules < 4 ? 0
+      : n(input.pipes) * ICE_AT.pipe + n(input.chimneys) * ICE_AT.chimney + n(input.skylights) * ICE_AT.skylight;
 
     return {
       rawSqft:         rawSqft,
       sq:              sq,
+      undlSq:          sq,   // resolveEstimate takes off what the ice & water covers
       laborSq:         sq,   // resolveEstimate moves it to the measured squares on an insurance scope
       adjustedSqft:    adjustedSqft,
       pitchRatio:      pitchRatio,
@@ -134,13 +141,14 @@
       pipes:           Number(input.pipes) || 0,
       chimneys:        Number(input.chimneys) || 0,
       skylights:       Number(input.skylights) || 0,
+      iceOpenSf:       iceOpenSf,
       structures:      Number(input.structures) || 1,
       tearOffLayers:   Number(input.tearOffLayers) || 1,
       deckReplacePct:  Number(input.deckReplacePct != null ? input.deckReplacePct : 0.15),
       ownHipCap:       input.ownHipCap ? 1 : 0,
       ownApron:        input.ownApron ? 1 : 0,
       // Which counting rules this estimate uses (QTY_RULES below).
-      qtyRules:        [1, 2].indexOf(Number(input.qtyRules)) !== -1 ? Number(input.qtyRules) : QTY_RULES
+      qtyRules:        qtyRules
     };
   }
 
@@ -673,9 +681,43 @@
   // On an insurance scope, tear-off, steep, height and other labor sold by the square
   // is counted on the MEASURED squares (Joe, 2026-12-28): waste is shingles bought, not
   // roof torn off. Materials keep it. Cash quotes are unchanged.
-  const QTY_RULES = 3;
-  // 3 ft of membrane up every valley, on top of the eaves and penetrations.
-  const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
+  //
+  // Version 4 (Joe, 2026-12-28): ice & water also goes around every pipe, chimney and
+  // skylight, Standard and up, as the package cards say. Economy covers eaves and
+  // valleys only; Beyond's whole-deck lines already cover the openings.
+  //
+  // Version 5 (Joe, 2026-12-28): his crews lay no underlayment under the ice & water at
+  // the eaves and in the valleys, so new quotes stop charging for it there. The 6 in
+  // the two share along each edge stays (iceUnderSq). NBD's own rule: another company
+  // on the CRM says how its crews work.
+  const QTY_RULES = 5;
+  // The rules a saved estimate was counted by; anything else reads today's.
+  function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
+  // Square feet of membrane at one opening, as laid, from the makers' sheets:
+  //   pipe      a 24 in square (IKO; GAF's least is 20 in)
+  //   chimney   a full 36 in roll all round, 5 in of it up the sides (GAF), at 30 x 30 in
+  //   skylight  12 in onto the roof and 6 in up, all round (IKO; GAF gives no width), at 2 x 4 ft
+  // TAMKO says to use it there and gives no widths.
+  const ICE_AT = { pipe: 4, chimney: 55, skylight: 22 };
+  // Squares of deck that ice & water covers at the eaves and up the valleys, less the
+  // laps: underlayment runs 6 in onto it (GAF; IKO says 4 in), at the top of the eaves
+  // and down both sides of a valley, and eave courses lap 3 in. Around pipes, chimneys
+  // and skylights the makers put it ON TOP of the underlayment, so nothing comes off there.
+  // Never more than the ice & water on the quote. A whole-deck membrane (Beyond) is left
+  // alone: Beyond is sold as underlayment over the full deck plus whole-deck ice and water.
+  const ICE_BAND = /^(RFG (IWS|IWS-HT|IWS-TAMKO|IWS-GAF-WW|IWS-GAF-SG|RNB-MEM)|CUP IWS-E)$/;
+  const ICE_DECK = /^RFG IWS-(TAMKO-)?FC$/;
+  // `items` are catalog lines; `qtyOf` counts one of them.
+  function iceUnderSq(items, ctx, qtyOf) {
+    const own = window.NBDRoofSystems;
+    if (ctx.qtyRules < 5 || !(own && own.isPlatform && own.isPlatform()) || items.some((l) => l && ICE_DECK.test(l.code))) return 0;
+    const laid = items.reduce((n, l) => n + (l && ICE_BAND.test(l.code) ? qtyOf(l) * (l.code === 'CUP IWS-E' ? 0.03 : 1) : 0), 0);
+    const covered = (Math.max(0, ctx.eaveLf) * (2.75 * ctx.iceCourses - 0.25) + Math.max(0, ctx.valleyLf) * 2) / 100;
+    return Math.min(covered, laid);
+  }
+  // The tenth-of-the-roof floor is the eaves and openings together, never on top
+  // of them. Then 3 ft of membrane up every valley.
+  const ICE_WATER = 'max(sq * 0.10, (eaveLf * 3 * iceCourses + iceOpenSf) / 100) + valleyLf * 3 / 100';
   // One piece per course: 5-5/8 in of exposure.
   const STEP_PIECES = 'Math.ceil(wallLf * 12 / 5.625)';
   const RIDGE_CAP = 'ownHipCap ? ridgeLf : ridgeLf + hipLf';
@@ -712,7 +754,7 @@
     'tile':              'sq',
     'slate':             'sq',
     'low-slope':         'sq',
-    'underlayment':      'sq',
+    'underlayment':      'undlSq',
     'starter':           'eaveLf + rakeLf',
     'ridge':             RIDGE_CAP,
     'hip':               'hipLf',
@@ -886,12 +928,12 @@
     'DSP OVER':        '0',
     // Fasteners
     'RFG NAIL-C':      'sq',
-    'RFG NAIL-CAP':    'sq',
+    'RFG NAIL-CAP':    'undlSq',   // caps hold the underlayment
     'RFG NAIL-R':      'sq',
     'RFG NAIL-LUMA':   'sq',
     'RFG NAIL-SS':     'sq',
     'RFG SCRW-M':      'sq * 80',   // ~80 screws per SQ for metal
-    'RFG CAP-P':       'sq * 100'   // 12 in on the laps, 24 in in the field: a box of 2,000 per 20 SQ
+    'RFG CAP-P':       'undlSq * 100'   // 12 in on the laps, 24 in in the field: a box of 2,000 per 20 SQ
   };
 
   // Labor for a second story, a steep pitch or a cut-up roof. A preset or a
@@ -910,6 +952,13 @@
     if (at === -1) return code;
     const n = Math.min(3, Math.max(1, Math.floor(Number(layers)) || 1));
     return TEAR_OFF[Math.max(at, n - 1)];
+  }
+
+  // The dumpster this roof needs: the one size whose own count is not zero.
+  const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
+  function dumpsterCode(measurements) {
+    const ctx = buildContext(measurements || {});
+    return DUMPSTERS.find((c) => calcQuantity(QTY_BY_CODE[c], ctx) > 0) || DUMPSTERS[0];
   }
 
   // rules: 1 = the counts an older saved estimate was quoted with.
@@ -947,6 +996,7 @@
     opts = opts || {};
     const context = measurements && measurements.__resolved ? measurements : buildContext(measurements);
     const tier = opts.tier || 'better';
+    if (tier === 'economy') context.iceOpenSf = 0;   // Economy: eaves and valleys only
 
     // 1. Quantity — per-line override wins over formula. This is how
     //    the V2 Builder supports "Edit qty" on each scope item, and
@@ -1069,7 +1119,7 @@
 
     const tier = settings.tier || 'better';
     const mode = settings.mode || 'cash';
-    if (mode === 'insurance' && context.qtyRules === 3) context.laborSq = context.rawSqft / 100;
+    if (mode === 'insurance' && context.qtyRules >= 3) context.laborSq = context.rawSqft / 100;
     const overheadPct = Number(settings.overheadPct != null ? settings.overheadPct : 0.10);
     const profitPct   = Number(settings.profitPct != null ? settings.profitPct : 0.10);
     const materialMarkupPct = Number(settings.materialMarkupPct != null ? settings.materialMarkupPct : 0.25);
@@ -1094,6 +1144,8 @@
     // where it still applies.
     const minJobCharge = Number(settings.minJobCharge != null ? settings.minJobCharge : 0);
     const roundTo      = Number(settings.roundTo || 25);
+
+    context.undlSq = Math.max(0, context.sq - iceUnderSq(lineItems || [], context, (l) => resolveLineItem(l, context, { tier, mode }).quantity));
 
     // Resolve each line
     const autoCodes = (lineItems || []).filter(l => l && l.autoCharge && !l.includedInPackage).map(l => l.code);
@@ -1384,8 +1436,12 @@
     QTY_BY_SUB,
     QTY_BY_CODE,
     QTY_RULES,
+    ICE_AT,
+    iceUnderSq,
     TEAR_OFF: TEAR_OFF.slice(),
     tearOffCode,
+    DUMPSTERS: DUMPSTERS.slice(),
+    dumpsterCode,
     HEIGHT_PITCH,
 
     buildContext,
