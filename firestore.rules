@@ -1707,7 +1707,8 @@ service cloud.firestore {
       // engagement). The edit payload (_buildSavePayload) carries none of these
       // keys, so normal edits pass `didNotChange`. Mirrors the /expenses guard.
       allow update: if (isOwner(resource.data.userId) && notViewer() || estimateStaffEdit())
-            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'signedPrice'])
+            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'coverNoteSentId', 'signedPrice'])
+            && coverNoteOk()
         || isAdmin();
       // companyId (when present) must be the caller's tenant — pins it so an
       // owner can't stamp a VICTIM tenant's companyId and inject an estimate
@@ -1724,6 +1725,22 @@ service cloud.firestore {
       // stamps it when a signature lands (functions/signed-price.js): frozen
       // on update above (an edit re-prices the estimate, never what was
       // signed) and refused on create.
+
+      // The cover note (2026-12-29, estimate-cover-note.js): { text, key, who, v }, at most 900 characters. Once the
+      // estimate is signed or has gone out (coverNoteSentId is the server's, set when a deal link carries the note; it
+      // holds the estimate's own id, so a duplicate starts unlocked) the note stays as it went. No note and a null one
+      // are the same, so every save from before passes.
+      function coverNoteOk() {
+        let was = resource.data.get('coverNote', null);
+        let now = request.resource.data.get('coverNote', null);
+        return now == was
+          || ((now == null || (now is map && now.keys().hasOnly(['text', 'key', 'who', 'v']) && now.get('text', '') is string && now.get('text', '').size() <= 900))
+              && resource.data.get('signedPrice', null) == null
+              && resource.data.get('sentAt', null) == null
+              && resource.data.get('sharedWithHomeowner', false) != true
+              && resource.data.get('coverNoteSentId', '') != estimateId
+              && !(resource.data.get('signatureStatus', '') in ['sent', 'viewed', 'signed', 'declined', 'expired']));
+      }
 
       // Team access (owner's decision, 2026-12-10: "Owner and managers can"): a
       // company_admin or manager edits, assigns, renames, shares and archives
