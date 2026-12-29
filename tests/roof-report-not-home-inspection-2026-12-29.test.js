@@ -22,8 +22,7 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail ? '\n      ' + String(detail).slice(0, 400) : '')); }
 }
 const seen = (h) => String(h).replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-// "This roof inspection report was prepared by a roofing contractor" is the fine print (Lincoln, 2026-12-29).
-const TITLES = /home inspection report|(?<!roof )inspection report|\binspector\b|\bassessor\b/i;
+const TITLES = /home inspection report|inspection report|\binspector\b|\bassessor\b/i;
 
 function load(brand, files) {
   const win = { _brand: () => brand, _leads: [{ id: 'L1', name: 'Pat Sample', address: '1 Test St' }], addEventListener() {} };

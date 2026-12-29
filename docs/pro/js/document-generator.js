@@ -3945,7 +3945,7 @@ window.NBDDocGen = {
               ${recommendationsHTML}
             </div>
 
-            <p style="font-size: 10px; margin: 0.1in 0;">This roof inspection report was prepared by a roofing contractor and covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.</p>
+            <p><small>This report was prepared by a roofing contractor and covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.</small></p>
 
             <!-- NEXT STEPS -->
             <div class="section" style="background-color: ${this._resolveCompany().colors.lightGray}; border-left: 3px solid ${this._resolveCompany().colors.primary}; padding: 0.15in;">
@@ -3958,7 +3958,7 @@ window.NBDDocGen = {
             <!-- WHO CHECKED THE ROOF -->
             <div class="section">
               <div class="section-title">Signatures</div>
-              ${merged.inspectorName ? `<div style="margin: 0.1in 0;">Checked by: ${this._escHtml(merged.inspectorName)}</div>` : ''}
+              ${merged.inspectorName ? `<p>Checked by: ${this._escHtml(merged.inspectorName)}</p>` : ''}
               ${this.renderSignatureBlock(
                 (Array.isArray(data.signers) && data.signers.length)
                   ? data.signers
@@ -4106,9 +4106,9 @@ window.NBDDocGen = {
             <div class="section">
               <div class="section-title">Contractor Statement</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
-                This report records what the roofing contractor observed during its roof inspection and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.
+                This report records what the roofing contractor observed during its roof check and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.
               </div>
-              ${merged.inspectorName ? `<div style="margin: 0.1in 0;">Checked by: ${this._escHtml(merged.inspectorName)}</div>` : ''}
+              ${merged.inspectorName ? `<p>Checked by: ${this._escHtml(merged.inspectorName)}</p>` : ''}
               ${this.renderSignatureBlock(['Authorized NBD Representative'])}
             </div>${this._signEaseOn() ? `
             <!-- HOMEOWNER RELEASE (flag docClauseSetV1) -->

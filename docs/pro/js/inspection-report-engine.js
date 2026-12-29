@@ -800,7 +800,7 @@
               <p>${this._escapeHtml(notes)}</p>
               ` : ''}
 
-              <p style="margin-top: 30px; font-size: 11px; line-height: 1.6;">This report records what the roofing contractor observed during its roof inspection and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.</p>
+              <p><small>This report records what the roofing contractor observed during its roof check and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.</small></p>
             </div>
             <!-- The blank "Adjuster Meeting Notes" page is gone from this
                  homeowner-facing report on purpose: a contractor-branded
