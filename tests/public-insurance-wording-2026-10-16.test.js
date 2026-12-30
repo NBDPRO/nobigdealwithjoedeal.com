@@ -136,24 +136,25 @@ ok('no Kentucky page has NBD sending the supplement to the carrier', !kyHits.len
 {
   // 2026-11-26: the Covington and Florence hail pages were merged into their storm twins (GSC content merge).
   const cov = plain(fs.readFileSync(path.join(ROOT, 'docs/services/storm-damage-covington-ky.html'), 'utf8'));
-  ok('Covington (KY) hail & storm page: nothing is due at signing on a Kentucky insurance job (KRS 367.626)',
-    /On a Kentucky insurance job, nothing is due at signing/.test(cov) && /KRS 367\.626/.test(cov));
-  ok('Covington (KY) hail & storm page: the claim stays the homeowner\'s', /The claim stays yours: you file it/.test(cov));
-  ok('Covington (KY) hail & storm page: the supplement is for the homeowner to send', /supplement \(my updated estimate\) for you to send your insurer/.test(cov));
+  // 2026-12-29 (J-114, Joe): the storm pages carry no claim advice; tests/insurance-pages-no-claim-advice-2026-12-29 covers all 30.
+  ok('Covington (KY) hail & storm page: nothing is due at signing on a Kentucky insurance job',
+    /On our Kentucky insurance jobs, nothing is due at signing/.test(cov));
+  ok('Covington (KY) hail & storm page: no filing, deductible or supplement advice', !/you file it|deductible|supplement/i.test(cov));
   const storm = plain(fs.readFileSync(path.join(ROOT, 'docs/services/storm-damage.html'), 'utf8'));
   // 2026-12-14 (Joe): "meet your adjuster" swept off the public site for his approved line.
   // 2026-12-25 (Joe, "Yes, all four"): every adjuster line comes off the public pages,
   // the 12-14 "be at the home" line included; the page keeps "The claim stays yours."
-  ok('storm-damage page: no "be at the home" adjuster line; "The claim stays yours." stays, "all major carriers" stays gone',
-    /^(?![\s\S]*(?:be at the home|point out the damage|meet your adjuster|all major carriers))[\s\S]*The claim stays yours\./i.test(storm));
+  // 2026-12-29 (J-114, Joe): "The claim stays yours." came off with the rest of the claim advice.
+  ok('storm-damage page: no "be at the home" adjuster line, "all major carriers" stays gone, NBD\'s role is stated',
+    /^(?![\s\S]*(?:be at the home|point out the damage|meet your adjuster|all major carriers))[\s\S]*We do not advise on insurance coverage or negotiate with insurers\./i.test(storm));
 }
 
 // ── 4. FAQ JSON-LD still matches the visible FAQ on the pages edited ───
 // (faq-schema-sync checks every page; this pins the edited answers.)
 {
   const page = fs.readFileSync(path.join(ROOT, 'docs/services/storm-damage-florence-ky.html'), 'utf8');
-  const want = "Get the roof looked at first. Your neighbor's claim doesn't decide yours";
-  ok('Florence (KY) neighbor FAQ: new answer in JSON-LD and in the visible FAQ', page.split(want).length - 1 === 2);
+  // 2026-12-29 (J-114, Joe): the "should I file too?" question is gone from both copies.
+  ok('Florence (KY): the neighbor claim question is gone from JSON-LD and the visible FAQ', !/neighbor.s claim|should I file/i.test(page));
 }
 
 // ── 5. No page says Joe meets or works with the adjuster ───────────────
