@@ -41,8 +41,8 @@ function world(o) {
   const set = async (p, v) => { docs[p] = merge(docs[p] || {}, v); };
   const deps = {
     docs, calls, sent, env: o.env || {}, now: () => 1798500000000, logger: { info() {}, warn() {}, error() {} }, bucket: null,
-    db: { doc: (p) => ({ path: p, get: () => get(p), set: (v) => set(p, v) }), runTransaction: (fn) => fn({ get: (r) => r.get(), set: (r, v) => set(r.path, v) }) },
-    KyLaw: { classifyLead: (l) => ({ kyInsurance: l.state === 'KY' && !!l.claimNumber }) },
+    db: { collection: () => ({ get: async () => ({ docs: [] }) }), doc: (p) => ({ path: p, get: () => get(p), set: (v) => set(p, v) }), runTransaction: (fn) => fn({ get: (r) => r.get(), set: (r, v) => set(r.path, v) }) },
+    KyLaw: require('../functions/ky-insurance-law'),
     isPlatformTenant: () => true, SendGuard: { callerCanAccessLead: () => true, leadIsDoNotContact: () => false },
     stripeKey: () => o.key || 'sk_' + 'test_abc', isValidEmail: () => true, rateLimit: async () => {}, serverTimestamp: () => 'TS',
     MessagingControls: { guardEmail: async (_d, msg) => ({ send: true, msg }) }, resendRejected: () => false, logEmail: async () => {},

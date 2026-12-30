@@ -30,7 +30,7 @@ const model = (over) => QQ.buildModel(Object.assign({ lines: LINES, lead: LEAD, 
 const saved = (over) => JSON.parse(JSON.stringify(Object.assign({ id: 'abc123def456' }, QQ.toEstimateRecord(model(over)))));
 const draw = (est) => {
   const pdf = new jsPDF('p', 'mm', 'letter');
-  PDF.draw(pdf, est, { lead: LEAD, brand: { legalName: 'No Big Deal Home Solutions', entityName: 'No Big Deal Solutions LLC' }, rows: CR, quickQuote: QQ });
+  PDF.draw(pdf, est, { lead: LEAD, brand: { legalName: 'No Big Deal Home Solutions', entityName: 'No Big Deal Solutions LLC' }, rows: CR, quickQuote: QQ, jurisdiction: require(path.join(ROOT, 'docs/pro/js/ky-insurance-law.js')), jobs: [] });
   return [...Buffer.from(pdf.output('arraybuffer')).toString('latin1').matchAll(/([\d.]+) ([\d.]+) Td\s*\n?\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[3].replace(/\\([()\\])/g, '$1'));
 };
 const text = (html) => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
