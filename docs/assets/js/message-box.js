@@ -155,7 +155,7 @@
     }
     // Consent is to "the number above": with no number there is nothing to agree to.
     var consentEl = document.getElementById('nmb-consent');
-    var consent = !!v.phone && document.getElementById('nmb-consent').checked === true;
+    var consent = !!v.phone && consentEl.checked === true;
     // The gateway keeps first and last name apart; a one-word name is a first name.
     var parts = v.name.split(/\s+/);
     var fields = {
