@@ -261,6 +261,8 @@ const AUTOMATION_KEYS = Object.freeze([
   'leadAckSms', 'leadAckEmail', 'leadFollowupEmail', 'reviewAskAutoText', 'reviewAskAutoEmail',
   'missedCallAutotext', 'stormText', 'stormNwsText', 'funnelRecoveryEmail', 'twilioInbound',
   'a2pServerTexts', 'stormConfirmText',
+  // "You're subscribed" right after a web form's consent box (lead-alert.js, 2026-12-29).
+  'optInConfirmText',
   // Key-moment emails with the portal link (portal-moments.js, 2026-11-04).
   'portalMomentEmail',
   // The review ask for OTHER companies, email only (review-ask-tenant.js, 2026-11-26, dark).
