@@ -113,6 +113,9 @@
  * @property {CarrierSlug=} carrier
  *   Insurance carrier — surfaces in the lead card badge.
  *
+ * @property {'yes'|'no'|''=} claimSubmitted      did the homeowner submit the claim ('' = not recorded)
+ * @property {string=} claimSubmittedDate         'YYYY-MM-DD' the homeowner submitted it
+ * @property {object[]=} supplementLog            append-only, see claim-checkpoint-logic.js
  * @property {string=} adjusterName
  * @property {string=} adjusterPhone
  * @property {string=} adjusterEmail
