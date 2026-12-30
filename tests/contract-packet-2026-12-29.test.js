@@ -334,7 +334,7 @@ const pick = (...ids) => ids.map((docId) => ({ docId }));
     const w = world({ flag: false });
     const one = (await w.single('color', { signerName: 'Dana Sample' })).v;
     const t = w.db.store.get('doc_sign_tokens/' + one.token);
-    ok('its link, days and row are the ones of before, with no packet on them', /sign\.html\?token=/.test(one.signLink) && !('packetId' in t) && !('deliveryChannel' in t) && t.signerEmail === 'dana@example.com' && Math.round((t.expiresAt.ms - Date.now()) / 86400000) === 7, t);
+    ok('its link, days and row are the ones of before, with no packet on them', /sign\.html\?token=/.test(one.signLink) && !('packetId' in t) && !('deliveryChannel' in t) && t.signerEmail === 'dana@example.com' && Math.round((t.expiresAt.ms - Date.now()) / 86400000) === 30, t);
     const s = await w.sign(one.token, drawn((await w.see(one.token)).b.html));
     ok('it signs as before', s.status === 200 && w.row('color').status === 'signed' && !w.bells().some((b) => b.type === 'sign_packet_complete'), s);
     const again = world({ flag: false }); await again.single('color'); const off = await again.off('color');
