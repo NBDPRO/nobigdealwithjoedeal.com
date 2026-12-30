@@ -252,7 +252,7 @@ function mkRes() {
     };
   }
   const pubDocs = (db) => Object.keys(db.docs).filter((k) => k.startsWith('estimate_leads/'));
-  const step1 = { firstName: 'Pat', phone: '(513) 555-0110', address: '12 Test St, Mason, OH', lat: 39.36, lon: -84.31, tcpaConsent: true, estimateStage: 'started', wantsFollowUp: true, source: 'estimate-funnel-v2' };
+  const step1 = { firstName: 'Pat', phone: '(513) 555-0110', address: '12 Test St, Mason, OH', lat: 39.36, lon: -84.31, tcpaConsent: true, tcpaConsentShown: 'tcpa-estimate-v4-2026-12-29', estimateStage: 'started', wantsFollowUp: true, source: 'estimate-funnel-v2' };
   // The bridge runs on the create in production; here it is the real mapping.
   function bridge(db, id) {
     const d = db.docs['estimate_leads/' + id];
@@ -289,6 +289,15 @@ function mkRes() {
     const r2b = await submit(Object.assign({}, step1, { tcpaConsent: true, leadToken: token }));
     const p2b = db.docs['estimate_leads/' + id];
     ok('a re-tick → tcpaConsent true, a fresh tcpaConsentRenewedAt; the withdrawal stamp and the original are both kept', r2b.body.updated === true && p2b.tcpaConsent === true && !!p2b.tcpaConsentRenewedAt && !!p2b.tcpaConsentWithdrawnAt && JSON.stringify(p2b.tcpaConsentAt) === JSON.stringify(pub.tcpaConsentAt) && p2b.tcpaConsentHistory.length === 2, p2b);
+    ok('the wording on file is the one the page showed (2026-12-29)', pub.tcpaConsentText === 'tcpa-estimate-v4-2026-12-29' && p2b.tcpaConsentText === 'tcpa-estimate-v4-2026-12-29' && p2b.tcpaConsentHistory.every((h) => h.version === 'tcpa-estimate-v4-2026-12-29') && !('tcpaConsentShown' in p2b), p2b);
+    {
+      // Untick, then tick again on a page cached before v4, which posts no version: it showed v3.
+      const cached = Object.assign({}, step1, { leadToken: token }); delete cached.tcpaConsentShown;
+      await submit(Object.assign({}, cached, { tcpaConsent: false }));
+      await submit(cached);
+      const p2c = db.docs['estimate_leads/' + r1.body.id];
+      ok('a re-tick on an older cached page is filed under the older wording', p2c.tcpaConsent === true && p2c.tcpaConsentText === 'tcpa-estimate-v3-2026-10-15' && p2c.tcpaConsentHistory.slice(-1)[0].version === 'tcpa-estimate-v3-2026-10-15', p2c);
+    }
 
     // Finish at step 5.
     const fin = { firstName: 'Pat', lastName: 'Tester', phone: '(513) 555-0110', email: 'pat@example.test', address: step1.address, lat: step1.lat, lon: step1.lon, service: 'roof-repair', roofType: 'asphalt', timeline: 'asap', tcpaConsent: true, ballpark: { min: 350, max: 2500 }, wantsFollowUp: true, source: 'estimate-funnel-v2', leadToken: token, estimateStage: 'completed' };
