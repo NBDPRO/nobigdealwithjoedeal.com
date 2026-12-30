@@ -28,7 +28,6 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\
 
 const PORTAL = read('docs/pro/js/portal.js');
 const SERVER = read('functions/portal.js');
-const LINKS = read('functions/estimate-next-step.js');   // the signing link's lookup lives here since 2026-12-30
 
 let passed = 0, failed = 0;
 function assert(label, cond, detail) {
@@ -76,13 +75,33 @@ group('2. The signing link is ours or nothing (lifted and run)', () => {
     /const signUrl = signLink\(view\.estimate && view\.estimate\.signUrl\);[\s\S]{0,60}if \(awaitingSign && signUrl\)/.test(PORTAL));
 });
 
+// The signing link's lookup, run (functions/estimate-next-step.js, 2026-12-30).
+async function linkFor(over) {
+  const NOW = Date.UTC(2026, 11, 30), at = (n) => ({ toMillis: () => n });
+  const o = Object.assign({ est: {}, env: {}, tok: {} }, over);
+  const est = Object.assign({ signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-000001' }, o.est);
+  const env = Object.assign({ leadId: 'L1', status: 'sent', signers: [{ id: 'home' }, { id: 'co' }] }, o.env);
+  const tok = Object.assign({ status: 'pending', signerId: 'home', expiresAt: at(NOW + 1000) }, o.tok, o.tokExpMs ? { expiresAt: at(NOW + o.tokExpMs) } : {});
+  const q = { where: () => q, get: async () => ({ docs: [{ id: 'SIGNTOKEN12345', data: () => tok }] }) };
+  const db = { doc: () => ({ get: async () => ({ exists: true, data: () => env }) }), collection: () => q };
+  const r = await require(path.join(ROOT, 'functions/estimate-next-step.js')).envelopeLink(db, est, (e) => e.leadId === 'L1', NOW);
+  return r.signUrl;
+}
+
+(async () => {
+const link = {
+  live: await linkFor(), boldsign: await linkFor({ est: { signatureProvider: 'boldsign' } }), otherLead: await linkFor({ env: { leadId: 'L2' } }),
+  coTurn: await linkFor({ env: { currentSignerId: 'co' } }), coToken: await linkFor({ tok: { signerId: 'co' } }),
+  signed: await linkFor({ env: { status: 'completed' } }), expired: await linkFor({ tokExpMs: -1000 }),
+};
 group('3. Server: first signer only, never BoldSign', () => {
   assert('getHomeownerPortalView no longer calls BoldSign', !/api\.boldsign\.com/.test(SERVER) && !/BOLDSIGN/.test(SERVER));
   assert('the link is looked up only for an in-house envelope on THIS lead',
-    /est\.signatureProvider !== 'nbd-esign'/.test(LINKS) && /!mine\(e\)\) return none/.test(LINKS) && /const _isMyEnvelope = \(e\) => e\.leadId === tok\.leadId/.test(SERVER));
+    link.live === 'https://nobigdealwithjoedeal.com/pro/esign.html?t=SIGNTOKEN12345' && link.boldsign === null && link.otherLead === null
+      && /const _isMyEnvelope = \(e\) => e\.leadId === tok\.leadId/.test(SERVER), JSON.stringify(link));
   assert('only while it is the FIRST signer\'s turn, and only that signer\'s token',
-    /\(e\.currentSignerId \|\| first\) !== first\) return \{ signUrl: null/.test(LINKS) && /\(t\.signerId \|\| 'signer'\) === first/.test(LINKS));
-  assert('an expired token is never handed out', /ms\(t\.expiresAt\) > nowMs/.test(LINKS));
+    link.coTurn === null && link.coToken === null && link.signed === null, JSON.stringify(link));
+  assert('an expired token is never handed out', link.expired === null);
   assert('historical BoldSign signedDocumentUrl stays readable',
     /signedDocumentUrl: latest\.signedDocumentUrl \|\| signedEnvelopeUrl \|\| null/.test(SERVER));
 });
@@ -90,3 +109,4 @@ group('3. Server: first signer only, never BoldSign', () => {
 console.log('\n──────────────────────────────────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
+})().catch((e) => { console.error(e); process.exit(1); });

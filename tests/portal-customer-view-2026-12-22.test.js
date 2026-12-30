@@ -579,7 +579,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const PJSsign = /const signLink = \(u\) => \{[\s\S]*?\n  \};/.exec(PJS)[0];
     const sb = { getToken: () => TOK, encodeURIComponent, URL, location: { origin: 'https://nobigdealwithjoedeal.com' } }; vm.createContext(sb);
     vm.runInContext([/const esc = \(s\) => [\s\S]*?\);\n/, /const safeUrl = \(u\) => \{[\s\S]*?\n  \};/].map((re) => re.exec(PJS)[0]).join('\n') + PJSsign
-      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
+      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'nextStepHtml', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
       + '\nthis.card = otherEstimateCardHtml;', sb);
     const c = [siding, gutters].map((o) => sb.card(o));
     ok('the cards: total, status, scope link, and Sign only where it waits on them', /4,000/.test(c[0]) && /Awaiting signature/.test(text(c[0])) && /t=SIGNTOKEN12345/.test(c[0])
