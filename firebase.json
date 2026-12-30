@@ -169,6 +169,8 @@
         "source": "/deal/**", "function": { "functionId": "getDealRoom", "region": "us-central1" } },
       { "source": "/api/deal-accept", "function": { "functionId": "submitDealAcceptance", "region": "us-central1" } },
       { "source": "/api/mcp", "function": { "functionId": "crmMcp", "region": "us-central1" } },
+      { "_comment": "PDF preview of a bot's DRAFT estimate (2026-12-29, functions/estimate-draft-pdf.js). One random token per draft, good for 30 minutes, stamped DRAFT on every page; dies when the draft is changed or decided.",
+        "source": "/api/draft-estimate-pdf", "function": { "functionId": "draftEstimatePdf", "region": "us-central1" } },
       { "source": "/api/deal-read", "function": { "functionId": "dealRoomReadPing", "region": "us-central1" } },
       { "source": "/api/doc-link-ping", "function": { "functionId": "docLinkPing", "region": "us-central1" } },
       { "source": "/api/quote-question", "function": { "functionId": "sendPortalMessage", "region": "us-central1" } },
@@ -184,6 +186,8 @@
         "source": "/report/**", "function": { "functionId": "getSharedReport", "region": "us-central1" } },
       { "_comment": "Confirm a custom lead-alert address (2026-10-13). GET shows a Confirm button and writes nothing; POST consumes the one-time token. Token-authed, no login, no script. See functions/alert-recipients-fns.js.",
         "source": "/alert-confirm/**", "function": { "functionId": "confirmAlertRecipient", "region": "us-central1" } },
+      { "_comment": "Quick Quote card link (2026-12-29). GET shows debit (no fee) or credit (3% fee) and writes nothing; POST makes the Stripe Checkout page for that card type. Token-authed, no login, no script. See functions/quick-quote-pay.js.",
+        "source": "/pay/quote/**", "function": { "functionId": "quickQuotePay", "region": "us-central1" } },
       { "_comment": "Read-only per-rep calendar feed. /calendar/<token>.ics serves text/calendar so the iPhone Calendar app can subscribe; token-authed, no login, one active token per rep (minting rotates). The .ics suffix is what makes iOS treat it as a calendar. See functions/calendar-feed.js.",
         "source": "/calendar/**", "function": { "functionId": "getCalendarFeed", "region": "us-central1" } },
       { "_comment": "Email unsubscribe (CAN-SPAM). /unsubscribe/<token> is the footer link AND the RFC 8058 List-Unsubscribe one-click URL on every commercial email. GET renders a confirm page with no side effect (link scanners prefetch GET); POST records the per-tenant suppression. Token-authed, no login. See functions/email-unsubscribe.js.",
@@ -742,6 +746,7 @@
     {
       "source": "functions",
       "codebase": "default",
+      "predeploy": ["node scripts/copy-estimate-engine.js"],
       "ignore": [
         "node_modules",
         ".git",

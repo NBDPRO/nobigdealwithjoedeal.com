@@ -189,7 +189,8 @@ let optDoc;
     if (/\.(js|html|hbs)$/.test(f.name) && /\blineCosts\b/.test(K.read(dir + '/' + f.name))) readers.push(dir + '/' + f.name);
   });
   walk('docs/pro'); walk('functions');
-  ok('only the builder reads or writes it', readers.join() === 'docs/pro/js/estimate-v2-ui.js', readers);
+  // functions/quote-floor.js reads it on the server to judge the price floor (ADD-02, 2026-12-29); its refusal never names a cost.
+  ok('only the builder writes it, and only the server price floor reads it', readers.join() === 'docs/pro/js/estimate-v2-ui.js,functions/quote-floor.js', readers);
 
   // A mixed job: the flat line used to count at its full price, as if it made nothing.
   const m = builder(); m.V2.loadPreset('small-repair');

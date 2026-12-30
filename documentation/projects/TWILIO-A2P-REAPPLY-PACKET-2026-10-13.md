@@ -17,6 +17,13 @@ no longer true (see below). The runbook is
 texting-law fixes are in
 [TEXTING-COMPLIANCE-2026-10-05](../audit/TEXTING-COMPLIANCE-2026-10-05.md).
 
+> **Update 2026-12-29 (J-097): the forms, privacy, terms and /sms-program now
+> name automatic missed-call texts** (stored wording versions v4 in
+> `functions/tcpa-consent.js`; Storm Alerts stays on v3 and does not cover
+> them). The verified campaign described below does not mention these texts and
+> a verified campaign cannot be edited, so they need a new campaign before any
+> of them is sent. Section 5 below is the October text, kept as submitted.
+
 > **Update 2026-10-13 (item 12 / "Better, a small page PR" below): fixed on
 > branch `fix/estimate-sms-consent-visible` — merged as #2424 (2026-10-13).**
 > `/estimate` now shows the first-name and phone fields and the unchecked SMS

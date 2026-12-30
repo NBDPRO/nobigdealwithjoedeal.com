@@ -221,15 +221,28 @@ function fillContact(d) {
     d.getElementById('firstName').value = 'Pat';
     d.getElementById('phoneNumber').value = '(513) 555-0100';
     d.getElementById('tcpaConsent').checked = true;
+    d.getElementById('tcpaConsent').setAttribute('data-consent-version', 'wording-on-this-page');
     d.getElementById('tcpaConsent').fire('change');
     await W.ctx.submitAndGetEstimate();
     ok('Submit sends the lead with only the required fields (no scheduling choice demanded)', saves.length === 1 && saves[0].firstName === 'Pat' && saves[0].phone === '(513) 555-0100' && saves[0].tcpaConsent === true, saves[0]);
+    ok('...with the version of the wording the page showed, on this save and on the step 1 save (J-097, 2026-12-29)', saves[0] && saves[0].tcpaConsentShown === 'wording-on-this-page' && W.ctx._step1Fields().tcpaConsentShown === 'wording-on-this-page', saves[0]);
     ok('...asks for the follow-up grant (wantsFollowUp)', saves[0] && saves[0].wantsFollowUp === true);
     ok('...carries no intake answers up front', saves[0] && !('scheduling' in saves[0]) && !('bestTime' in saves[0]));
     // notifyNewLead is no longer called from the funnel (H3, 2026-10-05) —
     // Joe's alert is leadAlertEstimate on the saved doc; see
     // estimate-funnel-lost-lead-banner-2026-10-05.test.js.
     ok('...and no notifyNewLead call (Joe is alerted by the estimate_leads trigger)', notes.length === 0, notes.length);
+    {
+      // The "skip the code, have Joe call" save (flag ON) posts the wording version too.
+      const Ws = loadWizard(), ds = Ws.document, savesS = [];
+      Ws.t.CONFIG.OTP_ENABLED = true;
+      Ws.ctx._saveLead = async (lead) => { savesS.push(lead); return 'lead-3'; };
+      Ws.ctx._notifyJoe = async () => {};
+      fillContact(ds);
+      ds.getElementById('tcpaConsent').setAttribute('data-consent-version', 'wording-on-this-page');
+      await Ws.ctx.skipOtpAndRequestCall(ds.getElementById('otpSkip'));
+      ok('...and on the callback-request save', savesS.length === 1 && savesS[0].tcpaConsent === true && savesS[0].tcpaConsentShown === 'wording-on-this-page', savesS);
+    }
     {
       // 2026-10-15: the same submit with the box left unticked still saves, and says so.
       const Wf = loadWizard();

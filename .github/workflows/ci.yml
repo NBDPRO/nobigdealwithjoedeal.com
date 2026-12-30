@@ -1939,8 +1939,11 @@ jobs:
       # (scripts/concat-shipped.js), so every walk below runs the joined build too. Hard here (no soft-fail): a refusal
       # or a broken join must stop the merge, not just warn at deploy.
       # 2026-11-06 (Phase 2b on): --bundles joins the lazy ScriptLoader bundles too, as the deploy now does.
+      # 2026-12-30: the deploy works out every ?v= from the file's content first (scripts/stamp-asset-versions.js), so the
+      # walks below load the same addresses a visitor does.
       - name: Minify and join docs/pro exactly as the deploy does
         run: |
+          node scripts/stamp-asset-versions.js --write --backup "$RUNNER_TEMP/nbd-unstamped"
           node scripts/minify-shipped.js --install
           node scripts/minify-shipped.js --write
           node scripts/concat-shipped.js --write --bundles

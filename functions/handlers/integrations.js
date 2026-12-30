@@ -775,6 +775,7 @@ exports.submitPublicLead = onRequest(
         token: body.leadToken,
         stage: body.estimateStage === 'completed' ? 'completed' : 'started',
         data,
+        shown: body.tcpaConsentShown,
         ip: clientIp(req),
         referer: req.headers && (req.headers.referer || req.headers.referrer),
         FieldValue,
@@ -800,6 +801,7 @@ exports.submitPublicLead = onRequest(
       kind,
       referer: req.headers && (req.headers.referer || req.headers.referrer),
       source: data.source,
+      shown: body.tcpaConsentShown,
       ip: data.ip,
       at: FieldValue.serverTimestamp(),
     }));

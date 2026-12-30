@@ -247,6 +247,22 @@ try {
     ok('a warn-only page still exits 0', warned.status === 0);
     ok('…and the warn is actually reported (so this is not a vacuous pass)',
        /DUPLICATE_ID/.test(warned.stdout));
+
+    // `data-pass-customer-id="true"` on six buttons read as id="true" six times
+    // (2026-12-29). An attribute that only ENDS in "id" is not an id.
+    const dataIdRoot = makeTree(Object.assign({}, CLEAN_TREE, {
+      'docs/pro/dashboard.html': CLEAN_PAGE.replace('<main id="root">',
+        '<main id="root"><b data-pass-customer-id="true">a</b><b data-pass-customer-id="true">b</b>'),
+    }));
+    ok('data-…-id="x" repeated is not a duplicate id', !/DUPLICATE_ID/.test(runAudit(dataIdRoot, []).stdout));
+
+    // A page-prefixed action (data-pr-action, data-tf-action, data-v-action) wires
+    // an <a href="#"> just like data-action; a bare one is still reported.
+    const anchors = (a) => runAudit(makeTree(Object.assign({}, CLEAN_TREE, {
+      'docs/pro/dashboard.html': CLEAN_PAGE.replace('<main id="root">', '<main id="root">' + a),
+    })), []).stdout;
+    ok('<a href="#" data-pr-action> is wired, not an EMPTY_ANCHOR', !/EMPTY_ANCHOR/.test(anchors('<a href="#" data-pr-action="subscribe">Go</a>')));
+    ok('…and a bare <a href="#"> is still an EMPTY_ANCHOR', /EMPTY_ANCHOR/.test(anchors('<a href="#" data-plan="team">Go</a>')));
   }
 
   // ── The env override must not change the default ─────────────────

@@ -53,6 +53,7 @@ const PB = require('./thursday-playbooks');
 const PV = require('../ping-volume-logic'); // quiet-hours hold for her own channels (audit F8)
 const AWAY = require('../away-mode-logic');
 const MessagingControls = require('../messaging-controls'); // owner contact (config) + internal-alert switch
+const OneRule = require('../missed-call-one-rule'); // one missed-call rule for both numbers (dark)
 const { createLeadWithCustomerId, isAlreadyExists } = require('../customer-id-mint');
 const CM = require('../customer-match');
 const CMLogic = require('../customer-match-logic');
@@ -736,7 +737,7 @@ exports.thursdayCallProcess = onDocumentWritten(
     timeoutSeconds: 300,
     memory: '512MiB',
     maxInstances: 5,
-    secrets: [SECRETS.BLAND_API_KEY, ANTHROPIC_API_KEY, RESEND_API_KEY, EMAIL_FROM],
+    secrets: [SECRETS.BLAND_API_KEY, ANTHROPIC_API_KEY, RESEND_API_KEY, EMAIL_FROM, ...OneRule.SECRETS],
   },
   async (event) => {
     const after = event.data && event.data.after;
@@ -768,6 +769,16 @@ exports.thursdayCallProcess = onDocumentWritten(
           });
         });
       await alertProcessingFailure(ref, data, e);
+      return;
+    }
+    // One missed-call rule for both numbers (2026-12-29): a caller who hung up
+    // on Thursday reached nobody. Dark unless MISSED_CALL_ONE_RULE_ENABLED.
+    if (OneRule.enabled()) {
+      const done = await ref.get().catch(() => null);
+      await OneRule.afterThursday({
+        db: db(), original: data, doc: done && done.exists ? done.data() : null,
+        leadForNumber: require('../twilio-line').leadForNumber, logger,
+      });
     }
   }
 );

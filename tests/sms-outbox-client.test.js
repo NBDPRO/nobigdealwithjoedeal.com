@@ -1555,6 +1555,7 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
       // exercises the A2P-approved platform send, the one the outbox queues.
       + "let _serverSmsOk = true; const _phonePending = Object.create(null);\n"
       + "const _shareDealFromPhone = async () => { throw new Error('phone path not expected with A2P approved'); };\n"
+      + "const _askLastDay = async () => ({ validThrough: '' });\n"
       + 'let dealRooms = getRooms();\n'
       + applySrc.replace('loadDealRooms();', 'loadDealRooms(); dealRooms = getRooms();') + '\n' + regSrc + '\nasync ' + sendSrc
       + '\n_registerDealSmsReceipts();\nreturn { sendViaSMS, sync: () => { dealRooms = getRooms(); } };');
@@ -1756,7 +1757,8 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
     await wait(10);
     ok('(an "acking" receipt is not re-applied while its page may still be at it)', got.length === 0);
     await h.ob.flush('later');
-    await until(() => got.length === 1);
+    // Both halves of the check below: the receipt is deleted a moment AFTER the handler ran.
+    await until(() => got.length === 1 && h.rows().length === 0);
     ok('an orphaned "acking" receipt (2+ min) goes back to "sent" and is applied', got.join() === 'inv-E' && h.rows().length === 0);
   }
   {
