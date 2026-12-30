@@ -54,7 +54,8 @@ ok('/review CTA says honest reviews of any kind are welcome, nothing offered', /
 console.log('\n3. KRS 367.628(1)(a)1: the homeowner sends the supplement');
 const llms = read('docs/llms.txt');
 ok('llms.txt: no "submits a supplement"', !/submits? (a|the) supplement/i.test(llms));
-ok('llms.txt: the supplement is for the homeowner to send', /supplement \(his updated estimate for his own work\) for the homeowner to send to their insurer/.test(llms));
+// 2026-12-29 (J-114, Joe): the public pages carry no claim advice, so llms.txt says what NBD does and doesn't do.
+ok('llms.txt: NBD documents and estimates, and does not advise on coverage or negotiate', /We do not advise on insurance coverage or negotiate with insurers\./.test(llms));
 console.log('\n4. Credentials: GAF Certified #1162011, no stale "application in progress" line');
 {
   const walk = (d, out) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
