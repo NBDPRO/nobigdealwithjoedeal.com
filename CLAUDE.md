@@ -108,6 +108,28 @@ g. Characters, sprites and animations meet the bar in
    detached, legible at every shipped size, on every surface that note lists. Render
    the combinations a change touches (`node scripts/chibi-sheet.js`) and look at the
    sheet before calling it done.
+h. **Trial first** (Joe, 2026-12-29). Before building a major new NBD Pro feature, show
+   Joe a trial: a picture of the screen, a page he can click with made-up customers, or
+   one small working piece behind a switch that is off. Build the rest once he says so.
+   A mock-up never goes under `docs/`: that folder is the live site.
+   *Major* is any one of these:
+   - a new page, tab or tool, or a rebuild of one Joe or his crew already uses
+   - a new kind of paper, message or link that a homeowner, an insurer or a crew gets
+   - a new way of working out a price, taking money or signing
+   - a new paid service or outside account
+
+   *Not major*: bug and security fixes, wording, layout, tests, a field or filter on a
+   screen that exists, and work nobody sees. If it could be either, treat it as major.
+i. **Three objections** (Joe, 2026-12-29). Before Joe makes a major decision, a fresh
+   session that did no work on the idea reads the proposal and lists the three strongest
+   objections, each with what it rests on. They go to Joe next to the question, once per
+   decision. The reviewer never decides. A major decision is one that is hard to take
+   back: how a major feature will work, what data is kept and who can see it, a new cost
+   or vendor, or taking away something in use. Lincoln's check is separate and unchanged.
+
+Rules h and i cover **new ideas only**, from 2026-12-29 on. The build plan Joe already
+OK'd that day (J-096) and the drafts already open keep going, with no trial or objections
+for each piece. Merges, switches, spend and accounts still need his OK either way.
 
 ## Notes in documentation/ (Obsidian vault)
 
