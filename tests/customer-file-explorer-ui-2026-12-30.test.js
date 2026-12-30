@@ -46,6 +46,29 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   const srv = await start(), browser = await chromium.launch(), O = srv.origin;
 
+  /** A wait or a press that never comes is one miss that says where the page was, not the end of the walk: a run of this
+   *  job is slow to come by. After ten the rest is not worth reading, and the walk stops. */
+  let missed = 0;
+  function soften(pg) {
+    pg.setDefaultTimeout(15000);
+    const soft = (what, run, give) => async (...a) => {
+      try { return await run(...a); } catch (e) {
+        if (++missed > 10) throw e;
+        const at = await pg.evaluate(() => [location.pathname + location.search, (document.querySelector('.cfe-title') || {}).textContent, document.querySelectorAll('.cfe-file').length + ' files', (document.querySelector('.cfe-empty:not([hidden])') || {}).textContent, (document.getElementById('nbd-dialog') || {}).innerText].filter(Boolean).join(' / ')).catch(() => '');
+        ok(what(a), false, String((e && e.message) || e).split('\n')[0] + ' at ' + at);
+        return give;
+      }
+    };
+    pg.waitForFunction = soft((a) => 'waited for ' + String(a[0]).replace(/\s+/g, ' ').slice(0, 140), pg.waitForFunction.bind(pg));
+    const L = Object.getPrototypeOf(pg.locator('body'));
+    if (L.softened) return;
+    L.softened = true;
+    for (const m of ['click', 'tap', 'fill', 'focus', 'waitFor', 'selectOption', 'innerText', 'inputValue', 'getAttribute']) {
+      const real = L[m];
+      L[m] = function (...a) { return soft(() => m + ' on ' + this, real.bind(this), '')(...a); };
+    }
+  }
+
   async function account(size, mobile) {
     const cx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'allow', reducedMotion: 'reduce', timezoneId: 'America/New_York' });
     await cx.route('**/*', (r) => {
@@ -55,6 +78,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
       return r.abort('blockedbyclient');
     });
     const pg = await cx.newPage(), errors = [], got = [];
+    soften(pg);
     pg.on('pageerror', (e) => errors.push(String((e && e.message) || e).slice(0, 200)));
     pg.on('request', (r) => got.push(new URL(r.url()).pathname));
     await pg.goto(O + '/pro/explore');
@@ -66,6 +90,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
       return JSON.stringify(['leads', 'photos', 'notes', 'estimates', 'invoices', 'communications', 'customerAuditEvents', 'appointments'].map((c) => S.rawList(c)).concat([S.rawListGroup('documents'), S.rawListGroup('tasks')]));
     })), [op, p || '', data || null]);
     const go = async (id, extra) => {
+      await pg.waitForTimeout(400);                // the sample store saves itself 150 ms after a change
       await pg.goto(O + '/pro/explore/customer?id=' + id + (extra || ''));
       await pg.waitForFunction(() => window._customerId && window._currentLead && document.getElementById('customerName').textContent.trim() !== 'Loading...', null, { timeout: 40000 });
     };
@@ -198,6 +223,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     }
     await shot(s.pg, 'desktop-8-own-folders');
     await s.pg.locator('#cfeTree .cfe-own', { hasText: 'Permits' }).locator('a').click();
+    await s.pg.waitForTimeout(400);
     await s.pg.reload();
     await inView(s.pg);
     await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1);
