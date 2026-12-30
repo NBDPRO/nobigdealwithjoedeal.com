@@ -47,9 +47,15 @@ section('Alert outbox ledger (2026-07-06, punch item 6)');
   // the collection name. The invariant is unchanged and still has exactly two
   // enforcement points — the email ack inline, the SMS ack via smsAckGate —
   // so both are pinned here rather than counting occurrences in one file.
+  // 2026-12-29 (J-097): the opt-in confirmation text is a third homeowner send
+  // and carries the same gate, so each one is pinned inside its own function.
   assert('homeowner EMAIL ack gates on target.isNbd, not seal',
-    (la.match(/target\.isNbd !== true\) return/g) || []).length === 1
+    /async function ackHomeowner\([^)]*\) \{(?:(?!\n\}\n)[\s\S])*?target\.isNbd !== true\) return;/.test(la)
     && !/target\.seal !== 'NBD'\) return/.test(la));
+  assert('opt-in confirmation text gates on target.isNbd, and refuses before any send',
+    /function optInConfirmRefusal\([^)]*\) \{(?:(?!\n\}\n)[\s\S])*?target\.isNbd !== true\) return 'not_nbd_lead';/.test(la)
+    && /const refusal = optInConfirmRefusal\(collection, d, target\);\n  if \(refusal\) \{ held\(refusal\); return; \}(?:(?!\n\}\n)[\s\S])*?messages\.create\(/.test(la)
+    && (la.match(/target\.isNbd !== true\) return/g) || []).length === 2);
   assert('homeowner SMS ack gates through smsAckGate, and passes it the target',
     /C\.smsAckGate\(\{[\s\S]{0,200}target,/.test(la)
     && !/collection !== 'estimate_leads'\) return/.test(la));
