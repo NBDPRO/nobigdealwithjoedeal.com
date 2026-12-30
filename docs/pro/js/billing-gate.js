@@ -469,7 +469,7 @@ let _NBD_BG_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         You've used <strong style="color:var(--orange,#BD5728);">${used} of ${limit}</strong> ${featureLabel} this month on the <strong>${(PLANS[_plan] || {}).label || 'Free'}</strong> plan.
       </div>
       <div style="font-size:13px;color:var(--t,#fff);margin-bottom:20px;">
-        ${ask || `Upgrade to <strong style="color:var(--orange,#BD5728);">${nextInfo.label}</strong> for ${nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature] === Infinity ? 'unlimited' : nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature]} ${featureLabel}/mo — <strong>$${nextInfo.price}/mo</strong>`}
+        ${ask || `Upgrade to <strong style="color:var(--orange,#BD5728);">${nextInfo.label}</strong> for ${nextInfo[feature] === Infinity ? 'unlimited' : nextInfo[feature]} ${featureLabel}/mo — <strong>$${nextInfo.price}/mo</strong>`}
       </div>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button data-bg-action="closeUpgrade" style="background:var(--s2);border:1px solid var(--br);color:var(--m);padding:10px 20px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;">Maybe Later</button>
