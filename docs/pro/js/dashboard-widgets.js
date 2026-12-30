@@ -491,7 +491,10 @@ function _openLoggedEstimateEditor(est) {
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
     try {
+      const rec = window.NBDEstimateRecord;
+      if (rec) await rec.beforeSave(est.id);
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), patch);
+      if (rec) rec.afterSave({ id: est.id, prev: Object.assign({}, est), next: patch });
       // The lead's PRIMARY estimate re-priced here moves lead.jobValue — the
       // kanban, Home, Numbers and crm_summary read jobValue, not the estimate
       // (review R6-2-7; same rules as window._saveEstimate's edit branch).
@@ -515,6 +518,8 @@ function _openLoggedEstimateEditor(est) {
 function viewEstimate(id) {
   const est = (window._estimates || []).find(e => e.id === id);
   if (!est) { showToast('Estimate not found — it may still be loading', 'error'); console.error('viewEstimate: not found in _estimates, id=', id, 'available:', (window._estimates||[]).map(e=>e.id)); return; }
+  // Signed: a read-only sheet instead of an editor (flag estimateRecord; a V2 one opens its builder locked).
+  if (window.NBDEstimateRecord && window.NBDEstimateRecord.intercept(est)) return;
 
   // 3B: V2 estimates reopen into the V2 builder (their own engine + the B-8
   // retail/Xactimate doc formats), not the Classic builder. The Classic path
@@ -882,7 +887,7 @@ function renderPhotoGrid(photos){
     // WebP variant over the multi-MB original; fall back for docs the
     // pipeline hasn't stamped (legacy / variants still generating).
     img.src = (p.urls && p.urls.thumb) || p.url;
-    img.alt = p.name || '';
+    img.alt = p.name || p.filename || '';
     img.addEventListener('click', () => {
       // Validate url before opening to avoid javascript: schemes.
       const safe = /^https?:/i.test(p.url) ? p.url : '#';
@@ -897,6 +902,8 @@ function renderPhotoGrid(photos){
 async function uploadPhotos(input){
   let files=Array.from(input.files);
   if(!files.length||!currentPhotoLeadId) return;
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if(window.NBDPhotoFast) files=await window.NBDPhotoFast.choose(files,(window._leads||[]).find(l=>l.id===currentPhotoLeadId));
 
   // Batch cap — iPhone 'Select All' can grab 200+ photos. Cap at 25
   // to keep the browser responsive and avoid runaway Storage bills.
@@ -920,22 +927,18 @@ async function uploadPhotos(input){
   if(!valid.length){ input.value=''; return; }
 
   showToast('Uploading '+valid.length+' photo(s)...');
-  let uploaded = 0;
   // Registry-only (Globals Tranche 3 T3-C, 2026-09-18), not bare window globals.
   var _nbdReg = window.__NBD_CALL_REGISTRY;
-  for(const f of valid){
-    const url = await _nbdReg._uploadPhoto(currentPhotoLeadId,f);
-    if(url) uploaded++;
-  }
+  const sent = await _nbdReg._uploadPhotos(currentPhotoLeadId,valid);
   const photos=await _nbdReg._getPhotos(currentPhotoLeadId);
   renderPhotoGrid(photos);
   // Invalidate the photo-count cache so the Photos Near Me list
   // re-sorts this lead to the top (it just gained photos).
   if (window._photoCountByLead) {
     window._photoCountByLead[currentPhotoLeadId] =
-      (window._photoCountByLead[currentPhotoLeadId] || 0) + uploaded;
+      (window._photoCountByLead[currentPhotoLeadId] || 0) + sent.photos.length;
   }
-  showToast(uploaded === valid.length ? 'Photos uploaded!' : `${uploaded}/${valid.length} uploaded — some failed`);
+  showToast(sent.text, sent.kind);
   input.value='';
 }
 

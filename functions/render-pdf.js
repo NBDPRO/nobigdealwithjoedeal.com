@@ -694,6 +694,8 @@ async function buildDocHtml(templateKey, payload, companyId, extraCss) {
   registerHelpersOnce();
   const bodyCompiled = loadTemplate(tmplCfg.file);
   const layoutCompiled = loadLayout();
+  // Location, direction and date and time the rep switched off are not in the page at all (2026-12-29).
+  if (templateKey === 'photoReport') payload = require('./photo-report-gallery').applyDetails(payload);
 
   const company = await resolveDocCompany(companyId);
   const brandVars = buildBrandVars(company.colors);

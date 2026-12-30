@@ -306,11 +306,12 @@ async function stampSignedPrice(db, args, deps) {
       // A lock that lands clears an earlier "not locked" flag.
       tx.update(estRef, Object.assign({ signedPrice: plan.signedPrice },
         est && est.priceLockIssue ? { priceLockIssue: (deps.FieldValue || require('firebase-admin/firestore').FieldValue).delete() } : {}));
-      const res = { stamped: true, estimateId, totalCents: plan.signedPrice.totalCents, from: plan.signedPrice.from, lead };
+      const res = { stamped: true, estimateId, totalCents: plan.signedPrice.totalCents, from: plan.signedPrice.from, lead, signedPrice: plan.signedPrice };
       if (plan.signedPrice.movedSinceSent) Object.assign(res, { movedSinceSent: true, currentTotalCents: plan.signedPrice.currentTotalCents });
       return res;
     });
-    const lead = out.lead; delete out.lead;
+    const lead = out.lead, signedPrice = out.signedPrice; delete out.lead; delete out.signedPrice;
+    if (out.stamped) await require('./change-order-signed').logEstimateSigned(db, { leadId, lead, estimateId: out.estimateId, signedPrice }, { logger });
     logger.info('[signedPrice] ' + (out.stamped ? 'stamped' : 'not stamped'), { leadId, event, sourceId, estimateId: out.estimateId || null, reason: out.reason || null, totalCents: out.totalCents || null });
     if (out.movedSinceSent) {
       logger.warn('[signedPrice] estimate re-priced while the sign link was out — billing the signed snapshot', { leadId, estimateId: out.estimateId, signedCents: out.totalCents, currentCents: out.currentTotalCents });

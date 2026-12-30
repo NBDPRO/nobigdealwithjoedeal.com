@@ -128,8 +128,8 @@ console.log('CLAIM HONESTY 2026-10-13 — (3) claim guide: no claim-handling or 
   const hail = read('docs/services/hail-damage-insurance-claim.html');
   absent('public hail-claim page does not say insurers "cannot raise your rates"',
     /cannot raise your rates/i, hail, 'In Ohio, insurance companies cannot raise your rates for a single weather-related claim');
-  ok('public hail-claim page keeps JSON-LD and visible FAQ answer in step',
-    (hail.match(/I can't promise a claim won't affect yours/g) || []).length === 2);
+  // 2026-12-29 (J-114, Joe): the rate question is gone from both copies.
+  absent('public hail page gives no advice on insurance rates', /raise (my|your) insurance rates|affect yours/i, hail, 'Will filing a claim raise my insurance rates?');
 }
 
 console.log('CLAIM HONESTY 2026-10-13 — (4) referral bonus is the code constant ($100)');
@@ -143,11 +143,10 @@ console.log('CLAIM HONESTY 2026-10-13 — (4) referral bonus is the code constan
   schema.sections.forEach((s) => s.fields.forEach((f) => fields.push(f)));
   const bonus = fields.find((f) => f.key === 'bonusAmount');
   ok('referral preflight bonus field exists', !!bonus);
-  ok('referral preflight bonus literal equals REFERRAL_BONUS_USD (' + codeBonus + ')',
-    !!bonus && bonus.source === 'literal:' + codeBonus);
+  // Joe set no referral amount for now (2026-12-14): the card prints a reward only when the rep types one.
+  ok('the referral bonus starts blank and is optional', !!bonus && bonus.source === 'literal:' && !bonus.required);
   const terms = fields.find((f) => f.key === 'terms');
-  ok('referral terms say the bonus is paid after the job is paid in full (matches the credit trigger, Joe 2026-10-16)',
-    !!terms && /after the referred job is paid in full/.test(terms.source));
+  ok('the referral terms start blank', !!terms && terms.source === 'literal:');
   absent('doc-preflight.js has no $250 referral literal', /literal:250\b/, stripComments(read('docs/pro/js/doc-preflight.js')), "source: 'literal:250'");
 }
 

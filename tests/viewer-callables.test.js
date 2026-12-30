@@ -460,6 +460,8 @@ const COMPLETE_CASES = [
 const VERDICTS = {
   // callables
   expenseImport: 'refused',
+  // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
+  setJobLock: 'role-gated',
   yearEndPackage: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.

@@ -628,7 +628,7 @@
       });
       points.push({
         type: 'damage',
-        text: `Hail this size (${zone.hailSize}") causes damage to shingles that isn\'t always visible from the ground — granule loss, bruising, cracked tabs. Most insurance policies cover hail damage 100%.`
+        text: `Hail this size (${zone.hailSize}") causes damage to shingles that isn\'t always visible from the ground — granule loss, bruising, cracked tabs. A roof check is the only way to know.`
       });
     } else if (zone.windSpeed) {
       points.push({
@@ -648,7 +648,8 @@
 
     points.push({
       type: 'insurance',
-      text: 'We document the damage with photos and give you a detailed repair estimate. You file and manage your claim, and once you have filed we can meet your adjuster. Your deductible is always yours to pay.'
+      // Set wording for before a claim (2026-12-29). Keep it word for word.
+      text: 'Here is our estimate for the work and what it costs. You may have insurance that can handle this, but it\'s up to you whether to submit it, and coverage depends on your policy.'
     });
     points.push({
       type: 'close',
@@ -656,7 +657,7 @@
     });
     points.push({
       type: 'objection',
-      text: 'I understand you want to think about it. Here\'s my card — but I\'d encourage you to file sooner rather than later. Most policies have a 1-year window from the date of damage to file a claim.'
+      text: 'I understand you want to think about it. Here\'s my card. If you\'d like us to look at the roof, call or text any time. There\'s no charge and no obligation.'
     });
 
     return points;
@@ -666,9 +667,9 @@
     return Object.entries(CARRIER_RESPONSE).map(([carrier, days]) => ({
       carrier,
       avgResponseDays: days,
-      recommendation: days <= 4 ? 'Fast adjuster — push for quick inspection' :
+      recommendation: days <= 4 ? 'Fast carrier: expect an early visit' :
                       days <= 6 ? 'Standard timeline — set expectations' :
-                      'Slow adjuster — offer to supplement'
+                      'Slow carrier: expect a longer wait'
     }));
   }
 
