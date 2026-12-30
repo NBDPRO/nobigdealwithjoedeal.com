@@ -291,6 +291,57 @@
     if (isViewer() && isDenied(err)) notify();
   }
 
+  // ── A finished job's record is locked (2026-12-29, functions/job-lock.js) ──
+  // firestore.rules refuses an edit or delete of a record the server stamped with
+  // `jobLock`. "Missing or insufficient permissions" tells nobody why, so a
+  // refused write on one of these records is looked up once, and when a lock is
+  // the reason the error carries these words instead (code 'job-locked'). Every
+  // other write, and every other refusal, is handed back as it was.
+  var JOB_LOCKED = 'This job is closed and paid, so its record is locked. An owner or manager can unlock it on the customer page. New photos can still be added.';
+  var LOCKABLE = /^((photos|estimates|invoices|reports)\/[^/]+|leads\/[^/]+(\/(documents|jobs)\/[^/]+)?)$/;
+  function pathOf(ref) { return ref && typeof ref.path === 'string' && LOCKABLE.test(ref.path) ? ref.path : ''; }
+  function isLockedRecord(path, d) {
+    if (!d) return false;
+    if (/\/jobs\//.test(path)) return !!d.recordLock;
+    if (/^leads\/[^/]+$/.test(path)) return Array.isArray(d.lockedJobs) && d.lockedJobs.length > 0;
+    return !!d.jobLock;
+  }
+  /** → the error to show: a plain-words one when a locked job refused the write, else the one given. */
+  function explainLocked(err, refs) {
+    var list = [].concat(refs || []).filter(pathOf).slice(0, 25);
+    if (!isDenied(err) || !list.length || typeof window.getDoc !== 'function') return Promise.resolve(err);
+    return Promise.all(list.map(function (ref) {
+      return Promise.resolve().then(function () { return window.getDoc(ref); })
+        .then(function (s) { return !!(s && s.exists && s.exists()) && isLockedRecord(ref.path, s.data()); }, function () { return false; });
+    })).then(function (hits) {
+      if (!hits.some(Boolean)) return err;
+      var e = new Error(JOB_LOCKED);
+      e.code = 'job-locked';
+      return e;
+    });
+  }
+  /** For a caller that only answers true / false: says it when a lock is the reason. → true when it was. */
+  function tellLocked(err, refs) {
+    return explainLocked(err, refs).then(function (e) {
+      if (!e || e.code !== 'job-locked') return false;
+      if (typeof window.showToast === 'function') { try { window.showToast(JOB_LOCKED, 'info'); } catch (_) { /* no toast */ } }
+      return true;
+    });
+  }
+  // On a lead only the job checklists are part of the locked record; any other refused save there has another reason.
+  function lockCanMatter(ref, args) {
+    if (!pathOf(ref)) return false;
+    if (!/^leads\/[^/]+$/.test(ref.path)) return true;
+    return args.length === 1 || Object.keys((args[1] && typeof args[1] === 'object') ? args[1] : {})
+      .some(function (k) { return /^(jobChecklist|roofCheckList|afterChecklist)(\.|$)/.test(k); });
+  }
+  function withLockWords(r, args) {
+    if (isViewer() || !r || typeof r.then !== 'function' || !lockCanMatter(args[0], args)) return r;
+    return r.then(undefined, function (err) {
+      return explainLocked(err, args[0]).then(function (e) { throw e; });
+    });
+  }
+
   // ── Layer 3: watch the write globals ──────────────────────────────────────
   // The wrapper returns the ORIGINAL promise/task, so callers see exactly what
   // they saw before (rejection included). The extra .then only observes.
@@ -315,7 +366,7 @@
   }
   function wrapWrite(fn) {
     if (typeof fn !== 'function' || fn.__nbdRoleGate) return fn;
-    var w = function () { return watchResult(fn.apply(this, arguments)); };
+    var w = function () { return withLockWords(watchResult(fn.apply(this, arguments)), arguments); };
     w.__nbdRoleGate = true;
     return w;
   }
@@ -326,7 +377,17 @@
       if (b && typeof b.commit === 'function' && !b.__nbdRoleGate) {
         var commit = b.commit;
         try {
-          b.commit = function () { return watchResult(commit.apply(b, arguments)); };
+          var refs = [];
+          ['update', 'delete', 'set'].forEach(function (op) {
+            var orig = b[op];
+            if (typeof orig !== 'function') return;
+            b[op] = function (ref) { if (lockCanMatter(ref, op === 'delete' ? [ref] : arguments)) refs.push(ref); return orig.apply(b, arguments); };
+          });
+          b.commit = function () {
+            var r = watchResult(commit.apply(b, arguments));
+            if (isViewer() || !refs.length || !r || typeof r.then !== 'function') return r;
+            return r.then(undefined, function (err) { return explainLocked(err, refs).then(function (e) { throw e; }); });
+          };
           b.__nbdRoleGate = true;
         } catch (_) { /* frozen batch: leave it */ }
       }
@@ -395,8 +456,26 @@
     notify();
   }
 
+  // ── Whose look is it? (Joe, 2026-12-30) ──────────────────────────────────
+  // Opening a customer's portal, proposal or signing link from the browser you run the CRM on is your
+  // look, not the customer's. The browser says so with this marker, and functions/viewer-kind.js then
+  // records no view and sends no alert. It holds the company and user id (neither is secret) and opens
+  // nothing. Every sign-out lands on the login page, which takes it off (pages/login.js).
+  // The cookie has to be named __session: Hosting drops every other name on the way to a function.
+  function markViewer(c) {
+    try {
+      var co = c && (c.companyId || c.user_id || c.sub), u = c && (c.user_id || c.sub);
+      if (!co || !/^[\w-]{1,128}$/.test(co) || !/^[\w-]{0,128}$/.test(u || '')) return; // claims not read yet: leave what is there
+      var h = window.location.hostname;
+      document.cookie = '__session=staff.' + co + (u ? '.' + u : '') +
+        '; Path=/; Max-Age=' + 180 * 86400 + '; SameSite=Lax' +
+        (window.location.protocol === 'https:' ? '; Secure' : '') +
+        (/(^|\.)nobigdealwithjoedeal\.com$/.test(h) ? '; Domain=nobigdealwithjoedeal.com' : '');
+    } catch (_) { /* no cookies: the look counts, as it always has */ }
+  }
+
   function install() {
-    watchGlobal('_userClaims', null, sync);
+    watchGlobal('_userClaims', null, function () { sync(); markViewer(claims()); });
     ['addDoc', 'setDoc', 'updateDoc', 'deleteDoc', 'runTransaction', 'uploadBytes', 'uploadBytesResumable']
       .forEach(function (n) { watchGlobal(n, wrapWrite); });
     watchGlobal('writeBatch', wrapBatchFactory);
@@ -415,6 +494,9 @@
     guard: guard,
     notify: notify,
     isDenied: isDenied,
+    JOB_LOCKED: JOB_LOCKED,
+    explainLocked: explainLocked,
+    tellLocked: tellLocked,
     sync: sync,
     // exposed for tests (tests/role-gate.test.js)
     _gatedSelector: GATED_SELECTOR,

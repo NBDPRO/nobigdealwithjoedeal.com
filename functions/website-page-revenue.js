@@ -59,7 +59,7 @@ const COLLECTION_LABEL = {
 function pageKey(lead) {
   let s = String((lead && lead.sourcePage) || '').trim();
   if (/^calcom:/i.test(s)) return 'Cal.com booking';
-  s = s.replace(/^page-form:/i, '');
+  s = s.replace(/^(?:page-form|message-box):/i, '');
   if (!s) {
     const col = lead && lead.publicLeadCollection;
     return '(page not recorded)' + (COLLECTION_LABEL[col] ? ' · ' + COLLECTION_LABEL[col] : '');

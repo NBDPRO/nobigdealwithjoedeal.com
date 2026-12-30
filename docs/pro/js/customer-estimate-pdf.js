@@ -7,6 +7,7 @@
  *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
  *
  * Why it was rewritten: a logged estimate saves each line's price as `amount`,
  * and the old drawing read only `total` / `lineTotal`, so every line printed
@@ -128,6 +129,16 @@
     return own || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[key] || String(est.tier || est.tierName);
   }
 
+  // What the rep chose to show on each line (estimate-line-view.js, 2026-12-29).
+  // An estimate with picks and no reader for them prints no lines at all.
+  function printedLines(est, o) {
+    var LV = o.lineView, picked = LV ? LV.customerLines(est) : null;
+    var list = picked ? picked.rows.map(function (r) {
+      return { desc: r.desc, qty: r.qty || '', rate: r.rate || '', cents: r.cents == null ? null : r.cents, bold: r.k !== 'line' };
+    }) : (est.lineView && !LV) ? [] : lines(est, o.rows);
+    return { list: list, show: picked ? { qty: picked.show.qty, rate: picked.show.unit, total: picked.amounts } : { qty: true, rate: true, total: true } };
+  }
+
   function draw(pdf, est, opts) {
     var o = opts || {}, lead = o.lead || {}, R = o.rows || null;
     var P = party(o.brand);
@@ -175,13 +186,7 @@
     y += 3;
 
     // The lines, each description in full
-    // What the rep chose to show on each line (estimate-line-view.js, 2026-12-29).
-    // An estimate with picks and no reader for them prints no lines at all.
-    var LV = o.lineView, picked = LV ? LV.customerLines(est) : null;
-    var list = picked ? picked.rows.map(function (r) {
-      return { desc: r.desc, qty: r.qty || '', rate: r.rate || '', cents: r.cents == null ? null : r.cents, bold: r.k !== 'line' };
-    }) : (est.lineView && !LV) ? [] : lines(est, R);
-    var show = picked ? { qty: picked.show.qty, rate: picked.show.unit, total: picked.amounts } : { qty: true, rate: true, total: true };
+    var printed = printedLines(est, o), list = printed.list, show = printed.show;
     if (list.length) {
       var COL = { qty: 139, rate: 168, desc: 104 };
       var head = function () {
@@ -277,7 +282,27 @@
     return pdf;
   }
 
-  var api = { draw: draw, lines: lines, titleOf: titleOf, money: money, party: party };
+  // Draw it, then let the estimate check (estimate-check.js) read what was drawn. A jsPDF drawing has no text to
+  // read back, so each string is kept as it is written.
+  async function checked(pdf, est, opts) {
+    var w = root || {}, said = [], write = pdf.text;
+    pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
+    draw(pdf, est, opts);
+    if (!w.NBDEstimateCheck && w.ScriptLoader) try { await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+    if (w.NBDEstimateCheck) return w.NBDEstimateCheck.clear({ paper: 'customer', text: said.join(' '), estimate: est, rows: checkRows(est, opts || {}) });
+    if (typeof w.showToast === 'function') w.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
+    return true;
+  }
+  // The printed lines in the shape the estimate check reads (doc-send-checks.js estimateFindings). A number the
+  // rep switched off is not on the paper, so it is not read; section names and subtotals are not lines.
+  function checkRows(est, o) {
+    return printedLines(est, o).list.filter(function (r) { return !r.bold; }).map(function (r) {
+      var q = num(r.qty);
+      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.cents == null ? '' : money(r.cents), cells: 4 };
+    });
+  }
+
+  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, money: money, party: party };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCustomerEstimatePdf = api;
 })(typeof window !== 'undefined' ? window : null);

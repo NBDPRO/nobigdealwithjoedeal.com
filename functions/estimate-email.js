@@ -60,7 +60,7 @@ const EmailLogic = require('./estimate-email-logic');
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const BOOKING_URL = 'https://cal.com/nobigdeal/roof-inspection';
 const PHONE_DISPLAY = '(859) 420-7382';
 

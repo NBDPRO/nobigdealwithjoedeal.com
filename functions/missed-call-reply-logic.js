@@ -137,7 +137,8 @@ function webFormConsent(lead) {
  * → { send: true, to, body } | { send: false, reason }
  * reason ∈ flag_disabled | not_missed | stale | no_number | no_lead | deleted |
  *          number_mismatch | no_consent | do_not_contact | quiet_hours |
- *          wrong_company | no_company_name | outside_call_hours | storm_alerts_only
+ *          wrong_company | no_company_name | outside_call_hours | storm_alerts_only |
+ *          wording_not_agreed
  *
  * tenant ({ companyId, name }, 2026-12-15): another company's text, from its
  * own number. The lead must be that company's, its consent that company's own
@@ -166,6 +167,9 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   if (leadNums.indexOf(d) === -1) return { send: false, reason: 'number_mismatch' };
   if (!(co ? C.hasCompanyConsent(lead, co.companyId) : webFormConsent(lead))) return { send: false, reason: 'no_consent' };
   if (oneRule && isStormAlertConsent(lead.tcpaConsentText)) return { send: false, reason: 'storm_alerts_only' };
+  // NBD's text needs the wording that names it. The one rule asks the web request instead
+  // (request-consent.js): a newer request can carry it when the card still has the old one.
+  if (!co && !oneRule && !C.namesMissedCallText(lead.tcpaConsentText)) return { send: false, reason: 'wording_not_agreed' };
   const body = co ? tenantAutoBody(co.name) : (oneRule ? ONE_RULE_BODY : AUTO_BODY);
   if (!body) return { send: false, reason: 'no_company_name' };
   if (flagOn(lead.doNotContact) || flagOn(lead.dnc) || flagOn(lead.doNotText) || flagOn(lead.smsOptOut)) {
