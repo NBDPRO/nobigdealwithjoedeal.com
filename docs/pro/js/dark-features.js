@@ -59,6 +59,11 @@
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
  *
+ *   estimateRecord      → estimaterecord      (js/change-order-paper.js, js/estimate-record-logic.js, js/estimate-record.js:
+ *                                              a signed estimate opens locked, estimates keep a change log, and
+ *                                              Catch up lists change orders on no invoice, 2026-12-29; the
+ *                                              customer page loads them from production.js)
+ *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
  * for it is fetched. NBDFlags fires `nbd:flags-loaded` on every load, so a
@@ -103,7 +108,8 @@
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
-    subcoverage: ['js/sub-coverage.js?v=2']
+    subcoverage: ['js/sub-coverage.js?v=2'],
+    estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -125,7 +131,8 @@
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
-    subCoverage: 'subcoverage'
+    subCoverage: 'subcoverage',
+    estimateRecord: 'estimaterecord'
   };
   var requested = {};
 
