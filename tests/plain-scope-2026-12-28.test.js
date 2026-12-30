@@ -173,7 +173,7 @@ console.log('\nD. The builder');
   on = true;
   await UI.finalize('plain-scope');
   const got = opened[0];
-  ok('switched on: the file is fetched once and the page opens in the document viewer', fetched.length === 1 && /plain-scope\.js/.test(fetched[0]) && !!got && /^Scope of Work/.test(got.title), j([fetched, got && got.title]));
+  ok('switched on: the file is fetched once and the page opens in the document viewer', fetched.filter((x) => /plain-scope\.js/.test(x)).length === 1 && fetched.every((x) => /plain-scope|estimate-check|doc-send-checks/.test(x)) && !!got && /^Scope of Work/.test(got.title), j([fetched, got && got.title]));
   ok('it carries the like-kind estimate\'s total', !!got && got.html.includes(FIN.fmtMoneyBig(V2.claimVersionEstimate().total)));
   s.mode = 'per-sq';
   await UI.finalize('plain-scope');

@@ -67,6 +67,26 @@
     return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
   }
 
+  // "Page 2 of 4" in the empty 10 mm bottom margin of every page, for a PDF of two pages or more (2026-12-29).
+  // pdf: the jsPDF document html2pdf built. Page numbers are never worth losing the PDF over: an error leaves
+  // the pages as they are.
+  function numberPages(pdf) {
+    try {
+      const total = pdf.getNumberOfPages();
+      if (!(total > 1)) return;
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(102, 102, 102);
+      for (let n = 1; n <= total; n++) {
+        pdf.setPage(n);
+        const size = pdf.internal.pageSize;
+        pdf.text('Page ' + n + ' of ' + total, size.getWidth() - 10, size.getHeight() - 4.5, { align: 'right' });
+      }
+    } catch (e) {
+      console.warn('[NBDDocViewer] page numbers skipped:', e);
+    }
+  }
+
   // ── building the PDF from the document's HTML ────────────────────────────
   // Moved from nbd-doc-viewer.js handlePdf (2026-12-10) with its messages and
   // options unchanged. asFile: return the PDF as a File instead of saving it
@@ -185,12 +205,16 @@
           const fit = Math.sqrt(MAX_SURFACE_PX / (box.offsetWidth * box.offsetHeight));
           if (fit < opt.html2canvas.scale) await worker.set({ html2canvas: Object.assign({}, opt.html2canvas, { scale: fit }) });
         } catch (_) { /* could not be measured: drawn at 2x, as before */ }
+        await worker.toPdf();
+        numberPages(worker.prop.pdf);
         // outputPdf, never save(): save() clicks a download link.
         const file = new File([await worker.outputPdf('blob')], filename, { type: PDF_TYPE });
         // Not kept for a document that has left the screen: nothing would ever ask for it again.
         if (env.isCurrent()) kept = { ctx: currentContext, html: html, file: file };
         return file;
       }
+      await worker.toPdf();        // the drawing; save() then only downloads it
+      numberPages(worker.prop.pdf);
       await worker.save();
       flashStatus('✓ PDF downloaded');
       if (typeof window.showToast === 'function') {
