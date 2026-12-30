@@ -242,7 +242,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
       </div>
       <div class="ai-input-row">
         <textarea class="ai-input" id="aiInput" placeholder="Ask about this project..." rows="1"></textarea>
-        <button class="ai-send" id="aiSend" data-pc-action="sendAiMessage">&#9654;</button>
+        <button class="ai-send" id="aiSend" data-pc-action="sendAiMessage" aria-label="Send">&#9654;</button>
       </div>
     </div>
   </div>
@@ -289,7 +289,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
   <div class="modal">
     <div class="modal-hd">
       <div class="modal-title" id="modalTitle">Result</div>
-      <button class="modal-x" data-pc-action="closeModal">&#10005;</button>
+      <button class="modal-x" data-pc-action="closeModal" aria-label="Close">&#10005;</button>
     </div>
     <div class="modal-body" id="modalBody"></div>
     <div class="modal-acts">

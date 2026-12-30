@@ -160,7 +160,8 @@ function buildJsFunctionIndex() {
 
 function scanAttributes(haystack, attrName) {
   const out = [];
-  const re = new RegExp(`${attrName}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'gi');
+  // Not preceded by a word character or "-": data-customer-id is not an id.
+  const re = new RegExp(`(?<![\\w-])${attrName}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'gi');
   let m; while ((m = re.exec(haystack))) out.push((m[2] ?? m[3] ?? m[4] ?? '').trim());
   return out;
 }
@@ -355,7 +356,7 @@ function auditPage(file, jsFnIndex) {
   for (const tag of anchors) {
     const href = (tag.attrs.match(/\bhref\s*=\s*"([^"]*)"|\bhref\s*=\s*'([^']*)'/i) || [])[1];
     if (href === '' || href === '#') {
-      if (!/onclick|data-action|role\s*=\s*"button"/i.test(tag.attrs)) {
+      if (!/onclick|data-(?:\w+-)?action|role\s*=\s*"button"/i.test(tag.attrs)) {
         record(file, 'info', 'EMPTY_ANCHOR', `<a href="${href ?? ''}"> with no onclick/data-action`);
       }
     }
@@ -366,7 +367,7 @@ function auditPage(file, jsFnIndex) {
   for (const tag of inputs) {
     const type = (tag.attrs.match(/\btype\s*=\s*"([^"]*)"|\btype\s*=\s*'([^']*)'/i) || [])[1];
     const name = (tag.attrs.match(/\bname\s*=\s*"([^"]*)"|\bname\s*=\s*'([^']*)'/i) || [])[1];
-    const id = (tag.attrs.match(/\bid\s*=\s*"([^"]*)"|\bid\s*=\s*'([^']*)'/i) || [])[1];
+    const id = (tag.attrs.match(/(?<![\w-])id\s*=\s*"([^"]*)"|(?<![\w-])id\s*=\s*'([^']*)'/i) || [])[1];
     if (type === 'password' && !name && !id) {
       record(file, 'warn', 'PASSWORD_NO_NAME', `<input type="password"> with no name and no id`);
     }
@@ -401,7 +402,7 @@ function auditPage(file, jsFnIndex) {
     const action = (tag.attrs.match(/\baction\s*=\s*"([^"]*)"|\baction\s*=\s*'([^']*)'/i) || [])[1];
     const onSubmit = /\bonsubmit\s*=/i.test(tag.attrs);
     const dataAction = /\bdata-(action|form)\s*=/i.test(tag.attrs);
-    const id = (tag.attrs.match(/\bid\s*=\s*"([^"]*)"|\bid\s*=\s*'([^']*)'/i) || [])[1];
+    const id = (tag.attrs.match(/(?<![\w-])id\s*=\s*"([^"]*)"|(?<![\w-])id\s*=\s*'([^']*)'/i) || [])[1];
     if (!action && !onSubmit && !dataAction && id) {
       const re = new RegExp(`['"\`#]${id}['"\`]`);
       if (!re.test(inlineCombined) && !re.test(externalJs)) {
@@ -427,7 +428,7 @@ function auditPage(file, jsFnIndex) {
   // bound via onclick="document.getElementById('...')" live in attrs).
   const allHtmlSearch = inlineCombined + '\n' + externalJs + '\n' + noScriptHtml;
   const hiddenById = [];
-  const hiddenRe = /id\s*=\s*"([^"]+)"[^>]*style\s*=\s*"[^"]*display\s*:\s*none/gi;
+  const hiddenRe = /(?<![\w-])id\s*=\s*"([^"]+)"[^>]*style\s*=\s*"[^"]*display\s*:\s*none/gi;
   let hm; while ((hm = hiddenRe.exec(noScriptHtml))) hiddenById.push(hm[1]);
   for (const id of hiddenById) {
     // Direct reference: '#foo', "foo", `foo`, etc. — but NOT the
