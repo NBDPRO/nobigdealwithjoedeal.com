@@ -103,7 +103,7 @@ console.log('\n2. attachPatch: the Property line');
   let p = M.attachPatch(EX, IN('9 New Rd, Lebanon, OH 45036'), meta);
   ok('a different street: the new address is written under the repeat header', p.notes === HEAD + 'Property: 9 New Rd, Lebanon, OH 45036\nService: Roof Replacement', show(p.notes));
   ok('…the card keeps its own address (fill blanks only)', !('address' in p));
-  ok('…and nothing else about the patch changed', p.externalLeadIds.join() === 'c1' && p.lastExternalRequestAt === meta.nowIso && Object.keys(p).sort().join() === 'externalLeadIds,lastExternalRequestAt,notes');
+  ok('…and nothing else about the patch changed', p.externalLeadIds.join() === 'c1' && p.lastExternalRequestAt === meta.nowIso && Object.keys(p).sort().join() === 'externalLeadIds,externalRequests,lastExternalRequestAt,notes');
 
   // Same property, written differently: no line, and the note is byte-identical to the old format.
   ['123 russell st, mason, oh 45040', '123 Russell St., Mason OH 45040', '  123   RUSSELL  ST ,  MASON,  OH 45040  ', '123 Russell Street, Mason, OH 45040', '123 Russell St', '123 Russell St, Mason'].forEach((a) => {
