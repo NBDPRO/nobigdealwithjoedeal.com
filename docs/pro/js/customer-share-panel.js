@@ -33,8 +33,11 @@
   // ── words ─────────────────────────────────────────────────────────────
   var TURN_OFF = 'Turn off this customer’s link?\n\n'
     + 'Their project page stops working right away, on every copy of the link you’ve sent. So do the estimates, photos and files opened from it, and any contract signing link that is still waiting.\n\n'
-    + 'These have links of their own and keep working: a document you emailed for e-signature, a package page, and a report you shared.\n\n'
+    + 'These have links of their own and keep working: a document you emailed for e-signature, a package page, and a report you shared. A photo link someone saved from inside a report they opened may keep working too.\n\n'
     + 'No new link is made. Copy Portal Link makes one when you want it.';
+
+  var HIDE_PAPER = 'Hide this signed paper from the customer’s page?\n\n'
+    + 'Does the customer already have a copy? Not every signer gets the emailed one. Hide duplicates and replaced papers, and keep the current signed contract on their page.';
 
   function linkLine(l) {
     if (l.live) {
@@ -60,7 +63,7 @@
     return '<div class="csp-link">' + linkLine(s.link) + '</div>'
       + (s.step ? '<p class="csp-note">Their page says: ' + esc(s.step) + (ph.shared ? ' · ' + ph.shared + (ph.shared === 1 ? ' photo' : ' photos') + ' shared' : '') + '</p>' : '')
       + warn
-      + (ph.waiting ? '<p class="csp-warn">' + (ph.waiting === 1 ? '1 shared photo has' : ph.waiting + ' shared photos have') + ' no clean copy on file yet. The page makes one as it loads; if a photo can’t be converted, the customer sees “This photo isn’t ready yet”. Upload that one again as a JPG.</p>' : '')
+      + (ph.waiting ? '<p class="csp-warn">' + (ph.waiting === 1 ? '1 shared photo has' : ph.waiting + ' shared photos have') + ' no clean copy on file yet. The page makes one as it loads; if a photo can’t be converted, the customer sees “This photo isn’t available right now”. Upload that one again as a JPG.</p>' : '')
       + (papers.length ? '<p class="csp-head">Signed papers the customer can open</p><ul class="csp-papers">' + papers.map(paperLine).join('') + '</ul>' : '');
   }
 
@@ -138,6 +141,7 @@
     if (what === 'retry') { refresh(); return; }
     if (window.NBDRole && window.NBDRole.guard && !window.NBDRole.guard()) return;
     if (what === 'off' && (await ask(TURN_OFF)) !== true) return;
+    if (what === 'paper' && !to && (await ask(HIDE_PAPER)) !== true) return;
     b.disabled = true;
     try {
       if (what === 'off') {

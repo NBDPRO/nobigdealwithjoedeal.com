@@ -39,7 +39,7 @@
     if (!img || img.tagName !== 'IMG' || String(img.getAttribute('src') || '').indexOf('/portal-file/') !== 0) return;
     const gone = document.createElement('span');
     gone.className = 'ph-missing';
-    gone.textContent = 'This photo isn’t ready yet';
+    gone.textContent = 'This photo isn’t available right now';
     img.replaceWith(gone);
   }, true);
   // The signing link must be OUR signing page with a token, nothing else —
@@ -1380,7 +1380,7 @@
       const sched = p.datePassed ? null : _scheduleLine(p.scheduledDate, _localToday());
       const schedWin = sched ? _scheduleWindowSuffix(p.scheduledDate, p.scheduleWindow, sched.when) : '';
       // No exact date yet but a planned week → the week line (never both).
-      const week = sched ? null : _weekLine(p.scheduledWeek, _localToday());
+      const week = sched || p.datePassed ? null : _weekLine(p.scheduledWeek, _localToday());
       const schedHtml = sched
         ? '<div class="progress-schedule" data-when="' + esc(sched.when) + '">'
             + '<span aria-hidden="true">📅</span> ' + esc(sched.text) + esc(schedWin)

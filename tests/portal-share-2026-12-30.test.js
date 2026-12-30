@@ -85,6 +85,9 @@ const page = async () => (await post(PORTAL.getHomeownerPortalView, { token: TOK
   ok('none of them changed a thing', JSON.stringify(W.docs) === snap);
   ok('nor are they listed for this customer', (await status()).papers.map((x) => x.id).join() === 'v1');
 
+  const U = PS._logic.unsharedPicks;
+  ok('picks left off the online estimate are counted, each once, shared estimates only', U([{ sharedWithHomeowner: true, photos: [{ id: 'a' }, { id: 'b' }, { url: 'x' }] }, { sharedWithHomeowner: true, photos: [{ id: 'b' }] }, { photos: [{ id: 'c' }] }], new Set(['a'])) === 2);
+
   console.log('\n6. the panel');
   const store = () => { const m = new Map(); return { get length() { return m.size; }, key: (i) => [...m.keys()][i], getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, x) => m.set(k, x), removeItem: (k) => m.delete(k) }; };
   const url = { value: 'https://x/pro/portal?token=dead' };
@@ -95,6 +98,7 @@ const page = async () => (await post(PORTAL.getHomeownerPortalView, { token: TOK
   const h = P.html({ link: L, step: 'Work complete', warnings: [{ text: '<img src=x>' }], papers: [{ id: 'v1', title: 'Signed roofing agreement', fileTitle: '"><b>x', shown: true }], photos: { shared: 2, waiting: 1 } });
   ok('live: the switch is there', /link is live<\/b> until/.test(h) && /data-csp="off">Turn off link</.test(h));
   ok('what people typed is text, never markup', !/<img|"><b>x/.test(h));
+  ok('turning it off says what it can’t reach', /saved from inside a report they opened may keep working/.test(P.TURN_OFF));
   ok('dead: nothing to turn off, and why', !/data-csp="off"/.test(P.html({ link: { live: false, turnedOffAtMs: Date.now() } })) && /You turned it off/.test(P.html({ link: { live: false, turnedOffAtMs: Date.now() } })));
   win.sessionStorage.setItem('nbd_view_token_' + LEAD, 'dead'); win.sessionStorage.setItem('nbd_view_token_lead-2', 'keep');
   P.forgetLinks(LEAD);
