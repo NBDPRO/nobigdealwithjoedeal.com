@@ -81,9 +81,15 @@ page where fields are placed exists (`esign-setup.js`). What is missing: an enve
 envelope is for a homeowner), the same check bound to the PDF's digest, and a rule for what may be stamped, since the server
 can't tell a supplement from a contract in an uploaded file.
 
+## Lincoln's answer (Dec 30, 2:20 PM ET)
+
+The two papers above are OK for the design. Invoices and supplements stay off. Contracts, change orders, liens, notices and the
+Certificate of Completion are on hold for Ohio counsel. Never an automatic stamp, a bulk stamp, or one put on by an assistant.
+Lincoln rechecks storage and who can sign once the draft PR exists.
+
 ## Switching it on
 
-1. Lincoln's answer on the papers.
+1. Lincoln's recheck of the draft PR.
 2. Set `savedSignature: true` on `feature_flags/{uid}` for one person (Joe's word first).
 3. The same day, that person saves their own signature in Settings on the phone they carry. Nobody does it for them.
 

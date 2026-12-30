@@ -102,7 +102,7 @@
         var seen = await shaOf(o.html);
         var proof = await prove({ purpose: 'stamp', leadId: o.leadId, docId: o.docId, seenSha256: seen });
         await call('countersignDocument', { leadId: o.leadId, docId: o.docId, saved: true, seenSha256: seen, proof: proof });
-        toast('Signed. Both signatures are on it now.', 'success');
+        toast('Signed. Your signature is on it now.', 'success');
         o.done();
       } catch (e) {
         toast((e && e.message) || 'Not signed. Check your signal and try again.', 'error');
@@ -137,7 +137,7 @@
     if (!S.me.keyId) return '';
     var due = S.me.startOverAtMs, now = Date.now();
     var when = due ? new Date(due).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-    return '<div class="ss-lost"><div class="ss-name">Lost your phone?</div><p class="ss-note">' + (!due ? 'Sign in to the same Apple or Google account on your new phone and the check comes back by itself. If it does not, start over: sign out, sign in again, tap the button, and it clears after a day. Until then you can still sign in person or on paper.'
+    return '<div class="ss-lost"><div class="ss-name">Lost your phone?</div><p class="ss-note">' + (!due ? 'Sign in to the same Apple or Google account on your new phone and the check comes back by itself. If it does not, start over: sign out, sign in again, tap the button, and after a day your saved signature and the old check are cleared, so you can set them up again. Until then you can still sign in person or on paper.'
       : due > now ? 'Starting over on ' + esc(when) + '. Didn’t ask for this? Tap Show it above, or sign one paper, and it stops.'
         : 'The day’s wait is over. Sign out, sign in again, then finish. It clears your saved signature and the old check, and you set them up again.') + '</p>'
       + (due > now ? '' : '<div class="ss-row">' + btn('startOver', '', due ? 'Finish starting over' : 'Start over') + '</div>') + '</div>';
@@ -150,7 +150,7 @@
       body = '<p class="ss-note">Save them once, then sign a paper with one tap. Each stamp asks for your face, fingerprint or PIN, so being signed in as you is not enough. As always, anyone who can open a signed paper sees the signature on it.</p>'
         + (canCheck() ? '' : '<p class="ss-note ss-warn">This browser cannot check that it is you, so nothing can be saved here. Open NBD Pro in your phone’s own browser.</p>')
         + '<div class="ss-boxes">' + boxHtml('signature') + boxHtml('initials') + '</div>'
-        + '<p class="ss-note"><b>One tap works on:</b> ' + esc((S.me.papers || []).map(function (p) { return PAPERS[p] || p; }).join(', ')) + ', after the homeowner has signed. Contracts, change orders and every other paper are still signed by hand, with the same check.</p>'
+        + '<p class="ss-note"><b>One tap works on:</b> ' + esc((S.me.papers || []).map(function (p) { return PAPERS[p] || p; }).join(', ')) + ', after the homeowner has signed. Contracts, change orders and every other paper are still signed by drawing the signature each time, with the same check.</p>'
         + '<p class="ss-note">No paper made in NBD Pro has a place for your initials yet. They are kept for the ones that will.</p><div data-ss-lost>' + lost() + '</div>';
     }
     return '<div class="panel-hdr"><div><div class="panel-label">Needs your face, fingerprint or PIN</div><div class="panel-title">Your signature and initials</div></div></div><div class="panel-body">' + body + '</div>';
