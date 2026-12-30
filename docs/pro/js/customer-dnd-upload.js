@@ -142,8 +142,11 @@
     }
     try {
       _toast(`Uploading ${file.name}…`, 'info');
-      await window.PhotoEngine.uploadFromFile(leadId, file, [], '');
-      _toast(`${file.name} uploaded`, 'success');
+      const photo = await window.PhotoEngine.uploadFromFile(leadId, file, [], '');
+      if (photo && photo.held) {
+        const m = window.PhotoEngine.pickedMessage({ held: 1, memory: !photo.durable });
+        _toast(m.text, m.kind);
+      } else _toast(`${file.name} uploaded`, 'success');
       return true;
     } catch (e) {
       console.warn('[customer-dnd] photo upload failed', e);

@@ -861,7 +861,7 @@ async function listKeys(request) {
     planOk: c.isNbd || L.planAllowsBots(sub), plan: (sub && sub.plan) || (c.isNbd ? 'nbd' : 'free'),
     timezone: zone.tz, timezoneSet: zone.set,
     houseRules: c.isAdmin ? String((settings && settings.houseRules) || '') : '',
-    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
+    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, about: L.TOOL_ABOUT[n] || '', description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
     // The house roster only for NBD; the personal tracker bots for anyone.
     bots: Object.keys(L.BOTS).filter((id) => canHouse || L.isPersonalBot(id))
       .map((id) => ({ botId: id, name: L.BOTS[id].name, tools: L.BOTS[id].tools, firstWave: L.FIRST_WAVE.indexOf(id) !== -1, personal: L.isPersonalBot(id) })),

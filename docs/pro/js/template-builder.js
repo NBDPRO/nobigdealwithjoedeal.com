@@ -118,7 +118,8 @@ function makeStore(user, claims, profileLoaded) {
       const rows = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
       const byNew = (a, b) => ((b.updatedAt && b.updatedAt.seconds) || 0) - ((a.updatedAt && a.updatedAt.seconds) || 0);
       return {
-        templates: rows.filter((r) => r.kind === 'template').sort(byNew).map((r) => Object.assign(r, { updatedText: savedText(r.updatedAt) })),
+        // The photo lists (photo-lists-settings.js) are kept here too; they have their own editor.
+        templates: rows.filter((r) => r.kind === 'template' && r.category !== 'photoList').sort(byNew).map((r) => Object.assign(r, { updatedText: savedText(r.updatedAt) })),
         looks: rows.filter((r) => r.kind === 'look' && r.status !== 'archived').sort(byNew),
       };
     },
