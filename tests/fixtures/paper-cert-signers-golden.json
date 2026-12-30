@@ -1,10 +1,11 @@
 {
+  "_updated_2026_12_30": "supplement_request regenerated on purpose (J-120): one added line under the title, \"This supplement documents the additional work and No Big Deal Home Solutions' cost to perform it, including our overhead.\" That line is the only change from the old render.",
   "_updated_2026_12_29b": "supplement_request, inspectionInsurance and before_after_report regenerated on purpose: no empty photo boxes, page numbers counted by the printer. No signer line changed.",
   "_updated_2026_12_29": "inspectionInsurance regenerated on purpose (Lincoln, J-096): titled Roof Condition Report, Conditions Observed and Reported condition in place of damage wording, and a contractor statement in place of the certification. The signer line names the company representative, and Inspection Date reads Date checked.",
   "_updated_2026_12_21": "supplement_request regenerated on purpose (J-053, Joe: \"Yes, match contracts\"): the contractor line reads Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC. That line is the only change from the old render.",
   "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
-  "supplement_request.plain": "5b426ed3907aaec0b1f8483262c650edf69b289b2bf819d97949d5efdb76f016",
-  "supplement_request.signers": "5b426ed3907aaec0b1f8483262c650edf69b289b2bf819d97949d5efdb76f016",
+  "supplement_request.plain": "dd0162d9d976b56f42d908135234caa41b496a7486fcac5febc79370b9290f00",
+  "supplement_request.signers": "dd0162d9d976b56f42d908135234caa41b496a7486fcac5febc79370b9290f00",
   "inspectionInsurance.plain": "8ec5c9072254761a1d8b61ce9a928318189a8b8ca139b66d07c96b63a4eb7329",
   "inspectionInsurance.signers": "8ec5c9072254761a1d8b61ce9a928318189a8b8ca139b66d07c96b63a4eb7329",
   "warranty_certificate.plain": "5bed79197ba6c486eb155c4b22cf1d2e03f46f5915a0883702cc09a0cd857b10",

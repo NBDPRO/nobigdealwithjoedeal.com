@@ -122,7 +122,8 @@
     price: "That's fair to ask. The price comes from your roof's measurements and the materials you pick, and I'm glad to walk you through every line. If another package fits your budget better, we can look at that together.",
     timing: 'No rush at all. When would be a better time for me to check back with you?',
     trust: 'Good question to ask. I can send you our license and insurance details and reviews from homeowners near you, so you can check us out first.',
-    insurance: 'Your insurance company decides what the claim covers. I can show you the damage we documented, and you can share our photos and report with your adjuster.',
+    // Set wording on price and insurance (2026-12-29). Keep it word for word.
+    insurance: "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us.",
     spouse: "Of course. Would a time when you can both be there work? I'm happy to go over everything together.",
     competitor: 'Getting more than one quote makes sense. When you compare, check that each one covers the same materials, tear-off and warranty, and ask me anything that looks different.',
     other: 'Thanks for telling me. What would help you feel good about the next step?',
