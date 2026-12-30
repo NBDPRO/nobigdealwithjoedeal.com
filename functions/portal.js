@@ -618,6 +618,7 @@ async function _refreshHomeownerPhotoUrls(docs, nowMs, ownerUid, leadId) {
 // keep the newest in memory: a small limit dropped new items at random.
 const PORTAL_READ_LIMIT = 500;
 const PORTAL_PHOTO_CAP = 50;
+const SHARED_SET_CAP = 500;   // once photos are numbered, the whole shared set (photo-set.js)
 const _createdMs = (d) => {
   const t = d.createdAt || d.uploadedAt;
   return t && typeof t.toMillis === 'function' ? t.toMillis() : 0;
@@ -627,7 +628,7 @@ const _createdMs = (d) => {
 // A photo's userId is always its uploader and companyId is frozen at create
 // (firestore.rules), so: the record says this company; or it is the link
 // owner's; or it carries no companyId and its uploader is on this team.
-async function _companyPhotos(db, docs, tok, lead, tenant, cap) {
+async function _companyPhotos(db, docs, tok, lead, tenant, wholeSet) {
   const onTeam = new Map();
   const keep = [];
   for (const d of docs) {
@@ -639,7 +640,8 @@ async function _companyPhotos(db, docs, tok, lead, tenant, cap) {
     }
     if (ok) keep.push(d);
   }
-  return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, cap || PORTAL_PHOTO_CAP);
+  keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data()));
+  return wholeSet ? keep.slice(0, SHARED_SET_CAP) : keep.slice(0, PORTAL_PHOTO_CAP);
 }
 
 // 2026-10-08 (review R3 item 3): the homeowner action endpoints below used to
@@ -1062,8 +1064,8 @@ exports.getHomeownerPortalView = onRequest(
     // the server writes those rows, so each row's own userId names its folder.
     // The shared numbers (photo-set.js); null while that switch is off. With them the page shows the whole shared
     // set, lowest number first, because every paper that leaves here points at it by number.
-    const _numberOf = await PhotoNumbers.forPortal({ db }, tok.leadId, lead, photoSnap.docs.map((d) => ({ ...d.data(), id: d.id })));
-    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant, _numberOf && 500);
+    const _numberOf = await PhotoNumbers.forPortal({ db }, tok.leadId, lead, photoSnap.docs);
+    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant, !!_numberOf);
     if (_numberOf) photoDocs.sort((a, b) => (_numberOf(a.id) || Infinity) - (_numberOf(b.id) || Infinity) || 0);
     const _freshUrls = new Map();
     for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
@@ -1423,13 +1425,13 @@ exports.getHomeownerPortalView = onRequest(
         const p = d.data();
         return {
           id: d.id,
-          ...(_numberOf && _numberOf(d.id) ? { n: _numberOf(d.id) } : {}),
           urls: p.urls || null,
           // Never the original file when a stripped copy exists: it can carry the
           // house's GPS position (customer-photo-url.js, 2026-12-29).
           url:  _freshUrls.get(d.id) || safePhotoUrl(p),
           phase: p.phase || 'During',
           caption: p.homeownerCaption || '',
+          ...(_numberOf && _numberOf(d.id) ? { n: _numberOf(d.id) } : {}),
           // 2026-09-16 (photo self-announce fix): source, not exposed for
           // display (the gallery shows no origin badge either way), only so
           // the client's live-update diff can tell "a rep just shared this"

@@ -205,9 +205,10 @@ async function trim(deps, leadId, gallery) {
 }
 
 /** What a customer's page needs: number(photoId) → shared number or null, or null while the switch is off. */
-async function forPortal(deps, leadId, lead, shared) {
+async function forPortal(deps, leadId, lead, docs) {
   try {
     if (!(await isOn(deps, lead))) return null;
+    const shared = docs.map((d) => ({ ...d.data(), id: d.id }));
     const s = await setRef(deps.db, leadId).get();
     let rows = (s.exists && s.data().photos) || {};
     // Shared a moment ago and not numbered yet.

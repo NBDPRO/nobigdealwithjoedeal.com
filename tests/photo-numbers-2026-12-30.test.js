@@ -230,6 +230,13 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     ok('off: nothing is written', !PW.under('leads/L1/').length, PW.under('leads/L1/').join());
     ok('off: the customer page is newest first with no numbers', v.photos.map((p) => p.id).join() === 'p2,p1' && v.photos.every((p) => !('n' in p)));
     ok('off: a report prints as it was sent', (await print(report(['p3']))) === null && (await PDF._holdToSharedSet({}, report(['p3']), rep, 'co')) === null);
+    const many = Object.assign({}, ...Array.from({ length: 60 }, (_, i) => ({ ['photos/m' + i]: photo('m' + i, { sharedWithHomeowner: true, createdAt: PW.Timestamp.fromMillis(T0 + i * 1000) }) })));
+    world(false, many);
+    const offCount = (await page()).photos.length;
+    world(true, many);
+    const all = (await page()).photos.map((p) => p.n);
+    ok('60 shared photos: the page shows 50 while it is off, and all 60 in number order once it is on', offCount === 50 && all.length === 60 && all.every((n, i) => n === i + 1), offCount + ' ' + all.length);
+    world(false);
     ok('off is what it ships as', require(fnPath('flags-registry.js')).FIRESTORE_FLAGS.some((f) => f.name === 'photoNumbers' && f.default === false && f.dark === true));
     await DB.doc('feature_flags/boss').set({ photoNumbers: true });
     ok('it can be on for one company only', (await lib.isOn(deps, { companyId: 'co' })) === true && (await lib.isOn(deps, { companyId: 'rival' })) === false);
