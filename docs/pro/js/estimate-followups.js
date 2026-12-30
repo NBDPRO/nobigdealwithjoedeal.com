@@ -381,7 +381,16 @@
     try {
       const pre = findRow(leadId);
       if (pre && w.NBDPhoneShare && typeof w.NBDPhoneShare.precheck === 'function') w.NBDPhoneShare.precheck({ phone: pre.phone, leadId });
-      const out = await callable('freshEstimateLink', { leadId });
+      let out;
+      try { out = await callable('freshEstimateLink', { leadId }); }
+      catch (e) {
+        // The quote's last day has passed: the rep picks a new one, or stops here (send-term.js).
+        if (!(e && e.details && e.details.quoteEnded)) throw e;
+        if (!w.NBDSendTerm && w.ScriptLoader) await w.ScriptLoader.load('js/send-term.js?v=1');
+        const term = w.NBDSendTerm ? await w.NBDSendTerm.ask({ lastDay: e.details.quoteEnded, quote: true, send: 'Make the link' }) : null;
+        if (!term) throw e;
+        out = await callable('freshEstimateLink', { leadId, validThrough: term.validThrough });
+      }
       if (!out.url) throw new Error('No link came back');
       const patch = { sharedLinkUrl: out.url, sharedLinkExpiresAt: out.expiresAt || null };
       patchLead(leadId, patch);

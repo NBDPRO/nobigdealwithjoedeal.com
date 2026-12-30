@@ -112,7 +112,9 @@ async function openPage(name, W, search, more) {
   El.prototype.getContext = () => ({});
   El.prototype.setPointerCapture = () => {};
   const P = { dom, calls: [], fail: {}, win: { listeners: {} }, $: (id) => document.getElementById(id) };
-  const win = Object.assign({
+  // The pick of a last day (send-term.js) is its own test; here it stays at 30 days.
+  const NBDSendTerm = { field: () => ({ el: document.createElement('div'), ok: () => true, value: () => '' }), ask: async () => ({ validThrough: '' }) };
+  const win = Object.assign({ NBDSendTerm,
     document, location: { search: search || '', pathname: '/pro/' + name, href: '' }, crypto: { getRandomValues: (b) => crypto.randomFillSync(b) },
     addEventListener: (t, f) => { (P.win.listeners[t] = P.win.listeners[t] || []).push(f); },
   }, more || {});
