@@ -206,11 +206,11 @@ console.log('\n1. the public surface and the pure outputs are unchanged');
   ok('detectFreshViews: a portal open comes back with the same keys and values',
     JSON.stringify(api.detectFreshViews([], [withPortal(LEAD, 2)], NOW))
     === JSON.stringify([{ estId: 'portal:L1', leadId: 'L1', name: 'Tess Fixture', phone: '(513) 555-0142', amount: 0, viewedAtMs: NOW - 2 * MIN, source: 'portal' }]));
-  ok('pickFreshViewNotifs: the fv_ doc and the auto-id doc come back with the same keys and values',
+  ok('pickFreshViewNotifs: the fv_ doc and the auto-id doc come back with the same keys and values, and what was opened',
     JSON.stringify(api.pickFreshViewNotifs([fvDoc, autoDoc], NOW))
     === JSON.stringify([
-      { estId: 'E9', leadId: 'L1', name: 'Tess Fixture', phone: '(513) 555-0142', amount: 18000, viewedAtMs: NOW - 20000 },
-      { estId: 'lead:L1', leadId: 'L1', name: 'A customer', phone: '', amount: 0, viewedAtMs: NOW - 25000 }]));
+      { estId: 'E9', leadId: 'L1', name: 'Tess Fixture', phone: '(513) 555-0142', amount: 18000, viewedAtMs: NOW - 20000, what: 'estimate' },
+      { estId: 'lead:L1', leadId: 'L1', name: 'A customer', phone: '', amount: 0, viewedAtMs: NOW - 25000, what: 'portal' }]));
 }
 
 // ── 2. one customer, one card ────────────────────────────────────────────

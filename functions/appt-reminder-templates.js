@@ -21,27 +21,36 @@
  *   ar_two_hours   about 2 hours before
  *   ar_on_my_way   about 10 minutes before ("on my way")
  *
+ * ARRIVAL WINDOW (2026-12-29): an appointment made on the customer page with a
+ * two-hour arrival window (leads/{id}/tasks, type 'event', arrivalWindowMin 120)
+ * is an appointment here too, and its texts say {time} to {until} (windowLine).
+ * Nothing else changes: an event without the mark is still not one of these.
+ *
  * WINDOWS: when each reminder is due, in ms relative to the appointment start
  * (opens at start - openMs, closes at start - closeMs; a negative closeMs is
  * after the start). The client list (docs/pro/js/appt-reminders-logic.js) uses
  * the same numbers; a test pins that they agree.
  */
 const H = 3600000, MIN = 60000;
+const ARRIVAL_WINDOW_MIN = 120;
 
 const TEMPLATES = Object.freeze({
   ar_day_before: Object.freeze({
     label: 'Appointment reminder: day before',
     line: 'A quick reminder that we are set to see you {day} at {time}. If that time no longer works, just reply and we will find another.',
+    windowLine: 'A quick reminder that we are set to see you {day} between {time} and {until}. If that time no longer works, just reply and we will find another.',
     reason: 'Appointment reminders: the day-before reminder. Check the time, then send it from your phone.',
   }),
   ar_two_hours: Object.freeze({
     label: 'Appointment reminder: about 2 hours before',
     line: 'A quick reminder that we will see you {day} at {time}. Reply here if anything has changed.',
+    windowLine: 'A quick reminder that we will see you {day} between {time} and {until}. Reply here if anything has changed.',
     reason: 'Appointment reminders: the 2-hour reminder. Check the time, then send it from your phone.',
   }),
   ar_on_my_way: Object.freeze({
     label: 'Appointment reminder: on my way',
     line: 'I am on my way and should be there in about 10 minutes for our {time} appointment.',
+    windowLine: 'I am on my way and should be there in about 10 minutes for our {time} to {until} appointment.',
     reason: 'Appointment reminders: the on-my-way text. Send it only when you are really on the way.',
   }),
 });
@@ -53,11 +62,12 @@ const WINDOWS = Object.freeze({
   ar_on_my_way: Object.freeze({ openMs: 30 * MIN, closeMs: -10 * MIN }),
 });
 
-/** Is the reminder `key` due now for an appointment that starts at startMs? */
-function isDue(key, startMs, nowMs) {
+/** Is the reminder `key` due now for an appointment that starts at startMs? With an arrival window, on-my-way stays due until it ends. */
+function isDue(key, startMs, nowMs, windowMin) {
   const w = WINDOWS[key];
   if (!w || typeof startMs !== 'number' || !isFinite(startMs)) return false;
-  return nowMs >= startMs - w.openMs && nowMs < startMs - w.closeMs;
+  const closeMs = key === 'ar_on_my_way' && windowMin > 0 ? -windowMin * MIN : w.closeMs;
+  return nowMs >= startMs - w.openMs && nowMs < startMs - closeMs;
 }
 
 function toMs(t) {
@@ -94,23 +104,43 @@ function appointmentStarts(lead, bookings, tz, sw) {
   return out.filter((ms, i) => i === 0 || ms - out[i - 1] > 5 * MIN);
 }
 
+/** The lead's live events that carry a two-hour arrival window: [{ ms, windowMin }]. */
+function eventWindows(events) {
+  return (events || []).filter((t) => t && t.type === 'event' && t.arrivalWindowMin === ARRIVAL_WINDOW_MIN
+    && !t.done && t.deleted !== true && t.cancelled !== true && t.status !== 'cancelled')
+    .map((t) => ({ ms: toMs(t.eventAt), windowMin: ARRIVAL_WINDOW_MIN })).filter((x) => x.ms > 0);
+}
+
+/** The soonest appointment reminder `key` is due for now: { ms, windowMin }, or null. One time in both lists keeps its window. */
+function pickAppointment(key, starts, windows, nowMs) {
+  const wins = windows || [];
+  const all = wins.concat((starts || []).filter((ms) => !wins.some((x) => Math.abs(x.ms - ms) <= 5 * MIN)).map((ms) => ({ ms, windowMin: 0 })));
+  return all.filter((x) => isDue(key, x.ms, nowMs, x.windowMin)).sort((a, b) => a.ms - b.ms)[0] || null;
+}
+
 /** The soonest start for which reminder `key` is due now, or null. */
 function pickStart(key, starts, nowMs) {
   const hit = (starts || []).filter((ms) => isDue(key, ms, nowMs));
   return hit.length ? hit[0] : null;
 }
 
-/** { day: 'today' | 'tomorrow' | 'Friday', time: '2:30 PM' } for startMs seen from nowMs, in tz. */
-function whenWords(startMs, nowMs, tz) {
+/** '2:30 PM' for an instant, in tz (daylight saving included: the instant decides the offset). */
+function clock(ms, tz) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(ms))
+    .replace(/\u202f|\u00a0/g, ' ');
+}
+
+/** { day: 'today' | 'tomorrow' | 'Friday', time: '2:30 PM' } for startMs seen from nowMs, in tz; with an arrival window, until: '4:30 PM' too. */
+function whenWords(startMs, nowMs, tz, windowMin) {
   const zone = tz || 'America/New_York';
   const ymd = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
   const dayNo = (s) => Math.round(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000);
   const diff = dayNo(ymd(startMs)) - dayNo(ymd(nowMs));
   const day = diff === 0 ? 'today' : diff === 1 ? 'tomorrow'
     : new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(new Date(startMs));
-  const time = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(startMs))
-    .replace(/\u202f|\u00a0/g, ' ');
-  return { day, time };
+  const time = clock(startMs, zone);
+  return windowMin > 0 ? { day, time, until: clock(startMs + windowMin * MIN, zone) } : { day, time };
 }
 
-module.exports = { TEMPLATES, TEMPLATE_KEYS, WINDOWS, isDue, toMs, appointmentStarts, pickStart, whenWords };
+module.exports = { TEMPLATES, TEMPLATE_KEYS, WINDOWS, isDue, toMs, appointmentStarts, pickStart, whenWords,
+  ARRIVAL_WINDOW_MIN, eventWindows, pickAppointment, clock };

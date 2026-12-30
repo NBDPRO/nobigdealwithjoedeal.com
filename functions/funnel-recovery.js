@@ -63,7 +63,7 @@ const CORS_ORIGINS = [
 ];
 
 const SITE_URL = 'https://nobigdealwithjoedeal.com';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const ABANDON_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const RECOVERY_MAX_AGE_DAYS = 30; // Don't send recovery if record is older than this
 // runAbandonRecovery paging: unprocessed records only, newest first.

@@ -111,9 +111,9 @@ Button: **Call now** · Photos: `batavia-oh-storm-siding-gutter-repair-2026-1.jp
 (house exterior, repaired wall), `-2.jpg` (new gutter corner, rooftop view),
 `-3.jpg` (gutter detail close-up).
 
-## Post 6 — job post: 122 ft. of gutters + micromesh screens (attach cincinnati-oh-gutter-replacement-screens-2026 photos 1, 2, 3)
+## Post 6 — job post: new gutters + micromesh screens (attach cincinnati-oh-gutter-replacement-screens-2026 photos 1, 2, 3)
 
-> 122 feet of new 5-inch seamless gutter across a full two-story run in
+> New 5-inch seamless gutter across a full two-story run in
 > Cincinnati, capped end to end with micromesh screens — no exposed seams,
 > no gaps at the corners, nothing for leaves to catch on. Full replacement,
 > not a patch. $3,800–4,200, done in a day. — Joe
@@ -124,7 +124,7 @@ roofline, ladder set, screen running the gutter edge), `-3.jpg` (screen
 panel held up close, showing the mesh).
 
 **Why this one's easy to ship:** it's the biggest gutter job shown on the
-page yet — two full stories, 122 linear feet — and the paperwork is the
+page yet — two full stories — and the paperwork is the
 freshest of anything in this kit (paid the day before this post was
 drafted).
 
@@ -253,7 +253,7 @@ $125 fix gets the same documentation as a $10,000 one.
 
 **FB 5 (pairs with Post 6 — the two-story gutter job):**
 
-> 122 feet, two stories, zero shortcuts. 🪜
+> New gutters, two stories, zero shortcuts. 🪜
 >
 > This Cincinnati home needed a full gutter replacement — not a patch, not
 > a re-hang, the whole run torn off and redone in new 5-inch seamless

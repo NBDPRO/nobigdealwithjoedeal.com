@@ -20,8 +20,8 @@
   if (!K || !E || !L || !R0 || !R0.ownerOf) return;
   var esc = K.esc, FAR = 8.64e15, CAP = 12, ASK_MS = 3000;
   var rootEl = null, mo = null, timer = null, unbind = [], painted = '', sig = '', seq = 0;
-  var S = {};
-  function reset() { S = { menu: false, open: '', range: 'all', all: {}, costs: null, costsBad: false, who: '', since: Date.now(), paidAsk: 0 }; painted = ''; sig = ''; seq++; }
+  var S = {}, cur = null;
+  function reset() { if (W.NBDJobStack) W.NBDJobStack.reset(); cur = null; S = { menu: false, open: '', range: 'all', all: {}, costs: null, costsBad: false, who: '', since: Date.now(), paidAsk: 0 }; painted = ''; sig = ''; seq++; }
   reset();
 
   function uid() { return (W._user && W._user.uid) || ''; }
@@ -45,7 +45,7 @@
     }).then(function (snap) {
       if (!rootEl || mine !== seq || scope() !== who) return;
       var by = {};
-      snap.docs.forEach(function (d) { var e = d.data(); if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
+      snap.docs.forEach(function (d) { var e = d.data(); if (e && d.id) e = Object.assign({}, e, { id: d.id }); if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
       S.costs = by; S.costsBad = false; render();
     }, function () { if (rootEl && mine === seq) { S.costs = null; S.costsBad = true; render(); } });
   }
@@ -67,6 +67,21 @@
       leads: W._leads || [], estimates: W._estimates, costs: S.costs, collected: collected, owed: owed, lastPaid: last, roleOf: function (l) { return N.roleOf(l); }, nameOf: K.leadName };
   }
   function failed() { var R = W.NBDRevenue; return S.costsBad || (R && R.status && R.status() === 'failed'); }
+
+  // ── one job as a stack (2026-12-29, flag jobProfitStack, off unless it is switched on): job-stack.js,
+  // fetched the first time the owner opens a job with the flag on ──
+  var STACK = ['css/layouts/job-stack.css?v=1', 'js/layouts/job-stack-logic.js?v=1', 'js/layouts/job-stack.js?v=1'], stackAsked = null;
+  var ctx = { owner: owner, scope: scope, uid: uid, render: function () { render(); }, toast: toast, data: function () { return data(); }, rules: L };
+  function stackOn() { return !!(W.NBDFlags && W.NBDFlags.enabled && W.NBDFlags.enabled('jobProfitStack') && W.ScriptLoader && W.ScriptLoader.load); }
+  function openStack(id) {
+    if (!stackOn() || owner() !== true) return;
+    if (!W.NBDJobStack && !stackAsked) stackAsked = STACK.reduce(function (p, f) { return p.then(function () { return W.ScriptLoader.load(f); }); }, Promise.resolve());
+    Promise.resolve(stackAsked).then(function () {
+      stackAsked = null;
+      if (rootEl && S.open === id && W.NBDJobStack) { W.NBDJobStack.open(id, ctx); render(); }
+    });
+  }
+  function inside(r) { return stackOn() && W.NBDJobStack && cur ? W.NBDJobStack.html(r, cur) : bars(r); }
 
   // ── paint ────────────────────────────────────────────────────────────
   function sec(id, title, body, aside) {
@@ -107,7 +122,7 @@
   function row(r) {
     var on = S.open === r.id;
     return '<li class="jp-row"><button type="button" class="jp-head" data-jp="job" data-id="' + esc(r.id) + '" aria-expanded="' + on + '"><span class="jp-main"><span class="jp-name">' + esc(r.name) + '</span><span class="jp-why">' + esc(why(r)) + '</span></span>' + chip(r) + '</button>' +
-      (on ? '<div class="jp-more">' + bars(r) + '<div class="jp-acts"><button type="button" class="jp-btn jp-go" data-jp="cost" data-id="' + esc(r.id) + '" data-kind="' + (r.missing[0] === 'sub' ? 'subcontractor' : 'materials') + '">Add a cost</button><a class="jp-btn" href="' + esc(K.customerUrl(r.id)) + '">Open customer</a></div></div>' : '') + '</li>';
+      (on ? '<div class="jp-more">' + inside(r) + '<div class="jp-acts"><button type="button" class="jp-btn jp-go" data-jp="cost" data-id="' + esc(r.id) + '" data-kind="' + (r.missing[0] === 'sub' ? 'subcontractor' : 'materials') + '">Add a cost</button><a class="jp-btn" href="' + esc(K.customerUrl(r.id)) + '">Open customer</a></div></div>' : '') + '</li>';
   }
   function rowsOf(id, list, none) {
     if (!list.length) return '<p class="jp-note">' + none + '</p>';
@@ -118,7 +133,7 @@
     var who = owner();
     if (who === null) return top() + '<p class="jp-empty" role="status">Checking your login…</p>';
     if (who === false) return '<p class="jp-empty" role="status">Only the owner’s login can open this screen.</p>';
-    var D = data();
+    var D = cur = data();
     if (!D) {
       if (failed()) return top() + '<div class="jp-card">' + K.failNote((S.costsBad ? 'Your costs' : 'Your payments') + ' couldn’t load, so no margin is shown.', 'data-jp="reload"') + '</div>';
       return top() + '<p class="jp-empty" role="status">' + (Date.now() - S.since > K.SLOW_MS ? 'Still loading. The signal may be weak.' : 'Adding up your jobs…') + '</p>';
@@ -142,10 +157,11 @@
     if (owner() === false) { leave(); return; }
     var h = '<div class="jp-wrap">' + body() + '</div>';
     if (h !== painted) {
-      var a = doc.activeElement, on = a && rootEl.contains(a) && a.getAttribute ? a.getAttribute('data-jp') : '', id = on ? a.getAttribute('data-id') : '', to = on ? a.getAttribute('data-to') : '';
+      var a = doc.activeElement, held = a && a.id && a !== rootEl && rootEl.contains(a) ? a.id : '', on = a && rootEl.contains(a) && a.getAttribute ? a.getAttribute('data-jp') : '', id = on ? a.getAttribute('data-id') : '', to = on ? a.getAttribute('data-to') : '';
       painted = h;
       rootEl.innerHTML = h;
       var back = on && rootEl.querySelector('[data-jp="' + on + '"]' + (id ? '[data-id="' + W.CSS.escape(id) + '"]' : '') + (to ? '[data-to="' + to + '"]' : ''));
+      if (!back && held) back = doc.getElementById(held);
       if (back) back.focus({ preventScroll: true });
     }
     K.setOverlay(rootEl, homeActive());
@@ -182,11 +198,12 @@
     var a = t.getAttribute('data-jp'), to = t.getAttribute('data-to'), id = t.getAttribute('data-id') || '';
     if (a === 'menu') { S.menu = !S.menu; render(); }
     else if (a === 'goto') { S.menu = false; if (typeof W.goTo === 'function') W.goTo(to); setTimeout(render, 80); }
-    else if (a === 'job') { S.open = S.open === id ? '' : id; render(); }
+    else if (a === 'job') { S.open = S.open === id ? '' : id; if (S.open) openStack(id); render(); }
     else if (a === 'all') { S.all[to] = !S.all[to]; render(); }
     else if (a === 'range') { S.range = to; render(); }
     else if (a === 'jump') jump(to);
     else if (a === 'cost') addCost(id, t.getAttribute('data-kind'));
+    else if (a === 'stack') { if (stackOn() && W.NBDJobStack) W.NBDJobStack.act(t); }
     else if (a === 'reload') { S.since = Date.now(); S.costsBad = false; loadCosts(); loadPaid(true); toast('Trying again', 'info'); render(); }
   }
   function onKey(ev) { if (ev.key === 'Escape' && S.menu && rootEl && !rootEl.hidden) { S.menu = false; render(); var b = rootEl.querySelector('[data-jp="menu"]'); if (b) b.focus(); } }
