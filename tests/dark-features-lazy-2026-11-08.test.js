@@ -40,6 +40,7 @@ const FEATURES = {
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
+  jobCommissions: ['commissions', 'docs/pro/js/commissions.js'], // 2026-12-29: commissions on an approved job profit sheet
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
