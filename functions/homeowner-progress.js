@@ -121,7 +121,7 @@ const NOT_INSPECTED = new Set(['new', 'contacted', 'qualified']);
 // Legacy raw display stages (crm-stages.js LEGACY_MAP + the stage-roles.js
 // won/lost ALIASes), matched case-insensitively.
 const LEGACY_STAGE = Object.freeze({
-  'new': 'new', 'new lead': 'new', 'contacted': 'contacted', 'inspected': 'inspected',
+  'new': 'new', 'new lead': 'new', 'contacted': 'contacted', 'inspected': 'inspected', 'roof check done': 'inspected',
   'estimate sent': 'estimate_submitted', 'negotiating': 'negotiating',
   'approved': 'contract_signed', 'in progress': 'install_in_progress',
   'sold': 'contract_signed', 'scheduled': 'crew_scheduled', 'sold/scheduled': 'crew_scheduled',
