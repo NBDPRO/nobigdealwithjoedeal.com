@@ -763,7 +763,7 @@
       <p style="font-size:12px;color:#333;line-height:1.6;">
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
-      ${openingText ? `<p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">${escape(openingText)}</p>` : ''}<p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
+      <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">${openingText ? escape(openingText) + '<br><br>' : ''}
         This supplement asks for the lines below for the repair of the above property. Each line
         says why it is requested.${foundCount ? ' ' + (foundCount === allItems.length
           ? (foundCount === 1 ? 'It was' : 'They were') + ' found during the work and could not be seen at the first inspection.'
