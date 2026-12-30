@@ -1,0 +1,47 @@
+# Full gutter jobs at the company's own all-in prices (J-133, 2026-12-30)
+
+Switch: `gutterSubPlusV2` (Firestore feature flag, absent = off). Off: every template and Quick
+Proposal quote is what it was. No price, crew rate or margin is written here, in the code, or in the tests.
+
+## What it does when it is on
+
+- **Which templates:** the ones carrying `gutterSubPlus` in `docs/pro/js/job-templates-data.js`: full K5, K6,
+  gutters with guards, new construction, partial run. Repairs, downspout-only, the plan visit and the
+  screens the company hangs itself are untouched. Half-round and copper stop and ask.
+- **The price:** feet of gutter + feet of downspout + elbows + a guard, each at the company's own price for the
+  size the rep picks. Removal, haul-away, corners, end caps, hangers, splash blocks, the trip and the cleanup are
+  inside it. A second story adds downspout feet and nothing else.
+- **Downspouts:** worked out from the feet of gutter (each template says how many for how many feet), rounded up,
+  until the rep types a count. Feet and elbows follow the count until they are typed too.
+- **No price on file = "no price", and nothing saves or sends.** It never uses the starter catalog.
+- **One line on the customer's paper** (`JT GUTTER-JOB`) with the job total and what is included. Its parts carry the
+  crew's rate for the margin and print no price per foot.
+- **Two templates picked together**, in either order: a tear-off adds nothing to a new-gutter job; no second trip,
+  cleanup or haul-away from another gutter template; two guards, repeated downspouts, or two runs without typed
+  feet stop and ask. An unrelated repair keeps its own trip charge.
+- Insurance scopes, steel, copper and a price typed on one estimate work as they did.
+
+## Where things are
+
+| Piece | File |
+|---|---|
+| Rules, quantities, combinations | `docs/pro/js/gutter-sub-plus.js` (`plan()`, called once by `resolveSelection`) |
+| Private prices and rates | `catalogCosts/{companyId}.gutterSubPlus`, read and written by `docs/pro/js/catalog-costs.js` |
+| The screen to type them | Job Templates, Company prices, Full gutter jobs (`docs/pro/js/gutter-sub-plus-settings.js`), owner or admin only |
+| Quick Proposal | `docs/pro/js/quick-proposal-logic.js` asks size, stories, downspouts, elbows, guard, then uses the same `plan()` |
+| Customer rows | `customer-estimate-rows.js` and its copy in `functions/` |
+| Tests | `tests/gutter-sub-plus-2026-12-30.test.js` (invented prices) |
+
+## Known limits
+
+- The line-item builder (V2) has no all-in gutter price, so "Insert into estimate" leaves these jobs out and says so.
+- The switch is read with the other feature flags. On a phone that never got them (offline from the start) it reads
+  as off, like every flag, and the old prices show.
+- A leaf guard hung by the gutter crew on *existing* gutters is not covered; that stays an upgrade.
+- `functions/flags-registry.js` gets its row after #3905, which is editing that file.
+
+## Turning it on
+
+1. Type the prices and rates in the private screen and read them back.
+2. Turn the flag on for one login, quote a ZZ Test job, then for the company.
+3. To undo, turn the flag off. Saved estimates keep the price they were quoted at either way.

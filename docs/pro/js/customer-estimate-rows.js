@@ -161,6 +161,8 @@
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
+    // A full gutter job is one priced line (gutter-sub-plus.js, J-133): its parts sit under it at no price.
+    const gutterJob = (est.rows || []).some(function (r) { return r && /^JT GUTTER-JOB/.test(String(r.code || '')); });
     let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
@@ -203,11 +205,11 @@
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0 || (gutterJob && row.fixedRetail === 0))
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
-    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
+    if (gutterJob || rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
     // A line saved at quantity 0 with no price is not work included: it used to
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).

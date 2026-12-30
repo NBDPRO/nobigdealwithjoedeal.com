@@ -152,6 +152,22 @@
   // Found by its own name, gutters with guards asks the gutter job's questions. It is
   // not in JOBS: the words "gutters and guards" still tick the gutter job itself.
   BY_ID.jt_gi_gutters_guards_package = { id: 'jt_gi_gutters_guards_package', words: [], q: [gutterFeet(''), STORIES], resized: '', swap: [] };
+  // Full gutter jobs at the company's all-in prices (gutter-sub-plus.js, J-133), only while
+  // that switch is on: quick-proposal.js says when. Same rules and prices as Job Templates.
+  var subPlus = function () { return null; };
+  var SIZE = { k: 'size', label: 'Gutter size', d: 5, options: [[5, '5-inch'], [6, '6-inch']] };
+  var DROPS = { k: 'drops', label: 'Downspouts', d: 0, options: [[0, 'Work it out'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10']] };
+  var ELBOWS = { k: 'elb', label: 'Elbows on each downspout', d: 3, options: [[2, '2'], [3, '3'], [4, '4']] };
+  var GUARDS = { k: 'guards', label: 'Guards on top', d: 0, options: [[0, 'No'], ['trex', 'T-Rex'], ['doublePro', 'Double Pro'], [1, 'Micro mesh']] };
+  var FULL_GUTTERS = /^jt_gi_(k5_seamless_full|k6_oversize|gutters_guards_package|new_construction|partial_run_60)$/;
+  var WHOLE_JOB = 'jt_gi_k5_seamless_full', SIX_INCH = 'jt_gi_k6_oversize', WITH_MESH = 'jt_gi_gutters_guards_package';
+  // The gutter question list while the switch is on, or null.
+  function gutterJob(id) {
+    if (!FULL_GUTTERS.test(id) || !subPlus()) return null;
+    var six = id === SIX_INCH, mesh = id === WITH_MESH;
+    return Object.assign({ words: [], resized: '', swap: [] }, BY_ID[id], { q: [gutterFeet('')].concat(six ? [] : [SIZE], [STORIES, DROPS, ELBOWS],
+      [id === WHOLE_JOB ? GUARDS : Object.assign({}, GUARDS, mesh ? { d: 1, options: GUARDS.options.slice(1) } : { options: GUARDS.options.slice(0, 3) })]) });
+  }
   // Any template with no roof size of its own needs one (specialty roofs, Joe's own).
   var SIZE_ONLY = { q: [ROOF_SIZE, STEEP, LAYERS], resized: '', swap: [], words: [], sized: true };
 
@@ -245,6 +261,8 @@
 
   /** tpl is needed only for a template outside JOBS (one with no roof size of its own). */
   function jobFor(id, tpl) {
+    var full = gutterJob(id);
+    if (full) return full;
     if (BY_ID[id]) return BY_ID[id];
     var m = tpl && tpl.measurements;
     return tpl && (!m || !(Number(m.rawSqft) >= 0) || m.rawSqft == null) ? SIZE_ONLY : { q: [], resized: '', swap: [], words: [] };
@@ -315,6 +333,7 @@
       var tid = isRoof ? (Number(a.layers) === 2 && a.pkg !== 'beyond' ? 'jt_fr_two_layer_tearoff' : ROOF_TEMPLATE[a.pkg]) : id;
       if (id === 'jt_gr_clean_1story' && Number(a.stories) === 2) tid = 'jt_gr_clean_2story';
       if (id === 'jt_gi_k5_seamless_full' && Number(a.guards) === 1) tid = 'jt_gi_gutters_guards_package';
+      else if (id === WHOLE_JOB && gutterJob(id) && Number(a.size) === 6) tid = SIX_INCH;
       var tpl = o.template(tid);
       if (!tpl) return;
       var job = jobFor(id, tpl), pick = { id: tid, from: id, qty: {} }, w = {};
@@ -333,6 +352,13 @@
           // Economy and Standard share one template; only Economy is the lowest price.
           if (a.pkg === 'good') w.text = (tpl.description || '').replace(' at our most budget-friendly price', '');
         }
+      } else if (gutterJob(id)) {
+        var six = id === SIX_INCH || Number(a.size) === 6, GSP = subPlus();
+        pick.qty = GSP.quickQty(tpl, a);
+        out.gutters = out.gutters || {};
+        out.gutters[tid] = { size: six ? 6 : 5, guard: a.guards };
+        w.name = GSP.sizeWords(tpl.name, six ? 6 : 5);
+        w.text = GSP.sizeWords(tpl.description, six ? 6 : 5) + (GSP.GUARD[a.guards] ? ' With ' + GSP.GUARD[a.guards].name + 's.' : '');
       } else if (/^jt_gi_(k5|gutters)/.test(tid)) {
         // Feet of gutter: every run and part of it grows with the feet, the visit does not.
         (tpl.items || []).forEach(function (it, i) {
@@ -453,7 +479,7 @@
       breakdown: breakdownOf(p, words) };
   }
 
-  var api = { ROOF: ROOF, JOBS: JOBS, FILTERS: FILTERS, match: match, heard: heard, payHeard: payHeard, questionsFor: questionsFor,
+  var api = { useSubPlus: function (f) { subPlus = f; }, ROOF: ROOF, JOBS: JOBS, FILTERS: FILTERS, match: match, heard: heard, payHeard: payHeard, questionsFor: questionsFor,
     answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, garageBeside: garageBeside, GARAGE: GARAGE, hold: hold, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NBDQuickProposal = api;

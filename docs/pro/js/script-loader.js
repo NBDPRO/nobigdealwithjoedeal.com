@@ -373,6 +373,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
+      'js/gutter-sub-plus.js?v=1', // full gutter jobs (J-133): job-templates.js asks it while its flag is on
       'js/job-templates-data.js?v=30',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
