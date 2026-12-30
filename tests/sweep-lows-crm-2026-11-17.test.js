@@ -83,6 +83,7 @@ function loadEsign(db, storedBytes) {
     './esign-logic': require(path.join(ROOT, 'functions', 'esign-logic.js')),
     './doc-evidence': require(path.join(ROOT, 'functions', 'doc-evidence.js')),
     './path-owner': require(path.join(ROOT, 'functions', 'path-owner.js')),
+    './viewer-kind': require(path.join(ROOT, 'functions', 'viewer-kind.js')),
     './integrations/_shared': { secretOr: (_s, d) => d },
     './messaging-controls': require('./lib/messaging-controls-stub'),
     './resend-guard': { resendRejected: () => false, resendErrorMessage: () => 'rejected' },

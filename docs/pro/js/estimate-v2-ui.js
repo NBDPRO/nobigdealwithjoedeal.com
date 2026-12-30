@@ -4809,10 +4809,11 @@
   }
 
   // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
-  // given and nothing in the builder. Returns '' or what went wrong, in words.
-  async function openBuildScope(doc, lead) {
+  // given and nothing in the builder. Returns '' or what went wrong, in words. opts.fallback: job-pdfs.js opens it when
+  // the server can't make the crew sheet PDF, on that button's own switch.
+  async function openBuildScope(doc, lead, opts) {
     const page = SCOPE_PAGES['build-scope'], l = lead || {};
-    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    if (!(opts && opts.fallback) && !_scopePageOn(page)) return 'The build scope is switched off.';
     await _awaitBrandHydration();
     try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
     if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';
@@ -8356,6 +8357,7 @@
       window.NBDDocViewer.open({
         html: result.html,
         title: _docTitle + titleSuffix,
+        emailSubject: _insurerSubject(format, estimate, meta),
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
@@ -8380,6 +8382,17 @@
   // (same function the classic builder uses, so V2 estimates
   // appear in the existing Estimates list + customer records)
   // ═════════════════════════════════════════════════════════
+
+  // The three scopes written for the insurer carry the claim in their email's subject (claim-core.js), on an insurance
+  // job only: the itemized copy of a cash job goes to the homeowner.
+  function _insurerSubject(format, estimate, meta) {
+    const parts = (window.EstimateFinalization || {}).docParts;
+    if (['insurance-scope', 'claim-version', 'plain-scope'].indexOf(format) === -1 || !window.ClaimCore
+        || !parts || !parts.isInsuranceJob(estimate, meta)) return '';
+    const lead = parts.quoteLead({ leadId: state.leadId, customer: state.customer }) || {};
+    return window.ClaimCore.emailSubject({ claimNumber: (state.claim && state.claim.number) || lead.claimNumber,
+      address: (state.customer && state.customer.address) || lead.address }, 'scope of work');
+  }
 
   // Resolves to the saved estimate id, or null when nothing was saved
   // (Send to homeowner / Sign on this phone need the id; the Save button

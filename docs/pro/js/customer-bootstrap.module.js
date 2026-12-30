@@ -1291,6 +1291,18 @@ async function logCommunication(leadId, type, content, extra = {}) {
 // customer-quick-action-bar.js's Comm Log tap listener (there are no inline
 // handlers on this page; CSP forbids them). No longer a bare window global.
 
+// The customer view log (J-129): rows exist only once it is switched on, and
+// the file that draws them loads only then. Null = show the older list.
+async function _viewLogHtml(leadId, events) {
+  try {
+    const snap = await getDocs(query(collection(db, 'leads', leadId, 'docViews'), orderBy('openedAt', 'desc'), limit(100)));
+    const rows = snap.docs.map(d => d.data()).filter(r => r.openedAt);
+    if (!rows.some(r => r.surface)) return null; // only secure-link rows: the log was never on
+    if (!window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+    return (window.NBDViewLog && window.NBDViewLog.html(rows, events)) || null;
+  } catch (e) { return null; }
+}
+
 // Audit batch 7: load customer-side audit events for this lead and
 // render them into #customerActivityList. Fire-and-forget alongside
 // loadTimeline — telemetry, not load-bearing for the rest of the page.
@@ -1306,6 +1318,8 @@ async function loadCustomerActivity(leadId) {
       limit(50)
     ));
     const events = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const visitsHtml = await _viewLogHtml(leadId, events);
+    if (visitsHtml) { listEl.innerHTML = visitsHtml; return; }
     if (events.length === 0) {
       listEl.innerHTML = '<div class="empty cbx-empty-pad">No activity yet. Activity appears here when the homeowner opens their portal link.</div>';
       return;

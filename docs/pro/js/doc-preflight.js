@@ -3589,6 +3589,14 @@
       return;
     }
 
+    // A thank-you letter asks for a review: Yelp forbids asking, so no Yelp link goes on one.
+    var RE = window.ReviewEngine;
+    var badLink = state.fieldIndex.reviewLink && RE && RE.linkProblem ? RE.linkProblem(state.values.reviewLink) : '';
+    if (badLink) {
+      toast(badLink, 'error');
+      return;
+    }
+
     var late = dayTooFar(state.fieldIndex, state.values);
     if (late) {
       toast('Pick a last day no more than a year from now in: ' + late, 'error');

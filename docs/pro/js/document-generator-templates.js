@@ -325,11 +325,21 @@
       <div class="letterhead-contact">${[C.phone, C.email, C.website].filter(Boolean).join('<br>')}</div></div>`;
   }
 
-  function footer(extra) {
+  // Money and claim paper (invoice, receipt, supplement request, lien waiver) names the
+  // registered entity (Company Profile brand.entityName) in its footer, and checks are
+  // payable to it (Joe, 2026-12-29: "The LLC"). None set: the brand name, as before.
+  // The letterhead and sign-off keep the brand.
+  function legalName() {
+    let n = '';
+    try { n = String(((typeof window._brand === 'function' && window._brand()) || {}).entityName || '').trim(); } catch (_) { n = ''; }
+    return n || C.name;
+  }
+
+  function footer(extra, useLegalName) {
     // Every caller passes plain text; some carry record fields (a claim # the
     // phone-intake AI copies from a caller) — escaped (security audit 2026-09-29).
     return `<div class="footer">
-      <span class="footer-brand">${esc(C.name)}</span>
+      <span class="footer-brand">${esc(useLegalName ? legalName() : C.name)}</span>
       <span>${[C.phone, C.email, C.website].filter(Boolean).map(esc).join(' &middot; ')}</span>
       <span>${esc(extra || C.tagline || '')}</span>
     </div>`;
@@ -938,7 +948,7 @@
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
           + sigBlock(['Homeowner authorization', contractorLine()], d)
         : sigBlock([contractorLine()])}
-      ${footer('Supplement Request — Claim #' + d.claimNumber)}
+      ${footer('Supplement Request — Claim #' + d.claimNumber, true)}
     `);
   };
 
@@ -1429,7 +1439,7 @@
           payQr: d.payQr || '',
           amount: money(balance),
           alternatives: [
-            'Check — payable to <strong>' + esc(C.name) + '</strong>',
+            'Check — payable to <strong>' + esc(legalName()) + '</strong>',
             zelleTo() ? 'Zelle — ' + esc(zelleTo()) : '',
             d.payUrl ? '' : 'Credit Card — ask for secure link',
             _invFinancePartner ? 'Financing — through ' + esc(_invFinancePartner) : '',
@@ -1450,7 +1460,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Invoice #'+d.invoiceNumber)}
+      ${footer('Invoice #'+d.invoiceNumber, true)}
     `);
   };
 
@@ -1588,7 +1598,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Receipt #'+d.receiptNumber)}
+      ${footer('Receipt #'+d.receiptNumber, true)}
     `);
   };
 
@@ -2890,7 +2900,7 @@
         <div class="section-title">Terms and Conditions</div>
         <ol style="font-size:13px;line-height:2;padding-left:24px;color:#444;">
           <li>All payments are due as specified above. ${_paLateLine ? esc(_paLateLine) : 'Late payments may be subject to a ' + esc(latePaymentText) + '.'}</li>
-          <li>Checks should be made payable to <strong>${C.name || 'the Contractor'}</strong>.</li>
+          <li>Checks should be made payable to <strong>${esc(legalName()) || 'the Contractor'}</strong>.</li>
           ${zelleTo() ? `<li>For Zelle payments, send to <strong>${esc(zelleTo())}</strong>.</li>` : ''}
           <li>Credit card payments are accepted via secure link provided by ${C.name || 'the Contractor'}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
           ${financePartner ? `<li>Financing is available through ${esc(financePartner)}, subject to credit approval and separate terms.</li>` : ''}
