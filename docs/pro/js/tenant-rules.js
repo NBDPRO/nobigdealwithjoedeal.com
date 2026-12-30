@@ -449,8 +449,9 @@
     var label = opts.label || (tier && cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(tier) : TIER_FALLBACK_LABEL[tier]) || '';
     var base = '';
     if (tier === 'economy') {
+      // NBD's Economy names no shingle maker on anything a customer reads (Joe, 2026-12-29).
       base = (!sh && roof.other) ? 'the manufacturer’s standard limited warranty on the installed materials; no system warranty'
-        : (maker || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
+        : ((!nbd && maker) || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
     } else if (roof.hail || (tier === 'beyond' && nbd && !opts.listed && !sh && !roof.other)) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
@@ -489,8 +490,8 @@
       isPledge: nbd,
       manufacturer: 'Manufacturer warranty: ' + manufacturerWarranty(Object.assign({}, opts, { isNbd: nbd })),
       // Who makes the shingle, for "provided directly by …" disclaimers; null
-      // when the job names none.
-      maker: (sh && sh.maker) || ((nbd && tier === 'beyond' && !opts.listed && !sh && !roof.other) ? 'TAMKO' : null)
+      // when the job names none, or on NBD's Economy, which names no maker.
+      maker: (nbd && tier === 'economy') ? null : (sh && sh.maker) || ((nbd && tier === 'beyond' && !opts.listed && !sh && !roof.other) ? 'TAMKO' : null)
     };
   }
 

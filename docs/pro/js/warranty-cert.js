@@ -239,7 +239,7 @@ function openWarrantyCertWizard(lead) {
     try {
       const _li = lead.estimateLineItems || lead.lineItems || [];
       const _res = window.NBDDocGen && window.NBDDocGen.resolveDocManufacturer && window.NBDDocGen.resolveDocManufacturer(_li);
-      if (_res && _res.manufacturerName && _res.manufacturerName !== _res.manufacturer + ' shingles') _mfgWork = _res.manufacturerName;
+      if (_res && _res.manufacturerName && _res.manufacturerName !== _res.manufacturer + ' shingles' && !(_wcCurrentJob.fixed && _wcCurrentJob.fixed.tier === 'economy')) _mfgWork = _res.manufacturerName;
     } catch (_) { /* name no shingle */ }
     const _fx = _wcCurrentJob.fixed;
     const _workBase = _wcCurrentJob.siding ? 'Siding replacement'

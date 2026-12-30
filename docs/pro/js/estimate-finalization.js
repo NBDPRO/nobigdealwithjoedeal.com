@@ -789,6 +789,13 @@
   // documentation only: no packages, no upgrades, no payment terms).
   const CLAIM_VERSION_NOTE = 'Like-kind replacement scope: the work and materials to replace what is on the property now, with their quantities. Optional items are not included.';
 
+  // The catalog code an itemized copy prints. NBD's Economy names no shingle maker or line on the
+  // customer's paper (roof-systems.js customerName), and the shingle's own code spells both out.
+  function printedCode(code, tier) {
+    const rs = window.NBDRoofSystems;
+    return (tier === 'economy' && rs && rs.isPlatform() && rs.isShingleCode(code)) ? 'RFG SHINGLE' : (code || '');
+  }
+
   function formatClaimVersion(estimate, meta) {
     return formatInsuranceScope(estimate, meta, { claimVersion: true });
   }
@@ -941,7 +948,7 @@
 
         return `
           <tr>
-            <td class="code">${escapeHtml(line.code || '')}</td>
+            <td class="code">${escapeHtml(printedCode(line.code, estimate.tier))}</td>
             <td>
               <strong>${escapeHtml(line.name || '')}</strong>${codeFlag}${photoFlag}
               ${reason}
@@ -1820,6 +1827,7 @@ ${orderLines}
     isZeroLine,
     formatInsuranceScope,
     formatClaimVersion,
+    printedCode,
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,

@@ -557,6 +557,8 @@
     try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return false; } catch (_) {}
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
+  // An NBD Economy roof: no shingle maker or line on the customer's paper.
+  function economyDoc(d) { return isNbdDoc() && String((d && d.warrantyTier) || '').toLowerCase() === 'economy'; }
   // The company profile a renderer should read: the caller's explicit copy,
   // else the tenant-resolved one (_legal), else the raw merged profile.
   // The LATE-4 invoice pointer when flag docClauseSetV1 is on and the registry loaded, else '' (today's wording prints).
@@ -804,7 +806,7 @@
           ${(d.installDate || d.issueDate) ? `<div><dt>Install Date</dt><dd>${esc(longDate(d.installDate || d.issueDate))}</dd></div>` : ''}
           <div><dt>Coverage</dt><dd>${job ? job.coverage : coverageText}</dd></div>
           ${job ? '' : `<div><dt>Manufacturer Warranty</dt><dd>${esc(_mfgTerms)}</dd></div>`}
-          ${job || _mfgRes2.manufacturerName === _mfgRes2.manufacturer + ' shingles' ? '' : `<div><dt>Shingles</dt><dd>${esc(_mfgRes2.manufacturerName)}</dd></div>`}
+          ${job || _mfgRes2.manufacturerName === _mfgRes2.manufacturer + ' shingles' ? '' : `<div><dt>Shingles</dt><dd>${esc(economyDoc(d) ? 'Architectural shingles' : _mfgRes2.manufacturerName)}</dd></div>`}
           <div><dt>Expiration</dt><dd>${esc(job ? job.expiration : d.expirationDate)}</dd></div>
           ${d.workPerformed ? `<div><dt>Work Performed</dt><dd>${esc(d.workPerformed)}</dd></div>` : ''}
           ${job ? '' : `<div><dt>Warranty Tier</dt><dd>${esc(t.label)}</dd></div>`}
@@ -922,7 +924,10 @@
     // If materials weren't explicitly provided and the estimate's shingle is
     // TAMKO, reflect the TAMKO system instead of the GAF default (vents stay
     // Roofivent per the install standard). Backward-compatible (GAF otherwise).
-    if (!(data && data.materials)) {
+    // NBD's Economy names no maker or line (Joe, 2026-12-29), and its attic vents stay as they are.
+    if (!(data && data.materials) && economyDoc(d)) {
+      d.materials = 'Economy shingles, three colors to pick from, synthetic underlayment, ice and water shield';
+    } else if (!(data && data.materials)) {
       const _m = resolveDocManufacturer(d.estimateLineItems);
       if (_m.manufacturer === 'TAMKO') {
         d.materials = _m.manufacturerName + ', TAMKO Synthetic Guard Underlayment, TAMKO Moisture Guard Ice & Water, Roofivent ventilation';
@@ -1795,7 +1800,9 @@
       workDescription:'Complete tear-off and replacement of existing roofing system with new GAF Timberline HDZ architectural shingles, including new underlayment, flashing, ventilation, and gutters.',
       highlights:[] }, data);
 
-    if (!(data && data.workDescription)) {
+    if (!(data && data.workDescription) && economyDoc(d)) {
+      d.workDescription = 'Complete tear-off and replacement of existing roofing system with new architectural shingles, including new underlayment and flashing.';
+    } else if (!(data && data.workDescription)) {
       const _m = resolveDocManufacturer(d.estimateLineItems);
       if (_m.manufacturer === 'TAMKO') {
         d.workDescription = 'Complete tear-off and replacement of existing roofing system with new ' + _m.manufacturerName + ' architectural shingles, including new underlayment, flashing, ventilation, and gutters.';

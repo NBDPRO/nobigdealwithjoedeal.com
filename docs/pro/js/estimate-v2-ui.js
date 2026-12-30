@@ -6866,11 +6866,12 @@
     // docs that predate it. Pass-throughs (no cost basis) stay at face.
     const _mkp = Number(estimate.materialMarkupPct);
     const _lineRetail = (l) => lineRetail(l, _mkp);
+    const _printed = format !== 'internal-view' && window.EstimateFinalization && window.EstimateFinalization.printedCode;
     const lines = (estimate.lines || []).map((l) => {
       const qty = Number(l.quantity || l.qty || 1) || 1;
       const retail = Math.round(_lineRetail(l) * 100) / 100;
       return {
-        code:        l.code || '',
+        code:        _printed ? _printed(l.code, estimate.tier || state.tier) : (l.code || ''),
         description: l.name || l.description || '',
         category:    l.category || '',
         quantity:    l.quantity || l.qty || 1,
