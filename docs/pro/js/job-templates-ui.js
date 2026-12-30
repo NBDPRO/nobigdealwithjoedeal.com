@@ -141,13 +141,13 @@
     garageSqft: null, garagePitch: 6
   };
   var MEAS_LABELS = {
-    rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
+    rawSqft: 'Roof area (sqft, slope included)', pitch: 'Pitch (/12)', waste: 'Waste factor',
     ridgeLf: 'Ridge (LF)', eaveLf: 'Eave (LF)', rakeLf: 'Rake (LF)',
     hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
     deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof', chimneyLarge: 'Large chimney',
-    garageSqft: 'Garage roof area (sqft)', garagePitch: 'Garage pitch (/12)'
+    garageSqft: 'Garage roof area (sqft, slope included)', garagePitch: 'Garage pitch (/12)'
   };
 
   // ══════════════════════════════════════════════════════════════════════
@@ -172,6 +172,7 @@
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
     measTyped: {},           // the boxes the rep typed in: kept when a template is added (seedMeasurements)
+    areaBasis: { rawSqft: {}, garageSqft: {} }, // how each typed roof area came about (roof-area-basis.js)
     measSeedKey: '',
     measOpen: false,
     step: 'library',         // library | preconfirm | preview | success
@@ -221,7 +222,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
-      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, areaBasis: { rawSqft: {}, garageSqft: {} }, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -678,6 +679,7 @@
       Object.keys(MEAS_DEFAULTS).forEach(function (k) {
         if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
       });
+      if (meas.rawSqft != null) state.areaBasis.rawSqft = {};   // the report's area has the slope in it
       state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
       paintModal();
     } });
@@ -1188,6 +1190,7 @@
       '@media (max-width:640px){.jt-row{flex-wrap:wrap;}.jt-row-ctrls{width:100%;justify-content:flex-start;}.jt-lineretail{margin-left:auto;}}',
       '.jt-meas{border:1px dashed var(--br,#2a2f35);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--s,#111418);}',
       '.jt-meas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px;}',
+      '.jt-area-note{font-size:12px;line-height:1.45;color:var(--m,#9aa3ad);}.jt-area-note:not(:empty){margin:10px 0;}.jt-area-note .jt-btn{min-height:44px;margin-top:4px;}',
       // ── Proposal (customer-facing paper — deliberately light-on-white) ──
       '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
       '.jt-prop-co{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
@@ -1847,6 +1850,40 @@
     return html;
   }
 
+  // A roof area typed by hand may be the flat footprint: the note under the boxes offers
+  // the pitch's slope, once, and Undo (roof-area-basis.js). Only a tap changes the area.
+  var AREA_PITCH = { rawSqft: 'pitch', garageSqft: 'garagePitch' };
+  function areaCtx(k) {
+    return { area: state.measurements[k], rise: state.measurements[AREA_PITCH[k]], basis: state.areaBasis[k],
+      lead: k === 'rawSqft' ? tiedLead() : null };
+  }
+  function areaNote(k) {
+    var A = window.NBDRoofArea;
+    var html = A ? A.html(A.view(areaCtx(k)), function (act, label) {
+      return '<button type="button" class="jt-btn" data-jt-action="area-slope" data-id="' + k + ':' + act + '">' + esc(label) + '</button> ';
+    }) : '';
+    return html && k === 'garageSqft' ? 'Garage: ' + html : html;
+  }
+  function paintAreaNotes() {
+    Object.keys(AREA_PITCH).forEach(function (k) {
+      var host = document.getElementById('jtArea-' + k), html = host ? areaNote(k) : '';
+      // Left alone when nothing changed, so a press on its button is never lost to a repaint.
+      if (host && host._html !== html) { host.innerHTML = html; host._html = html; }
+    });
+  }
+  function areaSlope(id) {
+    var k = String(id || '').split(':')[0], back = /:undo$/.test(id), A = window.NBDRoofArea;
+    var next = A && AREA_PITCH[k] ? A[back ? 'undo' : 'apply'](areaCtx(k)) : null;
+    if (next === null) return;
+    state.measurements[k] = state.measTyped[k] = next;
+    var box = document.querySelector('[data-jt-meas="' + k + '"]');
+    if (box) box.value = String(next);
+    paintAreaNotes();
+    var btn = document.querySelector('#jtArea-' + k + ' button');   // the tapped button is gone
+    if (btn) btn.focus();
+    scheduleResolve();
+  }
+
   function renderMeasPanel() {
     var driven = anyMeasurementDriven();
     // Only the boxes a line in this job reads, plus any the rep already typed.
@@ -1871,6 +1908,8 @@
       (driven && fields ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
       (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
+        '<div class="jt-area-note" id="jtArea-rawSqft" role="status">' + areaNote('rawSqft') + '</div>' +
+        '<div class="jt-area-note" id="jtArea-garageSqft" role="status">' + areaNote('garageSqft') + '</div>' +
         '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
         '<div role="status">' + esc(state.qmNote || '') + '</div>'
         : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
@@ -4242,6 +4281,7 @@
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
         case 'import-qm': importQuickMeasure(); break;
+        case 'area-slope': areaSlope(id); break;
 
         // ── Upgrades card + Show homeowner ──
         case 'upg-pick':
@@ -4313,11 +4353,13 @@
           // A percent: 1 is 1% of the deck, 100 all of it. Under 1 is a share
           // (.15 = 15%), the way this box had to be typed until 2026-12-22.
           if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
+          if (AREA_PITCH[mk] && window.NBDRoofArea) window.NBDRoofArea.typed(state.areaBasis[mk], mv, state.measurements[mk]);
           state.measurements[mk] = mv == null ? 0 : mv;
         }
         // An emptied box is no longer a measurement (0 typed is).
         if (el.type !== 'checkbox' && (String(el.value).trim() === '' || num(el.value) == null)) delete state.measTyped[mk];
         else state.measTyped[mk] = state.measurements[mk];
+        paintAreaNotes();
         scheduleResolve();
         return;
       }

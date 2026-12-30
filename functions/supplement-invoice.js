@@ -283,6 +283,7 @@ function planSupplementInvoice(o) {
     subtotal,
     tax,
     taxRate: t.taxRate,
+    ...(t.lineView ? { lineView: t.lineView } : {}),
     total,
     supplementTotal,
     supplementIds: o.bill.map((b) => b.id),
