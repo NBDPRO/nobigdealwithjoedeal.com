@@ -272,7 +272,7 @@
         '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
         '<div class="progress-actions">' +
           (sign ? '<a class="btn" href="' + esc(sign) + '" target="_blank" rel="noopener">Review &amp; sign →</a>' : '') +
-          '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener">See what\'s included →</a>' +
+          '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
         '</div>' +
       '</div>';
   }
@@ -774,6 +774,8 @@
   // own activity record server-side, so a client flag could not suppress it
   // anyway — pretending otherwise would be worse than the gap. Suppressing
   // rep-initiated estimate views is a server-side change and its own slice.
+  // These pages tell no other page their address (firebase.json, Referrer-Policy). The two links that use this
+  // pass it on to our own estimate page only (referrerpolicy), so its Back button returns here, not to a second copy.
   function _estimateScopeHref(estimateId) {
     return 'estimate-view.html?token=' + encodeURIComponent(getToken().trim())
       + '&estimateId=' + encodeURIComponent(estimateId);
@@ -1488,7 +1490,7 @@
               (e.id
                 ? '<div style="margin-top:12px;">' +
                     '<a class="btn" href="' + esc(_estimateScopeHref(e.id)) + '"'
-                      + ' target="_blank" rel="noopener">See what\'s included →</a>' +
+                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
                   '</div>'
                 : '') +
             '</div>' +
