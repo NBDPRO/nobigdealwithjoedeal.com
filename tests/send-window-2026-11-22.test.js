@@ -418,7 +418,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
     const MR = require(path.join(FN, 'missed-call-reply-logic.js'));
     const lead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', state: 'OH' };
     // a missed call as call-watch-logic.js isMissedCall defines it: inbound, short, not a text
-    const plan = (t) => MR.planAutoText({ env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, lead, nowMs: t,
+    const plan = (t) => MR.planAutoText({ env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true', MISSED_CALL_ONE_RULE_ENABLED: 'true' }, lead, nowMs: t,
       call: { id: 'c1', leadId: 'L1', phoneDigits: '5135550100', direction: 'inbound', status: 'short', startedAtMs: t - 60000 } });
     const noon = plan(T('2026-11-23T17:00:00Z'));
     ok('missed-call auto-text: control, a consented missed call at noon ET sends', noon.send === true, noon);
@@ -491,28 +491,34 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
   const EDGE_AFTER = T('2026-11-24T01:00:01Z');  // 20:00:01 EST: when the text reaches guardTwilio
   const AT = require(path.join(FN, 'missed-call-autotext.js'));
   const consentedLead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29' };
-  const missedCall = (t) => ({ id: 'c-edge', leadId: 'L1', phoneDigits: '5135550100', direction: 'inbound', status: 'short', startedAtMs: t - 60000 });
+  const missedCall = (t) => ({ id: 'c-edge', leadId: 'L1', phoneDigits: '5135550100', direction: 'inbound', status: 'short', startedAtMs: t - 15 * 60000 });
+  const request = { 'contact_leads/r1': { attachedLeadId: 'L1', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', tcpaConsentAt: 1 } };
+  // The one rule ends at 6 PM (2026-12-30), so that is this text's edge.
+  const MISS_BEFORE = T('2026-11-23T22:59:59Z'); // 17:59:59 EST
+  const MISS_AFTER = T('2026-11-23T23:00:01Z');
   // call-center.js sendAutoText's shape: what the plan hands send() goes on to guardTwilio as ctx.
   const ccSend = (db, client) => (m) => MC.guardTwilio(db, client).messages.create({ to: m.to, body: m.body }, { recipient: m.recipient, companyProfile: m.companyProfile, nowMs: m.nowMs });
   const quietLog = { info() {}, warn() {}, error() {} };
   try {
     MC._resetCache();
-    Outbox.nowMs = () => EDGE_AFTER;
-    const db = claimDb({ 'leads/L1': Object.assign({ state: 'OH' }, consentedLead), 'sms_settings/O': { registered: true } });
+    Outbox.nowMs = () => MISS_AFTER;
+    const db = claimDb(Object.assign({ 'leads/L1': Object.assign({ state: 'OH' }, consentedLead), 'sms_settings/O': { registered: true } }, request));
     const client = fakeClient();
-    const r = await AT.maybeAutoTextMissedCall({ db, call: missedCall(EDGE_BEFORE), nowMs: EDGE_BEFORE, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send: ccSend(db, client), tenantKey: 'O', logger: quietLog });
-    ok('missed-call text claimed at 19:59:59 ET is SENT when guardTwilio runs at 20:00:01 (one instant, no lost text)', r.sent === true && client.sent.length === 1, r);
+    let handed = null;
+    const sendIt = (m) => { handed = m; return ccSend(db, client)(m); };
+    const r = await AT.maybeAutoTextMissedCall({ db, call: missedCall(MISS_BEFORE), nowMs: MISS_BEFORE, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true', MISSED_CALL_ONE_RULE_ENABLED: 'true' }, send: sendIt, tenantKey: 'O', logger: quietLog });
+    ok('missed-call text claimed at 17:59:59 ET is SENT when guardTwilio runs at 18:00:01, and carries the run\'s instant (no lost text)', r.sent === true && client.sent.length === 1 && handed.nowMs === MISS_BEFORE, r);
   } catch (e) { ok('missed-call edge world ran', false, e && e.stack); }
   finally { Outbox.nowMs = savedClock; }
   try {
     // A lead with no location under a Central-time company: 8:30 ET is 7:30 CT.
-    const seed = { 'leads/L1': consentedLead, 'sms_settings/O': { registered: true }, 'companyProfile/O': { timezone: 'America/Chicago' } };
+    const seed = Object.assign({ 'leads/L1': consentedLead, 'sms_settings/O': { registered: true }, 'companyProfile/O': { timezone: 'America/Chicago' } }, request);
     const t = T('2026-11-23T13:30:00Z');
     MC._resetCache();
     Outbox.nowMs = () => t;
     const db = claimDb(seed);
     const client = fakeClient();
-    const r = await AT.maybeAutoTextMissedCall({ db, call: missedCall(t), nowMs: t, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send: ccSend(db, client), tenantKey: 'O', logger: quietLog });
+    const r = await AT.maybeAutoTextMissedCall({ db, call: missedCall(t), nowMs: t, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true', MISSED_CALL_ONE_RULE_ENABLED: 'true' }, send: ccSend(db, client), tenantKey: 'O', logger: quietLog });
     ok('no-location lead, Central company, 8:30 ET: the PRE-check uses the company zone (quiet_hours, nothing claimed)',
       r.reason === 'quiet_hours' && client.sent.length === 0 && !db.store.has('missed_call_autotext/O__5135550100'), r);
     const t2 = T('2026-11-23T14:30:00Z'); // 8:30 CT
@@ -520,7 +526,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
     Outbox.nowMs = () => t2;
     const db2 = claimDb(seed);
     const client2 = fakeClient();
-    const r2 = await AT.maybeAutoTextMissedCall({ db: db2, call: missedCall(t2), nowMs: t2, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, send: ccSend(db2, client2), tenantKey: 'O', logger: quietLog });
+    const r2 = await AT.maybeAutoTextMissedCall({ db: db2, call: missedCall(t2), nowMs: t2, env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true', MISSED_CALL_ONE_RULE_ENABLED: 'true' }, send: ccSend(db2, client2), tenantKey: 'O', logger: quietLog });
     ok('...control: at 8:30 CT the same lead is texted once', r2.sent === true && client2.sent.length === 1, r2);
   } catch (e) { ok('missed-call zone world ran', false, e && e.stack); }
   finally { Outbox.nowMs = savedClock; }
