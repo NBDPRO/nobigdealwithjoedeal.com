@@ -35,6 +35,7 @@
   var calls = [];
   // Texts from Jo's phone (functions/text-inbox.js → phone_texts), 2026-10-01.
   var texts = [];
+  var failed = [];   // what the last load could not read, by name (the Conversation section says so)
   var blobUrls = {};
 
   function esc(s) {
@@ -99,10 +100,13 @@
     // A viewer reads no call (firestore.rules, Call to Close Q11, 2026-11-09:
     // phone_calls, then thursday_calls); render() says why.
     if (!db || !uid || (c.role || '') === 'viewer') return [];
-    var scopes = [[window.where('leadId', '==', leadId), window.where('userId', '==', uid)]];
-    if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-      scopes.push([window.where('leadId', '==', leadId), window.where('companyId', '==', c.companyId)]);
+    // Own rows always; the company's too for its admins and managers (a viewer has already left).
+    function scoped(field, value) {
+      var out = [[window.where(field, '==', value), window.where('userId', '==', uid)]];
+      if (/^(company_admin|manager)$/.test(c.role || '') && c.companyId) out.push([window.where(field, '==', value), window.where('companyId', '==', c.companyId)]);
+      return out;
     }
+    var scopes = scoped('leadId', leadId);
     var byId = {};
     var sources = [['thursday_calls', 'thursday'], ['phone_calls', 'phone']];
     for (var k = 0; k < sources.length; k++) {
@@ -113,6 +117,7 @@
           snap.docs.forEach(function (d) { byId[sources[k][1] + ':' + d.id] = Object.assign({ _id: d.id, _kind: sources[k][1] }, d.data()); });
         } catch (e) {
           console.warn('[calls] read failed', sources[k][0], e && e.code);
+          failed.push(k ? 'recorded calls' : 'calls the phone assistant took');
         }
       }
     }
@@ -123,10 +128,7 @@
     // a shared household number never claims someone else's call.
     var pd = leadDigits();
     if (pd) {
-      var pScopes = [[window.where('phoneDigits', '==', pd), window.where('userId', '==', uid)]];
-      if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-        pScopes.push([window.where('phoneDigits', '==', pd), window.where('companyId', '==', c.companyId)]);
-      }
+      var pScopes = scoped('phoneDigits', pd);
       for (var j = 0; j < pScopes.length; j++) {
         try {
           var pq = window.query.apply(null, [window.collection(db, 'phone_calls')].concat(pScopes[j]).concat(window.limit ? [window.limit(50)] : []));
@@ -146,10 +148,7 @@
       // leadId, and its phone_calls copy was dropped below as a duplicate of a
       // thursday_calls row that was never read. Read thursday_calls by the
       // caller's number too, same rules: never a call filed on someone else.
-      var tScopes = [[window.where('fromDigits', '==', pd), window.where('userId', '==', uid)]];
-      if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-        tScopes.push([window.where('fromDigits', '==', pd), window.where('companyId', '==', c.companyId)]);
-      }
+      var tScopes = scoped('fromDigits', pd);
       for (var t = 0; t < tScopes.length; t++) {
         try {
           var tq = window.query.apply(null, [window.collection(db, 'thursday_calls')].concat(tScopes[t]).concat(window.limit ? [window.limit(50)] : []));
@@ -548,10 +547,18 @@
   async function load() {
     var leadId = window._customerId;
     if (!leadId) return;
+    failed = [];
     var both = await Promise.all([fetchCalls(leadId), fetchTexts(leadId)]);
     calls = both[0];
     texts = both[1];
     render();
+    window._nbdCalls = { leadId: leadId, calls: calls, failed: failed };
+    conversation();
+  }
+  // The Conversation section (flag customerConversation, off): it reads these calls, so it loads after them.
+  function conversation() {
+    if (!window._nbdCalls || !window.NBDFlags || !window.NBDFlags.enabled('customerConversation')) return;
+    window.ScriptLoader.load('js/conversation-panel.js?v=1').then(function () { if (window.NBDConversation) window.NBDConversation.show(); });
   }
 
   // The bootstrap module sets window.db / auth / _customerId asynchronously;
@@ -577,4 +584,5 @@
     if (++tries < 100) setTimeout(wait, 300);
   })();
   window.addEventListener('nbd:data-refreshed', function () { load(); });
+  window.addEventListener('nbd:flags-loaded', conversation);
 })();
