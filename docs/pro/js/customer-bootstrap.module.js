@@ -3899,7 +3899,8 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
+    const _o = { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules };
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, _o))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
@@ -3922,8 +3923,14 @@ window.exportCustomerEstimate = async function(estimateId) {
     try {
       if (window._tenantFilePrefix) _estResolved = await window._tenantFilePrefix();
     } catch (_) { _estResolved = ''; }
-    pdf.save(`${_estResolved || _estSync}_${_estBase}`);
-    if (typeof showToast === 'function') showToast('Estimate PDF exported', 'ok');
+    const _name = `${_estResolved || _estSync}_${_estBase}`;
+    pdf.save(_name);
+    // The same PDF goes in the customer's Files (J-135 A5). A failure here never costs the download.
+    if (!window.NBDEstimatePdfFile && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-pdf-file.js?v=1').catch(() => {});
+    const _file = window.NBDEstimatePdfFile;
+    const _said = _file ? _file.said(await _file.file({ pdf, est, leadId: window._customerId, filename: _name,
+      blank: () => new jsPDF('p', 'mm', 'letter'), draw: (p, now) => window.NBDCustomerEstimatePdf.draw(p, est, { ..._o, now }) })) : ['Estimate PDF exported', 'ok'];
+    if (typeof showToast === 'function') showToast(_said[0], _said[1]);
   } catch (e) {
     console.error('Estimate export failed:', e);
     if (typeof showToast === 'function') showToast('Export failed — ' + e.message, 'error');
