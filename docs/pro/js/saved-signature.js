@@ -15,7 +15,7 @@
   var doc = W.document;
   var FLAG = 'savedSignature';
   var NAMES = { signature: 'Signature', initials: 'Initials' };
-  var SIZE = { signature: [900, 300], initials: [450, 300] };   // what is kept, whatever screen it was drawn on
+  var SIZE = { signature: [480, 160], initials: [240, 160] };   // what is kept, whatever screen it was drawn on: a paper shows it at this size
   var PAPERS = { inspectionHomeowner: 'Roof Condition Report (Homeowner)', material_selection: 'Material & Color Selection' };
   var on = function () { return !!(W.NBDFlags && W.NBDFlags.enabled && W.NBDFlags.enabled(FLAG)); };
   var toast = function (m, k) { if (typeof W.showToast === 'function') W.showToast(m, k || 'info'); };
