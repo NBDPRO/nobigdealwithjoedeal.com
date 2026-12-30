@@ -1142,8 +1142,7 @@ export const STAGE_ACTIONS = {
  */
 export function actionsForStage(stage, jobType) {
   const normalized = normalizeStage(stage);
-  let list = STAGE_ACTIONS[normalized] || [];
-  if (_isNbd()) list = list.map(a => (a.id === 'sched_inspect' ? { ...a, label: 'Schedule Roof Check' } : a));
+  const list = STAGE_ACTIONS[normalized] || [];
   if (!jobType) return list.filter(a => !a.jobTypes);
   return list.filter(a => !a.jobTypes || a.jobTypes.includes(trackOf(jobType)));
 }

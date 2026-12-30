@@ -647,8 +647,8 @@ const TIERS = [
   // never described as workmanship.
   { key: 'good', label: 'Standard', warranty: '5-year written workmanship (labor) warranty; not transferable; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
   { key: 'better', label: 'Preferred', warranty: '10-year written workmanship (labor) warranty; transferable to one later owner within 30 days of sale; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'best', label: 'Elite', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual Roof Check; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'beyond', label: 'Beyond', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual Roof Check (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
+  { key: 'best', label: 'Elite', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'beyond', label: 'Beyond', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
 ];
 // The NBD Pledge (Jo, 2026-10-06): a PROMISE on every NBD job, every tier —
 // never call it (or anything) a "lifetime warranty". Same text as

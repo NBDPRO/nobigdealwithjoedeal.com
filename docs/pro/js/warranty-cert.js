@@ -19,13 +19,13 @@ function _wcYears(n) { return n === 1 ? 'one (1) year' : n + ' years'; }
 var WC_TIER_DESCS = WC_TIER_DESCS || {
   standard: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.standard) + ' from the installation date (written workmanship warranty). Does not transfer on sale of property.',
   preferred: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.preferred) + ' from the installation date (written workmanship warranty). Transferable to one subsequent owner within 30 days of sale.',
-  elite: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.elite) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy Roof Check (a yearly inspection of the roof) included.',
+  elite: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.elite) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy inspection included.',
   // Five tiers (Jo, 2026-10-02). Economy is a 1-YEAR labor warranty plus the
   // shingle manufacturer's standard limited warranty — never a system
   // warranty. Beyond is Elite's workmanship terms on TAMKO HailGuard, the one
   // shingle with a manufacturer hail warranty.
   economy: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.economy) + ' from the installation date (written workmanship warranty). The shingles carry the manufacturer\'s standard limited warranty, provided directly by the manufacturer. No system warranty is included. Does not transfer on sale of property.',
-  beyond: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.beyond) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy Roof Check (a yearly inspection of the roof) included. The TAMKO HailGuard shingles also carry TAMKO\'s HailGuard hail warranty (manufacturer terms apply).'
+  beyond: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.beyond) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy inspection included. The TAMKO HailGuard shingles also carry TAMKO\'s HailGuard hail warranty (manufacturer terms apply).'
 };
 
 // What the roof on this job is (tenant-rules.js roofOf): its kind, and whether
@@ -145,8 +145,6 @@ function _wcTierDesc(tier) {
   if (tier === 'workmanship') return (fx && fx.jobText) || '';
   var d = WC_TIER_DESCS[tier] || '', roof = _wcRoof();
   if (tier === 'economy' && roof.other) d = d.replace('The shingles carry', 'The installed materials carry');
-  // Siding has no roof to check: its yearly visit keeps the word inspection (J-111).
-  if (_wcCurrentJob.siding) d = d.replace('Roof Check (a yearly inspection of the roof)', 'inspection');
   if (tier === 'beyond' && !roof.hail) d = d.replace(/ The TAMKO HailGuard shingles also carry .*$/, '');
   return d;
 }
@@ -319,8 +317,8 @@ function _wcTerms(tier, fx, isNbd) {
     economy: 'Economy — ' + _lab('economy'),
     standard: 'Standard — ' + _lab('standard'),
     preferred: 'Preferred — ' + _lab('preferred') + ' (Transferable to One Owner)',
-    elite: 'Elite — ' + _lab('elite') + ' (Fully Transferable + Annual ' + (_wcCurrentJob.siding ? 'Inspection' : 'Roof Check') + ')',
-    beyond: 'Beyond — ' + _lab('beyond') + ' (Fully Transferable + Annual Roof Check' + (_wcRoof().hail ? ' + TAMKO HailGuard Hail Warranty)' : ')')
+    elite: 'Elite — ' + _lab('elite') + ' (Fully Transferable + Annual Inspection)',
+    beyond: 'Beyond — ' + _lab('beyond') + ' (Fully Transferable + Annual Inspection' + (_wcRoof().hail ? ' + TAMKO HailGuard Hail Warranty)' : ')')
   } : {
     economy: _pkg('economy', 'Economy'), standard: _pkg('good', 'Standard'), preferred: _pkg('better', 'Preferred'),
     elite: _pkg('best', 'Elite'), beyond: _pkg('beyond', 'Beyond')
@@ -547,7 +545,7 @@ async function generateWarrantyCertPDF() {
     ${termFeature ? '<div class="feature"><div class="feature-dot"></div>' + escCert(termFeature) + '</div>' : ''}
     <div class="feature"><div class="feature-dot"></div>${escCert(mfgFeature)}</div>
     ${isPreferred ? '<div class="feature"><div class="feature-dot"></div>Transferable to one subsequent owner within 30 days of sale</div>' : ''}
-    ${isElite ? '<div class="feature"><div class="feature-dot"></div>Annual courtesy ' + (_wcCurrentJob.siding ? 'inspection' : 'Roof Check') + ' included</div>' : ''}
+    ${isElite ? '<div class="feature"><div class="feature-dot"></div>Annual courtesy inspection included</div>' : ''}
     ${isElite ? '<div class="feature"><div class="feature-dot"></div>Fully transferable — follows the property</div>' : ''}
     <div class="feature"><div class="feature-dot"></div>${isNbd ? 'Backed by No Big Deal Home Solutions' : ('Backed by ' + escCert(_b.legalName))}</div>
     <div class="feature"><div class="feature-dot"></div>${isNbd ? 'Recorded on file at NBD Home Solutions' : ('Recorded on file at ' + escCert(_b.legalName))}</div>

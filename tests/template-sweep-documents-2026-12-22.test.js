@@ -434,7 +434,7 @@ section('JT3. GAF System Plus prints only on a GAF shingle roof');
   const cb = js('customer-bootstrap.module.js').replace(/\r\n/g, '\n');
   const block = cb.slice(cb.indexOf('  const _tierKey = _jobW ?'), cb.indexOf('\n\n  // Accent is a literal here'));
   const blurb = (rows) => vm.runInNewContext('(() => {' + block + '\nreturn warrantyBlurb; })()', { window: nbd.win, _jobW: null, _jw: null, est: { tier: 'best', rows } });
-  ok('Elite certificate on IKO: no GAF System Plus', blurb([{ code: 'RFG 240-IKO', desc: 'IKO Cambridge Architectural' }]) === '20-year labor warranty · fully transferable + annual Roof Check', blurb([{ code: 'RFG 240-IKO' }]));
+  ok('Elite certificate on IKO: no GAF System Plus', blurb([{ code: 'RFG 240-IKO', desc: 'IKO Cambridge Architectural' }]) === '20-year labor warranty · fully transferable + annual inspection', blurb([{ code: 'RFG 240-IKO' }]));
   ok('Elite certificate on GAF: unchanged', / \+ GAF System Plus$/.test(blurb([{ code: 'RFG 240-GAF-HDZ', desc: 'GAF Timberline HDZ' }])));
 }
 

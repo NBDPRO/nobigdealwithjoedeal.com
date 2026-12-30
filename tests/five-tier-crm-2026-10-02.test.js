@@ -57,7 +57,7 @@ ok('Economy warranty: 1-year labor + manufacturer limited, NO system warranty, n
   /1-year written workmanship/.test(eco) && /limited warranty/.test(eco) && /no system warranty/i.test(eco) && !/lifetime/i.test(eco), eco);
 ok('Economy blurb says 1-year labor', /^1-year labor warranty/.test(C.tierWarrantyBlurb('economy')), C.tierWarrantyBlurb('economy'));
 const bey = C.tierWarrantyText('beyond');
-ok('Beyond warranty: Elite terms + TAMKO HailGuard hail warranty', /fully transferable/.test(bey) && /annual courtesy Roof Check/.test(bey) && /HailGuard hail warranty/.test(bey), bey);
+ok('Beyond warranty: Elite terms + TAMKO HailGuard hail warranty', /fully transferable/.test(bey) && /annual courtesy inspection/.test(bey) && /HailGuard hail warranty/.test(bey), bey);
 // Jo, 2026-10-06 (final): written labor years by package — never "lifetime".
 ok('Good/Better/Best: 5 / 10 / 20-year written labor warranty, never lifetime', ['5', '10', '20'].every((y, i) => new RegExp('^' + y + '-year written workmanship \\(labor\\) warranty').test(C.tierWarrantyText(TIERS[i + 1])) && !/lifetime/i.test(C.tierWarrantyText(TIERS[i + 1]))));
 ok('a rate generation stamp exists (device-saved rates are checked against it)', typeof C._ratesVersion === 'string' && C._ratesVersion.length >= 10);

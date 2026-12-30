@@ -50,7 +50,7 @@ section('1. Another company\'s quote does not promise NBD\'s labor years');
   const n = pdf(N);
   ok('NBD\'s PDF cards are unchanged', n[0].features[2] === 'Labor warranty: 1 year (written)' && n[1].features.includes('Labor warranty: 5 years (written), non-transferable')
     && n[2].features.includes('Labor warranty: 10 years (written), transferable to 1 subsequent owner') && n[2].features.slice(-1)[0] === 'Full tear-off included'
-    && [3, 4].every((i) => n[i].features.includes('Labor warranty: 20 years (written), fully transferable') && n[i].features.slice(-1)[0] === 'Annual courtesy Roof Check'), bullets(n));
+    && [3, 4].every((i) => n[i].features.includes('Labor warranty: 20 years (written), fully transferable') && n[i].features.slice(-1)[0] === 'Annual courtesy inspection'), bullets(n));
 
   // The full-screen "present" view the rep turns to the homeowner.
   const present = (w) => {

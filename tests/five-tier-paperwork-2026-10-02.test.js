@@ -146,7 +146,7 @@ for (const withCfg of [true, false]) {
 
   const bey = text(cert('beyond', [{ code: 'RFG 240-TAMKO-HAIL', name: 'TAMKO HailGuard' }]));
   ok('Beyond cert: BEYOND tier + TAMKO HailGuard hail warranty', /BEYOND TIER/.test(bey) && /HailGuard/.test(bey) && /hail warranty/i.test(bey), bey.slice(0, 400));
-  ok('Beyond cert: Elite workmanship terms (fully transferable + yearly Roof Check)', /fully transferable/.test(bey) && /annual courtesy Roof Check \(a yearly inspection of the roof\)/.test(bey));
+  ok('Beyond cert: Elite workmanship terms (fully transferable + inspections)', /fully transferable/.test(bey) && /annual courtesy inspections/.test(bey));
   const beyNoItems = text(cert('beyond'));
   ok('Beyond cert with no line items still names HailGuard (not the GAF default)', /HailGuard/.test(beyNoItems) && !/GAF Timberline/.test(beyNoItems), beyNoItems.slice(0, 400));
 
@@ -290,7 +290,7 @@ async function printSection() {
     manufacturer: 'TAMKO', manufacturerWarrantyFeature: 'TAMKO HailGuard hail warranty on the shingles (manufacturer terms apply)',
     tierLabel: 'Beyond', tierLabelLong: 'Beyond', tierTerms: 'Lifetime.' })));
   ok('warranty.hbs Beyond: HailGuard hail warranty + Elite perks + TAMKO disclaimer',
-    /TAMKO HailGuard hail warranty/.test(bey) && /Annual courtesy Roof Check/.test(bey) && /TAMKO manufacturer shingle warranty \(including the HailGuard hail warranty\)/.test(bey), bey.slice(-600));
+    /TAMKO HailGuard hail warranty/.test(bey) && /Annual courtesy inspection/.test(bey) && /TAMKO manufacturer shingle warranty \(including the HailGuard hail warranty\)/.test(bey), bey.slice(-600));
 
   const std = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'standard', tierLabel: 'Standard', tierLabelLong: 'Standard', tierTerms: 'x' })));
   // 2026-10-06: the workmanship line is the NBD Pledge, printed apart from the manufacturer line.

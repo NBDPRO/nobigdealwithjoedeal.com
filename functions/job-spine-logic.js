@@ -281,10 +281,9 @@ function apptHeldStage(key) {
   return APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
 }
 
-// NBD's own words for two of these (the same as crm-stages.js, J-111).
+// NBD's own word for one of these (the same as crm-stages.js, J-111).
 // nbd is true only when the job is NBD's (zelle-contact.js isNbdCompany).
 const NBD_STAGE_LABELS = { inspected: 'Roof Check Done' };
-const NBD_ACTION_LABELS = { sched_inspect: 'Schedule Roof Check' };
 function stageLabel(key, nbd) { return (nbd && NBD_STAGE_LABELS[key]) || STAGE_LABELS[key] || key; }
 
 // ── Stage-entry task (port of stage-checklist.js + crm-stages.js) ────────
@@ -364,7 +363,7 @@ function stageEntryTask(stageKey, jobType, todayYmd, nbd) {
   const action = preferredActionFor(stageKey, jobType || null);
   if (!action || !action.id) return null;
   const id = 'stage-' + String(stageKey).slice(0, 60) + '-' + String(action.id).slice(0, 60);
-  const actionLabel = (nbd && NBD_ACTION_LABELS[action.id]) || action.label || String(action.id).replace(/_/g, ' ');
+  const actionLabel = action.label || String(action.id).replace(/_/g, ' ');
   return {
     id,
     doc: {
