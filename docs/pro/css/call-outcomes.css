@@ -1,0 +1,12 @@
+/* call-outcomes.css: "How did the call go?" on a call (js/call-outcomes.js, flag callOutcomes, 2026-12-29). 44px targets. */
+.co-box { margin-top: 10px; }
+.co-head { font-size: 12px; font-weight: 700; color: var(--m); }
+.co-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.co-btn { min-height: 44px; }
+.co-btn.is-on { border-color: var(--orange, #BD5728); color: var(--orange, #BD5728); }
+.co-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; }
+.co-day { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.co-day label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--m); }
+.co-day input { min-height: 44px; font: inherit; }
+.co-msg { font-size: 12px; color: var(--m); }
+.co-msg:not(:empty) { margin-top: 6px; }

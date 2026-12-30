@@ -3,7 +3,9 @@
  *   A. another company, flag OFF (and flag on with no fee configured): invoice, receipt and Payment Agreement
  *      are BYTE-IDENTICAL to goldens. NBD (Joe 2026-12-19, "Print it now"): its invoice states the 3%
  *      credit-card sentence with no switch while CHARGING_LIVE is still false; its receipt and Payment
- *      Agreement are unchanged from the goldens recorded from origin/main before any renderer changed.
+ *      Agreement are unchanged from the goldens recorded from origin/main before any renderer changed
+ *      (nbd.receipt.* and nbd.pa.default re-recorded 2026-12-29: the receipt's footer names the LLC, and the
+ *      agreement asks for checks to the LLC; nothing else moved).
  *   B. computeCardFee: every gate, cap, rounding, strictness.
  *   C. refundFeeCents, paymentRecordFields, disclosureLine (prints with CHARGING_LIVE false since 2026-12-19).
  *   D. documents: the fee line prints only when the payment data carries a fee and the flag is on.

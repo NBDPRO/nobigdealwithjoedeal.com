@@ -14,10 +14,18 @@
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   reputationLoop      → reputation          (js/reputation.js)
+ *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
+ *                                              them, 2026-12-29; the customer page's Conversation section is
+ *                                              loaded by customer-calls.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
+ *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
+ *                                              the customer page loads it from customer-calls.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
+ *                                              against reviews by month, on the Reputation screen; it also needs
+ *                                              reputationLoop, 2026-12-29)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -25,6 +33,11 @@
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
  *                                              needs supplierPricing)
+ *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
+ *                                              follow-up when the customer answered or already got this week's
+ *                                              most; js/follow-up-approve.js: every waiting follow-up in one
+ *                                              list on the Follow-up board, 2026-12-29; the customer page loads
+ *                                              the first two from customer-smart-followup-panel.js)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -34,11 +47,6 @@
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
- *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
- *                                              follow-up when the customer answered or already got this week's
- *                                              most; js/follow-up-approve.js: every waiting follow-up in one
- *                                              list on the Follow-up board, 2026-12-29; the customer page loads
- *                                              the first two from customer-smart-followup-panel.js)
  *   qualifyLeads        → qualifyleads        (js/lead-qualify-logic.js, js/lead-qualify.js:
  *                                              the four first-call questions and the lead
  *                                              sort, J-045, 2026-12-21)
@@ -98,8 +106,11 @@
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
+    conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
+    calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -110,10 +121,10 @@
       'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
+    followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
-    followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
@@ -133,14 +144,17 @@
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     speedToLead: 'speedtolead',
+    customerConversation: 'conversation',
     reputationLoop: 'reputation',
+    callOutcomes: 'calloutcomes',
     estimateFollowBoard: 'estimatefollowboard',
+    reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
+    followUpGuard: 'followupguard',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
-    followUpGuard: 'followupguard',
     weeklyStartUpdate: 'startupdate',
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
