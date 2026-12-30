@@ -257,7 +257,7 @@
    * @param job     { address } — the job's property address only.
    * @param photos  raw CRM /photos docs (selectReportPhotos + toRoofPhoto run here).
    * @param brand   { name, logoUrl, accent, navy, phone, email } — tenant brand.
-   * @param opts    { dateStr, timeZone, summary, nextStep, cleanText }.
+   * @param opts    { dateStr, timeZone, summary, nextStep, cleanText, notTaken: [{ shot, why }] }.
    */
   function buildRoofHealthPhotoReportHtml(job, photos, brand, opts) {
     job = job || {}; brand = brand || {}; opts = opts || {};
@@ -295,6 +295,12 @@
             (f.areas.length ? ' (' + esc(f.areas.slice(0, 4).join(', ')) + ')' : '') + '</li>';
         }).join('') + '</ul>'
       : '<p class="rh-p">No problems were flagged on these photos.</p>';
+
+    // Roof check shots that were skipped, with the reason (photo-lists-data.js, flag jobPhotoLists).
+    var skipped = (opts.notTaken || []).map(function (r) { return { shot: customerText(r.shot), why: customerText(r.why) }; }).filter(function (r) { return r.shot && r.why; });
+    var skippedHtml = skipped.length
+      ? '<h2 class="rh-h rh-h2">Photos not taken</h2><ul class="rh-list">' + skipped.map(function (r) { return '<li><strong>' + esc(r.shot) + '</strong>: ' + esc(r.why) + '</li>'; }).join('') + '</ul>'
+      : '';
 
     var figures = mapped.map(function (p, i) {
       var meta = 'Photo ' + (i + 1) + ' · ' + esc(p.date.label) + (p.onSite ? ' · On-site' : '');
@@ -366,6 +372,7 @@
         '<h2 class="rh-h rh-h2">Condition summary</h2>' +
         areasHtml +
         findingsHtml +
+        skippedHtml +
         (repSummary ? '<p class="rh-p">' + esc(repSummary) + '</p>' : '') +
         '<div class="rh-box rh-next">' +
           '<div class="rh-h rh-next-h">Recommended next step</div>' +
@@ -400,6 +407,15 @@
     if (!lead) return '';
     if (lead.address) return String(lead.address);
     return [lead.street, lead.city, lead.state, lead.zip].filter(Boolean).join(', ');
+  }
+  /** The roof check's skipped shots; [] with the flag off or no reason on the job, and nothing is fetched. */
+  async function skippedShots(lead, photos) {
+    var w = root;
+    if (!(w.NBDFlags && w.NBDFlags.enabled('jobPhotoLists')) || !lead || !lead.roofCheckList || !lead.roofCheckList.why) return [];
+    try {
+      if (!w.NBDPhotoLists && w.ScriptLoader) await w.ScriptLoader.load('js/photo-lists-data.js?v=1');
+      return w.NBDPhotoLists.notTaken(lead, photos, 'roof_check');
+    } catch (e) { console.warn('[roof-health-photos] skipped shots not read:', e && e.message); return []; }
   }
   async function buildFromJobPhotos(leadId, input) {
     var w = root; input = input || {};
@@ -437,7 +453,7 @@
       try { dateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }); } catch (_) {}
       var address = leadAddress(lead);
       var html = buildRoofHealthPhotoReportHtml({ address: address }, picked, brand,
-        { dateStr: dateStr, summary: input.summary || '', nextStep: input.nextStep || '' });
+        { dateStr: dateStr, summary: input.summary || '', nextStep: input.nextStep || '', notTaken: await skippedShots(lead, raw) });
       toast('Building roof report…', 'info');
       var reportId = await Engine.saveReport(leadId, 'roof-health', {
         html: html,

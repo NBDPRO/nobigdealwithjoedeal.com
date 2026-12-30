@@ -12,9 +12,8 @@
  *   2. PhotoEngine (photo-engine.js loaded whole in a vm, Firebase stubbed):
  *      uploadFromFile with an EXIF file; a canvas-style shot without EXIF.
  *   3. customer-bootstrap.module.js uploadSinglePhoto, the real function text
- *      run in a vm with stubbed Storage/Firestore.
- *   4. dashboard-bootstrap.module.js _uploadPhoto (held file, two-line change),
- *      the real function text run in a vm.
+ *      run in a vm over that engine.
+ *   4. dashboard-bootstrap.module.js _uploadPhotos, the same way.
  *   5. capturedAt's readers stay right: it is still a NUMBER (epoch ms), and
  *      customer-photo-hub.js orders a just-uploaded photo (createdAt not yet
  *      resolved) by its upload moment, not by an old EXIF date.
@@ -206,29 +205,20 @@ const DEVICE = new Date(2026, 10, 9, 15, 0, 0).getTime();   // "now" at upload
     if (!m) throw new Error('end not found for ' + startStr);
     return src.slice(i, m.index + m[0].length);
   }
-  // The customer page asks PhotoEngine (the photos bundle it loads first) for
-  // the fields, so its boot file carries one call (review round 2026-11-09:
-  // the customer boot budget had 8 B of room). `engine`: the real PhotoEngine
-  // from loadEngine(), or null for a page whose photos bundle did not load.
+  // Since 2026-12-29 the page writes no record of its own: it hands the file to
+  // PhotoEngine (holdPicked / sendPicked), so the record read here is the
+  // engine's. `engine`: loadEngine(), or null for a page whose photos bundle
+  // did not load.
   async function runCustomerUpload(file, stall, engine) {
-    const fn = sliceFn('docs/pro/js/customer-bootstrap.module.js', 'async function uploadSinglePhoto(item, index) {', /\r?\n\}\r?\n/g);
-    const added = [];
-    const win = {
-      _customerId: 'L1', _currentLead: { id: 'L1', lat: 39.1, lng: -84.5 },
-      auth: { currentUser: { uid: 'u1' } }, _userClaims: { companyId: 'c1' }, db: {}, storage: {},
-      ref: (_s, p) => ({ path: p }),
-      uploadBytesResumable: () => ({ snapshot: { ref: {} }, on: (_e, _p, _err, done) => { setTimeout(done, 0); } }),
-      getDownloadURL: async () => 'https://dl.example/x',
-      serverTimestamp: () => ({ __ts: true }),
-      collection: (_db, c) => ({ path: c }),
-      addDoc: async (c, d) => { added.push(d); return { id: 'P1' }; },
-    };
-    win.PhotoEngine = engine === undefined ? loadEngine(null, stall).PE : engine;
-    const sb = { window: win, console: { log() {}, warn() {}, error() {} }, Date, Promise, Object, setTimeout: stall ? fastCeiling : setTimeout, updateUploadPreviewItem() {}, updateGlobalUploadStatus() {} };
+    const fn = sliceFn('docs/pro/js/customer-bootstrap.module.js', 'function holdPickedPhoto(item) {', /\r?\n\}\r?\n/g)
+      + sliceFn('docs/pro/js/customer-bootstrap.module.js', 'async function uploadSinglePhoto(item, index) {', /\r?\n\}\r?\n/g);
+    const E = engine === undefined ? loadEngine(null, stall) : engine;
+    const win = { _customerId: 'L1', PhotoEngine: E && E.PE };
+    const sb = { window: win, Promise, Object, Error, updateUploadPreviewItem() {}, updateGlobalUploadStatus() {} };
     vm.createContext(sb);
-    const uploadSinglePhoto = vm.runInContext('(' + fn.replace(/^async function uploadSinglePhoto/, 'async function') + ')', sb);
-    await uploadSinglePhoto({ file }, 0);
-    return added[0] || {};
+    await vm.runInContext(fn + ';uploadSinglePhoto', sb)({ file }, 0);
+    const w = E.writes.find((x) => x[0] === 'setDoc');
+    return (w && w[2]) || {};
   }
   await guard(async () => {
     const d = await runCustomerUpload(asFile(exifJpeg()));
@@ -237,37 +227,30 @@ const DEVICE = new Date(2026, 10, 9, 15, 0, 0).getTime();   // "now" at upload
     ok('the canonical ordering fields are untouched (createdAt / date / uploadedAt server time)', d.createdAt && d.createdAt.__ts && d.date && d.uploadedAt);
     const t0 = Date.now();
     const p = await runCustomerUpload(asFile(plainJpeg(), 'x.jpg'));
-    ok('control: no EXIF → capturedAt is the device clock, no geoLocation', typeof p.capturedAt === 'number' && p.capturedAt >= t0 - 5 && p.capturedAtSource === 'device' && !('geoLocation' in p), JSON.stringify({ c: p.capturedAt, s: p.capturedAtSource }));
-    const n = await runCustomerUpload(asFile(exifJpeg()), false, null);
-    ok('no photos bundle (PhotoEngine missing): the doc is still written, as before, with no capturedAt', n.leadId === 'L1' && n.url && !('capturedAt' in n), JSON.stringify(n.capturedAt));
-    const cb = read('docs/pro/js/customer-bootstrap.module.js');
-    ok('the customer boot file reaches photo-exif.js only through PhotoEngine.photoExif (no import of its own)',
-      /window\.PhotoEngine\?\.photoExif\?\.\(file, timestamp\)/.test(cb) && !/photo-exif\.js/.test(cb.replace(/\/\/[^\n]*/g, '')));
+    ok('control: no EXIF → capturedAt is the device clock, no geoLocation', typeof p.capturedAt === 'number' && p.capturedAt >= t0 - 5 && p.capturedAtSource === 'device' && !p.geoLocation, JSON.stringify({ c: p.capturedAt, s: p.capturedAtSource }));
+    const n = await runCustomerUpload(asFile(exifJpeg()), false, null).then(() => '', (e) => e.message);
+    ok('no photos bundle: the photo is refused out loud, never sent with nothing holding it', /photo tools did not load/.test(n), n);
+    ok('the customer boot file has no photo-exif.js import of its own',
+      !/photo-exif\.js/.test(read('docs/pro/js/customer-bootstrap.module.js').replace(/\/\/[^\n]*/g, '')));
   });
 
-  console.log('\n4. dashboard-bootstrap.module.js _uploadPhoto (real function text in a vm)');
+  console.log('\n4. dashboard-bootstrap.module.js _uploadPhotos (real function text in a vm, over the engine)');
   async function runDashUpload(file, stall) {
-    let fn = sliceFn('docs/pro/js/dashboard-bootstrap.module.js', 'async function _uploadPhoto(leadId, file) {', /\r?\n {2}\}\r?\n/g);
-    fn = fn.replace(/import\(\s*'\.\/photo-exif\.js(\?v=\d+)?'\s*\)/g, '__exif()');
-    const added = [];
-    const sb = {
-      window: { _user: { uid: 'u1' }, _userClaims: { companyId: 'c1' } }, __exif: stall ? STALL_EXIF : async () => injected,
-      console: { log() {}, warn() {}, error() {} }, Date, Promise, Object, setTimeout: stall ? fastCeiling : setTimeout,
-      ref: (_s, p) => ({ path: p }), storage: {}, db: {}, uploadBytes: async () => {}, getDownloadURL: async () => 'https://dl.example/x',
-      addDoc: async (c, d) => { added.push(d); return { id: 'P1' }; }, collection: (_db, c) => ({ path: c }), serverTimestamp: () => ({ __ts: true }),
-    };
+    const fn = sliceFn('docs/pro/js/dashboard-bootstrap.module.js', 'async function _uploadPhotos(leadId, files) {', /\r?\n {2}\}\r?\n/g);
+    const E = loadEngine(null, stall);
+    const sb = { window: { PhotoEngine: E.PE } };
     vm.createContext(sb);
-    const up = vm.runInContext('(' + fn.replace(/^async function _uploadPhoto/, 'async function') + ')', sb);
-    const url = await up('L1', file);
-    return { d: added[0] || {}, url };
+    const sent = await vm.runInContext('(' + fn.replace(/^async function _uploadPhotos/, 'async function') + ')', sb)('L1', [file]);
+    const w = E.writes.find((x) => x[0] === 'setDoc');
+    return { d: (w && w[2]) || {}, url: sent.photos.length ? sent.photos[0].url : null };
   }
   await guard(async () => {
     const { d, url } = await runDashUpload(asFile(exifJpeg()));
     ok('the dashboard photo modal writes capturedAt from EXIF', d.capturedAt === TAKEN && d.capturedAtSource === 'exif', JSON.stringify({ c: d.capturedAt, s: d.capturedAtSource }));
     ok('…and geoLocation from EXIF GPS', d.geoLocation && d.geoLocation.source === 'exif');
-    ok('…and still returns the URL and stamps createdAt / storagePath / companyId', url === 'https://dl.example/x' && d.createdAt && d.storagePath && d.companyId === 'c1');
+    ok('…and still returns the photo and stamps createdAt / storagePath / companyId', /^https:\/\/dl\.example\//.test(url) && d.createdAt && d.storagePath && d.companyId === 'c1');
     const p = (await runDashUpload(asFile(plainJpeg(), 'x.jpg'))).d;
-    ok('control: no EXIF → the device clock', typeof p.capturedAt === 'number' && p.capturedAtSource === 'device' && !('geoLocation' in p));
+    ok('control: no EXIF → the device clock', typeof p.capturedAt === 'number' && p.capturedAtSource === 'device' && !p.geoLocation);
     // Review 2026-11-09 defect 4: the photo CSV's uploadedAt column falls back
     // to capturedAt when a doc has no uploadedAt, and this path wrote none, so
     // the column would now show the EXIF capture date. It stamps upload time
@@ -288,7 +271,7 @@ const DEVICE = new Date(2026, 10, 9, 15, 0, 0).getTime();   // "now" at upload
     const r2 = await within(runCustomerUpload(asFile(exifJpeg()), true), 1500);
     ok('customer page: the doc is written on the device clock', r2 !== 'HUNG' && r2.capturedAtSource === 'device' && typeof r2.capturedAt === 'number', r2 === 'HUNG' ? 'upload hung' : JSON.stringify(r2.capturedAtSource));
     const r3 = await within(runDashUpload(asFile(exifJpeg()), true), 1500);
-    ok('dashboard modal: the doc is written (no EXIF fields)', r3 !== 'HUNG' && r3.url === 'https://dl.example/x' && r3.d.leadId === 'L1' && !('geoLocation' in r3.d), r3 === 'HUNG' ? 'upload hung' : JSON.stringify(r3.d));
+    ok('dashboard modal: the doc is written (no EXIF fields)', r3 !== 'HUNG' && !!r3.url && r3.d.leadId === 'L1' && !r3.d.geoLocation, r3 === 'HUNG' ? 'upload hung' : JSON.stringify(r3.d));
   });
 
   console.log('\n5. capturedAt readers');

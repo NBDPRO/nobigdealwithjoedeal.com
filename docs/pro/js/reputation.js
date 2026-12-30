@@ -384,7 +384,7 @@
   if (w.NBDReputation) return;
 
   var overlay = null;
-  var st = { loading: false, error: '', invoices: null, log: null, logLoading: false, google: undefined, saving: false, filter: 'all', logId: '', pick: '', stars: 0, tplKey: 'five', tplFirst: '', last: null, askId: '', askCh: '', askWho: '' };
+  var st = { loading: false, error: '', invoices: null, log: null, logLoading: false, google: undefined, googleBody: null, saving: false, filter: 'all', logId: '', pick: '', stars: 0, tplKey: 'five', tplFirst: '', last: null, askId: '', askCh: '', askWho: '' };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -462,7 +462,8 @@
     if (st.google === undefined) {
       try {
         var res = await w.fetch('/api/google-reviews', { credentials: 'omit' });
-        st.google = googleSummary(res.ok ? await res.json() : null);
+        st.googleBody = res.ok ? await res.json() : null;
+        st.google = googleSummary(st.googleBody);
       } catch (e) { st.google = null; }
       paint();
     }
@@ -566,6 +567,13 @@
     return h;
   }
 
+  // Google reviews with "Draft a reply", and asks against reviews by month (js/review-replies.js): '' until
+  // flag reviewReplies loads it. The Google feed is the platform company's own, so no other company sees it.
+  function replyDraftsHtml() {
+    var R = w.NBDReviewReplies, b = typeof w._brand === 'function' ? (w._brand() || {}) : {};
+    return R ? R.html({ leads: leads(), info: askInfo, seen: function (id) { return seenInfo(st.log && st.log[id]); }, isReceived: isReceived, toMs: toMs, body: st.googleBody, google: b.seal === 'NBD' && !b.notPlatform }) : '';
+  }
+
   function bodyHtml() {
     var h = '<div class="rep-head"><h2 class="rep-title" id="repTitle">Reputation</h2>' +
       '<button type="button" class="rep-x" data-rep-act="close" aria-label="Close">×</button></div>';
@@ -594,7 +602,7 @@
     }).join('') + '</div>';
     h += all.length ? (shown.length ? '<ul class="rep-list">' + shown.map(rowHtml).join('') + '</ul>' : '<p class="rep-empty">Nothing in this view.</p>')
       : '<p class="rep-empty">No finished and paid jobs yet.</p>';
-    return h + templatesHtml();
+    return h + replyDraftsHtml() + templatesHtml();
   }
 
   function paint() {
