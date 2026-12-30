@@ -490,7 +490,7 @@
     var tenant = !!(TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false);
     var lines = function (t) {
       return (TR && typeof TR.warrantyLines === 'function')
-        ? TR.warrantyLines({ tier: t, isNbd: !tenant, lineItems: t === quoted ? d.estimateLineItems : [], extendedWarranty: t === quoted ? d.extendedWarranty : null })
+        ? TR.warrantyLines({ tier: t, isNbd: !tenant, estimate: true, lineItems: t === quoted ? d.estimateLineItems : [], extendedWarranty: t === quoted ? d.extendedWarranty : null })
         : null;
     };
 

@@ -832,7 +832,7 @@
           ${(d.installDate || d.issueDate) ? `<div><dt>Install Date</dt><dd>${esc(longDate(d.installDate || d.issueDate))}</dd></div>` : ''}
           <div><dt>Coverage</dt><dd>${job ? job.coverage : coverageText}</dd></div>
           ${job ? '' : `<div><dt>Manufacturer Warranty</dt><dd>${esc(_mfgTerms)}</dd></div>`}
-          ${job || _mfgRes2.manufacturerName === _mfgRes2.manufacturer + ' shingles' ? '' : `<div><dt>Shingles</dt><dd>${esc(economyDoc(d) ? 'Architectural shingles' : _mfgRes2.manufacturerName)}</dd></div>`}
+          ${job || !_mfgRes2.manufacturer || _mfgRes2.manufacturerName === _mfgRes2.manufacturer + ' shingles' ? '' : `<div><dt>Shingles</dt><dd>${esc(_mfgRes2.manufacturerName)}</dd></div>`}
           <div><dt>Expiration</dt><dd>${esc(job ? job.expiration : d.expirationDate)}</dd></div>
           ${d.workPerformed ? `<div><dt>Work Performed</dt><dd>${esc(d.workPerformed)}</dd></div>` : ''}
           ${job ? '' : `<div><dt>Warranty Tier</dt><dd>${esc(t.label)}</dd></div>`}
