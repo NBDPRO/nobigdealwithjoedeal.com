@@ -103,9 +103,9 @@ async function load(deps, at) {
   const leadSnap = await deps.db.doc(`leads/${quote.leadId}`).get();
   const lead = leadSnap.exists ? leadSnap.data() : null;
   if (!lead) return { page: invalid() };
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
-  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, kyInsurance }, []);
-  if (!Quote.linkMatches(link, model, kyInsurance)) return { page: changed() };
+  const payer = await Quote.payerOf(deps, quote.leadId, lead);
+  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, ...payer }, []);
+  if (!Quote.linkMatches(link, model, payer.kyInsurance)) return { page: changed() };
   const mode = Quote.linkModeFor(deps.stripeKey(), deps.env);
   if (!mode.allowed || mode.livemode !== (link.livemode === true)) return { page: unavailable() };
   return { quote, link, model };
