@@ -235,7 +235,9 @@ service cloud.firestore {
         // The project-page consent tick (2026-11-09): set only by the owner, on an update.
         'projectConsent',
         // Stripe customer link (2026-11-14): server-only (admin SDK), see the update rule.
-        'stripeCustomerId'
+        'stripeCustomerId',
+        // Closed and paid jobs whose record is locked (functions/job-lock.js): server-only, see the update rule.
+        'lockedJobs'
       ]);
     }
     // A customerId whose leading segment is a RESERVED prefix
@@ -256,8 +258,9 @@ service cloud.firestore {
     // The per-JOB referral latch (functions/referral-rewards.js creditJob).
     // A client must never set, clear or change it on a job: clearing it on a
     // closed job would re-arm onReferralJobWrite and pay the bonus twice.
+    // The record lock (functions/job-lock.js, 2026-12-29) is server-owned the same way.
     function jobReferralFieldsOk() {
-      let keys = ['referralRewardOwedAt', 'referralRewardAmount', 'referralRewardLegacy'];
+      let keys = ['referralRewardOwedAt', 'referralRewardAmount', 'referralRewardLegacy', 'recordLock', 'recordUnlock', 'recordLockWaiting'];
       return request.method == 'create'
         ? !request.resource.data.keys().hasAny(keys)
         : !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
@@ -798,6 +801,20 @@ service cloud.firestore {
     function documentSaveFlagUpdateOk() {
       return request.resource.data.get('signedSaveFailed', null) == resource.data.get('signedSaveFailed', null);
     }
+    // Finished-job lock (2026-12-29, functions/job-lock.js, flag jobLock). When a job becomes closed and paid the server
+    // stamps `jobLock` (the job's id) on the photos, reports, estimates, invoices and documents that make up its record,
+    // and lists the job in leads/{id}.lockedJobs. No client writes either; an owner or manager lifts the lock through the
+    // setJobLock callable, which logs it. A record with no stamp (every record while the switch is off, and anything
+    // added after the lock) behaves exactly as before. No extra document read: the stamp is on the record itself.
+    // Null-safe: a delete of a row that no longer exists has no `resource`.
+    function recordUnlocked() {
+      return resource == null || resource.data.get('jobLock', '') == '';
+    }
+    // What may still change on a locked record: who can see it, not what it says.
+    function lockedRecordTouchOk() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['sharedWithHomeowner', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
+    }
     // signatureEvidence (2026-11-18, evidence and clause foundation) is server-owned: the
     // record of who signed from where (IP, user agent), the clause-set version, the
     // document digest and the consent shown. submitSignature and recordInPersonSignature
@@ -809,10 +826,10 @@ service cloud.firestore {
     // linkSeq / linkMintedAt (sign-link panel, 2026-11-18): createSignRequest's per-document link sequence number and mint stamp, server-owned
     // so a rep cannot reset the counter and keep an old signing link alive when making a new one.
     function documentEvidenceCreateOk() {
-      return !request.resource.data.keys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending']);
+      return !request.resource.data.keys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending', 'jobLock']);
     }
     function documentEvidenceUpdateOk() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending'])
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending', 'jobLock'])
         && wetStatusUpdateOk();
     }
     function signedDocumentUpdateOk(leadId) {
@@ -975,6 +992,13 @@ service cloud.firestore {
         && atticScopeRank(request.resource.data.get('scope', '')) >= atticScopeRank(resource.data.get('scope', ''));
     }
 
+    // The job checklists live on the lead and describe its ACTIVE job (finished-job lock, 2026-12-29): while that job is in
+    // lockedJobs they do not change. The "did a checklist change" test is in the lead update rule (leadUpdateOk), which runs
+    // this only when one of them, or the scope, did (expression budget).
+    function checklistsOpen() {
+      return !(resource.data.get('activeJobId', '') in resource.data.get('lockedJobs', []));
+    }
+
     // CREATE (2026-11-14 review): a lead may not be born hidden by someone who
     // could not hide it by an update. Live markers (absent, or false / null)
     // are fine for anyone who may create (the CSV import writes deleted:false);
@@ -1122,11 +1146,14 @@ service cloud.firestore {
           // lead) — and the owed<->paid toggle handled by referralStatusTransitionOk().
           'referralRewardAmount', 'referralAttributedAt', 'referrerLeadId',
           'referralDocId', 'referralRewardOwedAt', 'referredBy', 'referralCodeInvalid',
+          // The finished-job lock (functions/job-lock.js): only the server, through the logged unlock, changes it.
+          'lockedJobs',
           // Multi-job (J1, 2026-09-30): how many jobs earned a bonus. Forging it
           // would defeat the "first job was already paid" legacy guard.
           'referralRewardJobCount'
         ]);
-        return (role == 'admin' && !changed.hasAny(['_test']))
+        return (role == 'admin' && !changed.hasAny(['_test', 'lockedJobs'])
+            && (!changed.hasAny(['jobChecklist', 'roofCheckList', 'afterChecklist']) || checklistsOpen()))
           || (
             (
               (request.auth.uid == r.userId && role != 'viewer')
@@ -1139,7 +1166,10 @@ service cloud.firestore {
             // admin writes it; a manager cannot pin a wrong name that only an admin could then clear.
             && (!changed.hasAny(['secondOwnerName']) || request.auth.uid == r.userId || role == 'company_admin')
             // The scope that cannot be lowered (attic acknowledgment, review 2026-11-18).
-            && (!changed.hasAny(['scope']) || atticScopeNotLowered())
+            // One test for the scope and the job checklists (finished-job lock), so an ordinary save pays for one.
+            && (!changed.hasAny(['scope', 'jobChecklist', 'roofCheckList', 'afterChecklist'])
+                || ((!changed.hasAny(['scope']) || atticScopeNotLowered())
+                  && (!changed.hasAny(['jobChecklist', 'roofCheckList', 'afterChecklist']) || checklistsOpen())))
             // customerId is the key the PUBLIC referral resolver matches on, so
             // a lead whose customerId can be repointed can be aimed at another
             // tenant's customer. Write-once rather than frozen because the
@@ -1168,11 +1198,13 @@ service cloud.firestore {
       allow update: if isAuth() && leadUpdateOk();
       // Jo (2026-11-14, decision a): a manager does not delete a lead, even one
       // they own (ownerSideDeleter's owner branch excludes manager and viewer).
-      allow delete: if (isOwner(resource.data.userId) && ownerSideDeleter(resource.data.userId))
+      // A customer with a locked job is not hard-deleted (its sweep would take the locked record): unlock the job first.
+      allow delete: if (resource == null || resource.data.get('lockedJobs', []).size() == 0)
+        && ((isOwner(resource.data.userId) && ownerSideDeleter(resource.data.userId))
         || isAdmin()
         || (isCompanyAdmin()
             && resource.data.companyId != null
-            && resource.data.companyId == myCompanyId());
+            && resource.data.companyId == myCompanyId()));
       // Decision B: a viewer cannot add a lead to the pipeline either.
       allow create: if isAuth()
         && notViewer()
@@ -1240,6 +1272,28 @@ service cloud.firestore {
       // (webhooks, payments, away hand-backs, voice memos with no source) is
       // now refused to a viewer too; no viewer screen reads them.
       // tests/firestore-rules.call-content-viewers.test.js.
+      // An estimate's change log (flag estimateRecord, 2026-12-29): one line per
+      // save that changed something, written by the browser with its save
+      // (js/estimate-record.js) and never edited after (update, delete: false
+      // below). A closed key list, so no cost or margin figure can ride along;
+      // whole cents; short names; the server's clock.
+      function estimateChangeOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['userId', 'companyId', 'source', 'type', 'event', 'label', 'by', 'estimateId', 'fromId',
+               'oldCents', 'newCents', 'added', 'removed', 'changed', 'addedNames', 'removedNames', 'changedNames', 'createdAt'])
+          && d.event in ['created', 'copied', 'changed', 'sent']
+          && d.createdAt == request.time
+          && d.estimateId is string && d.estimateId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && d.label is string && d.label.size() <= 80
+          && d.get('by', '') is string && d.get('by', '').size() <= 120
+          && d.get('fromId', '') is string && d.get('fromId', '').size() <= 128
+          && d.get('oldCents', 0) is int && d.get('newCents', 0) is int
+          && d.get('added', 0) is int && d.get('removed', 0) is int && d.get('changed', 0) is int
+          && d.get('addedNames', []) is list && d.get('addedNames', []).size() <= 5 && d.get('addedNames', []).join('').size() <= 300
+          && d.get('removedNames', []) is list && d.get('removedNames', []).size() <= 5 && d.get('removedNames', []).join('').size() <= 300
+          && d.get('changedNames', []) is list && d.get('changedNames', []).size() <= 5 && d.get('changedNames', []).join('').size() <= 300
+          && d.get('companyId', null) == get(/databases/$(database)/documents/leads/$(leadId)).data.get('companyId', null);
+      }
       match /activity/{activityId} {
         allow read:  if isAuth() && (isAdmin()
           || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
@@ -1276,6 +1330,9 @@ service cloud.firestore {
                     'door_knock', 'follow_up', 'status_change',
                     'supplement_created', 'lead_created'
                   ])
+              || (request.resource.data.source == 'rep'
+                  && request.resource.data.type == 'estimate_change'
+                  && estimateChangeOk())
               || (request.resource.data.source == 'voicemail'
                   && request.resource.data.type == 'voicemail'))
           && !(request.resource.data.keys().hasAny([
@@ -1562,11 +1619,13 @@ service cloud.firestore {
           && documentSaveFlagUpdateOk()
           && documentEvidenceUpdateOk()
           && signedUploadUpdateOk()
-          && (!documentIsSigned() || signedDocumentUpdateOk(leadId));
+          && (!documentIsSigned() || signedDocumentUpdateOk(leadId))
+          && (recordUnlocked() || lockedRecordTouchOk());
         allow delete: if isAuth() && notViewer()
           && (isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
               || (isCompanyAdmin() && parentLeadInMyCompany(leadId)))
-          && !documentIsSigned();
+          && !documentIsSigned()
+          && recordUnlocked();
       }
 
       // ── WARRANTY CLAIMS (2026-09-15) ───────────────────
@@ -1619,7 +1678,9 @@ service cloud.firestore {
         // Owner side only (2026-11-14): the lead's non-manager owner or a
         // same-company company_admin; a manager deletes no job, even on a lead
         // they own.
+        // A locked job (closed and paid, functions/job-lock.js) is unlocked first.
         allow delete: if isAuth() && notViewer()
+          && (resource == null || resource.data.get('recordLock', null) == null)
           && ((isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
                && request.auth.token.get('role', '') != 'manager')
               || (isCompanyAdmin() && parentLeadInMyCompany(leadId)));
@@ -1738,16 +1799,19 @@ service cloud.firestore {
             && resource.data.companyId != null
             && resource.data.companyId == myCompanyId());
       // notViewer() on the owner branch of every write (decision B, 2026-09-25).
-      allow delete: if (isOwner(resource.data.userId) && notViewer()) || isAdmin();
+      allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
       // Edit-estimate legitimately rewrites the money fields (updateDoc with the
       // rebuilt payload), so DON'T freeze totals — but owner/provenance and the
       // server-stamped view counters must be immutable from the client (else an
       // owner could rewrite userId/createdBy or spoof viewCount/viewedAt to fake
       // engagement). The edit payload (_buildSavePayload) carries none of these
       // keys, so normal edits pass `didNotChange`. Mirrors the /expenses guard.
-      allow update: if (isOwner(resource.data.userId) && notViewer() || estimateStaffEdit())
+      // Finished-job lock (2026-12-29): the platform admin's branch is held to it too.
+      allow update: if ((isOwner(resource.data.userId) && notViewer() || estimateStaffEdit())
             && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'signedPrice'])
-        || isAdmin();
+        || isAdmin())
+        && didNotChange(['jobLock'])
+        && (recordUnlocked() || lockedRecordTouchOk());
       // companyId (when present) must be the caller's tenant — pins it so an
       // owner can't stamp a VICTIM tenant's companyId and inject an estimate
       // into that team's company-scoped rollups. Absent is allowed (legacy /
@@ -1757,7 +1821,8 @@ service cloud.firestore {
             || request.resource.data.companyId == request.auth.token.get('companyId', '')
             || (request.auth.token.get('companyId', '') == ''
                 && ownsTenantByUid(request.resource.data.companyId)))
-        && !('signedPrice' in request.resource.data);
+        && !('signedPrice' in request.resource.data)
+        && !('jobLock' in request.resource.data);
       // signedPrice (review R6-2-2, Jo 2026-10-07) is the price the homeowner
       // SIGNED, which every bill charges until they re-sign. Only the server
       // stamps it when a signature lands (functions/signed-price.js): frozen
@@ -2158,9 +2223,19 @@ service cloud.firestore {
     // paymentBackfill are frozen in the invoice update rule's didNotChange list (one expression each, where three
     // get() comparisons cost several: the rule runs at the 1000-expression budget, 2026-11-15); 'source' may change
     // but never into or out of 'backfill', in any case.
+    // An unchanged source is decided first (2026-12-29): the same answer for every value, and an ordinary write no longer
+    // pays to read and lower both sides. That room is what the finished-job lock below spends.
     function backfillMarksFrozen() {
-      return (request.resource.data.get('source', '') is string && request.resource.data.get('source', '').lower() == 'backfill')
+      return request.resource.data.get('source', '') == resource.data.get('source', '')
+        || (request.resource.data.get('source', '') is string && request.resource.data.get('source', '').lower() == 'backfill')
             == (resource.data.get('source', '') is string && resource.data.get('source', '').lower() == 'backfill');
+    }
+    // Finished-job lock (2026-12-29, recordUnlocked): what a locked invoice BILLS does not change. Payments, proofs,
+    // receipts, reminders, pay links, status, voiding and un-voiding are not in this list, so none of them is blocked.
+    function invoiceRecordLockOk() {
+      return resource.data.get('jobLock', '') == ''
+        || !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['items', 'subtotal', 'tax', 'taxRate', 'total', 'depositAmount', 'invoiceNumber', 'customerName', 'terms', 'notes', 'leadId']);
     }
     // status is one of the words the app writes (the server's own writes skip rules). 'Paid' / 'PAID' / 'paid ' are not
     // words, so they cannot dodge the lowercase 'paid' gates above. An existing odd legacy value may stay as it is.
@@ -2191,7 +2266,7 @@ service cloud.firestore {
     // Written only by the server (the Stripe ledger, refunds, the reversePayment / Connect refund paths): a refund list a
     // browser edits moves Collected, and the idempotency keys are what stop one charge being credited twice.
     function invoiceServerOnlyKeys() {
-      return ['refunds', 'refundedTotal', 'refundReopenedTotal', 'stripeCreditKeys', 'paidIntentIds', 'supersededPayments', 'reconciliations'];
+      return ['refunds', 'refundedTotal', 'refundReopenedTotal', 'stripeCreditKeys', 'paidIntentIds', 'supersededPayments', 'reconciliations', 'jobLock'];
     }
     function invoiceCarriesMoney(r) {
       return !(r.get('payments', []) is list) || r.get('payments', []).size() > 0
@@ -2522,13 +2597,16 @@ service cloud.firestore {
       function photoPathFieldOk(field) {
         return ownPhotoObject(request.resource.data.get(field, null));
       }
+      // jobLock: the finished-job lock (recordUnlocked). A locked photo can still be shared with or hidden from the
+      // homeowner. A NEW photo on a locked job is a create, which carries no stamp, so it is never held up here.
       allow update: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin())
-        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes'])
+        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes', 'jobLock'])
+        && (recordUnlocked() || lockedRecordTouchOk())
         && writeOnce('originalUrl') && writeOnce('originalStoragePath')
         && leadIdStable()
         && (didNotChange(['storagePath']) || photoPathFieldOk('storagePath'))
         && (didNotChange(['thumbStoragePath']) || photoPathFieldOk('thumbStoragePath'));
-      allow delete: if (isOwner(resource.data.userId) && notViewer()) || isAdmin();
+      allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
       // CREATE (2026-10-05): a photo that names a lead must name one the
       // writer owns or can reach in their own tenant — the flat collection
       // used to take any leadId, planting a photo in another tenant's
@@ -2538,6 +2616,7 @@ service cloud.firestore {
         && request.resource.data.get('source', '') != 'homeowner'
         && request.resource.data.get('originalSha256', null) == null
         && request.resource.data.get('originalBytes', null) == null
+        && !('jobLock' in request.resource.data)
         && photoPathFieldOk('storagePath')
         && photoPathFieldOk('thumbStoragePath')
         && photoPathFieldOk('path')
@@ -4534,6 +4613,35 @@ service cloud.firestore {
         allow create, update: if subJobAccess() && subJobOk();
       }
 
+      // ── CREW DAYS (2026-12-29, flag jobProfitStack) ──
+      // companies/{companyId}/crewDays/{id}: one crew on one job on one date: the crew or
+      // sub's name, how many people, a full or a half day. A count of days on the job, so no
+      // hours, no location and no money key may ride along. It sits beside the job's costs, so
+      // the same people as subJobs above and nobody else: the solo owner or the company's
+      // company_admin / manager. Never a viewer, a sales_rep or another tenant. An entry is
+      // not edited: remove it and add the right one.
+      match /crewDays/{dayId} {
+        function crewDayAccess() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId));
+        }
+        function crewDayOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'date', 'name', 'people', 'half', 'createdAt', 'createdBy'])
+            && d.keys().hasAll(['leadId', 'date', 'name', 'people', 'half', 'createdAt', 'createdBy'])
+            && d.leadId is string && d.leadId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && d.date is string && d.date.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+            && d.name is string && d.name.size() > 0 && _subTextOk(d, 'name', 80)
+            && d.people is int && d.people >= 1 && d.people <= 30
+            && d.half is bool
+            && d.createdAt == request.time && d.createdBy == request.auth.uid;
+        }
+        allow read, delete: if crewDayAccess();
+        allow create: if crewDayAccess() && crewDayOk();
+        allow update: if false;
+      }
+
       // ── COMPANY DOCUMENTS (own-document expiry, 2026-10-18) ──
       // companies/{companyId}/companyDocs/{docId}: the company's OWN papers that
       // expire (GL certificate, workers' comp, licenses, manufacturer certs,
@@ -4887,7 +4995,7 @@ service cloud.firestore {
       // balanceDue/amountPaid/status).
       // The platform admin skips the invoice checks for everything EXCEPT money (Joe, 2026-11-14: even the top-level
       // account leaves a trail on money; a payment is fixed through reversePayment).
-      allow update: if (
+      allow update: if invoiceRecordLockOk() && ((
           (
             (isOwner(resource.data.createdBy) && notViewer())
             || (isCompanyStaff()
@@ -4920,12 +5028,12 @@ service cloud.firestore {
         )
         // The platform admin's own branch is tried second (2026-11-16, the expression budget): an owner's write, the
         // platform admin's on an invoice they made included, is decided by the branch above without paying for this one.
-        || (isAdmin() && invoiceMoneyUntouched());
+        || (isAdmin() && invoiceMoneyUntouched()));
       // An invoice that carries money is never hard-deleted from a browser, by anyone (Joe, 2026-11-14: money keeps its
       // trail). The owner side voids it instead (invoiceVoidOwnerOk), which keeps the record.
       // An invoice that billed supplements (supplementIds) is the owner side's to delete (second security pass M-A,
       // 2026-11-14): deleting a throwaway invoice must not leave those supplements stamped "billed" with no bill.
-      allow delete: if (resource == null || !invoiceCarriesMoney(resource.data))
+      allow delete: if (resource == null || !invoiceCarriesMoney(resource.data)) && recordUnlocked()
         && (isAdmin()
             || (isOwner(resource.data.createdBy) && notViewer()
                 && (resource.data.get('supplementIds', []).size() == 0 || backfillWriterOk()))
@@ -5033,12 +5141,13 @@ service cloud.firestore {
         && request.resource.data.companyId.size() > 0
         && (request.resource.data.companyId == myCompanyId()
             || (request.auth.token.get('companyId', '') == ''
-                && ownsTenantByUid(request.resource.data.companyId)));
-      allow update: if isAdmin();
+                && ownsTenantByUid(request.resource.data.companyId)))
+        && !('jobLock' in request.resource.data);
+      allow update: if isAdmin() && didNotChange(['jobLock']) && recordUnlocked();
       // Owners must be able to delete their own saved reports — the My
       // Reports list exposes a delete button to every owner, and admin-only
       // delete left it permanently failing (NEW-D11).
-      allow delete: if (isOwner(resource.data.userId) && notViewer()) || isAdmin();
+      allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
     }
 
     // ── INVITES (admin-SDK only) ─────────────────────

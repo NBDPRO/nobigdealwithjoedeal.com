@@ -84,6 +84,7 @@ function firstNameOf(lead) {
 const MERGE_OK = Object.freeze({
   day: /^(today|tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/,
   time: /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/,
+  until: /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/,
 });
 function fillLine(line, merge) {
   const m = merge || {};
@@ -100,7 +101,7 @@ function fillLine(line, merge) {
  * @param {string} key a TEMPLATE_KEYS entry
  * @param {object} lead stored lead (only firstName is read)
  * @param {string[]} names L.companyNames(profile, isNbd)
- * @param {{day?:string, time?:string}} [merge] server-computed appointment words, for lines with {day} / {time}
+ * @param {{day?:string, time?:string, until?:string}} [merge] server-computed appointment words, for lines with {day} / {time}; until = the end of a two-hour arrival window
  * @returns {{body:string, reason:string}|{error:string, code:string}}
  */
 function buildLeadTextDraft(key, lead, names, merge) {
@@ -108,7 +109,7 @@ function buildLeadTextDraft(key, lead, names, merge) {
   const t = ALL_TEMPLATES[key];
   const company = (names || []).filter(Boolean)[0] || '';
   if (!company) return { error: 'The company has no name set on its profile, so a text cannot say who it is from.', code: 'no_company_name' };
-  const line = fillLine(t.line, merge);
+  const line = fillLine((merge && merge.until && t.windowLine) || t.line, merge);
   if (line == null) return { error: 'No appointment time was found for this customer, so the reminder could not be drafted.', code: 'no_appointment' };
   const first = firstNameOf(lead);
   const body = (first ? 'Hi ' + first + ', this is ' : 'Hi, this is ') + company + '. ' + line;
