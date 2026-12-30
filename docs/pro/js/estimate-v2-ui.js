@@ -6801,6 +6801,17 @@
   // Tries the renderPdf callable first. Returns true on success so
   // the legacy formatter path can short-circuit. Throws on real
   // errors (which the caller catches and falls back from).
+  // The estimate check (J-104, estimate-check.js): true = open the PDF. It warns; it never changes the estimate.
+  async function _estimateCheck(paper, estimate, html, server) {
+    // Loaded on first use: the bundle lists are boot bytes on every page load.
+    if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+    if (!window.NBDEstimateCheck) {
+      if (typeof window.showToast === 'function') window.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
+      return true;
+    }
+    return window.NBDEstimateCheck.clear({ paper, html, server, estimate, permitNeeded: state.permitNeeded, rateAdd: _floorRateAdd() });
+  }
+
   async function _tryServerRenderEstimate(format, estimate, meta, previewHtml) {
     if (!window._functions || !window._httpsCallable) {
       const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
@@ -6846,6 +6857,7 @@
     }
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
+    if (!(await _estimateCheck('server', estimate, previewHtml, data.printed))) return true; // back to the builder
 
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       window.NBDDocViewer.open({
@@ -8314,6 +8326,11 @@
       }
     }
 
+    if (!inHouse) {
+      const paper = format === 'insurance-scope' ? 'itemized' : (format === 'claim-version' || format === 'plain-scope') ? 'scope' : 'quote';
+      if (!(await _estimateCheck(paper, estimate, result.html))) return;
+    }
+
     // Route through the Universal Document Viewer so the user
     // can Save, Email, Print, or Download PDF without being
     // dumped into a blank popup with no way back.
@@ -8339,6 +8356,7 @@
       window.NBDDocViewer.open({
         html: result.html,
         title: _docTitle + titleSuffix,
+        emailSubject: _insurerSubject(format, estimate, meta),
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
@@ -8363,6 +8381,17 @@
   // (same function the classic builder uses, so V2 estimates
   // appear in the existing Estimates list + customer records)
   // ═════════════════════════════════════════════════════════
+
+  // The three scopes written for the insurer carry the claim in their email's subject (claim-core.js), on an insurance
+  // job only: the itemized copy of a cash job goes to the homeowner.
+  function _insurerSubject(format, estimate, meta) {
+    const parts = (window.EstimateFinalization || {}).docParts;
+    if (['insurance-scope', 'claim-version', 'plain-scope'].indexOf(format) === -1 || !window.ClaimCore
+        || !parts || !parts.isInsuranceJob(estimate, meta)) return '';
+    const lead = parts.quoteLead({ leadId: state.leadId, customer: state.customer }) || {};
+    return window.ClaimCore.emailSubject({ claimNumber: (state.claim && state.claim.number) || lead.claimNumber,
+      address: (state.customer && state.customer.address) || lead.address }, 'scope of work');
+  }
 
   // Resolves to the saved estimate id, or null when nothing was saved
   // (Send to homeowner / Sign on this phone need the id; the Save button

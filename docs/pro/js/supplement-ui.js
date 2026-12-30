@@ -848,6 +848,10 @@
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open({
           title: 'Supplement #' + _currentSupplement.version + ' — preview',
+          emailSubject: window.ClaimCore ? window.ClaimCore.emailSubject({
+            claimNumber: ins.claimNumber || pe.claimNumber || (pe.claim && pe.claim.number) || '',
+            address: pe.customerAddress || pe.address || '',
+          }, 'supplement ' + _currentSupplement.version) : '',
           html,
         });
       } else {

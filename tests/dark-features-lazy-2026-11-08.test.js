@@ -39,6 +39,7 @@ const FEATURES = {
   speedToLead: ['speedtolead', 'docs/pro/js/speed-to-lead.js'],
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
+  reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
@@ -183,7 +184,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
   const er = (B.estimaterecord || []).map(base);
   ok('estimaterecord loads its sheet, the change order reader, the rules, then the screen', er.join() === 'css/estimate-record.css,js/change-order-paper.js,js/estimate-record-logic.js,js/estimate-record.js', er);
-  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations' && f !== 'estimateRecord' && f !== 'serviceAreaAndWindows').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  // A sheet a bundle brings is not also loaded by dashboard.html, so it is never fetched twice (2026-12-30; replaces a hand-kept list of names).
+  const sheets = new Set(require('./lib/src-kit').parseTags(read('docs/pro/dashboard.html')).$$('link').map((l) => path.basename(String(l.attrs.href || l.attrs['data-href'] || '').split('?')[0])));
+  ok('no bundle brings a sheet that dashboard.html already loads', sheets.size > 20 && Object.keys(FEATURES).every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s) || !sheets.has(path.basename(base(s))))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');

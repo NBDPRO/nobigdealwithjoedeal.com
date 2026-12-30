@@ -1146,6 +1146,12 @@ window.NBDDocGen = {
     }
     // Fail-closed send check on the rendered text: a [Bracket] or {{token}} left in the document.
     if (!this._docSendGate(type, data, html)) return;
+    // The estimate check (J-104, estimate-check.js): a proposal is a priced estimate the homeowner signs. It warns only.
+    if (type === 'proposal' && !data._isBlankPreview && !data._handFill && (window.NBDEstimateCheck || window.ScriptLoader)) {
+      if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+      if (!window.NBDEstimateCheck) { if (typeof showToast === 'function') showToast('This estimate was not checked. Read it through before it goes out.', 'warning'); }
+      else if (!(await window.NBDEstimateCheck.clear({ paper: 'proposal', html, lines: [], pledge: this._jobWarrantyText(data) === null }))) return;
+    }
     // Blank-preview watermark. Set by _blankifyDocData() on
     // customer.html when the rep uses the "Preview blank template"
     // escape hatch (either from the doc-template ⓘ icon or the
@@ -1322,6 +1328,7 @@ window.NBDDocGen = {
         title: typeName + (customerName ? ' — ' + customerName : ''),
         filename: _filename,
         savedSigs: _savedSigs,
+        emailSubject: (window.ClaimCore && !data._isBlankPreview) ? window.ClaimCore.paperSubject(type, { claimNumber: data.claimNumber, address: data.address || (data.customer && data.customer.address), jobType: data.jobType }) : '',
         ...(_consent ? { consent: _consent } : {}),
         // Signatures PR4: remote signing. Only for signable docs tied to a
         // lead. Awaits the doc's persist (so it has a real docId/htmlPath),

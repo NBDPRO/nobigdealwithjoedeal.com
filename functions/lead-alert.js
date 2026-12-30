@@ -252,7 +252,7 @@ function emailHtml(label, source, s, leadId, name, notice) {
 function smsBody(label, source, s, seal, notice) {
   // Suppress the seal token when the tenant has none — never render a bare
   // gap, and never substitute 'NBD' on a tenant's alert.
-  const lines = [`🔔 ${seal ? seal + ' ' : ''}lead — ${label}${source ? ` (${source})` : ''}`, `${s.name} · ${s.phone}`];
+  const lines = [`🔔 ${seal ? seal + ' ' : ''}lead — ${label}${source ? ` (${source})` : ''}`, `${s.name} · ${s.phone || s.email}`];
   // A notice leads the text so it survives the 480-char cut and the lock screen.
   if (notice && notice.sms) lines.unshift(notice.sms);
   if (s.address) lines.push(s.address);
@@ -910,6 +910,8 @@ function alertPlanPublic(collection, data) {
   if (L.isStartedEstimate(collection, data)) {
     return { alert: true, collection, data, opts: { ack: false, label: STARTED_ESTIMATE_LABEL } };
   }
+  // A website message (2026-12-29): Joe is alerted, nothing answers the sender.
+  if (L.isMessageBox(collection, data)) return { alert: true, collection, data, opts: { ack: false, label: 'Website message' } };
   return { alert: true, collection, data, opts: {} };
 }
 
