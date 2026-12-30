@@ -32,7 +32,7 @@ const TenantOps = require('./tenant-ops-logic');
 
 const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const NBD_REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const NBD_REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 

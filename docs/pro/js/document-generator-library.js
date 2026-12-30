@@ -285,7 +285,7 @@
         ', and only to the extent stated above.</div>' +
       T.sigBlock([repLine(B, co)], d) +
       notary +
-      T.footer('Lien Waiver No. ' + docNumber)
+      T.footer('Lien Waiver No. ' + docNumber, true)
     );
   };
 
@@ -563,23 +563,38 @@
     var scope = d.scopeOfWork || d.projectDescription || '';
     var carrier = d.insCarrier || d.insuranceCompany || '';
 
-    var yours = [
-      'Report the damage to your insurance company and decide whether to file a claim.',
+    // Before the homeowner has a claim number this is a pre-claim letter: the
+    // set wording, and nothing that asks for a claim to be filed (2026-12-29).
+    var claimed = !!String(d.claimNumber || '').trim();
+    var yours = claimed ? [
       'Meet your insurance adjuster, ask your insurer your questions, and read every letter they send you.',
       'Read your insurer’s written decision and decide how you want to go ahead.',
       'Pay your deductible. It is yours to pay, and we will never offer to pay, waive or rebate it.'
+    ] : [
+      'Read our estimate and ask us anything about the work or the price.',
+      'Decide whether to submit it to your insurance company. That choice is yours, and we will not make it for you.',
+      'Take questions about coverage to your insurer or agent.',
+      'If you make a claim, pay your deductible. It is yours to pay, and we will never offer to pay, waive or rebate it.'
     ];
-    var ours = [
+    var ours = claimed ? [
       'Inspect your roof and photograph the damage we find.',
       'Write a line-item estimate for the repair. You can give our estimate and photos to your insurer yourself.',
-      'If you ask us to, meet your adjuster at your home after you have filed, to point out the damage we documented.',
+      'If you ask us to, we can be at the home to point out the damage we documented.',
+      'If we find more damage once work starts, update our estimate and give it to you.',
+      'Do the work you hire us to do, and stand behind it with our written warranty.'
+    ] : [
+      'Inspect your roof and photograph the damage we find.',
+      'Write a line-item estimate for the repair.',
       'If we find more damage once work starts, update our estimate and give it to you.',
       'Do the work you hire us to do, and stand behind it with our written warranty.'
     ];
-    var steps = [
-      'Call your insurance company to report the damage. Write down your claim number.',
+    var steps = claimed ? [
       'Your insurer sends an adjuster to inspect. Tell us the date if you would like us there too.',
       'Your insurer sends you a written decision explaining what it covers.',
+      'If you decide to go ahead, you sign a contract with us that shows the price, the work and when payments are due.',
+      'We schedule the work, finish it, and walk the job with you.'
+    ] : [
+      'Read the estimate and decide how you want to go ahead.',
       'If you decide to go ahead, you sign a contract with us that shows the price, the work and when payments are due.',
       'We schedule the work, finish it, and walk the job with you.'
     ];
@@ -599,7 +614,8 @@
       '<p class="lib-sub">' + esc(d.homeownerName) + ' &middot; ' + esc(d.address) + '</p>' +
       '<div class="lib-intro"><p>' + (first ? 'Dear ' + esc(first) + ',' : 'Hello,') + '</p>' +
         '<p>Thank you for having us out. This letter explains what we found, who does what from here, and what happens next. ' +
-        'Your insurance claim is between you and your insurance company. Our job is to document the damage, give you an honest estimate, and do the repair if you hire us.</p></div>' +
+        (claimed ? 'Your insurance claim is between you and your insurance company. ' : '') + 'Our job is to document the damage, give you an honest estimate, and do the repair if you hire us.</p>' +
+        (claimed ? '' : '<p>' + esc("Here is our estimate for the work and what it costs. You may have insurance that can handle this, but it's up to you whether to submit it, and coverage depends on your policy.") + '</p>') + '</div>' +
       (scope ? '<div class="section"><div class="section-title">What we found and recommend</div><p class="lib-body">' + esc(scope) + '</p></div>' : '') +
       (carrier || d.claimNumber || d.dateOfLoss ? '<div class="section">' + kv([
         ['Your insurance company', carrier], ['Your claim number', d.claimNumber || ''], ['Date of loss', T.longDate(d.dateOfLoss || '')]

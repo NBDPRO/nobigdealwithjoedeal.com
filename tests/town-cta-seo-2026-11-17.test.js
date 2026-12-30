@@ -112,9 +112,9 @@ section('4. hail-damage town pages (merged into storm-damage-<town>, 2026-11-26)
   const m = docs.get('docs/services/storm-damage-mt-orab-oh.html');
   const faq = m.$$('.faq-a').map((e) => squash(e.text)).join(' ');
   ok('Mt. Orab FAQ no longer says an inspection settles whether a claim is worth pursuing', !faq.includes('definitively'), faq.slice(0, 200));
-  ok('Mt. Orab FAQ says what the inspection documents instead', faq.includes('documents what is on your roof, with photos, so you can decide whether to file a claim'));
+  ok('Mt. Orab FAQ says what the inspection documents instead', faq.includes('documents what is on your roof, with dated photos and a line-item estimate'));
   const ld = m.$$('script[type="application/ld+json"]').map((s) => s.html).join(' ');
-  ok('Mt. Orab FAQPage JSON-LD carries the same reworded answer', ld.includes('so you can decide whether to file a claim') && !ld.includes('definitively'));
+  ok('Mt. Orab FAQPage JSON-LD carries the same reworded answer', ld.includes('documents what is on your roof, with dated photos and a line-item estimate') && !ld.includes('definitively'));
 }
 
 section('5. town pages: one title pattern, own description, own Cincinnati H1');
@@ -153,9 +153,10 @@ section('6. follow-ups: unsourced / outcome wording, breadcrumbs, remaining book
   ok('Florence hero no longer claims "busiest roofing market" or that other contractors won\'t cross the river', !flo.includes('busiest') && !flo.includes('cross the river') && flo.includes('same pricing'), flo);
   const cl = docs.get('docs/services/storm-damage-clarksville-oh.html');
   const clText = cl.$$('.faq-a').map((e) => squash(e.text)).join(' ') + cl.$$('script[type="application/ld+json"]').map((e) => e.html).join(' ');
-  ok('Clarksville no longer says "you have a claim right" or "definitively"', !clText.includes('claim right') && !clText.includes('definitively') && clText.includes('so you can decide whether to file a claim'));
+  ok('Clarksville no longer says "you have a claim right" or "definitively"', !clText.includes('claim right') && !clText.includes('definitively')); // 2026-12-29 (J-114): no filing line either
   const an = squash(docs.get('docs/services/roof-repair-anderson-township-oh.html').$$('.inc-item').map((e) => e.text).join(' | '));
-  ok('Anderson Twp roof-repair scope no longer says it identifies if a claim is worth pursuing', !an.includes('worth pursuing') && an.includes('documents the damage so you can decide whether to file a claim'));
+  // 2026-12-29 (J-114): the scope line now ends at what gets documented, with no word on filing.
+  ok('Anderson Twp roof-repair scope no longer says it identifies if a claim is worth pursuing', !an.includes('worth pursuing') && /Storm damage check with dated photos/.test(an));
   const hail = pages.filter((r) => /^docs\/services\/storm-damage-[a-z-]+-(oh|ky)\.html$/.test(r));
   const crumb = hail.filter((r) => { const d = docs.get(r); return d.$$('.breadcrumb span, .breadcrumb a').some((e) => squash(e.text).startsWith('Hail Damage Repair')) || d.$$('script[type="application/ld+json"]').some((e) => e.html.includes('Hail Damage Repair')); });
   ok(hail.length + ' hail & storm town pages: no "Hail Damage Repair" breadcrumb left over', hail.length >= 26 && crumb.length === 0, crumb.slice(0, 3).join(', '));

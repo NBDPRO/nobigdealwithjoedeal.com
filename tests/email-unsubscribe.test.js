@@ -175,7 +175,7 @@ function makeWorld(opts) {
     './integrations/upstash-ratelimit': limiter,
     './integrations/_shared': { secretOr: (s, d) => d },
     './integrations/heartbeat': { onSchedule: (o, h) => ({ __opts: o, __handler: h }) },
-    './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false },
+    './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false, isMessageBox: () => false },
   };
   return { stubs, docs, events, writes, sends, adds, logs };
 }

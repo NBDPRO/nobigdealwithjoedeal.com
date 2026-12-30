@@ -143,8 +143,9 @@ const V3_TAIL = 'Message frequency varies. Message & data rates may apply. '
 // v4 (2026-12-29, J-097): the forms where someone asks for work also name the
 // automatic text after a missed call. Storm Alerts stays on v3: that sign-up is
 // for storm texts only.
+const MISSED_CALL_WORDS = 'an automated text if we miss a call from that number';
 const V4_TYPES = 'appointment confirmations and reminders, estimate and project updates, '
-  + 'an automated text if we miss a call from that number, and replies to my questions. ';
+  + MISSED_CALL_WORDS + ', and replies to my questions. ';
 const CONSENT_TEXTS = Object.freeze({
   // /storm-check, /roof-score, /storm-report (all /roof-check since 2026-11-25), and (from 2026-10-03) /inspect,
   // /storm-alerts, the homepage form and the on-page quick form.
@@ -194,6 +195,17 @@ const CONSENT_TEXTS = Object.freeze({
   'tcpa-estimate-v4-2026-12-29':
     V3_HEAD + 'my estimate request, including ' + V4_TYPES + V3_TAIL,
 });
+/**
+ * Did the words this person agreed to name the automatic missed-call text? Read
+ * from the stored wording itself, so a later version that drops those words stops
+ * counting by itself. v1 to v3 and Storm Alerts never named it (the carrier
+ * sign-up, J-097: only people who agreed to the wording that names it get one).
+ */
+function namesMissedCallText(version) {
+  return typeof version === 'string' && Object.prototype.hasOwnProperty.call(CONSENT_TEXTS, version)
+    && CONSENT_TEXTS[version].includes(MISSED_CALL_WORDS);
+}
+
 // Another company's own consent (2026-12-15, missed-call texts on each
 // company's own number). Every version above names No Big Deal Home
 // Solutions, so none of them is consent to a text from any other company.
@@ -308,6 +320,7 @@ module.exports = {
   parseSubmittedConsent,
   hasWrittenConsent,
   hasCompanyConsent,
+  namesMissedCallText,
   smsAckGate,
   consentVersionForKind,
   consentVersionShown,

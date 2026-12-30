@@ -1,0 +1,68 @@
+{{!--
+  CREW SHEET (2026-12-29). The crew's build sheet from the signed estimate, in
+  build order: what goes on, how much, where, how, and the photos to take.
+  Payload: functions/crew-sheet-pdf.js build() and nothing else. No price, cost,
+  homeowner contact, claim detail or office line reaches this template.
+--}}
+<section class="cs-top avoid-break">
+  <div class="eyebrow">Crew sheet</div>
+  <h1>{{address}}</h1>
+  <p class="meta">{{#if signed}}From the estimate signed {{signed}}. {{/if}}Printed {{made}}.</p>
+</section>
+
+{{#if warnings.length}}
+<div class="cs-warn avoid-break">
+  <strong>Check before the crew starts</strong>
+  <ul>{{#each warnings}}<li>{{this}}</li>{{/each}}</ul>
+</div>
+{{/if}}
+{{#if agrees}}<p class="meta">Every line agrees with the crew sheet saved on this job.</p>{{/if}}
+
+<div class="kv-grid">
+  {{#each facts}}
+  <div class="kv"><div class="kv-label">{{this.label}}</div><div class="kv-value">{{this.value}}</div></div>
+  {{/each}}
+</div>
+
+<h2>The build, in order</h2>
+<p class="meta">{{quantityNote}}</p>
+{{#if spanishFollow}}<p class="meta cs-es">{{spanishFollow}}</p>{{/if}}
+
+{{#each stages}}
+<h3 class="keep-with-next">{{this.name}}</h3>
+<table class="cs-lines">
+  <thead><tr><th>Line</th><th>Product, place and how</th><th>Photos</th></tr></thead>
+  <tbody>
+    {{#each this.rows}}
+    <tr class="avoid-break">
+      <td><strong>{{this.name}}</strong><div class="cs-qty">{{this.quantity}}</div>{{#if this.codeRef}}<div class="cs-small">{{this.codeRef}}</div>{{/if}}</td>
+      <td>
+        <strong>{{this.product}}</strong>
+        {{#if this.spanish}}<div class="cs-es">{{this.spanish}}</div>{{/if}}
+        {{#if this.where}}<div>{{this.where}}</div>{{/if}}
+        {{#if this.how.length}}<ul>{{#each this.how}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+        {{#if this.note}}<div class="cs-small">{{this.note}}</div>{{/if}}
+      </td>
+      <td>{{#each this.photos}}<div class="cs-photo"><span class="cs-box"></span>{{this}}</div>{{/each}}</td>
+    </tr>
+    {{/each}}
+  </tbody>
+</table>
+{{/each}}
+
+{{#if materials.length}}
+<h2 class="keep-with-next">Materials on this job’s orders</h2>
+<table class="cs-materials">
+  <tbody>
+    {{#each materials}}
+    <tr class="avoid-break"><td>{{this.name}}{{#if this.spanish}}<div class="cs-es">{{this.spanish}}</div>{{/if}}</td><td class="num">{{this.quantity}}</td></tr>
+    {{/each}}
+  </tbody>
+</table>
+{{/if}}
+
+{{#if garage}}<p>{{garage}}</p>{{/if}}
+{{#if notes}}
+<h2 class="keep-with-next">Notes for the crew</h2>
+<p>{{notes}}</p>
+{{/if}}

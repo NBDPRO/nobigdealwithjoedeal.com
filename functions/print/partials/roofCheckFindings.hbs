@@ -1,0 +1,81 @@
+{{!--
+  Roof Condition Report, facts and findings apart (flag roofCheckFindings, off; 2026-12-29).
+
+  `check` is built by report() in docs/pro/js/roof-check-findings.js, the same object the on-screen report is
+  drawn from, so the page and the PDF cannot say different things. Every word printed here comes from it.
+  Add no sentence to this file: add it to WORDS there. tests/roof-check-findings-2026-12-29.test.js compares the two.
+--}}
+{{#if @root.check.rows.length}}
+<section class="page-break">
+  <h1>{{@root.check.words.title}}</h1>
+  <p class="rf-head">{{@root.check.headline}}</p>
+  <p>{{@root.check.counts}}</p>
+  {{#each @root.check.groups}}
+  <h2 class="keep-with-next">{{this.title}}</h2>
+  <ul class="rf-sum">
+    {{#each this.items}}
+    <li><strong>{{this.part}}</strong> {{#if this.condition}}<span class="sev {{severityClass this.condition}}">{{this.condition}}</span>{{/if}}{{#if this.text}}<div>{{this.text}}</div>{{/if}}</li>
+    {{/each}}
+  </ul>
+  {{/each}}
+</section>
+{{/if}}
+
+{{#if @root.property.length}}
+<section class="page-break">
+  <h2>Property Overview</h2>
+  <div class="kv-grid">
+    {{#each @root.property}}
+    <div class="kv">
+      <div class="kv-label">{{this.label}}</div>
+      <div class="kv-value">{{this.value}}</div>
+    </div>
+    {{/each}}
+  </div>
+</section>
+{{/if}}
+
+{{#if @root.check.rows.length}}
+<section class="page-break">
+  <h1>{{@root.check.words.parts}}</h1>
+  <p>{{@root.check.words.intro}} {{@root.check.words.scale}}</p>
+  {{#each @root.check.rows}}
+  <div class="rf-part">
+    <h2>{{this.part}}</h2>
+    <div class="rf-cols">
+      <div class="rf-text">
+        {{#if this.saw}}<div class="rf-label">{{@root.check.words.saw}}</div><p>{{this.saw}}</p>{{/if}}
+        {{#if this.limit}}<div class="rf-label">{{@root.check.words.limit}}</div><p>{{this.limit}}</p>{{/if}}
+        <div class="rf-label">{{@root.check.words.think}}</div>
+        <p><span class="sev {{severityClass this.condition}}">{{#if this.condition}}{{this.condition}}{{else}}{{@root.check.words.noCondition}}{{/if}}</span> {{this.think}}</p>
+      </div>
+      {{#if this.first}}<div class="rf-pic">{{> roofCheckPhoto this.first}}</div>{{/if}}
+    </div>
+    {{#if this.rest.length}}<div class="photo-grid three">{{#each this.rest}}{{> roofCheckPhoto this}}{{/each}}</div>{{/if}}
+  </div>
+  {{/each}}
+</section>
+{{/if}}
+
+{{#if @root.check.hasNotes}}
+<section class="avoid-break rf-notes">
+  <h1>{{@root.check.words.more}}</h1>
+  {{#if @root.check.notes.length}}
+  <table>
+    <tbody>
+      {{#each @root.check.notes}}
+      <tr><td><strong>{{this.label}}:</strong></td><td>{{this.value}}</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+  {{/if}}
+  {{#if @root.check.noteText}}<p>{{@root.check.noteText}}</p>{{/if}}
+</section>
+{{/if}}
+
+{{#if @root.check.others.length}}
+<section class="page-break">
+  <h1>{{@root.check.words.photos}}</h1>
+  <div class="photo-grid">{{#each @root.check.others}}{{> roofCheckPhoto this}}{{/each}}</div>
+</section>
+{{/if}}
