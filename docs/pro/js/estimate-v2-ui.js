@@ -5868,7 +5868,7 @@
     _paintAreaNote();
     _paintScopePages();
     _paintLineView();
-    _tapRoof();   // before the V3 layer, which decides the step it shows on
+    _tapRoof();   // before V3
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
