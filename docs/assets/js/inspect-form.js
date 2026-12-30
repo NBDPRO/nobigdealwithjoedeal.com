@@ -405,6 +405,8 @@
       var data = gatherFormData(form);
       Object.keys(intake.fields).forEach(function (k) { data[k] = intake.fields[k]; });
       data.tcpaConsent = consent === true;
+      // Which wording this copy of the page showed (tcpa-consent.js consentVersionShown).
+      data.tcpaConsentShown = consentEl ? consentEl.getAttribute('data-consent-version') : '';
       // The one-time grant the thank-you "add details" step saves against.
       data.wantsFollowUp = true;
 

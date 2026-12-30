@@ -138,7 +138,7 @@ const est = (cost, extra) => Object.assign({ mode: 'cash', total: 10780, tax: 78
     const src = read('estimate-v2-ui.js');
     ok('a reopened estimate restores its own note, and a new estimate starts with none', /state\.floorConfirm = \(doc\.floorConfirm && typeof doc\.floorConfirm === 'object'\)/.test(src) && /const _FRESH_ESTIMATE = JSON\.stringify\(\{[\s\S]{0,900}?floorConfirm: state\.floorConfirm,/.test(src));
     const order = (fn, a, b) => { const body = src.slice(src.indexOf(fn)); const i = body.indexOf(a), j = body.indexOf(b); return i !== -1 && j !== -1 && i < j; };
-    ok('the deal link gates before it saves, so a confirm is saved with the estimate', order('async function _prepareDealLink(say) {', '_floorGate(estimate, say, { allPackages: true })', 'await save()'));
+    ok('the deal link gates before it saves, so a confirm is saved with the estimate', order('async function _prepareDealLink(say, sending) {', '_floorGate(estimate, say, { allPackages: true })', 'await save()'));
     ok('send for signature gates before it saves', order('async function sendForSignature(opts) {', "return 'floor';", 'save({'));
     // 2026-12-28: the crew's build scope (no price on it, J-092) joins the Internal View; nothing else does.
     ok('a customer document is gated; only the Internal View and the build scope are not', /const inHouse = format === 'internal-view' \|\| format === 'build-scope';/.test(src) && /if \(!inHouse && !\(await _floorGate\(effectiveEstimate\(\)\)\)\) return;/.test(src));
