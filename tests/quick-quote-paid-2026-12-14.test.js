@@ -52,6 +52,21 @@ const pi = (o) => Object.assign({ id: 'pi_1', livemode: false, amount: 257500, a
     const r = await QP.markPaid(db, pi({ amount: 125000, amount_received: 125000 }), { logger: quiet });
     ok('the deposit link marks the quote "Deposit paid"', r.marked && r.status === 'Deposit paid' && db.writes[0].data.status === 'Deposit paid');
   }
+  // 2026-12-29 (Joe: no fee on debit): one link, a debit price and a credit price.
+  const v2 = { v: 2, id: 'qql_1' };
+  const pay = (payWith, amount, linkId) => pi({ amount, amount_received: amount, metadata: { nbdProduct: 'quick_quote', quoteId: 'Q1', leadId: 'L1', choice: 'base', linkId: linkId || 'qql_1', payWith } });
+  for (const [label, p, want] of [
+    ['debit at the quote price: paid, no fee recorded', pay('debit', 250000), { feeCents: 0, totalCents: 250000 }],
+    ['credit with the fee: paid, the fee recorded', pay('credit', 257500), { feeCents: 7500, totalCents: 257500 }],
+    ['debit with the fee added: not marked', pay('debit', 257500), 'amount_mismatch'],
+    ['credit without the fee: not marked', pay('credit', 250000), 'amount_mismatch'],
+    ['a page from a replaced link: not marked', pay('debit', 250000, 'qql_0'), 'link_mismatch'],
+  ]) {
+    const db = fakeDb({ 'estimates/Q1': quote({ quickQuote: { paymentLink: link(v2) } }) });
+    const r = await QP.markPaid(db, p, { logger: quiet });
+    const paid = r.marked ? db.writes[0].data.quickQuote.paid : null;
+    ok(label, typeof want === 'string' ? r.reason === want && !db.writes.length : !!paid && paid.feeCents === want.feeCents && paid.totalCents === want.totalCents && paid.linkId === 'qql_1', JSON.stringify(r));
+  }
 
   console.log('\n2. Anything that does not match the saved link is left alone');
   const cases = [

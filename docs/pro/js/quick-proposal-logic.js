@@ -33,9 +33,9 @@
   var PACKAGE = { k: 'pkg', label: 'Package', d: 'better',
     options: [['economy', 'Economy'], ['good', 'Standard'], ['better', 'Preferred'], ['best', 'Elite'], ['beyond', 'Beyond']] };
   var BRAND = { k: 'brand', label: 'Shingle brand', d: 'gaf', options: [['gaf', 'GAF'], ['tamko', 'TAMKO']] };
-  var ROOF_SIZE = { k: 'sq', label: 'Roof size', d: '', unit: 'squares', guess: true,
+  var ROOF_SIZE = { k: 'sq', label: 'Roof size', d: '', unit: 'squares', typedAs: 'squares of roof surface, slope included', guess: true,
     options: [[15, 'Small, about 15'], [22, 'Medium, about 22'], [30, 'Large, about 30'], [40, 'Extra large, about 40']] };
-  var GARAGE_SIZE = { k: 'sq', label: 'Garage roof size', d: '', unit: 'squares', guess: true,
+  var GARAGE_SIZE = { k: 'sq', label: 'Garage roof size', d: '', unit: 'squares', typedAs: 'squares of roof surface, slope included', guess: true,
     options: [[3, 'One car, about 3'], [6, 'Two car, about 6'], [10, 'Three car, about 10']] };
   var STEEP = { k: 'steep', label: 'Pitch', d: 0, options: [[0, 'Walkable'], [1, 'Steep']] };
   var LAYERS = { k: 'layers', label: 'Old layers', d: 1, options: [[1, 'One'], [2, 'Two']] };
