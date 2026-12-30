@@ -243,11 +243,11 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=32',
+      'js/customer-documents.js?v=31',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
-      'js/customer-signed-doc-upload.js?v=10',
+      'js/customer-signed-doc-upload.js?v=9',
       // 2026-11-18: the fail-closed contract check (flag docEvidenceFoundation); the generator
       // reads window.NBDDocSendChecks at call time, so load order does not matter.
       'js/doc-send-checks.js?v=11',
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=7',
-      'js/tenant-account-ui.js?v=38',
+      'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
