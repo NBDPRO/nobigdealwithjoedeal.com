@@ -18,6 +18,9 @@
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
+ *                                              against reviews by month, on the Reputation screen; it also needs
+ *                                              reputationLoop, 2026-12-29)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -95,6 +98,7 @@
     speedtolead: ['js/speed-to-lead.js?v=3'],
     reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -129,6 +133,7 @@
     speedToLead: 'speedtolead',
     reputationLoop: 'reputation',
     estimateFollowBoard: 'estimatefollowboard',
+    reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     productLibraryQxo: 'productcatalog',

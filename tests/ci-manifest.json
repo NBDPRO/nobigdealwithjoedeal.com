@@ -764,6 +764,7 @@
     "account-switch-purge-fail-closed-2026-10-23.test.js",
     "signout-keeps-ui-prefs-2026-11-08.test.js",
     "health-shortcut-2026-10-20.test.js",
+    "review-replies-2026-12-29.test.js",
     "health-shortcut-ui-2026-10-20.test.js",
     "tracker-sunday-review-2026-10-02.test.js",
     "tracker-money-2026-10-02.test.js",
