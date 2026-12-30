@@ -1,0 +1,127 @@
+/* customer-explorer.css: File Explorer on the customer page, and the switch to it (J-132, flag customerFileExplorer,
+   off; 2026-12-30). Fetched by js/customer-view-switch.js. Nothing here applies without html.cfe, except the switch.
+   Theme tokens only. The page itself scrolls the middle; the folders have their own scroll beside it. */
+
+/* ── The switch, on both looks ───────────────────────────────────────── */
+.cvs { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); }
+.container > .cvs { display: flex; width: max-content; max-width: 100%; margin: 0 0 12px auto; }
+.container > .cvs + .jump-nav { margin-top: 0; }
+.cvs .cvs-btn.cvs-btn { min-height: 38px; padding: 0 14px; border: 0; border-radius: var(--ui-radius-sm, 6px); background: transparent; color: var(--m); font: 700 13px/1 'Barlow', sans-serif; white-space: nowrap; cursor: pointer; }
+.cvs .cvs-btn:hover { color: var(--t); }
+.cvs .cvs-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--t) 14%, transparent); color: var(--t); }
+.cvs .cvs-btn:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 1px; }
+
+/* ── The frame ───────────────────────────────────────────────────────── */
+html.cfe .cfe-off, html.cfe .jump-nav { display: none !important; }
+html.cfe { scroll-padding-top: calc(var(--cfe-pin, 72px) + 12px + env(safe-area-inset-top, 0px)); }
+html.cfe .container { max-width: none; padding: 0; display: grid; grid-template-columns: 252px minmax(0, 1fr); align-content: start; }
+html.cfe .container > * { grid-column: 2; min-width: 0; margin-left: 24px; margin-right: 24px; max-width: 1080px; }
+html.cfe .container > .customer-header { margin-top: 0; }
+html.cfe .tab-content { border-top: 0; padding-top: 0; }
+html.cfe .tab-content::before { display: none; }
+/* The bar carries the name, so the card under Overview doesn't say it again. */
+html.cfe .customer-header > .customer-name { display: none; }
+html.cfe .cpo-overview { display: block; }
+html.cfe .nbd-photo-bulk-bar { top: calc(var(--cfe-pin, 72px) + 6px + env(safe-area-inset-top, 0px)); }
+html.cfe .cnv-facts { top: calc(var(--cfe-pin, 72px) + env(safe-area-inset-top, 0px)); }
+html.cfe :is(.cfe-fact, .cfe-alert, .cfe-n, .cfe-tool, .cfe-none)[hidden] { display: none !important; }
+
+/* Customer bar */
+html.cfe .container > .cfe-bar {
+  grid-column: 1 / -1; max-width: none; margin: 0; padding: 12px 20px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: var(--z-sticky, 50);
+  display: flex; align-items: center; gap: 14px; background: var(--s); border-bottom: 1px solid var(--ui-line-divider, var(--br));
+}
+.cfe-back { flex: 0 0 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); }
+.cfe-back:hover { border-color: var(--ui-line-strong, var(--orange)); }
+.cfe-who { flex: 1 1 auto; min-width: 0; }
+.cfe-line1 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.cfe-name { margin: 0; font: 700 24px/1.1 'Barlow Condensed', sans-serif; color: var(--t); overflow-wrap: anywhere; }
+.cfe-line2 { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--m); }
+.cfe-line2 b { color: var(--t); font-weight: 700; }
+.cfe-alert { padding: 2px 8px; border-radius: var(--ui-radius-xs, 4px); font-size: 12px; font-weight: 700; color: var(--ui-warn-text, var(--t)); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.cfe-alert.is-bad { color: var(--ui-danger-text, var(--t)); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.cfe-tools { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.cfe-tool.cfe-tool { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
+.cfe-up { position: relative; }
+.cfe-up > summary { list-style: none; cursor: pointer; }
+.cfe-up > summary::-webkit-details-marker { display: none; }
+.cfe-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 180px; padding: 6px; display: grid; gap: 2px; background: var(--s); border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); box-shadow: var(--ui-elev-2, none); }
+.cfe-item { min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--ui-radius-sm, 6px); background: transparent; color: var(--t); font: 600 14px/1 'Barlow', sans-serif; text-align: left; cursor: pointer; }
+.cfe-item:hover { background: color-mix(in srgb, var(--t) 8%, transparent); }
+html.nbd-role-viewer :is(.cfe-up, [data-cfe-share]) { display: none; }
+
+/* Folders */
+html.cfe .container > .cfe-tree {
+  grid-column: 1; grid-row: 2 / span 200; margin: 0; max-width: none; position: sticky; top: calc(var(--cfe-pin, 72px) + env(safe-area-inset-top, 0px)); align-self: start;
+  height: calc(100vh - var(--cfe-pin, 72px)); height: calc(100dvh - var(--cfe-pin, 72px)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 12px 24px !important; background: color-mix(in srgb, var(--s) 60%, var(--bg)); border-right: 1px solid var(--ui-line-divider, var(--br));
+}
+.cfe-tree-top { display: none; }
+.cfe-gh { margin: 18px 10px 6px; font: 700 12px/1.2 'Barlow Condensed', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--m); }
+.cfe-tree-top + .cfe-gh { margin-top: 0; }
+.cfe-ul { list-style: none; margin: 0; padding: 0; }
+.cfe-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: var(--ui-radius-md, 8px); color: var(--t); font-size: 14px; font-weight: 600; text-decoration: none; }
+.cfe-row:hover { background: color-mix(in srgb, var(--t) 7%, transparent); }
+.cfe-row.is-on { background: color-mix(in srgb, var(--orange) 20%, transparent); }
+.cfe-row.is-on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--orange); }
+.cfe-row .cfe-ico { color: var(--m); display: inline-flex; }
+.cfe-row.is-on .cfe-ico { color: var(--t); }
+.cfe-lab { flex: 1 1 auto; min-width: 0; }
+.cfe-n { flex: 0 0 auto; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--t) 10%, transparent); color: var(--t); font-size: 12px; font-weight: 700; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+html.cfe .container > .cfe-pills { display: none; }
+
+/* The open one */
+html.cfe .container > .cfe-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 16px; margin-top: 20px; margin-bottom: 16px; }
+.cfe-crumb { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--m); overflow-wrap: anywhere; }
+.cfe-title { flex: 1 1 auto; margin: 0; font: 700 26px/1.15 'Barlow Condensed', sans-serif; color: var(--t); outline: none; }
+.cfe-title:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 4px; border-radius: 4px; }
+.cfe-acts .btn { min-height: 44px; }
+html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: var(--m); }
+.cfe-shade { display: none; }
+:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
+.cfe-row:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 1180px) and (min-width: 821px) {
+  html.cfe .container { grid-template-columns: 216px minmax(0, 1fr); }
+  .cfe-tool > span:not(:only-child) { display: none; }
+  .cfe-up > .cfe-tool > span { display: inline !important; }
+}
+
+/* ── Phone and small tablet ──────────────────────────────────────────── */
+@media (max-width: 820px) {
+  html.cfe .container { display: block; padding: 0 0 12px; }
+  html.cfe .container > * { margin-left: 12px; margin-right: 12px; }
+  html.cfe .container > .cfe-bar { position: static; flex-wrap: wrap; gap: 10px 12px; padding: 12px; border-bottom: 0; align-items: flex-start; }
+  .cfe-who { flex: 1 1 0; }
+  .cfe-tools { flex: 1 1 100%; flex-wrap: wrap; }
+  .cfe-slot { flex: 1 1 100%; }
+  .cfe-slot .cvs { display: flex; }
+  .cvs .cvs-btn.cvs-btn { flex: 1 1 0; min-height: 44px; }
+  .cfe-tools > .cfe-tool, .cfe-up { flex: 1 1 0; }
+  .cfe-tool.cfe-tool { width: 100%; justify-content: center; padding: 0 8px; }
+
+  html.cfe .container > .cfe-pills {
+    display: flex; gap: 8px; margin: 0; padding: 8px 12px !important; position: sticky; top: env(safe-area-inset-top, 0px); z-index: var(--z-sticky, 50);
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--s); border-bottom: 1px solid var(--ui-line-divider, var(--br)); max-width: none;
+  }
+  .cfe-pills::-webkit-scrollbar { display: none; }
+  .cfe-pill.cfe-pill { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: 14px; color: var(--t); text-decoration: none; }
+  .cfe-pill .cfe-ico { display: none; }
+  .cfe-pill.is-on { background: color-mix(in srgb, var(--orange) 26%, transparent); border-color: var(--orange); }
+  html.cfe .container > .cfe-head { margin-top: 14px; margin-bottom: 12px; }
+
+  html.cfe .container > .cfe-tree {
+    position: fixed; z-index: var(--z-overlay, 10000); left: 0; top: 0; bottom: 0; width: min(320px, 86vw); height: auto; margin: 0; visibility: hidden;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(24px + env(safe-area-inset-bottom, 0px)) !important; background: var(--s);
+    transform: translateX(-102%); transition: transform var(--ui-dur-sheet, 300ms) var(--ui-ease-enter, ease-out), visibility 0s var(--ui-dur-sheet, 300ms);
+  }
+  html.cfe-drawer .container > .cfe-tree { transform: none; visibility: visible; transition: transform var(--ui-dur-sheet, 300ms) var(--ui-ease-enter, ease-out), visibility 0s; }
+  .cfe-tree-top { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px 10px; }
+  .cfe-tree-top + .cfe-gh { margin-top: 8px; }
+  .cfe-x { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ui-radius-md, 8px); background: transparent; color: var(--t); cursor: pointer; }
+  .cfe-row { min-height: 48px; font-size: 15px; }
+  html.cfe-drawer .cfe-shade { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay, 10000) - 1); background: color-mix(in srgb, var(--bg) 40%, rgba(0, 0, 0, .55)); }
+  html.cfe-drawer body { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { html.cfe .container > .cfe-tree { transition: none; } }
+html[data-motion="reduce"].cfe .container > .cfe-tree { transition: none; }
