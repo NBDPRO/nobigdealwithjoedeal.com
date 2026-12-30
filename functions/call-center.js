@@ -293,7 +293,9 @@ async function runIngest({ db, bucket, live, nowMs, feed }) {
         // number and words; L.buildCallDoc), so it is never auto-texted.
         if (callDoc.replyDraft && process.env.MISSED_CALL_AUTOTEXT_ENABLED === 'true') {
           const auto = await MessagingControls.automationStatus(db, 'missedCallAutotext', 'sms', true);
-          if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun) {
+          // One rule for both numbers (2026-12-29, dark): also needs the line to be reading replies.
+          const OneRule = require('./missed-call-one-rule');
+          if (auto.enabled && (counts.autoTexted || 0) < auto.maxPerRun && (!OneRule.enabled() || await OneRule.repliesRead(db))) {
             const r = await require('./missed-call-autotext').maybeAutoTextMissedCall({
               // Linked to Thursday's copy just above: she answered, so no auto-text.
               db, call: Object.assign({ id: docRef.id }, callDoc, thuLink ? { thursdayProjectionId: thuLink.projectionId } : {}), nowMs, tenantKey: OWNER, send: sendAutoText, logger,
