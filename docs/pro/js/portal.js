@@ -1690,7 +1690,7 @@
       if (primary.kind === 'estimate') {
         label = 'Before You Sign';
         title = 'Questions about your estimate?';
-        subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty, what insurance covers. Nothing to sign on the call.';
+        subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty and price. Nothing to sign on the call.';
         borderCss = 'border-color:var(--orange);';
       // signedNow — 2026-11-04: this read "Book your inspection — pick a time
       // for our crew to inspect your roof" AFTER the homeowner had signed. A

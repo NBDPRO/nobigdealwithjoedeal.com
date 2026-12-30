@@ -25,7 +25,7 @@
   /** Why the page can't show add-ons, in the rep's words (server reason keys). */
   const WHY = {
     insurance: 'Add-ons can’t go on an insurance job. Quote them on their own estimate.',
-    per_sq: 'Add-ons need a line-by-line estimate. This one is priced per square.',
+    per_sq: 'Add-ons can’t go on this older per-square estimate. Make the quote in the estimate builder, then send the link again.',
     no_estimate: 'Add-ons need a saved estimate behind the deal.',
     not_on_customer: 'Add-ons need the deal and its estimate on the same customer.',
     no_lines: 'This estimate has no saved lines, so add-ons can’t be added to it.',
@@ -51,14 +51,16 @@
   function blockedFor(deal, est) {
     if (!est) return 'no_estimate';
     if ((deal && deal.insuranceClaim === true) || est.mode === 'insurance' || est.jobMode === 'insurance') return 'insurance';
-    if (est.priceMode === 'per-sq' || est.prices != null) return 'per_sq';
+    if (est.priceMode !== 'per-sq' && est.prices != null) return 'per_sq';
     return null;
   }
 
   function upgradeCtx(est, quantities) {
     return {
       templateIds: (est && est.sourceTemplates) || [], lines: (est && est.rows) || [], quantities: quantities || {},
-      mode: (est && (est.mode || est.jobMode)) || 'cash', priceMode: (est && est.priceMode) || 'line-item',
+      // An add-on picked online prints as its own line on a per-square package
+      // too, so the library prices it here as it does for any cash estimate.
+      mode: (est && (est.mode || est.jobMode)) || 'cash', priceMode: 'line-item',
       taxRate: est && est.taxRate != null ? Number(est.taxRate) : 0,
     };
   }
