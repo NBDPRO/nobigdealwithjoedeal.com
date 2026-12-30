@@ -176,7 +176,7 @@ function _leadModalReset(){
   // source, sub-type, policy number and date of loss — a rep typing a new
   // name saved another homeowner's claim onto it. Selects go back to their
   // first option ('' / Door Knock / No Claim), which is each one's default.
-  ['lPolicyNumber','lDateOfLoss'].forEach(setVal);
+  ['lPolicyNumber','lDateOfLoss','lClaimSubmitted','lClaimSubmittedDate'].forEach(setVal);
   // editLead adds the lead's own stored source as an extra option when the
   // select has none for it (crm-portal-bridge.js, PL-F02); drop it again so
   // it never lingers into the next lead's list.
@@ -494,6 +494,11 @@ async function saveLead(){
       // Insurance fields
       claimNumber: document.getElementById('lClaimNumber')?.value?.trim()||'',
       claimFiledBy: document.getElementById('lClaimFiledBy')?.value||'',
+      // Whether the homeowner submitted the claim, and when (J-122). Omitted when a stale cached page has no box for it.
+      ...(document.getElementById('lClaimSubmitted') ? {
+        claimSubmitted: document.getElementById('lClaimSubmitted').value,
+        claimSubmittedDate: document.getElementById('lClaimSubmittedDate')?.value||'',
+      } : {}),
       policyNumber: document.getElementById('lPolicyNumber')?.value?.trim()||'',
       dateOfLoss: document.getElementById('lDateOfLoss')?.value||'',
       // Kentucky hold (KRS 367.626): YYYY-MM-DD the carrier's written decision
@@ -646,6 +651,15 @@ async function saveLead(){
         delete _leadPayload.stage;
         delete _leadPayload.stageRole;
       }
+    }
+    // Adjuster contact waits for the homeowner's claim date (J-122, crm-stages.js claimHoldFor).
+    const _claimIssue = (window.ClaimCore?.submittedIssue?.(_leadPayload.claimSubmitted, _leadPayload.claimSubmittedDate))
+      || ((_wasNewLead || _priorLead) && window.NBDClaimGate?.holdFor(_priorLead, _leadPayload)) || '';
+    if (_claimIssue) {
+      const _ins = document.getElementById('insuranceFieldsBlock');
+      if (_ins) _ins.style.display = 'block';
+      showFormError(_claimIssue);
+      return;
     }
     const _savedId = await window._saveLead(_leadPayload);
     if (_savedId && _stageMove) {

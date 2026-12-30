@@ -475,27 +475,35 @@
   }
   DG.payPanel = payPanel;
 
-  function photoGrid(count, cols) {
-    cols = cols || 3;
-    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:12px;margin:16px 0;">`;
-    for (let i = 0; i < count; i++) html += `<div class="photo-zone">Click to add photo</div>`;
-    return html + '</div>';
-  }
-
-  // Render the rep's ACTUAL selected photos (array of url strings or {url}
-  // objects). Falls back to the empty placeholder grid when none were selected,
-  // so a doc generated without photos still looks complete. The url is escaped
-  // for the src attribute (quotes + angle brackets).
-  function photoGridReal(photos, cols) {
+  // The rep's picked photos (URL strings or photo records) as numbered, dated,
+  // captioned figures. No photos: '' and a count of 0, so the caller leaves the
+  // section out; a customer document never prints an empty "Click to add photo"
+  // box (2026-12-29). Inline styles only: printCSS() is pinned by
+  // functions/attic-gate.js (PAGE_CSS_CANON), and a new class there would get
+  // every stored attic form refused.
+  //   opts.start  first photo number (one run of numbers across sections)
+  function photoFigures(photos, cols, opts) {
     cols = cols || 2;
-    const urls = (Array.isArray(photos) ? photos : [])
-      .map(p => typeof p === 'string' ? p : (p && p.url))
-      .filter(Boolean);
-    if (!urls.length) return photoGrid(cols * 2, cols);
+    const list = (Array.isArray(photos) ? photos : [])
+      .map(p => typeof p === 'string' ? { url: p } : p)
+      .filter(p => p && typeof p.url === 'string' && p.url);
+    const start = (opts && Number(opts.start) > 0) ? Math.floor(Number(opts.start)) : 1;
+    if (!list.length) return { html: '', count: 0 };
     const safeUrl = (u) => String(u).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:12px;margin:16px 0;">`;
-    urls.forEach(u => { html += `<div class="photo-zone has-image" style="padding:0;overflow:hidden;"><img src="${safeUrl(u)}" alt="Photo" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>`; });
-    return html + '</div>';
+    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:14px;margin:16px 0;">`;
+    list.forEach((p, i) => {
+      const n = start + i;
+      const cap = DG._photoCaption(p);
+      const when = DG._photoDateLine(p);
+      html += `<div style="break-inside:avoid;page-break-inside:avoid;">` +
+        `<div style="border:1px solid ${RL};border-radius:6px;overflow:hidden;background:${WSH};height:200px;">` +
+        `<img src="${safeUrl(DG._photoSrc(p))}" alt="${esc(cap || ('Photo ' + n))}" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>` +
+        `<div class="photo-cap">` +
+        `<strong style="color:${P};">Photo ${n}</strong>${when ? ' &middot; ' + esc(when) : ''}` +
+        (cap ? `<div style="color:${INK};font-size:12px;margin-top:2px;">${esc(cap)}</div>` : '') +
+        `</div></div>`;
+    });
+    return { html: html + '</div>', count: list.length };
   }
 
   // & and quotes too — used in alt="…" (security audit 2026-09-29).
@@ -618,7 +626,7 @@
     if (Array.isArray(vp) && vp.length) return vp;
     return [
       {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.'},
-      {icon:'📋',title:'Storm Damage Documentation',desc:'We inspect and photograph the damage and give you a detailed repair estimate. You manage your claim with your insurer, and we can meet your adjuster after you file.'},
+      {icon:'📋',title:'Storm Damage Documentation',desc:'We inspect and photograph the damage and give you a detailed repair estimate. You manage your claim with your insurer. If you ask us to, we can be at the home to point out the damage we documented.'},
       {icon:'⭐',title:'5-Star Service',desc:'Exceptional service from first contact through final walkthrough and beyond.'},
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
     ];
@@ -821,6 +829,27 @@
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 2: SUPPLEMENT REQUEST
   // ═══════════════════════════════════════════════════════════════
+  // Claim papers go to the insurer on the contractor's letterhead, so the rep's
+  // own words pass the claim-wording filter first (2026-12-29): no matching
+  // argument, no promise about the claim. No filter, no paper.
+  function claimText(text, field) {
+    const s = String(text == null ? '' : text);
+    if (!s.trim()) return s;
+    const CW = (typeof window !== 'undefined') ? window.NBDClaimWording : null;
+    if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; claim paper not generated');
+    return CW.cleanPaperText(s, field);
+  }
+
+  // A priced line is never printed with its words taken out: stop, and ask the
+  // rep to reword it (generate() shows the message).
+  function claimLine(text, n) {
+    const s = String(text == null ? '' : text);
+    if (claimText(s, 'line ' + n) === s) return s;
+    const err = new Error('Line ' + n + ' ("' + s.slice(0, 60) + '") has claim wording that can\'t go to an insurer. Reword it and print again.');
+    err.nbdStop = true;
+    throw err;
+  }
+
   DG.renderSupplementRequest = function(data) {
     const d = Object.assign({ homeownerName:'[Homeowner Name]', address:'[Property Address]',
       claimNumber:'[Claim #]', policyNumber:'[Policy #]', insuranceCompany:'[Insurance Company]',
@@ -829,7 +858,7 @@
       justification:'' }, data);
 
     let suppTotal = 0;
-    const rows = d.supplementItems.map(i => {
+    const rows = d.supplementItems.map((i, n) => {
       // Accept either the renderer's native {item,price} shape OR the estimate /
       // normalized line-item shapes ({description,rate} from mapEstimateLineItems,
       // {description,unitPrice} from hydrateDerivedFields) — otherwise supplement
@@ -837,9 +866,10 @@
       const price = (i.price != null ? i.price : (i.unitPrice != null ? i.unitPrice : i.rate)) || 0;
       const lineTotal = (i.qty||0) * price;
       suppTotal += lineTotal;
-      return `<tr><td>${esc(i.item || i.description)}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
+      return `<tr><td>${esc(claimLine(i.item || i.description, n + 1))}</td><td>${esc(i.code || '')}</td><td class="right">${i.qty}</td>
         <td>${esc(i.unit)}</td><td class="right">${money(price)}</td><td class="right">${money(lineTotal)}</td></tr>`;
     }).join('');
+    const justification = claimText(d.justification, 'the justification');
 
     return page('Supplement Request', `
       ${letterhead()}
@@ -878,9 +908,9 @@
         </table>
       </div>
 
-      ${String(d.justification || '').trim() ? `<div class="section">
+      ${justification.trim() ? `<div class="section">
         <div class="section-title">Justification</div>
-        <p style="font-size:14px;">${esc(d.justification)}</p>
+        <p style="font-size:14px;">${esc(justification)}</p>
       </div>` : ''}
 
       <div class="section">
@@ -894,10 +924,10 @@
         </div>
       </div>
 
-      <div class="section">
+      ${(() => { const ph = photoFigures(d.photos, 2); return ph.count ? `<div class="section">
         <div class="section-title">Photo Evidence</div>
-        ${photoGrid(4,2)}
-      </div>
+        ${ph.html}
+      </div>` : ''; })()}
 
       ${signEaseOn()
         // DRAFTER WORDING: attorney to confirm. Neutral: the homeowner has read the request and lets the contractor pass a copy on.
@@ -1121,10 +1151,10 @@
           <p style="font-size:14px;">${esc(d.qualitySignoff)}</p>
         </div>` : ''}
 
-        <div class="section">
+        ${(() => { const ph = photoFigures([].concat(d.afterPhotos || [], d.beforePhotos || []), 2); return ph.count ? `<div class="section">
           <div class="section-title">Final Inspection Photos</div>
-          ${photoGridReal([].concat(d.afterPhotos || [], d.beforePhotos || []), 2)}
-        </div>
+          ${ph.html}
+        </div>` : ''; })()}
 
         <div class="section" style="background:#f0fdf4;padding:20px;border-radius:8px;border:1px solid #bbf7d0;">
           <p style="font-size:14px;margin:0;color:#166534;">
@@ -1300,6 +1330,12 @@
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');
+    // The estimate's line picks (doc-preflight pickedInvoiceLinesFor): only the numbers the quote showed.
+    const _pl = d.customerLines, _pc = (on, v, b) => on ? '<td class="right">' + (b && v ? '<strong>' + esc(v) + '</strong>' : esc(v || '')) + '</td>' : '';
+    const pickedTable = _pl ? '<table class="items"><thead><tr><th>Description</th>' + (_pl.show.qty ? '<th>Qty</th>' : '')
+      + (_pl.show.unit ? '<th>Unit Price</th>' : '') + (_pl.amounts ? '<th>Amount</th>' : '') + '</tr></thead><tbody>'
+      + _pl.rows.map(r => '<tr><td>' + (r.k === 'line' ? esc(r.desc) : '<strong>' + esc(r.desc) + '</strong>') + '</td>'
+        + _pc(_pl.show.qty, r.qty) + _pc(_pl.show.unit, r.rate) + _pc(_pl.amounts, r.amount, r.k !== 'line') + '</tr>').join('') + '</tbody></table>' : '';
     // doc-preflight hands a cents-rounded `tax` and, while the invoice is the
     // estimate's own, the quote's rounding / job-minimum `roundingAdjustment`
     // (2026-10-05). Neither is set by any other caller, which keep the old math.
@@ -1359,10 +1395,10 @@
       </div>` : ''}
 
       <div class="section">
-        <table class="items">
+        ${pickedTable || `<table class="items">
           <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
           <tbody>${rows}</tbody>
-        </table>
+        </table>`}
 
         <div style="max-width:300px;margin-left:auto;font-size:14px;">
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;">
@@ -1760,10 +1796,10 @@
         </div>
       </div>` : ''}
 
-      <div class="section">
+      ${(() => { const ph = photoFigures(d.photos, 2); return ph.count ? `<div class="section">
         <div class="section-title">Project Photos</div>
-        ${photoGrid(4,2)}
-      </div>
+        ${ph.html}
+      </div>` : ''; })()}
 
       ${financePartner ? `<div class="finance-cta">
         <div style="font-size:20px;font-weight:700;">Flexible Financing Available</div>
@@ -1808,6 +1844,9 @@
       ? d.highlights
       : String(d.highlights || '').split(/\r?\n|•|;/))
       .map(h => String(h).trim()).filter(Boolean);
+    // One run of photo numbers, so "Photo 7" is one picture on the whole report.
+    const beforeFigs = photoFigures(d.beforePhotos, 3);
+    const afterFigs = photoFigures(d.afterPhotos, 3, { start: beforeFigs.count + 1 });
 
     return page('Before & After Report', `
       <style>
@@ -1836,9 +1875,7 @@
       <div class="section">
         <div class="ba-label ba-before">BEFORE</div>
         <div class="section-title">Pre-Project Condition</div>
-        ${photoGridReal(d.beforePhotos, 3)}
-        <p style="font-size:12px;color:#666;text-align:center;margin-top:8px;">
-          Add captions describing damage or existing conditions below each photo.</p>
+        ${beforeFigs.html || '<p style="font-size:13px;color:#666;">No before photos were included.</p>'}
       </div>
 
       <div class="section">
@@ -1849,9 +1886,7 @@
       <div class="section">
         <div class="ba-label ba-after">AFTER</div>
         <div class="section-title">Completed Project</div>
-        ${photoGridReal(d.afterPhotos, 3)}
-        <p style="font-size:12px;color:#666;text-align:center;margin-top:8px;">
-          Add captions highlighting improvements and quality of work.</p>
+        ${afterFigs.html || '<p style="font-size:13px;color:#666;">No after photos were included.</p>'}
       </div>
 
       ${highlightItems.length ? `<div class="section">
@@ -2015,8 +2050,8 @@
       || (d.homeownerName || '').trim();
     const rewardLabel = (d.bonusAmount !== undefined && d.bonusAmount !== null && d.bonusAmount !== '')
       ? money(d.bonusAmount)
-      : 'Ask Us For Details!';
-    const terms = d.terms || 'Referral reward is paid after referred project is completed. See us for full program details and terms.';
+      : '';  // no reward wording unless the rep types an amount (Joe, 2026-12-14)
+    const terms = String(d.terms || '').trim();  // the rep's own terms only
 
     return page('Referral Card', `
       <style>
@@ -2048,18 +2083,16 @@
           <p style="margin:8px 0 0;font-size:14px;color:${A};">Refer them to ${C.name}!</p>
         </div>
         <div class="ref-body">
-          <div class="ref-reward">
-            <div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
-            <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>
-            <div style="font-size:12px;color:#888;margin-top:4px;">Earn rewards for every referral that becomes a project</div>
+          ${(rewardLabel || d.referralCode) ? `<div class="ref-reward">
+            ${rewardLabel ? `<div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
+            <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>` : ''}
             ${d.referralCode ? `<div style="font-size:13px;color:${S};margin-top:10px;">Referral Code: <strong style="letter-spacing:0.04em;">${esc(d.referralCode)}</strong></div>` : ''}
-          </div>
+          </div>` : ''}
 
           <div class="ref-steps">
             <div style="font-size:13px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">How It Works</div>
             <div class="ref-step"><div class="ref-step-num">1</div><div>Share our number or pass along this card to someone you know</div></div>
             <div class="ref-step"><div class="ref-step-num">2</div><div>Have them mention your name when they call or schedule</div></div>
-            <div class="ref-step"><div class="ref-step-num">3</div><div>Get rewarded once their project is completed!</div></div>
           </div>
 
           <div class="ref-from">
@@ -2076,8 +2109,8 @@
         </div>
       </div>
 
-      <p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
-        ${esc(terms)}</p>
+      ${terms ? `<p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
+        ${esc(terms)}</p>` : ''}
     `);
   };
 
@@ -2398,15 +2431,15 @@
     // and the "What to Expect" notes keep their prior hardcoded copy as fallback
     // so a blank field still yields a complete document.
     const insCarrier = esc(d.insCarrier);
-    const timeline = esc(d.timeline) || '30-60 days from claim filing';
+    const timeline = esc(d.timeline) || 'Timelines vary by insurer';
     const guideNotes = esc(d.guideNotes)
-      || 'Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.';
+      || 'Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.';
 
     const steps = [
       { num:1, title:'Document the Damage', desc:'Take photos and video of all visible damage from multiple angles. Include wide shots and close-ups. Note the date and time of the storm.', icon:'📸' },
       { num:2, title:'File Your Claim', desc:'Contact your insurance company to file a claim. Provide the date of loss, description of damage, and your policy number. Write down your claim number.', icon:'📞' },
       { num:3, title:'Schedule Your Free Inspection', desc:'Call us to schedule a no-cost professional inspection. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
-      { num:4, title:'Meet the Adjuster', desc:'Your insurance company will send an adjuster to assess the damage. After you have filed, we can be there to walk the adjuster through the damage we documented.', icon:'🤝' },
+      { num:4, title:'The Adjuster’s Visit', desc:'Your insurance company will send an adjuster to assess the damage. If you ask us to, we can be at the home to point out the damage we documented.', icon:'🤝' },
       { num:5, title:'Review the Estimate', desc:'Once the insurance company issues its estimate, we compare it with our own repair estimate. If items are missing, we give you our estimate and supporting photos, and you decide what to send your insurer.', icon:'📋' },
       { num:6, title:'Approve & Schedule', desc:'Once you have your insurer’s decision and approve the scope of work, we handle scheduling, permits and coordination for the repair.', icon:'✅' },
       { num:7, title:'Project Completion', desc:'Our crew completes the work to the highest standard. We conduct a final walkthrough with you to ensure complete satisfaction before closing out the project.', icon:'🏠' }
@@ -2616,9 +2649,9 @@
 
           <div style="background:#fff8f5;border-radius:8px;padding:16px;border-left:4px solid ${A};margin-bottom:20px;">
             <div style="font-size:14px;font-weight:700;color:${S};margin-bottom:4px;">
-              Ask about our neighbor referral program!</div>
+              Know a neighbor who needs a roof?</div>
             <div style="font-size:13px;color:#555;">
-              Earn rewards for every referral that turns into a completed project.</div>
+              Pass along our number. We appreciate the introduction.</div>
           </div>
 
           <div style="text-align:center;padding:20px;background:${A};border-radius:8px;color:#fff;">
