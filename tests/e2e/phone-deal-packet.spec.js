@@ -223,6 +223,7 @@ test.describe('phone deal packet: Full packet vs Paperwork only @shard2', () => 
     let fullIds = [];
     await test.step('send the full packet: deal = packet full + 2 photo IDs, no URL', async () => {
       await page.locator('#v2sendHoBtn').tap();
+      await page.locator('dialog.stm-win .stm-go').tap();   // how long it is good for: as it stands
       await expect(page.locator('#v2shareStatus')).toHaveText(/Link ready/, { timeout: 30_000 });
       const deal = await page.evaluate(() => window.CloseBoard.getDeals()[0]);
       expect(deal.packet).toBe('full');
@@ -266,6 +267,7 @@ test.describe('phone deal packet: Full packet vs Paperwork only @shard2', () => 
       await expect(page.locator('#v2packetHint')).toHaveText(/no photos/);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'packet-finish-paperwork-390.png') });
       await page.locator('#v2sendHoBtn').tap();
+      await page.locator('dialog.stm-win .stm-go').tap();   // how long it is good for: as it stands
       await expect.poll(async () => (await page.evaluate(() => window.__shared.length)), { timeout: 30_000 }).toBe(2);
       const deal = await page.evaluate(() => window.CloseBoard.getDeals()[0]);
       expect(deal.packet).toBe('paperwork');

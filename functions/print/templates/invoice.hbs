@@ -49,14 +49,29 @@
   <table class="estimate-lines">
     <thead>
       <tr>
+        {{#if picked}}
+        <th colspan="2">Description</th>
+        <th style="width:13%;" class="num">{{#if picked.show.qty}}Qty{{/if}}</th>
+        <th style="width:14%;" class="num">{{#if picked.show.unit}}Unit price{{/if}}</th>
+        <th style="width:14%;" class="num">{{#if picked.amounts}}Amount{{/if}}</th>
+        {{else}}
         <th>Description</th>
         <th style="width:10%;" class="num">Qty</th>
         <th style="width:8%;">Unit</th>
         <th style="width:13%;" class="num">Rate</th>
         <th style="width:14%;" class="num">Amount</th>
+        {{/if}}
       </tr>
     </thead>
     <tbody>
+      {{#each picked.rows}}
+      <tr class="avoid-break">
+        <td colspan="2">{{#if (eq this.k 'line')}}{{this.desc}}{{else}}<strong>{{this.desc}}</strong>{{/if}}</td>
+        <td class="num">{{this.qty}}</td>
+        <td class="num money">{{this.rate}}</td>
+        <td class="num money"><strong>{{this.amount}}</strong></td>
+      </tr>
+      {{/each}}
       {{#each lines}}
       <tr class="avoid-break">
         <td><strong>{{this.description}}</strong>{{#if this.category}}<div class="line-cat">{{this.category}}</div>{{/if}}</td>
