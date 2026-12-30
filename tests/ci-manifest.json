@@ -2363,6 +2363,7 @@
     "installed-iphone-file-handoff-2026-12-10.test.js",
     "crm-layouts-render-2026-10-15.test.js",
     "ds-day-rollover-2026-11-14.test.js",
+    "firestore-rules.explorer-folders.test.js",
     "firestore-rules.job-lock.test.js",
     "ds-layouts-phone-fit-2026-10-25.test.js",
     "shingle-color-check-ui-2026-12-28.test.js",

@@ -803,6 +803,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-ddrafts-test 'node firestore-rules.doc-drafts.test.js'
+      # File Explorer (J-132, 2026-12-30): leads/{id}/explorerFolders + explorerPlaces.
+      - name: Run explorer-folders rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-xfolders-test 'node firestore-rules.explorer-folders.test.js'
       # Call to Close P0 (2026-11-09): leads/{id}/call_briefs/{callId} — callCenterAction's audience read off the call, server-only writes. Own file (positive controls inside).
       - name: Run call-briefs rules tests under emulator
         run: |

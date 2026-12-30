@@ -180,6 +180,31 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.locator('#nbd-dialog-confirm').click();
     await s.pg.waitForTimeout(700);
     ok('and stops again the same way', !(await on(2)));
+
+    section('6b. Permits and HOA');
+    const file = (n) => s.store('get', 'leads/' + PAT + '/documents/cfe-doc-' + n), wasFiles = JSON.stringify([await file(2), await file(3)]);
+    for (const [name, pick] of [['Permits', 'measurement'], ['HOA', 'agreement']]) {
+      await s.pg.locator('#cfeTree .cfe-new').click();
+      await s.pg.locator('#nbd-dialog-input').fill(name);
+      await s.pg.locator('#nbd-dialog-confirm').click();
+      await s.pg.waitForFunction((n) => document.querySelector('.cfe-title').textContent === n, name);
+      ok(name + ' opens, empty', await s.pg.locator('.cfe-empty').isVisible());
+      await list('documents');
+      await s.pg.locator('.cfe-file', { hasText: pick }).click();
+      await s.pg.locator('.cfe-move-to').selectOption({ label: name });
+      await s.pg.waitForFunction((n) => { const x = Array.from(document.querySelectorAll('#cfeTree .cfe-own')).find((e) => e.textContent.startsWith(n)); return x && !x.querySelector('.cfe-n').hidden; }, name);
+    }
+    await shot(s.pg, 'desktop-8-own-folders');
+    await s.pg.locator('#cfeTree .cfe-own', { hasText: 'Permits' }).locator('a').click();
+    await s.pg.reload();
+    await inView(s.pg);
+    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1);
+    ok('after a reload the file is in Permits, still INTERNAL', (await rows()).join() === 'Sample measurement sheet.svg INTERNAL' && (await s.pg.locator('.cfe-title').innerText()) === 'Permits', (await rows()).join());
+    await s.pg.locator('#cfeTree .cfe-own', { hasText: 'HOA' }).locator('a').click();
+    ok('and the other one in HOA', (await rows()).join() === 'Sample agreement INTERNAL', (await rows()).join());
+    ok('the files themselves were not touched', JSON.stringify([await file(2), await file(3)]) === wasFiles);
+    await list('docs-internal');
+    ok('Internal holds neither now', !(await rows()).some((t) => /measurement|agreement/.test(t)), (await rows()).join());
     await list('all');
     const every = await rows();
     ok('All Files has the papers and the notes', every.length > 5 && await s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-file-sub')).some((e) => /^Note/.test(e.textContent))), every.length + ' rows');

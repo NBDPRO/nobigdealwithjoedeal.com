@@ -41,6 +41,11 @@ works here too, and a panel added later turns up in Overview by itself.
 - While File Explorer is on, every "share with homeowner" button on the page asks first, whichever list it is in, then
   presses the page's own function for that one file. Classic is as it was.
 - Which standard folder a file is in is worked out when the page is read. Nothing is stored for it.
+- A customer's own folders are `leads/{id}/explorerFolders/{folder}` (a name) and `leads/{id}/explorerPlaces/{file}`
+  (which folder one file was put in, keyed `doc_`, `env_` or `report_` plus its id). Written only when somebody makes,
+  names or moves. A folder can be renamed, not deleted. A place that names a missing folder is ignored, so no file can
+  disappear. Merging two customers brings both along (`functions/customer-merge-logic.js`). Until these rules are live
+  the folders can't be read, and the controls for them stay hidden.
 - `Element.prototype.scrollIntoView` is wrapped only while File Explorer is on: code that scrolls to a hidden section
   opens it first. Leaving puts the browser's own back.
 - With the flag off nothing is fetched. Turning it off later puts Classic back at the next flags read.
@@ -50,13 +55,15 @@ works here too, and a panel added later turns up in Overview by itself.
 1. **The switch and the frame.** Every existing section, one at a time, on desktop and phone.
 2. **Documents as folders**: Internal, Shared, Reports, Notes, with badges, a preview, All Files, Shared on Portal and
    Needs Action. Calls join All Files in 5.
-3. Custom folders under Documents and Move to folder. New Firestore location, with rules and rule tests.
+3. **The customer's own folders** under Documents and Move to folder: a new Firestore location, with rules and rule
+   tests.
 4. Photos as folders, sharing one at a time. Numbers only once #3903 is in.
 5. Calls with their recording, transcript, summary and promises; Transcripts; Recordings; the filtered timeline.
 6. Search, large jobs and the ten acceptance checks.
 
 ## Checks
 
+- `tests/firestore-rules.explorer-folders.test.js`: who can read, make, rename and move, in the rules emulator (CI).
 - `tests/customer-file-explorer-2026-12-30.test.js`: the map against the real page, the address, the counts, the choice.
 - `tests/customer-file-explorer-ui-2026-12-30.test.js`: the real page on the sample account in Chromium, 1440 and 390
   px, dark and light. It keeps its pictures as the `customer-file-explorer-screens` artifact.

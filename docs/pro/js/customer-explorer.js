@@ -52,7 +52,15 @@
   var GROUPS = [['views', 'Quick views'], ['files', 'Customer folders'], ['customer', 'This customer']];
   var START = 'overview', PARAM = 'folder', PHONE = 820;
 
-  function find(id) { for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return SECTIONS[i]; return null; }
+  // The customer's own folders sit under Documents as f-<id>. Their names arrive after the frame (customer-explorer-files.js).
+  var OWN = /^f-[A-Za-z0-9]{1,40}$/, own = [];
+  function ownSection(id, label) { return { id: id, label: label || 'Folder', icon: 'folder', group: 'files', in: 'documents', list: 1, own: 1 }; }
+  function find(id) {
+    var i;
+    for (i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return SECTIONS[i];
+    for (i = 0; i < own.length; i++) if (own[i].id === id) return own[i];
+    return OWN.test(id || '') ? ownSection(id) : null;
+  }
   /** Pure over anything with matches(): which section a block of the page belongs to. Unknown blocks go to Overview. */
   function homeOf(el) {
     for (var i = 0; i < SECTIONS.length; i++) {
@@ -65,7 +73,7 @@
   }
   /** Pure: the section an address asks for, or null. */
   function sectionFrom(search) {
-    var m = new RegExp('[?&]' + PARAM + '=([a-z-]+)').exec(String(search || ''));
+    var m = new RegExp('[?&]' + PARAM + '=([A-Za-z0-9-]+)').exec(String(search || ''));
     return m && find(m[1]) ? m[1] : null;
   }
   /** Pure: the same address with the section in it (none for null), every other part kept as it was. */
@@ -226,12 +234,33 @@
     go.hidden = !to || to === '#';
     if (!go.hidden) go.setAttribute('href', to);
     var lists = w.NBDExplorerFiles ? w.NBDExplorerFiles.counts() : {};
-    SECTIONS.forEach(function (s) {
+    folders();
+    SECTIONS.concat(own).forEach(function (s) {
       if (!s.count && !s.list) return;
       var from = s.count && d.querySelector(s.count), t = lists[s.id] ? String(lists[s.id]) : '';
       if (from && from.style.display !== 'none') t = countText(from.textContent, /Title$/.test(s.count));
       all('[data-cfe-n="' + s.id + '"]').forEach(function (n) { n.textContent = t; n.hidden = !t; });
     });
+  }
+  /** The customer's own folders, after the standard ones, and the button that adds one. */
+  function folders() {
+    var F = w.NBDExplorerFiles, list = F ? F.folders() : [], after = ui.tree.querySelector('[data-cfe="docs-notes"]').parentNode;
+    var sign = JSON.stringify([list, !!F && F.canFile()]);
+    if (sign === folders.sign) return;
+    folders.sign = sign;
+    own = list.map(function (f) { return ownSection(f.id, f.label); });
+    var held = ui.tree.contains(d.activeElement) && d.activeElement.getAttribute('data-cfe');
+    all('.cfe-own', ui.tree).forEach(function (li) { li.remove(); });
+    own.map(function (s) { return link(s, 'cfe-row cfe-sub'); }).concat(F && F.canFile() ? [make('button', '', 'cfe-row cfe-sub cfe-new')] : []).forEach(function (el) {
+      var li = make('li', '', 'cfe-own');
+      if (el.tagName === 'BUTTON') { el.type = 'button'; el.innerHTML = '<span class="cfe-ico">' + ico('plus') + '</span><span class="cfe-lab">New folder</span>'; }
+      li.appendChild(el);
+      after.parentNode.insertBefore(li, after.nextSibling);
+      after = li;
+    });
+    if (held) { var back = ui.tree.querySelector('[data-cfe="' + held + '"]'); if (back) back.focus({ preventScroll: true }); }
+    if (F && F.ready() && OWN.test(cur) && !own.some(function (s) { return s.id === cur; })) open('documents', { push: false });
+    names();
   }
   var factTimer = 0;
   function factsSoon() { if (!factTimer) factTimer = setTimeout(function () { factTimer = 0; if (on) facts(); }, 80); }
@@ -249,6 +278,7 @@
     ui.head.querySelector('.cfe-title').textContent = s.label;
     ui.head.querySelector('.cfe-group').textContent = (s.in ? find(s.in).label : GROUPS.filter(function (g) { return g[0] === s.group; })[0][1]);
     ui.head.querySelector('.cfe-acts').innerHTML = cur === 'docs-notes' ? '<button type="button" class="btn btn-ghost" data-cfe-go="notes">Add a note</button>'
+      : s.own ? (w.NBDExplorerFiles && w.NBDExplorerFiles.canFile() ? '<button type="button" class="btn btn-ghost" data-cfe-rename>Rename folder</button>' : '')
       : cur === 'documents' || s.in === 'documents' && s.list ? '<button type="button" class="btn btn-ghost" data-action="openDocCreateModal">Create document</button>' : '';
     all('[data-cfe]').forEach(function (a) {
       var is = a.getAttribute('data-cfe') === cur;
@@ -340,6 +370,8 @@
     if (up.open && (!up.contains(t) || t.closest('.cfe-item'))) up.open = false;
     if (t.closest('[data-cfe-drawer]')) { openDrawer(); return; }
     if (t.closest('[data-cfe-close]')) { if (drawer) w.history.back(); return; }
+    if (t.closest('.cfe-new')) { w.NBDExplorerFiles.newFolder().then(function (id) { if (id) open('f-' + id); }); return; }
+    if (t.closest('[data-cfe-rename]')) { w.NBDExplorerFiles.rename(cur); return; }
     var go = t.closest('[data-cfe-go]');
     if (go) { open(go.getAttribute('data-cfe-go'), { focus: e.detail === 0 }); return; }
     if (t.closest('[data-cfe-share]')) {      // the page's own sharing panel, with its own rules
@@ -366,12 +398,13 @@
   function onKey(e) {
     var up = ui.bar.querySelector('.cfe-up');
     if (e.key === 'Escape') {
+      if ($('nbd-dialog')) return;               // a question is on top; it answers this key itself
       if (up.open) { up.open = false; up.querySelector('summary').focus(); return; }
       if (drawer) { e.preventDefault(); w.history.back(); }
       return;
     }
     if (!ui.tree.contains(e.target)) return;
-    var rows = all('a.cfe-row', ui.tree), i = rows.indexOf(e.target);
+    var rows = all('.cfe-row', ui.tree), i = rows.indexOf(e.target);
     var to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : null;
     if (to !== null && i > -1 && rows[to]) { e.preventDefault(); rows[to].focus(); return; }
     if (drawer && e.key === 'Tab') {
@@ -452,6 +485,8 @@
     try { w.history.scrollRestoration = 'auto'; } catch (e) { /* old browser */ }
     w.history.replaceState(null, '', w.location.pathname + searchWith(w.location.search, null) + w.location.hash);
     cur = START;
+    own = [];
+    folders.sign = '';
     w.scrollTo(0, 0);
   }
 

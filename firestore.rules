@@ -1490,6 +1490,55 @@ service cloud.firestore {
         allow write: if false;  // admin SDK only — immutable evidence
       }
 
+      // ── FILE EXPLORER FOLDERS (J-132, 2026-12-30) ──────
+      // A customer's own folders under Documents, and which file was put in which.
+      // Labels only: no file, path or sharing flag lives here, and moving a file
+      // writes nothing on the file. Read = who can read the lead's documents.
+      // Write = who can add a document (the lead's owner, or a company_admin /
+      // manager of its company; never a viewer). The standard folders are code,
+      // not rows, so there is nothing here to remove them with. A folder can be
+      // renamed, not deleted. tests/firestore-rules.explorer-folders.test.js.
+      function explorerWriter() {
+        return isAuth() && notViewer()
+          && (isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+              || (isCompanyStaff() && parentLeadInMyCompany(leadId)));
+      }
+      function explorerReader() {
+        return isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+      }
+      function explorerFolderShapeOk() {
+        return request.resource.data.keys().hasOnly(['name', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+          && request.resource.data.name.trim() == request.resource.data.name
+          && request.resource.data.updatedAt == request.time;
+      }
+      match /explorerFolders/{folderId} {
+        allow read: if explorerReader();
+        allow create: if explorerWriter() && explorerFolderShapeOk()
+          && folderId.matches('^[A-Za-z0-9]{1,40}$')
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if explorerWriter() && explorerFolderShapeOk()
+          && didNotChange(['createdBy', 'createdAt']);
+        allow delete: if false;
+      }
+      // {fileKey} is the file's kind and id. Gone = back in the folder it goes to by itself.
+      match /explorerPlaces/{fileKey} {
+        allow read: if explorerReader();
+        allow create, update: if explorerWriter()
+          && fileKey.matches('^(doc|env|report)_.{1,200}$')
+          && request.resource.data.keys().hasOnly(['folder', 'by', 'at'])
+          && request.resource.data.folder is string
+          && request.resource.data.folder.matches('^[A-Za-z0-9]{1,40}$')
+          && exists(/databases/$(database)/documents/leads/$(leadId)/explorerFolders/$(request.resource.data.folder))
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow delete: if explorerWriter();
+      }
+
       // ── PORTAL MESSAGES (homeowner ↔ rep async chat) ──
       // Wave 123: bidirectional messaging surface. The homeowner
       // sends via the portal token-authed Cloud Function

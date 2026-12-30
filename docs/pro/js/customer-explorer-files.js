@@ -14,10 +14,14 @@
  * Sharing goes through the page's own function for that kind of file, one file at a time, after a question that names
  * it: askFirst() below stands in front of every such button on the page while File Explorer is on. It sends nothing.
  *
- * It reads what the page has loaded (window._customerDocs, _allPhotos, _customerEstimates) plus three lists the page
- * draws without keeping: notes, signature requests and saved reports. It writes nothing itself.
+ * A customer's own folders (Permits, HOA) go under Documents. A folder is a name in leads/{id}/explorerFolders, and
+ * putting a file in one writes one line in leads/{id}/explorerPlaces: the file, its path and who can see it do not
+ * change. Only making, naming and moving write anything. Rules: firestore.rules, "FILE EXPLORER FOLDERS".
  *
- * window.NBDExplorerFiles = { mount, unmount, show, refresh, counts, pop, openFile }. The rules at the top are pure and
+ * It reads what the page has loaded (window._customerDocs, _allPhotos, _customerEstimates) plus three lists the page
+ * draws without keeping: notes, signature requests and saved reports.
+ *
+ * window.NBDExplorerFiles = { mount, unmount, show, refresh, counts, pop, openFile, folders, newFolder, rename }. The rules at the top are pure and
  * exported for tests/customer-file-explorer-2026-12-30.test.js.
  */
 (function () {
@@ -85,7 +89,18 @@
     var out = estimateOut(e);
     return { key: 'est:' + e.id, id: e.id, kind: 'estimate', src: e, name: name || e.title || 'Estimate', what: 'Estimate', date: ms(e.createdAt), report: false, shared: out, via: out ? 'sent' : '', can: false, needs: '', why: out ? 'The customer can open this estimate.' : 'An estimate is shared from Estimates.' };
   }
-  var PAPER = { doc: 1, env: 1, report: 1 };
+  var PAPER = { doc: 1, env: 1, report: 1 }, FIXED = ['Internal', 'Shared', 'Reports', 'Notes', 'Documents', 'All Files', 'Templates & Signing'];
+  /** The id of a file's line in explorerPlaces, or '' for a kind that goes in no folder (notes, photos, estimates). */
+  function placeKey(x) { return PAPER[x.kind] ? x.kind + '_' + x.id : ''; }
+  function tidy(name) { return String(name || '').replace(/\s+/g, ' ').trim(); }
+  /** Why a folder can't have this name, or ''. folders: [{ id, name }]; self: the one being renamed. */
+  function nameProblem(name, folders, self) {
+    var n = tidy(name).toLowerCase();
+    if (!n) return 'Give the folder a name.';
+    if (n.length > 40) return 'Keep the name to 40 letters.';
+    if (FIXED.some(function (f) { return f.toLowerCase() === n; })) return 'That name is one of the standard folders. Pick another.';
+    return (folders || []).some(function (f) { return f.id !== self && tidy(f.name).toLowerCase() === n; }) ? 'There is already a folder with that name.' : '';
+  }
   /** Which files a list holds. A file can be in more than one, and is counted once in each. */
   function inList(x, id) {
     if (id === 'all') return true;
@@ -95,16 +110,18 @@
     if (!PAPER[x.kind]) return false;
     if (id === 'documents') return true;
     if (id === 'docs-shared') return x.shared;
+    if (id.slice(0, 2) === 'f-') return x.place === id.slice(2);
+    if (x.place) return false;                    // in one of the customer's own folders, so not in these two
     if (id === 'docs-reports') return x.report;
     return id === 'docs-internal' && !x.shared && !x.report;
   }
   function newest(a, b) { return b.date - a.date; }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDExplorerFiles) return;
 
   var w = window, d = document;
-  var ctx = null, box = null, items = [], cur = '', view = {}, picked = '', sheet = null, off = [], extra = { notes: null, envs: null, reports: null }, timer = 0, turn = 0;
+  var ctx = null, box = null, items = [], cur = '', view = {}, picked = '', sheet = null, off = [], extra = {}, timer = 0, turn = 0;
 
   var EMPTY = {
     all: 'Nothing on this customer yet.', portal: 'The customer’s portal shows none of these files yet.', action: 'Nothing is waiting on anyone.',
@@ -131,16 +148,20 @@
     (extra.notes || []).forEach(function (x) { out.push(noteItem(x)); });
     (w._allPhotos || []).forEach(function (x) { out.push(photoItem(x)); });
     (w._customerEstimates || []).forEach(function (x) { if (!(R.isJunkEstimate && R.isJunkEstimate(x))) out.push(estimateItem(x, R.estimateName ? R.estimateName(x) : '')); });
+    var where = {}, live = {};
+    (extra.folders || []).forEach(function (f) { live[f.id] = 1; });
+    (extra.places || []).forEach(function (p) { if (live[p.folder]) where[p.id] = p.folder; });
+    out.forEach(function (x) { x.place = where[placeKey(x)] || ''; });
     items = out.sort(newest);
   }
-  /** Three lists the page draws and does not keep. The same questions it asks, so the same rows the rules allow. */
+  /** The customer's own folders, then three lists the page draws and does not keep. The same questions it asks, so the same rows the rules allow. */
   function readExtra(which) {
     var id = w._customerId, u = w.auth && w.auth.currentUser && w.auth.currentUser.uid, mine = turn;
     if (!id || !u || !w.getDocs || !w.query) return;
-    var asks = { notes: ['notes', ['leadId', id]], envs: ['esign_envelopes', ['ownerUid', u], ['leadId', id]], reports: ['reports', ['leadId', id], ['userId', u]] };
+    var asks = { notes: ['notes', ['leadId', id]], envs: ['esign_envelopes', ['ownerUid', u], ['leadId', id]], reports: ['reports', ['leadId', id], ['userId', u]], folders: ['leads/' + id + '/explorerFolders'], places: ['leads/' + id + '/explorerPlaces'] };
     (which ? [which] : Object.keys(asks)).forEach(function (k) {
       var a = asks[k];
-      w.getDocs(w.query.apply(null, [w.collection(w.db, a[0])].concat(a.slice(1).map(function (c) { return w.where(c[0], '==', c[1]); })))).then(function (s) {
+      w.getDocs(w.query.apply(null, [w.collection.apply(null, [w.db].concat(a[0].split('/')))].concat(a.slice(1).map(function (c) { return w.where(c[0], '==', c[1]); })))).then(function (s) {
         if (mine !== turn || w._customerId !== id) return;
         extra[k] = s.docs.map(function (x) { return Object.assign({}, x.data(), { id: x.id }); });
         refreshSoon();
@@ -149,11 +170,82 @@
   }
   function counts() {
     var c = {};
-    Object.keys(EMPTY).forEach(function (id) { c[id] = items.filter(function (x) { return inList(x, id); }).length; });
+    Object.keys(EMPTY).concat(folders().map(function (f) { return f.id; })).forEach(function (id) { c[id] = items.filter(function (x) { return inList(x, id); }).length; });
     return c;
   }
   function refresh() { if (!ctx) return; collect(); ctx.changed(); if (cur) draw(true); }
   function refreshSoon() { if (!timer) timer = setTimeout(function () { timer = 0; refresh(); }, 60); }
+
+  // ── the customer's own folders ────────────────────────────────────────
+  /** null until they are read: no control is offered that could not work. */
+  function folders() {
+    return (extra.folders || []).map(function (f) { return { id: 'f-' + f.id, label: tidy(f.name) || 'Folder' }; }).sort(function (a, b) { return a.label.localeCompare(b.label); });
+  }
+  function canFile() { return !!extra.folders && !viewer(); }
+  function toast(m, k) { if (typeof w.showToast === 'function') w.showToast(m, k); }
+  function at() { return ['leads', w._customerId]; }
+  function me() { return w.auth && w.auth.currentUser && w.auth.currentUser.uid; }
+  /** Ask for a name until it is a good one, or the person stops. */
+  function askName(question, was, self) {
+    return Promise.resolve(w.nbdPrompt(question, was)).then(function (v) {
+      if (v == null) return null;
+      var bad = nameProblem(v, extra.folders, self);
+      return bad ? askName(bad, tidy(v), self) : tidy(v);
+    });
+  }
+  /** Resolves to the new folder's id, or null when nothing was made. */
+  function newFolder() {
+    if (!canFile()) return Promise.resolve(null);
+    var lead = w._customerId;
+    return askName('Name the new folder. For example Permits or HOA.', '').then(function (name) {
+      if (!name || w._customerId !== lead) return null;
+      return w.addDoc(w.collection.apply(null, [w.db].concat(at(), 'explorerFolders')), { name: name, createdBy: me(), createdAt: w.serverTimestamp(), updatedAt: w.serverTimestamp() }).then(function (r) {
+        extra.folders = (extra.folders || []).concat([{ id: r.id, name: name }]);
+        refresh();
+        toast('Folder “' + name + '” added', 'success');
+        return r.id;
+      });
+    }).catch(function (e) { console.warn('[explorer-files] folder not made:', e && e.message); toast('The folder wasn’t added. Check your connection and try again.', 'error'); return null; });
+  }
+  function rename(id) {
+    var f = (extra.folders || []).filter(function (x) { return 'f-' + x.id === id; })[0];
+    if (!f || !canFile()) return Promise.resolve();
+    return askName('Rename this folder.', f.name, f.id).then(function (name) {
+      if (!name || name === f.name) return;
+      return w.updateDoc(w.doc.apply(null, [w.db].concat(at(), 'explorerFolders', f.id)), { name: name, updatedAt: w.serverTimestamp() }).then(function () { f.name = name; refresh(); toast('Folder renamed', 'success'); });
+    }).catch(function (e) { console.warn('[explorer-files] folder not renamed:', e && e.message); toast('The folder wasn’t renamed. Check your connection and try again.', 'error'); });
+  }
+  /** Put one file in a folder; '' puts it back where it goes by itself. Never touches the file. */
+  function moveTo(x, folder) {
+    var key = placeKey(x), ref = w.doc.apply(null, [w.db].concat(at(), 'explorerPlaces', key));
+    var job = folder ? w.setDoc(ref, { folder: folder, by: me(), at: w.serverTimestamp() }) : w.deleteDoc(ref);
+    return Promise.resolve(job).then(function () {
+      extra.places = (extra.places || []).filter(function (p) { return p.id !== key; }).concat(folder ? [{ id: key, folder: folder }] : []);
+      refresh();
+      var f = folders().filter(function (y) { return y.id === 'f-' + folder; })[0];
+      toast('Moved to ' + (f ? f.label : x.report ? 'Reports' : 'Internal') + '. Who can see it didn’t change.', 'success');
+    }).catch(function (e) { console.warn('[explorer-files] file not moved:', e && e.message); refresh(); toast('The file wasn’t moved. Check your connection and try again.', 'error'); });
+  }
+  function mover(x) {
+    if (!canFile() || !placeKey(x)) return null;
+    var l = make('label', 'cfe-move', 'Move to folder'), s = make('select', 'cfe-move-to');
+    s.setAttribute('data-move', '');
+    [['', x.report ? 'Reports' : 'Internal']].concat(folders().map(function (f) { return [f.id.slice(2), f.label]; }), [['+', 'New folder…']]).forEach(function (o) {
+      var op = make('option', '', o[1]);
+      op.value = o[0];
+      s.appendChild(op);
+    });
+    s.value = x.place;
+    l.appendChild(s);
+    return l;
+  }
+  function onMove(e) {
+    var s = e.target, x = find(picked);
+    if (!s.matches || !s.matches('.cfe-move-to') || !x) return;
+    if (s.value !== '+') { if (s.value !== x.place) moveTo(x, s.value); return; }
+    s.value = x.place;
+    newFolder().then(function (id) { var y = find(x.key); if (id && y) moveTo(y, id); });
+  }
 
   // ── the list ──────────────────────────────────────────────────────────
   function state(id) { return view[id] || (view[id] = { only: 'all', many: PAGE }); }
@@ -193,7 +285,7 @@
     more.hidden = hits.length <= st.many;
     more.textContent = 'Show more (' + (hits.length - Math.min(st.many, hits.length)) + ' left)';
     none.hidden = !!hits.length;
-    none.textContent = all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : EMPTY[cur];
+    none.textContent = all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
     if (hold) { var h = ul.querySelector('[data-file="' + hold + '"]'); if (h) h.focus({ preventScroll: true }); }
     var x = picked && find(picked);
     if (!x || !inList(x, cur)) { if (!sheet) { picked = ''; paintPreview(null); } else if (!x) ctx.back(); }
@@ -301,7 +393,7 @@
       look(x, p.querySelector('.cfe-pre-look'));
     }
     var top = p.querySelector('.cfe-pre-top'), foot = p.querySelector('.cfe-pre-foot'), h = make('h3', 'cfe-pre-name', x.name), dl = make('dl', 'cfe-facts'), acts = make('div', 'cfe-pre-acts');
-    var held = p.contains(d.activeElement) ? ['data-cfe-shut', 'data-doc-homeowner-share', 'data-action'].filter(function (a) { return d.activeElement.hasAttribute(a); })[0] : '';
+    var held = p.contains(d.activeElement) ? ['data-cfe-shut', 'data-doc-homeowner-share', 'data-action', 'data-move'].filter(function (a) { return d.activeElement.hasAttribute(a); })[0] : '';
     top.textContent = ''; foot.textContent = '';
     h.id = 'cfePreName';
     top.appendChild(btn('cfe-x cfe-pre-x', '', { 'data-cfe-shut': '', 'aria-label': 'Close the preview' }));
@@ -311,6 +403,8 @@
     if (x.needs) foot.appendChild(make('p', 'cfe-file-needs', x.needs));
     facts(x).forEach(function (f) { dl.appendChild(make('dt', '', f[0])); dl.appendChild(make('dd', '', f[1])); });
     foot.appendChild(dl);
+    var mv = mover(x);
+    if (mv) foot.appendChild(mv);
     foot.appendChild(sharing(x));
     var o = opener(x);
     if (o) acts.appendChild(o);
@@ -410,7 +504,7 @@
     if (sheet && p.contains(e.target)) {
       if (e.key === 'Escape') { e.preventDefault(); ctx.back(); return; }
       if (e.key !== 'Tab') return;
-      var f = Array.prototype.filter.call(p.querySelectorAll('a[href], button, iframe'), function (n) { return n.offsetHeight; }), i = f.indexOf(e.target);
+      var f = Array.prototype.filter.call(p.querySelectorAll('a[href], button, select, iframe'), function (n) { return n.offsetHeight; }), i = f.indexOf(e.target);
       if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
       return;
     }
@@ -426,7 +520,7 @@
   // ── in and out ────────────────────────────────────────────────────────
   function mount(el, c) {
     box = el; ctx = c; turn++;
-    view = {}; picked = ''; cur = ''; extra = { notes: null, envs: null, reports: null };
+    view = {}; picked = ''; cur = ''; extra = {};
     box.textContent = '';
     var left = make('div', 'cfe-left'), only = make('div', 'cfe-only'), pre = make('aside', 'cfe-pre');
     only.setAttribute('role', 'group');
@@ -444,6 +538,7 @@
     on(d, 'click', askFirst, true);
     on(box, 'click', onClick);
     on(box, 'keydown', onKey);
+    on(box, 'change', onMove);
     // The page redraws its own lists when something changed: that is the sign to look again.
     [['docList'], ['photosByPhase'], ['estimateList'], ['notesList', 'notes'], ['esignEnvelopeList', 'envs'], ['reportList', 'reports']].forEach(function (x) {
       var el2 = d.getElementById(x[0]);
@@ -467,5 +562,5 @@
   }
   function show(id) { if (!ctx || id === cur) return; picked = ''; paintPreview(null); cur = id; if (id) draw(); }
 
-  w.NBDExplorerFiles = { mount: mount, unmount: unmount, show: show, refresh: refresh, counts: counts, pop: pop, openFile: pick };
+  w.NBDExplorerFiles = { mount: mount, unmount: unmount, show: show, refresh: refresh, counts: counts, pop: pop, openFile: pick, folders: folders, ready: function () { return !!extra.folders; }, canFile: canFile, newFolder: newFolder, rename: rename };
 })();

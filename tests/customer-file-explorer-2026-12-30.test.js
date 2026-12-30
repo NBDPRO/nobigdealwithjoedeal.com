@@ -60,13 +60,22 @@ ok('a paper signed by link is on the portal by itself, with no switch', (() => {
 ok('notes and saved reports are internal with no way to share them', [F.noteItem({ id: 'n', text: 'Call back' }), F.reportItem({ id: 'r', title: 'Report', sharedWithHomeowner: true })].every((x) => !x.shared && !x.can) && lists(F.noteItem({ id: 'n', text: 'x' })) === 'all,docs-notes');
 ok('an estimate is shared when it was sent, never while it is a draft', F.estimateItem({ id: 'q', sentAt: 1 }).shared && F.estimateItem({ id: 'q', signatureStatus: 'viewed' }).shared && !F.estimateItem({ id: 'q', status: 'draft' }).shared);
 
+section('The customer\'s own folders');
+const placed = (o) => Object.assign(paper(o || {}), { place: 'abc' }), own = (x) => lists(x) + (F.inList(x, 'f-abc') ? ',f-abc' : '') + (F.inList(x, 'f-xyz') ? ',f-xyz' : '');
+ok('a file put in one leaves Internal or Reports and is still in Documents and All Files', own(placed()) === 'all,documents,f-abc' && own(placed({ docType: 'inspection_report' })) === 'all,documents,f-abc');
+ok('being in one says nothing about sharing', !placed().shared && own(placed({ sharedWithHomeowner: true })) === 'all,portal,documents,docs-shared,f-abc');
+ok('only papers go in one: no note, photo or estimate', F.placeKey(paper({})) === 'doc_a' && F.placeKey(F.envItem({ id: 'e' })) === 'env_e' && [F.noteItem({ id: 'n' }), F.photoItem({ id: 'p' }), F.estimateItem({ id: 'q' })].every((x) => F.placeKey(x) === ''));
+const have = [{ id: 'a', name: 'Permits' }];
+ok('a name must be there, fit, and not be a standard folder or a double', !F.nameProblem(' HOA ', have) && [' ', 'x'.repeat(41), 'internal', 'SHARED', 'Reports', 'permits '].every((n) => F.nameProblem(n, have)) && !F.nameProblem('Permits', have, 'a'));
+ok('the address knows them', X.sectionFrom('?folder=f-Ab12') === 'f-Ab12' && X.sectionFrom('?folder=f-../x') === null && X.sectionFrom('?folder=f-') === null);
+
 section('The counts');
 ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText(' 99+ ') === '99+' && X.countText('Notes (4)', true) === '4' && X.countText('Invoices & Payments (12)', true) === '12');
 ok('nothing instead of a zero or a word', ['', '0', 'Photos', null].every((t) => X.countText(t) === '') && X.countText('Notes', true) === '' && X.countText('Files (0)', true) === '');
 
 section('It shows the page and changes no record');
 const code = ['customer-explorer', 'customer-explorer-files', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');
-ok('the one write is the person\'s own setting', (code.match(/\b(setDoc|updateDoc|addDoc|deleteDoc|writeBatch|runTransaction|uploadBytes)\b/g) || []).join() === 'setDoc,setDoc');
+ok('the looks write the person\'s own setting, and the lists only folder names and places', (code.match(/\b(setDoc|updateDoc|addDoc|deleteDoc|writeBatch|runTransaction|uploadBytes)\b/g) || []).sort().join() === 'addDoc,deleteDoc,setDoc,setDoc,setDoc,updateDoc');
 const css = stripCssComments(read('docs/pro/css/customer-explorer.css'));
 ok('colour from the theme only', !/#[0-9a-f]{3,8}\b/i.test(css));
 ok('both reduced-motion switches are respected', /prefers-reduced-motion: reduce/.test(css) && /data-motion="reduce"/.test(css));
