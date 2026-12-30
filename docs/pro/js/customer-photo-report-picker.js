@@ -84,7 +84,7 @@
 
   // The newer parts of a report (photo-report-builder.js): saved setups, the switches for what each photo tells, and
   // pairs the rep picks, and lines from the customer's visit notes (photo-report-visit-notes.js). null while the photoReportBuilder flag is off, or until the file lands (warmBuilder).
-  var BUILDER_FILES = ['css/photo-report-builder.css?v=2', 'js/photo-report-builder.js?v=2', 'js/photo-report-visit-notes.js?v=1'];
+  var BUILDER_FILES = ['css/photo-report-builder.css?v=1', 'js/photo-report-builder.js?v=1', 'js/photo-report-visit-notes.js?v=1'];
   function builderOn() { return !!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder')); }
   function ext() { return (builderOn() && window.NBDReportBuilder) || null; }
   function warmBuilder() {
@@ -121,7 +121,7 @@
 
   // Roof Health Report from the job's photos (2026-12-16). Its builder is
   // roof-health-photos.js, loaded here on first use (never at boot).
-  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=3';
+  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=2';
   var RH_FIELDS = [
     { field: 'summary', label: 'Condition summary (optional)', rows: 3, ph: 'A line or two in your words. Prints under the photo findings.' },
     { field: 'nextStep', label: 'Recommended next step (optional)', rows: 2, ph: 'Replaces the standard next step for this condition.' },

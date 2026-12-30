@@ -584,7 +584,7 @@
     e.preventDefault();
     var is = function (a) { return btn.getAttribute(a); };
     if ((is('data-doc-cosign') || is('data-doc-unlink')) && window.NBDRole && !window.NBDRole.guard()) return;
-    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=3').catch(function () {});
+    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=2').catch(function () {});
     if (!window.NBDDocOpen) {
       if (typeof showToast === 'function') showToast('That did not load. Check your signal and try again', 'error');
     } else if (is('data-doc-unlink')) window.NBDDocOpen.cancelLink(is('data-doc-unlink'), btn);

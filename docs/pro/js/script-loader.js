@@ -243,7 +243,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=32',
+      'js/customer-documents.js?v=31',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -416,7 +416,7 @@
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=15',
-      'js/photo-report.js?v=14'
+      'js/photo-report.js?v=11'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes

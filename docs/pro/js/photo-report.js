@@ -398,7 +398,7 @@
   /** photo-report-builder.js while its flag is on, else null. On but not loaded stops the report: its switches decide what may print. */
   async function _builder() {
     if (!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder'))) return null;
-    if (!window.NBDReportBuilder && window.ScriptLoader) await window.ScriptLoader.load('js/photo-report-builder.js?v=2');
+    if (!window.NBDReportBuilder && window.ScriptLoader) await window.ScriptLoader.load('js/photo-report-builder.js?v=1');
     if (!window.NBDReportBuilder) throw new Error('part of it did not load. Check your signal and try again');
     return window.NBDReportBuilder;
   }
