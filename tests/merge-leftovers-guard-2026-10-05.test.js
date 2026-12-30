@@ -65,8 +65,7 @@ const KNOWN = {
   // their pins are removed per the "gone (fixed? remove its KNOWN pin)" rule.
   dupTags: {},
   crossPageV: {
-    'KNOWN BUG R1-10-3 (reported 2026-10-05): the same file carries a different ?v on dashboard.html and customer.html (google-calendar.css 7 vs 5 after a5a1f4eb changed it; customer-checklist.js 2 vs 3; icons.js 4 vs none; theme-system.css 10 vs none) — expected one ?v per file across both pages': [
-      '/pro/css/google-calendar.css',
+    'KNOWN BUG R1-10-3 (reported 2026-10-05): the same file carries a different ?v on dashboard.html and customer.html (icons.js 4 vs none; theme-system.css 13 vs none; google-calendar.css fixed 2026-12-29) — expected one ?v per file across both pages': [
       '/pro/js/icons.js',
       '/pro/css/theme-system.css',
     ],
@@ -121,7 +120,7 @@ const knownName = (k) => Object.keys(KNOWN[k]).join(' + ');
 // so a file shared by two bundles, or tagged eagerly AND bundled, loads once.
 // These shares are documented in the bundle comments; a new one must be added
 // here on purpose.
-const ALLOWED_CROSS_BUNDLE = ['/pro/js/deal-packet.js', '/pro/js/price-book.js', '/pro/js/nbd-logo-asset.js', '/pro/js/claim-wording-filter.js', '/pro/js/price-logic.js', '/pro/js/price-ledger.js'];
+const ALLOWED_CROSS_BUNDLE = ['/pro/js/deal-packet.js', '/pro/js/price-book.js', '/pro/js/nbd-logo-asset.js', '/pro/js/claim-wording-filter.js', '/pro/js/price-logic.js', '/pro/js/price-ledger.js', '/pro/js/draw-geom.js'];
 const ALLOWED_EAGER_LAZY = [
   // photos bundle: static-tagged on dashboard.html, bundled for customer.html (bundle comment).
   '/pro/dashboard.html /pro/js/photo-queue-store.js',

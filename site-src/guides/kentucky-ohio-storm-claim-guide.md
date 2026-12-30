@@ -65,7 +65,7 @@ You don't have to file a claim to find out whether you have damage. A free inspe
 > [!NOTE] What I tell every homeowner
 > Whether insurance covers it depends on your policy and the damage. I document the damage with photos so you can decide whether to file a claim.
 
-My inspection is free and takes 45 to 60 minutes. I get on the roof myself and photograph every hit, and you get the photos. If you want a formal written report with photos, a condition rating and repair recommendations (for your records, a real-estate deal or your insurer), that's $150.
+My inspection is free and takes 45 to 60 minutes. I get on the roof myself and photograph every hit, and you get the photos. If you want a formal written report with photos, a condition rating and repair recommendations (for your records, a real-estate deal or your insurer), ask me for the price beforehand.
 
 ## You file and you own the claim
 

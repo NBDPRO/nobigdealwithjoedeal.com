@@ -64,3 +64,5 @@ Loan interest, owner draws, home office and equipment from earlier years are not
   date; it was only on the missing list, never in the income.
 - 2026-12-28: `computeFullAnalytics` in `analytics-kpi.js` (total revenue, this month, the monthly trend and
   their lists) and `pages/leaderboard.js` leave deleted invoices out too, so every revenue figure follows one rule.
+  2026-12-29: both pages also count an invoice that has no `createdBy` for the person in its `userId`. They read only
+  `createdBy`, so a server- or script-written invoice was in Money and in this file but not there.

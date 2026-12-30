@@ -242,22 +242,24 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     // The photo doc writes the item's phase: the real uploadSinglePhoto, run over stub Storage/Firestore.
     const UPLOAD_ONE = K.sliceFn(BOOT, 'uploadSinglePhoto', { unique: true });
     ok('control: the real uploadSinglePhoto is found', !!UPLOAD_ONE && UPLOAD_ONE.length > 1000, UPLOAD_ONE && UPLOAD_ONE.length);
-    const writeDoc = async (itemPhase, pagePhase) => {
+    const writeDoc = async (itemPhase, pagePhase, page) => {
       const docs = [];
-      const ctx = K.loadInVm(['upload-one'], {
+      const ctx = K.loadInVm(['upload-one'], Object.assign({
         console: { log() {}, warn() {}, error() {} }, setTimeout,
         auth: { currentUser: { uid: 'u1' } }, _customerId: 'L1', _uploadPhase: pagePhase, storage: {}, db: {},
         ref: () => ({}), collection: () => 'photos', serverTimestamp: () => 'TS',
         uploadBytesResumable: () => ({ snapshot: { ref: {} }, on(_evt, _progress, _err, done) { done(); } }),
         getDownloadURL: async () => 'https://storage.test/p.jpg',
         addDoc: async (_col, d) => { docs.push(d); return { id: 'ph1' }; },
-      }, { src: { 'upload-one': (UPLOAD_ONE || '') + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
+      }, page || {}), { src: { 'upload-one': (UPLOAD_ONE || '') + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
       await ctx.__uploadOne({ file: { name: 'a.jpg', size: 10, type: 'image/jpeg' }, phase: itemPhase }, 0);
       return docs;
     };
     const picked = await writeDoc('After', 'Before');
     const fromModal = await writeDoc(undefined, 'Before');
     const none = await writeDoc(undefined, undefined);
+    const otherJob = await writeDoc('After', null, { _focusJobId: 'j2' });
+    ok('on another job\'s page the photo names that job; otherwise the server files it (2026-12-29)', otherJob[0].jobId === 'j2' && !('jobId' in none[0]));
     ok('the photo doc writes the chosen phase (the item\'s, then the modal\'s, null only when none was chosen)',
       picked.length === 1 && picked[0].phase === 'After' && fromModal[0].phase === 'Before' && none[0].phase === null,
       JSON.stringify([picked, fromModal, none].map((d) => d[0] && d[0].phase)));

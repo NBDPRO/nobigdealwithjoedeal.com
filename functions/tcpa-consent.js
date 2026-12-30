@@ -140,6 +140,11 @@ const V3_HEAD = 'I agree to receive text messages and calls from No Big Deal Hom
   + '(No Big Deal Solutions LLC) at the number above about ';
 const V3_TAIL = 'Message frequency varies. Message & data rates may apply. '
   + 'Reply STOP to opt out, HELP for help. Consent is not a condition of purchase.';
+// v4 (2026-12-29, J-097): the forms where someone asks for work also name the
+// automatic text after a missed call. Storm Alerts stays on v3: that sign-up is
+// for storm texts only.
+const V4_TYPES = 'appointment confirmations and reminders, estimate and project updates, '
+  + 'an automated text if we miss a call from that number, and replies to my questions. ';
 const CONSENT_TEXTS = Object.freeze({
   // /storm-check, /roof-score, /storm-report (all /roof-check since 2026-11-25), and (from 2026-10-03) /inspect,
   // /storm-alerts, the homepage form and the on-page quick form.
@@ -182,6 +187,12 @@ const CONSENT_TEXTS = Object.freeze({
   'tcpa-storm-alerts-v3-2026-10-15':
     V3_HEAD + 'severe weather near my ZIP code (storm alerts, usually 2–4 per season) '
     + 'and related follow-up, such as inspection scheduling and replies to my questions. ' + V3_TAIL,
+  'tcpa-v4-2026-12-29':
+    V3_HEAD + 'my request, including my results, ' + V4_TYPES + V3_TAIL,
+  'tcpa-inspect-v4-2026-12-29':
+    V3_HEAD + 'my inspection request, including ' + V4_TYPES + V3_TAIL,
+  'tcpa-estimate-v4-2026-12-29':
+    V3_HEAD + 'my estimate request, including ' + V4_TYPES + V3_TAIL,
 });
 // Another company's own consent (2026-12-15, missed-call texts on each
 // company's own number). Every version above names No Big Deal Home
@@ -207,9 +218,9 @@ function hasCompanyConsent(doc, companyId) {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(texts, v);
 }
 
-const CONSENT_VERSION = 'tcpa-v3-2026-10-15';
-const INSPECT_CONSENT_VERSION = 'tcpa-inspect-v3-2026-10-15';
-const ESTIMATE_CONSENT_VERSION = 'tcpa-estimate-v3-2026-10-15';
+const CONSENT_VERSION = 'tcpa-v4-2026-12-29';
+const INSPECT_CONSENT_VERSION = 'tcpa-inspect-v4-2026-12-29';
+const ESTIMATE_CONSENT_VERSION = 'tcpa-estimate-v4-2026-12-29';
 const STORM_ALERTS_CONSENT_VERSION = 'tcpa-storm-alerts-v3-2026-10-15';
 
 /**
@@ -224,6 +235,23 @@ function consentVersionForKind(kind, source) {
   if (kind === 'storm') return STORM_ALERTS_CONSENT_VERSION;
   if (kind === 'inspect' && source === '/inspect') return INSPECT_CONSENT_VERSION;
   return CONSENT_VERSION;
+}
+
+// 'tcpa-inspect-v4-2026-12-29' → 'tcpa-inspect': the form a version belongs to.
+const formOf = (v) => v.replace(/-v\d+-.*$/, '');
+
+/**
+ * Which disclosure the person actually saw (2026-12-29). The page posts the
+ * version its own box carried, because a page or script cached before a wording
+ * change keeps showing the old words after the server has moved on. Believed
+ * only when it is a registered version of that same form. A page that says
+ * nothing is from before v4, so it gets that form's v3, never the newer words.
+ */
+function consentVersionShown(shown, kind, source) {
+  const current = consentVersionForKind(kind, source);
+  if (typeof shown === 'string' && Object.prototype.hasOwnProperty.call(CONSENT_TEXTS, shown)
+    && formOf(shown) === formOf(current)) return shown;
+  return formOf(current) + '-v3-2026-10-15';
 }
 
 /**
@@ -252,6 +280,7 @@ function consentSourcePath(referer, source) {
  * @param {string} a.kind       submitPublicLead kind
  * @param {string} [a.referer]  request Referer header
  * @param {string} [a.source]   the form's own source tag
+ * @param {*}      [a.shown]    the wording version the page says it showed
  * @param {string} [a.ip]       request IP, when the handler has it
  * @param {*}      a.at         timestamp value (FieldValue.serverTimestamp())
  */
@@ -260,7 +289,7 @@ function consentRecord(a) {
   if (o.consent !== true) return {};
   const rec = {
     tcpaConsentAt: o.at,
-    tcpaConsentText: consentVersionForKind(o.kind, o.source),
+    tcpaConsentText: consentVersionShown(o.shown, o.kind, o.source),
     tcpaConsentSource: consentSourcePath(o.referer, o.source),
   };
   if (o.ip) rec.tcpaConsentIp = String(o.ip).slice(0, 64);
@@ -281,6 +310,7 @@ module.exports = {
   hasCompanyConsent,
   smsAckGate,
   consentVersionForKind,
+  consentVersionShown,
   consentSourcePath,
   consentRecord,
 };
