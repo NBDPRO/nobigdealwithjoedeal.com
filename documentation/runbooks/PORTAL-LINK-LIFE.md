@@ -4,12 +4,14 @@
 
 ## Today (off)
 
-Every tap on a share or copy button makes another link. Each lasts 30 days (90 at most) from the day it was made and
-opens 100 times. A job that runs longer than that leaves the customer with a dead link, and a customer can hold several.
+A customer has one link (since 2026-12-30, J-127 item 4; before that every tap made another one). Sharing or copying it
+again hands back the same link, good for 30 days (90 at most) from that tap and never less than it already had. It opens
+100 times. A job that runs longer than that with nobody sharing the link again leaves the customer with a dead one.
+"Turn off link" on the customer page ends it; the next share makes a new one.
 
 ## On
 
-A customer has one link. Asking for it again gives back the one they already have.
+The same one link, and it lasts with the job:
 
 | The job | The link ends |
 |---|---|

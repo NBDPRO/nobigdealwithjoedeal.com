@@ -429,6 +429,12 @@ Object.assign(exports, thursdayIntegration);
 // ═══════════════════════════════════════════════════════════════
 const portalFunctions = require('./portal');
 Object.assign(exports, portalFunctions);
+// What the customer can see right now, and show / hide (portal-share.js, 2026-12-30).
+const portalShare = require('./portal-share');
+exports.getPortalStatus = portalShare.getPortalStatus;
+exports.setPortalVisibility = portalShare.setPortalVisibility;
+// Every photo and file on the customer's page, checked on each load (portal-files.js, 2026-12-30).
+exports.getPortalFile = require('./portal-files').getPortalFile;
 
 // Signatures PR4/5: canvas remote signing (doc_sign_tokens + public
 // homeowner endpoints). Same token-auth model as portal.js.
@@ -759,6 +765,7 @@ exports.migrationsTick = _migrations.migrationsTick;
 const _imagePipeline = require('./image-pipeline');
 exports.onPhotoUploaded = _imagePipeline.onPhotoUploaded;
 exports.onKnockCreated = _imagePipeline.onKnockCreated;
+exports.onPhotoRecordCreated = _imagePipeline.onPhotoRecordCreated;
 
 // ═══════════════════════════════════════════════════════════════
 // SHARE SSR — server-rendered preview at /share/:token. Renders

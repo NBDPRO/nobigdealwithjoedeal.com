@@ -27,6 +27,11 @@
 'use strict';
 
 const CER = require('./customer-estimate-rows');
+const { envelopeIsContract } = require('./job-spine-logic');
+const { FIRST_JOB_ID } = require('./jobs-logic');
+
+// The generated documents that are contracts (cancel-window.js CONTRACT_DOC_TYPES, which reaches Firestore; this file does not).
+const CONTRACT_DOC_TYPES = ['contract', 'proposal'];
 
 const DONE_DEAL_STATUSES = ['accepted', 'signed', 'scheduled'];
 const NOT_LIVE_INVOICE = { draft: 1, void: 1, voided: 1, cancelled: 1, canceled: 1 };
@@ -46,6 +51,32 @@ function estimateIsSigned(est) {
 
 function dealIsAccepted(deal) {
   return !!deal && DONE_DEAL_STATUSES.indexOf(deal.status) !== -1;
+}
+
+/**
+ * Is there a signed contract on this job, by any route? (J-128 C1/C2,
+ * 2026-12-30: a job whose contract was signed as an uploaded PDF still said
+ * "You have a written quote" because nobody moved the card.) A change order, a
+ * completion certificate or a warranty is not a contract.
+ * @param {object} a { lead, estimates, deals, envelopes, documents } tenant-filtered rows
+ *   of this customer; envelopes are the completed ones.
+ */
+function jobIsSigned(a) {
+  const o = a || {};
+  const list = (v) => (Array.isArray(v) ? v : []).filter((x) => x && x.deleted !== true);
+  const L = o.lead || {};
+  // A customer back for another job: the last job's contract says nothing about
+  // this one, so only this job's own estimate counts (estimates carry no job id).
+  if (L.activeJobId && L.activeJobId !== FIRST_JOB_ID) {
+    const pid = L.primaryEstimateId || null;
+    return !!pid && (list(o.estimates).some((e) => e.id === pid && estimateIsSigned(e))
+      || list(o.deals).some((d) => dealIsAccepted(d) && d.estimateId === pid)
+      || list(o.envelopes).some((e) => e.status === 'completed' && e.estimateId === pid));
+  }
+  return list(o.estimates).some(estimateIsSigned)
+    || list(o.deals).some(dealIsAccepted)
+    || list(o.envelopes).some((e) => e.status === 'completed' && (e.kind === 'estimate' || envelopeIsContract(e)))
+    || list(o.documents).some((d) => CONTRACT_DOC_TYPES.indexOf(d.type) !== -1 && (d.status === 'signed' || !!d.signedAt));
 }
 
 /**
@@ -75,7 +106,8 @@ function signedVia(a) {
   const elsewhere = !!o.signedElsewhere
     || deals.some((d) => d.estimateId && d.estimateId !== estId)
     || (!!o.primaryEstimateId && o.primaryEstimateId !== estId);
-  if (p && Number(p.currentIndex) >= 2 && !elsewhere) return 'contract';
+  // A day on the calendar or a bill is not a signature (progress.unsigned).
+  if (p && Number(p.currentIndex) >= 2 && !p.unsigned && !elsewhere) return 'contract';
   return null;
 }
 
@@ -192,7 +224,7 @@ function portalJobStatus(a) {
     case 'build':
       return { key: 'in_progress', label: 'In progress', tone: 'orange' };
     case 'scheduled':
-      return { key: 'scheduled', label: '✓ Build day set', tone: 'green' };
+      return { key: 'scheduled', label: p.work && !p.work.build ? '✓ Work day set' : '✓ Build day set', tone: 'green' };
     default:
       return anyPaid(o.invoices)
         ? { key: 'deposit_paid', label: '✓ Deposit paid', tone: 'green' }
@@ -314,10 +346,12 @@ module.exports = {
   DONE_DEAL_STATUSES,
   ALREADY_SIGNED_MSG,
   estimateIsSigned,
+  jobIsSigned,
   dealIsAccepted,
   signedVia,
   pickPortalEstimate,
   estimatesBeside,
+  BESIDE_MAX: 5,   // how many of them the page lists
   anyPaid,
   portalJobStatus,
   paymentsFor,

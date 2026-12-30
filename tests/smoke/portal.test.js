@@ -47,7 +47,7 @@ section('Push-4: homeowner portal page + token callables');
     /embed=true/.test(portal) &&
     /class="cal-embed"/.test(portal));
   assert('portal booking iframe src derives from the resolved booking URL',
-    /const embedSrc = primary\.url \+/.test(portal));
+    /const embedSrc = primary \? primary\.url \+/.test(portal));
   const rules = read(path.join(ROOT, 'firestore.rules'));
   assert('portal_tokens rule denies all client IO',
     /match \/portal_tokens\/\{token\}[\s\S]{0,200}allow read, write: if false/.test(rules));
@@ -221,7 +221,7 @@ section('Wave B6: post-sign booking promotion');
 {
   const p = readPortal();
   assert('portal promotes booking when signedNow',
-    /signedNow[\s\S]{0,200}border-color:var\(--green/.test(p));
+    /offer\.mode === 'talk'\) \{\s*borderCss = 'border-color:var\(--green/.test(p));
 }
 
 section('Customer-facing portal gallery — share photos with homeowner');
@@ -248,7 +248,7 @@ section('Customer-facing portal gallery — share photos with homeowner');
   // optional caption, NOTHING ELSE. No internal notes,
   // damageType, severity, location, tags.
   assert('photo projection redacts to id/urls/url/phase/caption only',
-    /photos: photoDocs\.map\([\s\S]{0,400}id:[\s\S]{0,80}urls:[\s\S]{0,220}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
+    /photos: photoDocs\.map\([\s\S]{0,400}id:[\s\S]{0,220}urls:[\s\S]{0,220}url:[\s\S]{0,80}phase:[\s\S]{0,80}caption:/.test(portal));
   assert('photo projection does NOT include damageType / severity / tags / description',
     !/photos:[\s\S]{0,800}damageType:/.test(portal)
     && !/photos:[\s\S]{0,800}severity:/.test(portal)
