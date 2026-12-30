@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=13';
+const QQ_SRC = '/pro/js/quick-quote.js?v=14';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -3743,6 +3743,9 @@ async function uploadSinglePhoto(item, index) {
             filename: file.name,
             size: file.size,
             type: file.type,
+            // Opened from another job's card (?job=): the photo is that job's.
+            // Otherwise the image pipeline files it under the current job.
+            ...(window._focusJobId && { jobId: window._focusJobId }),
             // The canonical ordering field, and NOT optional. Firestore's
             // orderBy silently EXCLUDES documents missing the ordered field,
             // and both photo-engine getPhotosForLead and the dashboard's

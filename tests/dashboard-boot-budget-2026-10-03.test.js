@@ -385,6 +385,9 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // +4 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3833, invoices show only the line numbers their quote
 // showed (invoice-pipeline.js, the same rule the server uses). CI measured 3,459 B over. Own line.
 SHIPPED_CEILING.localBytes += 4 * 1024;
+// +0.75 KB shipped, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. The window itself
+// (send-term.js) loads with the builder, not at boot. CI measured 266 B over. Own line.
+SHIPPED_CEILING.localBytes += 768;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -664,6 +667,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // a matching argument (claim-wording-filter.js). CI measured 2,623 B
 // over for the first version; Lincoln's stricter word list adds the rest. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
+// +1 KB customer page, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. 545 B over.
+// Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

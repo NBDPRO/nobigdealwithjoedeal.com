@@ -682,6 +682,15 @@
         return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       case 'todayISO':
         return _nbdTenantTodayYmd();
+      case 'quoteLastDay': {
+        // The quote's own last day (saved, or 30 days from the day it was made), or 30
+        // days from today with no quote. Blank once it has passed, or when it is over a year away: the rep picks a new one.
+        var _td = _nbdTenantTodayYmd();
+        var _add = function (ymd) { return new Date(Date.parse(ymd + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10); };
+        var _made = estimateIssuedYmd(est);
+        var _last = /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : (_made ? _add(_made) : '');
+        return !_last ? _add(_td) : (_last >= _td && _last <= lastDayMax() ? _last : '');
+      }
       case 'jobValue': {
         // The estimate being documented wins over lead.jobValue (review
         // R2-2-4, 2026-10-06): a revised estimate's contract prefilled the
@@ -860,6 +869,8 @@
           id: 'project', title: 'Project', collapsed: false,
           fields: [
             { key: 'date', label: 'Proposal Date', type: 'date', source: 'computed.todayISO', persist: PERSIST.DOCUMENT, required: true },
+            { key: 'validThrough', label: 'Good through', type: 'date', source: 'computed.quoteLastDay', persist: PERSIST.EPHEMERAL, required: true, yearMax: true,
+              help: 'The last day of this price. It prints on the proposal, and a signing link for it ends the same day. A year from now at most. Blank means the quote\'s last day has passed or is over a year away, so pick a new one.' },
             { key: 'projectDescription', label: 'Project Description', type: 'textarea', rows: 3, required: true,
               source: 'lead.scopeOfWork', persist: PERSIST.LEAD,
               placeholder: 'Complete roof replacement including removal of existing materials, installation of new architectural shingles, flashing, underlayment, and cleanup.' },
@@ -2230,7 +2241,7 @@
         bodyHTML = '<input class="dpf-input" type="number" step="any" data-field="' + esc(field.key) + '" value="' + esc(value === 0 ? '0' : (value || '')) + '" placeholder="' + esc(field.placeholder || '') + '">';
         break;
       case 'date':
-        bodyHTML = '<input class="dpf-input" type="date" data-field="' + esc(field.key) + '" value="' + esc(toDateInput(value) || value || '') + '">';
+        bodyHTML = '<input class="dpf-input" type="date" data-field="' + esc(field.key) + '" value="' + esc(toDateInput(value) || value || '') + '"' + (field.yearMax ? ' max="' + lastDayMax() + '"' : '') + '>';
         break;
       case 'currency':
         bodyHTML = '<div class="dpf-currency-wrap"><input class="dpf-input" type="number" step="0.01" data-field="' + esc(field.key) + '" value="' + esc(value === 0 ? '0' : (value || '')) + '" placeholder="0.00"></div>';
@@ -2287,6 +2298,17 @@
     if (p === PERSIST.LEAD) return 'Edits saved to the customer record.';
     if (p === PERSIST.DOCUMENT) return 'Edits saved as an override for this document type only.';
     return 'Edits used once and discarded.';
+  }
+
+  /** The latest last day a proposal can print: a year from now (Joe, 2026-12-29). */
+  function lastDayMax() {
+    return new Date(Date.parse(_nbdTenantTodayYmd() + 'T00:00:00Z') + 365 * 86400000).toISOString().slice(0, 10);
+  }
+
+  /** The label of a last-day box holding a day over a year away; '' when none does. */
+  function dayTooFar(fields, values) {
+    var k = Object.keys(fields).filter(function (x) { return fields[x].yearMax && String(values[x] || '') > lastDayMax(); })[0];
+    return k ? fields[k].label : '';
   }
 
   function isEmpty(v) {
@@ -3549,6 +3571,12 @@
       return;
     }
 
+    var late = dayTooFar(state.fieldIndex, state.values);
+    if (late) {
+      toast('Pick a last day no more than a year from now in: ' + late, 'error');
+      return;
+    }
+
     // Validate required fields
     var missing = [];
     Object.keys(state.fieldIndex).forEach(function (k) {
@@ -4135,7 +4163,8 @@
     _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,
-    _said: said
+    _said: said,
+    _dayTooFar: dayTooFar
   };
 
 })();
