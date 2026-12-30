@@ -834,7 +834,7 @@ section('doc-template cards: per-card ⓘ blank-preview button');
   assert('watermark injected before </body> via regex replace',
     /html\.replace\(\s*\/<\\\/body>\/i\s*,\s*wm\s*\+\s*['"]<\/body>['"]\s*\)/.test(docGen));
   assert('html declared with let (mutation required for watermark injection)',
-    /let\s+html\s*=\s*this\.getHTML\(type,\s*data\)/.test(docGen));
+    /let\s+html;\s*try\s*\{\s*html\s*=\s*this\.getHTML\(type,\s*data\)/.test(docGen));
 }
 
 section('2026-09-17: blank preview no longer persists a fake draft document');

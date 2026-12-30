@@ -39,7 +39,7 @@ function ok(name, cond, detail) {
 const JS = path.join(__dirname, '..', 'docs/pro/js');
 let src = fs.readFileSync(path.join(JS, 'analytics-kpi.js'), 'utf8');
 const hook = '  window.AnalyticsKPI = {';
-src = src.split(hook).join('  window.__renderDashboardHTML = renderDashboardHTML;\n  window.__setDrill = function (d) { _lastDrill = d; };\n' + hook);
+src = src.split(hook).join('  window.__renderDashboardHTML = renderDashboardHTML;\n  window.__setDrill = function (d) { _lastDrill = d; };\n  window.__fetchAllData = fetchAllData;\n' + hook);
 
 function makePage() {
   const mounted = [];
@@ -316,6 +316,45 @@ console.log('\nCOSTS: ANALYTICS = EXPENSES (decision D3)');
   ok('the suppliers are grouped the same, with the same names and totals', a === b, a + '  vs  ' + b);
 }
 
+// An invoice written without createdBy (a server or script write) names its owner in userId only. Money, which reads
+// the company's invoices, counted it; Reports, which reads createdBy, did not (2026-12-29). Fake reads honour the where()s.
+async function noCreatorInvoices() {
+  const paid = (id, amount, who) => Object.assign({ id, status: 'paid', total: amount, balanceDue: 0, payments: [{ amount, at: new Date().toISOString() }], companyId: 'co-a' }, who);
+  const INV = [
+    paid('A', 1000, { createdBy: 'u1' }),
+    paid('B', 750, { userId: 'u1' }),                       // no creator: mine by userId
+    paid('C', 300, { createdBy: 'u2', userId: 'u1' }),      // a teammate made it
+    paid('D', 400, { userId: 'u2' }),                       // no creator: a teammate's
+    paid('E', 500, { createdBy: 'u1', userId: 'u1' }),      // in both reads, counted once
+    paid('F', 600, { userId: 'u1', deleted: true }),
+    paid('G', 700, { userId: 'u1', companyId: 'co-b' }),    // another company's
+    paid('H', 50, { createdBy: 'u1', companyId: null }),    // an old invoice with no company on it stays counted
+  ];
+  const load = async (claims, refuse) => {
+    const P = makePage();
+    const asked = [];
+    Object.assign(P.win, {
+      _db: {}, _user: { uid: 'u1' }, _userClaims: claims,
+      collection: (_d, name) => name, where: (f, op, v) => [f, v], query: (name, ...w) => ({ name, w }),
+      getDocs: async (q) => {
+        if (q.name !== 'invoices') return { docs: [] };
+        asked.push(q.w.map((x) => x[0]).join('+'));
+        if (refuse && q.w.some((x) => x[0] === 'companyId')) throw new Error('permission-denied');
+        return { docs: INV.filter((r) => q.w.every((x) => r[x[0]] === x[1])).map((r) => ({ id: r.id, data: () => r })) };
+      },
+    });
+    run(P, 'analytics-kpi.js', src);
+    const m = P.win.AnalyticsKPI._test.computeFullAnalytics(await P.win.__fetchAllData());
+    return { total: m.totalRevenue, count: m.invoiceCount, asked };
+  };
+  const owner = await load({ role: 'company_admin', companyId: 'co-a' });
+  ok('Reports counts a paid invoice with no creator on it for the person it names, once, and no teammate\'s or other company\'s', near(owner.total, 2300) && owner.count === 4, JSON.stringify(owner));
+  const rep = await load({ role: 'sales_rep', companyId: 'co-a' });
+  ok('a rep never asks for company invoices (the rules refuse them) and sees the same total as before', near(rep.total, 1550) && rep.asked.join() === 'createdBy', JSON.stringify(rep));
+  const refused = await load({ role: 'manager', companyId: 'co-a' }, true);
+  ok('a refused second read leaves the invoices they made, not $0', near(refused.total, 1550), JSON.stringify(refused));
+}
+
 console.log('\nTHE SHEET READS PLAINLY');
 win.__setDrill(D);
 function open(key) { win.AnalyticsKPI.openDrill(key); return P.mounted[P.mounted.length - 1].innerHTML; }
@@ -362,7 +401,7 @@ d7Cards().then((cards) => {
   });
 }, (e) => ok('D7 cards render in the sandbox', false, e && e.message)).then(doorsCard).then((card) => {
   ok('Home\'s Doors Verified card counts doors at addresses typed like "constructor" and "__proto__"', /2 of 3 addresses/.test(card), card);
-}, (e) => ok('Home\'s Doors Verified card counts doors at odd addresses', false, e && e.message)).then(() => {
+}, (e) => ok('Home\'s Doors Verified card counts doors at odd addresses', false, e && e.message)).then(noCreatorInvoices, noCreatorInvoices).catch((e) => ok('the invoice with no creator check ran: ' + (e && e.message), false)).then(() => {
   console.log('\n──────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED: ' + fails.join(', ')); process.exit(1); }
