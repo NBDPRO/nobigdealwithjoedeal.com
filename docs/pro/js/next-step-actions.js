@@ -90,6 +90,9 @@
   // caller keeps its date box open and says so.
   async function addEvent(o, when, action) {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(when || ''))) throw new Error('Pick a date and time first.');
+    // Adjuster contact waits for the homeowner's claim date (J-122, crm-stages.js claimHold).
+    var hold = action === 'meet_adjuster' && w.NBDClaimGate ? w.NBDClaimGate.hold(o.lead) : '';
+    if (hold) throw new Error(hold);
     if (!w.NBDLeadEvents && w.ScriptLoader) await w.ScriptLoader.load(LEAD_EVENTS_JS);
     if (!w.NBDLeadEvents) throw new Error('The calendar could not load. Try again in a moment.');
     var title = SCHED_TITLE[action] || 'Appointment';
