@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=24'
+      'js/analytics-kpi.js?v=25'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -235,6 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
+      'js/claim-wording-filter.js?v=1', // before the generator: claim papers use it
       'js/document-generator.js?v=84',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
@@ -352,6 +353,8 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
+      // What the homeowner sees on each line (2026-12-29), before the finalizer and the builder.
+      'js/estimate-line-view.js?v=1',
       'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
@@ -375,6 +378,9 @@
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=61',
+      // Flat footprint or roof surface? (2026-12-29): both builders above ask it when they paint.
+      // The slope factor is the Draw tool's own file (also in drawtool), kept last of this run so it splits nothing.
+      'js/roof-area-basis.js?v=1',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -387,6 +393,7 @@
       // panel repaints on its tenant's landing and checks its save's key —
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
+      'js/draw-geom.js?v=2',
       'css/upgrade-price-settings.css?v=1',
       'js/upgrade-library.js?v=3',
       'js/upgrade-pricing.js?v=3',
@@ -843,8 +850,11 @@
     const bundle = BUNDLES[name];
     if (!bundle) return Promise.resolve();
     const joined = joinedSteps(name);
+    // Theme and order below are the same either way; only the steps and how one is run differ.
+    const steps = joined ? joined.steps : bundle;
+    steps.forEach(warm);
+    let run = load;
     if (joined) {
-      joined.steps.forEach(warm);
       // While a joined file is on its way, its parts count as pending, so a direct load(part) waits for it instead of
       // injecting the part a second time.
       const gates = {};
@@ -854,7 +864,7 @@
         gates[file] = open;
         joined.parts[file].forEach((s) => pending.set(cacheKey(s), gate));
       });
-      const runStep = (src) => {
+      run = (src) => {
         const parts = joined.parts[src];
         if (!parts) return load(src);
         return load(src).then(() => {
@@ -868,17 +878,9 @@
           return parts.reduce((prev, s) => prev.then(() => load(s)), Promise.resolve()).then(() => gates[src]());
         });
       };
-      const pj = joined.steps.reduce((prev, src) => prev.then(() => runStep(src)), Promise.resolve());
-      if (name === 'theme') {
-        return pj.then(() => {
-          try { if (window._nbdInitThemeStack) window._nbdInitThemeStack(); } catch (e) {}
-        });
-      }
-      return pj;
     }
-    bundle.forEach(warm);
     // Sequential load to preserve dependency order (engine before UI).
-    const p = bundle.reduce((prev, src) => prev.then(() => load(src)), Promise.resolve());
+    const p = steps.reduce((prev, src) => prev.then(() => run(src)), Promise.resolve());
     // Theme cluster needs a one-shot init after arrival, whichever path
     // loaded it (boot kick, Settings view, picker). dashboard-ui.js owns
     // the sequence and the hook is idempotent.

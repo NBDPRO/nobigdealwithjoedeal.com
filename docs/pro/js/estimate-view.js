@@ -355,6 +355,16 @@
       if (lines.length) {
         html += '<ul class="ev-line-list">';
         lines.forEach(function (l) {
+          // est.linesPicked: the rep chose what shows (estimate-line-view.js). A number left out prints nothing,
+          // never $0; a kind is a section's name or total, the subtotal, tax or rounding.
+          if (est.linesPicked) {
+            html += '<li class="ev-line' + (l.kind ? ' ev-line-sum' : '') + '"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>';
+            const q = [l.quantity, l.unitPrice ? 'at ' + l.unitPrice : ''].filter(Boolean).join(' ');
+            if (q) html += '<span class="ev-line-qty">' + escHtml(q) + '</span>';
+            if (l.lineTotal != null) html += '<span class="ev-line-amt">' + money(l.lineTotal) + '</span>';
+            html += '</li>';
+            return;
+          }
           html += '<li class="ev-line">';
           html +=   '<span class="ev-line-name">' + escHtml(l.name || l.description || l.code || 'Line item') + '</span>';
           if (l.quantity != null) {
@@ -367,6 +377,19 @@
       } else {
         html += '<p style="color:var(--nbd-ink-muted);font-style:italic;">Detailed line items will be reviewed in person.</p>';
       }
+    }
+
+    // Add-ons accepted online with a per-square package (2026-12-29): the
+    // package, each add-on and their tax, adding up to the total below.
+    if (Array.isArray(est.priceLines) && est.priceLines.length && !est.pricePending) {
+      html += '<h2 class="ev-section-title">Your price</h2>';
+      html += '<p class="ev-pay-terms">The package prices above include the upgrades listed here, and the breakdown below shows the package, each upgrade, and the sales tax on the upgrades.</p><ul class="ev-line-list">';
+      est.priceLines.forEach(function (l) {
+        html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>'
+          + (l.quantity ? '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + '</span>' : '')
+          + '<span class="ev-line-amt">' + money(l.lineTotal || 0) + '</span></li>';
+      });
+      html += '</ul>';
     }
 
     // Photo embeds (2026-07): the rep-selected job photos ride the shared
