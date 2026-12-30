@@ -16,7 +16,7 @@ behaviour breaks.
 | `tests/lib/src-kit.js` | Shared helpers: `read` (LF-normalised), `stripJsComments`, `sliceFn` (one function by brace matching, string/regex-aware, CRLF-safe), `matchBrace`, `parseTags` (tolerant HTML parser with a small selector engine), `cssRules` / `cssRule`, `esmImports`, `loadInVm`, `fakeClock`, `spy`, `suite`, plus `makeDom` / `fire` / `click` from `tests/lib/nbd-os-home-harness.js`. Its own behaviour suite: `tests/src-kit-2026-11-14.test.js`. |
 | `tests/source-pin-ratchet.test.js` | Counts source-text assertions per suite against `tests/source-pin-baseline.json`. An existing suite may only go **down**; a new suite may have at most **5**. `--explain <suite>` shows what counts and why; `--lower` writes the lower counts you earned. |
 | `tests/csp-inline-lint-2026-11-14.test.js` | One repo-wide CSP lint: no inline handlers, inline scripts or `javascript:` URLs in any `docs/` HTML, and none emitted by any `docs/` JS. Replaces per-suite `!/\son[a-z]+=/.test(src)` copies. |
-| `tests/asset-version-consistency-2026-11-14.test.js` | One asset, one `?v=` everywhere it is loaded (pages and `script-loader.js` bundles); locally it also checks a changed file was re-versioned. Replaces per-suite "cache-buster bumped past v=N" pins. |
+| `tests/asset-version-consistency-2026-11-14.test.js` | One asset, one `?v=` everywhere it is loaded (pages and `script-loader.js` bundles). Nobody raises a version by hand since 2026-12-30: the deploy works them out (`scripts/stamp-asset-versions.js`). Replaces per-suite "cache-buster bumped past v=N" pins. |
 
 ## The loop
 

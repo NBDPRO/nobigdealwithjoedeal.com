@@ -92,7 +92,7 @@ async function leaderboardSkipsDeleted() {
     collection: (_db, c) => c, collectionGroup: (_db, c) => c, where: () => null, query: (c) => c,
     getDocs: async (c) => snap(c === 'invoices' ? rows : []),
   });
-  vm.runInContext(['toDate', 'periodStart', 'isInPeriod', 'loadRaw', 'reopenedOf', 'paymentsOnlyOf', 'refundsOf', 'paymentsOf',
+  vm.runInContext(['toDate', 'periodStart', 'isInPeriod', 'noCreatorInvoices', 'loadRaw', 'reopenedOf', 'paymentsOnlyOf', 'refundsOf', 'paymentsOf',
     'jobRecords', 'salesInPeriod', 'saleDate', 'computeMetrics'].map(grab).join('\n'), ctx);
   await vm.runInContext('loadRaw()', ctx);
   const m = vm.runInContext('computeMetrics()', ctx);
@@ -100,7 +100,49 @@ async function leaderboardSkipsDeleted() {
     m.totalRevenue === 5500 && m.paidInvoices.length === 1);
 }
 
-leaderboardSkipsDeleted().catch((e) => ok('leaderboard deleted-invoice check ran: ' + e.message, false)).then(() => {
+// An invoice with no createdBy names its owner in userId only: the page counts it for that person (2026-12-29).
+// The fake reads honour the where()s.
+async function leaderboardCountsNoCreator() {
+  const grab = (name) => {
+    const m = new RegExp('^(?:async )?function ' + name + '\\([\\s\\S]*?^}', 'm').exec(LB);
+    return m ? m[0] : '';
+  };
+  const at = new Date().toISOString();
+  const paid = (id, amount, who) => Object.assign({ id, status: 'paid', total: amount, balanceDue: 0, paidAt: at, payments: [{ amount, at }], companyId: 'co-a' }, who);
+  const rows = [
+    paid('A', 1000, { createdBy: 'u1' }), paid('B', 750, { userId: 'u1' }), paid('C', 300, { createdBy: 'u2', userId: 'u1' }),
+    paid('D', 400, { userId: 'u2' }), paid('E', 500, { createdBy: 'u1', userId: 'u1' }), paid('F', 600, { userId: 'u1', deleted: true }),
+    paid('G', 700, { userId: 'u1', companyId: 'co-b' }),
+  ];
+  const load = async (claims, refuse) => {
+    const asked = [];
+    const ctx = vm.createContext({
+      window: {}, console: { log() {}, warn() {}, error() {} },
+      db: {}, currentUser: { uid: 'u1', getIdTokenResult: async () => ({ claims }) }, currentPeriod: 'month', WON_STAGES: [],
+      rawData: { leads: [], knocks: [], invoices: [], jobsByLead: {} },
+      collection: (_db, c) => c, collectionGroup: (_db, c) => 'group:' + c, where: (f, op, v) => [f, v], query: (name, ...w) => ({ name, w }),
+      getDocs: async (q) => {
+        if (q.name !== 'invoices') return { docs: [] };
+        asked.push(q.w.map((x) => x[0]).join('+'));
+        if (refuse && q.w.some((x) => x[0] === 'companyId')) throw new Error('permission-denied');
+        return { docs: rows.filter((r) => q.w.every((x) => r[x[0]] === x[1])).map((r) => ({ id: r.id, data: () => r, ref: {} })) };
+      },
+    });
+    vm.runInContext(['toDate', 'periodStart', 'isInPeriod', 'noCreatorInvoices', 'loadRaw', 'reopenedOf', 'paymentsOnlyOf', 'refundsOf', 'paymentsOf',
+      'jobRecords', 'salesInPeriod', 'saleDate', 'computeMetrics'].map(grab).join('\n'), ctx);
+    await vm.runInContext('loadRaw()', ctx);
+    return { total: vm.runInContext('computeMetrics()', ctx).totalRevenue, asked };
+  };
+  const owner = await load({ role: 'company_admin', companyId: 'co-a' });
+  ok('leaderboard revenue counts a paid invoice with no creator for the person it names, and no teammate\'s or other company\'s (got ' + owner.total + ')', owner.total === 2250);
+  const rep = await load({ role: 'sales_rep', companyId: 'co-a' });
+  ok('a rep\'s leaderboard never asks for company invoices and keeps its total (got ' + rep.total + ', ' + rep.asked + ')', rep.total === 1500 && rep.asked.join() === 'createdBy');
+  const refused = await load({ role: 'manager', companyId: 'co-a' }, true);
+  ok('a refused second read leaves the leaderboard the invoices they made (got ' + refused.total + ')', refused.total === 1500);
+}
+
+leaderboardSkipsDeleted().catch((e) => ok('leaderboard deleted-invoice check ran: ' + e.message, false))
+  .then(leaderboardCountsNoCreator).catch((e) => ok('leaderboard no-creator check ran: ' + e.message, false)).then(() => {
 console.log('\n──────────────────────────────────────────────────');
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) {
