@@ -1054,7 +1054,7 @@ exports.getHomeownerPortalView = onRequest(
     const _visibleDocRows = docSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(_isDocVisibleToHomeowner);
-    const _generatedDocs = _visibleDocRows.map((d) => {
+    const _generatedDocs = (await Promise.all(_visibleDocRows.map(async (d) => {
       const file = typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url : '';
       return {
         id: d.id,
@@ -1064,10 +1064,10 @@ exports.getHomeownerPortalView = onRequest(
           || (typeof d.date === 'string' ? d.date : null),
         // Our own file: an address that dies with the link. A link the rep saved to another site is as it was.
         url: file ? (/^https:\/\/firebasestorage\.googleapis\.com\//i.test(file) ? PF.docUrl(token, d.id) : file)
-          : (typeof d.pdfPath === 'string' && d.pdfPath ? PF.docUrl(token, d.id) : null),
+          : (await PF.filedPdfIsOurs(db, d, tok.leadId, lead).catch(() => false) ? PF.docUrl(token, d.id) : null),
         viaHtml: !file && !d.pdfPath && typeof d.htmlPath === 'string' && !!d.htmlPath,
       };
-    }).filter(d => d.url || d.viaHtml); // nothing safe to show → drop it
+    }))).filter(d => d.url || d.viaHtml); // nothing safe to show → drop it
 
     // Signed envelope paperwork (change orders, inspection reports, the
     // estimate contract — anything signed through esign.html). These ARE plain PDFs in Storage (signed.pdf,

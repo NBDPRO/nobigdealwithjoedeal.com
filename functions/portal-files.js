@@ -127,6 +127,20 @@ async function safePhoto(bucket, path, size) {
   return { body: await reencodePhoto(raw, 'jpeg', { maxEdge: want.edge }), type: 'image/jpeg' };
 }
 
+/**
+ * A filed PDF names a path and no link, on a row browsers can write. It must sit in this lead's own
+ * folder, or that of a customer merged into it, under somebody in this company (the check
+ * document-view.js getDocumentPdfUrl makes). The page's list asks this too, so a row that points
+ * anywhere else is never offered.
+ */
+async function filedPdfIsOurs(db, d, leadId, lead) {
+  const p = typeof d.pdfPath === 'string' ? d.pdfPath : '';
+  if (!p) return false;
+  const owner = await PO.ownerForClientRow(db, d, leadId, lead, p,
+    (x) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(p) && p.split('/')[2] === x);
+  return !!owner && !!(await PO.pathUidInTenant(db, p.split('/')[1], lead));
+}
+
 /** What this address stands for, or null. → { photo: path } | { path, name } */
 async function resolve(db, bucket, tok, lead, kind, id, n) {
   const tenant = portalTenant(tok, lead);
@@ -163,13 +177,7 @@ async function resolve(db, bucket, tok, lead, kind, id, n) {
     const name = docTitle(d);
     const link = fromDownloadUrl(d.url, bucket.name);
     if (link) return await holdsToken(bucket, link) ? { path: link.path, name } : null;
-    const p = typeof d.pdfPath === 'string' ? d.pdfPath : '';
-    if (!p) return null;
-    // A filed PDF names a path and no link: this lead's own folder, or that of a customer merged into
-    // it, under somebody in this company (the check document-view.js getDocumentPdfUrl makes).
-    const owner = await PO.ownerForClientRow(db, d, tok.leadId, lead, p,
-      (x) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(p) && p.split('/')[2] === x);
-    return owner && await PO.pathUidInTenant(db, p.split('/')[1], lead) ? { path: p, name } : null;
+    return await filedPdfIsOurs(db, d, tok.leadId, lead) ? { path: d.pdfPath, name } : null;
   }
 
   if (kind === 'paper') {
@@ -257,4 +265,4 @@ exports.getPortalFile = onRequest(
   serve
 );
 
-module.exports = { getPortalFile: exports.getPortalFile, photoUrls, docUrl, paperUrl, estimatePhotos, photoIsOurs, fromDownloadUrl };
+module.exports = { getPortalFile: exports.getPortalFile, photoUrls, docUrl, paperUrl, estimatePhotos, photoIsOurs, filedPdfIsOurs, fromDownloadUrl };
