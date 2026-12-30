@@ -171,6 +171,16 @@
     p.innerHTML = '<div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">'
       + '<div class="panel-title" style="margin:0;">Jobs' + (jobs.length > 1 ? ' <span style="color:var(--m,#9ca3af);font-weight:500;">(' + jobs.length + ')</span>' : '') + '</div>' + addBtn + '</div>'
       + (rows || '<div style="font-size:12px;color:var(--m,#9ca3af);padding:6px 0;">No jobs yet.</div>');
+    paintLocks(p, l, jobs);
+  }
+
+  // A finished job's lock (functions/job-lock.js, flag jobLock): its chip and Unlock load only when a job here has been
+  // locked, so nothing is fetched while the switch is off.
+  function paintLocks(p, l, jobs) {
+    const sl = window.ScriptLoader;
+    if (!sl || typeof sl.load !== 'function' || !jobs.some((j) => j && (j.recordLock || j.recordUnlock || j.recordLockWaiting))) return;
+    const html = p.innerHTML;
+    sl.load('js/job-lock.js?v=1').then(() => { if (window.NBDJobLock && p.innerHTML === html) window.NBDJobLock.paint(p, l, jobs, render); }, () => {});
   }
 
   // ── Add job sheet: loads on first use (boot-weight lane, 2026-11-08) ──

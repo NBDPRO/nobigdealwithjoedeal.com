@@ -552,6 +552,8 @@
   function saveToEstimateBlock(est) {
     if (isBuilderEstimate(est)) return SAVE_BLOCK_BUILDER;
     if (est && est.signatureStatus === 'signed') return SAVE_BLOCK_SIGNED;
+    // Signed on paper or by link counts too (flag estimateRecord).
+    if (typeof window !== 'undefined' && window.NBDEstimateRecord && window.NBDEstimateRecord.lockOf(est)) return SAVE_BLOCK_SIGNED;
     return '';
   }
 
@@ -1198,6 +1200,14 @@
             { key: 'docThirdParty', label: 'Third-party assessment', type: 'checkbox', checkboxLabel: 'Attached',
               source: 'literal:', persist: PERSIST.DOCUMENT }
           ]
+        },
+        {
+          id: 'photos', title: 'Photo Evidence', collapsed: false,
+          fields: [
+            { key: 'photos', label: 'Photos to include', type: 'photo-selector',
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              help: 'Optional: pick photos of the additional damage. With none picked, the section is left out.' }
+          ]
         }
       ]
     },
@@ -1686,7 +1696,7 @@
             { key: 'serviceArea', label: 'Service Area', type: 'text',
               source: 'literal:Greater Cincinnati & Northern Kentucky', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services Offered', type: 'textarea', rows: 2,
-              source: 'literal:Roofing, Siding, Gutters, Windows, Insurance Claim Assistance', persist: PERSIST.DOCUMENT }
+              source: 'literal:Roofing, Siding, Gutters, Windows, Roof Checks', persist: PERSIST.DOCUMENT }
           ])
         },
         {
@@ -1719,10 +1729,11 @@
           fields: [
             { key: 'referralCode', label: 'Referral Code', type: 'text', required: true,
               source: 'lead.referralCode', persist: PERSIST.LEAD, placeholder: 'Auto-generated or custom' },
-            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: true,
-              source: 'literal:100', persist: PERSIST.DOCUMENT },
+            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency',
+              help: 'Leave blank to print no reward.',
+              source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'terms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Bonus paid after the referred job is paid in full. One bonus per referred job.',
+              source: 'literal:',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -1760,7 +1771,7 @@
     // ── 17. CLAIM GUIDE ─────────────────────────────────────────
     claim_guide: {
       title: 'Insurance Claim Guide',
-      subtitle: 'Carrier-specific instructions.',
+      subtitle: 'Only for a homeowner who has already submitted a claim.',
       sections: [
         {
           id: 'carrier', title: 'Carrier', collapsed: false,
@@ -1776,10 +1787,13 @@
                 { value: 'Farmers', label: 'Farmers' },
                 { value: 'Other', label: 'Other' }
               ] },
+            { key: 'claimNumber', label: 'Homeowner’s claim number', type: 'text', required: true,
+              source: 'lead.claimNumber', persist: PERSIST.LEAD,
+              help: 'No claim number yet? Give them the estimate and photos only.' },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
-              source: 'literal:30-60 days from claim filing', persist: PERSIST.DOCUMENT },
+              source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
-              source: 'literal:Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.',
+              source: 'literal:Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -3320,6 +3334,7 @@
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.afterSave({ id: est.id, prev: Object.assign({}, est), next: estUpdate });
       // Mutate cached copy so subsequent fields see it
       est.lineItems = mapped;
       est.lineItemsTotal = lineItemsTotal;

@@ -57,7 +57,7 @@ const pages = walk(DOCS, []).map((f) => ({ f, html: fs.readFileSync(f, 'utf8') }
 const withInline = pages.filter((p) => callouts(p.html).some(hasInlineLink));
 
 console.log('\npages with a .callout: ' + pages.length + ', with a link inside a callout paragraph or list item: ' + withInline.length);
-ok('the scan finds the pages it is about (22 callout pages, at least 7 with inline links)', pages.length >= 20 && withInline.length >= 7, pages.length + ' / ' + withInline.length);
+ok('the scan finds the pages it is about (19 callout pages since J-114 on 2026-12-29, at least 7 with inline links)', pages.length >= 19 && withInline.length >= 7, pages.length + ' / ' + withInline.length);
 
 for (const p of withInline) {
   const name = path.relative(DOCS, p.f).replace(/\\/g, '/');
