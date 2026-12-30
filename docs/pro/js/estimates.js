@@ -650,7 +650,7 @@ function buildReview() {
         <tr><td class="code">TAX</td><td>Sales tax${d.county ? ' — ' + esc(d.county) + ' County' : ''} (${((d.taxRate||0)*100).toFixed(2)}%)</td><td></td><td></td><td><strong>${fmt(d.taxAmount)}</strong></td></tr>
         ` : ''}
         ${(d.mode === 'insurance') ? `
-        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance mode — tax covered by adjuster (ACV/RCV)</td><td></td></tr>
+        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance job: sales tax is not added as a separate line</td><td></td></tr>
         ` : ''}
         <tr class="total-row grand"><td colspan="4"><strong>ESTIMATE TOTAL</strong></td><td><strong>${fmt(grandTotal)}</strong></td></tr>
       </tbody>
