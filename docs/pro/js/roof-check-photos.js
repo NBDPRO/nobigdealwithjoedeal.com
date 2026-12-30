@@ -457,6 +457,6 @@
   root.addEventListener('nbd:photo-lists-loaded', () => { if (!S.cam) redraw(); });
 
   root.NBDRoofCheck = Object.assign({ card, open, shoot, pick, walk, takeOver, _s: S }, api);
-  if (root.ScriptLoader) root.ScriptLoader.load('css/roof-check-photos.css?v=2');
+  if (root.ScriptLoader) root.ScriptLoader.load('css/roof-check-photos.css?v=1');
   if (root.CustomerPhotoHub) root.CustomerPhotoHub.refresh();
 })(typeof window !== 'undefined' ? window : null);
