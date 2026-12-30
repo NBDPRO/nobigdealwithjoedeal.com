@@ -66,6 +66,9 @@
  *                                              a signed estimate opens locked, estimates keep a change log, and
  *                                              Catch up lists change orders on no invoice, 2026-12-29; the
  *                                              customer page loads them from production.js)
+ *   fasterPhotos        → photofast           (js/photo-fast.js: picks that stay from shot to shot, a GPS pill, the
+ *                                              job near you, and picked photos sorted by where they were taken,
+ *                                              2026-12-29; the customer page loads it from its photo picker)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -113,7 +116,8 @@
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],
     estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
-    servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1']
+    servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1'],
+    photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -137,7 +141,8 @@
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage',
     estimateRecord: 'estimaterecord',
-    serviceAreaAndWindows: 'servicearea'
+    serviceAreaAndWindows: 'servicearea',
+    fasterPhotos: 'photofast'
   };
   var requested = {};
 

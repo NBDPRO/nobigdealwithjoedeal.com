@@ -359,6 +359,15 @@
   function onFilesPicked(ev) {
     var files = Array.prototype.slice.call((ev.target && ev.target.files) || []);
     if (!files.length) return;
+    if (!window.NBDPhotoFast) { sendFiles(files); return; }
+    // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+    var lead = _leadId;
+    window.NBDPhotoFast.choose(files, getLead()).then(function (picked) {
+      if (picked.length && _leadId === lead) sendFiles(picked);
+    });
+  }
+
+  function sendFiles(files) {
     ensureEngine().then(function (ok) {
       if (!ok || typeof window.PhotoEngine.uploadFiles !== 'function') {
         toast('Photo uploader is still loading — try again in a moment', 'warning');

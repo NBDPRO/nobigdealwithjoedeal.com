@@ -56,6 +56,7 @@ const FEATURES = {
   serviceAreaAndWindows: ['servicearea', 'docs/pro/js/service-area.js'], // 2026-12-29: how far away an online lead is
   subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
   estimateRecord: ['estimaterecord', 'docs/pro/js/estimate-record.js'], // 2026-12-29: a signed estimate opens locked, and estimates keep a change log
+  fasterPhotos: ['photofast', 'docs/pro/js/photo-fast.js'], // 2026-12-29: picks that stay, GPS pill, nearby job, picked photos sorted by place
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
