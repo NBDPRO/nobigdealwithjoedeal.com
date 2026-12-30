@@ -216,7 +216,7 @@
     const id = S.id, here = () => S.id === id && !!S.form;
     S.talking = 'work'; S.said = ''; repaint();
     try {
-      if (!V()) await root.ScriptLoader.load('/pro/js/voice-memo.js?v=3');
+      if (!V()) await root.ScriptLoader.load('/pro/js/voice-memo.js?v=2');
       if (!V() || !V().isSupported()) { S.said = 'This browser cannot record. Type the log instead.'; return; }
       S.talking = 'rec'; repaint();
       // No customer id: the words come back here and are filed nowhere until this log is saved.
