@@ -779,7 +779,7 @@ const LOCAL_BRIDGE = {
   historic: 'On houses in and around those districts I note the original roofing and details before anyone talks about changing them.',
   history: 'On the oldest streets in town an earlier roof is sometimes still under the current one, so I check for extra layers and board decking.',
   growth: 'That puts many roofs here on the same clock, and the Roof Check tells you where yours actually is on it.',
-  hoa: 'In an HOA neighborhood I note the shingle color and style, so any repair or replacement can match what the association allows.',
+  hoa: 'In an HOA neighborhood I note the shingle color and style, so any repair or replacement can fit what the association allows.',
 };
 function localFact(t) {
   const used = isNoPermits(t) ? faqLocalFact(t) : null;
@@ -810,9 +810,9 @@ function sidingReplacementItems(t) {
     material: ['Material to suit the house', B5(t, {
       prewar: 'Fiber cement or LP SmartSide lap reads closest to the original wood; vinyl is the budget option.',
       postwar: 'Fiber cement or LP SmartSide lap reads closest to the original wood; vinyl is the budget option.',
-      midcentury: ['Vinyl, fiber cement or LP SmartSide, in a lap reveal close to what the house had.', 'Any of vinyl, fiber cement or LP SmartSide works on a house this age; I match the reveal of the original lap so the proportions stay right.'],
+      midcentury: ['Vinyl, fiber cement or LP SmartSide, in a lap reveal close to what the house had.', 'Any of vinyl, fiber cement or LP SmartSide works on a house this age; I keep the reveal of the original lap so the proportions stay right.'],
       eighties: ['LP SmartSide or fiber cement in the same reveal as the old hardboard, or vinyl to keep the cost down.', 'Vinyl keeps the cost down; LP SmartSide or fiber cement keeps the look of painted lap.'],
-      newer: 'Vinyl to match the street, or fiber cement and LP SmartSide if you want something that takes paint.',
+      newer: 'Vinyl that suits the street, or fiber cement and LP SmartSide if you want something that takes paint.',
     })],
     trim: ['Trim, corners and J-channel', 'Replaced with the siding, so old wood trim doesn’t outlive its welcome behind new walls.'],
     review: ['Historic approval first', 'Inside the historic district, the approval comes before the material order (see below).'],
@@ -832,11 +832,11 @@ function sidingReplacementItems(t) {
 function sidingRepairItems(t) {
   const review = t.siding && t.siding.review;
   const it = {
-    profile: ['Profile match', B5(t, {
+    profile: ['Profile check', B5(t, {
       prewar: 'Older houses here may be wood, aluminum or asbestos-cement under the vinyl. Wood gets pieced in; aluminum profiles are hard to source now.',
-      postwar: ['Houses this age are often wood or aluminum under a later layer. Wood gets pieced in; aluminum profiles are hard to source now.', 'Wood lap can be milled and painted to match. Aluminum is the hard one; most of its old profiles are hard to find.'],
-      midcentury: ['Aluminum and early vinyl profiles from this era are often discontinued. A panel from a hidden wall is sometimes the best match.', 'Wood can be milled and painted to match; aluminum and first-generation vinyl usually can’t be bought new, so a panel from a back wall may stand in.'],
-      eighties: ['Profiles from the ’80s and early ’90s are often discontinued. A panel borrowed from a hidden wall is sometimes the best match.', 'Many vinyl and pressed-wood profiles from that era are gone. I check the back of a panel for the maker before promising a match.'],
+      postwar: ['Houses this age are often wood or aluminum under a later layer. Wood gets pieced in; aluminum profiles are hard to source now.', 'Wood lap can be milled to the same profile and painted. Aluminum is the hard one; most of its old profiles are hard to find.'],
+      midcentury: ['Aluminum and early vinyl profiles from this era are often discontinued. A panel from a hidden wall is sometimes the closest option.', 'Wood can be milled to the same profile and painted; aluminum and first-generation vinyl usually can’t be bought new, so a panel from a back wall may stand in.'],
+      eighties: ['Profiles from the ’80s and early ’90s are often discontinued. A panel borrowed from a hidden wall is sometimes the closest option.', 'Many vinyl and pressed-wood profiles from that era are gone. I check the back of a panel for the maker to see whether yours is still sold.'],
       newer: 'Builder profiles from the late ’90s on are often still made, or close to it.',
     })],
     color: ['Color drift', 'Vinyl fades, so I hold a sample against the wall before ordering and tell you if the difference will show.'],
@@ -882,9 +882,9 @@ function scopeIntro(t, service) {
     'siding-repair': B5(t, {
       prewar: `On houses that old, a “siding repair” can mean wood clapboard, aluminum or asbestos-cement shingles, depending on what’s on the wall now, and each is a different job.`,
       postwar: [`On houses that age the wall might be wood lap, asbestos-cement shingle, aluminum or vinyl over one of those, and the repair depends on which.`, `Walls from that era can be wood, cement-asbestos shingle, or aluminum, often with vinyl added later, so the first step is knowing which one is cracked.`],
-      midcentury: [`On houses that age the siding is often aluminum, hardboard or a later vinyl layer, and matching it is the hard part.`, `Walls that age might be wood, aluminum, pressed-wood lap or vinyl over any of them, and each one matches differently.`],
-      eighties: [`Siding from that era is often hardboard, cedar or early vinyl, and the profile is often out of production, so matching is the first question.`, `Houses that age tend to have pressed-wood lap, cedar or early vinyl, and many of those profiles stopped being made years ago. Finding a match comes before anything else.`],
-      newer: `Most of those houses carry builder-grade vinyl, which is the easiest kind to match if the profile is still made.`,
+      midcentury: [`On houses that age the siding is often aluminum, hardboard or a later vinyl layer, and finding compatible panels is the hard part.`, `Walls that age might be wood, aluminum, pressed-wood lap or vinyl over any of them, and each one is sourced differently.`],
+      eighties: [`Siding from that era is often hardboard, cedar or early vinyl, and the profile is often out of production, so what’s still available is the first question.`, `Houses that age tend to have pressed-wood lap, cedar or early vinyl, and many of those profiles stopped being made years ago. Finding out what’s still available comes before anything else.`],
+      newer: `Most of those houses carry builder-grade vinyl, which is the easiest kind to repair if the profile is still made.`,
     }),
   }[service];
   return `${lead} ${body}`;
@@ -903,7 +903,7 @@ function townScope(t, service, opts = {}) {
   const more = {
     'roof-inspection': pick(t, k + 'm', [`What the full Roof Check covers and what the photo report looks like: ${svcLink(service, 'Roof Check')}.`, `More on how I inspect, and a sample of the report: ${svcLink(service, 'Roof Check')}.`]),
     'siding-replacement': pick(t, k + 'm', [`Materials, timelines and repair-versus-replace, in more depth: ${svcLink(service, 'siding replacement')}.`, `The longer guide to materials and timing: ${svcLink(service, 'siding replacement')}.`]),
-    'siding-repair': pick(t, k + 'm', [`How color matching and panel sourcing work, in more depth: ${svcLink(service, 'siding repair')}.`, `The longer guide to matching and repair scope: ${svcLink(service, 'siding repair')}.`]),
+    'siding-repair': pick(t, k + 'm', [`How color and panel sourcing work, in more depth: ${svcLink(service, 'siding repair')}.`, `The longer guide to panel sourcing and repair scope: ${svcLink(service, 'siding repair')}.`]),
   }[service];
   const cards = [stormCard(t, service), opts.noPermits ? '' : permitCard(t, service), treeCard(t, service)].filter(Boolean).join('\n');
   return `<section style="background:var(--off-white)">
@@ -1007,7 +1007,7 @@ function svcFaqAge(t, service) {
   }
   const q = service === 'siding-replacement'
     ? pick(t, 'fq-sr3', [`What siding is on most ${T} homes?`, `What kind of siding do ${T} houses usually have?`])
-    : pick(t, 'fq-sp3', [`Can you match the siding on an older ${T} house?`, `Will a repair match the rest of my ${T} siding?`]);
+    : pick(t, 'fq-sp3', [`Can you still find siding for an older ${T} house?`, `Can I still get siding like mine for a ${T} repair?`]);
   const era = service === 'siding-replacement' ? B5(t, {
     prewar: 'Houses that old were built with wood clapboard or shingles, and many now wear aluminum, asbestos-cement shingles or vinyl on top.',
     postwar: ['Houses that age were typically built with wood lap or asbestos-cement shingles, and many were covered with aluminum or vinyl later.', 'Most started with wood lap or cement-asbestos shingle; many now wear aluminum or vinyl over it.'],
@@ -1015,10 +1015,10 @@ function svcFaqAge(t, service) {
     eighties: ['Houses that age often have hardboard or wood-composite lap, cedar, or early vinyl.', 'Expect pressed-wood lap, cedar, or first-generation vinyl, often with some of each.'],
     newer: 'Houses that age mostly have builder-grade vinyl with wood or composite trim.',
   }) : B5(t, {
-    prewar: 'On houses that old, wood can be pieced in and painted to match; aluminum and asbestos-cement are harder.',
-    postwar: ['On houses that age, wood can be pieced in and painted; aluminum profiles are hard to source now.', 'Wood lap on a house that age can be milled and painted to match; aluminum is much harder to find.'],
-    midcentury: ['On houses that age, the profile is often discontinued, so a panel from a hidden wall is sometimes the best match.', 'Wood can be pieced in and painted; aluminum and early vinyl from that era are rarely sold new, so a panel from a hidden wall may be the closest match.'],
-    eighties: ['On houses that age, hardboard and early vinyl profiles are often discontinued; sometimes a panel from a hidden wall is the best match.', 'Many profiles from that era are out of production, so I check the maker first and sometimes borrow a panel from a hidden wall.'],
+    prewar: 'On houses that old, wood can be pieced in and painted; aluminum and asbestos-cement are harder.',
+    postwar: ['On houses that age, wood can be pieced in and painted; aluminum profiles are hard to source now.', 'Wood lap on a house that age can be milled to the same profile and painted; aluminum is much harder to find.'],
+    midcentury: ['On houses that age, the profile is often discontinued, so a panel from a hidden wall is sometimes the closest option.', 'Wood can be pieced in and painted; aluminum and early vinyl from that era are rarely sold new, so a panel from a hidden wall may be the closest option.'],
+    eighties: ['On houses that age, hardboard and early vinyl profiles are often discontinued; sometimes a panel from a hidden wall is the closest option.', 'Many profiles from that era are out of production, so I check the maker first and sometimes borrow a panel from a hidden wall.'],
     newer: 'On houses that age, the builder profile is often still made, so the question is mostly color fade.',
   });
   return answer(t, [
@@ -1043,7 +1043,7 @@ function svcFaqGeneric(t, service) {
       ['How long does siding replacement take?', `Two to four days on a typical house, longer for fiber cement. Walls are closed up at the end of every day.`],
     ],
     'siding-repair': [
-      ['How do you match siding color on a repair?', `Vinyl fades, so an exact match to 20-year-old siding rarely exists. I source the closest profile and color and tell you before ordering if the difference will show. More on the <a href="${L}">siding repair page</a>.`],
+      ['Will new siding be the same color as the old on a repair?', `Usually not exactly, because vinyl fades. I source the closest available profile and color and tell you before ordering if the difference will show. More on the <a href="${L}">siding repair page</a>.`],
       ['What’s included in a siding repair check?', `Every panel in the damaged area, J-channel at windows and doors, corner posts, the wood trim, and where I can reach it, the wrap behind the panels.`],
     ],
   }[service];
