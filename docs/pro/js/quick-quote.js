@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=9';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=10';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -229,7 +229,7 @@
     // Dates
     var dates = el('div', 'qq-grid2');
     var qd = input('date', 'ui-input', { 'aria-label': 'Quote date' }); qd.value = s.quoteDate;
-    var vt = input('date', 'ui-input', { 'aria-label': 'Valid through' }); vt.value = s.validThrough;
+    var vt = input('date', 'ui-input', { 'aria-label': 'Valid through' }); vt.value = s.validThrough; vt.max = QQ.lastDayMax();
     qd.addEventListener('change', function () { s.quoteDate = qd.value; refresh(); });
     vt.addEventListener('change', function () { s.validThrough = vt.value; refresh(); });
     dates.appendChild(field('Quote date', qd)); dates.appendChild(field('Valid through', vt));

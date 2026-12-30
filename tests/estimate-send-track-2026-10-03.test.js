@@ -31,6 +31,8 @@
  * Run: node tests/estimate-send-track-2026-10-03.test.js
  */
 'use strict';
+// A link lasts to the end of its last day (functions/esign-logic.js linkEnd).
+const endsIn = (ms, days) => { const left = (ms - Date.now()) / 86400000 - days; return left > -0.05 && left < 1.05; };
 
 const path = require('path');
 const fs = require('fs');
@@ -461,7 +463,7 @@ function baseWorld(extra) {
     const r2 = await call(DEAL.createDealAcceptToken, { dealId: 'deal-123456' }, OWNER);
     const exp = W.docs['deal_accept_tokens/' + r2.value.token].expiresAt.toMillis();
     ok('…a2pApproved true from integrations/sms; link life from companyProfile.salesLinks.dealLinkDays',
-      r2.value.a2pApproved === true && r2.value.ttlDays === 45 && Math.abs(exp - (Date.now() + 45 * 86400000)) < 60000);
+      r2.value.a2pApproved === true && r2.value.ttlDays === 45 && endsIn(exp, 45));
     ok('dealLinkDays clamps 1..90 and defaults to 30',
       ESL.dealLinkDays({ salesLinks: { dealLinkDays: 500 } }) === 90 && ESL.dealLinkDays({ salesLinks: { dealLinkDays: 'x' } }) === 30 && ESL.dealLinkDays(null) === 30);
     ok('smsA2pApproved is strict', ESL.smsA2pApproved({ a2pApproved: true }) && !ESL.smsA2pApproved({ a2pApproved: 'true' }) && !ESL.smsA2pApproved(null));
@@ -542,7 +544,7 @@ function baseWorld(extra) {
     ok('an accepted token is left alone', !W.docs['deal_accept_tokens/ACCEPTEDC1111111111111C'].revokedAt);
     const tok = W.docs['deal_accept_tokens/' + v.url.split('/').pop()];
     ok('the new token is pending, for this deal, priced from the deal, and lives the company’s 30 days',
-      tok && tok.status === 'pending' && tok.dealId === 'deal-123456' && tok.tierPrices.best === 15000 && Math.abs(tok.expiresAt.toMillis() - (Date.now() + 30 * 86400000)) < 60000);
+      tok && tok.status === 'pending' && tok.dealId === 'deal-123456' && tok.tierPrices.best === 15000 && endsIn(tok.expiresAt.toMillis(), 30));
     const room = W.docs['deal_rooms/deal-123456'];
     ok('the deal room is live again on the Close Board (new expiresAt, expired → sent)', room.status === 'sent' && Date.parse(room.expiresAt) > Date.now() + 29 * 86400000);
     // The old link now answers "expired".
