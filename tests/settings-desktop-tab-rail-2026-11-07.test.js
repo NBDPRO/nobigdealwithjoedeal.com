@@ -41,6 +41,10 @@ ok('desktop: the header spans both columns', /\.settings-scroll>\.page-hdr\{grid
 ok('desktop: the strip is a vertical, non-scrolling, sticky rail', /\.settings-scroll>\.stab-bar\{[^}]*flex-direction:column;[^}]*position:sticky;[^}]*overflow:visible;/.test(mq));
 ok('desktop: panels sit in the second column', /\.settings-scroll>\.stab-panel\{grid-column:2;/.test(mq));
 ok('desktop: the active tab keeps a visible marker (rail edge + tint)', /\.stab-btn\.stab-active\{border-right-color:var\(--orange\);background:/.test(mq));
+// Phone (2026-12-30): the "more tabs" arrow is pinned over the strip, so the tab
+// scrolling under it has to be hidden or the arrow prints on top of its name.
+const arrow = (css.match(/#stab-bar::after\{[^}]*\}/) || [''])[0];
+ok('phone: the pinned arrow has the page colour behind it, so no tab name shows through', /position:sticky/.test(arrow) && /background:linear-gradient\(to right,transparent,var\(--bg\) 10px\)/.test(arrow), arrow);
 ok('no retired oranges in the new rules', !/#E8720C|#F08030/i.test(mq));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
