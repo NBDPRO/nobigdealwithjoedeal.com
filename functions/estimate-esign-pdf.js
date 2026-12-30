@@ -119,7 +119,7 @@ class Layout {
  * input = {
  *   companyName, sellerAddress, title, estimateNumber, preparedDate (string),
  *   customer: { name, address, phone, email },
- *   lines: [{ name, quantity, lineTotalCents }], scopeNote (one sentence under the scope, or ''), tierName, totalCents,
+ *   lines: [{ name, quantity, lineTotalCents, bold? }], lineCols: { qty, amount } (false drops that heading; absent = both), scopeNote (one sentence under the scope, or ''), tierName, totalCents,
  *   roofDetails: { valley, boot, drip } | null (the picks saved on the estimate; printed in the quote's own words),
  *   depositPlan: { label, valueText, summary, rows: [{ label, due, amountText }] } | null,
  *   signers: [{ id, name }],
@@ -195,17 +195,20 @@ async function buildEstimateContractPdf(input) {
     const descW = 330;
     const qtyX = M + descW + 14;
     const amtRight = W - M;
+    const cols = i.lineCols || { qty: true, amount: true };
+    const heads = ['Description', cols.qty ? 'Qty' : '', cols.amount ? 'Amount' : ''];
     const tableHeader = () => {
       L.ensure(14);
       L.page.drawText('Description', { x: M, y: L.y - 9, size: 9, font: fonts.bold });
-      L.page.drawText('Qty', { x: qtyX, y: L.y - 9, size: 9, font: fonts.bold });
-      L.page.drawText('Amount', { x: amtRight - fonts.bold.widthOfTextAtSize('Amount', 9), y: L.y - 9, size: 9, font: fonts.bold });
+      if (heads[1]) L.page.drawText('Qty', { x: qtyX, y: L.y - 9, size: 9, font: fonts.bold });
+      if (heads[2]) L.page.drawText('Amount', { x: amtRight - fonts.bold.widthOfTextAtSize('Amount', 9), y: L.y - 9, size: 9, font: fonts.bold });
       L.y -= 14;
     };
     tableHeader();
-    L.read.push({ k: 'rowhead', cells: ['Description', 'Qty', 'Amount'] });
+    L.read.push({ k: 'rowhead', cells: heads });
     lines.forEach((ln) => {
-      const desc = wrap(fonts.reg, winAnsi(ln.name || 'Line item'), 9.5, descW);
+      const font = ln.bold ? fonts.bold : fonts.reg;   // a section's name or total, the subtotal
+      const desc = wrap(font, winAnsi(ln.name || 'Line item'), 9.5, descW);
       const row = { k: 'row', t: desc.join(' '), q: '', a: '' };
       L.read.push(row);
       const h = desc.length * 9.5 * 1.35 + 3;
@@ -214,14 +217,14 @@ async function buildEstimateContractPdf(input) {
       // A line that starts a new page gets the column headings again.
       if (L.pageIndex !== pageBefore) tableHeader();
       const top = L.y;
-      desc.forEach((d, k) => L.page.drawText(d, { x: M, y: top - 9.5 - k * 9.5 * 1.35, size: 9.5, font: fonts.reg }));
+      desc.forEach((d, k) => L.page.drawText(d, { x: M, y: top - 9.5 - k * 9.5 * 1.35, size: 9.5, font }));
       const q = winAnsi(ln.quantity == null ? '' : String(ln.quantity)).slice(0, 18);
       if (q) L.page.drawText(q, { x: qtyX, y: top - 9.5, size: 9.5, font: fonts.reg });
       row.q = q;
       if (ln.lineTotalCents != null && Number.isFinite(Number(ln.lineTotalCents))) {
         const a = money(ln.lineTotalCents);
         row.a = a;
-        L.page.drawText(a, { x: amtRight - fonts.reg.widthOfTextAtSize(a, 9.5), y: top - 9.5, size: 9.5, font: fonts.reg });
+        L.page.drawText(a, { x: amtRight - font.widthOfTextAtSize(a, 9.5), y: top - 9.5, size: 9.5, font });
       }
       L.y -= h;
     });

@@ -3,14 +3,15 @@
  * Quick Quote: mark the quote paid when its card link is paid (J-021,
  * Joe 2026-12-14).
  *
- * The Quick Quote card link (functions/quick-quote.js actionLink) is a Stripe
- * Payment Link whose payment intent carries metadata nbdProduct
+ * The Quick Quote card link opens our own page (functions/quick-quote-pay.js),
+ * whose Stripe Checkout payment intent carries metadata nbdProduct
  * 'quick_quote' and the quoteId. invoiceWebhook (functions/stripe.js) hands
  * every payment_intent.succeeded with that metadata here.
  *
  * Metadata is only a pointer: the quote is marked paid only when the
  * payment matches the link the quote saved — same lead, same live/test mode,
- * and the amount received equals the link's total to the cent. Anything else
+ * and the amount received equals, to the cent, what that link asks of the card
+ * type picked: no fee on debit, the total with the fee on credit. Anything else
  * is logged and left alone, so a stray or mismatched payment never marks a
  * quote paid. Idempotent on the payment intent id (a Stripe retry, or the
  * same event twice, writes once).
@@ -30,7 +31,10 @@ function decide(est, pi) {
   if (meta.leadId && est.leadId && meta.leadId !== est.leadId) return { mark: false, reason: 'lead_mismatch' };
   if ((pi.livemode === true) !== (link.livemode === true)) return { mark: false, reason: 'mode_mismatch' };
   const received = Math.round(Number(pi.amount_received != null ? pi.amount_received : pi.amount));
-  const expected = Math.round(Number(link.totalCents));
+  // v 2 (2026-12-29): one link, two prices. An older link has the fee on every card.
+  if (link.v === 2 && (meta.linkId !== link.id || (meta.payWith !== 'debit' && meta.payWith !== 'credit'))) return { mark: false, reason: 'link_mismatch' };
+  const debit = link.v === 2 && meta.payWith === 'debit';
+  const expected = Math.round(Number(debit ? link.amountCents : link.totalCents));
   if (!Number.isFinite(received) || !Number.isFinite(expected) || received !== expected) {
     return { mark: false, reason: 'amount_mismatch', received, expected };
   }
@@ -43,9 +47,10 @@ function decide(est, pi) {
       paymentIntentId: pi.id,
       choice,
       amountCents: Math.round(Number(link.amountCents) || 0),
-      feeCents: Math.round(Number(link.feeCents) || 0),
+      feeCents: debit ? 0 : Math.round(Number(link.feeCents) || 0),
       totalCents: received,
       livemode: pi.livemode === true,
+      ...(link.v === 2 ? { linkId: link.id, payWith: meta.payWith } : {}),
     },
   };
 }

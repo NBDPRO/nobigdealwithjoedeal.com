@@ -16,6 +16,10 @@ deploys, and lost E2E specs from the one-line spec list (now
 collide there). The queue re-tests each PR on top of main + the PRs ahead of
 it, then merges in order.
 
+2026-12-30: a PR never raises a `?v=` number. Until then almost every CRM PR rewrote the same line of
+`dashboard.html` and `customer.html`, so each merge put most of the other open PRs into conflict. The deploy
+now works the versions out (`scripts/stamp-asset-versions.js`); on a conflict in one, keep `main`'s number.
+
 ## Live configuration (read 2026-10-04)
 
 ```

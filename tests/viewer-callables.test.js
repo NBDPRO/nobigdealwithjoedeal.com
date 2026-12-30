@@ -647,6 +647,9 @@ const VERDICTS = {
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
   getCalendarFeed: 'public', getDealRoom: 'public', getDealPhoto: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
+  // The PDF preview of a bot's DRAFT estimate (2026-12-29): opened from a one-time link (hashed 256-bit token, 30
+  // minutes), no signed-in caller; the item, the key and its permission are checked on every open. Reads only.
+  draftEstimatePdf: 'public',
   // The signer's Decline button (2026-10-04): token-authed like getEsignEnvelope.
   declineEsignEnvelope: 'public',
   getCalendarFeed: 'public', getDealRoom: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
@@ -678,6 +681,8 @@ const VERDICTS = {
   // Quick Quote (2026-12-14, J-021, functions/quick-quote.js): handle() refuses a
   // viewer / member before any action (preview stores a PDF, link saves a Stripe link).
   quickQuote: 'role-gated',
+  // The customer's pay page (2026-12-29, functions/quick-quote-pay.js): token-authed, no login.
+  quickQuotePay: 'public',
 };
 const VERDICT_KINDS = new Set(['refused', 'role-gated', 'already', 'read', 'read-paid', 'self', 'public']);
 
