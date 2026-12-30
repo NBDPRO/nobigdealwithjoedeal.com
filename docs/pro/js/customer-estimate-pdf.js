@@ -4,7 +4,7 @@
  * (customer-bootstrap.module.js), which picks the estimate, names the file and
  * saves it. This file only draws.
  *
- *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, tenantRules, now })
+ *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
  *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
@@ -129,6 +129,16 @@
     return own || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[key] || String(est.tier || est.tierName);
   }
 
+  // What the rep chose to show on each line (estimate-line-view.js, 2026-12-29).
+  // An estimate with picks and no reader for them prints no lines at all.
+  function printedLines(est, o) {
+    var LV = o.lineView, picked = LV ? LV.customerLines(est) : null;
+    var list = picked ? picked.rows.map(function (r) {
+      return { desc: r.desc, qty: r.qty || '', rate: r.rate || '', cents: r.cents == null ? null : r.cents, bold: r.k !== 'line' };
+    }) : (est.lineView && !LV) ? [] : lines(est, o.rows);
+    return { list: list, show: picked ? { qty: picked.show.qty, rate: picked.show.unit, total: picked.amounts } : { qty: true, rate: true, total: true } };
+  }
+
   function draw(pdf, est, opts) {
     var o = opts || {}, lead = o.lead || {}, R = o.rows || null;
     var P = party(o.brand);
@@ -176,15 +186,15 @@
     y += 3;
 
     // The lines, each description in full
-    var list = lines(est, R);
+    var printed = printedLines(est, o), list = printed.list, show = printed.show;
     if (list.length) {
       var COL = { qty: 139, rate: 168, desc: 104 };
       var head = function () {
         type(9, GREY);
         pdf.text('DESCRIPTION', LEFT, y);
-        pdf.text('QTY', COL.qty, y, { align: 'right' });
-        pdf.text('PRICE', COL.rate, y, { align: 'right' });
-        pdf.text('TOTAL', right, y, { align: 'right' });
+        if (show.qty) pdf.text('QTY', COL.qty, y, { align: 'right' });
+        if (show.rate) pdf.text('PRICE', COL.rate, y, { align: 'right' });
+        if (show.total) pdf.text('TOTAL', right, y, { align: 'right' });
         y += 2;
         pdf.setDrawColor(200, 200, 200);
         pdf.line(LEFT, y, right, y);
@@ -193,13 +203,13 @@
       };
       head();
       list.forEach(function (r) {
-        type(9, INK);
+        type(9, INK, r.bold);
         var text = pdf.splitTextToSize(r.desc, COL.desc);
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
-        pdf.text(r.qty, COL.qty, y, { align: 'right' });
-        pdf.text(r.rate, COL.rate, y, { align: 'right' });
-        pdf.text(money(r.cents), right, y, { align: 'right' });
+        if (show.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
+        if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
+        if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 2.6;
       });
@@ -279,15 +289,16 @@
     pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
     draw(pdf, est, opts);
     if (!w.NBDEstimateCheck && w.ScriptLoader) try { await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
-    if (w.NBDEstimateCheck) return w.NBDEstimateCheck.clear({ paper: 'customer', text: said.join(' '), estimate: est, rows: checkRows(est, opts && opts.rows) });
+    if (w.NBDEstimateCheck) return w.NBDEstimateCheck.clear({ paper: 'customer', text: said.join(' '), estimate: est, rows: checkRows(est, opts || {}) });
     if (typeof w.showToast === 'function') w.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
     return true;
   }
-  // The printed lines in the shape the estimate check reads (doc-send-checks.js estimateFindings).
-  function checkRows(est, rows) {
-    return lines(est, rows).map(function (r) {
+  // The printed lines in the shape the estimate check reads (doc-send-checks.js estimateFindings). A number the
+  // rep switched off is not on the paper, so it is not read; section names and subtotals are not lines.
+  function checkRows(est, o) {
+    return printedLines(est, o).list.filter(function (r) { return !r.bold; }).map(function (r) {
       var q = num(r.qty);
-      return { desc: r.desc, qty: isFinite(q) ? q : null, total: money(r.cents), cells: 4 };
+      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.cents == null ? '' : money(r.cents), cells: 4 };
     });
   }
 

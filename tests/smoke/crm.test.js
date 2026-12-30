@@ -340,8 +340,8 @@ section('Customer photo upload — background-safe + global widget');
   assert('customer.html exports updateGlobalUploadStatus',
     /function updateGlobalUploadStatus\(\)/.test(customer));
   // Surgical per-tick update — kills the per-byte innerHTML thrash.
-  assert('uploadSinglePhoto state_changed uses updateUploadPreviewItem',
-    /uploadTask\.on\(['"]state_changed['"][\s\S]{0,400}updateUploadPreviewItem\(index\)/.test(customer));
+  assert('uploadSinglePhoto progress uses updateUploadPreviewItem',
+    /sendPicked\(hold, \{\s*onProgress:[\s\S]{0,200}updateUploadPreviewItem\(index\)/.test(customer));
   // Per-tile % label overlay (the "loading circle on each photo").
   assert('preview tile shows centered % label',
     /class="preview-progress-pct"/.test(customer)

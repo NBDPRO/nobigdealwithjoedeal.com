@@ -212,7 +212,7 @@ async function runTool(name, args, key) {
   if (name === 'list_leads') {
     // Paged (2026-10-06): customers + total + next_cursor; the cursor is
     // bound to THIS key's company and filters, so a cursor from elsewhere is refused.
-    const page = L.listLeadsPage(await companyLeads(company), args, Date.now(), company, tz);
+    const page = L.listLeadsPage(await companyLeads(company), args, Date.now(), company, tz, !!key.profile && key.profile.claimCheckpoint === true);
     return page.error ? L.toolErr(page.error) : L.toolText(page);
   }
 
@@ -231,7 +231,7 @@ async function runTool(name, args, key) {
     const lastNotes = notes.docs.map((d) => d.data()).sort((x, y) => L.ms(y.createdAt) - L.ms(x.createdAt)).slice(0, 5)
       .map((n) => Object.assign({ when: L.ms(n.createdAt) ? L.dayInZone(L.ms(n.createdAt), tz) : null }, freeText(n.text || '', 400)));
     const open = tasks.docs.map((d) => d.data()).map((t) => Object.assign({ due: t.dueDate || null }, freeText(t.title || t.text || '', 200)));
-    return L.toolText(Object.assign(L.minimalLead(lead, tz), { notes: lastNotes, open_reminders: open }));
+    return L.toolText(Object.assign(L.minimalLead(lead, tz), { claim: L.claimView(lead, tz, key.profile), notes: lastNotes, open_reminders: open }));
   }
 
   if (name === 'schedule') {
@@ -861,7 +861,7 @@ async function listKeys(request) {
     planOk: c.isNbd || L.planAllowsBots(sub), plan: (sub && sub.plan) || (c.isNbd ? 'nbd' : 'free'),
     timezone: zone.tz, timezoneSet: zone.set,
     houseRules: c.isAdmin ? String((settings && settings.houseRules) || '') : '',
-    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
+    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, about: L.TOOL_ABOUT[n] || '', description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
     // The house roster only for NBD; the personal tracker bots for anyone.
     bots: Object.keys(L.BOTS).filter((id) => canHouse || L.isPersonalBot(id))
       .map((id) => ({ botId: id, name: L.BOTS[id].name, tools: L.BOTS[id].tools, firstWave: L.FIRST_WAVE.indexOf(id) !== -1, personal: L.isPersonalBot(id) })),

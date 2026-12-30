@@ -118,7 +118,7 @@ section('9. The minimum without the roof size');
 const FILES = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js', 'company-profile.js', 'tenant-rules.js', 'product-data.js', 'roofivent-catalog.js',
   'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'job-templates-data.js',
   'job-templates.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'form-numbers.js', 'estimate-finalization.js', 'estimate-v2-ui.js',
-  'plain-scope.js', 'customer-estimate-pdf.js', 'document-generator.js', 'doc-send-checks.js', 'estimate-check.js'].filter((f) => fs.existsSync(path.join(PRO, f)));
+  'plain-scope.js', 'estimate-line-view.js', 'customer-estimate-pdf.js', 'document-generator.js', 'doc-send-checks.js', 'estimate-check.js'].filter((f) => fs.existsSync(path.join(PRO, f)));
 const RATES = { economy: 111, good: 222, better: 333, best: 444, beyond: 555 };   // made up
 const CLAIM = { carrier: 'Sample Mutual', number: 'CLM-1', adjuster: 'Alex Sample', dateOfLoss: '2026-05-01', deductible: 1000, acv: null, recoverableDepreciation: null, policyNumber: '' };
 const NO_CLAIM = { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
@@ -243,6 +243,13 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
     await customerExport(LOGGED([{ description: 'Replace the garage fascia board', qty: 1, amount: 640 }, { description: 'Haul away, bag and', qty: 1, amount: 0 }]));
     ok('customer page export with a $0.00 line cut short: asked, and going back saves nothing', saved.length === 0 && app.asked.length === 1 && /shows \$0\.00/.test(app.asked[0].m) && /looks cut off/.test(app.asked[0].m), app.asked);
     app.answer = true;
+    // The rep picked what each line shows (estimate-line-view.js): only what prints is read.
+    const PICKED = (lineView) => ({ id: 'est000002', title: 'Garage repair', estimateNumber: 'T-2', estimateDate: '2026-12-29', grandTotal: 640, lineView,
+      rows: [{ code: 'A', desc: 'Replace the garage fascia board', qty: '1 EA', rate: '$640.00', total: 640, category: 'exterior' }, { code: 'B', desc: 'Haul away the old board', qty: '1 EA', rate: '$0.00', total: 0, category: 'disposal' }] });
+    await customerExport(PICKED({ qty: true, unit: false, line: true, section: false }));
+    ok('customer page export, line prices showing: a $0.00 line is asked about', app.asked.length === 1 && /"Haul away the old board" shows \$0\.00/.test(app.asked[0].m), app.asked.concat(app.toasts));
+    await customerExport(PICKED({ qty: true, unit: false, line: false, section: false }));
+    ok('customer page export, line prices switched off: nothing prints $0.00, so no question', saved.length === 1 && app.asked.length === 0, app.asked.concat(app.toasts));
   }
 
   // The classic builder's Export PDF: the real function and its own rows.
@@ -253,6 +260,7 @@ const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.
       Object.assign(app, { toasts: [], asked: [], opened: [] });
       const box = { window: app.W, showToast: app.W.showToast, console, document: {}, selectedTier: 'better', TIER_RATES: { better: rate }, ROUND_TO_CENTS: 2500, tierLabel: () => 'Preferred',
         _toCents: (n) => Math.round(Number(n) * 100), _fromCents: (n) => n / 100, getLineItems: () => [],
+        classicRatesStop: () => '',   // the stop before it (old-roof-rates-stop-2026-12-29.test.js), let through so the check itself is what answers
         estData: Object.assign({ grandTotal: 6660, sq: 20, addr: '100 Example St', owner: 'Pat Sample', mode: 'insurance', rows: [{ code: 'RFG SYS', desc: 'Preferred · turnkey per-square price', qty: '20.00 SQ', rate: '$' + rate + '/SQ', total: 6660 }] }, over) };
       await vm.runInNewContext('(' + K.sliceFn(src, 'exportEstimate') + ')', box)();
       return app;

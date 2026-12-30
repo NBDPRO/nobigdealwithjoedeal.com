@@ -24,6 +24,8 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
+    priceRows[]: { name, value }, priceNote (optional, a per-square package with add-ons accepted online)
+    lineTable (optional, in place of lines): { qty, unit, amount, rows[]: { desc, qty?, rate?, amount?, sum? } }
     options: { note, rows[]: { name, value, picked, tag } } (optional, "Option 1 or Option 2")
     photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
@@ -110,6 +112,34 @@
 {{!-- ─────────── 4. LINE ITEMS ─────────── --}}
 {{!-- A price prints on a line only when the payload says this copy is itemized (linePricing). The Customer Total
       copy lists the work by name. A payload with no flag gets no price column, whatever its lines carry. --}}
+{{!-- lineTable: the rep chose what shows on each line (docs/pro/js/estimate-line-view.js). Its rows hold only the
+      numbers that are on, already worded, with the subtotal, tax and rounding rows last. --}}
+{{#if lineTable}}
+<section class="page-break">
+  <h2 class="keep-with-next">Scope of Work Included</h2>
+  <p class="meta" style="margin-bottom: var(--s-3);">The work included in this estimate.</p>
+  <table class="estimate-lines">
+    <thead>
+      <tr>
+        <th>Work included</th>
+        {{#if lineTable.qty}}<th style="width:14%;" class="num">Qty</th>{{/if}}
+        {{#if lineTable.unit}}<th style="width:14%;" class="num">Unit Price</th>{{/if}}
+        {{#if lineTable.amount}}<th style="width:16%;" class="num">Amount</th>{{/if}}
+      </tr>
+    </thead>
+    <tbody>
+      {{#each lineTable.rows}}
+      <tr class="avoid-break">
+        <td>{{#if this.sum}}<strong>{{this.desc}}</strong>{{else}}{{this.desc}}{{/if}}</td>
+        {{#if @root.lineTable.qty}}<td class="num">{{this.qty}}</td>{{/if}}
+        {{#if @root.lineTable.unit}}<td class="num money">{{this.rate}}</td>{{/if}}
+        {{#if @root.lineTable.amount}}<td class="num money">{{#if this.sum}}<strong>{{this.amount}}</strong>{{else}}{{this.amount}}{{/if}}</td>{{/if}}
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>
+</section>
+{{else}}
 {{#if lines.length}}
 <section class="page-break">
   {{#if linePricing}}
@@ -184,8 +214,23 @@
   </table>
 </section>
 {{/if}}
+{{/if}}
 
 {{!-- ─────────── 5. HEADLINE TOTAL (the yes/no number) ─────────── --}}
+{{#if priceRows.length}}
+<section class="avoid-break" style="margin-top: var(--s-5);">
+  <h2>Your Price</h2>
+  {{#if priceNote}}<p style="margin-bottom: var(--s-3); line-height:1.6;">{{priceNote}}</p>{{/if}}
+  <div class="kv-grid">
+    {{#each priceRows}}
+    <div class="kv">
+      <div class="kv-label">{{this.name}}</div>
+      <div class="kv-value">{{this.value}}</div>
+    </div>
+    {{/each}}
+  </div>
+</section>
+{{/if}}
 <section class="avoid-break total-block">
   <div class="total-eyebrow">Project Total</div>
   <div class="total-amount">{{money total}}</div>
