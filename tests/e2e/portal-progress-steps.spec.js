@@ -158,9 +158,9 @@ test.describe('portal progress tracker, 9 steps on a phone @shard3 @phoneportal'
     if (process.env.PJ_SHOTS) await card(page).screenshot({ path: process.env.PJ_SHOTS + '/portal-progress-paid.png' });
   });
 
-  test('a new lead: Inspection is upcoming and says so', async ({ page }) => {
+  test('a new lead: the Roof Check is upcoming and says so', async ({ page }) => {
     await openWith(page, viewFor({ stage: 'new' }));
-    await expect(card(page).locator('.card-title')).toHaveText('Inspection');
+    await expect(card(page).locator('.card-title')).toHaveText('Roof Check');
     await expect(card(page).locator('.progress-blurb')).toHaveText('Joe will come out and look at your roof.');
     await expect(card(page).locator('.progress-count')).toHaveText('0 of 9 done');
     if (process.env.PJ_SHOTS) await card(page).screenshot({ path: process.env.PJ_SHOTS + '/portal-progress-new.png' });

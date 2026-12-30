@@ -17,6 +17,12 @@
   const token = (params.get('token') || '').trim();
   const estimateId = (params.get('estimateId') || params.get('id') || '').trim();
   const root = document.getElementById('evRoot');
+  // A photo with no safe copy, or taken off since, answers "not found" (functions/portal-files.js):
+  // leave it out of the page and the print. 'error' does not bubble, so it is caught on the way down.
+  document.addEventListener && document.addEventListener('error', function (ev) {
+    const img = ev.target;
+    if (img && img.tagName === 'IMG' && String(img.getAttribute('src') || '').indexOf('/portal-file/') === 0) img.remove();
+  }, true);
 
   // Customer-facing tier name (GBB audit, 2026-09-09). This page is a
   // minimal standalone homeowner viewer and does not load estimate-config.js
@@ -33,6 +39,13 @@
     const cfg = window.NBD_ESTIMATE_CONFIG;
     if (cfg && Array.isArray(cfg.TIER_ORDER)) return cfg.TIER_ORDER.slice();
     return ['economy', 'good', 'better', 'best', 'beyond'];
+  }
+
+  function nextStepHtml(ns) {
+    if (!ns || !ns.text) return '';
+    const url = ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
+    return '<div class="ev-next" data-next="' + escHtml(ns.kind) + '"><strong>' + escHtml(ns.title) + '</strong><p>' + escHtml(ns.text) + '</p>'
+      + (url ? '<a class="ev-next-btn" href="' + escHtml(url) + '">' + escHtml(ns.button || 'Review and sign') + '</a>' : '') + '</div>';
   }
 
   function escHtml(s) {
@@ -450,6 +463,8 @@
       html += '<p class="ev-pay-terms">' + escHtml(dp.summary) + '</p>';
     }
 
+    // What to do with it, in the server's words (functions/estimate-next-step.js): sign, wait, ask for a new one.
+    html += nextStepHtml(est.nextStep);
     html += '<div class="ev-cta-row">';
     html +=   '<button type="button" class="ghost" data-ev-action="print">Print / Save PDF</button>';
     html +=   backLinkHtml();

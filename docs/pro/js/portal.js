@@ -19,14 +19,29 @@
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+  // A file name (NBD_Roofing_Agreement.pdf) may turn the line after _ - . and never inside a word.
+  const breakable = (s) => esc(s).replace(/([_.-])(?=[^\s_.-])/g, '$1<wbr>');
+
   // Defense-in-depth for href/src sinks: esc() neutralizes quotes/brackets but
   // NOT URL schemes, so a non-http(s) value (e.g. javascript:) would survive
   // intact. Only let http(s) through; everything else becomes ''. Mirrors the
   // googleReviewUrl guard used elsewhere.
   const safeUrl = (u) => {
     const s = String(u == null ? '' : u).trim();
-    return /^https?:\/\//i.test(s) ? s : '';
+    // Our own file addresses (functions/portal-files.js) carry no host.
+    return /^https?:\/\//i.test(s) || /^\/portal-file\/[A-Za-z0-9/_-]+$/.test(s) ? s : '';
   };
+  // A photo that has no safe copy yet, or was taken off the page while it is
+  // open, answers "not found": say so in its place instead of a broken picture.
+  // ('error' does not bubble, so it is caught on the way down.)
+  document.addEventListener('error', (ev) => {
+    const img = ev.target;
+    if (!img || img.tagName !== 'IMG' || String(img.getAttribute('src') || '').indexOf('/portal-file/') !== 0) return;
+    const gone = document.createElement('span');
+    gone.className = 'ph-missing';
+    gone.textContent = 'This photo isn’t available right now';
+    img.replaceWith(gone);
+  }, true);
   // The signing link must be OUR signing page with a token, nothing else —
   // the same origin pin the old BoldSign embed carried (Wave 87): the server
   // hands this back and the page links it, so a wrong origin would send the
@@ -86,7 +101,7 @@
         '<a class="ph-viewer-full" target="_blank" rel="noopener">Open full size</a>' +
         '<button type="button" class="ph-viewer-close" aria-label="Close">✕</button>' +
       '</div>' +
-      '<div class="ph-viewer-stage"><img class="ph-viewer-img" alt=""></div>' +
+      '<div class="ph-viewer-stage"><p class="ph-viewer-wait" role="status">Loading photo…</p><p class="ph-viewer-bad">This photo isn’t available right now.</p></div>' +
       '<div class="ph-viewer-nav">' +
         '<button type="button" class="ph-viewer-prev" aria-label="Previous photo">‹</button>' +
         '<button type="button" class="ph-viewer-next" aria-label="Next photo">›</button>' +
@@ -110,6 +125,21 @@
     return dlg;
   }
   let _photoIdx = 0;
+  // One picture under one counter (J-135 A18, 2026-12-30: the last photo stayed up under the next one's number, and
+  // the first opened on black). The old picture goes at once; the new one shows when it, and not a later one, is in.
+  function _photoLoad(dlg, href, alt) {
+    const stage = dlg.querySelector('.ph-viewer-stage');
+    const old = stage.querySelector('.ph-viewer-img');
+    const img = document.createElement('img');
+    img.className = 'ph-viewer-img';
+    img.alt = alt;
+    const say = function (state) { if (img.parentNode === stage) stage.setAttribute('data-photo', state); };
+    img.addEventListener('load', function () { say('shown'); });
+    img.addEventListener('error', function () { say('failed'); });
+    if (old) old.replaceWith(img); else stage.insertBefore(img, stage.firstChild);
+    stage.setAttribute('data-photo', 'loading');
+    img.src = href;
+  }
   function _photoTiles() { return Array.prototype.slice.call(document.querySelectorAll('#portalPhotoGrid .ph-tile')); }
   function _photoShow(i) {
     const tiles = _photoTiles();
@@ -117,9 +147,8 @@
     _photoIdx = (i + tiles.length) % tiles.length;
     const t = tiles[_photoIdx];
     const dlg = _photoViewer();
-    const img = dlg.querySelector('.ph-viewer-img');
-    img.src = t.getAttribute('href');
-    img.alt = t.getAttribute('aria-label') || 'Project photo';
+    _photoLoad(dlg, t.getAttribute('href'), t.getAttribute('aria-label') || 'Project photo');
+    [1, -1].forEach(function (d) { if (tiles.length > 1) new Image().src = tiles[(_photoIdx + d + tiles.length) % tiles.length].getAttribute('href'); });
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
     dlg.querySelector('.ph-viewer-count').textContent = (_photoIdx + 1) + ' of ' + tiles.length;
     const many = tiles.length > 1;
@@ -240,7 +269,7 @@
         '</li>';
     }).join('');
     return '<div class="card" data-portal-payments>' +
-        '<div class="card-label">✓ Payments</div>' +
+        '<div class="card-label"><span class="ci" aria-hidden="true">✓</span> Payments</div>' +
         '<div class="card-title">' + esc(fmtCents(paidSoFarCents(paid))) + ' paid</div>' +
         '<ul class="paid-list">' + rows + '</ul>' +
       '</div>';
@@ -249,15 +278,29 @@
   // An estimate beside the one on the main card (portal-after-signing.js
   // estimatesBeside): its total, its status, its scope page, and the signing
   // link while it waits on the homeowner.
+  // What to do with this estimate, in the server's words (functions/estimate-next-step.js).
+  // The button here is only for the package page; an e-sign link has its own card.
+  function nextStepHtml(ns, signShown) {
+    if (!ns || !ns.text) return '';
+    const url = !signShown && ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
+    return '<div class="est-next" data-next="' + esc(ns.kind) + '">' +
+        '<div class="kv-key">What to do next</div>' +
+        '<div class="kv-val"><strong>' + esc(ns.title) + '</strong></div>' +
+        '<p class="portal-pay-note">' + esc(ns.text) + '</p>' +
+        (url ? '<a class="btn" data-metric="sign" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(ns.button || 'Review and sign') + '</a>' : '') +
+      '</div>';
+  }
+
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
     const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
-        '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
+        '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
+        nextStepHtml(o.nextStep, sign) +
         '<div class="progress-actions">' +
           (sign ? '<a class="btn" href="' + esc(sign) + '" target="_blank" rel="noopener">Review &amp; sign →</a>' : '') +
-          '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener">See what\'s included →</a>' +
+          '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
         '</div>' +
       '</div>';
   }
@@ -561,26 +604,17 @@
     }, 8000);
   }
 
-  // Tiny "🟢 Live" indicator pinned to the page corner so the homeowner
+  // Tiny "🟢 Live" indicator beside the company name so the homeowner
   // sees this is current data, not a snapshot. Gently pulses when a
   // poll fires so they get visual confirmation the page is alive.
-  //
-  // Phone audit (2026-09-25): it is a label, not a control, but it was
-  // pointer-events:auto at z-index 9998 — so on a phone, whatever scrolled
-  // under the bottom-right corner (the right end of "Choose a photo", the
-  // warranty box, Send) ignored taps there, and it sat undimmed ON TOP of
-  // the document viewer (.doc-modal-overlay was z-index 1000). Now taps pass
-  // through it, and it sits on the rep side's z ladder (dashboard-app.css):
-  // --z-fab, "floating — always UNDER overlays", with the viewer at
-  // --z-overlay and the update banner at --z-toast. That stylesheet is not
-  // loaded here, so the fallbacks carry the same numbers.
+  // It floated in the page corner until 2026-12-30 (J-135 A21): whatever it
+  // floats over, it covers. In the header it covers nothing.
   function _showLivePill() {
     if (document.getElementById('livePill')) return;
     const pill = document.createElement('div');
     pill.id = 'livePill';
-    pill.style.cssText = 'position:fixed;bottom:calc(14px + var(--jump-bottom, 0px));right:14px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:6px 10px;border-radius:999px;font-weight:500;letter-spacing:.04em;backdrop-filter:blur(6px);z-index:var(--z-fab, 9900);pointer-events:none;display:flex;align-items:center;gap:6px;';
     pill.innerHTML = '<span id="livePillDot" style="width:6px;height:6px;border-radius:50%;background:#2ecc8a;display:inline-block;transition:transform .2s;"></span><span>Live</span>';
-    document.body.appendChild(pill);
+    (document.querySelector('#heroWrap .hero-mark') || document.body).appendChild(pill);
   }
   function _pulseLivePill() {
     const dot = document.getElementById('livePillDot');
@@ -588,6 +622,26 @@
     dot.style.transform = 'scale(1.8)';
     setTimeout(() => { dot.style.transform = 'scale(1)'; }, 220);
   }
+
+  // ─── The booking calendar's height ───
+  // Cal.com's page tells the frame around it how tall it is (its own embed script listens for the same message).
+  // Nothing listened here, so a 1,445px calendar sat in a 680px frame, cut off in the middle of the month
+  // (J-135 A17, 2026-12-30). Kept for the next live refresh, which draws the frame again.
+  let _calHeight = 0;
+  function _fitCalendar() {
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    if (f && _calHeight) f.style.height = _calHeight + 'px';
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://cal.com' && e.origin !== 'https://app.cal.com') return;
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    const d = e.data;
+    if (!f || e.source !== f.contentWindow || !d || d.originator !== 'CAL' || d.type !== '__dimensionChanged') return;
+    const h = Math.ceil(Number(d.data && d.data.iframeHeight));
+    if (!(h > 0)) return;
+    _calHeight = Math.min(2600, Math.max(560, h));
+    _fitCalendar();
+  });
 
   // ─── Poll loop ──────────────────────────────────────────────────
   function _startLivePolling() {
@@ -758,9 +812,29 @@
   // own activity record server-side, so a client flag could not suppress it
   // anyway — pretending otherwise would be worse than the gap. Suppressing
   // rep-initiated estimate views is a server-side change and its own slice.
+  // These pages tell no other page their address (firebase.json, Referrer-Policy). The two links that use this
+  // pass it on to our own estimate page only (referrerpolicy), so its Back button returns here, not to a second copy.
   function _estimateScopeHref(estimateId) {
     return 'estimate-view.html?token=' + encodeURIComponent(getToken().trim())
       + '&estimateId=' + encodeURIComponent(estimateId);
+  }
+
+  // What the booking card may offer. An answer from a server older than this
+  // page has no bookingOffer: the old rule, minus the inspection after signing.
+  function _bookingOffer(view, awaitingSign, signedNow) {
+    if (view.bookingOffer !== undefined) return view.bookingOffer;
+    if (awaitingSign) return { mode: 'estimate', kind: 'estimate' };
+    return signedNow ? { mode: 'talk', kind: 'question' } : { mode: 'visit', kind: 'inspection' };
+  }
+
+  // The upload card. Once the job is finished or billed, "Spotted storm
+  // damage?" is the wrong question to put to a paying customer (J-128 C3).
+  function _uploadCardWords(progress) {
+    const p = progress || {};
+    const late = ['walkthrough', 'payment', 'warranty', 'review'].indexOf(p.currentKey) !== -1;
+    return late
+      ? { label: 'Send Us a Photo', title: 'Send us a photo', text: 'Anything you want us to see? Add a photo here and your rep gets it.' }
+      : { label: 'Show Us What You See', title: 'Upload a photo', text: 'Something you want us to look at? Take a photo and your rep gets it.' };
   }
 
   // ─── The install date ───────────────────────────────────────────
@@ -1212,7 +1286,7 @@
         : tc.headingSoon;
       const p0 = view.progress || {};
       const sched0 = _scheduleLine(p0.scheduledDate, _localToday());
-      const schedText = sched0 ? sched0.text + _scheduleWindowSuffix(p0.scheduledDate, p0.scheduleWindow, sched0.when) : '';
+      const schedText = sched0 && !p0.datePassed ? sched0.text + _scheduleWindowSuffix(p0.scheduledDate, p0.scheduleWindow, sched0.when) : '';
       const wx = Array.isArray(tdy.weather) ? tdy.weather : [];
       const worst = wx.some((d) => d.level === 'warn') ? 'warn' : (wx.some((d) => d.level === 'watch') ? 'watch' : 'ok');
       const wxRows = wx.map((d) =>
@@ -1283,10 +1357,10 @@
       // counts (_emitMetric).
       const _sigSt = (view.estimate && view.estimate.signatureStatus) || 'none';
       const _signUrlP = (_sigSt === 'sent' || _sigSt === 'viewed') ? signLink(view.estimate && view.estimate.signUrl) : '';
-      const _inspDone = Array.isArray(p.milestones) && p.milestones[0] && p.milestones[0].state === 'done';
+      const _offer = view.bookingOffer || null;
       if (_signUrlP && copy.signLink) {
         actions.push('<a class="btn progress-action" data-metric="sign" href="' + esc(_signUrlP) + '" target="_blank" rel="noopener">' + esc(copy.signLink) + '</a>');
-      } else if (p.currentKey === 'inspection' && !_inspDone && view.bookingUrl && !view.booking && copy.bookLink) {
+      } else if (_offer && _offer.mode === 'visit' && view.bookingUrl && !view.booking && copy.bookLink) {
         actions.push('<a class="btn progress-action" data-metric="book" href="#book-card">' + esc(copy.bookLink) + '</a>');
       } else if (p.currentKey === 'estimate' && view.estimate && copy.estimateLink) {
         actions.push('<a class="btn progress-action" data-metric="estimate" href="#est-card">' + esc(copy.estimateLink) + '</a>');
@@ -1336,10 +1410,11 @@
       // Sits above "Next up" because it is the more specific fact: a date
       // beats a milestone name. Rendered from the raw YYYY-MM-DD the server
       // sent, compared against the READER's local today.
-      const sched = _scheduleLine(p.scheduledDate, _localToday());
+      // datePassed: the job is finished or ran past its day, so its date is not a plan (J-128 C4).
+      const sched = p.datePassed ? null : _scheduleLine(p.scheduledDate, _localToday());
       const schedWin = sched ? _scheduleWindowSuffix(p.scheduledDate, p.scheduleWindow, sched.when) : '';
       // No exact date yet but a planned week → the week line (never both).
-      const week = sched ? null : _weekLine(p.scheduledWeek, _localToday());
+      const week = sched || p.datePassed ? null : _weekLine(p.scheduledWeek, _localToday());
       const schedHtml = sched
         ? '<div class="progress-schedule" data-when="' + esc(sched.when) + '">'
             + '<span aria-hidden="true">📅</span> ' + esc(sched.text) + esc(schedWin)
@@ -1389,7 +1464,9 @@
     // primary CTA. When it's AWAITING signature, the embedded signer
     // goes first. When neither, only the booking card shows.
     const estStatus = (view.estimate && view.estimate.signatureStatus) || 'none';
-    const awaitingSign = estStatus === 'sent' || estStatus === 'viewed';
+    // Not once the same work is signed on another estimate: there is nothing left to sign on this one.
+    const _next = (view.estimate && view.estimate.nextStep) || {};
+    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired';
     const signedNow = estStatus === 'signed';
 
     // ── Estimate summary ──
@@ -1453,7 +1530,7 @@
               (e.id
                 ? '<div style="margin-top:12px;">' +
                     '<a class="btn" href="' + esc(_estimateScopeHref(e.id)) + '"'
-                      + ' target="_blank" rel="noopener">See what\'s included →</a>' +
+                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
                   '</div>'
                 : '') +
             '</div>' +
@@ -1470,6 +1547,7 @@
               signedPdf +
             '</div>' +
           '</div>' +
+          nextStepHtml(e.nextStep, signLink(e.signUrl)) +
         '</div>'
       );
     }
@@ -1520,13 +1598,13 @@
           ? '<a class="btn btn-ghost" href="' + esc(safeUrl(d.url)) + '" target="_blank" rel="noopener">Download</a>'
           : '<button type="button" class="btn btn-ghost portal-doc-view" data-doc-id="' + esc(d.id) + '">View</button>';
         return '<div class="doc-row">' +
-                 '<div class="doc-info"><div class="doc-name">' + esc(d.name) + '</div>' + meta + '</div>' +
+                 '<div class="doc-info"><div class="doc-name">' + breakable(d.name) + '</div>' + meta + '</div>' +
                  action +
                '</div>';
       }).join('');
       parts.push(
         '<div class="card">' +
-          '<div class="card-label">📄 Your Documents</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">📄</span> Your Documents</div>' +
           '<div class="doc-list">' + docRows + '</div>' +
         '</div>'
       );
@@ -1576,7 +1654,7 @@
           ];
         parts.push(
           '<div class="card" data-portal-nothing-due="' + (held ? 'held' : (scheduled ? 'scheduled' : 'awaiting')) + '">' +
-            '<div class="card-label">💳 Payments</div>' +
+            '<div class="card-label"><span class="ci" aria-hidden="true">💳</span> Payments</div>' +
             '<div class="card-title">Nothing is due yet</div>' +
             '<p class="progress-schedule-note">Here’s what happens next:</p>' +
             steps.map(function (s, n) { return '<p class="portal-pay-note">' + (n + 1) + '. ' + s + '</p>'; }).join('') +
@@ -1589,7 +1667,7 @@
       if (_processingCents > 0) {
         parts.push(
           '<div class="card" data-portal-pay-processing>' +
-            '<div class="card-label">💳 Payments</div>' +
+            '<div class="card-label"><span class="ci" aria-hidden="true">💳</span> Payments</div>' +
             '<div class="card-title">Bank payment processing</div>' +
             '<p class="portal-pay-note">' + esc(fmtCents(_processingCents)) + ' from your bank account is on its way. Bank payments usually take 3 to 5 business days to clear. There is nothing more to do.</p>' +
             (bal.invoiceNumber ? '<p class="progress-schedule-note">' + esc('Invoice ' + bal.invoiceNumber) + '</p>' : '') +
@@ -1620,7 +1698,7 @@
           : '';
         parts.push(
           '<div class="card"' + (/ href=/.test(payAction) || bal.zelle ? ' data-jump="pay"' : '') + '>' +
-            '<div class="card-label">💳 ' + (isDeposit ? 'Deposit Due' : 'Balance Due') + '</div>' +
+            '<div class="card-label"><span class="ci" aria-hidden="true">💳</span> ' + (isDeposit ? 'Deposit Due' : 'Balance Due') + '</div>' +
             '<div class="card-title">' + esc(amount) + '</div>' +
             (bal.invoiceNumber ? '<p class="progress-schedule-note" data-pay-invoice>' + esc('Invoice ' + bal.invoiceNumber) + '</p>' : '') +
             owedLine +
@@ -1651,7 +1729,7 @@
       const rs = m && safeUrl(m.reschedule), cx = m && safeUrl(m.cancel);
       parts.push(
         '<div class="card" id="appt-card" data-portal-booking>' +
-          '<div class="card-label">📅 Your appointment</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">📅</span> Your appointment</div>' +
           '<div class="card-title">' + esc(day) + '</div>' +
           '<p class="progress-schedule-note">' + esc(t1 ? t0 + ' to ' + t1 : t0) + (bk.title ? ' · ' + esc(bk.title) : '') + '</p>' +
           (rs && cx
@@ -1668,54 +1746,57 @@
     // ── Booking embed ──
     // The rep's calendar can carry more than one visit type (see
     // booking-events.js). Which one belongs here depends on where the job
-    // is: a homeowner sitting on an unsigned estimate wants to talk about
-    // the estimate, not book another roof inspection. The other available
-    // types are listed underneath rather than hidden.
+    // is, and the server says (view.bookingOffer, functions/portal-booking.js):
+    // the first visit, a talk about the estimate, a call once signed, or no
+    // card at all once the work has started, is done or is billed (J-128 C2).
     //
     // Tenancy: options() reads view.rep + the company name off the
     // server-rendered view, so a tenant with nothing configured gets an
     // empty list and this whole card is skipped — same as the old
     // `if (view.bookingUrl)` guard, which is kept as the fallback path.
-    if (view.bookingUrl && !view.booking) {
+    const offer = _bookingOffer(view, awaitingSign, signedNow);
+    if (view.bookingUrl && !view.booking && offer) {
       const bookCtx = {
         rep: view.rep || {},
         companyName: (view.company && view.company.name) || ''
       };
-      const bookOpts = (window.NBDBooking && window.NBDBooking.options(bookCtx)) || [];
-      const wantKind = awaitingSign ? 'estimate' : 'inspection';
+      // A visit offer may use any visit the rep has. A question about the
+      // estimate, or a call once signed, never falls back to an inspection.
+      const isTalk = offer.mode !== 'visit';
+      const bookOpts = ((window.NBDBooking && window.NBDBooking.options(bookCtx)) || [])
+        .filter((o) => !isTalk || o.kind === 'question' || o.kind === 'estimate');
       const primary =
-        bookOpts.find((o) => o.kind === wantKind) ||
-        bookOpts.find((o) => o.kind === 'inspection') ||
+        bookOpts.find((o) => o.kind === offer.kind) ||
+        (isTalk ? null : bookOpts.find((o) => o.kind === 'inspection')) ||
         bookOpts[0] ||
         // No catalog (script blocked, or an older cached portal.js): fall
         // back to exactly what the server already resolved.
-        { kind: 'inspection', label: 'Book a Time', url: view.bookingUrl };
-
-      const embedSrc = primary.url + (primary.url.indexOf('?') === -1 ? '?' : '&') + 'embed=true&theme=light';
+        (isTalk ? null : { kind: 'inspection', label: 'Book a Time', url: view.bookingUrl });
 
       let label, title, subtitle, borderCss;
-      if (primary.kind === 'estimate') {
-        label = 'Before You Sign';
+      if (offer.mode === 'estimate') {
+        label = awaitingSign ? 'Before You Sign' : 'Talk It Through';
         title = 'Questions about your estimate?';
         subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty and price. Nothing to sign on the call.';
         borderCss = 'border-color:var(--orange);';
-      // signedNow — 2026-11-04: this read "Book your inspection — pick a time
-      // for our crew to inspect your roof" AFTER the homeowner had signed. A
-      // signed job is past its inspection; the slot is a call about the build.
-      } else if (signedNow) {
+      // 2026-11-04: this read "Book your inspection — pick a time for our crew
+      // to inspect your roof" AFTER the homeowner had signed. A signed job is
+      // past its first visit; the slot is a call about the work.
+      } else if (offer.mode === 'talk') {
         borderCss = 'border-color:var(--green);';
-        label = 'Questions Before Your Build?';
+        label = 'Questions Before We Start?';
         title = 'Talk with ' + (repName || 'your rep');
         subtitle = 'Colors, materials, timing — pick a time and ' + (repName || 'your rep') + ' will go through it with you.';
       } else {
         label = 'Book a Time';
-        title = 'Book a Time';
+        title = offer.title || 'Book a Time';
         subtitle = 'Your rep will confirm within the hour. Reschedule anytime from the confirmation email.';
         borderCss = '';
       }
 
       // Anything else this rep offers, as plain links under the embed.
-      const others = bookOpts.filter((o) => o.url !== primary.url);
+      // The adjuster meeting is for an insurance job (J-135 A20: a gutter customer's "Meeting at Your Home" was one).
+      const others = primary ? bookOpts.filter((o) => o.url !== primary.url && (o.kind !== 'adjuster' || offer.insurance === true)) : [];
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
@@ -1724,10 +1805,8 @@
           '</details>'
         : '';
 
-      // A signed job's slot is a call about the build ("Questions before your
-      // build?"), so it goes once the build has started (2026-12-22).
-      const buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
-      if (!signedNow || !buildStep || buildStep.state === 'upcoming') parts.push(
+      const embedSrc = primary ? primary.url + (primary.url.indexOf('?') === -1 ? '?' : '&') + 'embed=true&theme=light' : '';
+      if (primary) parts.push(
         '<div class="card" id="book-card" style="' + borderCss + '">' +
           '<div class="card-label">' + esc(label) + '</div>' +
           '<div class="card-title">' + esc(title) + '</div>' +
@@ -1800,11 +1879,12 @@
     // homeowner upload photos of damage/concerns without waiting
     // for an inspection. Single drag-drop or tap-to-upload, with
     // a caption + immediate confirmation.
+    const up = _uploadCardWords(view.progress);
     parts.push(
       '<div class="card" id="cuh-card" style="border:1px dashed var(--accent, #A14A22);background:rgba(189,87,40,0.04);">' +
-        '<div class="card-label">📸 Show Us What You See</div>' +
-        '<div class="card-title">Upload a photo</div>' +
-        '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Spotted storm damage? Mid-job concern? Want to show us the finished work? Snap a photo — your rep gets it in seconds.</p>' +
+        '<div class="card-label"><span class="ci" aria-hidden="true">📸</span> ' + esc(up.label) + '</div>' +
+        '<div class="card-title">' + esc(up.title) + '</div>' +
+        '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">' + esc(up.text) + '</p>' +
         '<input id="cuh-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">' +
         '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
         '<div id="cuh-preview" style="display:none;margin-top:12px;"></div>' +
@@ -1853,7 +1933,7 @@
     if (ratingInfo.canRate && !ratingInfo.submitted) {
       parts.push(
         '<div class="card" id="cr-card" style="border:1px solid var(--accent, #A14A22);background:rgba(189,87,40,0.05);">' +
-          '<div class="card-label">⭐ How did we do?</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">⭐</span> How did we do?</div>' +
           '<div class="card-title">Rate your experience</div>' +
           (crReviewLink
             ? '<p class="cr-review-lede">A Google review, good or bad, helps your neighbors pick a contractor.</p>' + crReviewLink +
@@ -1874,7 +1954,7 @@
       const stars = Number(ratingInfo.stars) || 0;
       parts.push(
         '<div class="card" style="border:1px solid var(--br, #2a3344);">' +
-          '<div class="card-label">⭐ Your rating</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">⭐</span> Your rating</div>' +
           '<div style="font-size:24px;letter-spacing:4px;color:#fbbf24;">' +
             '★'.repeat(stars) + '<span style="color:#444;">' + '☆'.repeat(5 - stars) + '</span>' +
           '</div>' +
@@ -1893,7 +1973,7 @@
       const slots = view.photoPairs.map((_, i) => '<div class="ba-slot" data-i="' + i + '"></div>').join('');
       parts.push(
         '<div class="card" id="ba-card">' +
-          '<div class="card-label">📸 Before &amp; After</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">📸</span> Before &amp; After</div>' +
           '<div class="card-title">See the transformation</div>' +
           '<p style="color:var(--muted);margin:0 0 16px;font-size:13px;line-height:1.5;">Drag the orange handle to slide between the before and after for each location.</p>' +
           '<div style="display:flex;flex-direction:column;gap:24px;">' + slots + '</div>' +
@@ -1906,7 +1986,7 @@
     // refreshes every 30s while the page is visible.
     parts.push(
       '<div class="card" id="pm-card">' +
-        '<div class="card-label">💬 Message Your Rep</div>' +
+        '<div class="card-label"><span class="ci" aria-hidden="true">💬</span> Message Your Rep</div>' +
         '<div class="card-title">Quick questions, anytime</div>' +
         '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see your message.</p>' +
         '<div id="pm-thread" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:12px;">' +
@@ -1935,7 +2015,7 @@
     // Lands as a task on the lead so it surfaces in the rep's bell.
     parts.push(
       '<div class="card" id="cb-card">' +
-        '<div class="card-label">📞 Or — Request a Callback</div>' +
+        '<div class="card-label"><span class="ci" aria-hidden="true">📞</span> Or — Request a Callback</div>' +
         '<div class="card-title">Pick a time that works</div>' +
         '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Busy now? Tell your rep when to call. They\'ll get the request right away.</p>' +
         '<div id="cb-slots" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
@@ -1994,7 +2074,7 @@
         '<div class="card" id="wc-card" style="background:linear-gradient(135deg, rgba(189,87,40,.04), rgba(189,87,40,.01)); border:1px solid rgba(189,87,40,.35);">' +
           '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;">' +
             '<div>' +
-              '<div class="card-label" style="color:var(--nbd-orange-text, var(--accent,#A14A22));">🛡️ Digital Warranty Card</div>' +
+              '<div class="card-label" style="color:var(--nbd-orange-text, var(--accent,#A14A22));"><span class="ci" aria-hidden="true">🛡️</span> Digital Warranty Card</div>' +
               '<div class="card-title" style="margin-top:2px;">' + esc(w.tierLabel || pledgeTitle) + '</div>' +
             '</div>' +
             '<div style="background:' + tierAccent + ';color:#fff;font-family:\'Barlow Condensed\',sans-serif;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-radius:3px;white-space:nowrap;">' + esc(w.tier || 'standard') + '</div>' +
@@ -2070,7 +2150,7 @@
       );
       parts.push(
         '<div class="card" id="rf-card">' +
-          '<div class="card-label">📨 Refer a friend</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">📨</span> Refer a friend</div>' +
           '<div class="card-title">Know someone with a beat-up roof?</div>' +
           '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">Send your neighbor our way — they get a no-pressure roof check, you get our thanks.</p>' +
           (statPill ? '<div style="margin-bottom:14px;">' + statPill + '</div>' : '') +
@@ -2097,7 +2177,7 @@
         : (Number.isFinite(cpc.renewsAtMs) ? 'Renews ' + fmtDay(cpc.renewsAtMs) : '');
       parts.push(
         '<div class="card" id="care-plan-card" data-care-plan="member">' +
-          '<div class="card-label">🛡️ Roof Care Plan</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">🛡️</span> Roof Care Plan</div>' +
           '<div class="card-title">You’re a member</div>' +
           (when ? '<p class="progress-schedule-note">' + esc(when) + '</p>' : '') +
           '<p class="portal-pay-note">Your yearly roof check-up, priority scheduling after storms, and 10% off repairs.</p>' +
@@ -2107,7 +2187,7 @@
     } else if (cpc && cpc.kind === 'offer' && safeUrl(cpc.url)) {
       parts.push(
         '<div class="card" id="care-plan-card" data-care-plan="offer">' +
-          '<div class="card-label">🛡️ Keep it in good shape</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">🛡️</span> Keep it in good shape</div>' +
           '<div class="card-title">The Roof Care Plan</div>' +
           '<ul class="care-plan-list">' +
             '<li>A full roof inspection every year, with a written photo report</li>' +
@@ -2129,7 +2209,7 @@
     if (a2hs) {
       parts.push(
         '<div class="card a2hs-card" id="a2hs-card">' +
-          '<div class="card-label">📱 Keep this page handy</div>' +
+          '<div class="card-label"><span class="ci" aria-hidden="true">📱</span> Keep this page handy</div>' +
           '<p class="portal-pay-note">' + esc(a2hs.text) + '</p>' +
           '<div class="a2hs-actions">' +
             (a2hs.canPrompt ? '<button type="button" class="btn" data-a2hs="add">Add to Home Screen</button>' : '') +
@@ -2158,6 +2238,7 @@
     const inUse = _cardsInUse();
     const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
     if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
+    _fitCalendar();
 
     // Each card's label is a heading a screen reader can jump to (the page had
     // only its h1).
@@ -2449,8 +2530,8 @@
     // Tile factory mirrors the original sorted-photo render so the
     // grid looks identical after a filter as it did at first paint.
     function tileHtml(p, folded) {
-      // NOTE: photo src/href are server-origin Storage https URLs (and an
-      // <img src> can't execute script), so they keep plain esc() — the
+      // NOTE: photo src/href are the server's own /portal-file/ addresses (and
+      // an <img src> can't execute script), so they keep plain esc() — the
       // safeUrl scheme guard is applied to the click-anchors that matter
       // (signed-contract download + booking link) above.
       const u = (p.urls && p.urls.med) ? esc(p.urls.med) : esc(p.url || '');
@@ -3260,7 +3341,7 @@
             // Covers a race between this success handler and the poll timer.
             if (_lastView && Array.isArray(_lastView.photos) && json.photoId) {
               _lastView = Object.assign({}, _lastView, {
-                photos: _lastView.photos.concat([{ id: json.photoId, url: json.url || null, urls: null, phase: 'During', caption: caption || '', source: 'homeowner' }])
+                photos: _lastView.photos.concat([{ id: json.photoId, url: json.url || null, urls: json.urls || null, phase: 'During', caption: caption || '', source: 'homeowner' }])
               });
             }
             // Reset for another upload after a beat so the rep
