@@ -2686,7 +2686,7 @@ const DOC_PREREQUISITES = {
   company_intro:        { needs: [], label: 'Company Introduction' },
   referral_card:        { needs: [], label: 'Referral Card' },
   storm_checklist:      { needs: [], label: 'Storm Checklist' },
-  claim_guide:          { needs: [], label: 'Claim Guide' },
+  claim_guide:          { needs: ['claim'], label: 'Claim Guide', msg: 'Only for after the homeowner has submitted a claim. Add the insurance company and claim number.' },
   door_hanger:          { needs: [], label: 'Door Hanger' },
   neighborhood_mailer:  { needs: [], label: 'Neighborhood Mailer' },
   testimonial_sheet:    { needs: [], label: 'Testimonial Sheet' },
