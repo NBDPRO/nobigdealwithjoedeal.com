@@ -24,6 +24,7 @@ const ROUTES = (arg('--routes', '') || Object.keys(CASES).join(',')).split(',').
 
 // Known-good answers, to prove the checks pass when the model does its job.
 const GOOD = {
+  'supplement-draft': { opening: 'These lines cover ridge cap that was left off the scope and roof decking found during the work.', lines: [{ line: 1, text: 'The ridge and the hips take 47.5 LF of cap, which is not on the original scope.' }, { line: 2, text: '320 SF of roof decking was rotted under the old felt. It could not be seen at the first inspection.' }, { line: 3, text: 'RCO R905.2.6 calls for 6 nails in each shingle on 24 SQ.' }] },
   'call-center-notes': { call_type: 'customer', summary: 'Pat Example called about the back porch gutter leaking again. Jo will look Thursday and email the repair quote by Friday.', promises: [{ who: 'jo', text: 'Email the gutter repair quote', due: '2026-10-09' }, { who: 'them', text: 'Leave the side gate unlocked', due: null }], follow_up_date: '2026-10-08', urgent: false, caller_name: 'Pat Example', street: 'Oak Hill Drive', town: 'Florence', service: 'gutters' },
   'call-center-facts': { caller_name: 'Pat Example', street: 'Oak Hill Drive', town: 'Florence', service: 'gutters' },
   'text-notes': { call_type: 'customer', summary: 'Pat asked about the gutter quote; Jo will send it tomorrow morning.', promises: [{ who: 'jo', text: 'Send Pat the gutter quote', due: '2026-10-08' }], follow_up_date: null, urgent: false },

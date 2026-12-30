@@ -91,6 +91,15 @@
 @media (max-width: 560px) {
   .nbd-demo-long { display: none; }
 }
+/* The "Switch to Field App?" offer (layout-offer.css) sits at the same height,
+   and the strip covered its words (2026-12-30). Here it sits just above the strip. */
+html.nbd-demo:not(.lk-overlay-on) .lo-banner { bottom: calc(64px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) {
+  html.nbd-demo .lo-banner,
+  html.nbd-demo:not(.lk-overlay-on) .lo-banner { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  html.nbd-demo.nbd-vr-bar-on .lo-banner,
+  html.nbd-demo.nbd-vr-bar-on:not(.lk-overlay-on) .lo-banner { bottom: calc(186px + env(safe-area-inset-bottom)); }
+}
 /* Wave 2 (2026-10-06): the estimate builder is a full-screen sheet with its
    own Back / Next bar at the bottom. While it is open the strip drops to the
    very bottom and the bar gets that much extra padding, so the strip sits in

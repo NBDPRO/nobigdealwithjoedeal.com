@@ -16,11 +16,11 @@
  *
  * Fetched only where flag plainInsuranceScope is on (estimate-v2-ui.js), so a
  * switched-off feature adds nothing to the scripts every page boots with.
- * Exposes window.NBDPlainScope.
+ * Exposes window.NBDPlainScope. functions/plain-scope.js is a byte-identical copy (the crew sheet PDF); there
+ * `window` is the module's own exports, and functions/crew-sheet-pdf.js puts what this file reads on it.
  */
-(function () {
+(function (window) {
   'use strict';
-  if (typeof window === 'undefined') return;
 
   // Shingles go by their kind, not their code, so a new shingle in the catalog is covered.
   const SHINGLES = {
@@ -220,4 +220,4 @@ ${P.photoBlock(meta.photos, acc)}
   }
 
   window.NBDPlainScope = { plainName: plainName, plainRows: plainRows, format: format, PRODUCTS_LINE: PRODUCTS_LINE };
-})();
+})(typeof window !== 'undefined' ? window : module.exports);

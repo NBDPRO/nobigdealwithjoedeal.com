@@ -267,7 +267,7 @@ const MD = 'site-src/guides/nbd-pro-playbook.md';
     let db = fakeDb(lead);
     const r1 = await _test.sendWelcome(db, 'L1', lead, base);
     const m = sent[0] || {};
-    ok('sends one email to the address on the lead, reply-to Jo', r1.sent === true && sent.length === 1 && m.to === 'sam@example.com' && m.reply_to === 'jd@nobigdealwithjoedeal.com');
+    ok('sends one email to the address on the lead, reply-to info@', r1.sent === true && sent.length === 1 && m.to === 'sam@example.com' && m.reply_to === 'info@nobigdealwithjoedeal.com');
     ok('carries the gate footer (unsubscribe + postal) in HTML and text, and the one-click headers', /FOOT-UNSUB 1 Main St/.test(m.html) && /FOOT-UNSUB 1 Main St/.test(m.text) && m.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click' && m.tags && m.tags[0].name === 'nbd_unsub');
     ok('links the playbook page; no PDF line while the PDF is unpublished', m.html.includes(P.PLAYBOOK_URL) && !m.html.includes(P.PLAYBOOK_PDF_URL) && !m.text.includes('.pdf'));
     ok('echoes nothing typed except a safe one-word name', /Hi Sam,/.test(m.text) && !/click|href=x/.test(m.html + m.text));
