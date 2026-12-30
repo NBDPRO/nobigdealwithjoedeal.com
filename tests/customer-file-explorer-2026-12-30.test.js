@@ -8,7 +8,8 @@
 'use strict';
 const { read, suite, parseTags, blankComments, stripCssComments } = require('./lib/src-kit');
 const { ok, section, done } = suite('Customer File Explorer, the rules');
-const V = require('../docs/pro/js/customer-view-switch.js'), X = require('../docs/pro/js/customer-explorer.js');
+const V = require('../docs/pro/js/customer-view-switch.js'), X = require('../docs/pro/js/customer-explorer.js'), F = require('../docs/pro/js/customer-explorer-files.js');
+const POLICY = require('../functions/portal-doc-policy.js'), { sharedReportRows, REPORT_URL_BASE } = require('../functions/portal-booking.js');
 const by = (id) => X.SECTIONS.find((s) => s.id === id);
 
 section('Who gets which look');
@@ -38,16 +39,33 @@ ok('every selector in the map is on the page', X.SECTIONS.every((s) => ['tab', '
 ok('calls and recordings have a section and no share control of any kind here', by('calls') && by('recordings') && !/share/i.test(JSON.stringify([by('calls'), by('recordings')])));
 
 section('The address');
-ok('only a known section counts', X.sectionFrom('?id=a&folder=photos') === 'photos' && X.sectionFrom('?folder=nope') === null && X.sectionFrom('?id=a') === null && X.sectionFrom('') === null && X.sectionFrom('?myfolder=photos') === null);
+ok('only a known section counts', X.sectionFrom('?id=a&folder=photos') === 'photos' && X.sectionFrom('?folder=docs-reports') === 'docs-reports' && X.sectionFrom('?folder=nope') === null && X.sectionFrom('?id=a') === null && X.sectionFrom('') === null && X.sectionFrom('?myfolder=photos') === null);
 ok('the customer and everything else in it stay as they were', X.searchWith('?id=a%20b&pay=1', 'calls') === '?id=a%20b&pay=1&folder=calls' && X.searchWith('?folder=calls&id=a', 'photos') === '?id=a&folder=photos');
 ok('leaving takes the section back out', X.searchWith('?id=a&folder=calls', null) === '?id=a' && X.searchWith('?folder=calls', null) === '');
+
+section('What the file lists say');
+const NOW = Date.UTC(2026, 11, 30), DAY = 864e5;
+/** A row the way customer-documents.js normalize() hands it over. */
+const paper = (o) => F.docItem(Object.assign({ id: 'a', name: 'Paper.pdf', date: new Date(NOW), url: 'https://x.test/a.pdf', homeownerShareable: true, sharedWithHomeowner: false, legacy: false, signed: false, link: null }, o), NOW);
+const lists = (x) => ['all', 'portal', 'action', 'documents', 'docs-internal', 'docs-shared', 'docs-reports', 'docs-notes'].filter((id) => F.inList(x, id)).join();
+ok('a new file is internal', !paper({}).shared && lists(paper({})) === 'all,documents,docs-internal');
+ok('a shared one is in Shared and on the portal, not in Internal', lists(paper({ sharedWithHomeowner: true })) === 'all,portal,documents,docs-shared');
+ok('a kind the portal never shows stays internal whatever its switch says, and says why', (() => { const x = paper({ docType: 'supplement_request', homeownerShareable: false, sharedWithHomeowner: true }); return !x.shared && !x.can && /always stays internal/.test(x.why) && lists(x) === 'all,documents,docs-reports' && !POLICY.isDocVisibleToHomeowner({ type: 'supplement_request', htmlPath: 'documents/a', sharedWithHomeowner: true }); })());
+ok('a report is in Reports, shared or not', lists(paper({ docType: 'inspection_report' })) === 'all,documents,docs-reports' && lists(paper({ source: 'photo_report', sharedWithHomeowner: true })) === 'all,portal,documents,docs-shared,docs-reports');
+const live = { shareUrl: REPORT_URL_BASE + 'ABCDEFGHIJ1234567890', shareEnds: new Date(NOW + DAY) };
+ok('a report whose link is on counts as shared, exactly when the portal lists it', [live, Object.assign({}, live, { shareEnds: new Date(NOW - DAY) }), { shareUrl: 'https://x.test/other', shareEnds: live.shareEnds }, {}]
+  .every((l) => paper(Object.assign({ source: 'photo_report' }, l)).shared === (sharedReportRows([{ id: 'a', shareUrl: l.shareUrl, shareExpiresAt: l.shareEnds }], new Set(), NOW).length === 1)));
+ok('what a paper waits for, in words', paper({ status: 'sent' }).needs === 'Waiting for the customer to sign' && paper({ companyNext: true, signed: true }).needs === 'Your signature is next' && paper({ link: { state: 'out', expiresAtMs: NOW - 1 } }).needs === 'Signing link ran out' && !paper({ signed: true }).needs && !paper({}).needs && lists(paper({ status: 'sent' })).includes('action'));
+ok('a paper signed by link is on the portal by itself, with no switch', (() => { const x = F.envItem({ id: 'e', status: 'completed', signedPath: 'esign/a', title: 'Change order' }), y = F.envItem({ id: 'f', status: 'sent' }); return x.shared && !x.can && !y.shared && y.needs !== ''; })());
+ok('notes and saved reports are internal with no way to share them', [F.noteItem({ id: 'n', text: 'Call back' }), F.reportItem({ id: 'r', title: 'Report', sharedWithHomeowner: true })].every((x) => !x.shared && !x.can) && lists(F.noteItem({ id: 'n', text: 'x' })) === 'all,docs-notes');
+ok('an estimate is shared when it was sent, never while it is a draft', F.estimateItem({ id: 'q', sentAt: 1 }).shared && F.estimateItem({ id: 'q', signatureStatus: 'viewed' }).shared && !F.estimateItem({ id: 'q', status: 'draft' }).shared);
 
 section('The counts');
 ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText(' 99+ ') === '99+' && X.countText('Notes (4)', true) === '4' && X.countText('Invoices & Payments (12)', true) === '12');
 ok('nothing instead of a zero or a word', ['', '0', 'Photos', null].every((t) => X.countText(t) === '') && X.countText('Notes', true) === '' && X.countText('Files (0)', true) === '');
 
 section('It shows the page and changes no record');
-const code = ['customer-explorer', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');
+const code = ['customer-explorer', 'customer-explorer-files', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');
 ok('the one write is the person\'s own setting', (code.match(/\b(setDoc|updateDoc|addDoc|deleteDoc|writeBatch|runTransaction|uploadBytes)\b/g) || []).join() === 'setDoc,setDoc');
 const css = stripCssComments(read('docs/pro/css/customer-explorer.css'));
 ok('colour from the theme only', !/#[0-9a-f]{3,8}\b/i.test(css));

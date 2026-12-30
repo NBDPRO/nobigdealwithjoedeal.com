@@ -28,12 +28,19 @@ works here too, and a panel added later turns up in Overview by itself.
 | `docs/pro/js/customer-phone-order.js` | fetches the switch with the flag on, or on a device last using it |
 | `docs/pro/js/customer-view-switch.js` | the switch, the saved choice, entering and leaving |
 | `docs/pro/js/customer-explorer.js` | the map of sections, the folders, the bar, Back and Forward, the phone drawer |
+| `docs/pro/js/customer-explorer-files.js` | the file lists, badges, the preview, the question before sharing |
 | `docs/pro/css/customer-explorer.css` | the look, theme tokens only |
 
 - The choice is `userSettings/{uid}.customerViewMode` (`explorer`, or anything else for Classic). A device also keeps
   `nbd_customer_view` so the page does not flash Classic first. Neither is tied to the dashboard's layouts, and a
   company-locked dashboard layout does not change it.
 - The open section is in the address (`?folder=photos`).
+- INTERNAL and SHARED follow the server's rules, not the switch alone: a kind `functions/portal-doc-policy.js` keeps
+  private reads INTERNAL even with its switch on, a report whose link is on reads SHARED, and a paper signed by link
+  reads SHARED because the portal shows it by itself. The test compares the two.
+- While File Explorer is on, every "share with homeowner" button on the page asks first, whichever list it is in, then
+  presses the page's own function for that one file. Classic is as it was.
+- Which standard folder a file is in is worked out when the page is read. Nothing is stored for it.
 - `Element.prototype.scrollIntoView` is wrapped only while File Explorer is on: code that scrolls to a hidden section
   opens it first. Leaving puts the browser's own back.
 - With the flag off nothing is fetched. Turning it off later puts Classic back at the next flags read.
@@ -41,8 +48,8 @@ works here too, and a panel added later turns up in Overview by itself.
 ## The drafts
 
 1. **The switch and the frame.** Every existing section, one at a time, on desktop and phone.
-2. Documents as folders: Internal, Shared, Reports, Notes, with badges, a preview, All Files, Shared on Portal and
-   Needs Action.
+2. **Documents as folders**: Internal, Shared, Reports, Notes, with badges, a preview, All Files, Shared on Portal and
+   Needs Action. Calls join All Files in 5.
 3. Custom folders under Documents and Move to folder. New Firestore location, with rules and rule tests.
 4. Photos as folders, sharing one at a time. Numbers only once #3903 is in.
 5. Calls with their recording, transcript, summary and promises; Transcripts; Recordings; the filtered timeline.

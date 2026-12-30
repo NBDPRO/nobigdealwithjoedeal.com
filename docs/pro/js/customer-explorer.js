@@ -7,6 +7,8 @@
  * tool still works here, a panel a later change adds turns up in Overview by itself, and leaving puts everything back.
  * Nothing here reads or writes a customer record.
  *
+ *   - All Files, Shared on Portal, Needs Action and the folders under Documents are lists of files, with a preview
+ *     beside them: js/customer-explorer-files.js, fetched when the look opens.
  *   - Desktop: folders on the left, the open one beside them. Phone: a row of the main ones that stays at the top, and
  *     a Folders drawer with all of them.
  *   - The open section is in the address (?folder=photos), so reload, Back and Forward keep it, with the scroll spot.
@@ -21,15 +23,24 @@
 
   // One entry a section. `tab`: whole blocks of the page. `sel`: panels inside Overview. `count`: the page's own badge
   // or panel title that already carries the number. `dup`: Overview's short copy of a section, never shown twice.
+  // `list`: a list of files, drawn and counted by customer-explorer-files.js. `in`: the folder it sits under.
   var SECTIONS = [
-    { id: 'documents', label: 'Documents', icon: 'folder', group: 'files', tab: '#documentsTab', dup: '.cpo-files', count: '#navCountDocs', pill: 1 },
+    { id: 'all', label: 'All Files', icon: 'docs', group: 'views', list: 1 },
+    { id: 'portal', label: 'Shared on Portal', icon: 'externalLink', group: 'views', list: 1 },
+    { id: 'action', label: 'Needs Action', icon: 'alert', group: 'views', list: 1 },
+    { id: 'documents', label: 'Documents', icon: 'folder', group: 'files', list: 1, dup: '.cpo-files', pill: 1 },
+    { id: 'docs-internal', label: 'Internal', icon: 'lock', group: 'files', in: 'documents', list: 1 },
+    { id: 'docs-shared', label: 'Shared', icon: 'user', group: 'files', in: 'documents', list: 1 },
+    { id: 'docs-reports', label: 'Reports', icon: 'clipboard', group: 'files', in: 'documents', list: 1 },
+    { id: 'docs-notes', label: 'Notes', icon: 'note', group: 'files', in: 'documents', list: 1 },
+    { id: 'docs-tools', label: 'Templates & Signing', icon: 'edit', group: 'files', in: 'documents', tab: '#documentsTab' },
     { id: 'photos', label: 'Photos', icon: 'camera', group: 'files', tab: '#photosTab', dup: '.cpo-photos', count: '#navCountPhotos', pill: 1 },
     { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', tab: '#callsTab', count: '#navCountCalls', pill: 1 },
     { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', tab: '#voiceTab' },
     { id: 'timeline', label: 'Activity Timeline', icon: 'clock', group: 'files', tab: '#timelineTab' },
     { id: 'overview', label: 'Overview', icon: 'home', group: 'customer', pill: 1 },
     { id: 'tasks', label: 'Tasks', icon: 'check', group: 'customer', sel: '.cpo-tasks', count: '#navCountTasks', pill: 1 },
-    { id: 'notes', label: 'Notes', icon: 'note', group: 'customer', sel: '.cpo-notes', count: '#notesPanelTitle', pill: 1 },
+    { id: 'notes', label: 'Add a Note', icon: 'plus', group: 'customer', sel: '.cpo-notes', pill: 1 },
     { id: 'estimates', label: 'Estimates', icon: 'estimates', group: 'customer', sel: '.cpo-estimates', count: '#estimatesPanelTitle', pill: 1 },
     { id: 'invoices', label: 'Invoices & Payments', icon: 'dollar', group: 'customer', sel: '#invoicesPanel, #stripePaymentsPanel', count: '#invoicesPanelTitle', pill: 1 },
     { id: 'insurance', label: 'Insurance', icon: 'shield', group: 'customer', sel: '#insurancePanel, #insuranceClaimWorkflow, #warrantyClaimPanel', none: 'No insurance details on this job.' },
@@ -38,7 +49,7 @@
     { id: 'messages', label: 'Messages', icon: 'email', group: 'customer', tab: '#messagesTab, #conversationTab', count: '#msgUnreadBadge' },
     { id: 'contact', label: 'Contact', icon: 'user', group: 'customer', tab: '#contactTab' }
   ];
-  var GROUPS = [['files', 'Customer folders'], ['customer', 'This customer']];
+  var GROUPS = [['views', 'Quick views'], ['files', 'Customer folders'], ['customer', 'This customer']];
   var START = 'overview', PARAM = 'folder', PHONE = 820;
 
   function find(id) { for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return SECTIONS[i]; return null; }
@@ -54,7 +65,7 @@
   }
   /** Pure: the section an address asks for, or null. */
   function sectionFrom(search) {
-    var m = new RegExp('[?&]' + PARAM + '=([a-z]+)').exec(String(search || ''));
+    var m = new RegExp('[?&]' + PARAM + '=([a-z-]+)').exec(String(search || ''));
     return m && find(m[1]) ? m[1] : null;
   }
   /** Pure: the same address with the section in it (none for null), every other part kept as it was. */
@@ -73,6 +84,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDCustomerExplorer) return;
 
   var w = window, d = document, root = d.documentElement;
+  var FILES = '/pro/js/customer-explorer-files.js?v=1';
   var on = false, cur = START, spots = {}, ui = null, off = [], paintTimer = 0, nativeSIV = null, drawer = false, before = null;
 
   function $(id) { return d.getElementById(id); }
@@ -120,9 +132,11 @@
     });
     if (ov) ov.classList.toggle('cfe-off', !inOv);
     // A panel that fits only some jobs (insurance, financing) hides itself; say so instead of a blank screen.
-    var s = find(cur), blank = !shown.some(function (el) { return el.offsetHeight > 4; });
+    var s = find(cur), F = w.NBDExplorerFiles, blank = !s.list && !shown.some(function (el) { return el.offsetHeight > 4; });
     ui.none.hidden = !(blank && s.none);
     ui.none.textContent = blank && s.none ? s.none : '';
+    ui.files.hidden = !s.list;
+    if (F) F.show(s.list ? cur : '');
   }
   function paintSoon() { if (!paintTimer) paintTimer = setTimeout(function () { paintTimer = 0; paint(); }, 60); }
 
@@ -140,7 +154,7 @@
     var box = d.querySelector('.container');
     if (!box) return null;
     var bar = make('div', 'cfeBar', 'cfe-bar'), tree = make('nav', 'cfeTree', 'cfe-tree'), pills = make('nav', 'cfePills', 'cfe-pills');
-    var head = make('div', 'cfeHead', 'cfe-head'), none = make('p', 'cfeNone', 'cfe-none'), shade = make('div', 'cfeShade', 'cfe-shade');
+    var head = make('div', 'cfeHead', 'cfe-head'), none = make('p', 'cfeNone', 'cfe-none'), files = make('div', 'cfeFiles', 'cfe-files'), shade = make('div', 'cfeShade', 'cfe-shade');
     bar.innerHTML = '<a class="cfe-back" href="/pro/dashboard" aria-label="Back to Dashboard">' + ico('arrowLeft') + '</a>'
       + '<div class="cfe-who"><div class="cfe-line1"><h1 class="cfe-name" data-cfe-copy="customerName"></h1><span class="ui-badge" data-cfe-copy="customerStage"></span>'
       + '<span class="cfe-alert" data-cfe-copy="cancelWindowChip" hidden></span><span class="cfe-alert is-bad" data-cfe-copy="cancelPacketFlag" hidden></span></div>'
@@ -163,7 +177,7 @@
       SECTIONS.forEach(function (s) {
         if (s.group !== g[0]) return;
         var li = make('li');
-        li.appendChild(link(s, 'cfe-row'));
+        li.appendChild(link(s, 'cfe-row' + (s.in ? ' cfe-sub' : '')));
         ul.appendChild(li);
       });
       tree.appendChild(h);
@@ -174,15 +188,16 @@
     [find(START)].concat(SECTIONS.filter(function (s) { return s.pill && s.id !== START; })).forEach(function (s) { pills.appendChild(link(s, 'ui-chip cfe-pill')); });
     head.innerHTML = '<p class="cfe-crumb"><span data-cfe-copy="customerName"></span><span aria-hidden="true"> › </span><span class="cfe-group"></span></p>'
       + '<h2 class="cfe-title" tabindex="-1"></h2><div class="cfe-acts"></div>';
-    none.hidden = true;
+    none.hidden = files.hidden = true;
     shade.setAttribute('data-cfe-close', '');
-    box.insertBefore(none, box.firstChild);
+    box.insertBefore(files, box.firstChild);
+    box.insertBefore(none, files);
     box.insertBefore(head, none);
     box.insertBefore(pills, head);
     box.insertBefore(tree, pills);
     box.insertBefore(bar, tree);
     d.body.appendChild(shade);
-    return { box: box, bar: bar, tree: tree, pills: pills, head: head, none: none, shade: shade };
+    return { box: box, bar: bar, tree: tree, pills: pills, head: head, none: none, files: files, shade: shade };
   }
 
   // The bar repeats what the page already worked out, so there is one place each fact comes from.
@@ -210,9 +225,10 @@
     var to = nav && !nav.hidden ? nav.getAttribute('href') : '';
     go.hidden = !to || to === '#';
     if (!go.hidden) go.setAttribute('href', to);
+    var lists = w.NBDExplorerFiles ? w.NBDExplorerFiles.counts() : {};
     SECTIONS.forEach(function (s) {
-      if (!s.count) return;
-      var from = d.querySelector(s.count), t = '';
+      if (!s.count && !s.list) return;
+      var from = s.count && d.querySelector(s.count), t = lists[s.id] ? String(lists[s.id]) : '';
       if (from && from.style.display !== 'none') t = countText(from.textContent, /Title$/.test(s.count));
       all('[data-cfe-n="' + s.id + '"]').forEach(function (n) { n.textContent = t; n.hidden = !t; });
     });
@@ -231,9 +247,9 @@
   function names() {
     var s = find(cur);
     ui.head.querySelector('.cfe-title').textContent = s.label;
-    ui.head.querySelector('.cfe-group').textContent = GROUPS.filter(function (g) { return g[0] === s.group; })[0][1];
-    ui.head.querySelector('.cfe-acts').innerHTML = cur === 'documents'
-      ? '<button type="button" class="btn btn-ghost" data-action="openDocCreateModal">Create document</button>' : '';
+    ui.head.querySelector('.cfe-group').textContent = (s.in ? find(s.in).label : GROUPS.filter(function (g) { return g[0] === s.group; })[0][1]);
+    ui.head.querySelector('.cfe-acts').innerHTML = cur === 'docs-notes' ? '<button type="button" class="btn btn-ghost" data-cfe-go="notes">Add a note</button>'
+      : cur === 'documents' || s.in === 'documents' && s.list ? '<button type="button" class="btn btn-ghost" data-action="openDocCreateModal">Create document</button>' : '';
     all('[data-cfe]').forEach(function (a) {
       var is = a.getAttribute('data-cfe') === cur;
       if (is) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -249,7 +265,7 @@
 
   // ── opening one ───────────────────────────────────────────────────────
   function top() { return Math.round((phone() ? ui.pills : ui.bar).parentNode.getBoundingClientRect().top + w.scrollY + (phone() ? ui.bar.offsetHeight : 0)); }
-  function state(id, extra) { return Object.assign({}, w.history.state || {}, { cfe: id, cfeY: Math.round(w.scrollY), cfeDrawer: false }, extra || {}); }
+  function state(id, extra) { return Object.assign({}, w.history.state || {}, { cfe: id, cfeY: Math.round(w.scrollY), cfeDrawer: false, cfeFile: '' }, extra || {}); }
   /**
    * how.push false: the address already says it (Back, Forward, first paint). how.y: where to land. A section opened
    * before comes back where it was left; a new one starts at its top without pulling the customer's name off screen.
@@ -324,6 +340,8 @@
     if (up.open && (!up.contains(t) || t.closest('.cfe-item'))) up.open = false;
     if (t.closest('[data-cfe-drawer]')) { openDrawer(); return; }
     if (t.closest('[data-cfe-close]')) { if (drawer) w.history.back(); return; }
+    var go = t.closest('[data-cfe-go]');
+    if (go) { open(go.getAttribute('data-cfe-go'), { focus: e.detail === 0 }); return; }
     if (t.closest('[data-cfe-share]')) {      // the page's own sharing panel, with its own rules
       var p = $('gallerySharePanel');
       if (p && p.style.display === 'none' && typeof w.openGallerySharePanel === 'function') w.openGallerySharePanel();
@@ -365,6 +383,7 @@
   function onPop(e) {
     var s = e.state || {};
     if (drawer && !s.cfeDrawer) { shut(); if (s.cfe === cur) return; }
+    if (w.NBDExplorerFiles && w.NBDExplorerFiles.pop(s) && s.cfe === cur) return;
     var hash = w.location.hash, el = hash.length > 1 ? $(hash.slice(1)) : null;
     if (!s.cfe && el && reveal(el)) return;
     open(find(s.cfe) ? s.cfe : sectionFrom(w.location.search) || START, { push: false, y: s.cfeY });
@@ -398,10 +417,27 @@
     var st = w.history.state || {}, id = hit ? hit.id : sectionFrom(w.location.search) || START;
     open(id, { push: false, first: true, y: st.cfe === id ? st.cfeY || 0 : 0 });
     w.history.replaceState(state(id), '', href(id) + w.location.hash);
+    lists();
+  }
+  /** The file lists. They need nothing from the page to open, so the frame does not wait for them. */
+  function lists() {
+    var mine = ui;
+    Promise.resolve(w.NBDExplorerFiles || w.ScriptLoader.load(FILES)).then(function () {
+      if (!on || ui !== mine) return;
+      w.NBDExplorerFiles.mount(ui.files, {
+        changed: factsSoon, open: function (id) { open(id); }, back: function () { w.history.back(); },
+        push: function (key) { w.history.replaceState(state(cur), '', w.location.href); w.history.pushState(state(cur, { cfeFile: key }), '', w.location.href); }
+      });
+      paint();
+    }).catch(function () {
+      if (!on || ui !== mine) return;
+      ui.files.textContent = 'The file lists didn’t load. Check your connection and reload the page.';
+    });
   }
   function exit() {
     if (!on) return;
     shut();
+    if (w.NBDExplorerFiles) w.NBDExplorerFiles.unmount();
     on = false;
     clearTimeout(paintTimer); clearTimeout(factTimer);
     paintTimer = factTimer = 0;
@@ -409,7 +445,7 @@
     off = [];
     Element.prototype.scrollIntoView = nativeSIV;
     all('.cfe-off').forEach(function (el) { el.classList.remove('cfe-off'); });
-    [ui.bar, ui.tree, ui.pills, ui.head, ui.none, ui.shade].forEach(function (el) { el.remove(); });
+    [ui.bar, ui.tree, ui.pills, ui.head, ui.none, ui.files, ui.shade].forEach(function (el) { el.remove(); });
     root.classList.remove('cfe');
     root.removeAttribute('data-cfe-open');
     root.style.removeProperty('--cfe-pin');

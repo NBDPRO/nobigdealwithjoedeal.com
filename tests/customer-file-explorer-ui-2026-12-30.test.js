@@ -11,7 +11,8 @@
  *   3. every section opens alone, on a desktop and a phone, and nothing runs off the side
  *   4. phone: 44px targets, the folder drawer, Back closes it, Back returns to the section and the spot
  *   5. a link that used to scroll to a section opens it; keyboard alone works
- *   6. opening the look and every section in it writes nothing on any customer
+ *   6. the file lists: badges, preview, the one question before sharing, a phone's preview sheet and Back
+ *   7. opening the look and every section in it writes nothing on any customer
  *
  * NBD_SHOTS=<folder> keeps the pictures. Wired by name in ci.yml (Pro demo zero-network job: it has the browser). The
  * rules need no browser: customer-file-explorer-2026-12-30.test.js. Skips when playwright is missing, except in CI.
@@ -27,7 +28,14 @@ const FONT_HOST = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 const PAT = 'sample-lead-20', OTHER = 'sample-lead-01';
 
 /** Made-up papers, so the Documents section has something in it. */
-const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'application/pdf', uploadedAt: '2026-12-20T15:00:00Z' }], ['cfe-doc-2', { name: 'Sample shingle color sheet.pdf', type: 'application/pdf', uploadedAt: '2026-12-22T15:00:00Z', sharedWithHomeowner: true }]];
+const DOCS = (O) => [
+  ['cfe-doc-1', { name: 'Sample shingle color sheet.svg', type: 'image/svg+xml', url: O + '/pro/demo-sdk/media/roof-after.svg', uploadedAt: '2026-12-22T15:00:00Z', sharedWithHomeowner: true }],
+  ['cfe-doc-2', { name: 'Sample measurement sheet.svg', type: 'image/svg+xml', url: O + '/pro/demo-sdk/media/test-square.svg', uploadedAt: '2026-12-21T15:00:00Z' }],
+  ['cfe-doc-3', { name: 'Sample agreement', type: 'contract', typeName: 'Roofing Contract', htmlPath: 'documents/demo-owner/' + PAT + '/sample-agreement.html', createdAt: '2026-12-20T15:00:00Z', status: 'sent' }],
+  ['cfe-doc-4', { name: 'Sample inspection report', type: 'inspection_report', typeName: 'Inspection Report', htmlPath: 'documents/demo-owner/' + PAT + '/sample-report.html', createdAt: '2026-12-18T15:00:00Z' }],
+  ['cfe-doc-5', { name: 'Sample supplement', type: 'supplement_request', typeName: 'Supplement Request', htmlPath: 'documents/demo-owner/' + PAT + '/sample-supplement.html', createdAt: '2026-12-17T15:00:00Z', sharedWithHomeowner: true }]
+];
+const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;color:#222"><h1 style="font-size:24px">Sample agreement</h1><p>Made-up paper for the sample account. It names nobody and promises nothing.</p><script>document.title="ran"</script></body>';
 
 (async () => {
   let chromium;
@@ -61,7 +69,7 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
       await pg.goto(O + '/pro/explore/customer?id=' + id + (extra || ''));
       await pg.waitForFunction(() => window._customerId && window._currentLead && document.getElementById('customerName').textContent.trim() !== 'Loading...', null, { timeout: 40000 });
     };
-    for (const [id, d] of DOCS) await store('put', 'leads/' + PAT + '/documents/' + id, Object.assign({ userId: 'demo-owner', companyId: 'demo-owner', leadId: PAT }, d));
+    for (const [id, d] of DOCS(O)) await store('put', 'leads/' + PAT + '/documents/' + id, Object.assign({ userId: 'demo-owner', companyId: 'demo-owner', leadId: PAT }, d));
     return { pg, errors, got, store, go, close: () => cx.close() };
   }
   const shot = async (pg, name, full) => { if (!OUT) return; await pg.waitForTimeout(500); await pg.screenshot({ path: path.join(OUT, name + '.png'), fullPage: !!full }); };
@@ -103,11 +111,11 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
       await s.pg.locator('#cfeTree [data-cfe="' + x.id + '"]').click();
       const on = await seen(s.pg), run = await wide(s.pg);
       const tabs = on.filter((n) => /Tab$/.test(n));
-      ok(x.label + ' opens alone', (await cur(s.pg)) === x.id && tabs.length <= 1 && (x.tab ? on.length === 1 && x.tab.includes(tabs[0]) : !tabs.length) && (on.length > 0 || await s.pg.locator('#cfeNone').isVisible()), on.join());
+      ok(x.label + ' opens alone', (await cur(s.pg)) === x.id && tabs.length <= 1 && (x.tab ? on.length === 1 && x.tab.includes(tabs[0]) : !tabs.length) && (x.list ? !on.length && await s.pg.locator('#cfeFiles').isVisible() : on.length > 0 || await s.pg.locator('#cfeNone').isVisible()), on.join());
       ok(x.label + ' runs off no side', !run, run);
-      if (['documents', 'photos', 'notes', 'invoices'].includes(x.id)) await shot(s.pg, 'desktop-2-' + x.id);
+      if (['docs-tools', 'photos', 'invoices'].includes(x.id)) await shot(s.pg, 'desktop-2-' + x.id);
     }
-    ok('the folders and the customer stay put while the middle scrolls', await s.pg.evaluate(async () => { window.NBDCustomerExplorer.open('documents'); window.scrollTo(0, 900); await new Promise((r) => setTimeout(r, 100)); const b = document.getElementById('cfeBar').getBoundingClientRect(), t = document.getElementById('cfeTree').getBoundingClientRect(); return scrollY > 200 && Math.abs(b.top) < 2 && Math.abs(t.top - b.bottom) < 2 && t.bottom <= innerHeight + 2; }));
+    ok('the folders and the customer stay put while the middle scrolls', await s.pg.evaluate(async () => { window.NBDCustomerExplorer.open('docs-tools'); window.scrollTo(0, 900); await new Promise((r) => setTimeout(r, 100)); const b = document.getElementById('cfeBar').getBoundingClientRect(), t = document.getElementById('cfeTree').getBoundingClientRect(); return scrollY > 200 && Math.abs(b.top) < 2 && Math.abs(t.top - b.bottom) < 2 && t.bottom <= innerHeight + 2; }));
     await s.pg.locator('.cfe-up summary').click();
     ok('Upload offers photos and documents, each the page\'s own', await s.pg.locator('.cfe-menu [data-action="openUploadModal"]').isVisible() && await s.pg.locator('.cfe-menu [data-action="openDocUploadModal"]').isVisible());
     await s.pg.locator('.cfe-menu [data-action="openDocUploadModal"]').click();
@@ -116,12 +124,14 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
     await s.pg.locator('[data-cfe-share]').click();
     ok('Portal link opens the page\'s own sharing panel and makes no link', (await cur(s.pg)) === 'overview' && await s.pg.locator('#gallerySharePanel').isVisible() && !(await s.pg.locator('#fullPortalUrl').inputValue()));
 
+    ok('no customer record changed by opening the look and every section', (await s.store('records')) === was);
+
     section('5. Links and the keyboard');
     await s.pg.evaluate(() => window.switchTab('photos'));
     ok('code that scrolls to a section opens it', (await cur(s.pg)) === 'photos');
     await s.pg.evaluate(() => { const a = document.createElement('a'); a.href = '#documentsTab'; a.id = 'cfe-test-link'; a.textContent = 'x'; document.querySelector('.container').appendChild(a); a.click(); a.remove(); });
-    ok('so does a link to one', (await cur(s.pg)) === 'documents');
-    await s.pg.locator('#cfeTree [data-cfe="documents"]').focus();
+    ok('so does a link to one', (await cur(s.pg)) === 'docs-tools');
+    await s.pg.locator('#cfeTree [data-cfe="docs-tools"]').focus();
     await s.pg.keyboard.press('ArrowDown');
     await s.pg.keyboard.press('ArrowDown');
     await s.pg.keyboard.press('Enter');
@@ -129,8 +139,57 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
     await s.pg.keyboard.press('Shift+Tab');
     ok('focus can be seen', await s.pg.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'));
 
-    section('6. Nothing written');
-    ok('no customer record changed by opening the look and every section', (await s.store('records')) === was);
+    section('6. The file lists');
+    const list = (id) => s.pg.locator('#cfeTree [data-cfe="' + id + '"]').click();
+    const rows = () => s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-file')).map((b) => b.querySelector('.cfe-file-name').textContent + ' ' + b.querySelector('.cfe-badge').textContent));
+    await s.pg.evaluate(([where, html]) => import('/assets/vendor/firebase/10.12.2/firebase-storage.js').then((S) => Promise.all(where.map((p) => S.uploadBytes(S.ref(S.getStorage(), p), new Blob([html], { type: 'text/html' }))))), [DOCS(O).map((x) => x[1].htmlPath).filter(Boolean), PAPER]);
+    await list('documents');
+    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length >= 5);
+    const inDocs = await rows();
+    ok('Documents holds the papers, each marked INTERNAL or SHARED in words', DOCS(O).every((x) => inDocs.some((t) => t.startsWith(x[1].name))) && inDocs.every((t) => / (INTERNAL|SHARED)$/.test(t)), inDocs.join(' | '));
+    ok('a kind the portal never shows reads INTERNAL though its switch is on', inDocs.includes('Sample supplement INTERNAL'));
+    await s.pg.locator('.cfe-file', { hasText: 'Sample agreement' }).click();
+    await s.pg.locator('.cfe-frame').waitFor();
+    ok('the preview is beside the list, with the page\'s scripts off', await s.pg.evaluate(() => { const f = document.querySelector('.cfe-frame'), l = document.querySelector('.cfe-list').getBoundingClientRect(), p = document.querySelector('.cfe-pre').getBoundingClientRect(); return f.getAttribute('sandbox') === '' && /Sample agreement/.test(f.srcdoc) && p.left > l.right && p.right <= innerWidth; }));
+    await shot(s.pg, 'desktop-5-documents-preview');
+    await list('docs-internal');
+    ok('Internal leaves out what is shared and what is a report', (await rows()).join('|') === 'Sample measurement sheet.svg INTERNAL|Sample agreement INTERNAL', (await rows()).join('|'));
+    await list('docs-reports');
+    ok('Reports holds the reports', (await rows()).length === 2, (await rows()).join('|'));
+    await list('action');
+    ok('Needs Action names what is waited for', /Waiting for the customer to sign/.test(await s.pg.locator('.cfe-list').innerText()));
+    const beforeShare = await s.store('records');
+    await list('docs-internal');
+    await s.pg.locator('.cfe-file', { hasText: 'measurement' }).click();
+    await s.pg.locator('.cfe-pre [data-doc-homeowner-share]').click();
+    await s.pg.locator('#nbd-dialog').waitFor();
+    ok('Share asks first and names the file', /Sample measurement sheet/.test(await s.pg.locator('#nbd-dialog').innerText()));
+    await shot(s.pg, 'desktop-6-share-question');
+    await s.pg.locator('#nbd-dialog-cancel').click();
+    await s.pg.waitForTimeout(300);
+    ok('Cancel changes nothing', (await s.store('records')) === beforeShare);
+    await s.pg.locator('.cfe-pre [data-doc-homeowner-share]').click();
+    await s.pg.locator('#nbd-dialog-confirm').click();
+    await s.pg.waitForTimeout(700);
+    const on = async (n) => (await s.store('get', 'leads/' + PAT + '/documents/cfe-doc-' + n)).sharedWithHomeowner === true;
+    ok('yes shares that one file and no other', await on(2) && !(await on(3)) && !(await on(4)));
+    await list('docs-shared');
+    ok('it is in Shared now', (await rows()).some((t) => /measurement.* SHARED/.test(t)), (await rows()).join('|'));
+    await s.pg.locator('.cfe-file', { hasText: 'measurement' }).click();
+    await s.pg.locator('.cfe-pre [data-doc-homeowner-share]').click();
+    await s.pg.locator('#nbd-dialog-confirm').click();
+    await s.pg.waitForTimeout(700);
+    ok('and stops again the same way', !(await on(2)));
+    await list('all');
+    const every = await rows();
+    ok('All Files has the papers and the notes', every.length > 5 && await s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-file-sub')).some((e) => /^Note/.test(e.textContent))), every.length + ' rows');
+    await s.pg.locator('.cfe-file').first().focus();
+    await s.pg.keyboard.press('ArrowDown');
+    ok('arrows walk the files and the preview follows', await s.pg.evaluate(() => document.activeElement === document.querySelectorAll('.cfe-file')[1] && document.querySelector('.cfe-pre').getAttribute('data-shown') === document.activeElement.getAttribute('data-file')));
+    ok('nothing runs off the side', !(await wide(s.pg)), await wide(s.pg));
+    await shot(s.pg, 'desktop-7-all-files');
+    await list('calls');
+
     ok('the choice is the person\'s own setting', (await s.store('get', 'userSettings/demo-owner')).customerViewMode === 'explorer');
 
     section('2b. The choice holds');
@@ -183,7 +242,7 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
       const run = await wide(s.pg), on = await seen(s.pg);
       if (run) bad.push(x.id + ': ' + run);
       if (on.filter((n) => /Tab$/.test(n)).length > 1) bad.push(x.id + ' stacked: ' + on.join());
-      if (['documents', 'photos', 'estimates'].includes(x.id)) await shot(s.pg, 'phone-2-' + x.id);
+      if (['photos', 'estimates'].includes(x.id)) await shot(s.pg, 'phone-2-' + x.id);
     }
     ok('every section opens alone from the drawer and runs off no side', !bad.length, bad.join(' | '));
     const small = await s.pg.evaluate(() => Array.from(document.querySelectorAll('#cfeBar a, #cfeBar button, #cfeBar summary, #cfePills a, #cfePills button, #cfeHead button')).filter((e) => e.offsetHeight && (e.offsetHeight < 43.5 || e.offsetWidth < 43.5)).map((e) => e.className + ' ' + e.offsetWidth + 'x' + e.offsetHeight));
@@ -204,6 +263,23 @@ const DOCS = [['cfe-doc-1', { name: 'Sample signed agreement.pdf', type: 'applic
     await s.pg.goBack();
     await s.pg.waitForFunction(() => !document.documentElement.classList.contains('cfe-drawer'));
     ok('Back closes the drawer and stays on the section', (await cur(s.pg)) === 'photos' && await s.pg.evaluate(() => document.getElementById('cfeTree').inert === true));
+    await s.go(PAT);
+    await inView(s.pg);
+    await s.pg.locator('#cfePills [data-cfe="documents"]').tap();
+    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length >= 5);
+    await s.pg.waitForTimeout(400);
+    await shot(s.pg, 'phone-5-documents');
+    ok('phone: the list runs off no side', !(await wide(s.pg)), await wide(s.pg));
+    const at = await s.pg.evaluate(() => { window.scrollTo(0, 160); return scrollY; });
+    await s.pg.locator('.cfe-file', { hasText: 'color sheet' }).tap();
+    await s.pg.locator('.cfe-pre .cfe-pic').waitFor();
+    ok('phone: the preview covers the screen and takes the focus', await s.pg.evaluate(() => { const p = document.querySelector('.cfe-pre'), r = p.getBoundingClientRect(); return r.left === 0 && Math.round(r.width) === innerWidth && p.getAttribute('role') === 'dialog' && p.contains(document.activeElement); }));
+    const tiny = await s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-pre button, .cfe-pre a')).filter((e) => e.offsetHeight && (e.offsetHeight < 43.5 || e.offsetWidth < 43.5)).map((e) => e.className + ' ' + e.offsetWidth + 'x' + e.offsetHeight));
+    ok('phone: every button in it is at least 44px', !tiny.length, tiny.join(' | '));
+    await shot(s.pg, 'phone-6-preview');
+    await s.pg.goBack();
+    await s.pg.waitForFunction(() => !document.documentElement.classList.contains('cfe-sheet'));
+    ok('phone: Back closes it on the same list and spot', (await cur(s.pg)) === 'documents' && Math.abs((await s.pg.evaluate(() => scrollY)) - at) < 3);
     await s.pg.evaluate(() => { document.documentElement.setAttribute('data-theme', 'daylight'); window.scrollTo(0, 0); });
     await shot(s.pg, 'phone-4-light');
     ok('no page errors', !s.errors.length, s.errors.join(' | '));
