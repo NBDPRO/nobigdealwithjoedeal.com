@@ -122,6 +122,9 @@ html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: 
   .cfe-row { min-height: 48px; font-size: 15px; }
   html.cfe-drawer .cfe-shade { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay, 10000) - 1); background: color-mix(in srgb, var(--bg) 40%, rgba(0, 0, 0, .55)); }
   html.cfe-drawer body { overflow: hidden; }
+  /* The sample account's strip (demo-mode.css) floats over everything: it goes to the very bottom, in room kept for it. */
+  html.nbd-demo.cfe-drawer body .nbd-demo-strip { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  html.nbd-demo.cfe .container > .cfe-tree { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 @media (prefers-reduced-motion: reduce) { html.cfe .container > .cfe-tree { transition: none; } }
 html[data-motion="reduce"].cfe .container > .cfe-tree { transition: none; }
