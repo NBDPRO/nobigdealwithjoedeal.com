@@ -179,7 +179,7 @@ console.log('F. the three AI tools: sample answers, no model, no insurance topic
   const tree = read('docs/pro/js/pages/ai-tree.js'), und = read('docs/pro/js/pages/understand.js'), codex = read('docs/pro/js/project-codex-page.js');
   ok('control: the real pages still send the prompts the sample answers recognise',
     /AI decision engine for roofing contractors/.test(tree) && /Project Codex AI assistant/.test(codex) && /expert roofing contractor assistant for NBD Pro/.test(codex) &&
-    /system: `You are an expert insurance claims consultant/.test(und) && /system: `You are an expert roofing technical consultant/.test(und) && /system: `You are an expert roofing business consultant/.test(und));
+    /system: `You explain how roof insurance claims work/.test(und) && /system: `You are an expert roofing technical consultant/.test(und) && /system: `You are an expert roofing business consultant/.test(und));
 
   // Decision Engine.
   const dsys = (/const systemPrompt = `([^`]*)`/.exec(tree) || [])[1];

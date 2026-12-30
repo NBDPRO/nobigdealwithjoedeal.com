@@ -690,9 +690,68 @@ async function alertJoe(collection, d, leadId, opts = {}) {
   // Close the loop with the homeowner (independent; never blocks the alert).
   if (opts.ack !== false) {
     await ackHomeowner(collection, d, leadId, target);
+    await confirmOptInSms(collection, d, leadId, target);
     await ackHomeownerSms(collection, d, leadId, target);
   }
   return outcomes;
+}
+
+// ── "You're subscribed" text right after a web opt-in (J-097, 2026-12-29) ──
+// Twilio's campaign guide asks for an immediate confirmation of every opt-in,
+// with the program name, frequency, rates, help and STOP. One text per phone
+// number per wording version, only when the form's box was ticked (a stored,
+// registered, non-Storm Alerts wording). Storm Alerts has its own double
+// opt-in (storm-confirm.js). SHIPS DARK: nothing goes out until
+// messaging_controls/automations.optInConfirmText === true (absent = off), and
+// it must stay off until the campaign that lists this text is verified.
+const OPT_IN_CONFIRM_BODY = "No Big Deal Home Solutions: You're subscribed to the texts you requested. "
+  + 'Message frequency varies. Message & data rates may apply. For help, reply HELP or call (859) 420-7382. '
+  + 'Reply STOP to opt out.';
+const OPT_IN_CONFIRM_COLLECTIONS = Object.freeze(['contact_leads', 'estimate_leads', 'inspect_leads']);
+
+/** '' when this submission may get the confirmation, else the reason it may not. */
+function optInConfirmRefusal(collection, d, target) {
+  if (!OPT_IN_CONFIRM_COLLECTIONS.includes(collection)) return 'collection_not_a_web_opt_in';
+  // /estimate saved at step 1, not finished: the homeowner gets nothing yet (Joe's decision).
+  if (L.isStartedEstimate(collection, d)) return 'estimate_not_finished';
+  if (!target || target.isNbd !== true) return 'not_nbd_lead';
+  if (!C.hasWrittenConsent(d)) return 'no_stored_consent';
+  const version = d.tcpaConsentText;
+  if (typeof version !== 'string' || !Object.prototype.hasOwnProperty.call(C.CONSENT_TEXTS, version)) return 'unknown_consent_wording';
+  if (/^tcpa-storm-alerts-/.test(version)) return 'storm_alerts_only';
+  return '';
+}
+
+async function confirmOptInSms(collection, d, leadId, target) {
+  const auto = await MessagingControls.automationStatus(getFirestore(), 'optInConfirmText', 'sms', true);
+  if (!auto.enabled) return;
+  const held = (reason) => logger.info('optInConfirm: text held', { collection, leadId, reason });
+  const refusal = optInConfirmRefusal(collection, d, target);
+  if (refusal) { held(refusal); return; }
+  const digits = String(d.phone || d.phoneNumber || '').replace(/[^\d]/g, '');
+  if (digits.length !== 10 && !(digits.length === 11 && digits[0] === '1')) { held('no_us_phone'); return; }
+  const to = '+1' + digits.slice(-10);
+  try {
+    // Fail closed: STOP register + Do Not Text list, the texting switch, the
+    // homeowner's texting hours, then the once-only marker.
+    const db = getFirestore();
+    const opt = await OptOut.isOptedOut(db, to, { companyId: TextingGate.NBD_OWNER_UID, timeoutMs: OptOut.READ_TIMEOUT_MS });
+    if (opt.optedOut) { held('opted_out'); return; }
+    const status = await TextingGate.textingStatus(db, TextingGate.NBD_OWNER_UID);
+    if (!status.allowed) { held('texting_' + status.reason); return; }
+    if (!SendWindow.withinRecipientWindow(Outbox.nowMs(), d)) { held('quiet_hours'); return; }
+    if (!(await MessagingControls.claimSendOnce(db, to, 'opt_in_confirm', d.tcpaConsentText))) { held('already_sent'); return; }
+    const client = MessagingControls.guardTwilio(db, _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
+    const msg = await client.messages.create({ to, from: TWILIO_PHONE_NUMBER.value(), body: OPT_IN_CONFIRM_BODY });
+    logger.info('optInConfirm: text queued', { collection, leadId, sid: msg.sid });
+    if (leadId) {
+      await db.collection(collection).doc(String(leadId))
+        .update({ optInConfirmSentAt: FieldValue.serverTimestamp() })
+        .catch(() => {});
+    }
+  } catch (e) {
+    logger.error('optInConfirm: text not sent', { collection, leadId, err: e && e.message });
+  }
 }
 
 // ── Homeowner ack TEXT — gated, estimate funnel only ────────────────────
@@ -864,7 +923,12 @@ function onLeadAlert(collection) {
     const snap = event.data;
     if (!snap) return;
     const leadId = event.params && event.params.leadId;
-    await runPlan(alertPlan(collection, snap.data() || {}, leadId), leadId);
+    const data = snap.data() || {};
+    await runPlan(alertPlan(collection, data, leadId), leadId);
+    // A second form from the same phone within 24h alerts nobody, but its box may be the first one ticked.
+    if (data.alertSuppressed === 'duplicate' && data.tcpaConsent === true) {
+      await confirmOptInSms(collection, data, leadId, await resolveAlertTarget(data.companyId));
+    }
   };
 }
 

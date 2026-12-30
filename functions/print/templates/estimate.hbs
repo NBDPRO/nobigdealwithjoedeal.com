@@ -299,6 +299,13 @@
 {{/if}}
 
 {{!-- ─────────── 7. SIGNATURES ─────────── --}}
+{{!-- A bot's draft preview (estimate-draft-pdf.js) has nothing to sign: it says what it is instead. --}}
+{{#if draft}}
+<div class="sig-block">
+  <h2 style="margin-top:0;">Draft, not approved</h2>
+  <p class="meta">This is a draft for {{company.footerName}} to review. It is not an offer, it is not for a customer, and it cannot be signed or accepted. The scope, the prices and the terms may change before the company approves an estimate.</p>
+</div>
+{{else}}
 <div class="sig-block">
   <h2 style="margin-top:0;">Acceptance</h2>
   <p class="meta" style="margin-bottom: var(--s-3);">By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance. Work will begin only after the homeowner and the contractor sign the final contract.</p>
@@ -313,5 +320,6 @@
     </div>
   </div>
 </div>
+{{/if}}
 
 {{> affiliateRow}}

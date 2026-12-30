@@ -169,6 +169,8 @@
         "source": "/deal/**", "function": { "functionId": "getDealRoom", "region": "us-central1" } },
       { "source": "/api/deal-accept", "function": { "functionId": "submitDealAcceptance", "region": "us-central1" } },
       { "source": "/api/mcp", "function": { "functionId": "crmMcp", "region": "us-central1" } },
+      { "_comment": "PDF preview of a bot's DRAFT estimate (2026-12-29, functions/estimate-draft-pdf.js). One random token per draft, good for 30 minutes, stamped DRAFT on every page; dies when the draft is changed or decided.",
+        "source": "/api/draft-estimate-pdf", "function": { "functionId": "draftEstimatePdf", "region": "us-central1" } },
       { "source": "/api/deal-read", "function": { "functionId": "dealRoomReadPing", "region": "us-central1" } },
       { "source": "/api/doc-link-ping", "function": { "functionId": "docLinkPing", "region": "us-central1" } },
       { "source": "/api/quote-question", "function": { "functionId": "sendPortalMessage", "region": "us-central1" } },
@@ -734,6 +736,7 @@
     {
       "source": "functions",
       "codebase": "default",
+      "predeploy": ["node scripts/copy-estimate-engine.js"],
       "ignore": [
         "node_modules",
         ".git",
