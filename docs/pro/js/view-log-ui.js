@@ -103,15 +103,15 @@
       if (phone) {
         return '<div class="m-jd-act-item m-jd-act-item--static"><span class="m-jd-act-item-ico" aria-hidden="true">👀</span><span class="m-jd-act-item-body">'
           + '<span class="m-jd-act-item-t">' + esc(head) + '</span>' + (sub ? '<span class="m-jd-act-item-s">' + esc(sub) + '</span>' : '')
-          + lines(v).map(function (l) { return '<span class="m-jd-act-item-s" style="white-space:normal;color:var(--t);">' + esc(l) + '</span>'; }).join('') + '</span></div>';
+          + lines(v).map(function (l) { return '<span class="m-jd-act-item-s m-jd-act-item-view">' + esc(l) + '</span>'; }).join('') + '</span></div>';
       }
-      return '<div class="cbx-act-row" style="align-items:flex-start;"><span class="cbx-act-icon" aria-hidden="true">👀</span><span class="cbx-act-label"><strong>' + esc(head) + '</strong>'
-        + lines(v).map(function (l) { return '<span style="display:block;margin-top:3px;">' + esc(l) + '</span>'; }).join('') + '</span>'
+      return '<div class="cbx-act-row cbx-act-visit"><span class="cbx-act-icon" aria-hidden="true">👀</span><span class="cbx-act-label"><strong>' + esc(head) + '</strong>'
+        + lines(v).map(function (l) { return '<span class="cbx-act-view">' + esc(l) + '</span>'; }).join('') + '</span>'
         + '<span class="cbx-act-time">' + esc(sub) + '</span></div>';
     }).join('');
     var note = 'Time is how long the page was on screen. If the link was passed on, someone else’s visit shows here too.';
     return (phone ? '<div class="m-jd-act-list">' + body + '</div>' : body)
-      + '<p style="margin:10px 12px 0;font-size:12px;color:var(--m);">' + esc(note) + '</p>';
+      + '<p class="' + (phone ? 'm-jd-view-note' : 'cbx-view-note') + '">' + esc(note) + '</p>';
   }
 
   var api = { visits: visits, lines: lines, timeText: timeText, deviceText: deviceText, html: html, QUIET_MS: QUIET_MS };

@@ -125,7 +125,7 @@ const ROWS = {
   SECURE_DOC_LINK_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/projects/DOC-TRACKER-2026-11-04.md',
     meaning: 'Master switch for Secure Document Link: password, tracked viewer page, open count and time with the page open. Off = links behave as before.' },
   VIEW_LOG_ENABLED: { group: 'Customer follow-ups', dark: true, doc: 'documentation/projects/VIEW-LOG-2026-12-30.md',
-    meaning: 'Writes down what each customer opened from your links (portal, documents, estimates, signing pages, proposals, reports), when, and how long it was on their screen, for their Customer Activity. Logs only: sends nothing and alerts nobody. Kept 180 days. Off = nothing new is recorded.' },
+    meaning: 'Logs what each customer opened from your links, when, and how long it was on screen, in their Customer Activity. Alerts nobody, sends nothing, kept 180 days. Off = nothing new is logged.' },
   DOC_LINK_FOLLOWUP_ENABLED: { group: 'Customer follow-ups', dark: true, doc: 'documentation/projects/DOC-TRACKER-2026-11-04.md',
     meaning: 'Hourly: a note in your Agent inbox 24 hours after a customer first opens a secure link. Never goes to a customer. Off = dry run, logs only.' },
   WEEKLY_DIGEST_ENABLED: { group: 'Alerts & away', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
