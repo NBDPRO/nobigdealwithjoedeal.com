@@ -47,6 +47,7 @@ const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
 const ThursdayGate = require('./thursday-video-gate');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const DP = require('./deal-packet-logic');
 const { reencodePhoto } = require('./photo-reencode');
 const KyLaw = require('./ky-insurance-law');
@@ -603,11 +604,13 @@ exports.getDealRoom = onRequest(
     // (iMessage, Messenger, Slack…) opens the link the moment it is texted —
     // it gets the page but counts as nothing and pings no one.
     const isBot = DV.isPreviewBot(req.get('user-agent'));
+    // Nor does our own look, on a browser signed in to this company's CRM (viewer-kind.js).
+    const countsAsView = !isBot && !VK.isStaffView(req, tok, dealRoomSnap.data());
     // R4-10 (2026-10-06): started here, awaited (briefly) just before the
     // response — after it, Cloud Run throttles the CPU and the view alert
     // (whose 6h throttle is already claimed) could be lost.
     const pendingWrites = [];
-    if (!isBot) {
+    if (countsAsView) {
       pendingWrites.push(db.doc(`deal_accept_tokens/${token}`).update({ viewedAt: FieldValue.serverTimestamp() }).catch(() => {}));
       pendingWrites.push(db.doc(`deal_rooms/${tok.dealId}`).update({ status: 'viewed', viewedAt: FieldValue.serverTimestamp(),
         viewCount: FieldValue.increment(1), lastViewedAt: FieldValue.serverTimestamp() }).catch(() => {}));
@@ -1389,7 +1392,7 @@ exports.dealRoomReadPing = onRequest(
     const db = getFirestore();
     const tokSnap = await db.doc(`deal_accept_tokens/${token}`).get();
     const tok = tokSnap.exists ? tokSnap.data() : null;
-    if (!tok || !tok.dealId) { res.status(204).end(); return; }
+    if (!tok || !tok.dealId || VK.isStaffView(req, tok)) { res.status(204).end(); return; }
     // update() never recreates a removed deal room (same rule as getDealRoom).
     await db.doc(`deal_rooms/${tok.dealId}`).update({ readSeconds: FieldValue.increment(seconds) }).catch(() => {});
     // The same seconds, on the customer's own view log (J-129; off unless VIEW_LOG_ENABLED).

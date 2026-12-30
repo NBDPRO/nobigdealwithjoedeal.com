@@ -188,11 +188,15 @@ function showMsg(icon, title, body) {
 }
 function hideMsg() { el.msg.style.display = 'none'; }
 
+// Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+function viewer() {
+  try { const m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+}
 async function post(path, body) {
   const res = await fetch(`${FN_BASE}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(Object.assign({}, body, viewer())),
   });
   let data = null;
   try { data = await res.json(); } catch (_) { /* non-JSON error body */ }
