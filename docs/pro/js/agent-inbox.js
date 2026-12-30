@@ -28,6 +28,8 @@
  *   social_draft → "Send to Social Studio" creates a Social Studio DRAFT
  *                  (companies/{id}/social_posts, status 'draft'); approving
  *                  and posting stay in Social Studio.
+ *   estimate_draft → a bot's DRAFT roof estimate (2026-12-29). The lazy estimate-agent-ui.js draws its row and opens it
+ *                  in the Estimate Builder; nothing is written on the customer from here.
  * The recipient comes from agentDraftAction 'check' when the inbox opens,
  * which re-reads the Do-Not-Text / unsubscribe lists; a draft that fails it
  * shows why and has no send button.
@@ -104,7 +106,7 @@
   function writeFor(item, uid, email, edited) {
     const text = String(edited != null ? edited : item.text || '').trim().slice(0, 2000);
     if (!text) return { error: 'Empty text' };
-    if (item.kind === 'report') return { path: null };
+    if (item.kind === 'report' || item.estimate) return { path: null };
     if (!item.leadId) return { error: 'No customer on this item' };
     if (item.kind === 'note') {
       return { path: ['notes'], data: { leadId: item.leadId, userId: uid, text: text + '\n— filed by ' + (item.bot || 'Agent'), createdBy: email || 'Agent inbox', source: 'agent_inbox', agentItemId: item.id } };
@@ -410,6 +412,7 @@
     try { _sentPhone = await loadSentPhone(); } catch (e) { _sentPhone = []; console.warn('[agent-inbox] sent list failed:', (e && (e.code || e.message)) || e); }
     _checks = {};
     paint();
+    if (_items.some((i) => i.estimate)) window.ScriptLoader.load('js/estimate-agent-ui.js?v=1');
     if (_items.some(isDraft)) { _checks = await checkDrafts(_items); paint(); }
   }
   function close(keepFocus) {
