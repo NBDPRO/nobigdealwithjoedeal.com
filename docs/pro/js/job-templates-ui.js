@@ -1973,8 +1973,18 @@
     return out;
   }
   function economyShingleProblem() {
-    if (state.tier !== 'economy') return '';
-    return roofLines().map(function (l) { return roofSys().economyProblem(l.code); }).find(Boolean) || '';
+    var RS = roofSys(), bad = '';
+    if (state.tier !== 'economy' || !RS) return '';
+    state.selected.forEach(function (tid) {
+      var t = getTpl(tid);
+      // New roofs only, HailGuard's template included: a repair uses what is on the roof.
+      if (!t || (t.jobType !== 'replacement' && t.pricing !== 'tierRates')) return;
+      (t.items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        if (!bad && it && it.code && !(c && c.included === false)) bad = RS.economyProblem((c && c.brandCode) || it.code);
+      });
+    });
+    return bad;
   }
 
   function renderItemRow(tid, it, choice, idx) {
@@ -3785,7 +3795,7 @@
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
     var ecoOff = economyShingleProblem();
-    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line.'); return; }
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line, or another package.'); return; }
     var unpricedNow = unpricedNames(resolveCurrent());
     if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
@@ -4130,7 +4140,7 @@
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
     var ecoOff = economyShingleProblem();
-    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line.'); return; }
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line, or another package.'); return; }
     var upgNow = upgModel(resolveCurrent());
     if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
     var paper = state.lastPaper;
@@ -4588,6 +4598,7 @@
     // Test hook (tests/estimate-rounding-line-2026-09-28.test.js).
     _totalsAdjustmentRow: totalsAdjustmentRow,
     // tests/roof-systems-2026-12-22.test.js: the resolve the screen is showing.
+    _economyShingleProblem: economyShingleProblem,
     _resolved: resolveCurrent
   };
 

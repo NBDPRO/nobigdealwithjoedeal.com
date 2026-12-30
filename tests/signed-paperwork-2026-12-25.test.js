@@ -145,6 +145,25 @@ const lines = SP.orderLinesFrom(A, w.NBDMaterials.buildList, PL.orderItemsFromLi
   win.NBDSignedPaperwork.render();
   ok('with nothing signed the panel is hidden', els.signedPaperwork.hidden === true);
 
+  // J-124: a signed Economy roof names no shingle, so its order does.
+  const eco = JSON.parse(JSON.stringify(A).replace(/RFG 240-GAF-HDZ/g, 'RFG 240-ARCH')); eco.id = 'eco';
+  win.NBDRoofSystems = w.NBDRoofSystems;
+  Object.keys(store).forEach((k) => delete store[k]); state.orders = []; writes.length = 0; win._customerEstimates = [eco]; lead.primaryEstimateId = 'eco';
+  win.NBDSignedPaperwork.render(); await click('open', { pwK: 'order' });
+  const at = S.lines.findIndex((x) => x.code === 'RFG 240-ARCH');
+  await click('save-order');
+  ok('an Economy order stops until its shingle is picked, and says which kind', at >= 0 && writes.length === 0 && /Pick an architectural shingle for Economy/.test(msg.textContent), [at, msg.textContent, S.lines.map((x) => x.code)]);
+  ok('it offers a list with no TAMKO on it', /id="pwShingles"/.test(html()) && /list="pwShingles"/.test(html()) && !/TAMKO/.test((html().match(/<datalist id="pwShingles">[\s\S]*?<\/datalist>/) || [''])[0]));
+  type('line.' + at + '.name', 'CertainTeed Landmark Pro, Moire Black');
+  await click('save-order');
+  const item = () => ((writes.filter((x) => x[2] && x[2].items).pop() || [])[2] || { items: [] }).items.find((i) => /Landmark|Oakridge|ProLam/.test(i.name)) || {};
+  ok('Landmark Pro saves under its own code, not Landmark\'s', item().code === 'RFG 240-CT-LMP', item());
+  await click('open', { pwK: 'order' });
+  const again = S.lines.findIndex((x) => x.code === 'RFG 240-CT-LMP');
+  type('line.' + again + '.name', 'Atlas ProLam');
+  await click('save-order');
+  ok('a line the catalog lacks does not keep the last one\'s code', item().name === 'Atlas ProLam' && item().code === 'RFG 240-ARCH', item());
+
   console.log('\n5. Around it');
   const js = PL.jobSheet({ lead, orders: state.orders, sub: null });
   ok('the job sheet carries the saved crew sheet and the ordered materials', /Scope: \nRoof: /.test(js) && /Tarp the hot tub/.test(js) && /Materials:\n- /.test(js) && /Access: Dog, gate 1/.test(js), js.slice(0, 300));

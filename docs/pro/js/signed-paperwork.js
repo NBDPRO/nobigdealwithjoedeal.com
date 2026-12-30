@@ -151,13 +151,24 @@
   // A signed Economy roof says only "architectural shingles" (roof-systems.js CHOICE), so the order is where the real one is picked.
   const CHOICE = 'RFG 240-ARCH';
   const NOT_FIELD = /ridge|\bcaps?\b|\bhip\b|starter/i;
-  const NOT_ECONOMY = /\b(heritage|titan\s*xt|storm\s*fighter|hail\s*guard)\b|tamko.*shingle|\b(3|three)[\s-]?tab\b/i;
+  const NOT_ECONOMY = /\b(heritage|titan(\s*xt)?|storm\s*fighter|hail\s*guard)\b|tamko.*(shingle|architectural)|^tamko$|\b(3|three)[\s-]?tab\b|^RFG\s*(240-TAMKO|3T)/i;
+  // Words that name no shingle, and words that show a line with no code is one.
+  const UNPICKED = /^(architectural|economy) shingles?\b|^(tbd|tba|to be (picked|determined)|shingles?|architecturals?|RFG\s*240-ARCH)\.?$|not picked/i;
+  const A_SHINGLE = /shingle|architectural|timberline|oakridge|duration|landmark|cambridge|pinnacle|vista|dynasty|nordic/i;
+  const roofSystems = () => (root && root.NBDRoofSystems) || (typeof module === 'object' && module.exports ? require('./roof-systems.js') : null);
   const isChoice = (est) => rowsOf(est).some((r) => r && str(r.code) === CHOICE);
   /** What stops a signed Economy roof's order from saving, in words, or ''. An older estimate names its shingle and is left alone. */
   function economyOrderProblem(est, lines) {
     if (!isChoice(est)) return '';
-    const bad = (lines || []).some((x) => { const n = str(x.name); return /^architectural shingles?\b/i.test(n) || (NOT_ECONOMY.test(n) && !NOT_FIELD.test(n)); });
-    return bad ? 'Pick an architectural shingle for Economy (not TAMKO, no 3-tab).' : '';
+    const RS = roofSystems();
+    let picked = false, bad = false;
+    (lines || []).forEach((x) => {
+      const n = str(x.name), c = str(x.code), coded = c === CHOICE || !!(RS && RS.isShingleCode(c));
+      if (!n || (!coded && NOT_FIELD.test(n))) return;   // a line with no name is not saved
+      if (UNPICKED.test(n) || NOT_ECONOMY.test(n) || (coded && /tamko/i.test(n))) bad = true;
+      else if (coded || (!c && A_SHINGLE.test(n) && !/underlay|vent|nail/i.test(n))) picked = true;
+    });
+    return bad || !picked ? 'Pick an architectural shingle for Economy (not TAMKO, no 3-tab).' : '';
   }
 
   /** Lines → { supplier: [items] }, one order each. */
@@ -232,10 +243,11 @@
   }
   function lineHtml(x, i) {
     const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra, k === 'name');
-    return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"' + (x.code === CHOICE ? ' list="pwShingles"' : '')) + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
+    return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"' + (economyLine(x) ? ' list="pwShingles"' : '')) + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
       + f('Supplier, if not the order\'s', 'store', x.store, 'list="pwSuppliers" maxlength="80"') + btn('drop', 'Remove', '', 'data-pw-i="' + i + '" aria-label="Remove ' + esc(x.name || 'this line') + '"')
       + '<div class="pr-warn" data-pw-warn="' + i + '">' + esc(warnOf(x)) + '</div></div>';
   }
+  const economyLine = (x) => str(x.code) === CHOICE || (isChoice(estOf()) && economyShingles().some((i) => i.code === str(x.code)));
   /** The shingles an Economy order can name: what NBD sells, less TAMKO and 3-tabs. */
   function economyShingles() {
     const RS = root.NBDRoofSystems, all = root.NBD_XACT_CATALOG && root.NBD_XACT_CATALOG.items;
@@ -331,7 +343,7 @@
     const col = root.collection(root.db, 'leads', id, 'jobs', jobOf(l), 'orders');
     // A shingle picked from the list saves under its own code.
     const picks = isChoice(est) ? economyShingles() : [];
-    const lines = S.lines.map((x) => { const hit = str(x.code) === CHOICE && picks.find((i) => str(x.name).indexOf(i.name) === 0); return hit ? Object.assign({}, x, { code: hit.code }) : x; });
+    const lines = S.lines.map((x) => { const was = str(x.code), n = str(x.name); if (!picks.length || !(was === CHOICE || picks.some((i) => i.code === was))) return x; const hit = picks.filter((i) => n === i.name || /^[\s,(-]/.test(n.slice(i.name.length)) && n.indexOf(i.name) === 0).sort((a, b) => b.name.length - a.name.length)[0]; return Object.assign({}, x, { code: hit ? hit.code : CHOICE }); });
     const groups = bySupplier(S.supplier, lines), had = mine(est);
     const base = { userId: l.userId || null, companyId: l.companyId || null, signedEstimateId: est.id, signedAt: Number(est.signedPrice.at), updatedAt: now() };
     for (const store of Object.keys(groups)) {

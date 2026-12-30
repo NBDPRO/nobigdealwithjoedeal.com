@@ -83,7 +83,7 @@
   // HailGuard (it is a Best-tier product in the catalog).
   const _V2_TIER_SWAP = {
     beyond: { to: 'RFG 240-TAMKO-HAIL', when: () => true },
-    economy: { get to() { const rs = window.NBDRoofSystems; return (rs && rs.codeFor('shingle', 'economy', 'gaf')) || 'RFG 240-TAMKO-HERITAGE'; }, when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' || !!_economyProblem([it.code], true) },
+    economy: { get to() { const rs = window.NBDRoofSystems; return (rs && rs.codeFor('shingle', 'economy', 'gaf')) || 'RFG 240-TAMKO-HERITAGE'; }, when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' || !!_economyProblem([it.code]) },
     good: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
     better: { to: 'RFG 240-TAMKO-TITAN', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
   };
@@ -94,6 +94,10 @@
     if (!rs || !rs.economyProblem || state.workKind === 'repair') return '';
     const kept = any ? [] : state.economyKept || [];
     return codes.filter((c) => kept.indexOf(c) === -1).map(rs.economyProblem).find(Boolean) || '';
+  }
+  function _shinglesKept(tier, lines) {
+    const rs = window.NBDRoofSystems;
+    return rs && String(tier || '').toLowerCase() === 'economy' ? (lines || []).map((x) => String((x && x.code) || '')).filter(rs.isShingleCode) : [];
   }
   function _economySaveProblem() {
     return state.tier === 'economy' ? _economyProblem((state.scope || []).map((x) => x.code)) : '';
@@ -150,13 +154,15 @@
       // new code it priced HailGuard at the old shingle's cost (J-006 sweep,
       // SWP-003). The swapped line prices from the catalog.
       const n = Object.assign({}, x, { code: to });
-      delete n.savedCost;
+      const rs = window.NBDRoofSystems;
+      if (!(rs && rs.sameCost(it.code, to))) delete n.savedCost;
+      // An insurance scope prices by line, so each line remembers the shingle it leaves for Economy (not Beyond's own).
+      if (tier === 'economy' && _economyProblem([it.code], true) && it.code !== 'RFG 240-TAMKO-HAIL') n.economyPrevious = { code: it.code, savedCost: x.savedCost };
       return n;
     });
-    if (swapped) state.scope = _dropCollided(before, after);
+    // Two different shingles that both land on Economy's own (a house and its garage) are still two roofs.
+    if (swapped) state.scope = after.some((x) => x.economyPrevious) ? after : _dropCollided(before, after);
     if (swapped && tier === 'beyond') state._shingleBeforeBeyond = fromCode;
-    // An insurance scope prices by line, so leaving Economy puts back the line it came from (not Beyond's own).
-    if (swapped && tier === 'economy') state.beforeEconomy = before.find((x) => x.code === fromCode && x.code !== 'RFG 240-TAMKO-HAIL') || null;
     if (swapped && typeof window.showToast === 'function') {
       const toItem = cat.find(to);
       window.showToast(tier === 'beyond'
@@ -550,10 +556,8 @@
     // replacement presets, the V3 Repair-or-roof choice, Job Template
     // inserts, and the rep's "This is repair work" button; saved and reopened.
     workKind: null,
-    // The shingles an Economy quote was saved with, which it may keep (_economyProblem),
-    // and the shingle line an insurance scope had before Economy.
+    // The shingles an Economy quote was saved with, which it keeps until someone picks a package (_economyProblem).
     economyKept: [],
-    beforeEconomy: null,
     // A new cash roof is quoted as a package (_syncCashRoof): modeForced = the builder
     // switched it. cashByLine = reopened from one saved by line, which stays by line.
     modeForced: false,
@@ -598,7 +602,7 @@
     roofDetails: state.roofDetails,
     lineView: state.lineView,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
-    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, economyKept: [], beforeEconomy: null, modeForced: false, cashByLine: false,
+    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, economyKept: [], modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
@@ -2796,7 +2800,7 @@
     const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
     if (was) {
       const n = Object.assign({}, was, { code });
-      delete n.savedCost; delete n.savedItem;
+      delete n.savedCost; delete n.savedItem; delete n.economyPrevious;
       if (deck(code) !== deck(was.code)) delete n.overrides;
       state.scope = state.scope.map((s) => (s === was ? n : s));
     } else state.scope.push({ code });
@@ -4909,12 +4913,22 @@
   // presentation tier cards drive the exact same path as the Setup tabs.
   // opts.keepParts: a call brief's tier pick (callPrefill) leaves the rep's
   // lines exactly as they are; only a tier the rep picks swaps the parts.
+  // A line that Economy took off its shingle: with `choice`, back on that shingle at its saved cost, its
+  // quantity and note as they are now; without, only the memory goes.
+  function _leaveEconomy(x, choice) {
+    if (!x || !x.economyPrevious || (choice && x.code !== choice)) return x;
+    const n = Object.assign({}, x, choice ? x.economyPrevious : null);
+    delete n.economyPrevious;
+    if (!n.savedCost) delete n.savedCost;
+    return n;
+  }
   function setTierChoice(arg, opts) {
     if (_v2Tiers().indexOf(arg) === -1) return;
     const _rs = window.NBDRoofSystems;
     const _brand = _rs ? _v2RoofBrand() : null;   // read before the locks below swap the shingle
     const _from = state.tier;
     state.tier = arg;
+    state.economyKept = [];
     state._reopenedClean = false;   // 3B: tier change → re-resolve
     if (_brand) state.roofBrand = _brand;
     const _keep = !!(opts && opts.keepParts);
@@ -4926,10 +4940,10 @@
     }
     // Economy's own shingle (no maker named) belongs to Economy alone. Insurance keeps the price it had: Heritage's.
     if (_rs && !_keep && state.jobMode === 'insurance' && _rs.isPlatform()) {
-      const back = _from === 'economy' && arg !== 'economy' && state.beforeEconomy;
-      state.scope = back ? state.scope.map((x) => (x.code === _rs.CHOICE ? back : x)) : _rs.choiceFor(state.scope, arg);
+      if (arg !== 'economy') state.scope = state.scope.map((x) => _leaveEconomy(x, _rs.CHOICE));
+      state.scope = _rs.choiceFor(state.scope, arg);
     }
-    if (arg !== 'economy') state.beforeEconomy = null;
+    if (arg !== 'economy') state.scope = state.scope.map((x) => _leaveEconomy(x));
     const _was = _rs && _rs.shingleOf(state.scope);
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
     // A lock that changed the shingle's maker brings that maker's own parts, on an
@@ -6274,6 +6288,7 @@
       if (d[k] == null) return;
       state[k] = (k === 'measurements' || k === 'customer' || k === 'claim') ? Object.assign({}, state[k], d[k]) : d[k];
     });
+    if (!d.economyKept) state.economyKept = _shinglesKept(d.tier, d.scope);   // a draft from before the rule keeps its price
     _syncModeToggles();
     syncMeasurementInputs();
     syncCustomerInputs();
@@ -8013,8 +8028,7 @@
     // Only trusted when BOTH halves are finite: a partially-written legacy row
     // must fall through to the catalog rather than resolve at half its cost.
     state.presetExtras = null;
-    state.beforeEconomy = null;
-    state.economyKept = String(doc.tier || '').toLowerCase() === 'economy' ? (doc.rows || []).map((r) => String((r && r.code) || '')).filter((c) => window.NBDRoofSystems && window.NBDRoofSystems.slotOf(c) === 'shingle') : [];
+    state.economyKept = _shinglesKept(doc.tier, doc.rows);
     state.scope = (doc.rows || [])
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
@@ -10423,7 +10437,7 @@
     // Test seam — pure builders + reopen helpers, exercised by
     // tests/estimate-v2-payload.test.js.
     _test: {
-      economyProblem: _economySaveProblem,   // tests/economy-decking-customer-paper-2026-12-29.test.js
+      render, economyProblem: _economySaveProblem,   // tests/economy-decking-customer-paper-2026-12-29.test.js
       chargeOutside: _chargeOutside,   // tests/cash-roof-packages-2026-12-28.test.js
       outsidePackageHtml: _outsidePackageHtml,   // tests/package-decking-2026-12-28.test.js
       presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js

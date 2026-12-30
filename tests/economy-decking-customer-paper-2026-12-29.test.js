@@ -127,7 +127,7 @@ ok('the material order says the line still has to be picked', /60 bundles — Ar
 console.log('\nNew Economy work takes no TAMKO and no 3-tab');
 const TITAN = 'RFG 240-TAMKO-TITAN', NS = 'RFG 240-GAF-NS', said = [];
 W.showToast = (m) => said.push(m);
-const fresh = (o) => { start(Object.assign({ workKind: 'replacement', economyKept: [], beforeEconomy: null }, o)); said.length = 0; };
+const fresh = (o) => { start(Object.assign({ workKind: 'replacement', economyKept: [] }, o)); said.length = 0; };
 fresh(); V.loadPreset('standard-reroof');
 [TITAN, HER, 'RFG 240-TAMKO-SFFLEX', 'RFG 3T25'].forEach((c) => { V.addToScope(c); ok('adding ' + c + ' by hand is refused', codes().includes(ARCH) && !codes().includes(c) && /not (allowed|TAMKO)|3-tab/.test(said.pop() || ''), codes()); });
 V.addToScope(NS);
@@ -149,6 +149,31 @@ S.scope = [{ code: TITAN }];
 ok('but not on a TAMKO shingle put there since', /not TAMKO/.test(V._test.economyProblem()));
 fresh(); S.scope = [{ code: HER }];
 ok('nor does a new one save on Heritage', /not TAMKO/.test(V._test.economyProblem()));
+// Lincoln, 2026-12-30: opening a saved quote draws the builder, and every draw runs the shingle rules.
+['cash', 'insurance'].forEach((jobMode) => [HER, TITAN, 'RFG 240-TAMKO-SFFLEX'].forEach((c) => {
+  fresh(); W._estimates = [{ id: 'old', tier: 'economy', jobMode, workKind: 'replacement', rows: [{ code: c, desc: 'x', quantity: 20, unit: 'SQ', materialCostPerUnit: 5, laborCostPerUnit: 6 }] }];
+  V._test.rehydrateFromSaved('old');
+  const line = JSON.stringify(S.scope);
+  V._test.render(); V._test.render();
+  ok('a ' + jobMode + ' Economy quote saved on ' + c + ' is drawn as it was saved', JSON.stringify(S.scope) === line && said.length === 0, [codes(), said]);
+  V._test.setTierChoice('economy');
+  ok('pressing Economy again moves it to Economy\'s own shingle', codes()[0] === ARCH && V._test.economyProblem() === '', codes());
+}));
+const two = (a, b) => { fresh({ jobMode: 'insurance', tier: 'better' }); S.scope = [{ code: a, savedCost: { materialCost: 5, laborCost: 6 }, overrides: { qty: 10 } }, { code: b, savedCost: { materialCost: 7, laborCost: 8 }, overrides: { qty: 20 } }]; };
+two(TITAN, TITAN); const asIs = () => JSON.stringify(S.scope.map((x) => [x.code, x.savedCost, x.overrides, Object.keys(x).length])), before2 = asIs();
+V._test.setTierChoice('economy'); V._test.setTierChoice('better');
+ok('two insurance shingle lines come back as they were, each with its own quantity and cost', asIs() === before2, S.scope);
+two(TITAN, 'RFG 240-TAMKO-SFFLEX'); const before3 = asIs();
+V._test.setTierChoice('economy');
+ok('two different shingles both stay on Economy', S.scope.length === 2 && codes().every((c) => c === ARCH), S.scope);
+V._test.setTierChoice('better');
+ok('and both come back', asIs() === before3, S.scope);
+two(TITAN, TITAN); V._test.setTierChoice('economy'); S.scope[0] = Object.assign({}, S.scope[0], { overrides: { qty: 25 } }); V._test.setTierChoice('better');
+ok('a quantity edited on Economy is kept', S.scope[0].overrides.qty === 25 && S.scope[1].overrides.qty === 20 && !S.scope.some((x) => 'economyPrevious' in x), S.scope);
+two(HER, TITAN); V._test.setTierChoice('economy'); V._test.setTierChoice('better');
+ok('Heritage beside Titan XT: both lines, both costs', codes().join() === [HER, TITAN].join() && S.scope[0].savedCost.materialCost === 5 && S.scope[1].savedCost.materialCost === 7, S.scope);
+fresh({ jobMode: 'insurance', tier: 'better' }); S.scope = [{ code: TITAN }]; V._test.setTierChoice('economy'); V.addToScope(NS); V._test.setTierChoice('better');
+ok('a shingle picked on Economy is not swapped away on leaving', codes()[0] === NS, codes());
 fresh({ jobMode: 'insurance', tier: 'good' }); S.scope = [{ code: HER, savedCost: { materialCost: 5, laborCost: 6 } }];
 ['beyond', 'economy', 'best'].forEach((t) => V._test.setTierChoice(t));
 ok('a scope only passing through Beyond is not left on HailGuard', codes()[0] === HER, codes());
@@ -157,6 +182,11 @@ const opened = (w) => { w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_
 const NW = opened(world(true));
 ok('a template offers Economy no TAMKO, and Preferred still does', /RFG 240-ARCH/.test(shingles(NW, 'economy')) && !/TAMKO/.test(shingles(NW, 'economy')) && /TAMKO/.test(shingles(NW, 'better')));
 ok('another company\'s template keeps its choices', /TAMKO/.test(shingles(opened(world(false)), 'economy')));
+const saves = (w, id, tier) => { w.input({ dataset: { jtAction: 'toggle-select', id }, checked: true }); w.JobTemplatesUI.openPreconfirm(); w.click('set-tier', tier); return w.JobTemplatesUI._economyShingleProblem(); };
+ok('the HailGuard template can\'t be saved as Economy, and still can as Beyond', /not TAMKO/.test(saves(world(true), 'jt_fr_tamko_hailguard', 'economy')) && saves(world(true), 'jt_fr_tamko_hailguard', 'beyond') === '');
+ok('the ordinary roof template can, and another company\'s HailGuard too', saves(world(true), 'jt_fr_asphalt_good', 'economy') === '' && saves(world(false), 'jt_fr_tamko_hailguard', 'economy') === '');
+const badRepairs = W.NBD_JOB_TEMPLATES.filter((t) => t.jobType === 'repair').filter((t) => saves(world(true), t.id, 'economy') !== '').map((t) => t.id);
+ok('no repair template is stopped', badRepairs.length === 0, badRepairs);
 ok('the template save and send both stop on it', (read('docs/pro/js/job-templates-ui.js').match(/economyShingleProblem\(\);/g) || []).length === 2);
 const O2 = world(false);
 ok('another company picks what it likes', O2.NBDRoofSystems.economyProblem(TITAN) === '' && RS.economyProblem(TITAN) !== '' && RS.economyProblem(NS) === '' && RS.economyProblem('RFG RIDG-TAMKO') === '');
@@ -168,6 +198,9 @@ const stops = (name, code) => SP.economyOrderProblem(est(code || ARCH), [{ name,
 ok('not while the line is unpicked', stops(CAT.byCode[ARCH].orderName));
 ok('not a TAMKO shingle or a 3-tab', stops('TAMKO Heritage') && stops('Titan XT, Charcoal') && stops('3-Tab 25 Year') && stops('HailGuard'));
 ok('any other architectural is fine', !stops('GAF Timberline NS, Charcoal') && !stops('IKO Cambridge Architectural'));
+ok('not blank, missing, or a word that names nothing', ['', 'TBD', 'TAMKO', 'Titan', 'RFG 240-TAMKO-TITAN', 'Shingles', 'RFG 240-ARCH', 'TAMKO architectural', 'Economy shingles, three colors to pick from'].every((n) => stops(n)) && SP.economyOrderProblem(est(ARCH), [{ name: 'Pipe boot', code: 'RFG PIPE' }]) !== '', ['', 'TBD', 'TAMKO', 'Titan', 'RFG 240-TAMKO-TITAN', 'Shingles', 'RFG 240-ARCH', 'TAMKO architectural'].filter((n) => !stops(n)));
+ok('a line the catalog lacks is fine, on the shingle\'s row or on a new one', !stops('Atlas ProLam, Weathered Wood') && SP.economyOrderProblem(est(ARCH), [{ name: 'Owens Corning Supreme shingles', code: '' }]) === '');
+ok('TAMKO parts under it are fine', SP.economyOrderProblem(est(ARCH), [{ name: 'IKO Cambridge Architectural', code: 'RFG 240-IKO' }, { name: 'TAMKO Moisture Guard', code: 'RFG IWS-TAMKO' }, { name: 'TAMKO Shingle Starter', code: 'RFG STRT-TAMKO' }]) === '');
 ok('an older Economy estimate that names its shingle orders as before', !stops('TAMKO Heritage', HER));
 
 console.log('\nEconomy is 1 year in every copy of the terms');
