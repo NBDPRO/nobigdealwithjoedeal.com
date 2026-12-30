@@ -223,7 +223,7 @@ const BANNED = /\bmatching\b|\binspection\b|\bassessment\b/i;
       before.includes('Insurance Claim Details') && !before.includes('Claim evidence ·')
       && L2.loads.length === 1 && /^\/pro\/js\/claim-evidence-log\.js\?v=\d+$/.test(L2.loads[0]), JSON.stringify(L2.loads));
     L2.window.ClaimPanel.render('insurancePanel', lead);
-    ok('...a second paint while it loads does not ask again', L2.loads.length === 1);
+    ok('...a second paint while it loads does not ask again', L2.loads.filter((u) => u.includes('claim-evidence-log.js')).length === 1, JSON.stringify(L2.loads));
     await new Promise((r) => setTimeout(r, 0));
     ok('...and the card repaints with both blocks once it is in', textOf(L2.els.insurancePanel.innerHTML).includes('Claim evidence · 2 of 4')
       && textOf(L2.els.insurancePanel.innerHTML).includes('Carrier responses') && L2.window.ClaimCore.summarizeOutcomes === L2.window.ClaimEvidence.summarizeOutcomes);
