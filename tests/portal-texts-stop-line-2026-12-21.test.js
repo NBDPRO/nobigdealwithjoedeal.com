@@ -196,6 +196,17 @@ const NBD = { dbaName: 'No Big Deal Home Solutions', legalName: 'No Big Deal Hom
     ok('smsFooter adds the STOP line once', h.TL.smsFooter(h.TL.smsFooter('Hi')) === 'Hi – No Big Deal Home Solutions. Reply STOP to opt out.');
   }
 
+  // NBD's own texts are signed Joe's way; another company's never carry his name (J-097, 2026-12-29).
+  {
+    const h = load({ brand: NBD });
+    h.win._isNbdPlatformTenant = () => true;
+    const SIGNED = 'Hi Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.';
+    ok('NBD: the sign-off, then the STOP line, once', h.TL.smsFooter('Hi') === SIGNED && h.TL.smsFooter(SIGNED) === SIGNED, h.TL.smsFooter('Hi'));
+    ok('NBD: a text that already names the company gets only the STOP line', h.TL.smsFooter('No Big Deal Home Solutions here.') === 'No Big Deal Home Solutions here. Reply STOP to opt out.');
+    h.win._isNbdPlatformTenant = () => false;
+    ok('another company: never signed Joe Deal', !/Joe Deal/.test(h.TL.smsFooter('Hi')), h.TL.smsFooter('Hi'));
+  }
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.error('FAILED: ' + fails.join(' | ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });

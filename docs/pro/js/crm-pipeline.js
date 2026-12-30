@@ -1677,7 +1677,9 @@ function buildCard(l){
           permitFiledAt:        'Permit Filed',
           aobFiledAt:           'AOB filed (retired)',
           warrantyCertFiledAt:  'Warranty Cert Filed',
-          cocFiledAt:           'COC Filed'
+          cocFiledAt:           'COC Filed',
+          claimSubmitted:       'Homeowner Claim',
+          claimSubmittedDate:   'Claim Date'
         };
         const niceList = missing.map(f => FIELD_LABELS[f] || f);
         const head = niceList[0];
@@ -1902,6 +1904,8 @@ const _GATE_FIELD_META = {
   claimNumber:          { label: 'Claim Number',      inputId: 'lClaimNumber' },
   policyNumber:         { label: 'Policy Number',     inputId: 'lPolicyNumber' },
   dateOfLoss:           { label: 'Date of Loss',      inputId: 'lDateOfLoss' },
+  claimSubmitted:       { label: 'Homeowner submitted the claim', inputId: 'lClaimSubmitted' },
+  claimSubmittedDate:   { label: 'Date the homeowner submitted it', inputId: 'lClaimSubmittedDate' },
   estimateAmount:       { label: 'Estimate Amount',   inputId: 'lEstimateAmount' },
   deductibleOrOwedByHO: { label: 'Deductible',        inputId: 'lDeductible' },
   jobValue:             { label: 'Job Value',         inputId: 'lJobValue' },
