@@ -33,6 +33,7 @@ const JOB_FIELDS = Object.freeze([
   'primaryEstimateId', 'openWarrantyClaimId',
   // insurance claim
   'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
+  'claimSubmitted', 'claimSubmittedDate', 'supplementLog',
   'carrierDecisionAt', 'estimateAmount', 'deductibleOrOwedByHO', 'supplementStatus',
   // finance
   'financeCompany', 'loanAmount', 'loanStatus', 'preQualLink',
