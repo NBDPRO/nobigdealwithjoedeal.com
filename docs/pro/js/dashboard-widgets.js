@@ -719,6 +719,7 @@ function viewEstimate(id) {
   requestAnimationFrame(() => {
     buildReview();
     showEstStep(4);
+    if (window.classicRatesStop?.(selectedTier)) return;   // the review says why
     if (isLegacyClassic && savedGrandTotal > 0) {
       // estData.grandTotal is the recomputed value; if it shifted, warn.
       const recomputed = Number(estData.grandTotal || 0);
@@ -881,7 +882,7 @@ function renderPhotoGrid(photos){
     // WebP variant over the multi-MB original; fall back for docs the
     // pipeline hasn't stamped (legacy / variants still generating).
     img.src = (p.urls && p.urls.thumb) || p.url;
-    img.alt = p.name || '';
+    img.alt = p.name || p.filename || '';
     img.addEventListener('click', () => {
       // Validate url before opening to avoid javascript: schemes.
       const safe = /^https?:/i.test(p.url) ? p.url : '#';
@@ -919,22 +920,18 @@ async function uploadPhotos(input){
   if(!valid.length){ input.value=''; return; }
 
   showToast('Uploading '+valid.length+' photo(s)...');
-  let uploaded = 0;
   // Registry-only (Globals Tranche 3 T3-C, 2026-09-18), not bare window globals.
   var _nbdReg = window.__NBD_CALL_REGISTRY;
-  for(const f of valid){
-    const url = await _nbdReg._uploadPhoto(currentPhotoLeadId,f);
-    if(url) uploaded++;
-  }
+  const sent = await _nbdReg._uploadPhotos(currentPhotoLeadId,valid);
   const photos=await _nbdReg._getPhotos(currentPhotoLeadId);
   renderPhotoGrid(photos);
   // Invalidate the photo-count cache so the Photos Near Me list
   // re-sorts this lead to the top (it just gained photos).
   if (window._photoCountByLead) {
     window._photoCountByLead[currentPhotoLeadId] =
-      (window._photoCountByLead[currentPhotoLeadId] || 0) + uploaded;
+      (window._photoCountByLead[currentPhotoLeadId] || 0) + sent.photos.length;
   }
-  showToast(uploaded === valid.length ? 'Photos uploaded!' : `${uploaded}/${valid.length} uploaded — some failed`);
+  showToast(sent.text, sent.kind);
   input.value='';
 }
 

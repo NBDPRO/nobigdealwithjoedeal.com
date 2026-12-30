@@ -269,7 +269,7 @@ if (missing.length === 0) {
     // _scheduleRetry (the timed retry) is stubbed: its real timers are run by
     // tests/photo-queue-unblock-2026-11-14.test.js, and a 30 s timer here would
     // hold this suite open.
-    vm.runInContext('const _inFlight = new Set();\nfunction _scheduleRetry() {}\n'
+    vm.runInContext('const _inFlight = new Set(), _failed = new Set();\nfunction _scheduleRetry() {}\nfunction _markFailed() {}\nfunction _announceQueue() {}\n'
       + [PARTS.blob, PARTS.store, PARTS.uid, PARTS.key, PARTS.legacyId, PARTS.enqueue, PARTS.pending, PARTS.drop, PARTS.syncAfter, PARTS.flush].join('\n')
       + '\nthis.__flush = flushUploadQueue;'
       + '\nthis.__enqueue = enqueueForRetry;'

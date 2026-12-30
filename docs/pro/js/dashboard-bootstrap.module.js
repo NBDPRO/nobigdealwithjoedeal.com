@@ -5195,31 +5195,16 @@
   }
 
   // ── PHOTOS ─────────────────────────────────────
-  // Storage rules (storage.rules, 2026-04-11 hardening) require
-  // `photos/{uid}/{...}`. The old `photos/{leadId}/...` path
-  // hits the default-deny rule and returns permission-denied —
-  // root cause of "upload failed" errors reported by users.
+  // The photo box's files, through the same on-phone queue as the camera
+  // (photo-engine.js uploadFiles, 2026-12-29): held first, sent once, kept when
+  // there is no signal. Resolves { photos, held, failed, text, kind }.
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
   // Tranche 3 T3-C, 2026-09-18), no longer bare window globals.
-  async function _uploadPhoto(leadId, file) {
-    try {
-      const uid = window._user?.uid;
-      if (!uid) throw new Error('Not signed in');
-      const safeName = (file.name || 'upload').replace(/[^A-Za-z0-9._-]+/g, '_').substring(0, 120);
-      const storagePath = `photos/${uid}/${leadId}/${Date.now()}_${safeName}`;
-      const r = ref(storage, storagePath);
-      const exif = Promise.race([import('./photo-exif.js?v=1').then((m) => m.photoExifFields(file, Date.now())), new Promise((r) => setTimeout(r, 4000, {}))]).catch(() => ({})); // EXIF date + GPS, 4 s ceiling incl. the fetch (2026-11-09)
-      await uploadBytes(r, file);
-      const url = await getDownloadURL(r);
-      await addDoc(collection(db,'photos'), {leadId, url, name:file.name, userId:uid, createdAt:serverTimestamp(), uploadedAt:serverTimestamp(), ...(await exif),
-        // Canonical Storage object name — the image pipeline
-        // (functions/image-pipeline.js) finds this doc by storagePath
-        // equality to stamp `urls:{thumb,med,full}` variants.
-        storagePath,
-        // Tenant key (claims.companyId || uid) — company-scoped photo reads.
-        companyId: (window._userClaims && window._userClaims.companyId) || uid});
-      return url;
-    } catch(e) { console.error('Upload failed',e); return null; }
+  async function _uploadPhotos(leadId, files) {
+    const ready = () => window.PhotoEngine && typeof window.PhotoEngine.uploadFiles === 'function';
+    if (!ready() && window.ScriptLoader) await window.ScriptLoader.loadBundle('photos');
+    if (!ready()) return { photos: [], held: 0, failed: files.length, kind: 'error', text: 'The photo tools did not load, so nothing was saved. Check your signal and pick the photos again.' };
+    return window.PhotoEngine.uploadFiles(leadId, files);
   }
 
   async function _getPhotos(leadId) {
@@ -7726,6 +7711,6 @@ Object.assign(window.__NBD_CALL_REGISTRY, {
   partitionLeadsByColumn: partitionLeadsByColumn,
   // Globals Tranche 3 T3-C (2026-09-18): the dashboard-widgets.js photo
   // modal edge.
-  _uploadPhoto: _uploadPhoto,
+  _uploadPhotos: _uploadPhotos,
   _getPhotos: _getPhotos,
 });

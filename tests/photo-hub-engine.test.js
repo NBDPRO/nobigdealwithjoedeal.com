@@ -114,15 +114,15 @@ console.log('PHOTO HUB — lazy engine stub, batch lead pinning, ordering, phase
     /var batchLead = _leadId;/.test(HUB),
     'per-file .then bodies read _leadId at execution time -> wrong customer');
   ok('uploads are written against the pinned lead',
-    /uploadFromFile\(batchLead, f, \[\], ''\)/.test(HUB));
-  ok('the cache is written against the pinned lead, not the live one',
-    /window\._photoCache\[batchLead\]/.test(HUB) && !/\bbag\(\)\.push\(photo\)/.test(HUB));
+    /uploadFiles\(batchLead, files\)/.test(HUB));
+  ok('the hub leaves the cache to the engine, which files each photo under its own lead',
+    !/_photoCache\[batchLead\]/.test(HUB) && !/\bbag\(\)\.push\(photo\)/.test(HUB));
   ok('an empty lead aborts the batch instead of uploading to nowhere',
     /if \(!batchLead\)/.test(HUB));
   ok('the terminal handler does not repaint a customer the rep navigated away from',
     /if \(_leadId !== batchLead\) return;/.test(HUB));
   ok('a non-promise return cannot throw before .catch attaches',
-    /Promise\.resolve\(window\.PhotoEngine\.uploadFromFile\(/.test(HUB),
+    /Promise\.resolve\(window\.PhotoEngine\.uploadFiles\(/.test(HUB),
     'this is what rejected the whole chain and stuck the button on Uploading…');
 }
 
@@ -152,16 +152,14 @@ console.log('PHOTO HUB — lazy engine stub, batch lead pinning, ordering, phase
     /let phase = null;/.test(fn));
 }
 
-// ── 6. Cache seeding is idempotent (two writers share it) ─────────────
+// ── 6. Cache seeding is idempotent (the engine is the one writer) ─────
 {
   ok('engine seeds the global cache after a successful write',
     /window\._photoCache\[leadId\]/.test(ENGINE) && /CustomerPhotoHub\.refresh\(\)/.test(ENGINE),
     'camera captures never appeared because nothing touched the global cache');
   ok('engine seeding dedupes by id',
     /_bag\.some\(\(p\) => p && p\.id === photoId\)/.test(ENGINE),
-    'the hub upload path also pushes -> every button-uploaded photo would double');
-  ok('hub push dedupes by id too',
-    /_b\.some\(function \(p\) \{ return p && p\.id === photo\.id; \}\)/.test(HUB));
+    'a retry of a photo already in the cache would show it twice');
 }
 
 console.log('\n──────────────────────────────');

@@ -155,7 +155,7 @@
     S.busy = true;
     try {
       var p = await w.PhotoEngine.uploadFromFile(S.leadId, file, ['attic'], 'Attic: ' + kind);
-      if (p && p.id) { S.rec.photos.push({ id: p.id, kind: kind }); S.urls[p.id] = p.url || p.downloadURL || ''; }
+      if (p && p.id) { S.rec.photos.push({ id: p.id, kind: kind }); S.urls[p.id] = p.url || p.downloadURL || ''; if (p.held) say('No signal. The photo is saved on this phone and shows here once it uploads.', 'warning'); }
       else say('The photo did not save. Try again.', 'error');
     } catch (e) { say('The photo did not save: ' + (e && e.message || e), 'error'); }
     S.busy = false; render();
