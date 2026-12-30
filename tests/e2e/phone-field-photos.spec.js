@@ -321,6 +321,9 @@ test.describe('phone field photos: burst capture + daylight editor @shard3', () 
     await open(1);
     await page.evaluate(() => window.history.back());
     await expect(ed, 'the browser Back closes the editor').toHaveCount(0);
-    expect(page.url(), 'and stays on the customer').toContain('customer.html?id=' + leadId);
+    // Hosting serves the page without its .html, so compare the path and id apart.
+    const at = new URL(page.url());
+    expect(at.pathname, 'and stays on the customer').toMatch(/^\/pro\/customer(\.html)?$/);
+    expect(at.searchParams.get('id')).toBe(leadId);
   });
 });
