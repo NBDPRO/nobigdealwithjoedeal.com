@@ -667,7 +667,7 @@
   // added later keeps these numbers. Waste: the report's, never below the pitch's.
   async function importQuickMeasure() {
     var seedKey = state.measSeedKey;
-    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=2');
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     var QM = window.NBDQuickMeasure;
     if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
     QM.open({ walls: true, onApply: function (meas, report) {

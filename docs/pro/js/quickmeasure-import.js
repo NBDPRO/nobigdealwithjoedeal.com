@@ -67,7 +67,7 @@
     ['qmStatus', 'qmPreview', 'qmApplyBtn'].forEach((id) => { $(id).style.display = 'none'; });
     $('qmFileInput').value = '';
     const SL = window.ScriptLoader;
-    if (SL) SL.load('css/quickmeasure-import.css?v=2');
+    if (SL) SL.load('css/quickmeasure-import.css?v=1');
     if (!_dlg.open) _dlg.showModal();
   }
   function close() { if (_dlg && _dlg.open) _dlg.close(); }

@@ -8886,7 +8886,7 @@
   async function importQuickMeasure() {
     const say = (msg) => { const el = document.getElementById('v2measureStatus'); if (el) el.textContent = msg; };
     const gen = _openGen;
-    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=2');
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     const QM = window.NBDQuickMeasure;
     if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
     QM.open({ onApply: (meas, report) => {
