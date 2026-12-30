@@ -87,7 +87,7 @@ function navOn(src, pathname, robots, optOut) {
     const document = {
       body: { appendChild() {} }, head: { appendChild: (s) => scripts.push(s.src) }, listeners: {},
       createElement: (t) => (t === 'div' ? root : mk(t)),
-      getElementById: (id) => (html.includes('id="' + id + '"') ? (els[id] = els[id] || mk(id)) : null),
+      getElementById: (id) => (html.includes('id="' + id + '"') ? (els[id] = els[id] || Object.assign(mk(id), { attrs: Object.fromEntries([...new RegExp('<[^>]*id="' + id + '"[^>]*>').exec(html)[0].matchAll(/ (data-[a-z-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]])) })) : null),
       querySelectorAll: (s) => (s === 'form' ? (o.forms || []) : (o.bars || [])),
       addEventListener(t, fn) { this.listeners[t] = fn; },
     };
