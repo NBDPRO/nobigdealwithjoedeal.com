@@ -219,7 +219,7 @@ const build = (sup, facts, more) => Supp.build(Object.assign({ sup, est: { addr:
     const s = supOf([item()], { opening: 'These lines cover the ridge cap. We will negotiate the claim for you.' }), out = build(s, {});
     ok('the browser’s letter and the packet print the same opening, with claim wording taken out and named', letter(s).html.includes('>These lines cover the ridge cap.<') && out.payload.letter[1] === 'These lines cover the ridge cap.' && !/negotiate/.test(letter(s).html + j(out.payload)) && out.removed.includes('Opening words') && letter(s).wordingRemoved.some((x) => x.field === 'Opening words'));
     const plain = letter(supOf([item()])).html;
-    ok('with none, both read exactly as before', build(supOf([item()]), {}).payload.letter.length === 3 && plain === letter(supOf([item()], { opening: '' })).html && letter(s).html.split('<p ').length === plain.split('<p ').length + 1);
+    ok('with none, both read exactly as before', build(supOf([item()]), {}).payload.letter.length === 3 && plain === letter(supOf([item()], { opening: '' })).html && letter(s).html.replace('These lines cover the ridge cap.<br><br>', '') === plain);
   }
 
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');
