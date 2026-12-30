@@ -14,10 +14,20 @@
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   reputationLoop      → reputation          (js/reputation.js)
+ *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
+ *                                              them, 2026-12-29; the customer page's Conversation section is
+ *                                              loaded by customer-calls.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
+ *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
+ *                                              the customer page loads it from customer-calls.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
+ *                                              against reviews by month, on the Reputation screen; it also needs
+ *                                              reputationLoop, 2026-12-29)
+ *   reportsPage         → reportspage         (js/reports-page.js: tabs over the Reports page, which fetches
+ *                                              js/report-views-logic.js and js/report-views.js for My views, 2026-12-29)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -28,8 +38,6 @@
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
- *   reportsPage         → reportspage         (js/reports-page.js: tabs over the Reports page, which fetches
- *                                              js/report-views-logic.js and js/report-views.js for My views, 2026-12-29)
  *   weeklyStartUpdate   → startupdate         (js/weekly-start-update.js: a drafted note for each signed
  *                                              customer waiting to start, under Tomorrow's installs on the
  *                                              Schedule, 2026-12-28)
@@ -95,8 +103,12 @@
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
+    conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
+    calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    reviewreplies: ['js/review-replies.js?v=1'],
+    reportspage: ['css/reports-page.css?v=1', 'js/reports-page.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -108,7 +120,6 @@
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
-    reportspage: ['css/reports-page.css?v=1', 'js/reports-page.js?v=1'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
@@ -130,12 +141,15 @@
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     speedToLead: 'speedtolead',
+    customerConversation: 'conversation',
     reputationLoop: 'reputation',
+    callOutcomes: 'calloutcomes',
     estimateFollowBoard: 'estimatefollowboard',
+    reviewReplies: 'reviewreplies',
+    reportsPage: 'reportspage',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     productLibraryQxo: 'productcatalog',
-    reportsPage: 'reportspage',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
     weeklyStartUpdate: 'startupdate',
