@@ -45,7 +45,7 @@ function docs(legalName, claims) {
 
 const W = world(true), RS = W.NBDRoofSystems, D = docs();
 const shingle = (code) => [{ code, name: RS.ECONOMY_NAME }, { code: 'RFG SYN', name: 'Synthetic Underlayment Standard' }];
-const ROOFS = { 'the Economy shingle': shingle('RFG 240-TAMKO-HERITAGE'), 'a GAF shingle': shingle('RFG 240-GAF-NS'), 'one package line': [{ code: '', name: 'Roofing system' }] };
+const ROOFS = { 'the Economy shingle': shingle('RFG 240-ARCH'), 'a saved TAMKO shingle': shingle('RFG 240-TAMKO-HERITAGE'), 'a GAF shingle': shingle('RFG 240-GAF-NS'), 'one package line': [{ code: '', name: 'Roofing system' }] };
 const DATA = { homeownerName: 'Pat Sample', firstName: 'Pat', address: '1 Main St, Cincinnati, OH 45202', warrantyTier: 'economy', selectedTier: 'economy', jobValue: 9000 };
 const PAPERS = ['renderProposal', 'renderContract', 'renderWarrantyCertificate', 'renderScopeOfWork', 'renderBeforeAfterReport', 'renderMaterialSelection'];
 
@@ -58,6 +58,11 @@ PAPERS.forEach((m) => Object.keys(ROOFS).forEach((k) => {
 const options = D.NBDDocGen.renderProposalOptions(Object.assign({}, DATA, { estimateLineItems: ROOFS['the Economy shingle'], tierPrices: { economy: 9000, good: 11000 } }));
 const ecoCard = text((options.match(/data-tier="economy">([\s\S]*?)<\/dl><\/div>/) || [])[1] || '');
 ok('the options page\'s Economy card', /1-year written workmanship/.test(ecoCard) && !MAKER.test(ecoCard), ecoCard);
+// A document that carries no package: the shingle's own code says it is Economy, so nothing falls back to GAF.
+PAPERS.forEach((m) => {
+  const t = text(D.NBDDocGen[m](Object.assign({}, DATA, { warrantyTier: undefined, selectedTier: undefined, estimateLineItems: ROOFS['the Economy shingle'] })));
+  ok(m.replace('render', '') + ', no package named', !MAKER.test(t), (t.match(new RegExp('.{0,60}(' + MAKER.source + ').{0,60}', 'i')) || [])[0]);
+});
 const cert = text(D.NBDDocGen.renderWarrantyCertificate(Object.assign({}, DATA, { estimateLineItems: ROOFS['the Economy shingle'] })));
 ok('the certificate says 1 year and the shingle manufacturer\'s own warranty', /1-YEAR WRITTEN WORKMANSHIP/.test(cert) && /The shingle manufacturer's standard limited warranty on the shingles; no system warranty/.test(cert), cert.slice(300, 900));
 
@@ -82,9 +87,42 @@ const meta = { customer: { name: 'Pat Sample', address: '1 Main St, Cincinnati, 
     ok(jobMode + ', ' + brand + ', ' + f, est.lines.length > 3 && !MAKER.test(said), (said.match(new RegExp('.{0,60}(' + MAKER.source + ').{0,60}', 'i')) || [])[0]);
   });
 }));
-ok('the staff copy keeps the real code', JSON.stringify(W.EstimateV2UI._test.buildEstimatePayload('internal-view', W.EstimateV2UI._test.effectiveEstimate(), meta)).includes('RFG 240-TAMKO-HERITAGE'));
+ok('the staff copy keeps the real code', JSON.stringify(W.EstimateV2UI._test.buildEstimatePayload('internal-view', W.EstimateV2UI._test.effectiveEstimate(), meta)).includes('RFG 240-ARCH'));
 const printed = W.EstimateFinalization.printedCode;
 ok('Standard and other companies keep their codes', printed('RFG 240-TAMKO-HERITAGE', 'good') === 'RFG 240-TAMKO-HERITAGE' && printed('RFG SYN', 'economy') === 'RFG SYN' && world(false).EstimateFinalization.printedCode('RFG 240-TAMKO-HERITAGE', 'economy') === 'RFG 240-TAMKO-HERITAGE');
+
+console.log('\nInside NBD Pro: the contractor\'s choice of architectural shingle, not TAMKO, never a 3-tab (Joe, 2026-12-30)');
+const O = world(false), CAT = W.NBD_XACT_CATALOG, V = W.EstimateV2UI, HER = 'RFG 240-TAMKO-HERITAGE', ARCH = 'RFG 240-ARCH';
+const codes = () => S.scope.map((x) => x.code), start = (o) => Object.assign(S, { jobMode: 'cash', mode: 'line-item', tier: 'economy', roofBrand: null, scope: [] }, o);
+ok('NBD\'s Economy shingle, whichever maker is picked', ['gaf', 'tamko'].every((b) => RS.codeFor('shingle', 'economy', b) === ARCH) && !RS.makerOf(ARCH) && CAT.find(ARCH).sub === 'shingles-arch');
+ok('its name can reach a customer, so it names no maker', !MAKER.test(CAT.find(ARCH).name + CAT.find(ARCH).desc), CAT.find(ARCH).name);
+ok('another company keeps the shingle it had and never sees the new line', O.NBDRoofSystems.codeFor('shingle', 'economy', 'gaf') === HER && !O.NBDRoofSystems.offered(ARCH) && !O.NBD_XACT_CATALOG.search('').some((i) => i.code === ARCH) && RS.offered(ARCH));
+const book = W.NBDCatalogCosts;
+W.NBDCatalogCosts = Object.assign({}, book, { xactCost: (c) => (c === HER ? { materialCost: 71, laborCost: 43 } : null) });
+ok('it costs what Heritage costs, a company\'s own Heritage price too', CAT.find(ARCH).materialCost === 71 && CAT.find(ARCH).laborCost === 43);
+W.NBDCatalogCosts = book;
+ok('no figure of its own', CAT.byCode[ARCH].costLike === HER && CAT.byCode[ARCH].materialCost === CAT.byCode[HER].materialCost && CAT.byCode[ARCH].laborCost === CAT.byCode[HER].laborCost);
+const priced = (code, tier, jobMode) => W.JobTemplates.resolveSelection([{ templateId: 'jt_fr_asphalt_good', itemChoices: { 1: { brandCode: code } } }], { tier, jobMode }).totals.total;
+ok('an Economy template totals the same on either code', ['cash', 'insurance'].every((m) => priced(ARCH, 'economy', m) > 0 && priced(ARCH, 'economy', m) === priced(HER, 'economy', m)));
+start({ tier: 'good' }); V.loadPreset('standard-reroof'); V.setRoofBrand('tamko'); S.scope.find((x) => x.code === HER).savedCost = { materialCost: 5 };
+V._test.setTierChoice('economy');
+ok('Standard on Heritage, then Economy: off TAMKO, at the cost it was saved at', codes().includes(ARCH) && !codes().some((c) => /TAMKO/.test(c)) && S.scope.find((x) => x.code === ARCH).savedCost.materialCost === 5, codes());
+V._test.setTierChoice('good');
+ok('and back to Standard: Heritage again', codes().includes(HER) && !codes().includes(ARCH), codes());
+start(); V.loadPreset('standard-reroof'); V.setRoofBrand('gaf'); V._test.setTierChoice('best');
+ok('leaving Economy lands on the picked maker\'s line', codes().includes('RFG 240-GAF-UHDZ') && !codes().includes(ARCH), codes());
+start({ jobMode: 'insurance' }); V.loadPreset('storm-claim'); const each = () => V._test.effectiveEstimate().lines.find((l) => /^RFG 240-/.test(l.code)).retailTotal, was = each();
+V._test.setTierChoice('better');
+ok('an insurance scope leaving Economy is Heritage, at the price it had', codes().includes(HER) && !codes().includes(ARCH) && was > 0 && each() === was, [was, each(), codes()]);
+S.scope = [{ code: 'RFG 3T25' }]; V._test.setTierChoice('economy');
+ok('a 3-tab still swaps out of Economy', codes()[0] === ARCH, codes());
+start(); S.scope = [{ code: HER }]; V.setRoofBrand('gaf');
+ok('Heritage under Economy still counts as Economy', RS.tierOfShingle(HER, 'economy') === 'economy' && RS.tierOfShingle(ARCH, 'better') === 'economy');
+ok('its package names the jobsite line without a warranty registration', RS.packageLineName('LAB JSP-SYS', 'x & Warranty Registration', [{ code: ARCH }]) === 'Jobsite Protection (Tarps/Ground Cover)');
+const mw3 = {}; mw3.window = mw3; mw3.document = { addEventListener() {} };
+vm.runInNewContext(read('docs/pro/js/materials-list.js'), mw3);
+const order = mw3.NBDMaterials.toText(mw3.NBDMaterials.buildList([{ code: ARCH, desc: RS.ECONOMY_NAME, quantity: 20, unit: 'SQ', materialTotal: 100 }], (c) => CAT.find(c)), 'x');
+ok('the material order says the line still has to be picked', /60 bundles — Architectural shingles, line not picked yet \(not TAMKO, no 3-tab\)/.test(order), order);
 
 console.log('\nEconomy is 1 year in every copy of the terms');
 const years = { 'estimate-config.js': /TIER_LABOR_YEARS: Object\.freeze\(\{ economy: 1,/, 'close-board.js': /economy: '1-year written workmanship/, 'document-generator-library.js': /economy: '1-year written workmanship/, 'doc-preflight.js': /economy: '1-year written workmanship/ };

@@ -52,7 +52,7 @@
   }
 
   const rowsOf = (est) => { const v = CER().signedView(est); return Array.isArray(v && v.rows) ? v.rows : []; };
-  const nameOf = (r, find) => { const m = find(str(r.code)) || {}; return noMoney((!/^Economy sh/.test(str(r.desc)) && r.desc) || m.name || r.code); };
+  const nameOf = (r, find) => { const m = find(str(r.code)) || {}; return noMoney(m.orderName || (!/^Economy sh/.test(str(r.desc)) && r.desc) || m.name || r.code); };
 
   // The valley, pipe boot and drip edge picks as signed: [{ key, text }]. words = estimate-scope-standard.js.
   const WORDS = () => (root && root.NBDEstimateScope) || (typeof require === 'function' ? require('./estimate-scope-standard.js') : null);

@@ -61,6 +61,9 @@ cost real time. ("Jo" in older notes is Joe.)
   | Elite | Timberline UHDZ (**Class 4**, Joe's GAF Class 4 offer) | StormFighter FLEX (Class 4) |
   | Beyond | TAMKO HailGuard only (Class 4) | TAMKO HailGuard only |
 
+  Inside NBD Pro, Economy's shingle is the contractor's choice of architectural shingle, not TAMKO and
+  never a 3-tab (Joe, 2026-12-30): code `RFG 240-ARCH`, priced as TAMKO Heritage was.
+
   GAF is NS, HDZ and UHDZ only. HD, UHD, Armorshield, CS and Camelot II are not sold: their
   codes stay readable for saved estimates and never return to a picker, a template or a quote.
   Vents (cash jobs): Economy as is, Standard/Preferred two flow vents, Elite/Beyond one Roto turbine,

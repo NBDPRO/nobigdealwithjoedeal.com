@@ -53,6 +53,9 @@
     ['Reparación de carpintería', 'Carpentry Repair Labor (HR)'],
     ['Reparar madera podrida en la fascia y el sofito', 'Rot Repair Fascia/Soffit (HR)'],
     ['Tabla de fascia 1x6 de pino con primer', 'Fascia Board 1x6 Pine Primed'],
+    // shingles
+    ['Tejas arquitectónicas (elección del contratista)', 'Architectural Shingles (Contractor\'s Choice)'],
+    ['Tejas arquitectónicas, línea por elegir (no TAMKO, no de 3 pestañas)', 'Architectural shingles, line not picked yet (not TAMKO, no 3-tab)'],
     // underlayment
     ['Base sintética (underlayment)', 'Synthetic Underlayment Standard'],
     ['Base sintética premium (underlayment)', 'Premium Synthetic Underlayment'],

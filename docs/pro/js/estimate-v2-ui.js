@@ -83,7 +83,7 @@
   // HailGuard (it is a Best-tier product in the catalog).
   const _V2_TIER_SWAP = {
     beyond: { to: 'RFG 240-TAMKO-HAIL', when: () => true },
-    economy: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' },
+    economy: { get to() { const rs = window.NBDRoofSystems; return (rs && rs.codeFor('shingle', 'economy', 'gaf')) || 'RFG 240-TAMKO-HERITAGE'; }, when: (it) => it.sub === 'shingles-3tab' || it.code === 'RFG 240-TAMKO-HAIL' },
     good: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
     better: { to: 'RFG 240-TAMKO-TITAN', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
   };
@@ -150,7 +150,7 @@
         ? 'Beyond is TAMKO HailGuard only — the shingle line was switched to HailGuard.'
         : swap.back
           ? 'HailGuard is the Beyond shingle — the shingle line was switched to ' + ((toItem && toItem.name) || to) + '.'
-          : 'Economy never uses a 3-tab — the shingle line was switched to TAMKO Heritage.', 'info');
+          : 'Economy never uses a 3-tab — the shingle line was switched to ' + ((toItem && toItem.name) || to) + '.', 'info');
     }
     return swapped;
   }
@@ -232,7 +232,7 @@
     const own = rs.shingleOf(scope || state.scope);
     if (!own) return state.roofBrand || 'gaf';
     if (state.roofBrand && (state.tier === 'economy' || state.tier === 'beyond')) return state.roofBrand;
-    return rs.brandOf(scope || state.scope);
+    return rs.brandOf(scope || state.scope) || (own === rs.CHOICE ? 'tamko' : null);   // Economy's own shingle names no maker: TAMKO's line next, as before, so no price moves
   }
   // The scope with its shingle on this maker's line for the tier. Only a
   // shingle that is in the lineup, or a retired GAF line, moves: any other
@@ -247,7 +247,7 @@
     return scope.map((x) => {
       if (x.code !== own) return x;
       const n = Object.assign({}, x, { code: to });
-      delete n.savedCost;
+      if (!rs.sameCost(own, to)) delete n.savedCost;
       return n;
     });
   }
@@ -262,7 +262,8 @@
     if (!rs || !rs.SYSTEMS[brand]) return;
     state.roofBrand = brand;
     // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
-    const next = rs.applyToScope(state.scope, rs.tierOfShingle(rs.shingleOf(state.scope), state.tier), brand);
+    const own = rs.shingleOf(state.scope);
+    const next = rs.applyToScope(state.scope, own === rs.CHOICE ? state.tier : rs.tierOfShingle(own, state.tier), brand);
     if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
     if (state.jobMode === 'insurance') _syncMakerWarranty();
     render();
@@ -4900,6 +4901,8 @@
       const own = _rs.shingleOf(state.scope);
       if (_rs.inLineup(own) || !_rs.offered(own)) state.scope = _rs.applyToScope(state.scope, arg, _brand);
     }
+    // Economy's own shingle (no maker named) belongs to Economy alone. Insurance keeps the price it had: Heritage's.
+    if (_rs && !_keep && state.jobMode === 'insurance' && _rs.isPlatform()) state.scope = _rs.choiceFor(state.scope, arg);
     const _was = _rs && _rs.shingleOf(state.scope);
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
     // A lock that changed the shingle's maker brings that maker's own parts, on an

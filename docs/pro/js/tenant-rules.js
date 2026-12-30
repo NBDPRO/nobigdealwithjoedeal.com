@@ -395,6 +395,7 @@
       }
       var key = (code + ' ' + name).toUpperCase().replace(/-/g, ' '), m = MAKERS.find(function (x) { return x[0].test(key); });
       if (/TAMKO.*HAIL/.test(key)) r.hail = true;
+      if (/^RFG\s*240-ARCH\b/.test(code)) r.notGaf = true;   // the contractor's choice: no maker named, so no GAF system warranty
       on.push({ maker: m ? m[1] : null, name: name });
     });
     on.forEach(function (s) {
@@ -412,7 +413,7 @@
   // lines that name no roof at all (one "Roofing system" line) stay as before.
   function gafSystemPlusFits(lineItems) {
     var r = roofOf(lineItems);
-    return !!r.gaf || !(r.other || (r.sh && r.sh.maker));
+    return !!r.gaf || !(r.other || r.notGaf || (r.sh && r.sh.maker));
   }
   // NBD's tier sentence / short line without its System Plus part. Another
   // company's own words are never touched.

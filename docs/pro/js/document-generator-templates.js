@@ -39,7 +39,11 @@
     const key = String((from && (from.code + ' ' + (from.name || ''))) || '').toUpperCase();
     let manufacturer = 'GAF';
     let warranty = 'the GAF Timberline limited manufacturer shingle warranty';
-    if (/TAMKO/.test(key)) {
+    if (/RFG\s*240-ARCH\b/.test(key)) {
+      // NBD's Economy shingle is the contractor's choice: no maker to name, and never GAF by default.
+      manufacturer = '';
+      warranty = 'the shingle manufacturer’s standard limited warranty';
+    } else if (/TAMKO/.test(key)) {
       manufacturer = 'TAMKO';
       if (/HAIL/.test(key)) {
         warranty = 'the TAMKO HailGuard Limited System Warranty — a 10-year non-prorated Full Start period plus a 7-year hail warranty (requires TAMKO Synthetic Guard and Moisture Guard)';
@@ -566,7 +570,11 @@
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
   // An NBD Economy roof: no shingle maker or line on the customer's paper.
-  function economyDoc(d) { return isNbdDoc() && String((d && d.warrantyTier) || '').toLowerCase() === 'economy'; }
+  // A document with no package on it still says so by the shingle on its lines.
+  function economyDoc(d) {
+    const tier = String((d && d.warrantyTier) || '').toLowerCase();
+    return isNbdDoc() && (tier === 'economy' || (!tier && ((d && d.estimateLineItems) || []).some(function (li) { return li && li.code === 'RFG 240-ARCH'; })));
+  }
   // The company profile a renderer should read: the caller's explicit copy,
   // else the tenant-resolved one (_legal), else the raw merged profile.
   // The LATE-4 invoice pointer when flag docClauseSetV1 is on and the registry loaded, else '' (today's wording prints).

@@ -617,7 +617,7 @@
     // A second roof template joins the maker already picked; the first opens
     // on its own shingle's maker, with that maker's parts.
     if (RS.isPlatform() && takesRoofSystem(tid)) {
-      applyRoofSystem(before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
+      applyRoofSystem(before === RS.CHOICE ? state.roofBrand || 'gaf' : before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
     }
     applyVentPlan(tid);
   }
