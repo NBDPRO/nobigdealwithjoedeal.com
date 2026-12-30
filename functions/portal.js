@@ -499,7 +499,7 @@ exports.revokePortalToken = onCall(
 // (via paidInFullFor) and nothing else, and 2026-10-03 moved the gate itself
 // from "final photos taken" to "paid in full".
 const {
-  HOMEOWNER_PROGRESS_COPY, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
+  uiCopyFor, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
 } = require('./homeowner-progress');
 // What the portal says once the job is signed (status line, payments) —
 // homeowner money audit 2026-10-07 M1/M3. Pure; see the module header.
@@ -995,6 +995,7 @@ exports.getHomeownerPortalView = onRequest(
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
       repName,
+      isNbd: _portalIsNbd,
     });
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
@@ -1015,7 +1016,7 @@ exports.getHomeownerPortalView = onRequest(
       // Set below, once the balance is known: the existing rep-sent Stripe
       // link, and ONLY while the current step is an unpaid Final payment.
       payLink:       null,
-      copy:          HOMEOWNER_PROGRESS_COPY.ui,
+      copy:          uiCopyFor(_portalIsNbd),
       // The install date. crm-stages.js requires scheduledDate on EVERY track
       // to reach CREW_SCHEDULED (tests/crm-required-fields.test.js guards it),
       // so from that stage on this is a real commitment a rep typed, not a

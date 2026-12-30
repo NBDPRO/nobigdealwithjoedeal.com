@@ -565,6 +565,8 @@
     try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return false; } catch (_) {}
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
+  // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "free inspection".
+  function nbdOr(nbd, theirs) { return isNbdDoc() ? nbd : theirs; }
   // The company profile a renderer should read: the caller's explicit copy,
   // else the tenant-resolved one (_legal), else the raw merged profile.
   // The LATE-4 invoice pointer when flag docClauseSetV1 is on and the registry loaded, else '' (today's wording prints).
@@ -1811,7 +1813,7 @@
 
       <div style="text-align:center;padding:24px 0;border-top:2px solid ${A};">
         <div style="font-size:20px;font-weight:700;color:${S};font-family:'Helvetica Neue',Arial,sans-serif;">
-          Schedule Your Free Inspection</div>
+          Schedule Your ${nbdOr('Free Roof Check', 'Free Inspection')}</div>
         <div style="font-size:18px;color:${A};font-weight:700;margin-top:8px;">${C.phone}</div>
         <div style="font-size:14px;color:#555;margin-top:4px;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2258,12 +2260,12 @@
       ${letterhead()}
       <div class="storm-hero">
         <h1 style="margin:0;color:#fff;font-size:28px;">STORM DAMAGE CHECKLIST</h1>
-        <p style="color:${A};margin:12px 0 0;font-size:16px;">Free Inspection Reference Guide</p>
+        <p style="color:${A};margin:12px 0 0;font-size:16px;">${nbdOr('Free Roof Check', 'Free Inspection')} Reference Guide</p>
         ${(d.stormType || d.stormDate) ? `<p style="margin:10px 0 0;font-size:14px;font-weight:600;color:#fff;">
           ${d.stormType ? `${esc(d.stormType)} Storm` : 'Storm Event'}${d.stormDate ? ` &middot; ${esc(d.stormDate)}` : ''}</p>` : ''}
         <p style="margin:16px 0 0;font-size:13px;opacity:0.85;max-width:500px;margin-left:auto;margin-right:auto;">
           After a storm, use this checklist to identify potential damage to your property.
-          Mark anything you notice and contact us for a professional inspection — always free, always no obligation.</p>
+          Mark anything you notice and contact us for a ${nbdOr('Free Roof Check, always with no obligation', 'professional inspection — always free, always no obligation')}.</p>
       </div>
 
       ${sections.map(s => `<div class="check-section">
@@ -2287,7 +2289,7 @@
       <div class="section" style="background:${A};color:#fff;padding:28px;border-radius:12px;text-align:center;">
         <div style="font-size:20px;font-weight:700;">Found Damage? We Can Help.</div>
         <div style="font-size:14px;margin-top:8px;opacity:0.9;">
-          Schedule your free, no-obligation inspection today.</div>
+          Schedule your ${nbdOr('Free Roof Check today. No obligation', 'free, no-obligation inspection today')}.</div>
         <div style="font-size:22px;font-weight:700;margin-top:12px;">${esc(d.emergencyPhone) || C.phone}</div>
         <div style="font-size:13px;margin-top:4px;opacity:0.8;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2296,7 +2298,7 @@
 
       <p style="font-size:10px;color:#999;text-align:center;margin-top:20px;">
         This checklist is for reference only and does not constitute a professional inspection.
-        ${C.name} recommends a qualified, insured roofer inspect any suspected damage. We provide free inspections with no obligation.</p>
+        ${C.name} recommends a qualified, insured roofer inspect any suspected damage. We provide ${nbdOr('a Free Roof Check', 'free inspections')} with no obligation.</p>
     `);
   };
 
@@ -2393,7 +2395,7 @@
         Publicly available, independently verifiable government weather data — not a paid third-party
         weather-verification service. This report documents recorded storm activity near the property;
         it is not an inspection and does not determine whether damage occurred or whether a claim will
-        be approved. A free on-site inspection is the next step to confirm actual roof condition.
+        be approved. A ${nbdOr('Free Roof Check', 'free on-site inspection')} is the next step to confirm actual roof condition.
       </p>
 
       ${(() => {
@@ -2408,8 +2410,8 @@
           ? (hasNotable ? 'Verified storm activity near this property.' : 'Some storm activity on record — mostly minor.')
           : 'No storm reports on file for this property in the lookback window.';
         const body = c.total > 0
-          ? 'The next step is a free, no-obligation roof inspection to document any damage.'
-          : 'That doesn’t rule out damage — a free on-site inspection is still the only way to know for sure.';
+          ? nbdOr('The next step is a Free Roof Check to document any damage. No obligation.', 'The next step is a free, no-obligation roof inspection to document any damage.')
+          : nbdOr('That doesn’t rule out damage — a Free Roof Check is still the only way to know for sure.', 'That doesn’t rule out damage — a free on-site inspection is still the only way to know for sure.');
         return `<div class="section" style="background:${A};color:#fff;padding:24px;border-radius:12px;text-align:center;">
         <div style="font-size:18px;font-weight:700;">${esc(headline)}</div>
         <div style="font-size:13px;margin-top:6px;opacity:.9;">${esc(body)}</div>
@@ -2440,7 +2442,7 @@
     const steps = [
       { num:1, title:'Document the Damage', desc:'Take photos and video of all visible damage from multiple angles. Include wide shots and close-ups. Note the date and time of the storm.', icon:'📸' },
       { num:2, title:'Keep Your Claim Papers Together', desc:'Your insurer gave you a claim number when you submitted your claim. Keep it with your policy and every letter your insurer sends you.', icon:'📁' },
-      { num:3, title:'Schedule Your Free Inspection', desc:'Call us to schedule a no-cost professional inspection. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
+      { num:3, title:nbdOr('Schedule Your Free Roof Check', 'Schedule Your Free Inspection'), desc:nbdOr('Call us to schedule a Free Roof Check.', 'Call us to schedule a no-cost professional inspection.') + ' We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
       { num:4, title:'The Adjuster’s Visit', desc:'Your insurance company will send an adjuster to assess the damage. If you ask us to, we can be at the home to point out the damage we documented.', icon:'🤝' },
       { num:5, title:'Review the Estimate', desc:'Once the insurance company issues its estimate, we compare it with our own repair estimate. If items are missing, we give you our estimate and supporting photos, and you decide what to send your insurer.', icon:'📋' },
       { num:6, title:'Approve & Schedule', desc:'Once you have your insurer’s decision and approve the scope of work, we handle scheduling, permits and coordination for the repair.', icon:'✅' },
@@ -2517,7 +2519,7 @@
 
       <div class="section" style="background:${A};color:#fff;padding:28px;border-radius:12px;text-align:center;">
         <div style="font-size:20px;font-weight:700;">Ready to Get Started?</div>
-        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your free inspection. We will walk you through every step.</div>
+        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your ${nbdOr('Free Roof Check', 'free inspection')}. We will walk you through every step.</div>
         <div style="font-size:22px;font-weight:700;margin-top:12px;">${C.phone}</div>
         <div style="font-size:13px;margin-top:4px;opacity:0.8;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2573,13 +2575,13 @@
           ${LOGO_URL ? `<img class="hanger-logo" src="${LOGO_URL}" alt="${C.name}"/>` : ''}
           <div style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:${A};margin-bottom:8px;">
             WE'RE IN YOUR NEIGHBORHOOD</div>
-          <h2 style="margin:0;font-size:22px;color:#fff;line-height:1.3;">${d.headline ? esc(d.headline) : 'FREE ROOF<br>INSPECTION'}</h2>
+          <h2 style="margin:0;font-size:22px;color:#fff;line-height:1.3;">${d.headline ? esc(d.headline) : nbdOr('FREE ROOF<br>CHECK', 'FREE ROOF<br>INSPECTION')}</h2>
           <p style="margin:12px 0 0;font-size:13px;opacity:0.85;">${isNbdDoc() ? 'No cost. No obligation. No big deal.' : 'No cost. No obligation.'}</p>
         </div>
         <div class="hanger-body">
           <p style="font-size:13px;color:#555;margin:0 0 16px;line-height:1.6;">
             Hi Neighbor! ${String(d.nearbyJobAddress || '').trim() ? 'Our crew is working on a project nearby. While we are in the area, we would be happy' : 'We would be happy'}
-            to provide a complimentary roof and exterior inspection at no cost to you.</p>
+            to provide a ${nbdOr('Free Roof Check', 'complimentary roof and exterior inspection')} at no cost to you.</p>
 
           <div style="font-size:11px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">
             Our Services</div>
@@ -2647,7 +2649,7 @@
         <div class="mailer-body">
           <p style="font-size:14px;color:#333;line-height:1.7;margin:0 0 20px;">
             Whether your home was affected by the same storm or you have been thinking about an upgrade,
-            we would love the opportunity to take a look. Our inspections are always free, and there is
+            we would love the opportunity to take a look. ${nbdOr('The Roof Check is', 'Our inspections are')} always free, and there is
             never any pressure or obligation.</p>
 
           <div style="background:#fff8f5;border-radius:8px;padding:16px;border-left:4px solid ${A};margin-bottom:20px;">
@@ -2658,7 +2660,7 @@
           </div>
 
           <div style="text-align:center;padding:20px;background:${A};border-radius:8px;color:#fff;">
-            <div style="font-size:18px;font-weight:700;">${esc(d.ctaText || 'Schedule Your Free Inspection')}</div>
+            <div style="font-size:18px;font-weight:700;">${esc(d.ctaText || nbdOr('Schedule Your Free Roof Check', 'Schedule Your Free Inspection'))}</div>
             <div style="font-size:22px;font-weight:700;margin-top:8px;">${C.phone}</div>
             <div style="font-size:13px;margin-top:4px;opacity:0.9;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
           </div>
@@ -2731,7 +2733,7 @@
       <div class="section" style="text-align:center;margin-top:28px;">
         <div style="font-size:18px;font-weight:700;color:${S};">Join Our Growing List of Happy Homeowners</div>
         <div style="font-size:14px;color:#555;margin-top:8px;">
-          Schedule your free inspection and see why our customers love working with us.</div>
+          Schedule your ${nbdOr('Free Roof Check', 'free inspection')} and see why our customers love working with us.</div>
         <div style="font-size:22px;font-weight:700;color:${A};margin-top:12px;">${C.phone}</div>
         <div style="font-size:13px;color:#666;margin-top:4px;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>

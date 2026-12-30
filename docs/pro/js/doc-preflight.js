@@ -381,7 +381,10 @@
     '(859) 420-7382': function (b) { return (b.contact && b.contact.phone) || ''; },
     'info@nobigdealwithjoedeal.com': function (b) { return (b.contact && b.contact.email) || ''; },
     'NBD Inspector': function (b) { var n = b.legalName || b.displayName || ''; return n ? n + ' Inspector' : 'Inspector'; },
-    'Joe Deal': function () { return ''; }
+    'Joe Deal': function () { return ''; },
+    // NBD's name for its free visit (Joe, 2026-12-29); another company keeps the generic words.
+    'Free Roof Check — No Obligation': function () { return 'Free Roof Inspection — No Obligation'; },
+    'Schedule your Free Roof Check today': function () { return 'Schedule your free storm damage inspection today'; }
   };
   function tenantLiteral(key, lit) {
     if (!Object.prototype.hasOwnProperty.call(NBD_IDENTITY_LITERALS, lit)) return lit;
@@ -1807,7 +1810,7 @@
           id: 'company', title: 'Company Info', collapsed: false,
           fields: COMPANY_SECTION_FIELDS.concat([
             { key: 'headline', label: 'Headline', type: 'text',
-              source: 'literal:Free Roof Inspection — No Obligation', persist: PERSIST.DOCUMENT },
+              source: 'literal:Free Roof Check — No Obligation', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services', type: 'textarea', rows: 2,
               source: 'literal:Storm damage repair • Roof replacement • Gutters',
               persist: PERSIST.DOCUMENT },
@@ -1834,7 +1837,7 @@
             { key: 'neighborhoodName', label: 'Neighborhood Name', type: 'text',
               source: 'literal:', persist: PERSIST.DOCUMENT, placeholder: 'Defaults to Affected Area' },
             { key: 'ctaText', label: 'Call to Action', type: 'text',
-              source: 'literal:Schedule your free storm damage inspection today', persist: PERSIST.DOCUMENT }
+              source: 'literal:Schedule your Free Roof Check today', persist: PERSIST.DOCUMENT }
           ]
         },
         { id: 'company', title: 'Company Info', collapsed: true, fields: COMPANY_SECTION_FIELDS }

@@ -984,14 +984,15 @@ async function loadCustomerData(id) {
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
+      const _visitAsk = window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection';
       const ASK = {
-        inspection: 'set up a free roof inspection',
+        inspection: _visitAsk,
         question:   'answer your roofing questions on a quick 15-minute call',
         adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
         interior:   'get you an interior repair estimate',
-        lexington:  'set up a free roof inspection'
+        lexington:  _visitAsk
       };
 
       const applyBookingKind = (kind) => {
