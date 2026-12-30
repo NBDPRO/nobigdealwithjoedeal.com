@@ -202,7 +202,7 @@ html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
   html.cfe .container > .cfe-head { margin-top: 14px; margin-bottom: 12px; }
 
   html.cfe .container > .cfe-tree {
-    position: fixed; z-index: var(--z-overlay, 10000); left: 0; top: 0; bottom: 0; width: min(320px, 86vw); height: auto; margin: 0; visibility: hidden;
+    position: fixed; z-index: var(--z-overlay, 10000); left: 0; top: 0; align-self: auto; box-sizing: border-box; width: min(320px, 86vw); height: 100vh; height: 100dvh; margin: 0; visibility: hidden;
     padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(24px + env(safe-area-inset-bottom, 0px)) !important; background: var(--s);
     transform: translateX(-102%); transition: transform var(--ui-dur-sheet, 300ms) var(--ui-ease-enter, ease-out), visibility 0s var(--ui-dur-sheet, 300ms);
   }
