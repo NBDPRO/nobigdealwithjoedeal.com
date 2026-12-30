@@ -486,6 +486,9 @@ exports.createReportShareToken = onCall(
 
     // Optionally email the homeowner the link. The rep may pass an explicit
     // `email`; otherwise resolve the lead's email from the report's leadId.
+    // A filed photo report is never emailed on its own (2026-12-29): its button
+    // says "Share link" and copies one, so a customer is emailed only when the
+    // caller names the address. The /reports button tells the rep it emails.
     // Best-effort — the token is already minted, so a mail failure surfaces to
     // the rep (emailed:false) without losing the link.
     let toEmail = (typeof d.email === 'string' && EMAIL_RE.test(d.email.trim())) ? d.email.trim() : '';
@@ -502,7 +505,7 @@ exports.createReportShareToken = onCall(
         }
       } catch (e) { logger.warn('[createReportShareToken] lead email lookup failed', { err: e.message }); }
     }
-    if (!toEmail) toEmail = subjectLeadEmail;
+    if (!toEmail && !wantsLeadDoc) toEmail = subjectLeadEmail;
     // The greeting names the lead only when the lead is who is being emailed.
     if (toEmail && subjectLeadEmail && AR.normEmail(toEmail) === AR.normEmail(subjectLeadEmail)) firstName = leadFirstName;
 

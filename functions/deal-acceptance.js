@@ -238,7 +238,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token } });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -263,8 +263,9 @@ exports.createDealAcceptToken = onCall(
  * freshEstimateLink) both come here, so a refreshed link is checked like the
  * first one. The caller has already decided who may act on the deal and
  * refused an accepted one.
- *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, sender, save? }
+ *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, sender, pick?, save? }
  *     sender { uid, token } of the person sending, for the price floor (quote-floor.js)
+ *     pick  the last day the rep picked, 'YYYY-MM-DD'; the quote takes it as its date
  *     uid   whose settings the checks read (the deal's owner on a refresh)
  *     save  (ref, doc, expiresAt) => Promise, to write the token together
  *           with other documents; default: the token alone
@@ -469,11 +470,9 @@ async function mintDealLink(db, o) {
   }
 
   const now = Date.now();
-  // Link life is a company setting since 2026-10-03
-  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30
-  // since 2026-12-28, the days an estimate is good for): stuck leads median 46
-  // days in an estimate stage, so a 14-day link was usually dead by the time
-  // the homeowner came back to it.
+  // The link ends on the rep's pick, or the quote's own last day (Joe,
+  // 2026-12-28). Only a deal with no quote behind it uses the company setting
+  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30).
   let ttlDays = ESL.DEAL_LINK_DEFAULT_DAYS;
   let timeZone = null;   // the company's own, for the date the page prints (restampValidUntil)
   try {
@@ -481,9 +480,9 @@ async function mintDealLink(db, o) {
     ttlDays = ESL.dealLinkDays(cp.exists ? cp.data() : null);
     timeZone = KyLaw.resolveTimeZone(cp.exists ? cp.data() : null);
   } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
-  // Never past the quote's own last day (Joe, 2026-12-28).
-  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, timeZone });
-  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, pick: o.pick, timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse, end.ended ? { quoteEnded: end.ended } : undefined);
+  if (end.setDay) await require('./esign-io').setQuoteDay(db, estimateId, dealEstimate, end.setDay);
   ttlDays = end.days;
   const expiresAt = Timestamp.fromMillis(end.ms);
   const token = mintToken();

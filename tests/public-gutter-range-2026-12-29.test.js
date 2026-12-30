@@ -2,11 +2,9 @@
 /**
  * The Instant Estimate's gutter range (2026-12-29).
  *
- * The page kept its old gutter figures when Joe raised his gutter prices, so a
- * homeowner was shown a low end he no longer sells at. His own prices stay out
- * of this public repo, so this cannot compare against them; it holds what can
- * be checked here: one range under both gutter names, a low end that is not the
- * old one, and a headline that is that range times the feet.
+ * The page shows whole-job totals, and its public code holds nothing else: no
+ * price per foot, and no gutter length to work one out from (Joe, Dec 29). This
+ * runs the page's own code and checks what a visitor sees for each home size.
  *
  *   node tests/public-gutter-range-2026-12-29.test.js
  */
@@ -24,20 +22,23 @@ const from = tool.indexOf('const PRICING = {'), to = tool.indexOf('// Human labe
 if (from < 0 || to < from) throw new Error('the pricing tables moved');
 const shipped = [tool.slice(from, to)]
   .concat(['roundTo25', 'ballparkMaterialKey', 'priceRangeForFunnel'].map((n) => kit.sliceFn(tool, n, { unique: true })))
-  .concat('this.T = { PRICING, SIZE_GUTTER_LF, priceRangeForFunnel };').join('\n');
-function visitor(answers) {
-  const box = vm.createContext({ funnelData: Object.assign({ service: 'gutter-replacement' }, answers) });
+  .concat('this.T = { PRICING, priceRangeForFunnel };').join('\n');
+function totals(size, material) {
+  const box = vm.createContext({ funnelData: { service: 'gutter-replacement', roofType: material } });
   vm.runInContext(shipped, box);
-  return box.T;
+  const r = box.T.priceRangeForFunnel(size);
+  return [r.min, r.max].join('-');
 }
-const { PRICING, SIZE_GUTTER_LF } = visitor();
-const g = PRICING.gutters;
-ok('one range under both gutter names', String(g.aluminum) === String(g.seamless), JSON.stringify(g));
-ok('a real range', g.seamless[0] > 0 && g.seamless[1] > g.seamless[0]);
-ok('the low end is above the old one', g.seamless[0] > 14, String(g.seamless[0]));
-for (const size of ['small', 'typical', 'large', 'not_sure']) {
-  const r = visitor().priceRangeForFunnel(size), lf = SIZE_GUTTER_LF[size];
-  ok(size + ': the headline is the range times ' + lf + ' ft', Math.abs(r.min - g.seamless[0] * lf) <= 12.5 && Math.abs(r.max - g.seamless[1] * lf) <= 12.5, JSON.stringify(r));
+const SHOWN = { small: '2200-3000', typical: '3400-4600', large: '5100-6900', not_sure: '3400-4600' };
+for (const size of Object.keys(SHOWN)) {
+  ok(size + ': the total a visitor sees', totals(size, 'seamless') === SHOWN[size], totals(size, 'seamless'));
+  ok(size + ': the same for either gutter name, or none', totals(size, 'aluminum') === SHOWN[size] && totals(size) === SHOWN[size]);
 }
+const box = vm.createContext({ funnelData: {} });
+vm.runInContext(shipped, box);
+const nums = JSON.stringify(box.T.PRICING.gutters).match(/\d+/g).map(Number);
+ok('the gutter table holds job totals only', nums.length === 6 && nums.every((n) => n >= 1000), nums.join(','));
+ok('no gutter length ships with the page', !/GUTTER_LF|linear f(ee|oo)t|lineal/i.test(tool));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

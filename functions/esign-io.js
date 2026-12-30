@@ -29,10 +29,6 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
 const SIGN_URL_BASE = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=';
-// A quote or a contract: as long as an estimate is good for (Joe, 2026-12-28; 14 before), and never past the quote's own
-// last day (esign-logic.js linkEnd). Any other uploaded PDF keeps 14. A link already out keeps its own date.
-const TTL_DAYS = 30;
-const OTHER_TTL_DAYS = 14;
 
 // 32-char no-confusable alphabet (no 0/O, 1/I/L) — same as portal.js.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -200,28 +196,42 @@ async function retireOtherOffers(db, o) {
 /**
  * Mint a single-use link for ONE signer, revoking any other live link on the
  * envelope first (one live link per envelope, always — the signer whose turn
- * it is). Returns { token, link, expiresAtMs, ttlDays }. A quote past its last day
- * is refused (failed-precondition) before any live link is touched.
+ * it is). Returns { token, link, expiresAtMs }. It ends on the last day
+ * the rep picked, or the quote's own, or 30 days out (esign-logic.js linkEnd).
+ * A quote past its last day is refused before any live link is touched.
+ *   opts.pick      'YYYY-MM-DD', the rep's pick; the quote takes it as its date
+ *   opts.endsAtMs  the next signer's link: the same end as the first signer's
  */
-async function mintSignerLink(db, envelopeId, env, signer) {
+async function mintSignerLink(db, envelopeId, env, signer, opts) {
+  const o = opts || {};
   let est = null;
   if (env.kind === 'estimate' && env.estimateId) {
     const es = await db.doc(`estimates/${env.estimateId}`).get();
     est = es.exists ? (es.data() || {}) : null;
   }
-  // An uploaded PDF is a contract when it carries the cancellation forms (esign-setup.js finds or asks that).
-  const contract = env.kind === 'estimate' || env.cancelFormsIncluded === true;
-  const end = ESL.linkEnd({ nowMs: Date.now(), days: contract ? TTL_DAYS : OTHER_TTL_DAYS, est, timeZone: env.timeZone });
-  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+  const nowMs = Date.now();
+  const end = ESL.linkEnd({ nowMs, est, pick: o.pick, timeZone: env.timeZone });
+  const same = Number(o.endsAtMs) > nowMs;
+  if (end.refuse && !same) throw new HttpsError('failed-precondition', end.refuse);
+  if (end.setDay) await setQuoteDay(db, env.estimateId, est, end.setDay);
   await revokeLiveTokens(db, envelopeId);
   const token = mintToken();
-  const expiresAtMs = end.ms;
+  const expiresAtMs = same ? Number(o.endsAtMs) : end.ms;
   await db.doc(`esign_tokens/${token}`).set({
     envelopeId, ownerUid: env.ownerUid, leadId: env.leadId,
     signerId: signer.id,
     status: 'pending', mintedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(expiresAtMs),
   });
-  return { token, link: SIGN_URL_BASE + token, expiresAtMs, ttlDays: end.days };
+  return { token, link: SIGN_URL_BASE + token, expiresAtMs };
+}
+
+/** The rep picked a new last day while sending: the quote prints that day too, so the two never disagree. */
+async function setQuoteDay(db, estimateId, est, ymd) {
+  await db.doc(`estimates/${estimateId}`).update({
+    validThrough: ymd,
+    ...(est && est.quickQuote ? { validUntil: ymd, 'quickQuote.validThrough': ymd } : {}),   // quick-quote-logic.js estimateRecord
+    updatedAt: FieldValue.serverTimestamp(),
+  });
 }
 
 /** Email a signer their link. Returns { emailed, stubbed, error }. Never throws. */
@@ -230,7 +240,7 @@ async function emailLink(env, signer, link, opts) {
   try {
     const m = ESL.linkEmail({
       brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: signer.name, title: env.title, link,
-      ttlDays: (opts && opts.ttlDays) || TTL_DAYS, reminder: !!(opts && opts.reminder),
+      endsAtMs: opts && opts.endsAtMs, timeZone: env.timeZone, reminder: !!(opts && opts.reminder),
     });
     const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html }, { tenantKey: env.companyId || env.ownerUid });
     return Object.assign({ error: null }, r);
@@ -304,6 +314,6 @@ async function notifyRep(db, env, n) {
 }
 
 module.exports = {
-  RESEND_API_KEY, EMAIL_FROM, SIGN_URL_BASE, TTL_DAYS,
+  RESEND_API_KEY, EMAIL_FROM, SIGN_URL_BASE, setQuoteDay,
   mintToken, sha256, inEmulator, sendMail, revokeLiveTokens, retireEnvelope, retireOtherOffers, mintSignerLink, emailLink, syncEstimate, notifyRep, customerOwnerOf,
 };

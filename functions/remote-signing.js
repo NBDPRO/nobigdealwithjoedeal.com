@@ -728,19 +728,24 @@ exports.createSignRequest = onCall(
       if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     }
 
-    let quoteZone = null;   // the quote's last day ends at midnight where the company is
-    if (quote) {
+    // A proposal prints its own last day, so its link ends that day whatever the quote says now.
+    const printed = docMeta.type === 'proposal' && typeof docMeta.validThrough === 'string' ? { validThrough: docMeta.validThrough } : null;
+    let quoteZone = null;   // the last day ends at midnight where the company is
+    if (lead.companyId || lead.userId) {
       try {
         const zs = await db.doc(`companyProfile/${lead.companyId || lead.userId}`).get();
         quoteZone = KyLaw.resolveTimeZone(zs.exists ? zs.data() : null);
       } catch (e) { logger.warn('[createSignRequest] time zone read failed', { leadId, err: e.message }); }
     }
     const now = Date.now();
-    // Q61: 14 days, only for a caller with docSignPanelV1. A contract is signed at the estimate's price, so its link lasts
-    // the estimate's 30 days and never past its last day (Joe, 2026-12-28).
-    const end = ESL.linkEnd({ nowMs: now, days: signPanelOn ? (isContract ? 30 : 14) : 7, est: quote, timeZone: quoteZone });
-    if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
-    const ttlDays = end.days;
+    // The last day the rep picked, or the quote's own for a contract, or 30 days out (Joe, 2026-12-28; esign-logic.js linkEnd).
+    if (printed && d.validThrough && d.validThrough !== printed.validThrough) {
+      throw new HttpsError('failed-precondition', 'This proposal prints its own last day. Make a new proposal with the day you want, then send that one. Nothing was sent.');
+    }
+    const end = ESL.linkEnd({ nowMs: now, est: printed || quote, pick: printed ? null : d.validThrough, timeZone: quoteZone });
+    if (end.refuse) throw new HttpsError('failed-precondition', !printed ? end.refuse : end.tooFar
+      ? 'The last day printed on this proposal is more than a year from now. Make a new proposal with a last day no more than a year from now, then send that one. Nothing was sent.'
+      : 'The last day printed on this proposal has passed. Make a new proposal with a new last day, then send that one. Nothing was sent.');
     const expiresAt = Timestamp.fromMillis(end.ms);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
@@ -829,6 +834,7 @@ exports.createSignRequest = onCall(
       if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
     }
 
+    if (end.setDay) await require('./esign-io').setQuoteDay(db, lead.primaryEstimateId, quote, end.setDay);
     await db.doc(`doc_sign_tokens/${token}`).set({
       leadId,
       docId,
@@ -922,7 +928,7 @@ exports.createSignRequest = onCall(
           <p style="text-align:center;margin:28px 0;">
             <a href="${escHtml(link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
           </p>
-          <p style="font-size:12px;color:#666;">This secure link expires in ${ttlDays} day${ttlDays === 1 ? '' : 's'} and can only be used once. If you didn't expect this, you can ignore the email.</p>
+          <p style="font-size:12px;color:#666;">This secure link ends on ${escHtml(ESL.linkDayLabel(expiresAt.toMillis(), quoteZone))} and can only be used once. If you didn't expect this, you can ignore the email.</p>
         </div>`,
       });
       // Resend resolves { data: null, error } on an API-level rejection
