@@ -542,6 +542,20 @@ window.NBDDocGen = {
   },
 
   /** A user-supplied string with its "{{" separated (zero-width space): it cannot be read as an unfilled token or merged later. */
+  // The estimate's lines with only the numbers the rep chose to show (doc-preflight.js, estimate-line-view.js), for the
+  // proposal and the contract. A number that is off is not in the rows. `lastRow` = { label, html } for the price row.
+  _pickedLinesTable(picked, lastRow) {
+    const s = picked.show, amt = picked.amounts || !!lastRow, t = (v) => this._escHtml(this._noTok(v || ''));
+    const cell = (on, v, bold) => (on ? `<td class="price-column">${bold ? `<strong>${t(v)}</strong>` : t(v)}</td>` : '');
+    const rows = picked.rows.map((r) => {
+      const sum = r.k !== 'line';
+      return `<tr><td>${sum ? `<strong>${t(r.desc)}</strong>` : t(r.desc)}</td>${cell(s.qty, r.qty)}${cell(s.unit, r.rate)}${cell(amt, r.amount, sum)}</tr>`;
+    }).join('');
+    const span = 1 + (s.qty ? 1 : 0) + (s.unit ? 1 : 0);
+    return `<table><thead><tr><th>Description</th>${s.qty ? '<th class="price-column">Qty</th>' : ''}${s.unit ? '<th class="price-column">Unit Price</th>' : ''}${amt ? '<th class="price-column">Amount</th>' : ''}</tr></thead><tbody>${rows}${
+      lastRow ? `<tr class="total-row"><td colspan="${span}" class="price-column">${this._escHtml(lastRow.label)}</td><td class="price-column">${lastRow.html}</td></tr>` : ''}</tbody></table>`;
+  },
+
   _noTok(v) { return String(v == null ? '' : v).split('{{').join('{\u200b{'); },
 
   /**
@@ -859,9 +873,9 @@ window.NBDDocGen = {
     inspectionHomeowner:   { name: 'Roof Condition Report (Homeowner)', template: 'renderInspectionHomeowner',
                              defaultSigners: [
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
-                               { role: 'rep',       label: 'NBD Inspector',                   required: true },
+                               { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
-    inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
+    inspectionInsurance:   { name: 'Roof Condition Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
     // document-generator-templates.js. Each produces a fully branded,
     // professional document specific to its purpose. Falls back to
@@ -1115,7 +1129,14 @@ window.NBDDocGen = {
       }
     }
 
-    let html = this.getHTML(type, data);
+    let html;
+    try { html = this.getHTML(type, data); }
+    catch (e) {
+      // A paper that refuses to print says why (claim wording on a priced line).
+      if (!e || !e.nbdStop) throw e;
+      if (typeof showToast === 'function') showToast(e.message, 'error'); else console.error(e.message);
+      return;
+    }
     if (html && hasSigners) {
       html = this._injectSignatureAssets(html);
     }
@@ -1246,6 +1267,8 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
+                // The last day this proposal prints; its signing link ends then (remote-signing.js).
+                ...(type === 'proposal' && /^\d{4}-\d{2}-\d{2}$/.test(String(data.validThrough || '')) ? { validThrough: data.validThrough } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null
@@ -1310,6 +1333,7 @@ window.NBDDocGen = {
         signerPhoneDefault: (data.customer && data.customer.phone) || '',
         signerNameDefault: (data.customer && data.customer.name) || '',
         docLabel: typeName,
+        docType: type,
         leadId: _leadIdEarly,
         onSave: async () => {
           // Persistence already kicked off in the background via
@@ -1430,6 +1454,7 @@ window.NBDDocGen = {
       opts: {
         leadId,
         docLabel: typeName,
+        docType: type,
         savedSigs: await this._fetchSavedSignatures(leadId),
         ...(consent ? { consent } : {}),
         signerEmailDefault: lead.email || '',
@@ -1497,6 +1522,7 @@ window.NBDDocGen = {
     const payload = { leadId, docId, signerEmail, signerName: signerName || '' };
     // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
     if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
+    if (sendOpts && sendOpts.validThrough) payload.validThrough = sendOpts.validThrough;   // the last day the rep picked (send-term.js)
     const res = await window._httpsCallable(window._functions, 'createSignRequest')(payload);
     return res && res.data;
   },
@@ -1903,6 +1929,7 @@ window.NBDDocGen = {
       }));
       const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
       const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
+      const picked = data.customerLines || null;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
@@ -1920,7 +1947,7 @@ window.NBDDocGen = {
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
-        coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
+        coverSub:     (picked && !picked.show.line ? 'Your invoice, with' : 'Itemized invoice with') + ' payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
           { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
@@ -1934,7 +1961,8 @@ window.NBDDocGen = {
         invoice: {
           number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
-        lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
+        // The estimate's line picks: the picked rows and no other line, so a number left out is not sent.
+        lines: picked ? [] : lines, picked, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
         payUrl: data.payUrl || null,
       };
@@ -3499,6 +3527,9 @@ window.NBDDocGen = {
         <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
+    if (merged.customerLines) {
+      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST', html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
+    }
 
     // Build scope list
     let scopeHTML = '<ul class="scope-list">';
@@ -3684,7 +3715,13 @@ window.NBDDocGen = {
     // it covers, not just a lump-sum price. Built directly (not via {{token}}) so
     // values are _escHtml-escaped here; hidden when the rep entered no items.
     let lineItemsTableHTML = '';
-    if (Array.isArray(merged.lineItems) && merged.lineItems.length) {
+    if (merged.customerLines) {
+      lineItemsTableHTML = `
+              <div class="section">
+                <strong>${merged.customerLines.amounts ? 'Itemized Scope &amp; Pricing:' : 'Itemized Scope:'}</strong>
+                ${this._pickedLinesTable(merged.customerLines, null)}
+              </div>`;
+    } else if (Array.isArray(merged.lineItems) && merged.lineItems.length) {
       const _money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const rows = merged.lineItems.map((it) => {
         const unitPrice = (it.unitPrice != null ? it.unitPrice : (it.rate != null ? it.rate : it.price)) || 0;
@@ -3902,10 +3939,10 @@ window.NBDDocGen = {
       homeownerName: '',
       address: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      // Tenant-aware default: NBD → 'NBD Inspector' (byte-identical); a non-NBD
-      // tenant that left the inspector name blank → '<their seal> Inspector',
-      // never 'NBD Inspector'. Real data.inspectorName still overrides this.
-      inspectorName: this._deBrandSignerLabel('NBD Inspector'),
+      // Nobody is called an inspector on this paper (2026-12-29): a roofing
+      // contractor checks a roof, a licensed home inspector does a home
+      // inspection. The signature line names the company's own signer.
+      inspectorName: '',
       // No fabricated assessments/grades/prices: this report renders ONLY what the
       // inspector entered in the pre-flight modal (overallDescription, roof &
       // gutter notes, recommendations note, photos). Blank defaults so a field the
@@ -3946,7 +3983,7 @@ window.NBDDocGen = {
     } else if (merged.recommendationsNote) {
       recommendationsHTML = `<div class="summary-text">${this._escHtml(merged.recommendationsNote)}</div>`;
     } else {
-      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this inspection.</div>';
+      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this roof check.</div>';
     }
 
     const inspectionHTML = `
@@ -3955,7 +3992,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Inspection Report</title>
+        <title>${this._docTitleCompany()} - Roof Condition Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -3966,12 +4003,12 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Home Inspection Report</div>
+          <div class="document-title">Roof Condition Report</div>
 
           <div class="document-subtitle">
             <div><strong>Property:</strong> {{address}}</div>
             <div><strong>Homeowner:</strong> {{homeownerName}}</div>
-            <div><strong>Inspection Date:</strong> {{inspectionDate}}</div>
+            <div><strong>Date checked:</strong> {{inspectionDate}}</div>
             ${merged.roofType ? `<div><strong>Roof Type:</strong> {{roofType}}</div>` : ''}
             ${merged.roofAge ? `<div><strong>Roof Age:</strong> {{roofAge}} years</div>` : ''}
             ${merged.squareFootage ? `<div><strong>Square Footage:</strong> {{squareFootage}} sq ft</div>` : ''}
@@ -4011,6 +4048,8 @@ window.NBDDocGen = {
               ${recommendationsHTML}
             </div>
 
+            <p><small>This report was prepared by a roofing contractor and covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.</small></p>
+
             <!-- NEXT STEPS -->
             <div class="section" style="background-color: ${this._resolveCompany().colors.lightGray}; border-left: 3px solid ${this._resolveCompany().colors.primary}; padding: 0.15in;">
               <div class="section-title">Next Steps</div>
@@ -4019,13 +4058,14 @@ window.NBDDocGen = {
               </div>
             </div>
 
-            <!-- INSPECTOR INFO -->
+            <!-- WHO CHECKED THE ROOF -->
             <div class="section">
-              <div class="section-title">Inspector Information</div>
+              <div class="section-title">Signatures</div>
+              ${merged.inspectorName ? `<p>Checked by: ${this._escHtml(merged.inspectorName)}</p>` : ''}
               ${this.renderSignatureBlock(
                 (Array.isArray(data.signers) && data.signers.length)
                   ? data.signers
-                  : ['Inspector']
+                  : ['Authorized NBD Representative']
               )}
             </div>
           </div>
@@ -4061,7 +4101,7 @@ window.NBDDocGen = {
       dateOfLoss: '',
       propertyAddress: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      inspectorName: 'NBD Damage Assessor',
+      inspectorName: '',
       damageType: '',
       damageNotes: '',
       scopeItems: [],
@@ -4081,13 +4121,24 @@ window.NBDDocGen = {
     // and $0.00. The homeowner is the claimant; the typed cost is the cost.
     if (!merged.claimantName) merged.claimantName = merged.homeownerName || '';
     const _repairCostText = this._moneyText(merged.estimatedRepairCost || merged.totalPrice || '');
+    // This paper goes to the insurer, so the assessor's own words pass the
+    // claim-wording filter first (2026-12-29). No filter, no paper.
+    const _claimText = (text, field) => {
+      const s = String(text == null ? '' : text);
+      if (!s.trim()) return s;
+      const CW = window.NBDClaimWording;
+      if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; claim paper not generated');
+      return CW.cleanPaperText(s, field);
+    };
+    merged.damageType = _claimText(merged.damageType, 'the damage type');
+    merged.damageNotes = _claimText(merged.damageNotes, 'the damage notes');
 
     // Restoration scope — render the assessor's scope items (array or newline
     // text); never the old hardcoded 7-item list.
     const _scopeArr = Array.isArray(merged.scopeItems)
       ? merged.scopeItems
       : (merged.scopeItems ? String(merged.scopeItems).split(/\r?\n/) : []);
-    const scopeListHTML = _scopeArr.map(s => String(s).trim()).filter(Boolean)
+    const scopeListHTML = _scopeArr.map(s => _claimText(s, 'the scope').trim()).filter(Boolean)
       .map(s => `<li>${this._escHtml(s)}</li>`).join('')
       || '<li style="color:#888;">Restoration scope to be determined.</li>';
     // Real damage photos the assessor selected (never the 6 empty placeholders).
@@ -4099,7 +4150,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Roof Damage Report</title>
+        <title>${this._docTitleCompany()} - Roof Condition Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -4110,7 +4161,7 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Roof Damage Report</div>
+          <div class="document-title">Roof Condition Report</div>
 
           <div class="document-subtitle">
             <div><strong>Claim Number:</strong> {{claimNumber}}</div>
@@ -4125,15 +4176,15 @@ window.NBDDocGen = {
                 <strong>Claimant Name:</strong> {{claimantName}}<br/>
                 <strong>Property Address:</strong> {{address}}<br/>
                 <strong>Claim Number:</strong> {{claimNumber}}<br/>
-                <strong>Inspection Date:</strong> {{inspectionDate}}
+                <strong>Date checked:</strong> {{inspectionDate}}
               </div>
             </div>
 
             <!-- DAMAGE ASSESSMENT -->
             <div class="section">
-              <div class="section-title">Damage Assessment & Cause</div>
+              <div class="section-title">Conditions Observed</div>
               <div style="margin: 0.1in 0;">
-                ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
+                ${merged.damageType ? `<strong>Reported condition:</strong> {{damageType}}<br/>` : ''}
                 <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
               </div>
               ${merged.damageNotes ? `<div class="summary-text" style="margin-top: 0.1in;">
@@ -4163,13 +4214,14 @@ window.NBDDocGen = {
               </div>
             </div>
 
-            <!-- RESTORATION CERTIFICATION -->
+            <!-- CONTRACTOR STATEMENT -->
             <div class="section">
-              <div class="section-title">Assessor Certification</div>
+              <div class="section-title">Contractor Statement</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
-                I certify that I have personally inspected the subject property and that the damages, measurements, and repair estimates contained in this report are accurate to the best of my knowledge and belief.
+                This report records what the roofing contractor observed during its roof check and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.
               </div>
-              ${this.renderSignatureBlock(['Damage Assessor'])}
+              ${merged.inspectorName ? `<p>Checked by: ${this._escHtml(merged.inspectorName)}</p>` : ''}
+              ${this.renderSignatureBlock(['Authorized NBD Representative'])}
             </div>${this._signEaseOn() ? `
             <!-- HOMEOWNER RELEASE (flag docClauseSetV1) -->
             <div class="section" data-nbd-auth="release">

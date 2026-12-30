@@ -4,7 +4,7 @@
  * (customer-bootstrap.module.js), which picks the estimate, names the file and
  * saves it. This file only draws.
  *
- *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, tenantRules, now })
+ *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
  *
@@ -175,15 +175,21 @@
     y += 3;
 
     // The lines, each description in full
-    var list = lines(est, R);
+    // What the rep chose to show on each line (estimate-line-view.js, 2026-12-29).
+    // An estimate with picks and no reader for them prints no lines at all.
+    var LV = o.lineView, picked = LV ? LV.customerLines(est) : null;
+    var list = picked ? picked.rows.map(function (r) {
+      return { desc: r.desc, qty: r.qty || '', rate: r.rate || '', cents: r.cents == null ? null : r.cents, bold: r.k !== 'line' };
+    }) : (est.lineView && !LV) ? [] : lines(est, R);
+    var show = picked ? { qty: picked.show.qty, rate: picked.show.unit, total: picked.amounts } : { qty: true, rate: true, total: true };
     if (list.length) {
       var COL = { qty: 139, rate: 168, desc: 104 };
       var head = function () {
         type(9, GREY);
         pdf.text('DESCRIPTION', LEFT, y);
-        pdf.text('QTY', COL.qty, y, { align: 'right' });
-        pdf.text('PRICE', COL.rate, y, { align: 'right' });
-        pdf.text('TOTAL', right, y, { align: 'right' });
+        if (show.qty) pdf.text('QTY', COL.qty, y, { align: 'right' });
+        if (show.rate) pdf.text('PRICE', COL.rate, y, { align: 'right' });
+        if (show.total) pdf.text('TOTAL', right, y, { align: 'right' });
         y += 2;
         pdf.setDrawColor(200, 200, 200);
         pdf.line(LEFT, y, right, y);
@@ -192,13 +198,13 @@
       };
       head();
       list.forEach(function (r) {
-        type(9, INK);
+        type(9, INK, r.bold);
         var text = pdf.splitTextToSize(r.desc, COL.desc);
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
-        pdf.text(r.qty, COL.qty, y, { align: 'right' });
-        pdf.text(r.rate, COL.rate, y, { align: 'right' });
-        pdf.text(money(r.cents), right, y, { align: 'right' });
+        if (show.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
+        if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
+        if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 2.6;
       });

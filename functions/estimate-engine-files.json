@@ -1,0 +1,25 @@
+{
+  "_comment": "The Estimate Builder's own browser files that functions/estimate-engine.js runs on the server, in load order. scripts/copy-estimate-engine.js copies them from docs/pro/js into functions/estimate-engine/ at deploy time; scripts/functions-deploy-decision.js counts them as function inputs, so a pricing change reaches the server with the same push.",
+  "from": "docs/pro/js",
+  "files": [
+    "ky-insurance-law.js",
+    "tenant-rules.js",
+    "deposit-rule.js",
+    "company-profile.js",
+    "estimate-config.js",
+    "product-data.js",
+    "roofivent-catalog.js",
+    "estimate-labor-catalog.js",
+    "estimate-builder-v2.js",
+    "roof-systems.js",
+    "estimate-catalog-xactimate.js",
+    "estimate-logic-engine.js",
+    "care-plan-discount.js",
+    "customer-estimate-rows.js",
+    "estimate-scope-standard.js",
+    "form-numbers.js",
+    "estimate-finalization.js",
+    "estimate-agent-draft.js",
+    "estimate-v2-ui.js"
+  ]
+}

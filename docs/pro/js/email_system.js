@@ -484,7 +484,7 @@ Thank you for speaking with me about the damage at {address}. I'm looking forwar
 Here's what happens next:
 1. I'll schedule a free inspection of your property
 2. We'll document the damage thoroughly
-3. I'll walk you through your insurance options
+3. I'll send you what I found, and you decide what to do next
 
 I'll be in touch shortly to set up a convenient time.
 
@@ -500,14 +500,14 @@ Best regards,
 
 I've completed the inspection at {address}. Here's a summary of what I found:
 
-{damageType} damage identified. Based on my assessment, I recommend filing a claim with your insurance company.
+Damage identified: {damageType}. I'm putting together the photos and my estimate for the repair.
 
 Next steps:
-1. File the claim with {carrier} (I can assist with this)
-2. Schedule the adjuster inspection
-3. Review the scope and estimate
+1. I'll send you the photos and my estimate
+2. Look them over and decide whether to file a claim with {carrier}. That choice is yours.
+3. If you file and you ask me to, I can be at the home to point out the damage
 
-Please let me know if you'd like me to walk you through filing the claim, or if you've already started the process.
+Please let me know if you have any questions about what I found.
 
 {repName}
 {companyName}
@@ -523,9 +523,9 @@ Good news — the claim has been filed with {carrier}. Your claim number is: {cl
 What happens next:
 1. {carrier} will assign an adjuster
 2. The adjuster will schedule an inspection (usually within 7-14 days)
-3. I'll be present at the adjuster meeting to ensure nothing is missed
+3. If you ask me to, I can be at the home that day to point out the damage
 
-I'll keep you updated as things move forward. Don't hesitate to reach out with questions.
+I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.
 
 {repName}
 {companyName}
@@ -540,12 +540,12 @@ The adjuster meeting has been scheduled for your property at {address}.
 
 What to expect:
 - The adjuster will inspect the damage (30-60 minutes)
-- I'll be there to walk through the damage with the adjuster
+- If you ask me to, I can be at the home to point out the damage
 - They'll document findings and take measurements
 
-Please make sure someone is home to provide access if needed. I'll arrive a few minutes early.
+Please make sure someone is home to provide access if needed.
 
-If you need to reschedule, let me know ASAP so we can coordinate with the insurance company.
+If you need to reschedule, call the adjuster to set a new time, then let me know if you'd like me to be there.
 
 {repName}
 {companyName}
@@ -734,7 +734,7 @@ window.emailSystem.buildStageEmail = async function(leadId) {
   const data = {
     customerName,
     address: lead.address || 'your property',
-    damageType: lead.damageType || 'storm/hail',
+    damageType: lead.damageType || 'storm or hail',
     carrier: lead.insCarrier || lead.insuranceCarrier || 'your insurance company',
     claimNumber: lead.claimNumber || '[pending]',
     estimateAmount: lead.estimateAmount ? '$' + parseFloat(lead.estimateAmount).toLocaleString() : '[pending]',
