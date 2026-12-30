@@ -162,7 +162,7 @@ const UNDERSTAND = {
 
 function understand(req) {
   const sys = String(req.system || '');
-  if (/insurance claims consultant/i.test(sys)) return NOT_HERE;
+  if (/^You explain how roof insurance claims work/.test(sys)) return NOT_HERE;
   const q = lastUser(req).trim();
   const hit = UNDERSTAND[q];
   if (hit) return hit + '\n\n' + FOOT.understand;
@@ -257,7 +257,7 @@ export function answerTool(req) {
   if (/AI decision engine for roofing contractors/.test(sys)) text = decisionEngine(req);
   else if (/Project Codex AI assistant/.test(sys)) text = codexChat(req);
   else if (/expert roofing contractor assistant for NBD Pro/.test(sys)) text = codexAction(req);
-  else if (/^You are an expert (insurance claims consultant|roofing technical consultant|roofing business consultant)\b/.test(sys)) text = understand(req);
+  else if (/^You (explain how roof insurance claims work|are an expert roofing (technical|business) consultant)\b/.test(sys)) text = understand(req);
   return text == null ? null : reply(text);
 }
 

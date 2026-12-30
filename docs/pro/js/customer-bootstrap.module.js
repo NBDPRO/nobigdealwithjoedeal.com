@@ -3743,6 +3743,9 @@ async function uploadSinglePhoto(item, index) {
             filename: file.name,
             size: file.size,
             type: file.type,
+            // Opened from another job's card (?job=): the photo is that job's.
+            // Otherwise the image pipeline files it under the current job.
+            ...(window._focusJobId && { jobId: window._focusJobId }),
             // The canonical ordering field, and NOT optional. Firestore's
             // orderBy silently EXCLUDES documents missing the ordered field,
             // and both photo-engine getPhotosForLead and the dashboard's

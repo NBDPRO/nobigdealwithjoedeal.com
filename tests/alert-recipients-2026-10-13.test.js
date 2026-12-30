@@ -139,7 +139,7 @@ const stubs = {
       getUser: async (uid) => { if (!world.auth[uid]) throw new Error('auth/user-not-found'); return world.auth[uid]; },
     }),
   },
-  'firebase-admin/storage': { getStorage: () => ({ bucket: () => ({ file: () => ({}) }) }) },
+  'firebase-admin/storage': { getStorage: () => ({ bucket: () => ({ file: () => ({ getMetadata: async () => [{ contentType: 'application/pdf', metadata: { renderedBy: 'rep1' } }] }) }) }) },
 };
 const realLoad = Module._load;
 Module._load = function (request) {
@@ -431,6 +431,19 @@ const lead = (over) => Object.assign({ name: 'Pat Example', phone: '555-0101', e
     seed();
     r = await run(mod, {}, { email_verified: false });
     ok('lead-derived address, UNVERIFIED caller: not emailed', r.emailed === false && rec.emails.length === 0, r);
+
+    // A filed photo report's "Share link" (2026-12-29): the button copies a link, so nobody is emailed behind the rep's back.
+    const seedDoc = () => {
+      seed();
+      world.docs['leads/lead1/documents/doc-1'] = { source: 'photo_report', name: 'Photo report.pdf', storagePath: 'pdf-renders/rep1/photo.pdf' };
+    };
+    const runDoc = (data) => run(mod, Object.assign({ reportId: undefined, leadId: 'lead1', documentId: 'doc-1' }, data));
+    seedDoc();
+    r = await runDoc({});
+    ok('photo report link: made, and the customer is NOT emailed', !!r.token && r.emailed === false && rec.emails.length === 0 && r.emailBlocked === null, r);
+    seedDoc();
+    r = await runDoc({ email: 'homeowner@example.test' });
+    ok('photo report link: an address the rep names is still emailed', r.emailed === true && rec.emails.length === 1, r);
 
     // Caller cap.
     seed();
