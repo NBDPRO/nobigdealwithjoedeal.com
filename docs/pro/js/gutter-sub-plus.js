@@ -25,8 +25,8 @@
 
   var FLAG = 'gutterSubPlusV2';
   var JOB_CODE = 'JT GUTTER-JOB', ASK_CODE = 'JT GUTTER-ASK';
-  var GUTTER = { 'GTR 5K-AL': { size: 5, key: 'gutter5Lf' }, 'GTR 6K-AL': { size: 6, key: 'gutter6Lf' } };
-  var SPOUT = { 'GTR DSP23-AL': { name: '2x3', key: 'downspout23Lf', elbow: 'elbow23Each' }, 'GTR DSP34-AL': { name: '3x4', key: 'downspout34Lf', elbow: 'elbow34Each' } };
+  var GUTTER = { 'GTR 5K-AL': { size: 5, line: 'gutter5Lf' }, 'GTR 6K-AL': { size: 6, line: 'gutter6Lf' } };
+  var SPOUT = { 'GTR DSP23-AL': { name: '2x3', line: 'downspout23Lf', elbow: 'elbow23Each' }, 'GTR DSP34-AL': { name: '3x4', line: 'downspout34Lf', elbow: 'elbow34Each' } };
   var GUTTER_PICKS = [{ label: '5-inch K-Style Aluminum Seamless', code: 'GTR 5K-AL' }, { label: '6-inch K-Style Aluminum Seamless', code: 'GTR 6K-AL' }];
   var SPOUT_PICKS = [{ label: '2x3 Downspout Aluminum', code: 'GTR DSP23-AL' }, { label: '3x4 Downspout Aluminum', code: 'GTR DSP34-AL' }];
   // Lines the all-in price covers.
@@ -34,7 +34,7 @@
   var VISIT = /^(LAB MOB|LAB CLN-M|DSP HAUL)$/;
   // The numbers new lines are filed under. Never reuse or renumber one: a saved row carries it.
   var SLOT = { elbows: 9101, count: 9102, tall: 9103, trex: 9104, doublePro: 9105, adapter: 9106 };
-  var GUARD = { trex: { key: 'trexLf', name: 'Alu-Rex T-Rex gutter guard' }, doublePro: { key: 'doubleProLf', name: 'Alu-Rex Double Pro gutter guard' } };
+  var GUARD = { trex: { line: 'trexLf', name: 'Alu-Rex T-Rex gutter guard' }, doublePro: { line: 'doubleProLf', name: 'Alu-Rex Double Pro gutter guard' } };
   var RULES = { lfPerDrop1: 12, lfPerDrop2: 20, elbowsPerDrop: 3 };
   // No approved rate for these: a person prices the job.
   var ASK_FIRST = { jt_gi_half_round: 1, jt_gi_copper_accent: 1 };
@@ -204,12 +204,12 @@
         if (words) job.words.push(words);
         rows.push({ key: key, qty: qty, cents: Math.round(price * qty * 100), costCents: pays == null ? null : Math.round(pays * qty * 100) });
       };
-      charge(g, run.key, feet, gCode);
+      charge(g, run.line, feet, gCode);
       job.gutterIn = act[g].price != null;
       if (d === -1) { /* a copy with no downspout line sells none */ }
       else if (p.included(d) && q.spoutFeet == null) { act[d] = { skip: true }; ask('Downspout feet on a three-story house (type them on the downspout line)'); }
       else if (!p.included(d)) act[d] = { skip: true };
-      else if (spout) charge(d, spout.key, q.spoutFeet, dCode, q.drops + (q.drops === 1 ? ' downspout' : ' downspouts') + ' (' + spout.name + ', ' + plain(q.spoutFeet) + ' ft)');
+      else if (spout) charge(d, spout.line, q.spoutFeet, dCode, q.drops + (q.drops === 1 ? ' downspout' : ' downspouts') + ' (' + spout.name + ', ' + plain(q.spoutFeet) + ' ft)');
       else act[d] = { qty: q.spoutFeet };                              // a steel downspout keeps its own price
       items.forEach(function (it, i) {
         if (!it || i === g || i === d) return;
@@ -218,7 +218,7 @@
           if (!(p.included(i) || pick.guard === it.gsp)) { act[i] = { skip: true }; return; }
           var gf = typed(i) != null ? typed(i) : feet;
           job.guards.push({ i: i, feet: gf, name: guard.name });
-          charge(i, guard.key, gf, null, plain(gf) + ' ft of ' + guard.name);
+          charge(i, guard.line, gf, null, plain(gf) + ' ft of ' + guard.name);
         } else if (it.gsp === 'elbows') {
           if (!p.included(i) || !p.included(d)) act[i] = { skip: true };
           else charge(i, spout ? spout.elbow : 'none', q.elbows, null, plain(q.elbows) + (q.elbows === 1 ? ' elbow' : ' elbows'));
@@ -231,7 +231,7 @@
           // A second run or downspout line on the company's own copy.
           var code2 = p.picked(i), q2 = typed(i) != null ? typed(i) : p.measured(i) != null ? p.measured(i) : Number(it.qty) || 0;
           if (GUTTER[code2]) job.more = (job.more || 0) + q2;
-          charge(i, (GUTTER[code2] || SPOUT[code2]).key, q2, code2, plain(q2) + ' ft of ' + (GUTTER[code2] ? GUTTER[code2].size + '-inch gutter' : SPOUT[code2].name + ' downspout'));
+          charge(i, (GUTTER[code2] || SPOUT[code2]).line, q2, code2, plain(q2) + ' ft of ' + (GUTTER[code2] ? GUTTER[code2].size + '-inch gutter' : SPOUT[code2].name + ' downspout'));
         }
         else if (COVERED.test(it.code || '') && !own(i)) act[i] = { skip: true };
       });
