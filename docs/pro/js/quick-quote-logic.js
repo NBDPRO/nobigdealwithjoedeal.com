@@ -39,7 +39,7 @@
   // Joe, 2026-11-18 and 2026-12-30: never more than the card costs. The server works out the figure
   // (functions/quick-quote.js linkPlan); this file only words it. Off until quickQuoteFeeCap is on.
   var FEE_CAP_FLAG = 'quickQuoteFeeCap';
-  var FEE_CAP_RULE = CARD_FEE_PCT + '%, or what the card costs us to take if that is less';
+  var FEE_CAP_RULE = CARD_FEE_PCT + '% of the payment, or our estimated cost to process the card if that is less';
   // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
   var DOC_ORANGE = '#BD5728';
   // Joe, 2026-12-29: no fee on debit cards. The pay page asks for the card type (functions/quick-quote-pay.js).
@@ -449,8 +449,8 @@
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
       feeCap: feeCap,
-      cardFeeNote: (ky || q.cardFee === false) ? '' : (feeCap ? 'Credit card payments include a card processing fee of ' + FEE_CAP_RULE + '.' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee.')
-        + ' Debit cards, check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : feeCap ? 'Credit card payments include a card processing fee: ' + FEE_CAP_RULE + '. Debit and prepaid cards, check, cash, bank transfer (ACH) and Zelle carry no fee.'
+        : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
