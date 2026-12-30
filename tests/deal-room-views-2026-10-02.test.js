@@ -55,7 +55,7 @@ const getBody = src.slice(src.indexOf('exports.getDealRoom = onRequest('), src.i
 console.log('B. getDealRoom');
 {
   const botAt = getBody.indexOf('const isBot = DV.isPreviewBot(req.get(\'user-agent\'));');
-  const gateAt = getBody.indexOf('if (!isBot) {');
+  const gateAt = getBody.indexOf('if (countsAsView) {');
   ok('bot check runs before any stamp', botAt > 0 && gateAt > botAt && getBody.indexOf("status: 'viewed'") > gateAt && getBody.indexOf('deal_accept_tokens/${token}`).update(') > gateAt);
   ok('a real open increments viewCount and stamps lastViewedAt on the deal room', /status: 'viewed', viewedAt: FieldValue\.serverTimestamp\(\),\s*viewCount: FieldValue\.increment\(1\), lastViewedAt: FieldValue\.serverTimestamp\(\) \}\)/.test(getBody));
   ok('…and asks notifyDealView, never awaited (the page never waits on it)', /notifyDealView\(db, tok, dealRoomSnap\.data\(\) \|\| \{\}\)\.catch\(/.test(getBody));
