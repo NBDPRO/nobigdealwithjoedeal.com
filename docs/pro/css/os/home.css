@@ -14,6 +14,7 @@
   border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-lg, 12px); box-shadow: var(--ui-elev-1);
   -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
 }
+.os-hw { padding-left: var(--ui-space-3, 12px) !important; padding-right: var(--ui-space-3, 12px) !important; } /* not nbd-mobile.css's 5% <section> padding */
 .os-hw-body { display: flex; flex-direction: column; gap: var(--ui-space-1, 4px); min-width: 0; min-height: 0; overflow: hidden; }
 /* lines never squash into each other; a card too short for them clips cleanly at its foot */
 .os-hw-body > * { flex-shrink: 0; }
@@ -105,6 +106,8 @@ html.os-locked .os-hw-daily { visibility: hidden; }
 .os-hw.is-s .os-hw-next { white-space: normal; }
 .os-hw.is-m .os-hw-row { flex-direction: row; align-items: center; gap: var(--ui-space-2, 8px); }
 .os-hw.is-m .os-hw-row-name { flex: 1 1 auto; }
+/* three 44px rows are taller than a 160px desktop card, which cut the third in half; a mouse needs less */
+@media not all and (pointer: coarse) { .os-hw-board .os-hw.is-m .os-hw-rows > .os-hw-row { min-height: 36px; } }
 .os-hw.is-m .os-hw-row-sub { flex: 0 1 auto; max-width: 50%; }
 .os-hw.is-l { gap: var(--ui-space-2, 8px); }
 .os-hw.is-l .os-hw-time { font-size: 40px; }

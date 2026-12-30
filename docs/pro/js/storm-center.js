@@ -648,7 +648,7 @@
 
     points.push({
       type: 'insurance',
-      text: 'We document the damage with photos and give you a detailed repair estimate. You file and manage your claim, and once you have filed we can meet your adjuster. Your deductible is always yours to pay.'
+      text: 'We document the damage with photos and give you a detailed repair estimate. You file and manage your claim. If you ask us to, we can be at the home to point out the damage we documented. Your deductible is always yours to pay.'
     });
     points.push({
       type: 'close',
