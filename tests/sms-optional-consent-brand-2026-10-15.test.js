@@ -112,9 +112,9 @@ async function alert(exportName, lead, docs) {
     ok(kind + ': consent omitted → still saved, and no field is invented', n.res.code === 200 && !!n.row && !('tcpaConsent' in n.row), n.row);
   }
   {
-    const r = await submit('inspect', Object.assign({}, INSPECT, { tcpaConsent: true }));
+    const r = await submit('inspect', Object.assign({}, INSPECT, { tcpaConsent: true, tcpaConsentShown: 'tcpa-inspect-v4-2026-12-29' }));
     ok('control: tcpaConsent:true is stored with its server-stamped record', !!r.row && r.row.tcpaConsent === true
-      && r.row.tcpaConsentAt === '__server_ts__' && r.row.tcpaConsentText === 'tcpa-inspect-v3-2026-10-15', r.row);
+      && r.row.tcpaConsentAt === '__server_ts__' && r.row.tcpaConsentText === 'tcpa-inspect-v4-2026-12-29', r.row);
   }
 
   // ═══ 1b/1c. no automatic text; the owner is still alerted ══════════════
@@ -195,7 +195,7 @@ async function alert(exportName, lead, docs) {
     const est = noComments(read('docs/estimate.html'));
     const sah = noComments(read('docs/storm-alerts.html'));
     ok('/inspect and /estimate boxes carry no required marker (attribute, aria or visible)',
-      /<input type="checkbox" id="ins-consent">/.test(ins) && /<input type="checkbox" id="tcpaConsent">/.test(est)
+      /<input type="checkbox" id="ins-consent" data-consent-version="[\w-]+">/.test(ins) && /<input type="checkbox" id="tcpaConsent" data-consent-version="[\w-]+">/.test(est)
       && !/sc-consent-req|tcpa-req|tcpaConsent-err/.test(ins + est));
     ok('/storm-alerts keeps its box marked required', /id="sa-consent" aria-required="true"/.test(sah) && /<p class="sc-consent-req" aria-hidden="true">\(required\)<\/p>/.test(sah));
     ok('/storm-alerts sample bubble shows the real storm text with the full brand', sah.includes('No Big Deal Home Solutions Storm Alert: 1.25" hail reported near Goshen.') && !/NBD Storm Alert/.test(sah));

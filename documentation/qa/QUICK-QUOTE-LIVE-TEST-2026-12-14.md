@@ -233,3 +233,27 @@ version, a surcharge provider app) in place of our own fee line.
   tier text says "annual courtesy inspection".
 - The NBD-0308 bugs (scheduling, stages, notes, portal-link confirm, ZIP
   45011 town) went in on their own branch, merged as #3482 on 2026-12-15.
+
+## Update 2026-12-29: no fee on debit cards
+
+Joe: "Draft no debit fee". This replaces the 2026-12-14 choice above (3% on every card).
+
+- **Why the link changed.** A Stripe Payment Link has one price for every card and
+  cannot tell debit from credit. The card link now opens our own page,
+  `/pay/quote/<quoteId>/<token>` (`functions/quick-quote-pay.js`), with two buttons:
+  debit or prepaid card at the quote price, credit card with the 3% fee.
+- **How the card type is held.** Each button makes a one-hour Stripe Checkout page
+  that refuses the other card type (`funding_types_blocked`, Stripe API
+  `2026-08-26.dahlia`). Stripe's Link wallet skips that check, so it is hidden.
+- **One payment.** Picking the other card closes the first Stripe page. A new link
+  stops the old one. Links saved before this change are treated as out of date.
+- **Paid.** `quick-quote-paid.js` marks the quote paid at the debit price or the
+  credit total, whichever was picked, and records the fee as $0.00 on debit.
+- **Unchanged.** 3% on credit cards, no link on a Kentucky insurance job, NBD only,
+  test mode only while `QUICK_QUOTE_LIVE_LINKS` is unset.
+
+**Before live links are ever turned on:** make a test link, then pay it with
+Stripe's test debit card on both buttons and its test credit card on both. The
+wrong card type must be refused each time. The unit tests use a stand-in for
+Stripe, so only that run proves Stripe's side. Also check what Stripe does with a
+card whose type it does not know.

@@ -469,15 +469,26 @@
 
     if (!qFn || !colFn || !whereFn || !getDocsFn) return _analyticsCache;
 
+    var claims = window._userClaims || {};
+    var staff = claims.role === 'company_admin' || claims.role === 'manager' || claims.role === 'admin';
+    var rowsOf = function (snap) {
+      return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+    };
+    // An invoice written without createdBy (a server or script write) names its
+    // owner in userId only; Money counts it, so it belongs here too. The rules
+    // let only company staff ask for it, and only inside their own company. A
+    // refused read adds nothing: the invoices they made still show.
+    var noCreator = (staff && claims.companyId)
+      ? getDocsFn(qFn(colFn(db, 'invoices'), whereFn('companyId', '==', claims.companyId), whereFn('userId', '==', uid)))
+        .then(function (snap) { return rowsOf(snap).filter(function (inv) { return !inv.createdBy; }); })
+        .catch(function () { return []; })
+      : Promise.resolve([]);
+
     // Fetch invoices, knocks, photos, tasks in parallel
     var fetchers = [
-      // invoices (createdBy field)
-      getDocsFn(qFn(colFn(db, 'invoices'), whereFn('createdBy', '==', uid)))
-        .then(function (snap) {
-          _analyticsCache.invoices = snap.docs.map(function (d) {
-            return Object.assign({ id: d.id }, d.data());
-          });
-        })
+      // invoices (createdBy field, plus the ones with no createdBy)
+      Promise.all([getDocsFn(qFn(colFn(db, 'invoices'), whereFn('createdBy', '==', uid))), noCreator])
+        .then(function (r) { _analyticsCache.invoices = rowsOf(r[0]).concat(r[1]); })
         .catch(function () { _analyticsCache.invoices = []; }),
 
       // knocks (userId field)
@@ -502,8 +513,6 @@
       // (companyId); everyone else reads their own (userId). Querying companyId
       // as a non-staff user is permission-denied (see firestore.rules).
       (function () {
-        var claims = window._userClaims || {};
-        var staff = claims.role === 'company_admin' || claims.role === 'manager' || claims.role === 'admin';
         var q = (staff && claims.companyId)
           ? qFn(colFn(db, 'expenses'), whereFn('companyId', '==', claims.companyId))
           : qFn(colFn(db, 'expenses'), whereFn('userId', '==', uid));
