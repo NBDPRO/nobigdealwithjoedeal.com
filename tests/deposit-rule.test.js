@@ -1116,8 +1116,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('sandbox demo, Kentucky insurance job: the rule\'s "Nothing is due at signing" and the deductible after the decision + window',
       !demoErr && /Nothing is due at signing/.test(ky) && /After your insurer’s written coverage decision and the 5-business-day cancellation window/.test(ky)
       && !/Due at signing/.test(ky), (demoErr && demoErr.message) || ky.slice(0, 300));
-    ok('sandbox demo, retail job: the rule\'s deposit ($17,160 → "Due at signing: $8,575"), not a hard-coded figure',
-      !demoErr && /Due at signing: \$8,575/.test(cash) && /50% deposit/.test(cash), (demoErr && demoErr.message) || cash.slice(0, 300));
+    ok('sandbox demo, retail job: the rule\'s deposit ($17,160 → "Due at signing: $8,580"), not a hard-coded figure',
+      !demoErr && /Due at signing: \$8,580/.test(cash) && /50% deposit/.test(cash), (demoErr && demoErr.message) || cash.slice(0, 300));
     const sbHtml = read('docs/pro/sandbox.html');
     ok('sandbox.html loads ky-insurance-law.js and deposit-rule.js (deferred) before the demo', /<script defer src="\/pro\/js\/deposit-rule\.js\?v=\d+"><\/script>/.test(sbHtml)
       && sbHtml.indexOf('js/ky-insurance-law.js') < sbHtml.indexOf('js/sandbox-story.js')
