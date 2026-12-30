@@ -47,7 +47,7 @@ const fmtCodeRefs = (refs, state) => [refs && refs.oh && state === 'OH' ? 'OH ' 
 const isZeroLine = (l) => !!l && l.quantity != null && l.quantity !== '' && Number(l.quantity) === 0;
 
 // estimate-logic-engine.js buildContext, only what the two scope files read. The test runs both on the same roofs.
-const QTY_RULES = 5, ICE_AT = { pipe: 4, chimney: 55, skylight: 22 };
+const QTY_RULES = 6, ICE_AT = { pipe: 4, chimney: 55, skylight: 22 };
 function buildContext(m) {
   const waste = Number(m.waste) || 1.17, pitch = Number(m.pitch) >= 0 ? Number(m.pitch) : 8, ratio = pitch / 12;
   const over = Number(m.eaveOverhangIn), rules = Number(m.qtyRules);
