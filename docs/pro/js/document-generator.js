@@ -291,6 +291,13 @@ window.NBDDocGen = {
     } catch (_) { /* a missing line is never a reason to stop the certificate */ }
   },
 
+  /** Why this Economy paper can't be made, or ''. The pre-flight passes the estimate's own answer; else the document's lines say. */
+  _economyHold(data) {
+    const CER = window.NBDCustomerEstimateRows;
+    if (!CER || typeof CER.economyPaperHold !== 'function') return '';
+    return typeof data._economyHold === 'string' ? data._economyHold : CER.economyPaperHold({ tier: data.workmanshipWarranty ? '' : data.warrantyTier, rows: data.estimateLineItems, lineItems: data.lineItems });
+  },
+
   /**
    * Fail-closed send check (flag docEvidenceFoundation): a contract-class document with
    * a blank price, address, homeowner name, mailing address, legal entity name, start or
@@ -1022,6 +1029,18 @@ window.NBDDocGen = {
     data.companyProfile = (_profileSrc && typeof _profileSrc === 'object')
       ? _profileSrc
       : (window.NBD_COMPANY_PROFILE_DEFAULTS || {});
+
+    // NBD's Economy waits on its contract and certificate wording (customer-estimate-rows.js economyPaperHold): neither
+    // paper is made, and an estimate or scope goes out with nothing to sign on the screen.
+    const _ecoHold = data._isBlankPreview || data._handFill ? '' : this._economyHold(data);
+    if (_ecoHold && (type === 'contract' || type === 'warranty_certificate')) {
+      if (typeof showToast === 'function') showToast(_ecoHold, 'error'); else console.error(_ecoHold);
+      return;
+    }
+    if (_ecoHold && ['proposal', 'proposal_options', 'scope_of_work', 'work_authorization'].indexOf(type) !== -1 && (data.signers || []).length) {
+      data.signers = [];
+      if (typeof showToast === 'function') showToast('Economy can’t be signed here until its contract wording is approved, so this copy has no signature boxes to tap.', 'warning');
+    }
 
     // Phase 3 (flag docAtticAckV1, default OFF): a re-roof contract is not generated for signing until the attic form is
     // signed (the server is the gate); the warranty certificate reads the signed result for its WAR-2 attic line.

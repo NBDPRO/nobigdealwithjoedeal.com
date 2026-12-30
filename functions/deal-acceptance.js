@@ -238,7 +238,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough });
+    const { token, expiresAt, ttlDays, choices, economyHold } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -250,9 +250,14 @@ exports.createDealAcceptToken = onCall(
       a2pApproved = ESL.smsA2pApproved(s.exists ? s.data() : null)
         && await require('./messaging-controls').a2pServerTextsAllowed(db, s.exists ? s.data() : null);
     } catch (_) { /* default: phone */ }
-    return Object.assign({ token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved }, choices ? { choices } : {});
+    return Object.assign({ token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved }, choices ? { choices } : {}, economyHold ? { economyHold } : {});
   }
 );
+
+// Signing a deal page is signing its contract, and NBD's Economy wording is not approved for one yet
+// (customer-estimate-rows.js economyPaperHold). The page can be read; the Economy package on it can't be
+// signed. Only a page that prints that wording: one sent before it keeps working.
+function economyHeld(page) { return !!page && /shingles selected by the contractor/i.test(page.toString('utf8')); }
 
 /**
  * Mint a deal's accept link, after every check a link must pass: the lead is
@@ -504,6 +509,7 @@ async function mintDealLink(db, o) {
     customerName: String(deal.customerName || '').slice(0, 120),
     htmlPath,
     pageSha256, pageArchivePath, pageArchiveReason,
+    ...(economyHeld(pbuf) ? { economyHold: true } : {}),
     ...(clauseSetV1 ? { clauseSetV1 } : {}),
     tierPrices,
     estimateId,
@@ -518,7 +524,7 @@ async function mintDealLink(db, o) {
   const tokenRef = db.doc(`deal_accept_tokens/${token}`);
   if (o.save) await o.save(tokenRef, tokenDoc, expiresAt);
   else await tokenRef.set(tokenDoc);
-  return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {});
+  return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {}, tokenDoc.economyHold && tierPrices.economy > 0 ? { economyHold: true } : {});
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -627,6 +633,7 @@ exports.getDealRoom = onRequest(
         pendingWrites.push(db.doc(`deal_accept_tokens/${token}`).update({
           servedPageSha256: require('crypto').createHash('sha256').update(buf).digest('hex'),
           servedPageAt: FieldValue.serverTimestamp(),
+          economyHold: economyHeld(buf),
         }).catch(() => {}));
       }
     } catch (e) {
@@ -822,6 +829,9 @@ exports.submitDealAcceptance = onRequest(
         // transaction, so two links submitted at once can't both win.
         if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) throw alreadyDone(ALREADY_ACCEPTED_MSG);
         await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
+        if (tier === 'economy' && t.economyHold === true) {
+          const e = new Error('economy_hold'); e._http = 400; e._msg = 'The Economy package can’t be signed on this page yet. Your rep can tell you the next step.'; throw e;
+        }
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
         // $0 acceptance (a tier the rep didn't price, or a link minted before

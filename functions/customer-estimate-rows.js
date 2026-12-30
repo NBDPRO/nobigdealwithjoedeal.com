@@ -719,6 +719,23 @@
     return typeof window !== 'undefined' && window.NBDTenantRules?.isPlatformTenant() === false;
   }
 
+  // NBD's Economy contracts and certificates wait on their wording (Joe, 2026-12-30): none is made for a quote on the
+  // contractor's choice of shingle, or on no shingle maker at all. The estimate itself still goes out. A quote that
+  // names its maker, a gutter or repair job and another company's papers are untouched. → the reason, or ''.
+  const ECONOMY_HOLD_TEXT = 'Economy contracts and certificates are on hold until their wording is approved. The estimate can still go out.';
+  function economyPaperHold(est) {
+    if (!est || isOtherCompany()) return '';
+    const lines = [].concat(est.rows || [], est.lineItems || []).filter(Boolean);
+    if (lines.some(function (l) { return l.code === 'RFG 240-ARCH' || /shingles selected by the contractor/i.test([l.desc, l.name, l.description].join(' ')); })) return ECONOMY_HOLD_TEXT;
+    // Only a page has tenant-rules.js. The server's one contract (estimate-esign-pdf.js) prints no manufacturer line, so the check above is all it needs.
+    const TR = typeof window !== 'undefined' ? window.NBDTenantRules : null;
+    if (!TR || typeof TR.roofOf !== 'function' || String(est.tier || est.selectedTier || est.tierName || '').toLowerCase() !== 'economy') return '';
+    const w = estimateWarranty(est);
+    if (w && w.text !== null) return '';
+    const roof = TR.roofOf(lines);
+    return (roof.sh ? roof.sh.maker : roof.other) ? '' : ECONOMY_HOLD_TEXT;
+  }
+
   function joinNames(names) {
     if (names.length <= 1) return names[0] || '';
     return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -1098,6 +1115,7 @@
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
+    economyPaperHold: economyPaperHold,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
     WARRANTY_PACKAGES: WARRANTY_PACKAGES,
     warrantyPackageOf: warrantyPackageOf,

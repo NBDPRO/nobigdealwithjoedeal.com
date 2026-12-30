@@ -1718,6 +1718,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       // The server says when the add-ons could not go on this link.
       const blocked = res && res.data && res.data.choices && res.data.choices.blocked;
       if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
+      if (acceptUrl && res.data.economyHold && window.showToast) window.showToast('The customer can read the Economy package on this page but can’t sign for it until its contract wording is approved.', 'warning');
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
         deal.linkedAddOns = addOnsOnLink(deal, acceptUrl, res.data.choices);

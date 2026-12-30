@@ -1,0 +1,155 @@
+/**
+ * tests/economy-contract-hold-2026-12-30.test.js — J-124.
+ *
+ * Joe, 2026-12-30: NBD's Economy quotes go out, but nothing for one is signed
+ * until its contract and certificate wording is approved. One rule,
+ * customer-estimate-rows.js economyPaperHold, asked by every place that makes
+ * a contract or a certificate, or takes a signature: the document generator
+ * and its form, the certificate wizard, the customer page's certificate, the
+ * paid-job packet, Send for Signature, and the deal page.
+ * Lifting it is a decision, not a cleanup: these tests change with it.
+ *
+ * Run: node tests/economy-contract-hold-2026-12-30.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.resolve(__dirname, '..');
+const FN = path.join(ROOT, 'functions');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const kit = require('./lib/doc-evidence-kit');
+
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      got: ' + JSON.stringify(detail).slice(0, 500) : '')); }
+}
+const HOLD = 'Economy contracts and certificates are on hold until their wording is approved. The estimate can still go out.';
+const NEW = 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer', OLD = 'Economy shingles, three colors to pick from';
+const row = (code, desc) => ({ code, desc, qty: '20.00SQ', quantity: 20, unit: 'SQ', rate: '$0.00', total: 9000, retailTotal: 9000 });
+const est = (code, desc, o) => Object.assign({ id: 'E1', leadId: 'L1', builder: 'v2', tier: 'economy', selectedTier: 'economy', priceMode: 'line-item', materialMarkupPct: 0.25, grandTotal: 9000, rows: [row(code, desc), row('RFG SYN', 'Synthetic Underlayment')] }, o);
+const HELD = { 'the contractor\'s choice': est('RFG 240-ARCH', NEW), 'a named shingle printed as the contractor\'s choice': est('RFG 240-GAF-NS', NEW), 'no shingle named': est('', 'Roofing system'),
+  'the contractor\'s choice under another package': est('RFG 240-ARCH', NEW, { tier: 'better', selectedTier: 'better' }) };
+const FREE = { 'a saved Economy quote on Heritage': est('RFG 240-TAMKO-HERITAGE', OLD), 'Preferred': est('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', { tier: 'better', selectedTier: 'better' }),
+  'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }), 'a metal roof': est('RFG METAL-SS', 'Standing Seam Metal') };
+
+// A page, with the document generator, its form and the certificate wizard.
+function page(other) {
+  const said = [], opened = [], ids = {};
+  const el = (id) => ({ id, value: '', style: {}, dataset: {}, options: [], innerHTML: '', appendChild(c) { if (c && c.id) ids[c.id] = c; return c; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, remove() {}, focus() {}, querySelector() { return null; }, querySelectorAll() { return []; },
+    classList: { on: false, add(c) { if (c === 'open') this.on = true; }, remove() { this.on = false; }, toggle() {}, contains() { return false; } } });
+  const doc = { addEventListener() {}, removeEventListener() {}, getElementById: (id) => (/^wc|warrantyCertModal/.test(id) ? ids[id] || (ids[id] = el(id)) : ids[id] || null), querySelector() { return null; }, querySelectorAll() { return []; }, createElement: el, head: el(), body: el() };
+  const win = { _brand: () => ({ legalName: other ? 'Acme Roofing LLC' : 'No Big Deal Home Solutions', notPlatform: !!other, colors: {}, contact: { mailingAddress: '1 Test Pike' } }), _companyProfileLoaded: true, _userClaims: other ? { companyId: 'ACME' } : {}, _customerId: 'L1',
+    _leadDoc: { id: 'L1', firstName: 'Pat', lastName: 'Sample', address: '1 Main St, Cincinnati, OH 45202', stage: 'Complete' }, _estimates: [], _customerEstimates: [], NBDDocViewer: { open: (o) => opened.push(String(o.html || '')) }, open: () => null };
+  win.window = win; win.showToast = (m) => said.push(m && m.message ? m.message : m);
+  const sb = vm.createContext({ window: win, document: doc, showToast: win.showToast, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON, Intl, Promise });
+  ['ky-insurance-law.js', 'deposit-rule.js', 'estimate-config.js', 'tenant-rules.js', 'customer-estimate-rows.js', 'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js', 'doc-preflight.js', 'warranty-cert.js']
+    .forEach((f) => vm.runInContext(read('docs/pro/js/' + f), sb, { filename: f }));
+  if (other) win.NBDTenantRules.isPlatformTenant = () => false;
+  const G = win.NBDDocGen, made = [], html = G.getHTML;
+  G._tryServerRender = async () => false;
+  G.getHTML = function (t, d) { made.push({ t, d }); return html.call(this, t, d); };
+  return { win, sb, said, opened, made, ids, G };
+}
+const lines = (e) => e.rows.map((r) => ({ code: r.code, name: r.desc, description: r.desc, qty: 1, rate: 1, total: 1 }));
+const SIGNERS = [{ role: 'homeowner', label: 'Homeowner', required: true }];
+const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 Main St, Cincinnati, OH 45202', warrantyTier: e.tier, contractPrice: '9000', totalPrice: '9000', estimateLineItems: lines(e), signers: SIGNERS.slice() }, o);
+
+(async () => {
+  console.log('\nThe rule');
+  const CER = page().win.NBDCustomerEstimateRows;
+  Object.keys(HELD).forEach((k) => ok('held: ' + k, CER.economyPaperHold(HELD[k]) === HOLD, CER.economyPaperHold(HELD[k])));
+  Object.keys(FREE).forEach((k) => ok('not held: ' + k, CER.economyPaperHold(FREE[k]) === '', CER.economyPaperHold(FREE[k])));
+  ok('another company is never held', Object.keys(HELD).every((k) => page(true).win.NBDCustomerEstimateRows.economyPaperHold(HELD[k]) === ''));
+  ok('the server has the same rule', read('docs/pro/js/customer-estimate-rows.js') === read('functions/customer-estimate-rows.js') && require(path.join(FN, 'customer-estimate-rows.js')).economyPaperHold(HELD['the contractor\'s choice']) === HOLD);
+
+  console.log('\nThe document generator');
+  for (const type of ['contract', 'warranty_certificate']) {
+    for (const k of Object.keys(HELD)) {
+      const p = page(); await p.G.generate(type, data(HELD[k]));
+      ok(type + ' is not made: ' + k, p.made.length === 0 && p.opened.length === 0 && p.said.join() === HOLD, [p.made.length, p.said]);
+    }
+    for (const k of ['a saved Economy quote on Heritage', 'Preferred']) {
+      const p = page(); await p.G.generate(type, data(FREE[k]));
+      ok(type + ' is made as before: ' + k, p.made.length === 1 && !p.said.includes(HOLD), p.said);
+    }
+    const o = page(true); await o.G.generate(type, data(HELD['no shingle named']));
+    ok(type + ' is made for another company', o.made.length === 1);
+    const b = page(); await b.G.generate(type, data(HELD['the contractor\'s choice'], { _isBlankPreview: true }));
+    ok('the blank preview of ' + type + ' still opens', b.made.length === 1, b.said);
+  }
+  for (const type of ['proposal', 'scope_of_work', 'work_authorization']) {
+    const p = page(); await p.G.generate(type, data(HELD['the contractor\'s choice']));
+    ok(type + ' goes out, with no signature box to tap', p.made.length === 1 && p.made[0].d.signers.length === 0 && /can’t be signed here/.test(p.said.join()), p.said);
+    const q = page(); await q.G.generate(type, data(FREE.Preferred));
+    ok(type + ' on another package keeps its signatures', q.made[0].d.signers.length === 1);
+  }
+
+  console.log('\nThe form before it');
+  const form = (type, e) => { const p = page(); p.win._customerEstimates = [e]; p.win._leadDoc.primaryEstimateId = 'E1'; try { p.win.DocPreflight.open(type, 'L1'); } catch (x) { p.said.push('threw ' + x.message); } return p; };
+  ['contract', 'warranty_certificate'].forEach((type) => {
+    ok(type + ': says so before the form opens', Object.keys(HELD).every((k) => { const p = form(type, HELD[k]); return p.said.join() === HOLD && !p.ids['nbd-doc-preflight']; }));
+    ok(type + ': no word of it on a quote that names its shingle', !form(type, FREE['a saved Economy quote on Heritage']).said.includes(HOLD));
+  });
+  ok('a proposal form opens', !form('proposal', HELD['the contractor\'s choice']).said.includes(HOLD));
+  ok('the form hands the generator the estimate\'s own answer', /mergedData\._economyHold = _ecoApi\.economyPaperHold\(/.test(read('docs/pro/js/doc-preflight.js')));
+  const a = page(); await a.G.generate('contract', data(FREE['a saved Economy quote on Heritage'], { estimateLineItems: undefined, lineItems: [{ description: OLD, qty: 1, unitPrice: 9000 }], _economyHold: '' }));
+  ok('whose lines on the contract carry no code', a.made.length === 1, a.said);
+
+  console.log('\nThe certificate wizard, the packet and the customer page');
+  const wizard = (e, lead) => { const p = page(); p.win._estimates = e ? [e] : []; p.sb.__lead = Object.assign({ id: 'L1', firstName: 'Pat', address: '1 Main St' }, lead); vm.runInContext('openWarrantyCertWizard(__lead)', p.sb); return p; };
+  ok('it does not open on a held quote', Object.keys(HELD).every((k) => { const p = wizard(HELD[k]); return p.said.join() === HOLD && !p.ids.warrantyCertModal.classList.on; }));
+  ok('it opens on the others', Object.keys(FREE).every((k) => { const p = wizard(FREE[k]); return !p.said.includes(HOLD) && p.ids.warrantyCertModal.classList.on; }));
+  const press = async (p, tier) => { p.ids.wcTier = Object.assign(p.ids.wcTier || {}, { value: tier }); p.said.length = 0; try { await vm.runInContext('generateWarrantyCertPDF()', p.sb); } catch (_) { /* the render past the check needs a browser */ } return p.said; };
+  ok('with no estimate, picking Economy in it stops the PDF', (await press(wizard(null, {}), 'economy')).join() === HOLD);
+  ok('and picking Standard does not', !(await press(wizard(null, {}), 'standard')).includes(HOLD));
+  ok('nor Economy on a siding job', !(await press(wizard(null, { warrantyKind: 'siding' }), 'economy')).includes(HOLD));
+  const pk = page(); pk.win._customerEstimates = [HELD['the contractor\'s choice']]; pk.sb.__l = pk.win._leadDoc; pk.sb.__e = HELD['the contractor\'s choice'];
+  ok('the packet is told', vm.runInContext('_wcForPacket(__l, __e)', pk.sb).hold === HOLD);
+  ok('and leaves it out unless that certificate is already on file', /if \(t\.hold && !f\.same\) return \{ off: t\.hold \};/.test(read('docs/pro/js/job-packet.js')));
+  const cb = read('docs/pro/js/customer-bootstrap.module.js'), at = cb.indexOf('window.generateCertFromEstimate = ');
+  ok('the customer page\'s certificate asks first', at > 0 && /economyPaperHold\?\.\(est\);\s*if \(_ecoHold\) \{[^\n]*return; \}/.test(cb.slice(at, cb.indexOf('const html = `<!DOCTYPE html>', at))));
+
+  console.log('\nSend for Signature');
+  const real = (n) => require(path.join(FN, n));
+  const send = async (e) => {
+    const db = kit.makeDb({ 'leads/L1': { userId: 'REP', companyId: 'CO', firstName: 'Pat', lastName: 'Smith', address: '5 Vine St, Cincinnati, OH 45202', phone: '513-555-0101', email: 'pat@example.test', jobType: 'retail' },
+      'estimates/E1': Object.assign({ userId: 'REP', mode: 'cash', total: 9000, addr: '5 Vine St, Cincinnati, OH 45202' }, e), 'companyProfile/CO': { brand: { legalName: 'Test Roofing LLC' }, mailingAddress: '1 Test Pike' }, 'feature_flags/_default': {} });
+    const st = kit.makeStorage(), set = { './integrations/heartbeat': { onSchedule: (o, h) => h } };
+    ['esign-stamp', 'esign-logic', 'doc-evidence', 'estimate-esign-pdf', 'ky-insurance-law', 'customer-estimate-rows', 'deposit-plan-view', 'cancel-window', 'cancel-notice-pdf'].forEach((n) => { set['./' + n] = real(n + '.js'); });
+    const io = kit.loadHandler('esign-io.js', db, st, set, []).fns;
+    const L = kit.loadHandler('esign-envelope.js', db, st, Object.assign({ './esign-io': io }, set), ['crypto']);
+    try { await L.fns.sendEstimateEnvelope({ auth: { uid: 'REP', token: { role: 'owner' } }, data: { estimateId: 'E1', signers: [{ name: 'Pat Smith', email: 'pat@example.test' }] } }); return 'sent'; } catch (x) { return x.message; }
+  };
+  ok('a new Economy contract is refused, with the reason', (await send(HELD['the contractor\'s choice'])) === HOLD && (await send(HELD['a named shingle printed as the contractor\'s choice'])) === HOLD);
+  const other = await send(FREE['a saved Economy quote on Heritage']);
+  ok('a saved one that names its shingle is not', other === 'sent', other);
+
+  console.log('\nThe deal page');
+  const HTML = (t) => '<html><head></head><body><div class="tier-cards">' + t + '</div></body></html>', PAGE = 'deal_rooms/U1/deal0001.html';
+  const deal = async (text, tier, later) => {
+    const db = kit.makeDb({ 'leads/L1': { userId: 'U1', companyId: 'U1', firstName: 'Dana', address: '9 Elm St, Milford, OH 45150' }, 'companyProfile/U1': {}, 'deal_rooms/deal0001': { userId: 'U1', companyId: 'U1', leadId: 'L1', status: 'sent', customerName: 'Dana Test', address: '9 Elm St, Milford, OH 45150', tiers: { economy: { price: 9000 }, better: { price: 12000 } } } });
+    const st = kit.makeStorage({ [PAGE]: HTML(text) });
+    const REAL = ['job-spine-logic', 'deal-packet-logic', 'lead-artifact-paths', 'await-briefly', 'portal-after-signing', 'signed-price', 'customer-estimate-rows', 'doc-send-checks', 'deal-view-logic', 'estimate-send-logic', 'esign-logic', 'cancel-window', 'deposit-rule', 'ky-insurance-law', 'doc-evidence', 'cancel-notice-pdf', 'doc-link-logic', 'deal-accepted-tier'].map((n) => './' + n);
+    const { fns } = kit.loadHandler('deal-acceptance.js', db, st, { './thursday-video-gate': { isNbdTenant: () => true, DEAL_ROOM_INJECT: '', DEAL_ROOM_SCRIPT_PATH: '/x.js' }, './attic-gate': {}, './customer-action-push': { pushCustomerAction: async () => {} }, './job-spine': { spineAfterDealAccept: async () => ({}) } }, REAL);
+    const res = () => ({ code: 0, body: null, status(n) { this.code = n; return this; }, set() { return this; }, json(b) { this.body = b; return this; }, send(b) { this.body = b; return this; }, end() { return this; } });
+    const out = await fns.createDealAcceptToken({ auth: { uid: 'U1', token: { companyId: 'U1' } }, data: { dealId: 'deal0001' } });
+    if (later) st.files.set(PAGE, Buffer.from(HTML(later)));
+    const seen = res(); await fns.getDealRoom({ method: 'GET', path: '/deal/' + out.token, get: () => 'Mozilla/5.0 Safari' }, seen);
+    const r = res(); await fns.submitDealAcceptance({ method: 'POST', body: { token: out.token, tier, signature: 'data:image/png;base64,' + 'A'.repeat(400), consent: true }, get: () => 'Mozilla/5.0 Safari' }, r);
+    return { code: r.code, error: r.body && r.body.error, told: out.economyHold === true, status: db._get('deal_rooms/deal0001').status, read: String(seen.body).includes(later || text) };
+  };
+  const held = await deal(NEW, 'economy');
+  ok('Economy can be read and not signed, and the rep is told when the link is made', held.read && held.code === 400 && /can’t be signed on this page yet/.test(held.error) && held.status !== 'accepted' && held.told, held);
+  const pref = await deal(NEW, 'better');
+  ok('another package on the same page is signed as before', pref.code === 200 && pref.status === 'accepted', pref);
+  const old = await deal(OLD, 'economy');
+  ok('a page sent with the earlier wording still takes a signature', old.code === 200 && old.status === 'accepted' && !old.told, old);
+  const redrawn = await deal(OLD, 'economy', NEW);
+  ok('a page redrawn with the new wording after its link was made does not', redrawn.code === 400, redrawn);
+  ok('the Close Board says it to the rep', /res\.data\.economyHold && window\.showToast/.test(read('docs/pro/js/close-board.js')));
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('FATAL:', e); process.exit(1); });

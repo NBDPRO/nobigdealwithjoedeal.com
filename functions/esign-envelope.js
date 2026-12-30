@@ -710,6 +710,10 @@ exports.sendEstimateEnvelope = onCall(
       throw new HttpsError('failed-precondition', 'Price the estimate first — it has no total to sign for.');
     }
 
+    // NBD's Economy contract waits on its wording, sent or signed in person.
+    const ecoHold = require('./customer-estimate-rows').economyPaperHold(est);
+    if (ecoHold) throw new HttpsError('failed-precondition', ecoHold);
+
     let signers;
     try {
       const raw = Array.isArray(d.signers) && d.signers.length

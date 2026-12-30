@@ -131,6 +131,16 @@ function _wcFromEstimate(lead) {
   return { tier: 'workmanship', product: 'other', jobText: w.text, years: w.years || 0, name: name };
 }
 
+// Why an NBD Economy certificate can't be made yet, or '' (customer-estimate-rows.js economyPaperHold): the
+// estimate's own answer, as signed; with no estimate, the package picked here.
+function _wcEconomyHold(lead, tier) {
+  var rows = window.NBDCustomerEstimateRows;
+  if (!rows || typeof rows.economyPaperHold !== 'function') return '';
+  var est = _wcEstimateFor(lead);
+  if (est) return rows.economyPaperHold(rows.hasUnsignedChanges(est) ? rows.signedView(est) : est);
+  return _wcCurrentJob.siding ? '' : rows.economyPaperHold({ tier: tier, rows: _wcCurrentJob.lineItems });
+}
+
 // The tier the certificate prints: the estimate's when it has one, else the pick.
 function _wcTier() {
   var fx = _wcCurrentJob.fixed;
@@ -210,6 +220,7 @@ function openWarrantyCertWizard(lead) {
   _wcCurrentLeadId = lead && typeof lead === 'object' ? (lead.id || null)
                   : (typeof lead === 'string' ? lead : null);
   _wcCurrentJob = {
+    lead: lead,
     lineItems: (lead && typeof lead === 'object' && (lead.estimateLineItems || lead.lineItems)) || [],
     extendedWarranty: (lead && typeof lead === 'object' && lead.extendedWarranty) || null,
     // Siding replacement (2026-10-15): the same Standard / Preferred / Elite
@@ -218,6 +229,11 @@ function openWarrantyCertWizard(lead) {
     // The estimate's warranty, when the lead has an estimate (null = manual).
     fixed: (lead && typeof lead === 'object') ? _wcFromEstimate(lead) : null
   };
+  const _hold = _wcEconomyHold(lead);
+  if (_hold) {
+    if (typeof showToast === 'function') showToast(_hold, 'error');
+    return;
+  }
   if (_wcCurrentJob.fixed && _wcCurrentJob.fixed.none) {
     _wcCurrentJob.fixed = null;
     if (typeof showToast === 'function') showToast(WC_NO_WARRANTY_MSG, 'error');
@@ -371,6 +387,7 @@ function _wcForPacket(lead, est) {
   const work = isNbd && years && /see your estimate/.test(t.lines.workmanship || '')
     ? 'Written workmanship (labor) warranty: ' + years + (years === 1 ? ' year' : ' years') + ' from the installation date' : (t.lines.workmanship || '');
   return {
+    hold: rowsApi && typeof rowsApi.economyPaperHold === 'function' ? rowsApi.economyPaperHold(paidEst) : '',
     tier: fx.tier, tierLabel: t.tierLabel, tierTerms: t.tierDesc || '', isEconomy: t.isEconomy, isBeyond: t.isBeyond, isElite: t.isElite, isPreferred: t.isPreferred,
     laborYears: t.laborYears, pledgeLine: t.lines.pledge || '', workmanshipLine: work, manufacturerLine: t.lines.manufacturer || '', manufacturer: t.lines.maker || '',
     notRoof: fx.product !== 'roof' || t.noShingles, productWord: fx.product === 'siding' ? 'siding' : 'materials',
@@ -401,6 +418,8 @@ async function generateWarrantyCertPDF() {
   const tier  = _wcTier();
   const _fxJob = _wcCurrentJob.fixed;
   const isJobType = tier === 'workmanship';
+  const _hold = _wcEconomyHold(_wcCurrentJob.lead, tier);
+  if (_hold) { showToast(_hold, 'error'); return; }
   // The product the certificate covers: roof (shingles), siding, or another job.
   const product = _fxJob ? _fxJob.product : (_wcCurrentJob.siding ? 'siding' : 'roof');
   const work  = document.getElementById('wcWork').value.trim()  || (_wcCurrentJob.siding ? 'Siding installation' : (product === 'other' ? 'Installation' : 'Roofing installation'));
