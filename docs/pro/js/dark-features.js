@@ -14,10 +14,18 @@
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   reputationLoop      → reputation          (js/reputation.js)
+ *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
+ *                                              them, 2026-12-29; the customer page's Conversation section is
+ *                                              loaded by customer-calls.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
+ *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
+ *                                              the customer page loads it from customer-calls.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
+ *                                              against reviews by month, on the Reputation screen; it also needs
+ *                                              reputationLoop, 2026-12-29)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -34,6 +42,8 @@
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
+ *   yardSignCodes       → signcodes           (js/qr-code.js, js/yard-sign-codes.js: a code and a printable QR per
+ *                                              yard sign in the Yard Signs view, 2026-12-29)
  *   qualifyLeads        → qualifyleads        (js/lead-qualify-logic.js, js/lead-qualify.js:
  *                                              the four first-call questions and the lead
  *                                              sort, J-045, 2026-12-21)
@@ -43,8 +53,6 @@
  *   roofCheckPhotos     → roofcheck           (js/photo-lists-data.js, js/roof-check-photos.js: the photos a
  *                                              roof check needs, by slope and part, on the job's Photos tab,
  *                                              2026-12-28)
- *   yardSignCodes       → signcodes           (js/qr-code.js, js/yard-sign-codes.js: a code and a printable QR per
- *                                              yard sign in the Yard Signs view, 2026-12-29)
  *   jobPhotoLists       → photolists          (the same two files, and js/photo-lists-settings.js: six photo
  *                                              lists, the right one on each job, and the company's own
  *                                              version of each in Settings > Company, 2026-12-29)
@@ -95,8 +103,11 @@
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
+    conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
+    calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -110,10 +121,10 @@
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
+    signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
-    signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/photo-lists-data.js?v=1', 'js/roof-check-photos.js?v=1'],
     photolists: ['js/photo-lists-data.js?v=1', 'js/photo-lists-settings.js?v=1', 'js/roof-check-photos.js?v=1'],
@@ -130,17 +141,20 @@
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     speedToLead: 'speedtolead',
+    customerConversation: 'conversation',
     reputationLoop: 'reputation',
+    callOutcomes: 'calloutcomes',
     estimateFollowBoard: 'estimatefollowboard',
+    reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
+    yardSignCodes: 'signcodes',
     weeklyStartUpdate: 'startupdate',
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
-    yardSignCodes: 'signcodes',
     rehashRecap: 'rehashrecap',
     roofCheckPhotos: 'roofcheck',
     jobPhotoLists: 'photolists',

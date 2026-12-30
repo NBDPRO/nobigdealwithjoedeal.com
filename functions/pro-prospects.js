@@ -42,7 +42,7 @@ const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
 const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const PLATFORM_ALERT_EMAIL = process.env.PLATFORM_ALERT_EMAIL || 'jd@nobigdealwithjoedeal.com';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WELCOME_RECIPIENT_DAILY_CAP = 1;
 

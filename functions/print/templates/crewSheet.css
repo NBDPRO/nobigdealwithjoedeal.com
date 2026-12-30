@@ -1,0 +1,15 @@
+/* Crew sheet (crewSheet.hbs). Read on a tailgate: plain, dense enough for one stage a page, big quantities. */
+.cs-top { margin-bottom: 10pt; }
+.cs-top h1 { margin: 2pt 0; }
+.cs-warn { border: 1pt solid var(--nbd-charcoal); border-left: 4pt solid var(--nbd-red); padding: 8pt 12pt; margin: 0 0 12pt; }
+.cs-warn ul, .cs-lines ul { margin: 3pt 0 0 14pt; }
+.cs-lines { table-layout: fixed; margin-bottom: 10pt; }
+.cs-lines td { vertical-align: top; }
+.cs-lines th:nth-child(1) { width: 26%; }
+.cs-lines th:nth-child(3) { width: 24%; }
+.cs-qty { font-size: 12pt; font-weight: 700; margin-top: 2pt; }
+.cs-small { font-size: 8.5pt; color: var(--nbd-ink-muted); margin-top: 2pt; }
+.cs-es { font-style: italic; }
+.cs-photo { margin-bottom: 3pt; }
+.cs-box { display: inline-block; width: 8pt; height: 8pt; border: 0.75pt solid var(--nbd-charcoal); margin-right: 4pt; }
+.cs-materials td.num { width: 30%; }

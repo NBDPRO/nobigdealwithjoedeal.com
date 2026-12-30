@@ -345,6 +345,7 @@
   "submitPublicLead": "./handlers/integrations",
   "submitReferral": "./referrals",
   "submitSignature": "./remote-signing",
+  "supplementDraft": "./supplement-writer",
   "syncGbpReviews": "./gbp-reviews-sync",
   "tasksStampOwner": "./tasks-stamp",
   "teamInviteEmail": "./handlers/invites",

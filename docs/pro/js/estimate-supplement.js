@@ -757,12 +757,13 @@
       </div>
     `;
 
+    const openingText = cw('Opening words', supplement.opening).trim();
     const introBlock = `
       <h2>Purpose of Supplement</h2>
       <p style="font-size:12px;color:#333;line-height:1.6;">
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
-      <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
+      <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">${openingText ? escape(openingText) + '<br><br>' : ''}
         This supplement documents the additional work and ${escape(company.name)}${/s$/i.test(company.name) ? "'" : "'s"} cost to perform it, including our overhead.
         The lines below are for the repair of the above property. Each line
         says why it is needed.${foundCount ? ' ' + (foundCount === allItems.length

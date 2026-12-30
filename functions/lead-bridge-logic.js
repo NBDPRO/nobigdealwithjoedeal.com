@@ -66,6 +66,15 @@ const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads', 'yelp_leads'];
 // card (the storm bridge). Single source of truth so alert + bridge can't drift.
 const HIGH_INTENT_STORM_CONCERNS = ['insurance', 'wind', 'general'];
 
+// The website's message box (docs/assets/js/message-box.js, 2026-12-29): a contact lead whose source is
+// 'message-box:<page>'. Joe's terms: it saves a lead and nothing answers by itself. So no automatic email or
+// text goes to the sender (lead-alert.js, lead-followup.js), whatever the automation switches say; and an email
+// alone is enough to send one (submitPublicLead), where the other contact forms need a phone.
+const MESSAGE_BOX_LABEL = 'Message box';
+function isMessageBox(collection, data) {
+  return collection === 'contact_leads' && /^message-box:/.test(String((data || {}).source || ''));
+}
+
 // Human labels for the concern field (mirrors lead-alert.js CONCERN_LABEL) so
 // the bridged pipeline card's note reads in plain English.
 const STORM_CONCERN_LABEL = {
@@ -242,7 +251,9 @@ function mapPublicLeadToLead(args) {
 
   const notesParts = [];
   const story = data.story || data.message || data.details || '';
-  if (story) notesParts.push(String(story));
+  // Quoted, so a rep's own notes added below it are never taken for the customer's words
+  // (the customer page's Conversation reads it back: docs/pro/js/conversation-logic.js).
+  if (story) notesParts.push(isMessageBox(collection, data) ? 'Message from them: “' + String(story) + '”' : String(story));
   if (data.nominatorName) {
     notesParts.push('Nominated by ' + data.nominatorName +
       (data.nominatorRelation ? ' (' + data.nominatorRelation + ')' : ''));
@@ -296,7 +307,7 @@ function mapPublicLeadToLead(args) {
     status: 'new',
     // A request that came in on a yard sign's own code (2026-12-29) is a yard sign lead in the
     // source numbers. A sign printed with the shared code stays 'Website — …' as before.
-    source: isExternal ? meta.label : (signCodeOfSubmission(data) ? 'Yard sign' : 'Website — ' + meta.label),
+    source: isExternal ? meta.label : (signCodeOfSubmission(data) ? 'Yard sign' : 'Website — ' + (isMessageBox(collection, data) ? MESSAGE_BOX_LABEL : meta.label)),
     // External sources (thumbtack.js) precompute a richer note than the generic
     // story/message/details assembly below can reach — prefer it when present.
     notes: (isExternal && data.notes) ? String(data.notes) : notesParts.join('\n'),
@@ -452,6 +463,7 @@ module.exports = {
   shouldBridgeStorm,
   isFollowUpEvent,
   isStartedEstimate,
+  isMessageBox,
   estimateContextLines,
   ESTIMATE_STAGE_STARTED,
   ESTIMATE_STAGE_COMPLETED,
