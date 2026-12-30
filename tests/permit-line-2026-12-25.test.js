@@ -39,6 +39,8 @@ function boot() {
   const box = vm.createContext({ window: win, document, localStorage, navigator: { userAgent: 'node' }, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
     setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Date, Math, JSON, Promise, CSS: { escape: String }, location: { origin: 'https://example.test', hostname: 'x' } });
   FILES.forEach((f) => vm.runInContext(fs.readFileSync(path.join(PRO, f), 'utf8'), box, { filename: f }));
+  // This browser holds the company's saved rates (the starters), so no roof quote stops (old-roof-rates-stop-2026-12-29).
+  win._companyProfile.pricing.tierRates = Object.assign({}, win.NBD_ESTIMATE_CONFIG.TIER_RATES);
   return win;
 }
 const OH = '12 Sample St, Goshen, OH 45122', KY = '34 Example Ave, Covington, KY 41011';
