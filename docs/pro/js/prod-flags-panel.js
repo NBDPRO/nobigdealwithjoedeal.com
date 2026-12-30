@@ -158,5 +158,8 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
+  // The "may draft roof estimates" switch on a bot key (2026-12-29) is its own small file, fetched with Settings.
+  if (window.ScriptLoader && window.ScriptLoader.load) window.ScriptLoader.load('js/estimate-agent-ui.js?v=1');
+
   window.NBDProdFlags = { __v: 1, load: load, render: render, renderHtml: renderHtml, _set: function (s) { S = s; render(); } };
 })();
