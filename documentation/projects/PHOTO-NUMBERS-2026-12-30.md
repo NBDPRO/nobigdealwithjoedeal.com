@@ -102,10 +102,13 @@ Each step needs Joe's OK.
 1. Merge and deploy (the switch is off).
 2. `node scripts/backfill-photo-numbers.js` and read the dry run. Try one customer with `--lead=<the ZZ Test record>`.
 3. `node scripts/backfill-photo-numbers.js --apply --yes`.
-4. Set `photoNumbers: true` on `feature_flags/_default`. The browser reads `_default` and the signed-in person's own flag,
+4. Somebody reads the caption or description of every photo already shared, because it goes outside with the photo from now
+   on. Take out notes to ourselves, names, costs and any cause of damage: a caption says the condition only. Reword one the
+   claim wording rules would shorten, so every outside view shows the same whole caption.
+5. Set `photoNumbers: true` on `feature_flags/_default`. The browser reads `_default` and the signed-in person's own flag,
    and the server reads the company owner's, so a company with a crew needs `_default` or every person's flag set.
-5. For a job whose shared photos should start in a chosen order, use "Set the order" straight away, before a paper is made
-   or the customer opens their page.
+6. For a job whose shared photos should start in a chosen order, use "Set the order" straight away, before a paper is made
+   or the customer opens their page. For the first customer, compare every number and caption with the list first.
 
 Turned on without step 3, a customer's existing photos are numbered the next time one of them changes or a report is made.
 
