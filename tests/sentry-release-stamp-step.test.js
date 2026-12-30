@@ -94,7 +94,8 @@ if (!body) {
   // 2026-11-04: so does the CRM boot-script join (scripts/concat-shipped.js), which runs after minify.
   // 2026-11-06: so does the Sentry source-map upload, which needs the stamped release and the still-minified files.
   // 2026-10-27: so does the homepage head-CSS inlining (scripts/inline-head-css.js), which only rewrites docs/index.html.
-  const ALLOWED_BETWEEN = ["- name: Minify the CRM's JS and CSS for this deploy", "- name: Join the dashboard's boot scripts for this deploy", "- name: Inline the head CSS of the homepage, service and area pages for this deploy", "- name: Keep the deploy's source maps (artifact, not served)", "- name: Upload source maps to Sentry"];
+  // 2026-12-30: so does the ?v= stamp (scripts/stamp-asset-versions.js): a version must cover the release line this step writes.
+  const ALLOWED_BETWEEN = ["- name: Work out the version of every script and stylesheet for this deploy", "- name: Minify the CRM's JS and CSS for this deploy", "- name: Join the dashboard's boot scripts for this deploy", "- name: Inline the head CSS of the homepage, service and area pages for this deploy", "- name: Keep the deploy's source maps (artifact, not served)", "- name: Upload source maps to Sentry"];
   ok('the stamp step runs immediately before Deploy Hosting (only the deploy-time minify steps between them)',
     stampAt > -1 && deployAt > stampAt
     && !lines.slice(stampAt + 1, deployAt).some((l) => /^\s*- name:/.test(l) && ALLOWED_BETWEEN.indexOf(l.trim()) === -1),
