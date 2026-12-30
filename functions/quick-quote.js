@@ -84,7 +84,8 @@ function linkPlan(model, choice, kyInsurance, feeCap) {
   const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, choice, kyInsurance);
   if (!plan.ok || !feeCap) return plan;
   const cost = costCapCents(plan.amountCents, feeCap);
-  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, cost);
+  // Rounded down, so the fee is never a cent over the 3% either ($100.50 is $3.01, not $3.02).
+  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, Math.floor(plan.amountCents * QQ.CARD_FEE_PCT / 100), cost);
   return { ...plan, feeCents, totalCents: plan.amountCents + feeCents };
 }
 

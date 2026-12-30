@@ -274,7 +274,7 @@ actual cost, so the fee is now the lower of the two. Switched off: flag
   the same one #3546 reads). Put in the **lowest** rate Stripe charges for a credit
   card, so a dearer card never makes the fee more than its cost.
 - **Wording.** The quote note, the PDF, the email, the pay page and the customer page
-  say "3%, or what the card costs us to take if that is less" and show the figure.
+  say "3% of the payment, or our estimated cost to process the card if that is less" and show the figure.
 - **It fails safe.** With the switch on and no rate saved, no link is made. A live
   link is never made while the switch is off, so a flat 3% can't go live. A link made
   before the switch or a rate change stops working if its fee is no longer right.
@@ -285,6 +285,13 @@ the invoice sentence in `card-fee.js` `disclosureLine` gives the capped rule and
 fee line on the invoice and receipt (`receiptFeeLine`) says "(up to 3%)". NBD's papers
 only. `quoteLine` in #3546 still prints 3% and needs the same change there.
 
-**Before it is switched on:** save the rate, have the attorney answer the card fee
-questions for Ohio and Kentucky (AQ12, AQ13), give the notice Stripe and the card
-networks ask for, then run the test-card steps above.
+**Before it is switched on** (Lincoln's check, same day):
+
+- Save the rate: the lowest percentage and the lowest fixed charge.
+- Have the attorney answer the card fee questions for Ohio and Kentucky (AQ12, AQ13),
+  whether an estimate made before payment satisfies contract clause PAY-7, and whether
+  Quick Quote may charge the fee before a contract with PAY-7 is signed.
+- Give Visa and Mastercard the notice they ask for before a first fee (at least 30
+  days, per Lincoln; no record that it was given), and ask Stripe which field the fee
+  belongs in: this sends it as an ordinary line item.
+- Run the test-card steps above, then Apple Pay, Google Pay and a card of unknown type.

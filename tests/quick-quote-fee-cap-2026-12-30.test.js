@@ -25,7 +25,7 @@ function ok(name, cond, info) { if (cond) { passed++; console.log('  ✓ ' + nam
 const NBD = QQ.NBD_OWNER_UID, RATE = { costPctBps: 270, costFixedCents: 30 };
 const LEAD = { firstName: 'Test', address: '1 Test St, Test, OH', state: 'OH', email: 'qq-test@example.com', userId: NBD, companyId: NBD };
 const CALLER = { uid: NBD, companyId: NBD, role: 'admin', email_verified: true };
-const RULE = '3%, or what the card costs us to take if that is less';
+const RULE = '3% of the payment, or our estimated cost to process the card if that is less';
 const merge = (a, b) => { const o = Object.assign({}, a); for (const k of Object.keys(b)) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && o[k] && typeof o[k] === 'object' ? merge(o[k], b[k]) : b[k]; return o; };
 
 function world(o) {
@@ -73,6 +73,8 @@ const words = (html) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ');
     ok('no rate, half a rate or a broken one: no figure', [null, {}, { costPctBps: 270 }, { costPctBps: 'x', costFixedCents: 30 }, { costPctBps: 0, costFixedCents: 0 }].every((r) => costCapCents(500000, r) === null));
     const model = QQ.buildModel({ lines: [{ text: 'Repair', price: '100' }], lead: LEAD });
     ok('a small payment costs more than 3%: the fee stays at 3%', costCapCents(10000, RATE) > 300 && Quote.linkPlan(model, 'base', false, RATE).feeCents === 300);
+    const odd = QQ.buildModel({ lines: [{ text: 'Repair', price: '100.50' }], lead: LEAD });
+    ok('$100.50: the fee is $3.01, never a rounded-up $3.02; off keeps today\'s $3.02', Quote.linkPlan(odd, 'base', false, RATE).feeCents === 301 && Quote.linkPlan(odd, 'base', false, null).feeCents === 302);
     ok('a Kentucky insurance job still gets no link', Quote.linkPlan(model, 'base', true, RATE).reason === 'KY_INSURANCE');
   }
 
@@ -83,7 +85,7 @@ const words = (html) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ');
     ok('the link carries the capped fee, not $150.00', link.amountCents === 500000 && link.feeCents === 13905 && link.totalCents === 513905, link);
     const pv = await d.act({ action: 'preview' });
     ok('the send screen shows the same figure', pv.linkChoices.find((c) => c.choice === 'base').feeCents === 13905 && pv.linkStale === false && pv.paymentLink.feeCents === 13905);
-    ok('the PDF states the rule', d.pdfHtml.includes('Credit card payments include a card processing fee of ' + RULE + '. Debit cards, check, cash or Zelle carry no fee.'));
+    ok('the PDF states the rule', d.pdfHtml.includes('Credit card payments include a card processing fee: ' + RULE + '. Debit and prepaid cards, check, cash, bank transfer (ACH) and Zelle carry no fee.'));
     ok('the email states the fee and the rule', pv.text.includes('A credit card adds a card processing fee of $139.05 (' + RULE + ').'), pv.text);
     await d.act({ action: 'send', includeLink: true, message: 'Hi Test, here it is.' });
     ok('a rewritten email still names the fee beside the link', d.sent[0].text.includes('a card processing fee of $139.05 on a credit card): ' + link.url), d.sent[0].text);
