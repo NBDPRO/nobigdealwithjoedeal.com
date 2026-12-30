@@ -97,7 +97,7 @@ function makeStorage(seedFiles) {
   };
 }
 
-class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+class HttpsError extends Error { constructor(code, message, details) { super(message); this.code = code; this.details = details; } }
 
 /**
  * Run functions/<rel> with `require` answered from `stubs` first, then by the

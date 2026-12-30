@@ -65,7 +65,7 @@ const NOW = Date.parse('2026-10-07T15:00:00Z');
 const OH = '12 Main St, Milford, OH 45150';
 const KY = '9 Dixie Hwy, Florence, KY 41042';
 const lead0 = { userId: U, companyId: U, primaryEstimateId: 'E1', address: OH, state: 'OH', activeJobId: 'J1', firstName: 'Pat', jobType: 'cash', stage: 'estimate_sent' };
-const signedEst = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: '2099-12-31',
+const signedEst = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10),
   rows: [{ desc: 'Roof', qty: '1', retailTotal: 14500, total: 14500 }] });
 const reprice = (e) => Object.assign({}, e, { grandTotal: 16200, subtotal: 16200,
   rows: e.rows.concat([{ desc: 'Upgrade', qty: '1', retailTotal: 1700, total: 1700 }]) });
@@ -350,7 +350,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
     };
     if (DA) {
       const est12 = { userId: U, companyId: U, leadId: 'L1', priceMode: 'per-sq', prices: { good: 11500, better: 12000, best: 16000 }, tier: 'better', selectedTier: 'better',
-        grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: '2099-12-31' };
+        grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10) };
       const sig = 'data:image/png;base64,' + 'A'.repeat(400);
       const seedDeal = () => makeDb({
         'leads/L1': lead0,

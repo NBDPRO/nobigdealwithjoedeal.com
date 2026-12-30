@@ -40,6 +40,7 @@
   var DOC_ORANGE = '#BD5728';
   var DEBIT_NOTE = 'Paying with a debit card? You can pay by check or bank transfer (ACH) instead, with no card fee.';
   var VALID_DAYS = 30;
+  var MAX_VALID_DAYS = 365;
   var MAX_LINES = 40;
   var MAX_OPTIONS = 10;
   var MAX_PHOTOS = 6;
@@ -148,6 +149,7 @@
     });
     var t = taxPct(q.taxPct);
     if (q.taxOn === true && !(t > 0)) errs.push('Enter a tax rate, or turn tax off.');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') && q.validThrough > lastDayMax(q.now)) errs.push('Pick a valid through date no more than a year from now.');
     return errs;
   }
 
@@ -187,6 +189,12 @@
   function _isoDay(d) {
     var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
     return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+  /** The latest day a quote can be good through: a year from now (Joe, 2026-12-29). YYYY-MM-DD in local time. */
+  function lastDayMax(now) {
+    var d = now instanceof Date ? new Date(now.getTime()) : new Date();
+    d.setDate(d.getDate() + MAX_VALID_DAYS);
+    return _isoDay(d);
   }
   /** -> { quoteDate, validThrough } as YYYY-MM-DD in local time. */
   function defaultDates(now) {
@@ -766,6 +774,7 @@
     taxPct: taxPct,
     computeTotals: computeTotals,
     defaultDates: defaultDates,
+    lastDayMax: lastDayMax,
     longDate: longDate,
     defaultTerms: defaultTerms,
     termsEdited: termsEdited,
