@@ -23,7 +23,9 @@
  * open or close a fence tag in the prompt (AI prompts treat outside text as
  * data). Every declared variable is required.
  *
- * The three prompts below are the fixed prompts of three browser callers
+ * 'review-reply' (2026-12-29) is the first one written for the registry: its browser caller
+ * (docs/pro/js/review-replies.js) sends the promptId and variables and has no prompt of its own.
+ * The other three prompts below are the fixed prompts of three browser callers
  * (`source`), copied word for word; the step-15 suite decodes each page's
  * literal and checks the copy still matches. Those callers still send the prompt themselves: the
  * browser half is a later PR, after this server half is live. A claudeProxy
@@ -39,11 +41,11 @@ const { FENCE_CLAUSE } = require('./ai-fence');
 
 const PROMPTS = Object.freeze({
   // docs/pro/js/crew-note-es.js: a typed crew note into Spanish (ADD-13, flag crewNoteTranslate, default off).
-  // The page never sends this prompt itself (byIdOnly): it sends the id and the sentences, and it checks the
+  // The page never sends this prompt itself (serverOnly): it sends the id and the sentences, and it checks the
   // answer's numbers, "do not"s and warnings against the English before anyone sees it.
   'crew-note-es': Object.freeze({
     source: 'docs/pro/js/crew-note-es.js',
-    byIdOnly: true,
+    serverOnly: true,
     system: 'You translate short notes a roofing office typed for its crew, from English into the plain Mexican Spanish used on job sites. ' + FENCE_CLAUSE + '\n'
       + 'The sentences are a JSON list. Answer with ONLY a JSON list of strings: the same count, the same order, each one the Spanish of the sentence in the same place.\n'
       + '1. Translate exactly what is there. Never add, leave out, soften, explain or join anything, above all a warning, a safety instruction or a "do not".\n'
@@ -68,6 +70,25 @@ const PROMPTS = Object.freeze({
     source: 'docs/pro/js/d2d-tracker-core-2026b.js',
     system: 'You are an elite door-to-door roofing sales coach. From the rep\'s stats, give a SHORT, punchy, encouraging daily game plan. Use exactly these four one-line sections with emoji: "⏰ Best window:", "📍 Where to knock:", "🎯 Improve one thing:", "💬 Objection to practice:". Be specific to their numbers. Max ~140 words, plain text.',
     vars: Object.freeze({}),
+  }),
+  // docs/pro/js/review-replies.js "Draft a reply" (feature 'review-reply', 2026-12-29). The review is
+  // public web text: fenced here on the server, and the draft is checked again before it is shown.
+  'review-reply': Object.freeze({
+    serverOnly: true, // the page sends the promptId and has no copy of this text
+    source: 'docs/pro/js/review-replies.js',
+    system: 'You write a short public reply from a home-improvement company to one online review. A person at the company reads it, edits it and posts it. '
+      + 'Return ONLY the reply: two to four plain, warm sentences, under 70 words, in the first person, with no greeting line, no signature, no emoji and no hashtags.\n'
+      + 'Rules:\n'
+      + '1. Thank the reviewer. Do not use the reviewer\'s name or anyone else\'s name.\n'
+      + '2. Never mention a detail about the job, the kind of work, the home, the address, the dates, the people or the weather, even when the review names one.\n'
+      + '3. Never mention a price, a payment, a number, insurance, a claim, an adjuster, coverage or a warranty, even when the review does.\n'
+      + '4. No promises, no guarantees, no refund, no offer, no discount and nothing in return for a review. Never ask for a review to be changed or removed.\n'
+      + '5. Never argue, correct the reviewer, blame anyone, or say who was right. For an unhappy review: say you are sorry they were unhappy and ask them to call the company so you can talk.\n'
+      + '6. If the review says nothing useful, write a one-sentence thank-you.\n'
+      + FENCE_CLAUSE + '\n'
+      + 'Stars given: {{stars}}\n'
+      + '<untrusted_review>\n{{review}}\n</untrusted_review>',
+    vars: Object.freeze({ stars: Object.freeze({ maxLen: 4 }), review: Object.freeze({ maxLen: 4000 }) }),
   }),
   // docs/pro/js/maps-routing.js measurement-report AI fallback
   'measurement-extract': Object.freeze({

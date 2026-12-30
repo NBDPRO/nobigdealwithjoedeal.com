@@ -157,8 +157,10 @@ function parseCookies(header) {
   return out;
 }
 function _entries(cookieHeader) {
-  const v = parseCookies(cookieHeader)[COOKIE_NAME] || '';
-  return v.split('~').filter(Boolean).slice(0, 8);
+  // Every __session cookie, not the last one: a browser signed in to the CRM sends a second one
+  // (the staff marker, viewer-kind.js) beside the password proof set on /report.
+  const v = String(cookieHeader || '').split(';').map((p) => { const i = p.indexOf('='); return i > 0 && p.slice(0, i).trim() === COOKIE_NAME ? p.slice(i + 1).trim() : ''; });
+  return v.join('~').split('~').filter((e) => e.includes(':')).slice(0, 8);
 }
 function isUnlocked(cookieHeader, token, unlockKey, nowMs) {
   if (!unlockKey) return false;

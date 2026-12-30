@@ -25,6 +25,7 @@
 
 const path = require('path');
 const Module = require('module');
+const jsonWithoutTimes = require('./lib/json-without-times.js');
 
 const F = (rel) => path.join(__dirname, '..', 'functions', rel);
 const NBD = 'nbd-owner-test';
@@ -117,10 +118,11 @@ const card = (o) => Object.assign({ userId: NBD, companyId: NBD, firstName: 'Pat
 const PERSON = { firstName: 'Pat', lastName: 'Doe', name: 'Pat Doe', nomineeName: 'Pat Doe', phone: '5135550101', email: 'Pat@example.test', address: '1 Test St', zip: '45202', story: 'my roof', message: 'my roof', notes: 'my roof', lat: 39.1, lon: -84.5, ip: '192.0.2.1', raw: { customer: { name: 'Pat Doe' } }, tcpaConsent: true, details: 'my roof', link: 'https://example.test/x', someFutureField: 'Pat Doe' };
 const request = (o) => Object.assign({}, PERSON, { source: 'web', createdAt: 'T0', utm_source: 'google' }, o);
 const ALLOWED = new Set(['companyId', 'source', 'type', 'requestType', 'estimateStage', 'isTest', 'createdAt', 'receivedAt', 'utm_source', 'utm_medium', 'utm_campaign', 'ackEmailSentAt', 'followUpEmailSentAt', 'completedAt', 'recoveryEmailSentAt', 'currentStep', 'active', 'recoveryEmailStatus', 'erasedAt', 'erasedReason']);
-const clean = (d) => !!d && !!d.erasedAt && Object.keys(d).every((k) => ALLOWED.has(k)) && !/Pat|555|Test St|roof/i.test(JSON.stringify(d));
+const clean = (d) => !!d && !!d.erasedAt && Object.keys(d).every((k) => ALLOWED.has(k)) && !/Pat|555|Test St|roof/i.test(jsonWithoutTimes(d));
 const untouched = (d) => !!d && !d.erasedAt && d.phone === PERSON.phone;
 
 (async () => {
+  ok('the erased check: a time ending in .555 is not a phone number, a real one still is', clean({ erasedAt: '2026-12-30T02:14:27.555Z' }) && !clean({ erasedAt: '2026-12-30T02:14:27.555Z', source: '5135550101' }) && !clean({ erasedAt: 'at 555' }));
   console.log('A. the request goes with the customer');
   for (const c of Object.keys(L.BRIDGE_KINDS)) {
     store.clear();

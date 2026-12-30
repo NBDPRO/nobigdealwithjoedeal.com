@@ -115,6 +115,7 @@
       // because the callable addresses the lead subcollection.
       shareable: !legacy && d.source === 'photo_report'
         && typeof d.storagePath === 'string' && !!d.storagePath,
+      shareEnds: toDate(d.shareExpiresAt),
       shareUrl: (typeof d.shareUrl === 'string' && /^https?:/i.test(d.shareUrl)) ? d.shareUrl : '',
       reportNumber: (typeof d.reportNumber === 'string' && d.reportNumber) ? d.reportNumber : '',
       deleted: d.deleted === true,
@@ -269,6 +270,10 @@
       bits.push('Awaiting signature');
     } else if (doc.source === 'signed_upload' || doc.source === 'dnd_upload' || doc.source === 'scan_upload') {
       bits.push('Uploaded');
+    }
+    // A photo report's link, on or run out (customer-doc-open.js turns it off).
+    if (doc.shareUrl && doc.shareEnds && window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder')) {
+      bits.push((doc.shareEnds > Date.now() ? 'Shared link is on until ' : 'Shared link ran out ') + doc.shareEnds.toLocaleDateString());
     }
     return bits.join(' · ');
   }
@@ -958,6 +963,7 @@
     refresh: refresh,
     call: _docCallable,
     render: render,
+    dialog: _dlg,
     fetchAll: fetchAll,
     normalize: normalize
   };

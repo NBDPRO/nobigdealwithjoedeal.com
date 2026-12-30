@@ -584,7 +584,7 @@ test.describe.serial('Authenticated destructive flows @shard1', () => {
     expect(inv.items.length, 'row-shaped estimate keeps its line items').toBe(EST.rows.length);
   });
 
-  test('photo: uploadFromFile stores original + thumb, derives phase; dashboard _uploadPhoto pins the nested storagePath shape', async ({ page }) => {
+  test('photo: uploadFromFile stores original + thumb, derives phase; dashboard _uploadPhotos pins the nested storagePath shape', async ({ page }) => {
     await loginAs(page, creds);
     await page.waitForFunction(() => window._user && window._user.uid, null, { timeout: 15_000 });
 
@@ -603,7 +603,7 @@ test.describe.serial('Authenticated destructive flows @shard1', () => {
       window.PhotoEngine && !window.PhotoEngine.__nbdLazyPhotosStub
       && typeof window.PhotoEngine.uploadFromFile === 'function'
       // Registry-only (Globals Tranche 3 T3-C, 2026-09-18), not a bare window global.
-      && window.__NBD_CALL_REGISTRY && typeof window.__NBD_CALL_REGISTRY._uploadPhoto === 'function'
+      && window.__NBD_CALL_REGISTRY && typeof window.__NBD_CALL_REGISTRY._uploadPhotos === 'function'
       && window._storage && window._db, null, { timeout: 20_000 });
 
     const stamp = Date.now();
@@ -705,9 +705,10 @@ test.describe.serial('Authenticated destructive flows @shard1', () => {
       } catch (e) { const s = await fsLead.getDoc(leadRef).catch(() => null); if (!(s && s.exists())) throw e; } // a resend can also come back PERMISSION_DENIED (2026-11-05): read back
       const leadId = leadRef.id;
       // Registry-only (Globals Tranche 3 T3-C, 2026-09-18), not a bare window global.
-      const url = await window.__NBD_CALL_REGISTRY._uploadPhoto(leadId, file);
+      const sent = await window.__NBD_CALL_REGISTRY._uploadPhotos(leadId, [file]);
+      const url = sent.photos.length ? sent.photos[0].url : null;
 
-      // _uploadPhoto returns only the download URL — re-query for the
+      // Re-query for the
       // doc to tag it for cleanup + read back its persisted shape.
       // Two equality filters (leadId + userId) → merge join, no
       // composite index needed.
@@ -723,10 +724,10 @@ test.describe.serial('Authenticated destructive flows @shard1', () => {
       return { url, doc: data, leadId, uid: window._user.uid };
     }, { stamp });
 
-    expect(dash.url, 'dashboard _uploadPhoto returns a download URL').toBeTruthy();
+    expect(dash.url, 'dashboard _uploadPhotos returns the saved photo').toBeTruthy();
     expect(dash.doc, 'dashboard upload persisted a photos doc').toBeTruthy();
-    expect(dash.doc.storagePath, 'nested shape pinned: photos/<uid>/<leadId>/<ts>_<name>')
-      .toMatch(new RegExp('^photos/' + dash.uid + '/' + dash.leadId + '/\\d+_e2e_dash\\.jpg$'));
+    expect(dash.doc.storagePath, 'nested shape pinned: photos/<uid>/<leadId>/<id>_<preset>')
+      .toMatch(new RegExp('^photos/' + dash.uid + '/' + dash.leadId + '/\\d+_[a-z0-9]+_[\\w-]+\\.jpg$'));
     expect(dash.doc.userId, 'userId stamped').toBe(dash.uid);
     expect(dash.doc.companyId, 'tenant key stamped (solo convention: uid)').toBeTruthy();
   });

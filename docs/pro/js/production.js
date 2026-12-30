@@ -490,9 +490,16 @@
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
+    // The signed estimate's lock, its change log and "What was approved" (flag estimateRecord).
+    if (window.NBDFlags?.enabled('estimateRecord')) {
+      ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
+        .reduce((p, s) => p.then(() => window.ScriptLoader.load(s)), Promise.resolve()).then(() => window.NBDApprovedSheet.render());
+    }
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
     if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
+    // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
+    if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
