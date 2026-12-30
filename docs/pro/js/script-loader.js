@@ -128,7 +128,7 @@
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
       'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=3',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
-      'css/sub-paperwork.css?v=2', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=4',
+      'css/sub-paperwork.css?v=2', 'js/sub-paperwork-logic.js?v=4', 'js/sub-paperwork.js?v=5',
       // "Are the receipts all in?" panel (2026-10-18): read-only, read at render time.
       'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=23'
+      'js/analytics-kpi.js?v=24'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -352,10 +352,10 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=45',
+      'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=165',
+      'js/estimate-v2-ui.js?v=170',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -363,7 +363,7 @@
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
       'js/estimate-supplement.js?v=12',
-      'js/supplement-ui.js?v=12',
+      'js/supplement-ui.js?v=13',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI

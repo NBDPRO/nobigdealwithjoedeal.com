@@ -195,7 +195,7 @@ group('Only homeowner uploads with a storage path are touched', () => {
     /d\.ref\.update\(\{ url, urlExpiresAt: expires \}\)/.test(SRC),
     'the rep customer-page gallery reads the same doc and does not call this');
   assert('the view prefers a freshly-signed URL over the stored one',
-    /url:\s+_freshUrls\.get\(d\.id\) \|\| p\.url \|\| null/.test(SRC));
+    /url:\s+_freshUrls\.get\(d\.id\) \|\| safePhotoUrl\(p\)/.test(SRC));
   assert('upload now stamps urlExpiresAt so staleness is knowable',
     /urlExpiresAt: expiresAt,/.test(SRC));
 });

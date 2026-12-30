@@ -4506,7 +4506,10 @@
         // userId / category / phase / damageType / tags rank the deal packet's
         // inspection photos (deal-packet.js candidates); url is the rep's own
         // thumbnail here and never goes to the homeowner.
-        if (p.url && !p.deleted) list.push({ id: d.id, url: p.url, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
+        // The stripped copy when there is one: the original file can carry the
+        // house's GPS position, and this link prints on paper that leaves the office.
+        const link = (p.urls && (p.urls.full || p.urls.med)) || p.url;
+        if (link && !p.deleted) list.push({ id: d.id, url: link, userId: p.userId || null, category: p.category || '', phase: p.phase || '', damageType: p.damageType || '', tags: Array.isArray(p.tags) ? p.tags : [], _ms: (p.createdAt && p.createdAt.toMillis) ? p.createdAt.toMillis() : 0 });
       });
       list.sort((a, b) => b._ms - a._ms);
       state._leadPhotos = { _leadId: leadId, list: list.slice(0, 60) };
@@ -6672,6 +6675,8 @@
   }
 
   function _buildEstimatePayload(format, estimate, meta) {
+    // Which job the monthly line is asked about: never an insurance one (estimate-finalization.js financeFor).
+    const _payEst = Object.assign({}, estimate, { mode: estimate.mode || state.jobMode || null });
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
       || customer.name
@@ -6774,7 +6779,7 @@
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
           // Per-tier monthly payment (off unless the company turns it on and sets a real APR); same helper as the on-screen cards.
-          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal) || null) : null,
+          payLine: (window.EstimateFinalization && window.EstimateFinalization.financeFor) ? (window.EstimateFinalization.financeFor(tierTotal, _payEst, meta) || null) : null,
           isRecommended: key === recommended,
         };
       };
@@ -6982,7 +6987,7 @@
     // "As low as" monthly line (off unless the company turns it on, 2026-12-17): on each package card above
     // (payLine), or under the Project Total when there are no cards. The note prints once, only with a line.
     const _EF = window.EstimateFinalization;
-    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0)) || null) : null;
+    const totalPayLine = (!tierList && _EF && _EF.financeFor) ? (_EF.financeFor(Number(estimate.total || 0), _payEst, meta) || null) : null;
     const _payShown = tierList ? tierList.some(t => t && t.payLine) : !!totalPayLine;
 
     return {

@@ -291,6 +291,9 @@ exports.stormTipsSweep = require('./storm-tips-email').stormTipsSweep;
 // Text + email Joe the moment any public marketing lead lands (additive triggers).
 const leadAlertFns = require('./lead-alert');
 Object.assign(exports, leadAlertFns);
+// A Yelp or Thumbtack request added to an existing customer's card makes no new lead, so it alerts here (2026-12-29, J-100).
+exports.leadAlertAttachedYelp = require('./marketplace-alert').leadAlertAttachedYelp;
+exports.leadAlertAttachedThumbtack = require('./marketplace-alert').leadAlertAttachedThumbtack;
 // Every 10 min: a new NBD lead that no channel confirmed reaching Joe is
 // re-sent by email + push (2026-10-07). LEAD_ALERT_WATCHDOG_DISABLED=true → dry run.
 exports.leadAlertWatchdog = require('./lead-alert-watchdog').leadAlertWatchdog;
