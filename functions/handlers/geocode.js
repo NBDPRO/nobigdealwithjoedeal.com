@@ -160,7 +160,7 @@ async function readCache(db, key) {
     if (d.cachedAt && d.cachedAt.toMillis && Date.now() - d.cachedAt.toMillis() < CACHE_TTL_MS) {
       return d.payload || null;
     }
-  } catch (_) {}
+  } catch (e) { logger.warn('geocode: cache read failed, asking the provider', { err: String((e && e.message) || e).slice(0, 200) }); }
   return null;
 }
 async function writeCache(db, key, payload) {
@@ -168,7 +168,7 @@ async function writeCache(db, key, payload) {
     await db.doc('geocode_cache/' + cacheHash(key)).set(
       { payload, cachedAt: FieldValue.serverTimestamp() }, { merge: true }
     );
-  } catch (_) {}
+  } catch (e) { logger.warn('geocode: cache write failed, the next lookup pays again', { err: String((e && e.message) || e).slice(0, 200) }); }
 }
 
 // ── Callable: resolveAddress ────────────────────────────────────────

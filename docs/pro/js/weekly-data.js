@@ -12,6 +12,8 @@
  *                                        [] (not the owner) | null (the read failed: never shown as 0 booked)
  *   NBDWeeklyData.loadMonthlySpend()   →{ 'YYYY-MM': { spendKey: cents } } | null (not the owner, or the read
  *                                        failed: never shown as "Not connected"; NBDNumbersData.loadSpend says {})
+ *   NBDWeeklyData.loadSpendDoc()       → { months, credits, leadCounts } | null (the same doc, whole)
+ *   NBDWeeklyData.saveSpendFields(ym, key, f) → Promise<bool>; writes only the maps present in `f` (yelp-months.js)
  *
  * Alert settings live at companies/{companyId}/owner_numbers/weekly_alerts,
  * the OWNER only (firestore.rules). Blank/0 = that alert is off.
@@ -20,6 +22,8 @@
   'use strict';
   if (typeof window === 'undefined') return;
 
+  // Billed cash, free ad credit used, and the platform's own lead count: { 'YYYY-MM': { spendKey: number } } each.
+  var SPEND_MAPS = ['months', 'credits', 'leadCounts'];
   function N() { return window.NBDNumbersData || null; }
   function uid() { return (window._user && window._user.uid) || (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null; }
   function isOwner() { var D = N(); return !!(D && typeof D.isOwner === 'function' && D.isOwner()); }
@@ -62,16 +66,39 @@
       return false;
     }
   }
-  /** The owner's monthly ad spend (owner_numbers/lead_spend, the doc NBDNumbersData.loadSpend reads). */
-  async function loadMonthlySpend() {
+  /** owner_numbers/lead_spend (the doc NBDNumbersData.loadSpend reads): { months, credits, leadCounts }, each {} when blank. */
+  async function loadSpendDoc() {
     if (!ready() || !isOwner()) return null;
     try {
       var snap = await window.getDoc(ownerDoc('lead_spend'));
-      var d = snap && snap.exists() ? (snap.data() || {}) : {};
-      return d.months && typeof d.months === 'object' ? d.months : {};
+      var d = snap && snap.exists() ? (snap.data() || {}) : {}, out = {};
+      SPEND_MAPS.forEach(function (k) { out[k] = d[k] && typeof d[k] === 'object' ? d[k] : {}; });
+      return out;
     } catch (e) {
       console.warn('[weekly] spend read failed', e && (e.code || e.message));
       return null;
+    }
+  }
+  async function loadMonthlySpend() { var d = await loadSpendDoc(); return d && d.months; }
+  /** One month, one source: { months|credits: cents, leadCounts: n }, only the maps present in `f`. 0 clears a number. */
+  async function saveSpendFields(month, key, f) {
+    if (!ready() || !isOwner() || !window.setDoc) return false;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month)) || !/^[a-z0-9_]{1,40}$/.test(String(key))) return false;
+    var out = {};
+    SPEND_MAPS.forEach(function (k) {
+      if (!f || !Object.prototype.hasOwnProperty.call(f, k)) return;
+      out[k] = {}; out[k][month] = {}; out[k][month][key] = Math.max(0, Math.round(Number(f[k]) || 0));
+    });
+    if (!Object.keys(out).length) return false;
+    try {
+      await window.setDoc(ownerDoc('lead_spend'), Object.assign(out, {
+        updatedAt: typeof window.serverTimestamp === 'function' ? window.serverTimestamp() : new Date(),
+        updatedBy: uid(),
+      }), { merge: true });
+      return true;
+    } catch (e) {
+      console.warn('[weekly] spend save failed', e && (e.code || e.message));
+      return false;
     }
   }
   /**
@@ -93,5 +120,5 @@
     }
   }
 
-  window.NBDWeeklyData = { cleanAlerts: cleanAlerts, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts, loadAppointments: loadAppointments, loadMonthlySpend: loadMonthlySpend };
+  window.NBDWeeklyData = { cleanAlerts: cleanAlerts, loadWeeklyAlerts: loadWeeklyAlerts, saveWeeklyAlerts: saveWeeklyAlerts, loadAppointments: loadAppointments, loadMonthlySpend: loadMonthlySpend, loadSpendDoc: loadSpendDoc, saveSpendFields: saveSpendFields };
 })();

@@ -284,9 +284,13 @@ async function sendAiMessage() {
 
   try {
     if (!window.callClaude) throw new Error('AI proxy not loaded. Refresh and try again.');
+    if (!window.NBDAskJoeRules) throw new Error('AI rules not loaded. Refresh and try again.');
 
     const projectCtx = buildProjectContext();
     const systemPrompt = `You are the NBD Pro Project Codex AI assistant. You help roofing contractors manage their projects.
+
+GROUND RULES (non-negotiable):
+${window.NBDAskJoeRules.text()}
 
 You have full context about this specific project:
 ${projectCtx}
@@ -428,11 +432,12 @@ async function runAction(type, card) {
 
   try {
     if (!window.callClaude) throw new Error('AI proxy not loaded.');
+    if (!window.NBDAskJoeRules) throw new Error('AI rules not loaded. Refresh and try again.');
 
     const result = await window.callClaude({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 2000,
-      system: 'You are an expert roofing contractor assistant for NBD Pro. Generate professional, actionable documents. Use clear formatting with headers and bullet points.',
+      system: 'You are an expert roofing contractor assistant for NBD Pro. Generate professional, actionable documents. Use clear formatting with headers and bullet points.\n\nGROUND RULES (non-negotiable):\n' + window.NBDAskJoeRules.text(),
       messages: [{ role: 'user', content: prompts[type] }]
     });
 
