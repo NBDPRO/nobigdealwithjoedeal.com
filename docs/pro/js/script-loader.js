@@ -87,7 +87,7 @@
     storm: [
       'js/storm-center.js?v=10',
       'js/storm-outreach-ui.js?v=3',
-      'js/storm-integration.js?v=6',
+      'js/storm-integration.js?v=5',
       // SPC Day-1 outlook overlay (2026-09-05). Independent of the other two;
       // storm-center calls window.StormOutlook defensively if it is present.
       'js/storm-outlook.js?v=1'
@@ -167,8 +167,8 @@
     // Yard-sign tracker (2026-09-29): placements, photos, pickup dates +
     // reminders. Pure rules first so the view can use them at init.
     signs: [
-      'js/yard-signs-logic.js?v=4',
-      'js/yard-signs.js?v=12'
+      'js/yard-signs-logic.js?v=3',
+      'js/yard-signs.js?v=11'
     ],
     // Past Customers win-back list (2026-10-01): pure rules + drafts first,
     // then the view. Nothing is sent without the rep tapping Send.
