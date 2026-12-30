@@ -12,6 +12,8 @@
  *  4. The Milford job write-up and the Class 4 test drawing don't name Owens
  *     Corning, which NBD doesn't sell (Joe, 2026-12-29). Comparison posts stay.
  *
+ *  5. No finished job shows both its total and its size (Joe, 2026-12-29).
+ *
  * The roof package ranges Joe approved on Dec 26 stay: roof-price-ranges-2026-12-26.
  *
  * Run: node tests/public-prices-off-2026-12-29.test.js
@@ -52,6 +54,15 @@ for (const rel of ['docs/services/storm-damage.html', 'docs/services/gutter-clea
 ok('llms.txt: no Care Plan price', !/\$199|\$19\/month|\$19 a month/.test(read('docs/llms.txt')));
 ok('Milford job write-up names no Owens Corning product', !/owens corning/i.test(read('docs/assets/data/projects.json')));
 none('no page cites Owens Corning for the UL 2218 test', /owenscorning\.com\/dms\/10028281|Owens Corning: how UL 2218/i);
+
+// A finished job may show its total or its size, never both: the two together give a price per foot or per square.
+const NUM = '(?:\\d[\\d,.]*|\\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\\w+)?|ten|eleven|twelve|one|two|three|four|five|six|seven|eight|nine)';
+const SIZE = new RegExp('\\b' + NUM + '[ -]?(?:squares?|sq|feet|foot|ft|linear|lf)\\b', 'i');
+const priced = JSON.parse(read('docs/assets/data/projects.json')).projects.filter((p) => p.priceLow);
+const both = priced.filter((p) => SIZE.test([p.title, p.description, JSON.stringify(p.photos)].join(' ')));
+ok('no priced job states its size, in digits or words (' + priced.length + ' jobs)', priced.length > 30 && both.length === 0, both.map((p) => p.slug).join(', '));
+pages.push('docs/llms-full.txt', 'documentation/marketing/gbp-post-kit-2026-09-21.md');   // the built text file, and the post drafts that carry the total
+none('no page gives the size of those five jobs', /\b122 (ft|feet|linear)\b|\b32 squares\b|forty-five squares|sixty-eight feet|fourteen squares|\b14 squares across/i);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
