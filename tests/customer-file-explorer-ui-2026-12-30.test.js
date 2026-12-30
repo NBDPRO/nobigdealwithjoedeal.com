@@ -273,9 +273,10 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     ok('and Classic holds after a reload', (await mode(s.pg)) === 'classic');
 
     section('6c. Photos');
+    // with the two photos the sample customer already has: 130
     const PICS = ['roof-front.svg', 'hail-hits.svg', 'gutter-dent.svg', 'ridge-cap.svg', 'vent-boot.svg', 'test-square.svg', 'roof-after.svg'];
     await s.store('put', 'photos/cfe-pic-sorted', { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/roof-after.svg', phase: 'After', location: 'Ridge', description: 'Finished ridge', tags: ['Ridge'], filename: 'IMG_9001.svg', uploadedAt: '2026-12-29T15:00:00Z', date: '2026-12-29T15:00:00Z', sharedWithHomeowner: true });
-    for (let i = 0; i < 129; i++) await s.store('put', 'photos/cfe-pic-' + i, { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/' + PICS[i % PICS.length], phase: i % 9 ? ['Before', 'During'][i % 2] : '', location: ['North slope', 'South slope', 'Ridge', 'Front gutter'][i % 4], description: 'Sample photo ' + (i + 1), damageType: i % 3 ? '' : 'Hail', tags: i % 5 ? [] : ['Chalk'], filename: 'IMG_' + i + '.svg', uploadedAt: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString(), date: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString() });
+    for (let i = 0; i < 127; i++) await s.store('put', 'photos/cfe-pic-' + i, { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/' + PICS[i % PICS.length], phase: i % 9 ? ['Before', 'During'][i % 2] : '', location: ['North slope', 'South slope', 'Ridge', 'Front gutter'][i % 4], description: 'Sample photo ' + (i + 1), damageType: i % 3 ? '' : 'Hail', tags: i % 5 ? [] : ['Chalk'], filename: 'IMG_' + i + '.svg', uploadedAt: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString(), date: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString() });
     await s.pg.locator('[data-cvs="explorer"]').click();
     await inView(s.pg);
     await s.pg.waitForTimeout(700);
@@ -306,11 +307,11 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.locator('.cfe-pre [data-action="toggleHomeownerShare"]').click();
     await s.pg.locator('#nbd-dialog-cancel').click();
     await s.pg.waitForTimeout(300);
-    ok('a photo asks first too, and Cancel changes nothing', !(await s.store('get', 'photos/cfe-pic-127')).sharedWithHomeowner);
+    ok('a photo asks first too, and Cancel changes nothing', !(await s.store('get', 'photos/cfe-pic-126')).sharedWithHomeowner);
     await s.pg.locator('.cfe-pre [data-action="toggleHomeownerShare"]').click();
     await s.pg.locator('#nbd-dialog-confirm').click();
     await s.pg.waitForTimeout(600);
-    ok('yes shares that one photo only', (await s.store('get', 'photos/cfe-pic-127')).sharedWithHomeowner === true && !(await s.store('get', 'photos/cfe-pic-126')).sharedWithHomeowner);
+    ok('yes shares that one photo only', (await s.store('get', 'photos/cfe-pic-126')).sharedWithHomeowner === true && !(await s.store('get', 'photos/cfe-pic-125')).sharedWithHomeowner);
     await list('photos-tools');
     await s.pg.waitForTimeout(500);
     const pill = s.pg.locator('#photosByPhase [data-action="toggleHomeownerShare"]').first();
