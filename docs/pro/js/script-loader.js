@@ -355,7 +355,7 @@
       'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=171',
+      'js/estimate-v2-ui.js?v=170',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -372,9 +372,9 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=29',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=34',
+      'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=62',
+      'js/job-templates-ui.js?v=61',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
