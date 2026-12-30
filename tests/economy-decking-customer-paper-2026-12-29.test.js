@@ -152,6 +152,11 @@ ok('nor does a new one save on Heritage', /not TAMKO/.test(V._test.economyProble
 fresh({ jobMode: 'insurance', tier: 'good' }); S.scope = [{ code: HER, savedCost: { materialCost: 5, laborCost: 6 } }];
 ['beyond', 'economy', 'best'].forEach((t) => V._test.setTierChoice(t));
 ok('a scope only passing through Beyond is not left on HailGuard', codes()[0] === HER, codes());
+const shingles = (w, tier) => { w.click('set-tier', tier); return ((w.document.getElementById('jtModalBody').innerHTML.match(/<select[\s\S]*?<\/select>/g) || []).find((x) => /RFG 240/.test(x)) || ''); };
+const opened = (w) => { w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_asphalt_good' }, checked: true }); w.JobTemplatesUI.openPreconfirm(); return w; };
+const NW = opened(world(true));
+ok('a template offers Economy no TAMKO, and Preferred still does', /RFG 240-ARCH/.test(shingles(NW, 'economy')) && !/TAMKO/.test(shingles(NW, 'economy')) && /TAMKO/.test(shingles(NW, 'better')));
+ok('another company\'s template keeps its choices', /TAMKO/.test(shingles(opened(world(false)), 'economy')));
 ok('the template save and send both stop on it', (read('docs/pro/js/job-templates-ui.js').match(/economyShingleProblem\(\);/g) || []).length === 2);
 const O2 = world(false);
 ok('another company picks what it likes', O2.NBDRoofSystems.economyProblem(TITAN) === '' && RS.economyProblem(TITAN) !== '' && RS.economyProblem(NS) === '' && RS.economyProblem('RFG RIDG-TAMKO') === '');
