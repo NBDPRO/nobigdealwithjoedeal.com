@@ -168,6 +168,10 @@
     // Thursday call's phone_calls projection (source 'thursday', roadmap step
     // 17C) is already here from thursday_calls: one row, not two. A copy whose
     // Thursday doc could not be read stays, so the call is never lost.
+    Object.keys(byId).forEach(function (k) {
+      var copy = byId[k], t = copy._kind === 'phone' && copy.source === 'thursday' ? byId['thursday:' + copy.thursdayDocId] : null;
+      if (t) t._copy = copy;
+    });
     return Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (x) { return !x.mergedInto && !(x._kind === 'phone' && x.source === 'thursday' && (!x.thursdayDocId || byId['thursday:' + x.thursdayDocId])); }).sort(function (a, b) {
       return callTime(b) - callTime(a);
     });
@@ -192,6 +196,21 @@
     new_lead: 'New lead', existing_customer: 'Existing customer', adjuster: 'Adjuster', supplier_sub: 'Supplier / sub',
     job_seeker: 'Job seeker', spam: 'Spam', test: 'Test', silent: 'Silent', unknown: 'Needs review',
   };
+
+  // "How did the call go?" (js/call-outcomes.js, flag callOutcomes): fetched only with the flag on, then
+  // drawn on each call. A Thursday call saves on its phone_calls copy, so it shows once that copy is read.
+  function outcomeRow(c) {
+    var O = window.NBDCallOutcomes, copy = c._kind === 'phone' ? c : c._copy;
+    return O && copy ? O.row(Object.assign(copy, { id: copy._id }), render) : '';
+  }
+  function loadOutcomes() {
+    var F = window.NBDFlags, SL = window.ScriptLoader;
+    if (window.NBDCallOutcomes || !(F && F.enabled && F.enabled('callOutcomes')) || !(SL && SL.load)) return;
+    SL.load('/pro/css/call-outcomes.css?v=1'); SL.load('/pro/js/call-outcomes.js?v=1');
+  }
+  window.addEventListener('nbd:flags-loaded', loadOutcomes);
+  window.addEventListener('nbd:call-outcomes-ready', function () { if (calls.length) render(); });
+  loadOutcomes();
 
   // A Cube ACR call: Jo's own phone, either direction.
   function renderPhoneCall(c) {
@@ -235,7 +254,7 @@
       '</div>' +
       '<div class="pc-chips">' + chips + '</div>' +
       (summary ? '<div class="pc-summary">' + esc(summary) + '</div>' : '') + promisesHtml +
-      (acts ? '<div class="pc-actions">' + acts + '</div>' : '') +
+      outcomeRow(c) + (acts ? '<div class="pc-actions">' + acts + '</div>' : '') +
       '<div class="pc-move" data-calls-move="' + esc(id) + '" hidden></div>' +
       '<div class="pc-audio" data-calls-audio="' + esc(id) + '"></div>' +
       (c.transcript ? '<details class="pc-transcript"><summary>Transcript</summary>' +
@@ -292,7 +311,7 @@
       '<div style="font-size:14px;line-height:1.45;">' + esc(c.issue || (c.call && c.call.summary) || 'No summary yet.') + '</div>' +
       (ex.urgent_reason ? '<div style="font-size:13px;color:#fca5a5;margin-top:4px;">' + esc(ex.urgent_reason) + '</div>' : '') +
       (facts.length ? '<div style="font-size:12px;color:var(--m);margin-top:6px;display:flex;flex-wrap:wrap;gap:10px;">' + facts.join('') + '</div>' : '') +
-      (actions ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + actions + '</div>' : '') +
+      outcomeRow(c) + (actions ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + actions + '</div>' : '') +
       '<div data-calls-audio="' + esc(callId) + '" style="margin-top:8px;"></div>' +
       (transcript ? '<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;color:var(--m);">Transcript</summary>' +
         '<div style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin-top:6px;max-height:320px;overflow-y:auto;">' + esc(transcript) + '</div></details>' : '') +

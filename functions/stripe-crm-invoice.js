@@ -70,7 +70,7 @@ const ACH = require('./ach-payments');
 function footerFor(zelleText, offersAch) {
   const z = zelleText ? 'Zelle to ' + zelleText + ', or a check' : 'a check';
   return (offersAch ? 'Pay by bank (ACH) on this page — lower fees than a card. ' : '')
-    + 'Also accepted: ' + z + ' payable to No Big Deal Home Solutions, LLC. Questions? Call or text (859) 420-7382.';
+    + 'Also accepted: ' + z + ' payable to No Big Deal Solutions LLC. Questions? Call or text (859) 420-7382.';
 }
 const FOOTER = footerFor(ZC.zelleContactOf(null, ZC.NBD_OWNER_UID).text, false);
 
