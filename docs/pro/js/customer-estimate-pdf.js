@@ -7,6 +7,7 @@
  *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *   NBDCustomerEstimatePdf.numberOf(est)      -> the number, as printed
  *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
  *
  * Why it was rewritten: a logged estimate saves each line's price as `amount`,
@@ -101,6 +102,16 @@
     if (t && !/^((good|better|best) )?estimate$/i.test(t)) return t;
     var addr = String((lead && lead.address) || e.addr || '').trim();
     return addr ? 'Estimate for ' + addr : 'Estimate';
+  }
+
+  /**
+   * The number on the paper and in the file's name. A Quick Quote has its own,
+   * the one in its heading, its email and the customer's page; this paper used
+   * to print a piece of the record's id instead (J-135 A11, 2026-12-30).
+   */
+  function numberOf(est) {
+    var e = est || {};
+    return String((e.type === 'quick_quote' && e.quickQuote && e.quickQuote.number) || e.estimateNumber || e.number || '').trim() || String(e.id || '').slice(0, 8).toUpperCase();
   }
 
   function dayOf(v) {
@@ -199,7 +210,7 @@
     }
 
     // Header band
-    var number = String(est.estimateNumber || est.number || '').trim() || String(est.id || '').slice(0, 8).toUpperCase();
+    var number = numberOf(est);
     var made = dayOf(quote ? quote.quoteDate : est.estimateDate) || dayOf(est.createdAt) || o.now || new Date();
     pdf.setFillColor(P.primary[0], P.primary[1], P.primary[2]);
     pdf.rect(0, 0, pw, 28, 'F');
@@ -373,7 +384,7 @@
     });
   }
 
-  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, money: money, party: party };
+  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, numberOf: numberOf, money: money, party: party };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCustomerEstimatePdf = api;
 })(typeof window !== 'undefined' ? window : null);
