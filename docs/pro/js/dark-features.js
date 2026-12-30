@@ -91,7 +91,7 @@
       'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
-    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=4'],
+    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
