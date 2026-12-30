@@ -48,7 +48,7 @@ const SHIM_PATH = 'docs/pro/js/review-handoff-lazy.js';
 const SHIM = readMaybe(SHIM_PATH);
 const LOADER = read('docs/pro/js/script-loader.js');
 const HANDOFF = read('docs/pro/js/review-handoff.js');
-const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=4'];
+const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=3'];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
 // ── a customer page: real ScriptLoader, a <head> that keeps its tags, manual timers ──
