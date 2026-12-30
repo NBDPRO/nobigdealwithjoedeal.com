@@ -90,6 +90,8 @@
       if (R && !presetOnly && R.on() && R.JOBS[t.id]) {
         out.push({ key: jtKey(t.id, R.SLOT), templateId: t.id, templateName: t.name || t.id,
           name: 'Price for the whole job', unit: 'JOB', preset: null, ownPrice: true, adder: false });
+        out.push({ key: jtKey(t.id, R.MORE), templateId: t.id, templateName: t.name || t.id,
+          name: 'Each extra ' + R.JOBS[t.id].one + ' on a bigger job', unit: 'EA', preset: null, ownPrice: true, adder: false });
       }
     });
     return out;

@@ -363,13 +363,13 @@
     if (!id) return null;
     const t = list().find(x => x.id === id) || null, R = window.NBDRepairPrices;
     // A repair sold at one price for the whole job (repair-prices.js), while its switch is on.
-    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t)) : t;
+    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t), jobPrice(t, R.MORE)) : t;
   }
 
-  // The company's own whole-job price for a repair, or null (repair-prices.js).
-  function jobPrice(tpl) {
+  // The company's own whole-job price for a repair, or its price for each extra (slot), or null (repair-prices.js).
+  function jobPrice(tpl, slot) {
     const cc = window.NBDCatalogCosts;
-    return cc && typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, window.NBDRepairPrices.SLOT))) : null;
+    return cc && typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, slot || window.NBDRepairPrices.SLOT))) : null;
   }
 
   // This login's own saved copy, or null. For the owner it is the draft.
@@ -1175,7 +1175,7 @@
     if (!R || !R.on()) return null;
     const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
     return R.plan(picks, {
-      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: jobPrice, packaged: perSqPriced,
+      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: t => jobPrice(t), more: t => jobPrice(t, R.MORE), step: Number(shopLineItemSettings().roundTo) || 25, packaged: perSqPriced,
       choice: (p, i) => itemChoice(p.itemChoices, i),
       included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
       starts: (t, i) => startsIncluded(t, t.items[i]),

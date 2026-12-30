@@ -7,6 +7,8 @@
  *      minimum, haul or house-size charge on top, on every screen.
  *   3. Another size, product or typed part price stops and asks. A price typed on
  *      the whole-job line is that job's price.
+ *   3b. With a price for each extra saved: a bigger job is the price plus its
+ *      extras. A smaller one still stops and asks.
  *   4. Picked with other jobs, in either order, the total is the same: one trip.
  *   5. The customer's paper shows one priced line. A saved estimate keeps its price.
  *
@@ -32,11 +34,15 @@ IDS.forEach((id, i) => { PRICE[id] = 5025 + i * 325; });                 // inve
 const key = (id, slot) => 'jt-' + id.replace(/_/g, '') + '-' + slot;
 const slug = (id, slot) => 'JT ' + id.replace(/_/g, '').toUpperCase() + '-' + slot;
 
-/** o: { on: the switch, prices, file: false = the feature's file is not there at all, platform } */
+const MORE = {};
+IDS.forEach((id, i) => { MORE[id] = 35 + i * 13; });                      // invented too
+
+/** o: { on: the switch, prices, more: the price of each extra, file: false = the feature's file is not there at all, platform } */
 function boot(o) {
   o = Object.assign({ on: true, prices: PRICE, file: true }, o);
   const w = world(o.platform), retail = {};
   Object.keys(o.prices || {}).forEach((id) => { retail[key(id, 9001)] = o.prices[id]; });
+  Object.keys(o.more || {}).forEach((id) => { retail[key(id, 9002)] = o.more[id]; });
   w.NBDCatalogCosts = { jobItem: () => null, jobItemKeys: () => [], jobRetail: (k) => (k in retail ? retail[k] : null), jobRetails: () => Object.assign({}, retail) };
   w.NBDFlags = { enabled: (n) => o.on && n === 'repairJobPrices' };
   if (o.file) new Function('window', RP_SRC)(w);   // eslint-disable-line no-new-func
@@ -120,6 +126,58 @@ IDS.forEach((id) => {
   ok('a guard-reset add-on keeps its own price', Math.abs(ad.totals.subtotal - PRICE[R] - 20) < 0.02, ad.totals.subtotal);
 }
 
+// 3b. A price for each extra: bigger jobs only.
+{
+  const M = boot({ more: MORE }), up25 = (n) => Math.ceil(Math.round(n * 100) / 2500) * 25;
+  const opts = [{}, { jobMode: 'insurance' }, { taxOn: true }];
+  // The rep's hint on the whole-job line says what a bigger job does. Nothing else may differ.
+  const bare = (r) => shape(r).replace(/One price for the whole job[^"]*/g, '');
+  opts.forEach((o, n) => {
+    ok('extras saved: the job at its own size and every other template as without them, case ' + n, ALL.every((id) => bare(res(M, id, o)) === bare(res(W, id, o))));
+    ok('extras saved, switch off or no job price: as before, case ' + n, ALL.every((id) => shape(res(boot({ on: false, more: MORE }), id, o)) === shape(res(GONE, id, o)) && shape(res(boot({ prices: {}, more: MORE }), id, o)) === shape(res(GONE, id, o))));
+  });
+  // [line that sizes it, a bigger size, extras in it, a smaller size, past the biggest]
+  const BIG = { jt_rr_patch_1sq: ['RFG 240-', 3, 2, 0.5], jt_gr_section_replace_20lf: ['GTR 5K', 47, 27, 10], jt_gr_clean_1story: ['whole', 2, 1, 0.5, 3], jt_rr_decking_only: ['RFG OSB', 480, 5, 160],
+    jt_rr_pipe_boot_1: ['RFG PIPE', 2, 1, 0.5, 3], jt_gr_hanger_resecure: ['GTR HNG', 40, 20, 10], jt_gr_guard_reset: [1, 120, 70, 25], jt_lf_skylight_reflash: ['RFG SKY', 2, 1, 0.5, 3],
+    jt_lf_chimney_reflash: ['RFG CHIM', 2, 1, 0.5, 3], jt_sf_alum_fascia_wrap: ['FSC AL', 120, 40, 40], jt_vt_ridge_vent_retrofit: ['RFG RIDG-VNT', 60, 20, 20], jt_rr_section_2sq: ['LAB TO', 4, 2, 1] };
+  const at = (id) => typeof BIG[id][0] === 'number' ? BIG[id][0] : line(M, id, BIG[id][0]), sized = (id, q) => pick(id, { [at(id)]: { include: true, qty: q } });
+  const WANT = {};
+  IDS.forEach((id) => {
+    const b = BIG[id], r = res(M, sized(id, b[1])), want = WANT[id] = up25(PRICE[id] + b[2] * MORE[id]);
+    ok(id + ': a bigger job is its price plus the extras', r.totals.total === want && r.totals.subtotal === want && !asks(r) && !r.warnings.length, [r.totals.total, want, r.warnings]);
+    const rows = M.NBDCustomerEstimateRows.buildDisplayRows(M.JobTemplates.buildEstimatePayload(r, { name: 'ZZ Test' }));
+    ok(id + ': the customer sees one line, with the size', rows.length === 1 && rows[0].total === want && /: \d+ \w/.test(rows[0].desc), rows);
+    const small = res(M, sized(id, b[3]));
+    ok(id + ': a smaller job stops and asks', asks(small) && small.warnings.some((x) => /^Price needed.*smaller than/.test(x)), small.warnings);
+    if (b[4]) ok(id + ': past the biggest size it asks', asks(res(M, sized(id, b[4]))));
+    const typed = res(M, pick(id, { [at(id)]: { include: true, qty: b[1] }, [line(M, id, 'whole')]: { include: true, qty: id === 'jt_gr_clean_1story' ? 2 : 1, unitPriceOverride: 7777 } }));
+    ok(id + ': a price typed for the bigger job wins', typed.totals.subtotal === 7777, typed.totals.subtotal);
+    // The work inside grows with the job, the trip, haul and cleanup do not.
+    const all = {}, usual = res(GONE, id).lines.map((l) => l.code); GONE.JobTemplates.get(id).items.forEach((it, i) => { if (it.code && usual.indexOf(it.code) !== -1 && !/^(LAB MOB|LAB CLN-M|DSP HAUL)$/.test(it.code)) all[i] = { include: true, qty: Math.round(it.qty * (b[1] / (id === 'jt_gr_clean_1story' ? 1 : (M.JobTemplates.get(id).items[at(id)].qty || 50))) * 100) / 100 }; });
+    if (id !== 'jt_gr_guard_reset') ok(id + ': the cost behind a bigger job is a bigger job\'s', Math.abs(r.totals.hardCost - res(GONE, pick(id, all)).totals.hardCost) < 0.02, [r.totals.hardCost, res(GONE, pick(id, all)).totals.hardCost]);
+  });
+  let bad = [];
+  IDS.forEach((a, i) => IDS.slice(i + 1).forEach((b) => [[a, b], [b, a]].forEach((o) => { const t = total(M, o.map((id) => sized(id, BIG[id][1]))); if (t !== WANT[a] + WANT[b]) bad.push([o, t, WANT[a] + WANT[b]]); })));
+  ok('two bigger jobs, in either order: the two prices, added', !bad.length, bad.slice(0, 3));
+  const D = 'jt_rr_decking_only', P = 'jt_rr_patch_1sq', G = 'jt_gr_section_replace_20lf';
+  ok('part of a sheet is a whole sheet', total(M, sized(D, 330)) === up25(PRICE[D] + MORE[D]));
+  ok('part of a square is that part', total(M, sized(P, 1.5)) === up25(PRICE[P] + MORE[P] / 2));
+  ok('the shop\'s own step is the one it rounds up to', (() => { const w = boot({ more: MORE }), was = w.EstimateBuilderV2.lineItemSettings; w.EstimateBuilderV2.lineItemSettings = () => Object.assign({}, was ? was() : {}, { roundTo: 50 }); const r = res(w, sized(P, 3)); return r.totals.subtotal === Math.ceil((PRICE[P] + 2 * MORE[P]) / 50) * 50; })());
+  const plus = (id, more, o) => res(M, pick(id, Object.assign({ [at(id)]: { include: true, qty: BIG[id][1] } }, more)), o);
+  ok('bigger and copper, a second layer, a part off or a typed part price: asks', asks(plus(G, { [at(G)]: { include: true, qty: 47, brandCode: 'GTR 5K-CU' } })) && asks(plus(P, {}, { measurements: { tearOffLayers: 2 } })) &&
+    asks(plus(P, { [line(M, P, 'LAB TO')]: { include: false } })) && asks(plus(P, { [line(M, P, 'LAB TO')]: { include: true, unitPriceOverride: 90 } })));
+  ok('a line that grew more than the job, or shrank, asks', asks(plus(P, { [line(M, P, 'LAB TO')]: { include: true, qty: 4 } })) && asks(plus(P, { [line(M, P, 'LAB TO')]: { include: true, qty: 0.5 } })) && !asks(plus(P, { [line(M, P, 'LAB TO')]: { include: true, qty: 3 } })));
+  ok('more labor on a job of the usual size still asks', asks(res(M, pick(P, { [line(M, P, 'LAB TO')]: { include: true, qty: 2 } }))));
+  const t = res(M, sized(P, 3), { taxOn: true }).totals;
+  ok('sales tax on a bigger job goes on its price', t.tax > 0 && t.subtotal === WANT[P] && t.total === up25(WANT[P] + t.tax), t);
+  let got = null; M.EstimateV2UI.addScopeEntries = (e) => { got = e; return {}; };
+  const lost = IDS.filter((id) => { M.JobTemplates.insertIntoV2(sized(id, BIG[id][1]), {}); return got.length !== 1 || got[0].savedCost.fixedRetail !== WANT[id] || got[0].savedCost.costUnset && id !== 'jt_gr_guard_reset'; });
+  ok('the builder takes a bigger job at the same price', !lost.length, lost);
+  const sel = L.selection({ on: ['jt_rr_pipe_boot_1'], answers: { jt_rr_pipe_boot_1: { n: 2 } }, template: (x) => M.JobTemplates.get(x) });
+  const q = M.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand, jobMode: 'cash', minJobCharge: 90000 });
+  ok('Quick Proposal prices two pipe boots', q.totalCents === WANT.jt_rr_pipe_boot_1 * 100 && !q.rows.some((r) => r.unset), [q.totalCents, WANT.jt_rr_pipe_boot_1]);
+}
+
 // 4. With other jobs, in either order.
 {
   const HOUSE = { measurements: { rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 40, eaveLf: 120, rakeLf: 60, hipLf: 0, valleyLf: 20, wallLf: 0, pipes: 3, chimneys: 1, skylights: 0, stories: 1, tearOffLayers: 1, deckReplacePct: 0.15, cutUpRoof: false } }, both = (a, b) => [res(W, [a, b], HOUSE), res(W, [b, a], HOUSE)];
@@ -190,12 +248,12 @@ IDS.forEach((id) => {
   ok('the edited template still sells at its price', total(w, 'jt_rr_patch_1sq') === PRICE.jt_rr_patch_1sq);
 
   // Company prices: a box for each, only with the switch on.
-  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-9001$/.test(l.key)); };   // eslint-disable-line no-new-func
+  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-900[12]$/.test(l.key)); };   // eslint-disable-line no-new-func
   const on = boxes(boot());
-  ok('Company prices has one box for each of the twelve', on.length === 12 && IDS.every((id) => on.some((l) => l.key === key(id, 9001) && l.preset === null)), on.length);
+  ok('Company prices has a box for the job and one for each extra, on each of the twelve', on.length === 24 && IDS.every((id) => [9001, 9002].every((n) => on.some((l) => l.key === key(id, n) && l.preset === null))), on.length);
   ok('and none with the switch off', boxes(boot({ on: false })).length === 0);
 }
-ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/9001|size: 320|\b240\b|0\.005|\b100\b/g, '')));
+ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/900[12]|size: 320|\b240\b|0\.005|\b100\b/g, '')));
 
 console.log('\nrepair-prices: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

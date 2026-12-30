@@ -5,12 +5,18 @@ price the lines add up to. Ships switched off. No price is in the repo.
 
 ## What a user sees with the switch on
 
-- **Company prices** has one more box, "Price for the whole job", on each of the twelve. Blank = that repair prices by
+- **Company prices** has two more boxes on each of the twelve: "Price for the whole job", and "Each extra ... on a
+  bigger job" (a square, a foot, a sheet, a boot). Blank = that repair prices by
   its lines, as before, at every size. NBD leaves fascia wrap, ridge vent and the 2-square rebuild blank on purpose
   (Joe, 2026-12-30), so those three don't change when the switch goes on.
 - A repair with a price saved shows one more line at the end, named like the repair. The estimate is exactly that price.
   The trip, haul, cleanup, labor and parts print "Included" on screen and are left off the customer's paper.
-- Anything other than the job the price was set for stops and asks: another size, another product (copper, 6-inch,
+- A bigger job is the saved price plus the extras, rounded up to the shop's step. Tear-off, labor and parts nobody changed
+  grow with it, so the cost behind the price is right. The customer's line says the size.
+- A smaller job stops and asks (Joe, 2026-12-30: "Ask me on small jobs"). So does a bigger one with no price for the extras,
+  and one past what the extras cover: two pipe boots (three have their own template), two skylights, two chimneys, a house
+  and one more building for gutter cleaning.
+- Anything else the price was not set for stops and asks too: another product (copper, 6-inch,
   wider fascia), a second layer of shingles, a part taken off, or a price typed on a part. The rep types the whole job's
   price on the last line. The customer's line then says the size ("Pipe Boot Replacement: 2 pipe boots").
 - Another maker's shingle on a patch is the same job. An extra the rep ticks (a miter, a guard add-on) goes on top at its
@@ -25,7 +31,8 @@ hangers, 50 ft of guard reset, one skylight reflash, one chimney reflash, 80 ft 
 - `docs/pro/js/repair-prices.js` holds the list and works out one plan per estimate before any line is made.
   `job-templates.js` asks it in `resolveSelection` (Job Templates, Quick Proposal) and `insertIntoV2` (the builder gets
   one priced line that carries the cost of the lines inside it).
-- The price is private: `catalogCosts/{companyId}.jtRetail`, line 9001 of each template. Same rules, same editor, same
+- The price is private: `catalogCosts/{companyId}.jtRetail`, line 9001 of each template,
+  and 9002 for each extra. Same rules, same editor, same
   one-entry-at-a-time save as every other company price. Shared catalog lines are not touched.
 - The added line comes last, so every price saved on another line stays on that line. It is never stored in a template.
 - Several jobs on one estimate: the job prices add up, and a job beside them pays only for a trip, haul or cleanup that
@@ -36,13 +43,9 @@ hangers, 50 ft of guard reset, one skylight reflash, one chimney reflash, 80 ft 
 - The crew day-rate check still runs on the same costs, so a job price under the company's margin floor still asks the
   owner before it saves.
 
-## Not in this change
-
-Prices for other sizes of a repair that has a whole-job price. Until the owner picks them, another size stops and asks.
-
 ## Before it is switched on
 
 1. The company's own prices are typed in Company prices (or none: then nothing changes).
-2. The other-size prices are decided, or a rep types them each time. Quick Proposal shows "Needs a price" for another size.
+2. A rep knows that a smaller job asks for a price. Quick Proposal shows "Needs a price" for it.
 
 Tests: `tests/repair-prices-2026-12-30.test.js` (invented prices).

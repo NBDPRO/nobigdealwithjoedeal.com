@@ -10,14 +10,17 @@
  * the margin. No markup, overhead or job minimum goes on top. Sales tax works as
  * it always has. An insurance estimate keeps its own lines and prices.
  *
- * Anything other than that job (another size, another product, a part taken
- * off, a price typed on a part) has no price here: the line stops and asks, and
- * the rep types the whole job's price on it. An extra the rep ticks keeps its
- * own price on top. Unticking the whole-job line prices the job by its lines.
+ * A bigger job adds the company's own price for each extra square, foot, sheet or
+ * boot, when it saved one, and rounds up to the shop's step.
+ *
+ * Anything else (a smaller job, another product, a part taken off, a price typed
+ * on a part) has no price here: the line stops and asks, and the rep types the
+ * whole job's price on it. An extra the rep ticks keeps its own price on top.
+ * Unticking the whole-job line prices the job by its lines.
  *
  * NO PRICE LIVES IN THIS FILE. The prices are the company's own and private:
- * catalogCosts/{companyId}.jtRetail, under each template's line 9001, set under
- * Company prices. No saved price = that template prices as before.
+ * catalogCosts/{companyId}.jtRetail, under each template's lines 9001 (the job) and
+ * 9002 (each extra), set under Company prices. No saved price = that template prices as before.
  *
  * job-templates.js asks plan() once per estimate, before it makes any line, so
  * picking the same jobs in another order gives the same total.
@@ -26,24 +29,26 @@
   'use strict';
 
   var FLAG = 'repairJobPrices';
-  // The number the whole-job line is filed under. Never reuse it: saved rows and
-  // company prices carry it (customer-estimate-rows.js, company-prices.js).
-  var SLOT = 9001;
+  // The numbers the whole-job price and the price of each extra are filed under. Never
+  // reuse them: saved rows and company prices carry them (customer-estimate-rows.js, company-prices.js).
+  var SLOT = 9001, MORE = 9002;
   // One trip, one haul and one cleanup cover every job done on the same visit.
   var ONE = 'one', MANY = 'many';
 
   // template id → the job the price is for: the line that sizes it (at), its size,
-  // and how the customer's paper says another size.
+  // and how the customer's paper says another size. whole: an extra is counted in
+  // whole ones. max: the biggest size an extra price covers. picks: sized by how
+  // many are picked on the whole-job line, because no line of the job says it.
   var JOBS = {
     jt_rr_patch_1sq: { at: 'RFG 240-', size: 1, one: 'square of shingles', many: 'squares of shingles' },
     jt_gr_section_replace_20lf: { at: 'GTR 5K-', size: 20, one: 'ft of gutter', many: 'ft of gutter' },
-    jt_gr_clean_1story: { stories: 1 },
-    jt_rr_decking_only: { at: 'RFG OSB', size: 320, per: 32, one: 'sheet of roof decking', many: 'sheets of roof decking' },
-    jt_rr_pipe_boot_1: { at: 'RFG PIPE-', size: 1, one: 'pipe boot', many: 'pipe boots' },
-    jt_gr_hanger_resecure: { at: 'GTR HNG-', size: 20, one: 'gutter hanger', many: 'gutter hangers' },
+    jt_gr_clean_1story: { stories: 1, picks: true, size: 1, max: 2, whole: true, one: 'building', many: 'buildings' },
+    jt_rr_decking_only: { at: 'RFG OSB', size: 320, per: 32, whole: true, one: 'sheet of roof decking', many: 'sheets of roof decking' },
+    jt_rr_pipe_boot_1: { at: 'RFG PIPE-', size: 1, max: 2, whole: true, over: 'the three-boot template is for more than two', one: 'pipe boot', many: 'pipe boots' },
+    jt_gr_hanger_resecure: { at: 'GTR HNG-', size: 20, whole: true, one: 'gutter hanger', many: 'gutter hangers' },
     jt_gr_guard_reset: { slot: 1, size: 50, one: 'ft of gutter guard', many: 'ft of gutter guard' },
-    jt_lf_skylight_reflash: { at: 'RFG SKY-', size: 1, one: 'skylight', many: 'skylights' },
-    jt_lf_chimney_reflash: { at: 'RFG CHIM-', size: 1, one: 'chimney', many: 'chimneys' },
+    jt_lf_skylight_reflash: { at: 'RFG SKY-', size: 1, max: 2, whole: true, one: 'skylight', many: 'skylights' },
+    jt_lf_chimney_reflash: { at: 'RFG CHIM-', size: 1, max: 2, whole: true, one: 'chimney', many: 'chimneys' },
     jt_sf_alum_fascia_wrap: { at: 'FSC AL-', size: 80, one: 'ft of fascia', many: 'ft of fascia' },
     jt_vt_ridge_vent_retrofit: { at: 'RFG RIDG-VNT', size: 40, one: 'ft of ridge vent', many: 'ft of ridge vent' },
     jt_rr_section_2sq: { at: 'LAB TO', size: 2, one: 'square of roof', many: 'squares of roof' }
@@ -65,11 +70,13 @@
   // The template with its whole-job line at the end, on a copy, so every price
   // saved on the other lines stays on the line it was saved for. As it is when
   // the switch is off or the company has no price for it.
-  function dress(tpl, code, price) {
+  function dress(tpl, code, price, more) {
     if (!tpl || !JOBS[tpl.id] || !Array.isArray(tpl.items) || !flagOn() || !(num(price) > 0)) return tpl;
     return Object.assign({}, tpl, { items: tpl.items.concat({ slot: SLOT, wholeJob: code, custom: {
       name: tpl.name || 'Whole job', unit: 'JOB', qty: 1, category: tpl.category || 'custom',
-      desc: 'One price for the whole job, with the lines above inside it. For another size, type that job\'s price here. Untick it to price the job by its lines.' } }) });
+      desc: 'One price for the whole job, with the lines above inside it. ' + (num(more) > 0
+        ? 'A bigger job adds your price for each extra ' + JOBS[tpl.id].one + (JOBS[tpl.id].picks ? ': set how many here' : '') + '. For a smaller one, type that job\'s price here.'
+        : 'For another size, type that job\'s price here.') + ' Untick it to price the job by its lines.' } }) });
   }
   // A template saved from the editor never keeps the line above.
   function strip(tpl) {
@@ -86,9 +93,19 @@
     return !!R && /TAMKO/.test(code) && R.slotOf(code) != null && R.slotOf(code) === R.slotOf(item.code);
   }
 
+  // The saved price, plus one more for each extra on a bigger job. In cents.
+  function priceFor(c, t, cfg, size, more) {
+    var cents = Math.round(c.price(t) * 100), extra = (size - cfg.size) / (cfg.per || 1);
+    if (!(extra > 0) || same(extra, 0)) return cents / 100;
+    if (cfg.whole) extra = Math.ceil(extra - 0.005);
+    var step = Math.round((c.step > 0 ? c.step : 25) * 100);
+    return Math.ceil((cents + Math.round(extra * more * 100)) / step) * step / 100;
+  }
+
   /**
    * picks: [{ templateId, itemChoices }]. c: what job-templates.js knows about one line,
-   *   { cash, stories, tpl(id), choice(pick, i), included(t, i, ch), starts(t, i), qty(t, i, ch), code(t, pick, i, ch), price(t), packaged(t), once(code) }.
+   *   { cash, stories, tpl(id), choice(pick, i), included(t, i, ch), starts(t, i), qty(t, i, ch), code(t, pick, i, ch),
+   *     price(t), more(t): the price of each extra, step: what a total rounds up to, packaged(t), once(code) }.
    * → null when no whole-job line is here, else { picks: the same picks, priced; jobs; warnings; only: nothing else is picked; finish(lines, unpriced) }.
    */
   function plan(picks, c) {
@@ -98,7 +115,7 @@
       var t = c.tpl(p.templateId), items = (t && t.items) || [];
       var k = items.findIndex(function (i) { return i && i.wholeJob; });
       if (k === -1) return p;
-      var cfg = JOBS[t.id], ch = {}, why = [], extras = [], size = null;
+      var cfg = JOBS[t.id], ch = {}, why = [], extras = [], size = null, more = num(c.more(t));
       items.forEach(function (it, i) { ch[i] = c.choice(p, i); });
       var mine = ch[k] || {}, done = { templateId: p.templateId, itemChoices: ch };
       if (!c.cash || mine.include === false) {
@@ -106,6 +123,12 @@
         if (c.cash) warnings.push(shortName(t) + ' is priced by its lines, not at your whole-job price.');
         return Object.assign({}, p, done);
       }
+      // The size of this job. Bigger, with a price for each extra: that price covers it.
+      if (cfg.picks) size = num(mine.qty) == null ? cfg.size : num(mine.qty);
+      else items.forEach(function (it, i) {
+        if (size === null && it && i !== k && c.included(t, i, ch[i]) && (cfg.at ? String(it.code || '').indexOf(cfg.at) === 0 : cfg.slot === i)) size = c.qty(t, i, ch[i]);
+      });
+      var times = size / cfg.size, bigger = more > 0 && size > cfg.size && !same(size, cfg.size) && !(cfg.max && size > cfg.max);
       items.forEach(function (it, i) {
         if (!it || i === k) return;
         var on = c.included(t, i, ch[i]), qty = c.qty(t, i, ch[i]), own = num(it.custom ? it.custom.qty : it.qty);
@@ -113,21 +136,26 @@
           if (on && !(it.adder && !(qty > 0))) extras.push(it.custom ? it.custom.name : c.name(c.code(t, p, i, ch[i])));
           return;
         }
-        var sizes = size === null && on && (cfg.at ? String(it.code || '').indexOf(cfg.at) === 0 : cfg.slot === i);
         if (!on) { if (!it.optional) why.push('a part of the job is off'); return; }
-        if (sizes) size = qty;
-        if (qty != null && !same(qty, own == null ? 1 : own)) why.push('the quantities are not the ones it was set for');
+        // On a bigger job a line may grow with it. More than that is other work.
+        var was = own == null ? 1 : own, fits = qty == null || same(qty, was) || (bigger && qty > was && qty < was * times + 0.005);
+        if (!fits) why.push('the quantities are not the ones it was set for');
         if (it.code && !samePart(it, c.code(t, p, i, ch[i]))) why.push(/^LAB TO/.test(it.code) ? 'there is more than one layer of old shingles' : 'another product is picked');
         if (ch[i] && ch[i].unitPriceOverride != null) why.push('a price is typed on one of its lines');
         ch[i] = Object.assign({}, ch[i], { include: true, unitPriceOverride: null, flatPrice: 0 });
+        // A line nobody grew grows here, so the scope and the cost behind the price are for this size.
+        if (bigger && it.code && same(qty, was) && !c.once(it.code)) ch[i].qty = Math.round(was * times * 100) / 100;
       });
-      if (cfg.size && !same(size, cfg.size)) why.push('it is not ' + sizeWords(cfg, cfg.size));
+      if (!bigger && !same(size, cfg.size)) {
+        why.push(!(more > 0) ? 'it is not ' + sizeWords(cfg, cfg.size) : size > cfg.size ? cfg.over || 'it is more than ' + sizeWords(cfg, cfg.max)
+          : 'it is smaller than ' + sizeWords(cfg, cfg.size));
+      }
       if (cfg.stories && c.stories > cfg.stories) why.push('the house is over ' + (cfg.stories === 1 ? 'one story' : cfg.stories + ' stories'));
-      if (num(mine.qty) != null && !same(mine.qty, 1)) why.push('it is picked more than once');
+      if (!cfg.picks && num(mine.qty) != null && !same(mine.qty, 1)) why.push('it is picked more than once');
       var typed = num(mine.unitPriceOverride), ask = typed == null && why.length > 0;
-      ch[k] = { include: true, qty: mine.qty == null ? 1 : mine.qty, unitPriceOverride: null, flatPrice: typed != null ? typed : c.price(t) };
+      ch[k] = { include: true, qty: cfg.picks || mine.qty == null ? 1 : mine.qty, unitPriceOverride: null, flatPrice: typed != null ? typed : priceFor(c, t, cfg, bigger ? size : cfg.size, more) };
       var job = { n: n, tpl: t, code: items[k].wholeJob, ask: ask, price: ch[k].flatPrice, typed: typed != null, why: why, extras: extras,
-        name: cfg.size && size != null && !same(size, cfg.size) ? shortName(t) + ': ' + sizeWords(cfg, size) : t.name };
+        name: size != null && !same(size, cfg.size) ? shortName(t) + ': ' + sizeWords(cfg, size) : t.name };
       jobs.push(job);
       if (ask) warnings.push('Price needed for ' + shortName(t) + ': your saved price does not cover this job (' + why[why.length - 1] + '). Type the whole job\'s price on its last line.');
       else if (typed != null) warnings.push('Priced manually: ' + job.name);
@@ -186,7 +214,7 @@
       } };
   }
 
-  var api = { FLAG: FLAG, SLOT: SLOT, JOBS: JOBS, on: flagOn, dress: dress, strip: strip, plan: plan };
+  var api = { FLAG: FLAG, SLOT: SLOT, MORE: MORE, JOBS: JOBS, on: flagOn, dress: dress, strip: strip, plan: plan };
   if (root) root.NBDRepairPrices = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);
