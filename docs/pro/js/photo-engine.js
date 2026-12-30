@@ -1134,6 +1134,8 @@
   // bursts: part() gives the tags and location the next shot is saved with, mount(modal) draws over the
   // viewfinder, shot(part, n) hears about each one saved (or, with -1, lost), done() replaces the tag-later sheet.
   async function openCamera(leadId, guide) {
+    // A siding or multi-trade job goes round the house first (roof-check-photos.js, flag guidedHouseWalk).
+    if (!guide && window.NBDRoofCheck && window.NBDRoofCheck.takeOver && window.NBDRoofCheck.takeOver(leadId)) return;
     const g = guide && typeof guide.part === 'function' ? guide : null;
     const fast = _fast();
     const bursting = () => !!g || state.captureMode === 'burst';
@@ -1277,7 +1279,8 @@
       // getUserMedia denied or unsupported — fall back to the iOS file
       // chooser with capture=environment so the user still gets a path
       // to take/select a photo instead of seeing the modal vanish.
-      const part = g ? g.part() : null;
+      // A walk that started by itself has no screen here to name the stop, so the photo is a plain one.
+      const named = g && !g.auto, part = named ? g.part() : null;
       modal.remove();
       if (g) g.done();
       const fallback = document.createElement('input');
@@ -1285,7 +1288,7 @@
       fallback.accept = 'image/*,.heic,.heif,.avif';
       fallback.capture = 'environment';
       fallback.multiple = true;
-      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (g) g.shot(part, r.held); });
+      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (named) g.shot(part, r.held); });
       // A picker opened from code needs a recent tap, and on an iPhone the
       // camera request above has usually used it up, so click() did nothing
       // there (2026-11-25 parity). In the installed app (where nbdConfirm
