@@ -109,7 +109,7 @@ function contractWarnings(stages, f) {
   const out = [], first = stages.filter((s) => s.before).reduce((a, s) => a + s.cents, 0);
   const says = (f.dep.rows || []).filter((r) => r.key === 'milestone' || r.key === 'acv' || r.key === 'deductible2').reduce((a, r) => a + (r.amountCents || 0), 0);
   const middle = stages.slice(0, -1).filter((s) => !s.before).reduce((a, s) => a + s.cents, 0);
-  if (first < f.maxFirstCents) out.push('The signed contract asks for ' + usd(f.maxFirstCents) + ' before work begins. These stages ask for ' + usd(first) + '.');
+  if (first < f.maxFirstCents) out.push('The deposit amount recorded for this signed job before work begins is ' + usd(f.maxFirstCents) + '. These stages ask for ' + usd(first) + '.');
   if (middle > says) {
     out.push(says ? 'These stages ask for ' + usd(middle) + ' while the work is going on. The signed contract asks for ' + usd(says) + '.'
       : 'These stages ask for ' + usd(middle) + ' while the work is going on. The signed contract has no payment then: the balance is due when the work is complete.');

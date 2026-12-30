@@ -172,7 +172,7 @@ const REST = { name: 'Finished' };
     const before = JSON.stringify([w.store.get('estimates/E1'), w.store.get('leads/L1')]);
     const st = [T('Dry-in', 4000), REST];
     const r = await w.call(owner, { action: 'save', stages: st });
-    ok('stages that ask for money it does not are held until somebody says they checked it', r.needsAck && /no payment then/.test(r.message) && /asks for \$5,000.00 before work begins/.test(r.message) && !w.store.has('leads/L1/progress_plans/E1'));
+    ok('stages that ask for money it does not are held until somebody says they checked it', r.needsAck && /no payment then/.test(r.message) && /recorded for this signed job before work begins is \$5,000.00/.test(r.message) && !w.store.has('leads/L1/progress_plans/E1'));
     const v = await w.call(owner, { action: 'save', stages: st, ack: true });
     ok('its schedule is shown with the stages', v.contract.signed && v.contract.rows.length === 2 && v.contract.text === 'Half to start, the rest when done.' && v.warnings.length === 2 && /What the signed contract says/.test(UI.html({ view: v })));
     ok('nothing on the contract, the estimate or the customer changed', JSON.stringify([w.store.get('estimates/E1'), w.store.get('leads/L1')]) === before);
