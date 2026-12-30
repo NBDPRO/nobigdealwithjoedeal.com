@@ -204,6 +204,8 @@
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
+        // A gutter job's price and its small-job minimum were set as whole prices: they print to the cent.
+        _set: /^JT GUTTER-(JOB|MIN)/.test(String(row.code || '')) && row.fixedRetail != null && numFrom(row.qty) === 1 ? Number(row.fixedRetail) : null,
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
         _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0 || (gutterJob && row.fixedRetail === 0))
       };
@@ -220,9 +222,16 @@
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      let take = rows.filter(function (r) { return !r._face; });
-      if (!take.length) take = rows;
-      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      let left = Math.round(ohp * 100);
+      const set = rows.filter(function (r) { return r._set != null; });
+      set.forEach(function (r) {
+        left -= Math.round(r._set * 100) - Math.round(r.total * 100);
+        r.total = round2(r._set);
+        r.rate = '$' + r.total.toFixed(2);
+      });
+      let take = rows.filter(function (r) { return !r._face && r._set == null; });
+      if (!take.length && !set.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), left);
       take.forEach(function (r, i) {
         r.total = spread[i] / 100;
         if (r._retail) {
@@ -234,7 +243,7 @@
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._set;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
