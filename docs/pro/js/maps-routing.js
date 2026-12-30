@@ -4669,11 +4669,11 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Supplement Request</div></div>
 <div style="text-align:right;"><div style="font-size:14px;font-weight:600;">${addr}</div><div style="font-size:11px;color:#666;">${date}</div></div></div>
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">To Whom It May Concern,</p>
-<p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After reviewing our own detailed measurements of the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
+<p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After reviewing our own detailed measurements of the above property, we are documenting how they differ from the measurements in the insurer's scope:</p>
 <h2>Measurement Comparison</h2>
 <table><thead><tr><th>Measurement</th><th style="text-align:right;">Report Value</th><th style="text-align:right;">Our Measurement</th><th style="text-align:right;">Difference</th></tr></thead><tbody>${diffRows}</tbody></table>
 <div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
-<p style="font-size:13px;line-height:1.6;margin-top:16px;">We kindly request that the scope be adjusted to reflect the accurate measurements documented above. We are available to meet with the adjuster on-site to verify these measurements if needed.</p>
+<p style="font-size:13px;line-height:1.6;margin-top:16px;">Our scope and price for the work use the measurements documented above. If the homeowner asks us to, we can be at the property to show how we measured.</p>
 <div class="sig"><div><div class="sig-line">Contractor Signature</div></div><div><div class="sig-line">Date</div></div></div>
 <div class="foot"><span>${_mrFootFull(_t)}</span></div>
 </body></html>`;

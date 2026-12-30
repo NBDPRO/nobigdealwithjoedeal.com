@@ -199,7 +199,7 @@ const proj = (over, opts) => TP.buildProjection(doc(over), 'bland_calls__blandca
     ok('a failed Thursday read falls back to the phone_calls copy', rf.keys.includes('phone:thursday_A'), rf.keys);
 
     // The card: "Yes, it's them" only when this customer is one of the possible matches.
-    const RENDER = slice('  function chip(text, bg, fg) {', EOL + '  }') + '\n' + slice('  var TYPE_LABEL = {', '};') + '\n' + slice('  function renderCall(c) {', EOL + '  }');
+    const RENDER = slice('  function chip(text, bg, fg) {', EOL + '  }') + '\n' + slice('  var TYPE_LABEL = {', '};') + '\n' + slice('  function outcomeRow(c) {', EOL + '  }') + '\n' + slice('  function renderCall(c) {', EOL + '  }');
     const sb = { window: { _customerId: 'L1' }, esc: (s) => String(s == null ? '' : s), isViewer: () => false, fmtDur: () => '1:00', toDate: () => null, renderPhoneCall: () => '', String, Array };
     vm.createContext(sb);
     vm.runInContext(RENDER + '\nglobalThis.__r = renderCall;', sb);

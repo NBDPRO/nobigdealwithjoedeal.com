@@ -8,24 +8,23 @@
  * request keeps what was typed, so that is what is read: the request the card
  * was made from, and any later request attached to it (lead-bridge-alias.js).
  *
- * The storm-alerts box is its own opt-in and does not count. No request, an
- * erased one, a different number or an unreadable read is false: no text.
+ * Only a wording that names the missed-call text counts (v4, live 2026-12-30): v1
+ * to v3 and the storm-alerts box never said it. No request, an erased one, a
+ * different number or an unreadable read is false: no text.
  */
 const C = require('./tcpa-consent');
 const { ALIAS_FIELD } = require('./lead-bridge-alias');
 const { REQUEST_COLLECTIONS, requestOfLeadId, requestTenant, isErased } = require('./lead-request-erase');
 const { NBD_OWNER_UID } = require('./tenant-ops-logic');
-const { digits10, isStormAlertConsent } = require('./missed-call-reply-logic');
+const { digits10 } = require('./missed-call-reply-logic');
 
 const CAP = 20;
 
-/** Pure: does this stored request agree to texts for this number? */
+/** Pure: does this stored request agree to a missed-call text at this number? */
 function covers(data, digits, companyId) {
   const d = data || {};
   if (isErased(d) || requestTenant(d, NBD_OWNER_UID) !== companyId) return false;
-  const v = d.tcpaConsentText;
-  return C.hasWrittenConsent(d) && typeof v === 'string'
-    && Object.prototype.hasOwnProperty.call(C.CONSENT_TEXTS, v) && !isStormAlertConsent(v)
+  return C.hasWrittenConsent(d) && C.namesMissedCallText(d.tcpaConsentText)
     && !!digits && digits10(d.phone) === digits;
 }
 

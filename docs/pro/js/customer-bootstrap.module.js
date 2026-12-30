@@ -3083,6 +3083,7 @@ window.openUploadModal = function() {
   // A fresh open starts the phase picker on the photo tab the rep is looking
   // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
   window.setUploadPhase(_defaultUploadPhase());
+  window.ScriptLoader?.loadBundle?.('photos');   // now, while there may be signal: holding a pick needs them
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 };
 
@@ -3190,10 +3191,12 @@ window.openUploadModal = function() {
   initPhotoUploadHandlers();
 };
 
-window.handleFileSelect = function(event) {
+window.handleFileSelect = async function(event) {
   const files = Array.from(event.target.files);
-  addFilesToQueue(files);
   event.target.value = ''; // Reset input
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if (files.length > 1 && window.NBDFlags?.enabled('fasterPhotos')) await window.ScriptLoader?.load('/pro/js/photo-fast.js?v=1');
+  addFilesToQueue(window.NBDPhotoFast ? await window.NBDPhotoFast.choose(files, window._currentLead) : files);
 };
 
 // No batch cap (J-021, 2026-12-14). Picking more than 25 photos used to keep
@@ -3325,7 +3328,7 @@ function _uploadTileBar(item) {
   return item.failed ? 100 : (item.progress || 0);
 }
 function _uploadTileLabel(item) {
-  return item.failed ? 'Failed' : Math.round(item.progress || 0) + '%';
+  return item.failed ? 'Failed' : item.held ? 'On phone' : Math.round(item.progress || 0) + '%';
 }
 
 // Surgical per-tick update — only touches the bar width + percent text
@@ -3529,7 +3532,7 @@ window.uploadPhotos = async function() {
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
   window.addEventListener('beforeunload', _photoUploadBeforeUnload);
-  let uploaded = 0, failed = 0, firstError = null;
+  let uploaded = 0, held = 0, memory = false, failed = 0, firstError = null;
   let cursor = 0;
 
   const worker = async () => {
@@ -3549,10 +3552,10 @@ window.uploadPhotos = async function() {
       // loop used to sit in one try, so the first error abandoned every
       // photo after it — never even sent — behind "Some uploads failed".
       try {
-        await uploadSinglePhoto(item, i);
+        const r = await uploadSinglePhoto(item, i);
         item.progress = 100;
         item.done = true;
-        uploaded++;
+        if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
       } catch (error) {
         console.error('Upload error:', error);
         item.failed = true;
@@ -3565,6 +3568,13 @@ window.uploadPhotos = async function() {
   };
 
   try {
+    // All of them on this phone first: closing the app during the first upload
+    // must not lose the ones behind it. A photo that cannot be held is reported
+    // when its turn comes.
+    for (const it of batch.slice()) {
+      if (!it.phase) it.phase = window._uploadPhase || null;
+      await holdPickedPhoto(it).catch(() => {});
+    }
     const workers = [];
     for (let w = 0; w < _photoUploadConcurrency(); w++) workers.push(worker());
     // allSettled: the flag must not drop while another worker still sends.
@@ -3581,7 +3591,12 @@ window.uploadPhotos = async function() {
   // snapshot of the queue taken BEFORE the loop, so a batch cut short still
   // toasted "✓ Uploaded 3 photos" over one saved photo.
   const attempted = uploaded + failed;
-  if (failed > 0) {
+  if (held > 0) {
+    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, memory, failed, error: firstError });
+    if (window.showToast) window.showToast(m.text, m.kind);
+    _resetUploadQueue(failed > 0);
+    if (!failed) closeUploadModal();
+  } else if (failed > 0) {
     const head = uploaded
       ? 'Uploaded ' + uploaded + ' of ' + attempted + ' photos — ' + failed + ' failed'
       : (attempted === 1 ? 'The photo failed to upload' : 'All ' + attempted + ' photos failed to upload');
@@ -3604,6 +3619,7 @@ window.uploadPhotos = async function() {
   }
 
   if (uploaded > 0) {
+    window.PhotoEngine?.flushUploadQueue?.({ quiet: true });   // there is signal: send anything older too
     // One shared fetch feeds both grids instead of two sequential,
     // independent getDocs() calls for the same just-uploaded lead's photos.
     try { await loadAllCustomerPhotos(window._customerId); } catch(e) {}
@@ -3621,220 +3637,39 @@ window.uploadPhotos = async function() {
   }
 };
 
-async function uploadSinglePhoto(item, index) {
-  const file = item.file;
-  const timestamp = Date.now();
-  // Storage rules (storage.rules, 2026-04-11 hardening) require
-  // path `photos/{uid}/{file}`. The legacy `photos/{file}` path
-  // was blocked by the default-deny rule at the bottom of the
-  // rules file, which is why photo uploads were failing.
-  const uid = window.auth?.currentUser?.uid;
-  if (!uid) throw new Error('Not signed in — cannot upload');
-  // Sanitize the filename: keep ASCII word chars, dots, dashes;
-  // replace everything else with underscore. Prevents Unicode /
-  // space / paren issues that can choke the storage path parser.
-  const safeName = (file.name || 'upload').replace(/[^A-Za-z0-9._-]+/g, '_').substring(0, 120);
-  const filename = `${window._customerId}_${timestamp}_${safeName}`;
-  const storageRef = window.ref(window.storage, `photos/${uid}/${filename}`);
-
-  // Durable enqueue BEFORE the network attempt (2026-09-14). Until now this
-  // function went straight to uploadBytesResumable with no durable record —
-  // PhotoEngine's own camera-capture flow (photo-engine.js openCamera's save
-  // handler) has written every shot to IndexedDB first since the queue was
-  // built, specifically because Storage retries a failed upload for up to
-  // ten minutes by default and a reload/bfcache-restore in that window loses
-  // whatever only lives in a local variable. This page never got that
-  // protection: a no-signal photo taken here was lost outright, not merely
-  // delayed. Best-effort — if the photos bundle or the durable store is
-  // unavailable, upload proceeds exactly as before; this only ADDS
-  // durability, it is not a new hard dependency for uploading at all.
-  let _queueEntry = null;
-  try {
-    if (window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
-      await window.ScriptLoader.loadBundle('photos');
-    }
-    if (window.PhotoEngine && typeof window.PhotoEngine.enqueueForRetry === 'function') {
-      const outcome = await window.PhotoEngine.enqueueForRetry({
-        blob: file, uid, leadId: window._customerId,
-        tags: [], description: '', location: '',
-        timestamp, uploadId: filename, preset: null,
-      });
-      if (outcome && outcome.entry) _queueEntry = outcome.entry;
-    }
-  } catch (e) {
-    console.warn('[uploadSinglePhoto] durable enqueue skipped:', e?.message);
-  }
-
-  // Photo system Phase 2: kick off EXIF + slope inference IN PARALLEL
-  // with the upload. The result lands while bytes are still flying;
-  // we merge it into the photo doc when the upload completes. Failing
-  // to parse EXIF (drone DNG, screenshot, stripped-metadata file) is
-  // not fatal — the photo doc just lacks `exif` + `inferredLocation`.
-  const ingestPromise = (window.PhotoSmartIngest
-    && typeof window.PhotoSmartIngest.analyze === 'function')
-    ? window.PhotoSmartIngest.analyze(file, window._currentLead || null)
-        .catch(e => { console.warn('[smart-ingest] analyze failed:', e.message); return null; })
-    : Promise.resolve(null);
-
-  // The photo's own EXIF date + GPS -> capturedAt / geoLocation, read while
-  // the bytes fly. PhotoEngine (the photos bundle loaded above) owns the read
-  // and its 4 s ceiling, so this boot file carries one call (2026-11-09).
-  // Without the bundle the doc is written as before, with no capturedAt.
-  const exif = window.PhotoEngine?.photoExif?.(file, timestamp);
-
-  const uploadTask = window.uploadBytesResumable(storageRef, file);
-
-  // The progress callback below dereferences window._uploadQueue[index]
-  // with an index captured when this upload STARTED, while its own callee
-  // one line later (updateUploadPreviewItem) guards the identical read and
-  // returns early when the slot is gone. The guard was added to the callee
-  // and never to its caller. Anything that shortens the queue mid-flight — a
-  // remove tap, a finished sibling — therefore threw a TypeError inside
-  // Firebase's state_changed handler, killing progress updates for an upload
-  // that was still running. Until 2026-09-07 the remove button made this easy
-  // to hit: it shipped a trapped literal for its index and removed the wrong
-  // photo, so reps tapped it repeatedly.
-  //
-  // Keep the guard cheap and keep updateUploadPreviewItem(index) close to the
-  // 'state_changed' string: tests/smoke/crm.test.js:332 asserts the surgical
-  // per-item update lives inside this handler, within 400 characters of it.
-  return new Promise((resolve, reject) => {
-    uploadTask.on('state_changed',
-      (snapshot) => {
-        // Progress tracking — surgical update (only the bar + % text
-        // for this one item), plus the global floating widget.
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        if (window._uploadQueue?.[index]) window._uploadQueue[index].progress = progress;
-        updateUploadPreviewItem(index);
-        updateGlobalUploadStatus();
-      },
-      (error) => {
-        console.error('Upload error:', error);
-        reject(error);
-      },
-      async () => {
-        // Upload complete - get download URL and save to Firestore
-        try {
-          const downloadURL = await window.getDownloadURL(uploadTask.snapshot.ref);
-          // storagePath is the canonical Storage object name. The
-          // image-pipeline Cloud Function (functions/image-pipeline.js)
-          // looks up the photo doc by this field after generating
-          // _thumb/_med/_full WebP variants — so the trigger can
-          // stamp `urls: {thumb,med,full}` without cracking the
-          // tokenized download URL.
-          const storagePath = `photos/${uid}/${filename}`;
-
-          // Wait for the parallel smart-ingest analysis. At this point
-          // bytes have finished uploading; EXIF parsing on the head
-          // 256KB of file usually finishes long before, so this is a
-          // no-op await in the common case.
-          const ingest = await ingestPromise;
-
-          const photoDoc = {
-            leadId: window._customerId,
-            userId: window.auth.currentUser.uid,
-            // Tenant key (claims.companyId || uid — the Phase-1.5 rule):
-            // lets the dashboard thumbnail cache and team galleries find
-            // this photo with one company-scoped query instead of a
-            // per-lead parent lookup.
-            companyId: window._userClaims?.companyId || window.auth.currentUser.uid,
-            url: downloadURL,
-            storagePath: storagePath,
-            filename: file.name,
-            size: file.size,
-            type: file.type,
-            // Opened from another job's card (?job=): the photo is that job's.
-            // Otherwise the image pipeline files it under the current job.
-            ...(window._focusJobId && { jobId: window._focusJobId }),
-            // The canonical ordering field, and NOT optional. Firestore's
-            // orderBy silently EXCLUDES documents missing the ordered field,
-            // and both photo-engine getPhotosForLead and the dashboard's
-            // Recent feed orderBy('createdAt') — so while this path stamped
-            // only date + uploadedAt, every photo a rep uploaded from the
-            // customer page was absent from those two views outright, and
-            // scored 0 in the photo report's sort. `date` and `uploadedAt`
-            // stay for the readers that still name them.
-            createdAt: window.serverTimestamp(),
-            date: window.serverTimestamp(),
-            uploadedAt: window.serverTimestamp(),
-            // null, not 'During'. pages/photo-review.js treats any truthy
-            // phase as "already reviewed" (:150), hides it from the unsorted
-            // filter (:229), and stops falling back to the classifier's
-            // suggestion (:132) — so a fabricated default made every photo
-            // from this page invisible to triage. Absence is honest and is
-            // what lets Review & Sort and the AI suggestion do their job.
-            // The phase the rep picked in the modal (J-021, 2026-12-14);
-            // still null when none was picked (an older caller).
-            phase: item.phase || window._uploadPhase || null,
-            category: 'Property',
-            // Empty at upload time, deliberately. #uploadDamageType,
-            // #uploadLocation and the severity selector never existed — the
-            // modal is a drop zone, a preview strip and an Upload button —
-            // so these read undefined and collapsed to '' anyway. Written
-            // honestly rather than through dead lookups. The rep sets them
-            // afterwards in the Edit Photo popup or in Review & Sort, and
-            // location is still backfilled from EXIF below when the heading
-            // and roof polygon are available.
-            damageType: '',
-            severity: '',
-            location: '',
-            ...(await exif)
-          };
-
-          if (ingest && ingest.exif) {
-            // Strip undefined-valued fields so Firestore doesn't choke.
-            const e = {};
-            for (const k of Object.keys(ingest.exif)) {
-              if (ingest.exif[k] !== undefined && ingest.exif[k] !== null) e[k] = ingest.exif[k];
-            }
-            if (Object.keys(e).length) photoDoc.exif = e;
-          }
-          if (ingest && ingest.inferredLocation) {
-            photoDoc.inferredLocation = ingest.inferredLocation;
-            // If the rep hasn't manually typed a location, prefill the
-            // location field with the inferred one. They can override
-            // in the Review UI (Phase 4) — this just gives the field
-            // a sensible default at upload time so the photo isn't
-            // un-located if the rep never opens Review.
-            if (!photoDoc.location) {
-              photoDoc.location = ingest.inferredLocation.label;
-            }
-          }
-
-          const newPhotoRef = await window.addDoc(window.collection(window.db, 'photos'), photoDoc);
-
-          // Photo system Phase 3: fire-and-forget AI classification.
-          // analyzePhotoVision writes the suggestion back to the photo
-          // doc as `aiSuggestion`, so the Review UI (Phase 4) just
-          // reads it from Firestore. Capped at $10/lead + $50/user/mo
-          // server-side; UI listens for nbd:ai-classify-skipped to
-          // surface cap-reached toasts. We don't await — keeps the
-          // upload progress UI snappy.
-          if (window.PhotoAIClassifier && newPhotoRef && newPhotoRef.id) {
-            window.PhotoAIClassifier.classify(newPhotoRef.id).catch(() => {});
-          }
-
-          // Upload + Firestore write both succeeded — clear the durable
-          // queue entry so a later background drain (an 'online' event, or
-          // this bundle loading again on a future visit) does not re-attempt
-          // an upload that already landed. A memory-only fallback entry (no
-          // .id — the durable store was unavailable when this photo was
-          // taken) has nothing in IndexedDB to remove; it is left to expire
-          // with the page the same way it always has.
-          if (_queueEntry?.id != null && window.NBDPhotoQueueStore
-              && typeof window.NBDPhotoQueueStore.remove === 'function') {
-            try { await window.NBDPhotoQueueStore.remove(_queueEntry.id); }
-            // Harmless: the worst case is one redundant future retry. (Said here,
-            // not in the log line, to keep the customer page's boot bytes, 2026-11-09.)
-            catch (e) { console.warn('[uploadSinglePhoto] queue cleanup failed:', e?.message); }
-          }
-
-          resolve();
-        } catch (error) {
-          reject(error);
-        }
+// Every picked photo is held in this phone's durable queue before anything is
+// sent, and sent under one fixed name, so no signal, a closed app or a retry
+// can neither lose it nor make a second copy (2026-12-29). PhotoEngine owns the
+// queue and the one write path (photo-engine.js holdPicked / sendPicked); the
+// file goes up exactly as picked, it is the photo's original.
+function holdPickedPhoto(item) {
+  if (!item.hold) item.hold = (async () => {
+    if (!window.PhotoEngine?.holdPicked) await window.ScriptLoader?.loadBundle('photos');
+    if (!window.PhotoEngine?.holdPicked) throw new Error('the photo tools did not load. Check your signal and pick it again');
+    return window.PhotoEngine.holdPicked(window._customerId, item.file, {
+      // null, not 'During', when none was picked: Review & Sort lists it as unsorted.
+      phase: item.phase || window._uploadPhase || null,
+      slope: true,
+      fields: {
+        category: 'Property', damageType: '', severity: '',
+        // Opened from another job's card (?job=): the photo is that job's.
+        // Otherwise the image pipeline files it under the current job.
+        ...(window._focusJobId && { jobId: window._focusJobId })
       }
-    );
+    });
+  })();
+  return item.hold;
+}
+
+// Resolves to the photo's record, or { held: true } when it stays on this phone.
+async function uploadSinglePhoto(item, index) {
+  const hold = await holdPickedPhoto(item);
+  return window.PhotoEngine.sendPicked(hold, {
+    onProgress: (sent, total) => {
+      item.progress = total ? (sent / total) * 100 : 0;
+      updateUploadPreviewItem(index);
+      updateGlobalUploadStatus();
+    }
   });
 }
 
@@ -4050,7 +3885,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules });
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land

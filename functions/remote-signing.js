@@ -38,6 +38,7 @@ const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const DE = require('./doc-evidence');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -992,9 +993,11 @@ exports.getSignDocument = onRequest(
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
     let tenantKey = tok.ownerUid || null;
+    let signLead = null;
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
+      signLead = lead;
       if (lead) tenantKey = lead.companyId || lead.userId || tenantKey;
       if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
@@ -1020,17 +1023,19 @@ exports.getSignDocument = onRequest(
     // Viewed stamp. R4-10 (2026-10-06): awaited briefly before the response
     // (awaitBriefly) so Cloud Run's post-response CPU throttle can't drop it.
     const pendingWrites = [];
+    // Our own look, on a browser signed in to this company's CRM, is kept apart: never the customer's view.
+    const staffView = VK.isStaffView(req, tok, signLead);
     pendingWrites.push(db.doc(`doc_sign_tokens/${token}`).update({
-      viewedAt: FieldValue.serverTimestamp(),
+      [staffView ? 'openedByCompanyAt' : 'viewedAt']: FieldValue.serverTimestamp(),
     }).catch(() => {}));
     // ... and the first open on the document's row, for the rep's Files list. A retired link never gets this far.
-    if (!tok.viewedAt && tok.leadId && tok.docId) {
+    if (!staffView && !tok.viewedAt && tok.leadId && tok.docId) {
       pendingWrites.push(db.doc(`leads/${tok.leadId}/documents/${tok.docId}`).update({ 'signLink.openedAtMs': Date.now() }).catch(() => {}));
     }
     // 2026-10-03: this open used to be silent. Stamp lead.lastViewedAt and
     // send Jo the ONE estimate_viewed alert (throttled per lead per 6h across
     // portal / review link / deal room / here). Fire-and-forget; never throws.
-    if (tok.leadId) {
+    if (tok.leadId && !staffView) {
       pendingWrites.push(EVA.recordEstimateView(db, {
         leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'remote_sign',
         customerName: tok.signerName || '', what: tok.docTypeName || 'the document',
@@ -1562,6 +1567,11 @@ exports.submitSignature = onRequest(
     let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
+      // A change order nobody still has to sign is approved on the job now; with the company's box open, countersignDocument does it.
+      if (info.docType === 'change_order' && !docPatch.companySignOpen) {
+        const CO = require('./change-order-signed');
+        note.message += CO.bellText(await CO.fileSignedChangeOrder(db, { leadId: info.leadId, docId: info.docId, html: recordHtml, atMs: signedAtNow.getTime() }, { logger }));
+      }
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
         await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
         // ... and the open e-sign envelope of the estimate this contract was priced from.
@@ -1774,6 +1784,8 @@ exports.countersignDocument = onCall(
       throw new HttpsError('unavailable', 'Your signature is on the document, but its record was not finished. Open it and sign once more to finish it.');
     }
     logger.info('[countersignDocument] signed', { leadId, docId });
+    // Both sides have signed: the change order is in effect, so it goes on the job (flag estimateRecord).
+    if (meta.type === 'change_order') await require('./change-order-signed').fileSignedChangeOrder(db, { leadId, docId, html: before, atMs: record.signedAtMs }, { logger });
     return { ok: true, signedAtMs: record.signedAtMs };
   }
 );
