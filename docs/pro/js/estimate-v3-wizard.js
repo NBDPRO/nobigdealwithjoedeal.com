@@ -66,6 +66,7 @@
     ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
+    ['#v2lineView', 'review'],   // what the homeowner sees on each line (2026-12-29)
     ['.v2-total-card', 'review'],
     ['.v2-export-btns', 'review finish', 'more'],
     ['#v2claimCarrier', 'insurance'], ['#v2claimNumber', 'insurance'], ['#v2claimAdjuster', 'insurance'],

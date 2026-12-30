@@ -96,7 +96,7 @@
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
-    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=6'],
+    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2']

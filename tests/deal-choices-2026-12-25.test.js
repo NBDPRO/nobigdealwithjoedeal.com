@@ -139,7 +139,9 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     const blocked = (o) => DC.forLink(ctx(o)).report.blocked;
     ok('refused: an insurance job, by the estimate, the customer or the deal', blocked({ est: estimate({ mode: 'insurance' }) }) === 'insurance'
       && blocked({ lead: Object.assign({}, LEAD, { claimNumber: '77' }) }) === 'insurance' && blocked({ deal: { insuranceClaim: true } }) === 'insurance');
-    ok('refused: priced per square, no estimate, someone else\'s customer, tax with no rate', blocked({ est: estimate({ priceMode: 'per-sq' }) }) === 'per_sq' && blocked({ est: null }) === 'no_estimate'
+    // A per-square package takes add-ons since 2026-12-29 (tests/package-add-ons-2026-12-29.test.js); a classic one (prices, no priceMode) still does not.
+    ok('a per-square package takes them', blocked({ est: estimate({ priceMode: 'per-sq', prices: { better: 12000, best: 15000 } }, true) }) === null);
+    ok('refused: a classic per-square price, no estimate, someone else\'s customer, tax with no rate', blocked({ est: estimate({ priceMode: null, prices: { better: 12000 } }, true) }) === 'per_sq' && blocked({ est: null }) === 'no_estimate'
       && blocked({ lead: Object.assign({}, LEAD, { userId: 'U2' }) }) === 'not_on_customer' && blocked({ est: estimate({ taxRate: null }) }) === 'no_tax_rate');
     ok('refused: a job held at the minimum price, where the add-on would vanish into it', blocked({ est: estimate({ minJobApplied: true }, true), tierPrices: { better: 12000 } }) === 'job_minimum');
     const onlyColors = DC.forLink(ctx({ est: estimate({ mode: 'insurance' }) }));

@@ -1636,6 +1636,9 @@ exports.createStripePaymentLink = onRequest(
         }];
       }
 
+      // A quote that left its line prices out: the work is one line here too (stripe-crm-invoice.js).
+      if (chargeLineItems === lineItems) chargeLineItems = require('./stripe-crm-invoice').linesToCharge(invoice, invoiceId, lineItems, balanceDueCents, taxCents);
+
       const stripe = getStripe();
 
       // Deactivate any PRIOR link on this invoice before minting a new one.
