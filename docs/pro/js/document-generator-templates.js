@@ -608,15 +608,19 @@
       return !!((flag || isNbdDoc()) && window.NBDCardFee && typeof window.NBDCardFee.receiptFeeLine === 'function');
     } catch (_) { return false; }
   }
+  // NBD's fee held to what the card costs (Joe 2026-12-30), on the same switch as the Quick Quote link: off = the flat 3% wording.
+  function cardFeeCapped() {
+    try { return isNbdDoc() && !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quickQuoteFeeCap') === true); } catch (_) { return false; }
+  }
   function cardFeeRow(d) {
     if (!cardFeeOn() || !d) return null;
-    return window.NBDCardFee.receiptFeeLine({ flagOn: true, cardFeeCents: d.cardFeeCents, cardFeePct: d.cardFeePct });
+    return window.NBDCardFee.receiptFeeLine({ flagOn: true, feeCap: cardFeeCapped(), cardFeeCents: d.cardFeeCents, cardFeePct: d.cardFeePct });
   }
   function cardFeeDisclosure(d, cp) {
     if (!cardFeeOn() || !d) return '';
     const m = /,\s*([A-Za-z]{2})\s+\d{5}/.exec(String(d.address || ''));
     const pt = (cp && cp.paymentTerms) || {};
-    return window.NBDCardFee.disclosureLine({ flagOn: true, cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true || isNbdDoc(),
+    return window.NBDCardFee.disclosureLine({ flagOn: true, feeCap: cardFeeCapped(), cardFeePct: pt.cardFeePct, contractHasClause: d.contractCardFeeClause === true || isNbdDoc(),
       state: d.state || (m ? m[1] : ''), paymentSource: d.paymentSource || d.jobType || '' }) || '';
   }
   function tenantCp(d) {
