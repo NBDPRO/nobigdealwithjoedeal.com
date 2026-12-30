@@ -73,6 +73,8 @@ async function boot(profile) {
   const env = makeWindow();
   APP_FILES.forEach((f) => vm.runInContext(fileText('docs/pro/js/' + f), env.sandbox, { filename: f }));
   if (profile) await env.win._saveCompanyProfile(profile);
+  // This browser holds the company's saved rates (the starters), so no roof quote stops (old-roof-rates-stop-2026-12-29).
+  env.win._companyProfile.pricing.tierRates = Object.assign({}, env.win.NBD_ESTIMATE_CONFIG.TIER_RATES);
   return { W: env.win, UI: env.win.EstimateV2UI, V2: env.win.EstimateV2UI._test, EF: env.win.EstimateFinalization, made: env.made };
 }
 
