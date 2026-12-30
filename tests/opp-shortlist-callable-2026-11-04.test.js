@@ -26,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
+const jsonWithoutTimes = require('./lib/json-without-times.js');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -182,7 +183,7 @@ const ON = { thumbtackOpportunities: true };
   const key = 'opp_seen/' + NBD + '_ZZ_QA_PLANT';
   const doc = DB.docs.get(key);
   ok('one doc, id companyId_oppId, create-only', x.r && x.r.results[0].status === 'filed' && seenKeys().join() === key && DB.writes.every((w) => w[0] === 'create'));
-  const blob = JSON.stringify(doc) + JSON.stringify(x.r);
+  const blob = jsonWithoutTimes(doc) + jsonWithoutTimes(x.r);
   ok('no name, phone, email, street, link or description text in the doc or in the answer', !/Maria|Lopez|555|0100|example\.com|Elm Street|evil|https?:/i.test(blob), blob.slice(0, 400));
   ok('the stored fields are the documented ones', JSON.stringify(Object.keys(doc).sort()) === JSON.stringify(['baseUsed', 'category', 'city', 'companyId', 'decision', 'expireAt', 'filedBy', 'flags', 'milesNearestBase', 'oppId', 'photos', 'postedAgeMin', 'prosAlready', 'reasons', 'rulesVersion', 'score', 'seenAt', 'summary', 'tradeKey', 'zip', 'zone']), Object.keys(doc).sort().join());
   ok('summary is fixed tags only', doc.summary === 'leak, missing shingles, storm damage', doc.summary);

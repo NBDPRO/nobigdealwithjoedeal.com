@@ -66,7 +66,7 @@
     var eb = EB(), ef = w.NBDEstimateFollowups;
     return L().buildReminders(myLeads(), st.bookings || [], Date.now(), {
       tz: tz(), sw: w.NBDScheduleWindow || null,
-      isHardStop: eb.isHardStop, canText: eb.canText,
+      isHardStop: eb.isHardStop, canText: eb.canText, taskCache: w._taskCache || {},
       isClosedLead: ef && typeof ef.isClosedLead === 'function' ? ef.isClosedLead : null
     });
   }
@@ -151,7 +151,7 @@
       + '<a class="fub-name" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a>'
       + '<span class="fub-val">' + esc(r.when) + '</span></div>'
       + '<div class="fub-meta"><span class="fub-step">' + esc(r.label) + '</span>'
-      + '<span>' + (r.source === 'booking' ? 'Booked online' : 'Scheduled visit') + '</span>' + pointsHtml(r.points) + '</div>';
+      + '<span>' + (r.source === 'booking' ? 'Booked online' : r.source === 'event' ? 'Appointment' : 'Scheduled visit') + '</span>' + pointsHtml(r.points) + '</div>';
     if (drafted) h += '<div class="fub-note">Draft waiting in your Agent inbox. Check the time, then send it from your phone.</div>';
     h += '<div class="fub-acts">';
     if (!drafted) h += '<button type="button" class="fub-btn fub-go" data-ar-act="draft" data-ar-id="' + id + '" data-ar-key="' + esc(r.key) + '"' + dis + '>Draft text</button>';

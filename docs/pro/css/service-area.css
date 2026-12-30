@@ -1,0 +1,7 @@
+/* service-area.css: the "about N miles away" badge, its settings, and the day note in Add Event
+   (js/service-area.js, js/arrival-window.js, flag serviceAreaAndWindows, 2026-12-29). */
+.sa-far { background: color-mix(in srgb, var(--gold, #D4A017) 16%, transparent); border-color: color-mix(in srgb, var(--gold, #D4A017) 45%, transparent); color: var(--t, inherit); }
+#saChip .sa-far { display: inline-block; padding: 3px 9px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold, #D4A017) 45%, transparent); font-size: 11px; font-weight: 600; }
+.sa-note { font-size: 13px; color: var(--m); }
+.sa-note:not(:empty) { margin: 6px 0 0; }
+.sa-save { min-height: 44px; }
