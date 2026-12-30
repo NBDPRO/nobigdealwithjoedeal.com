@@ -137,7 +137,8 @@
    *     sectionTitles:{}, photoIds:[], coverPhotoUrl, coverEyebrow,
    *     coverTagline, coverSub, coverCaption }
    *   With the photoReportBuilder flag on, also { title, pairPicks:[{ before,
-   *     after, caption }] } (photo-report-builder.js).
+   *     after, caption }], captions:{ photoId: words for this report only } }
+   *   (photo-report-builder.js).
    *   Omit it entirely and the report renders on this mode's defaults.
    */
   async function generatePhotoReport(leadId, mode, build) {
@@ -285,10 +286,12 @@
         if (picked) O.showPairs = true;
         const pairs = picked || (O.showPairs ? RB.autoPairs(_buildPairs(photos), photos, O) : []);
         const notes = build.notes || {}, said = [build.title].concat(Object.values(build.sectionTitles || {}), Object.values(notes.sections || {}),
-          [notes.coverLetter, notes.summaryBody, notes.closing], (build.pairPicks || []).map((x) => x.caption));
+          [notes.coverLetter, notes.summaryBody, notes.closing], (build.pairPicks || []).map((x) => x.caption), Object.values(build.captions || {}));
         const cut = RB.leftOut(said, reportMode);
         if (cut.length && !auto && typeof showToast === 'function') showToast('Some of your words can’t go on this report and were left out: “' + cut[0].slice(0, 80) + '”', 'warning');
         photos = photos.map((p) => RB.only(p, O, { label: _dateLabel, ms: _photoTimestampMs }));
+        // A caption the rep gave a photo for this report. The photo itself keeps its own.
+        photos.forEach((p) => { p._told.caption = RB.words((build.captions || {})[p.id], reportMode); });
         extra = { RB, O, pairs, title: RB.words(build.title, reportMode) };
         notTaken = notTaken.map((r) => ({ shot: RB.words(r.shot, reportMode), why: RB.words(r.why, reportMode) })).filter((r) => r.shot && r.why);
       }
@@ -348,6 +351,8 @@
       // automatic report stops here rather than popping a window unasked.
       if (auto) return 'render-failed';
 
+      // This copy has photos, captions and pairs only. Typed or picked words for the opening or a section are not on it.
+      if (extra && [build.notes || {}].some((n) => n.coverLetter || n.summaryBody || n.closing || Object.values(n.sections || {}).some(Boolean)) && typeof showToast === 'function') showToast('The PDF maker did not answer, so this copy leaves out your opening text and notes. Try again in a minute for the full report.', 'warning');
       const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other, notTaken, extra);
 
       // Route through the Universal Document Viewer so the user
@@ -446,6 +451,7 @@
     return (CW && typeof CW.cleanText === 'function') ? CW.cleanText(cap) : cap;
   }
   function _captionRaw(p, mode, aiOk) {
+    if (p._told && p._told.caption) return p._told.caption;
     const ai = aiOk ? (p.aiSuggestion && p.aiSuggestion.caption) : '';
     if (mode === 'adjuster') {
       return p.description
@@ -1747,6 +1753,13 @@
         photos: byId[id] || [],
       }))
       .filter((s) => s.photos.length);
+
+    // Words the rep put on a section or a photo that is not in this report: say so, never drop them quietly.
+    if (extra) {
+      const ids = sections.reduce((a, s) => a.concat(s.photos.map((p) => p.id)), []);
+      const lost = defaultOrder.filter((id) => sectionNotes[id] && !sections.some((s) => typedId(s.id) === id)).length + Object.keys(opts.captions || {}).filter((id) => ids.indexOf(id) < 0).length;
+      if (lost && opts.auto !== true && typeof showToast === 'function') showToast((lost === 1 ? '1 note or caption' : lost + ' notes and captions') + ' did not print: the section or photo is not in this report.', 'warning');
+    }
 
     _numberSections(sections, O.numbering);
 
