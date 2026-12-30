@@ -3885,7 +3885,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules });
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land

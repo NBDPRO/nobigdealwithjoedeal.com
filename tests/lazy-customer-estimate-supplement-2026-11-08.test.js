@@ -231,8 +231,8 @@ function makePage(opts) {
     const readers = walk(path.join(ROOT, 'docs', 'pro'), [])
       .filter((f) => /\bEstimateSupplement\b/.test(strip(fs.readFileSync(f, 'utf8'))))
       .map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
-    ok('under docs/pro only supplement-ui.js reads window.EstimateSupplement (and the engine defines it)',
-      readers.sort().join() === ['docs/pro/js/estimate-supplement.js', 'docs/pro/js/supplement-ui.js'].join(), readers.join(', '));
+    ok('under docs/pro only supplement-ui.js and job-pdfs.js read window.EstimateSupplement (and the engine defines it)',
+      readers.sort().join() === ['docs/pro/js/estimate-supplement.js', 'docs/pro/js/job-pdfs.js', 'docs/pro/js/supplement-ui.js'].join(), readers.join(', '));
   }
 
   console.log('\nTHE PAGES and the loader');
