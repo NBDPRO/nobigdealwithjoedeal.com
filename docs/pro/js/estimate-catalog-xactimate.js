@@ -829,6 +829,23 @@
   A({ code:'SFT VNL-S', name:'Soffit Vinyl Solid', sub:'soffit', cat:'exterior', unit:'LF', mat:2.25, lab:2.65,
       tier:'good', reason:'Vinyl solid soffit panel.',
       tags:['soffit','vinyl','solid'] });
+  // The two lines above are one foot of eave at a 12 in overhang. A deeper overhang
+  // is more soffit per foot, so these are the same line times its width (costScale):
+  // the company prices vinyl soffit once and every width follows. No figures here.
+  A({ code:'SFT VNL-V16', name:'Soffit Vinyl Vented, 16 in Overhang', sub:'soffit', cat:'exterior', unit:'LF', costLike:'SFT VNL-V', costScale:16 / 12,
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Vinyl vented soffit, priced per foot of eave at a 16 inch overhang.',
+      tags:['soffit','vinyl','vented','16 inch','overhang'] });
+  A({ code:'SFT VNL-V24', name:'Soffit Vinyl Vented, 24 in Overhang', sub:'soffit', cat:'exterior', unit:'LF', costLike:'SFT VNL-V', costScale:24 / 12,
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Vinyl vented soffit, priced per foot of eave at a 24 inch overhang.',
+      tags:['soffit','vinyl','vented','24 inch','overhang'] });
+  A({ code:'SFT VNL-S16', name:'Soffit Vinyl Solid, 16 in Overhang', sub:'soffit', cat:'exterior', unit:'LF', costLike:'SFT VNL-S', costScale:16 / 12,
+      tier:'good', reason:'Vinyl solid soffit, priced per foot of eave at a 16 inch overhang.',
+      tags:['soffit','vinyl','solid','16 inch','overhang'] });
+  A({ code:'SFT VNL-S24', name:'Soffit Vinyl Solid, 24 in Overhang', sub:'soffit', cat:'exterior', unit:'LF', costLike:'SFT VNL-S', costScale:24 / 12,
+      tier:'good', reason:'Vinyl solid soffit, priced per foot of eave at a 24 inch overhang.',
+      tags:['soffit','vinyl','solid','24 inch','overhang'] });
   A({ code:'SFT F-CH', name:'F-Channel (Soffit Starter)', sub:'soffit', cat:'exterior', unit:'LF', mat:1.85, lab:1.25,
       tier:'any', reason:'F-channel trim required for soffit installation.',
       tags:['soffit','f-channel','trim'] });
@@ -1135,7 +1152,7 @@
 
   A({ code:'EMR TRP', name:'Emergency Tarp Installation', sub:'emergency', cat:'emergency', unit:'SQ', mat:35, lab:125,
       desc:'Emergency tarp for storm-damaged roof.', tier:'any',
-      reason:'Emergency tarp required to prevent secondary water damage. Insurance may cover as mitigation.',
+      reason:'Emergency tarp required to prevent secondary water damage.',
       tags:['emergency','tarp','storm','mitigation'], insuranceDefault:true });
   A({ code:'EMR TREE', name:'Tree Removal From Roof', sub:'emergency', cat:'emergency', unit:'JOB', mat:0, lab:850,
       tier:'any', reason:'Tree removal from roof (chainsaw + rigging work).',
@@ -1403,13 +1420,15 @@
     if (b) item.buy = b;
   });
 
-  // costLike (2026-12-22): the baseline is the named line's baseline.
+  // costLike (2026-12-22): the baseline is the named line's baseline, times costScale
+  // when the line is a bigger size of the same thing (2026-12-29).
   ITEMS.forEach(item => {
     const like = item.costLike && BY_CODE[item.costLike];
     if (!like) return;
-    item.materialCost = like.materialCost;
-    item.laborCost = like.laborCost;
-    item.unitCost = like.unitCost;
+    const k = item.costScale || 1;
+    item.materialCost = like.materialCost * k;
+    item.laborCost = like.laborCost * k;
+    item.unitCost = like.unitCost * k;
   });
 
   // Composite lines (composedOf, 2026-10-05): the published baseline is the
@@ -1576,7 +1595,10 @@
   function findOwn(base, code, like) {
       try {
         const cc = window.NBDCatalogCosts;
-        const entry = (cc && typeof cc.xactCost === 'function') ? (cc.xactCost(code) || (like && cc.xactCost(like))) : null;
+        const has = cc && typeof cc.xactCost === 'function';
+        const mine = has ? cc.xactCost(code) : null;
+        const entry = mine || (has && like ? cc.xactCost(like) : null);
+        const k = mine ? 1 : (base.costScale || 1);
         // Validate HERE as well as in catalog-costs.js. Not belt-and-braces:
         // this is the last point before the number becomes a customer total,
         // and an unchecked Object.assign will happily write NaN over a good
@@ -1586,7 +1608,7 @@
           const mat = Number(entry.materialCost);
           const lab = Number(entry.laborCost);
           if (isFinite(mat) && isFinite(lab) && mat >= 0 && lab >= 0) {
-            return Object.assign({}, base, { materialCost: mat, laborCost: lab });
+            return Object.assign({}, base, { materialCost: mat * k, laborCost: lab * k });
           }
         }
       } catch (e) { /* no book is a normal state, not an error */ }
@@ -1601,7 +1623,7 @@
     try {
       const cc = window.NBDCatalogCosts;
       if (!cc || typeof cc.buyCost !== 'function') return item;
-      const buy = cc.buyCost(code) || (like && !cc.xactCost(code) ? cc.buyCost(like) : null);
+      const buy = cc.buyCost(code) || (like && !cc.xactCost(code) ? cc.buyCost(like) * (item.costScale || 1) : null);
       if (buy) return Object.assign({}, item, { buyCost: buy, buyBasis: item.materialCost });
     } catch (e) { /* no book is a normal state, not an error */ }
     return item;

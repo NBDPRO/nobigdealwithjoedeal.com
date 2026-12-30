@@ -1560,6 +1560,11 @@ exports.submitSignature = onRequest(
     let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
+      // A change order nobody still has to sign is approved on the job now; with the company's box open, countersignDocument does it.
+      if (info.docType === 'change_order' && !docPatch.companySignOpen) {
+        const CO = require('./change-order-signed');
+        note.message += CO.bellText(await CO.fileSignedChangeOrder(db, { leadId: info.leadId, docId: info.docId, html: recordHtml, atMs: signedAtNow.getTime() }, { logger }));
+      }
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
         await supersedeContractTokens(db, info.leadId, customerUid, token, 'contract_signed');
         // ... and the open e-sign envelope of the estimate this contract was priced from.
@@ -1763,6 +1768,8 @@ exports.countersignDocument = onCall(
       throw new HttpsError('unavailable', 'Your signature is on the document, but its record was not finished. Open it and sign once more to finish it.');
     }
     logger.info('[countersignDocument] signed', { leadId, docId });
+    // Both sides have signed: the change order is in effect, so it goes on the job (flag estimateRecord).
+    if (meta.type === 'change_order') await require('./change-order-signed').fileSignedChangeOrder(db, { leadId, docId, html: before, atMs: record.signedAtMs }, { logger });
     return { ok: true, signedAtMs: record.signedAtMs };
   }
 );

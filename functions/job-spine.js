@@ -42,6 +42,8 @@
 'use strict';
 
 const L = require('./job-spine-logic');
+// NBD's own stage words (J-111) go on NBD's jobs only; a solo owner's lead may carry no companyId.
+const isNbdLead = (lead) => !!lead && require('./zelle-contact').isNbdCompany(String(lead.companyId || lead.userId || ''));
 
 function _deps(deps) {
   deps = deps || {};
@@ -228,7 +230,7 @@ async function _recordJobEventCore(db, args, deps) {
       // Stage-entry task: read BEFORE any write (transaction rule).
       let task = null; let taskRef = null;
       if (plan.action === 'move') {
-        const t = L.stageEntryTask(plan.to, plan.jobType, L.todayYmdEt(nowMs));
+        const t = L.stageEntryTask(plan.to, plan.jobType, L.todayYmdEt(nowMs), isNbdLead(lead));
         if (t) {
           taskRef = leadRef.collection('tasks').doc(t.id);
           const ts = await tx.get(taskRef);
@@ -274,7 +276,7 @@ async function _recordJobEventCore(db, args, deps) {
         if (tierPatch) Object.assign(payload, tierPatch, { soldTierAt: FieldValue.serverTimestamp() });
         tx.update(leadRef, payload);
         tx.set(noteRef, Object.assign({}, noteBase, {
-          text: L.moveNoteText(plan.to, event, meta.detail),
+          text: L.moveNoteText(plan.to, event, meta.detail, isNbdLead(lead)),
           type: 'stage_change',
         }));
         if (task) tx.set(taskRef, Object.assign({}, task.doc, { createdAt: FieldValue.serverTimestamp(), createdBy: 'system: job spine' }));
@@ -356,7 +358,7 @@ async function undoJobEvent(db, args, deps) {
           leadId, userId: (lead && lead.userId) || null,
           createdAt: FieldValue.serverTimestamp(), createdBy: 'system: ' + actor,
           source: 'job_spine', event: event + '_reversed',
-          text: L.undoNoteText(plan.to, event, sourceId), type: 'stage_change',
+          text: L.undoNoteText(plan.to, event, sourceId, isNbdLead(lead)), type: 'stage_change',
         });
       }
       tx.delete(markerRef);

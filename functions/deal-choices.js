@@ -13,10 +13,21 @@
  * takes ids and the total the page showed, works the total out again from the
  * estimate, and refuses any difference. Nothing is ever ticked for them.
  *
- * Add-ons go on a cash, line-by-line estimate only. Not on an insurance job (no
- * add-on belongs inside a claim), not on a per-square quote (its paper prints no
- * lines), and not on a package held at the job minimum (the minimum would
- * swallow the add-on, so the price shown would be wrong). Colors go on any deal.
+ * Add-ons go on a cash estimate, line by line or per square. Not on an insurance
+ * job (no add-on belongs inside a claim), and not on a package held at the job
+ * minimum (the minimum covers the whole small job, so the add-on's price shown
+ * would be wrong). Colors go on any deal.
+ *
+ * A PER-SQUARE package (2026-12-29) is one price per package (est.prices) over
+ * internal cost rows no customer sees. An add-on goes on top of whichever
+ * package is taken: its row is marked pickedOnline, the paper prints the
+ * package at its own price, the add-on and the add-ons' tax
+ * (customer-estimate-rows.js packageAddOns), every price in est.prices goes up
+ * by the same amount, and the builder puts it back on reopen (estimate-v2-ui.js
+ * _applyPackageAddOns). The company's minimum squares (roofMin) and small-roof
+ * minimum set the package's price alone, so they swallow nothing. A classic
+ * per-square estimate (prices with no priceMode) is still refused: the classic
+ * builder would drop the add-on on its next save.
  *
  * An accepted add-on becomes an "upgrade" row on the estimate, the same shape
  * and the same tax rounding as docs/pro/js/upgrade-pricing.js, so the builder,
@@ -101,6 +112,11 @@ function taxRateOf(est) {
 function upgradeRows(est) {
   return (Array.isArray(est.rows) ? est.rows : []).filter((r) => r && (r.upgrade === true || /^UPG /.test(text(r.code, 40).toUpperCase())));
 }
+const isPerSq = (est) => est.priceMode === 'per-sq';
+/** The upgrade rows that are in the price: on a per-square package, only those picked online. */
+function pricedUpgrades(est) { return isPerSq(est) ? upgradeRows(est).filter((r) => r.upgrade === true && r.pickedOnline === true) : upgradeRows(est); }
+/** One package's price in est.prices, dollars (a number, or an object that holds its total). */
+const priceIn = (v) => Number(v && typeof v === 'object' ? (v.grandTotal != null ? v.grandTotal : v.total) : v);
 function rowCents(r) {
   return Number.isSafeInteger(r.upgradeCents) && r.upgradeCents >= 0 ? r.upgradeCents : toCents(r.retailTotal != null ? r.retailTotal : (r.total || 0));
 }
@@ -112,11 +128,20 @@ function isInsurance(est, lead, deal) {
     || !!text(l.claimNumber, 40) || !!text(l.insCarrier || l.insuranceCarrier, 80);
 }
 
-/** The estimate as it would stand at `tier`: itself, or its stored build. null = it can't be. */
+/** The estimate as it would stand at `tier`: itself, its stored build, or (per square) that package's price. null = it can't be. */
 function estimateAtTier(est, tier) {
   const DAT = require('./deal-accepted-tier');
   const chosen = String(est.selectedTier || est.tier || '').toLowerCase();
   if (tier === chosen) return est;
+  if (isPerSq(est)) {
+    const price = est.tierApplies !== false && est.prices && typeof est.prices === 'object' ? priceIn(est.prices[tier]) : 0;
+    if (!(price > 0)) return null;
+    const money = DAT.retierFields(est, price, {});
+    delete money.acceptedTierDepositKept;   // the deposit is worked out by fold()
+    return Object.assign({}, est, money, { tier, selectedTier: tier },
+      // Only the chosen package's minimum is saved as a flag; another one priced at exactly the job's own minimum is on it too.
+      Number(est.minJobCharge) > 0 && toCents(est.minJobCharge) === toCents(price) ? { minJobApplied: true } : {});
+  }
   const build = DAT.tierBuild(est, tier);
   return build ? Object.assign({}, est, build, { tier, selectedTier: tier }) : null;
 }
@@ -135,7 +160,7 @@ function addOnsBlocked(o) {
   if (!lead || lead.deleted === true || !o.ownerUid || lead.userId !== o.ownerUid || est.userId !== (o.estimateOwnerUid || o.ownerUid)
     || !(est.leadId === o.leadId || (lead.primaryEstimateId && lead.primaryEstimateId === o.estimateId))) return 'not_on_customer';
   if (isInsurance(est, lead, o.deal)) return 'insurance';
-  if (est.priceMode === 'per-sq' || (est.prices != null && typeof est.prices === 'object')) return 'per_sq';
+  if (!isPerSq(est) && est.prices != null && typeof est.prices === 'object') return 'per_sq';
   if (!Array.isArray(est.rows) || !est.rows.length || !(Number(est.grandTotal) > 0)) return 'no_lines';
   if (!TIERS.includes(String(est.selectedTier || est.tier || '').toLowerCase())) return 'no_package';
   if (taxRateOf(est) == null) return 'no_tax_rate';
@@ -160,7 +185,7 @@ function pickFrom(addOns, ids) {
 /** The add-ons' own cents, with the tax they add → { cents, taxCents }. Pure. */
 function addOnMoney(est, picks) {
   const rate = taxRateOf(est);
-  const had = upgradeRows(est).reduce((s, r) => s + rowCents(r), 0);
+  const had = pricedUpgrades(est).reduce((s, r) => s + rowCents(r), 0);
   const cents = picks.reduce((s, a) => s + a.cents, 0);
   // Tax is rounded once on ALL the upgrade rows, the way the builder re-taxes
   // them on reopen, so opening the estimate later gives the same total.
@@ -201,7 +226,7 @@ function fold(est, picks, o) {
     pickedOnline: true,
   })));
   const taxCents = toCents(est.tax != null ? est.tax : (est.taxAmount || 0)) + add.taxCents;
-  const upgradeCents = upgradeRows({ rows }).reduce((s, r) => s + rowCents(r), 0);
+  const upgradeCents = pricedUpgrades({ priceMode: est.priceMode, rows }).reduce((s, r) => s + rowCents(r), 0);
   const fields = {
     rows,
     subtotal: (toCents(est.subtotal || 0) + add.cents) / 100,
@@ -214,6 +239,16 @@ function fold(est, picks, o) {
   };
   if (est.taxAmount != null) fields.taxAmount = fields.tax;
   if (est.total != null) fields.total = fields.grandTotal;
+  if (isPerSq(est) && est.prices && typeof est.prices === 'object') {
+    // The add-ons stay whichever package is on the job, as the builder prices them.
+    fields.prices = {};
+    Object.keys(est.prices).forEach((t) => {
+      const was = priceIn(est.prices[t]);
+      fields.prices[t] = was > 0 ? (toCents(was) + add.cents + add.taxCents) / 100 : est.prices[t];
+    });
+    const own = String(est.selectedTier || est.tier || '').toLowerCase();
+    if (fields.prices[own] != null) fields.prices[own] = fields.grandTotal;
+  }
   let plan = null;
   if (opts.depositCollected === true) {
     fields.acceptedTierDepositKept = true;   // money already taken is never rewritten

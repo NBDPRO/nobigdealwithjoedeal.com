@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
+const jsonWithoutTimes = require('./lib/json-without-times.js');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -155,7 +156,7 @@ function seed(over) {
   seed();
   x = await callD(OWNER, { oppId: 'ZZ1', templateKey: 'opp_roof_repair_c', draftText: 'Call me at 513-555-0100', text: 'x', companyId: 'other', status: 'sent', usedQuote: true });
   const d0 = DB.docs.get('opp_drafts/' + NBD + '_ZZ1');
-  ok('extra fields (draftText, text, companyId, status...) are ignored: the text is the template, the company is the owner, the status is pending', x.r && x.r.status === 'filed' && x.r.templateKey === 'opp_roof_repair_c' && !/513/.test(JSON.stringify(x.r) + JSON.stringify(d0)) && d0.companyId === NBD && d0.status === 'pending', JSON.stringify(d0));
+  ok('extra fields (draftText, text, companyId, status...) are ignored: the text is the template, the company is the owner, the status is pending', x.r && x.r.status === 'filed' && x.r.templateKey === 'opp_roof_repair_c' && !/513/.test(jsonWithoutTimes(x.r) + jsonWithoutTimes(d0)) && d0.companyId === NBD && d0.status === 'pending', JSON.stringify(d0));
   seed();
   x = await callD(OWNER, { oppId: 'ZZ1', problemPhrase: { not: 'a string' } });
   ok('a non-string phrase is ignored (own fallback words)', x.r && x.r.status === 'filed' && x.r.usedQuote === false);

@@ -71,7 +71,9 @@ const ROWS = {
   THURSDAY_LABEL_PLAYBOOKS_ENABLED: { group: 'Calls & texts', doc: 'documentation/projects/THURSDAY-LABEL-PLAYBOOKS-2026-10-12.md',
     meaning: 'Thursday (the AI receptionist) gets per-label caller playbooks and away wording on a caller lookup.' },
   MISSED_CALL_AUTOTEXT_ENABLED: { group: 'Calls & texts', doc: 'documentation/runbooks/TWILIO-LINE-GO-LIVE.md',
-    meaning: 'Auto-texts a missed caller who gave texting consent on a web form (8am-9pm, once a day). Off = Jo gets the one-tap reply draft only. Also needs messaging_controls/automations.missedCallAutotext.' },
+    meaning: 'Auto-texts a missed caller who gave texting consent on a web form (8am-8pm, once a day). Off = Jo gets the one-tap reply draft only. Also needs messaging_controls/automations.missedCallAutotext.' },
+  MISSED_CALL_ONE_RULE_ENABLED: { group: 'Calls & texts', dark: true, doc: 'documentation/runbooks/TWILIO-LINE-GO-LIVE.md',
+    meaning: 'A customer who agreed to texts for that number and got nobody, or hung up on Thursday, gets one text, Mon-Sat 8am-6pm. Others: a draft. Also needs MISSED_CALL_AUTOTEXT_ENABLED and both console switches.' },
   LEAD_ACK_SMS_ENABLED: { group: 'Calls & texts', doc: ENV_DOC,
     meaning: 'Texts the homeowner a quick acknowledgement when a new lead arrives. Off = no acknowledgement text.' },
   MAIL_FEED_ENABLED: { group: 'Calls & texts', dark: true, doc: 'documentation/runbooks/MAIL-FEED-SETUP.md',
@@ -138,6 +140,8 @@ const ROWS = {
     meaning: 'Automatic follow-up to new leads that went quiet. Live unless set to false (false = skipped).' },
   PORTAL_MOMENT_EMAILS_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/PORTAL-MOMENT-EMAILS.md',
     meaning: 'Drafts the homeowner\'s project-page link email in Docs to review at inspection booked, build day set and job done. A person sends it. Also needs automations portalMomentEmail. NBD only. Off = no drafts.' },
+  PORTAL_LINK_JOB_LIFE_ENABLED: { group: 'Customer follow-ups', kind: 'enabled', file: 'portal-link-life.js', dark: true, doc: 'documentation/runbooks/PORTAL-LINK-LIFE.md',
+    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = each tap makes a new link that lasts 30 days.' },
   DORMANT_NUDGE_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
     meaning: 'Nudges dormant leads to wake them up. Off = dry run, logs only.' },
   ANNIVERSARY_TOUCH_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
@@ -323,6 +327,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Sign-link panel: Send for Signature shows a QR, Text link, Copy link, Email it and Make a new link; a link can be made with no email and lasts 14 days, or 30 for a contract. Off = the old prompt and 7-day email link. Per person.' },
   { name: 'docCardFeeV1', default: false, dark: true, file: 'card-fee.js', doc: 'documentation/projects/CARD-FEE-V1-2026-11-18.md',
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
+  { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
+    meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

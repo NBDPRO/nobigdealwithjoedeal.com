@@ -460,6 +460,8 @@ const COMPLETE_CASES = [
 const VERDICTS = {
   // callables
   expenseImport: 'refused',
+  // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
+  setJobLock: 'role-gated',
   yearEndPackage: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
@@ -678,6 +680,8 @@ const VERDICTS = {
   // Quick Quote (2026-12-14, J-021, functions/quick-quote.js): handle() refuses a
   // viewer / member before any action (preview stores a PDF, link saves a Stripe link).
   quickQuote: 'role-gated',
+  // The customer's pay page (2026-12-29, functions/quick-quote-pay.js): token-authed, no login.
+  quickQuotePay: 'public',
 };
 const VERDICT_KINDS = new Set(['refused', 'role-gated', 'already', 'read', 'read-paid', 'self', 'public']);
 

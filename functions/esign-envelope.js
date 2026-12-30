@@ -619,7 +619,12 @@ const KY_REFUSAL = 'Kentucky insurance job: e-mail e-signature does not include 
 // estimate link shows (buildDisplayRows / buildDocLineItems — the retail
 // ladder, never cost). A catalog line left at quantity 0 and $0 is not part
 // of the job and is not printed on what the homeowner signs.
-function estimateLines(est) {
+// `picked`: what the rep chose to show on each line (estimate-line-view.js), or
+// null. A number that is off is not in it, so it never reaches the contract.
+function estimateLines(est, picked) {
+  if (picked) {
+    return picked.rows.map((r) => ({ name: r.desc + (r.rate ? '\nUnit price ' + r.rate : ''), quantity: r.qty || '', lineTotalCents: r.cents == null ? null : r.cents, bold: r.k !== 'line' }));
+  }
   const CER = require('./customer-estimate-rows');
   const rows = CER.buildDisplayRows(est);
   const toCents = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
@@ -635,6 +640,14 @@ function estimateLines(est) {
     })).filter(notEmpty);
   }
   return [];
+}
+
+// The sentence under the scope: the minimum-size note. A per-square package that
+// prints its add-ons as lines keeps the words its scope had without them
+// (estimate-esign-pdf.js), so the contract still points at the estimate.
+function scopeNoteOf(est, tierName) {
+  const CER = require('./customer-estimate-rows');
+  return [CER.packageAddOns(est) && tierName ? 'The ' + tierName + ' package, complete as described in your estimate.' : '', CER.minRoofNote(est)].filter(Boolean).join(' ');
 }
 
 exports.sendEstimateEnvelope = onCall(
@@ -756,6 +769,7 @@ exports.sendEstimateEnvelope = onCall(
       if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
     }
 
+    const pickedLines = est.lineView ? require('./estimate-line-view').customerLines(est) : null;
     let pdf;
     try {
       pdf = await require('./estimate-esign-pdf').buildEstimateContractPdf({
@@ -766,8 +780,9 @@ exports.sendEstimateEnvelope = onCall(
         estimateNumber: est.number || estimateId.slice(0, 8),
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
-        lines: estimateLines(est),
-        scopeNote: require('./customer-estimate-rows').minRoofNote(est),
+        lines: estimateLines(est, pickedLines),
+        lineCols: pickedLines ? { qty: pickedLines.show.qty, amount: pickedLines.amounts } : null,
+        scopeNote: scopeNoteOf(est, tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null),
         roofDetails: est.roofDetails || null, // valley, pipe boot and drip edge picks; the builder checks and words them
         tierName: tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null,
         totalCents: Math.round(price * 100),

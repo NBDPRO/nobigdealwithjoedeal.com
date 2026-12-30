@@ -95,6 +95,8 @@
   // 80 items / 80MB comfortably holds a full high-res roof documentation set
   // (~40 photos, ~50MB) with headroom, and refuses the 81st out loud instead
   // of letting the browser throw QuotaExceededError somewhere downstream.
+  // Picked files (2026-12-29) are held as picked, not resized: usually 2-5 MB,
+  // so the byte cap is what they meet first, at about 20 to 30 photos.
   const MAX_ITEMS = 80;
   const MAX_BYTES = 80 * 1024 * 1024;
 
@@ -121,6 +123,35 @@
 
   function _writeLastKnown(n) {
     try { localStorage.setItem(LAST_KNOWN_KEY, String(n)); } catch (_) {}
+  }
+
+  // Who owns each row and how big it is, without its bytes. Every read of the
+  // store copies every waiting photo into memory, and this is asked every few
+  // seconds while photos wait (the waiting notice) and once per photo picked.
+  // Trusted only while the shared localStorage counter still says what it said
+  // when this was built: another tab adding or removing a row moves the counter.
+  let _index = null; // { known, rows: Map(id -> { uid, byteLength }) }
+
+  async function _rowIndex() {
+    const known = lastKnownCount();
+    if (_index && known !== null && _index.known === known) return _index.rows;
+    const store = await _tx('readonly');
+    if (!store) return null;
+    const rows = await _reqToPromise(() => store.getAll(), null);
+    if (!Array.isArray(rows)) return null;
+    const map = new Map();
+    rows.forEach((r) => { if (r) map.set(r.id, { uid: r.uid, byteLength: r.byteLength || 0 }); });
+    _index = known === map.size ? { known, rows: map } : null;
+    return map;
+  }
+
+  /** After a committed change: keep the index in step, and tell the page. */
+  function _changed(postCount, apply) {
+    if (_index) {
+      if (apply) apply(_index.rows);
+      if (apply && _index.rows.size === postCount) _index.known = postCount; else _index = null;
+    }
+    try { window.dispatchEvent(new CustomEvent('nbd:photo-queue')); } catch (_) {}
   }
 
   /**
@@ -359,8 +390,12 @@
    * no Blob is built just to answer a number.
    */
   async function pendingForUid(uid) {
-    const stats = await pendingStats(uid);
-    return stats ? stats.count : null;
+    if (!uid) return null;
+    const rows = await _rowIndex();
+    if (!rows) return null;
+    let n = 0;
+    rows.forEach((r) => { if (r.uid === uid) n++; });
+    return n;
   }
 
   /**
@@ -451,9 +486,10 @@
     const probe = await _tx('readonly');
     if (!probe) throw _fail('unavailable', 'photo queue storage unavailable');
 
-    const existing = await _rawAll();
-    const usedBytes = existing.reduce((sum, r) => sum + ((r && r.byteLength) || 0), 0);
-    if (existing.length >= MAX_ITEMS || usedBytes + blob.size > MAX_BYTES) {
+    const existing = (await _rowIndex()) || new Map();
+    let usedBytes = 0;
+    existing.forEach((r) => { usedBytes += r.byteLength; });
+    if (existing.size >= MAX_ITEMS || usedBytes + blob.size > MAX_BYTES) {
       throw _fail('queue-full', 'photo queue full');
     }
 
@@ -518,6 +554,7 @@
     await committed;   // rejects with reason 'quota' / 'write-failed' on abort
 
     if (typeof postCount === 'number') _writeLastKnown(postCount);
+    _changed(postCount, (rows) => rows.set(assignedId, { uid: record.uid, byteLength: record.byteLength }));
     return assignedId;
   }
 
@@ -580,6 +617,7 @@
       return false;
     }
     if (typeof postCount === 'number') _writeLastKnown(postCount);
+    _changed(postCount, (rows) => rows.delete(id));
     return true;
   }
 
@@ -592,6 +630,7 @@
     catch (e) { committed.catch(() => {}); return false; }
     try { await committed; } catch (e) { return false; }
     _writeLastKnown(0);
+    _changed(0, null);
     return true;
   }
 

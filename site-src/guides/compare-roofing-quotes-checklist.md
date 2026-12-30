@@ -15,7 +15,7 @@ compliance:
   - '"Fully insured", never "licensed". GAF Certified (not Master Elite); TAMKO Pro Gold; IKO ROOFPRO Advantage; James Hardie Alliance member (never "certified").'
   - Labor warranty by package - Standard not transferable, Preferred transferable once (within 30 days of the sale), Elite fully transferable. Never print a warranty length (Joe 2026-12-21): say "manufacturer-backed warranty options, spelled out in your written estimate". GAF System Plus on Standard and up; it covers materials, not workmanship.
   - GAF Timberline UHDZ is UL 2218 Class 4, stated plainly.
-  - $150 written photo report. The NBD Pledge line is Joe's pick (2026-12-25): "Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate."
+  - Written photo report on request, no price in the copy (J-114, 2026-12-29). The NBD Pledge line is Joe's pick (2026-12-25): "Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate."
   - No prices quoted beyond pointing to /estimate. No star ratings or review counts.
 ---
 
@@ -97,7 +97,7 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 
 # What a written inspection report includes
 
-My inspection is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report for $150. It includes:
+My inspection is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report on request and give you its price beforehand. It includes:
 
 - [ ] Photos of every concern, labeled
 - [ ] A condition rating and an estimate of the roof's remaining life

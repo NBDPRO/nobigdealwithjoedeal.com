@@ -552,6 +552,8 @@
   function saveToEstimateBlock(est) {
     if (isBuilderEstimate(est)) return SAVE_BLOCK_BUILDER;
     if (est && est.signatureStatus === 'signed') return SAVE_BLOCK_SIGNED;
+    // Signed on paper or by link counts too (flag estimateRecord).
+    if (typeof window !== 'undefined' && window.NBDEstimateRecord && window.NBDEstimateRecord.lockOf(est)) return SAVE_BLOCK_SIGNED;
     return '';
   }
 
@@ -1039,7 +1041,7 @@
 
     // ── 5. INSPECTION REPORT (HOMEOWNER) ────────────────────────
     inspectionHomeowner: {
-      title: 'Homeowner Inspection Report',
+      title: 'Roof Condition Report',
       subtitle: 'Condition report for the homeowner.',
       sections: [
         CUSTOMER_SECTION,
@@ -1048,8 +1050,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date',
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT, required: true },
-            { key: 'inspectorName', label: 'Inspector Name', type: 'text',
-              source: 'literal:NBD Inspector', persist: PERSIST.DOCUMENT, required: true },
+            { key: 'inspectorName', label: 'Checked by', type: 'text',
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT, required: true },
             { key: 'roofAge', label: 'Roof Age (years)', type: 'number',
               source: 'lead.roofAge', persist: PERSIST.LEAD },
             { key: 'roofType', label: 'Roof Type', type: 'text',
@@ -1090,7 +1092,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Roof Damage Report',
+      title: 'Roof Condition Report (Insurance)',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,
@@ -1122,8 +1124,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date', required: true,
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
-            { key: 'inspectorName', label: 'Damage Assessor', type: 'text', required: true,
-              source: 'literal:NBD Damage Assessor', persist: PERSIST.DOCUMENT }
+            { key: 'inspectorName', label: 'Checked by', type: 'text', required: true,
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT }
           ]
         },
         {
@@ -1197,6 +1199,14 @@
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'docThirdParty', label: 'Third-party assessment', type: 'checkbox', checkboxLabel: 'Attached',
               source: 'literal:', persist: PERSIST.DOCUMENT }
+          ]
+        },
+        {
+          id: 'photos', title: 'Photo Evidence', collapsed: false,
+          fields: [
+            { key: 'photos', label: 'Photos to include', type: 'photo-selector',
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              help: 'Optional: pick photos of the additional damage. With none picked, the section is left out.' }
           ]
         }
       ]
@@ -1686,7 +1696,7 @@
             { key: 'serviceArea', label: 'Service Area', type: 'text',
               source: 'literal:Greater Cincinnati & Northern Kentucky', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services Offered', type: 'textarea', rows: 2,
-              source: 'literal:Roofing, Siding, Gutters, Windows, Insurance Claim Assistance', persist: PERSIST.DOCUMENT }
+              source: 'literal:Roofing, Siding, Gutters, Windows, Roof Checks', persist: PERSIST.DOCUMENT }
           ])
         },
         {
@@ -1719,10 +1729,11 @@
           fields: [
             { key: 'referralCode', label: 'Referral Code', type: 'text', required: true,
               source: 'lead.referralCode', persist: PERSIST.LEAD, placeholder: 'Auto-generated or custom' },
-            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: true,
-              source: 'literal:100', persist: PERSIST.DOCUMENT },
+            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency',
+              help: 'Leave blank to print no reward.',
+              source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'terms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Bonus paid after the referred job is paid in full. One bonus per referred job.',
+              source: 'literal:',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -1760,7 +1771,7 @@
     // ── 17. CLAIM GUIDE ─────────────────────────────────────────
     claim_guide: {
       title: 'Insurance Claim Guide',
-      subtitle: 'Carrier-specific instructions.',
+      subtitle: 'Only for a homeowner who has already submitted a claim.',
       sections: [
         {
           id: 'carrier', title: 'Carrier', collapsed: false,
@@ -1776,10 +1787,13 @@
                 { value: 'Farmers', label: 'Farmers' },
                 { value: 'Other', label: 'Other' }
               ] },
+            { key: 'claimNumber', label: 'Homeowner’s claim number', type: 'text', required: true,
+              source: 'lead.claimNumber', persist: PERSIST.LEAD,
+              help: 'No claim number yet? Give them the estimate and photos only.' },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
-              source: 'literal:30-60 days from claim filing', persist: PERSIST.DOCUMENT },
+              source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
-              source: 'literal:Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.',
+              source: 'literal:Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -3320,6 +3334,7 @@
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.afterSave({ id: est.id, prev: Object.assign({}, est), next: estUpdate });
       // Mutate cached copy so subsequent fields see it
       est.lineItems = mapped;
       est.lineItemsTotal = lineItemsTotal;
@@ -3516,6 +3531,40 @@
    */
   // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
   var SCOPE_JS = 'js/estimate-scope-standard.js?v=14';
+  var LINE_VIEW_JS = 'js/estimate-line-view.js?v=1';
+
+  /**
+   * The lines a contract or proposal prints when the rep chose what the homeowner sees on each one
+   * (estimate-line-view.js), or null. Lines and price still the estimate's own: exactly what its other papers print.
+   * Reworded or repriced on this form: the same picks on this document's lines, checked against its own price.
+   */
+  function pickedLinesFor(est, items, price) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = mapEstimateLineItems(est), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    if (moneyCents(price) === estimateGrandCents(est) && names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own)) return V.customerLines(est);
+    return V.shape(list.map(function (i) {
+      return { code: i.code, desc: i.description, qty: isFootingRow(i) ? '' : (i.qty != null ? i.qty : i.quantity || 1) + ' ' + (i.unit || 'ea'),
+        rate: i.rate != null ? i.rate : i.unitPrice, total: lineItemCents(i) / 100 };
+    }), view, moneyCents(price));
+  }
+
+  /**
+   * The same for an invoice, which prints its own Subtotal, tax and total: the lines (and section totals) only.
+   * Its lines never carry the tax and rounding rows, so they are checked against each other, not the price.
+   */
+  function pickedInvoiceLinesFor(est, items) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = withoutFootingRows(mapEstimateLineItems(est)), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    var p = (names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own))
+      ? V.customerLines(est) : pickedLinesFor(est, list, lineItemsCents(list) / 100);
+    if (!p) return null;
+    var rows = p.rows.filter(function (r) { return r.k !== 'sub' && r.k !== 'foot'; });
+    return { show: p.show, numbers: p.numbers, amounts: rows.some(function (r) { return !!r.amount; }), rows: rows };
+  }
 
   async function submit() {
     // A money or number box holding something that isn't a number reads as
@@ -3725,6 +3774,20 @@
         return;
       }
       mergedData.roofDetails = state.estimate.roofDetails;
+    }
+
+    // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
+    // plain table would print the numbers that were turned off.
+    if (['contract', 'proposal', 'invoice'].indexOf(state.type) !== -1 && state.estimate && state.estimate.lineView) {
+      if (!window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load(LINE_VIEW_JS);
+      if (!window.NBDEstimateLineView) {
+        toast('What to show on each line did not load. Check your connection and try again.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
+        return;
+      }
+      var _picked = state.type === 'invoice' ? pickedInvoiceLinesFor(state.estimate, state.values.lineItems)
+        : pickedLinesFor(state.estimate, state.values.lineItems, state.values.totalPrice);
+      if (_picked) mergedData.customerLines = _picked;
     }
 
     // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
@@ -4110,6 +4173,8 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _pickedLinesFor: pickedLinesFor,
+    _pickedInvoiceLinesFor: pickedInvoiceLinesFor,
     _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,

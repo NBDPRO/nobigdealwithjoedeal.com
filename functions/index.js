@@ -681,6 +681,9 @@ exports.invoiceOverdueSweep = require('./invoice-overdue').invoiceOverdueSweep;
 exports.jobsMirrorOnLead = require('./jobs-mirror').jobsMirrorOnLead;
 // Stage 2b: a job changed → promote the next open job when the active one is done.
 exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
+// Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
+exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
+exports.setJobLock = require('./job-lock').setJobLock;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;
@@ -885,6 +888,8 @@ exports.renderPdf = renderPdfMod.renderPdf;
 // Quick Quote (2026-12-14, J-021): preview / test-mode card link / send for
 // the flat-price quote built on the customer page. functions/quick-quote.js.
 exports.quickQuote = require('./quick-quote').quickQuote;
+// The page its card link opens: debit (no fee) or credit (3% fee). functions/quick-quote-pay.js.
+exports.quickQuotePay = require('./quick-quote-pay').quickQuotePay;
 
 // ═══════════════════════════════════════════════════════════════
 // ANNIVERSARY AUTO-TOUCH — daily 1-year customer touch nudge

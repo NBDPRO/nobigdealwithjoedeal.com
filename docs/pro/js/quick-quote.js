@@ -363,7 +363,9 @@
       var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
       rec.leadId = window._customerId || null;
       rec.updatedAt = window.serverTimestamp();
+      var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
+        if (ER) prev = await ER.beforeSave(s.estId);
         await window.updateDoc(ref, QQ.updatePatch(rec, s.savedMoney));
       } else {
         rec.userId = u.uid;
@@ -373,6 +375,7 @@
         await window.setDoc(ref, rec);
         s.estId = ref.id;
       }
+      if (ER) ER.afterSave({ id: ref.id, prev: prev, next: rec });
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
       toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents)
@@ -458,7 +461,7 @@
     include.checked = !!link;
     include.disabled = !link;
     if (link) {
-      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' + ' + QQ.fmtCents(link.feeCents) + ' card fee = ' + QQ.fmtCents(link.totalCents) + (link.livemode ? '' : ' (Stripe test mode)')));
+      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' on a debit card, ' + QQ.fmtCents(link.totalCents) + ' on a credit card' + (link.livemode ? '' : ' (Stripe test mode)')));
     } else if (p.linkStale && !p.kyInsurance) {
       payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
     }
@@ -471,7 +474,7 @@
     } else if ((p.linkChoices || []).length) {
       var sel = el('select', 'ui-input'); sel.setAttribute('aria-label', 'Payment link amount');
       p.linkChoices.forEach(function (c) {
-        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' + ' + QQ.fmtCents(c.feeCents) + ' card fee' : ''));
+        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' (+ ' + QQ.fmtCents(c.feeCents) + ' on a credit card)' : ''));
         o.value = c.choice; sel.appendChild(o);
       });
       payBox.appendChild(sel);

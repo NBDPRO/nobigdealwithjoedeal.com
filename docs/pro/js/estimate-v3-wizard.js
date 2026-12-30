@@ -66,6 +66,7 @@
     ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
+    ['#v2lineView', 'review'],   // what the homeowner sees on each line (2026-12-29)
     ['.v2-total-card', 'review'],
     ['.v2-export-btns', 'review finish', 'more'],
     ['#v2claimCarrier', 'insurance'], ['#v2claimNumber', 'insurance'], ['#v2claimAdjuster', 'insurance'],
@@ -409,7 +410,7 @@
       // the real upload later and returns nothing — so we'd never learn the
       // new photo's id. Treat the stub as "not loaded" and load the real one.
       const real = () => window.PhotoEngine && !window.PhotoEngine.__nbdLazyPhotosStub
-        && typeof window.PhotoEngine.uploadFromFile === 'function';
+        && typeof window.PhotoEngine.uploadFiles === 'function';
       if (!real() && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
         await window.ScriptLoader.loadBundle('photos');
       }
@@ -417,23 +418,16 @@
         say('Photos are not available right now — add them from the customer page.');
         return;
       }
-      const done = [];
-      let failed = 0;
-      for (let i = 0; i < files.length; i++) {
-        say('Uploading ' + (i + 1) + ' of ' + files.length + '…');
-        try {
-          const p = await window.PhotoEngine.uploadFromFile(leadId, files[i], [], '');
-          if (p && p.id) done.push(p.id);
-        } catch (e) {
-          failed++;
-          console.warn('[estimate-v3] photo upload failed:', e);
-        }
-      }
+      const step = (i) => { if (i < files.length) say('Uploading ' + (i + 1) + ' of ' + files.length + '…'); };
+      step(0);
+      const r = await window.PhotoEngine.uploadFiles(leadId, files, { onEach: step });
+      const done = r.photos.map((p) => p && p.id).filter(Boolean);
       const a = v2();
       if (a && typeof a.reloadLeadPhotos === 'function') await a.reloadLeadPhotos();
       if (a && typeof a.includePhoto === 'function') done.forEach((id) => a.includePhoto(id));
       say((done.length ? done.length + ' photo' + (done.length === 1 ? '' : 's') + ' added to this estimate.' : '') +
-        (failed ? ' ' + failed + ' did not upload — try again with signal.' : ''));
+        (r.held || r.failed ? ' ' + window.PhotoEngine.pickedMessage({ held: r.held, failed: r.failed, memory: r.memory, error: r.error }).text
+          + (r.held ? ' Add ' + (r.held === 1 ? 'it' : 'them') + ' here once uploaded.' : '') : ''));
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -555,7 +549,12 @@
     let rates = null;
     try { rates = (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.effectiveTierRates === 'function') ? window.EstimateBuilderV2.effectiveTierRates() : null; } catch (_) { rates = null; }
     rates = rates || cfg.TIER_RATES || {};
-    const rate = (t) => (rates[t]) ? ('$' + rates[t] + '/SQ') : '';
+    // The company's rates were not read: no rate and no price on a card, and why.
+    const B2 = window.EstimateBuilderV2;
+    const ratesUnread = !!(B2 && typeof B2.ratesStop === 'function' && B2.ratesStop());
+    const stop = (a && typeof a.ratesStop === 'function') ? a.ratesStop() : '';
+    if (stop) totals = {};
+    const rate = (t) => (rates[t] && !ratesUnread) ? ('$' + rates[t] + '/SQ') : '';
     const TR = window.NBDTenantRules;
     // GAF or TAMKO (2026-12-22): the V2 builder owns the pick; this only shows it.
     const RS = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
@@ -576,11 +575,11 @@
     // "—", which looks broken. Say what is true instead: tap a package and
     // its total shows (the real tier change re-prices the scope).
     const priced = tiers.filter((t) => typeof totals[t] === 'number').length;
-    const oneAtATime = !empty && priced < 2;
+    const oneAtATime = !empty && !stop && priced < 2;
     const price = (t) => (typeof totals[t] === 'number' || !oneAtATime)
       ? '<span class="v3-tier-price">' + esc(fmtMoney(totals[t])) + '</span>'
       : '<span class="v3-tier-price v3-tier-pending">Tap to price</span>';
-    box.innerHTML = (empty
+    box.innerHTML = (stop ? '<div class="v3-review-hint v3-pkg-one" role="alert" data-v3-rates-off>' + esc(stop) + '</div>' : '') + (empty
       ? '<div class="v3-pkg-empty"><div>Load the roof system to price the packages:</div>' +
           '<div class="v3-kind-row">' +
             '<button type="button" class="v3-big" data-v3-act="preset" data-v3-val="standard-reroof">Standard Reroof</button>' +

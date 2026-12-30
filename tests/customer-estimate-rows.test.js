@@ -406,13 +406,15 @@ test('helper missing → classic lineItems still render (fail-open only for reta
 // ── Tenant branding: no other company's homeowner may receive Joe's name ──
 // NBD navy is the locked #1A3057 = [26, 48, 87] (2026-11-06 CRM audit, CU-F11): the
 // PDF used to fall back to the RETIRED #1E3A6E [30, 58, 110], which this test pinned.
+// The file is saved after the estimate check answers (J-104, 2026-12-29), so its name is read at the end.
+const filenames = [];
 test('NBD (no brand override) renders byte-identical: NBD name + navy', () => {
   const rec = runExport(preSweepV2);
   if (rec.all.indexOf('No Big Deal Home Solutions') < 0) throw new Error('NBD legal name missing');
   if (!rec.fills.some(function (f) { return f[0] === 26 && f[1] === 48 && f[2] === 87; })) {
     throw new Error('NBD navy header fill missing');
   }
-  if (String(rec.saved).indexOf('NBD_Estimate_') !== 0) throw new Error('NBD filename prefix changed: ' + rec.saved);
+  filenames.push(['NBD keeps its filename prefix', rec, 'NBD_Estimate_']);
 });
 
 test('non-NBD tenant gets its own name, primary color and doc prefix', () => {
@@ -428,7 +430,7 @@ test('non-NBD tenant gets its own name, primary color and doc prefix', () => {
   if (rec.fills.some(function (f) { return f[0] === 26 && f[1] === 48 && f[2] === 87; })) {
     throw new Error('NBD navy still painted for a non-NBD tenant');
   }
-  if (String(rec.saved).indexOf('ACME_Estimate_') !== 0) throw new Error('tenant doc prefix missing from filename: ' + rec.saved);
+  filenames.push(['a tenant\'s own prefix is on its filename', rec, 'ACME_Estimate_']);
 });
 
 // ── functions/ mirror (audit 2026-08-02) ────────────────────────────────
@@ -577,6 +579,11 @@ test('resolveDocManufacturer finds TAMKO through the new scope (was always GAF)'
   eq(wasEmpty.manufacturer, 'GAF', 'empty scope still falls back to GAF (the old path)');
 });
 
-console.log('\n──────────────────────────────────────────────────');
-console.log(passed + ' passed, ' + failed + ' failed');
-if (failed > 0) process.exit(1);
+setImmediate(function () {
+  filenames.forEach(function (f) {
+    test(f[0], () => { if (String(f[1].saved).indexOf(f[2]) !== 0) throw new Error('filename: ' + f[1].saved); });
+  });
+  console.log('\n──────────────────────────────────────────────────');
+  console.log(passed + ' passed, ' + failed + ' failed');
+  if (failed > 0 || filenames.length !== 2) process.exit(1);
+});

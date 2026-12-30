@@ -256,6 +256,21 @@ function planAcceptedTier(o) {
   // priced at the rep's tier, so its total cannot be swapped for another
   // tier's price, and the deposit draft does not reprice it either.
   const tierPriced = estimate.priceMode === 'per-sq' || (estimate.prices != null && typeof estimate.prices === 'object');
+  // Add-ons ticked online with a per-square package go onto the estimate with
+  // it (2026-12-29), at the price they signed for to the cent, or only the
+  // record is kept: a bare total would bill them with no line to show.
+  if (addOns && tierPriced) {
+    const DC = require('./deal-choices');
+    const at = estimate.priceMode === 'per-sq' ? DC.estimateAtTier(estimate, tier) : null;
+    const f = at && DC.fold(at, addOns, { lead, depositRule: o.depositRule || DR, depositCollected: o.depositCollected === true, depositConfig: o.depositConfig });
+    if (!f || f.totalCents !== Math.round(p * 100)) return { reason: 'addons-not-applied', lead: leadUpd, estimate: stamp };
+    if (!lead.primaryEstimateId || lead.primaryEstimateId === estimateId) {
+      leadUpd.jobValue = p;
+      if (!lead.primaryEstimateId) leadUpd.primaryEstimateId = estimateId;
+    }
+    return { reason: 'addons-applied', lead: leadUpd, estimate: Object.assign({}, stamp, { tier, selectedTier: tier, acceptedTierApplied: true },
+      chosen && chosen !== tier ? { acceptedTierReplaced: chosen } : {}, f.fields) };
+  }
   const priceDiffers = Math.round(Number(estimate.grandTotal) * 100) !== Math.round(p * 100);
   const override = !!chosen && tierPriced && (chosen !== tier || priceDiffers);
   // A template estimate that is not a roofing tier (tierApplies:false) has no
@@ -382,7 +397,18 @@ function planUseAcceptedTier(o) {
     const fromMap = est.prices && Number(est.prices[tier]);
     const price = fromMap > 0 ? fromMap : Number(est.acceptedPrice);
     if (!(price > 0)) return { reason: 'no-price', estimate: null, lead: null };
-    fields = retierFields(est, price, { lead: l, depositRule: R, depositCollected: kept, depositConfig: o.depositConfig });
+    // Add-ons ticked with the pick (they could not go on by themselves) go on
+    // here, or nothing does: the price has to be the one they signed for.
+    const picks = Array.isArray(est.acceptedAddOns) && est.acceptedAddOns.length ? est.acceptedAddOns : null;
+    if (picks) {
+      const DC = require('./deal-choices');
+      const at = est.priceMode === 'per-sq' ? DC.estimateAtTier(est, tier) : null;
+      const added = at && DC.fold(at, picks, { lead: l, depositRule: R, depositCollected: kept, depositConfig: o.depositConfig });
+      if (!added || added.totalCents !== Math.round(Number(est.acceptedPrice) * 100)) return { reason: 'price-moved', estimate: null, lead: null, price };
+      fields = added.fields;
+    } else {
+      fields = retierFields(est, price, { lead: l, depositRule: R, depositCollected: kept, depositConfig: o.depositConfig });
+    }
   } else {
     const build = tierBuild(est, tier);
     if (!build) return { reason: 'needs-builder', estimate: null, lead: null };

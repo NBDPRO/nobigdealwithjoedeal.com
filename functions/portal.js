@@ -72,7 +72,7 @@ const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -116,6 +116,7 @@ function scheduleWindowFor(lead) {
 const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
+const LinkLife = require('./portal-link-life');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 // getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
@@ -262,6 +263,13 @@ exports.createPortalToken = onCall(
     // admin needs mint too — revoke→re-mint is one workflow in the dashboard.
     if (!canManageLead(request.auth.token, uid, lead)) {
       throw new HttpsError('permission-denied', 'Not your lead');
+    }
+
+    // One link per customer (flag PORTAL_LINK_JOB_LIFE_ENABLED, portal-link-life.js): the live one they
+    // already hold, not another. The rep's own preview is still a link of its own.
+    if (LinkLife.on() && request.data?.purpose !== 'preview') {
+      const one = await LinkLife.linkFor(db, leadId, lead, uid, request.data?.ttlDays);
+      return { token: one.token, expiresAt: one.expiresAt.toMillis() };
     }
 
     // 30-day default TTL (1-90) — rep can force re-mint anytime. The write is
@@ -802,6 +810,15 @@ exports.getHomeownerPortalView = onRequest(
     const linkRefusal = portalLinkRefusal(tok, lead, Date.now());
     if (linkRefusal) {
       res.status(linkRefusal.status).json({ error: linkRefusal.error, code: linkRefusal.code });
+      return;
+    }
+    // How long the link lasts moves with the job (portal-link-life.js). A lost customer's longer date is taken
+    // back here too, in case the stage change did not get to it.
+    const life = LinkLife.nextLife(tok, lead, Date.now(), LinkLife.on());
+    const over = life && portalTokenRefusal(Object.assign({}, tok, { expiresAt: Timestamp.fromMillis(life.expiresAtMs) }), Date.now());
+    if (over) {
+      await LinkLife.touch(db, token, lead, Date.now()).catch(() => {});
+      res.status(over.status).json({ error: over.error, code: over.code });
       return;
     }
     const tenant = portalTenant(tok, lead);
@@ -1510,6 +1527,7 @@ exports.getHomeownerPortalView = onRequest(
         alert: !!(lead.sharedDocId || lead.lastSharedAt),
       }).catch(() => {}));
     }
+    if (life) pendingWrites.push(LinkLife.touch(db, token, lead, Date.now()).catch(() => {}));
 
     await awaitBriefly(pendingWrites);
     res.status(200).json(view);
@@ -2970,6 +2988,12 @@ exports.getEstimateForView = onRequest(
     // said "Signed $14,500" and this page said $16,200.
     const priced = portalPriced(est);
     const displayRows = buildDisplayRows(priced);
+    // A per-square package with add-ons accepted online: its rows go in
+    // priceLines below, beside the package cards (estimate-view.js).
+    const withAddOns = !!packageAddOns(priced);
+    // What the rep chose to show on each line (estimate-line-view.js), or null:
+    // the page as before. A number that is off is not in the response at all.
+    const picked = priced.lineView ? require('./estimate-line-view').customerLines(priced) : null;
     // buildDisplayRows reads est.rows and nothing else. A doc whose scope
     // lives only in est.lineItems therefore yields [], and estimate-view.js
     // falls through to "Detailed line items will be reviewed in person." —
@@ -3019,14 +3043,17 @@ exports.getEstimateForView = onRequest(
       total:       priced.total ?? priced.grandTotal ?? null,
       // Same whitelist for both readers — name / quantity / unit / lineTotal
       // only, so no material or labor cost key can ride along from either.
-      lines:       docLines
+      lines:       picked
+        ? picked.rows.map(r => Object.assign({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.cents == null ? null : r.cents / 100 },
+          r.rate ? { unitPrice: r.rate } : {}, r.k === 'line' ? {} : { kind: r.k }))
+        : docLines
         ? docLines.map(r => ({
           name:      r.description || r.name || r.code || 'Line item',
           quantity:  r.quantity != null ? r.quantity : null,
           unit:      r.unit || '',
           lineTotal: r.total,
         }))
-        : displayRows.map(r => ({
+        : (withAddOns ? [] : displayRows).map(r => ({
         name:      r.desc || r.code || 'Line item',
         // buildDisplayRows' qty is a display string that may embed the unit
         // ('20.00 SQ') — pass it whole, leave unit empty.
@@ -3034,6 +3061,7 @@ exports.getEstimateForView = onRequest(
         unit:      '',
         lineTotal: r.total,
       })),
+      ...(picked ? { linesPicked: true } : {}),
       tierName:    priced.tierName || null,
       // Grok QA 2026-12-20 (4D): an estimate saved without its own owner / address
       // (Log Estimate, a template quote) showed the homeowner neither. The token's
@@ -3061,6 +3089,7 @@ exports.getEstimateForView = onRequest(
         async (ids) => (await db.getAll(...ids.map((id) => db.doc(`photos/${id}`)))).filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() })),
         (p) => p.leadId === tok.leadId && recordInPortalTenant(p, ['userId'], portalTenant(tok, tokLead))),
     };
+    if (withAddOns && !safeEstimate.pricePending) safeEstimate.priceLines = displayRows.map(r => ({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.total }));
     // "See what's included" on an estimate priced per square (2026-12-22): its
     // rows are internal cost lines, so no line is listed and the page showed
     // package prices and nothing else. The line NAMES are what the homeowner
@@ -3068,6 +3097,7 @@ exports.getEstimateForView = onRequest(
     // (close-board.js scopeSummary).
     if (safeEstimate.tiers && !safeEstimate.lines.length) {
       safeEstimate.included = [...new Set((Array.isArray(priced.rows) ? priced.rows : [])
+        .filter(r => !(withAddOns && r && r.pickedOnline === true))   // priced below, by name
         .map(r => String((r && (r.desc || r.description)) || '').replace(/\s+/g, ' ').trim().slice(0, 80))
         .filter(n => n && !n.includes('$')))].slice(0, 15);
     }
@@ -3165,7 +3195,7 @@ exports.getEstimateForView = onRequest(
       Object.assign(safeEstimate, {
         grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
-        lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
+        lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });
     }
 

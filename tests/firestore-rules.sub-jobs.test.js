@@ -132,6 +132,39 @@ async function run() {
   await check('a manager deletes', 'allow', deleteDoc(sj(mike, 'lead1')));
   await check('a company_admin deletes', 'allow', deleteDoc(sj(carol, 'l2')));
 
+  // -- crew days (2026-12-29, flag jobProfitStack): companies/{companyId}/crewDays/{id}, the same people as above.
+  const cd = (db, id, co) => doc(db, 'companies/' + (co || 'co-a') + '/crewDays/' + id);
+  const crewDay = (uid, over) => Object.assign({ leadId: 'lead1', date: '2026-12-20', name: 'Sam Lee crew', people: 3, half: false, createdAt: serverTimestamp(), createdBy: uid }, over || {});
+  await check('crew day: the solo owner adds one', 'allow', setDoc(cd(owner, 'c1'), crewDay('co-a')));
+  await check('crew day: a company_admin adds one', 'allow', setDoc(cd(carol, 'c2'), crewDay('carol')));
+  await check('crew day: a manager adds a half day', 'allow', setDoc(cd(mike, 'c3'), crewDay('mike', { half: true })));
+  await check('crew day: a sales rep CANNOT add one', 'deny', setDoc(cd(alice, 'c4'), crewDay('alice')));
+  await check('crew day: a viewer CANNOT add one', 'deny', setDoc(cd(vic, 'c5'), crewDay('vic')));
+  await check('crew day: a viewer whose uid IS the company id CANNOT add one', 'deny', setDoc(cd(viewerOwner, 'c6', 'co-v'), crewDay('co-v')));
+  await check('crew day: a token with a companyId but no role CANNOT add one', 'deny', setDoc(cd(noRole, 'c7'), crewDay('norole')));
+  await check('crew day: another tenant CANNOT add one', 'deny', setDoc(cd(bobCA, 'c8'), crewDay('bobca')));
+  await check('crew day: anonymous CANNOT add one', 'deny', setDoc(cd(anon, 'c9'), crewDay('anon')));
+  const { collection, query, where, getDocs } = require('firebase/firestore');
+  const jobDays = (db) => getDocs(query(collection(db, 'companies/co-a/crewDays'), where('leadId', '==', 'lead1')));
+  await check('crew day: the owner lists a job\'s days', 'allow', jobDays(owner));
+  await check('crew day: a manager lists a job\'s days', 'allow', jobDays(mike));
+  await check('crew day: a sales rep CANNOT list them', 'deny', jobDays(alice));
+  await check('crew day: a viewer CANNOT list them', 'deny', jobDays(vic));
+  await check('crew day: another tenant CANNOT list them', 'deny', jobDays(bobCA));
+  await check('crew day: anonymous CANNOT list them', 'deny', jobDays(anon));
+  for (const [what, over] of [['hours', { hours: 8 }], ['a pay amount', { payCents: 100 }], ['a location', { lat: 1 }], ['no people', { people: 0 }], ['31 people', { people: 31 }], ['half a person', { people: 1.5 }],
+    ['a date with a time', { date: '2026-12-20T08:00' }], ['month 13', { date: '2026-13-01' }], ['an empty name', { name: '' }], ['a name of 81 characters', { name: 'n'.repeat(81) }], ['an SSN in the name', { name: 'Sam 123-45-6789' }],
+    ['half as text', { half: 'yes' }], ['someone else as the writer', { createdBy: 'carol' }], ['a typed-in time', { createdAt: new Date(0) }], ['a lead id with a slash', { leadId: 'a/b' }]]) {
+    await check('crew day: ' + what + ' is denied', 'deny', setDoc(cd(owner, 'x1'), crewDay('co-a', over)));
+  }
+  await check('crew day control: 30 people and an 80 character name', 'allow', setDoc(cd(owner, 'c10'), crewDay('co-a', { people: 30, name: 'n'.repeat(80) })));
+  await check('crew day: an entry is not edited', 'deny', setDoc(cd(owner, 'c1'), crewDay('co-a', { people: 4 })));
+  await check('crew day: a sales rep CANNOT remove one', 'deny', deleteDoc(cd(alice, 'c1')));
+  await check('crew day: a viewer CANNOT remove one', 'deny', deleteDoc(cd(vic, 'c1')));
+  await check('crew day: another tenant CANNOT remove one', 'deny', deleteDoc(cd(bobCA, 'c1')));
+  await check('crew day: the owner removes one', 'allow', deleteDoc(cd(owner, 'c1')));
+  await check('crew day: a manager removes one', 'allow', deleteDoc(cd(mike, 'c2')));
+
   await env.cleanup();
   const failed = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ok   ' : '  FAIL ') + r.label + (r.ok ? '' : '  -> ' + r.note)));

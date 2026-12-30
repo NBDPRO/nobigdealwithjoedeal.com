@@ -1677,7 +1677,9 @@ function buildCard(l){
           permitFiledAt:        'Permit Filed',
           aobFiledAt:           'AOB filed (retired)',
           warrantyCertFiledAt:  'Warranty Cert Filed',
-          cocFiledAt:           'COC Filed'
+          cocFiledAt:           'COC Filed',
+          claimSubmitted:       'Homeowner Claim',
+          claimSubmittedDate:   'Claim Date'
         };
         const niceList = missing.map(f => FIELD_LABELS[f] || f);
         const head = niceList[0];
@@ -1759,6 +1761,7 @@ function buildCard(l){
       ${overdue      ? `<span class="kc-tag kct-due"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M10 3L2 17h16L10 3z"/><path d="M10 8v4M10 14.5v.5"/></svg> Due</span>` : ''}
       ${needsBadge}
       ${claimBadge}
+      ${!isTerminal && window.NBDServiceArea ? window.NBDServiceArea.badge(l) : ''}
       ${roofBadge}
       ${l.hailHit && l.hailHit.sizeInches ? `<span class="kc-tag kct-dmg cpx-bgrgba2555-cred-borred" title="Recent hail near this property">⛈ ${Number(l.hailHit.sizeInches).toFixed(1)}&quot; hail</span>` : ''}
       ${l.measurementReady ? `<span class="kc-tag cpx-bgrgba4620-cgreen-borgreen" title="Aerial measurement — Joe still confirms on site">📐 ${/^[0-9.]{1,8} sq(?: · [0-9]{1,2}\/[0-9]{1,2})?$/.test(String(l.measurementSummary || '')) ? l.measurementSummary : 'Measurement'}</span>` : ''}
@@ -1902,6 +1905,8 @@ const _GATE_FIELD_META = {
   claimNumber:          { label: 'Claim Number',      inputId: 'lClaimNumber' },
   policyNumber:         { label: 'Policy Number',     inputId: 'lPolicyNumber' },
   dateOfLoss:           { label: 'Date of Loss',      inputId: 'lDateOfLoss' },
+  claimSubmitted:       { label: 'Homeowner submitted the claim', inputId: 'lClaimSubmitted' },
+  claimSubmittedDate:   { label: 'Date the homeowner submitted it', inputId: 'lClaimSubmittedDate' },
   estimateAmount:       { label: 'Estimate Amount',   inputId: 'lEstimateAmount' },
   deductibleOrOwedByHO: { label: 'Deductible',        inputId: 'lDeductible' },
   jobValue:             { label: 'Job Value',         inputId: 'lJobValue' },

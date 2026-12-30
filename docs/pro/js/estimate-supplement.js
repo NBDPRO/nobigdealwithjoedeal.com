@@ -561,7 +561,7 @@
       const s = String(text == null ? '' : text);
       const out = CW.cleanText(s);
       if (out !== s) {
-        wordingRemoved.push({ field: field, text: s, rules: CW.scanText(s).map(h => h.rule) });
+        wordingRemoved.push({ field: field, text: s, rules: CW.scanText(s, CW.PAPER_RULES).map(h => h.rule) });
       }
       return out;
     };
@@ -763,14 +763,15 @@
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        This supplement asks for the lines below for the repair of the above property. Each line
-        says why it is requested.${foundCount ? ' ' + (foundCount === allItems.length
+        This supplement documents the additional work and ${escape(company.name)}${/s$/i.test(company.name) ? "'" : "'s"} cost to perform it, including our overhead.
+        The lines below are for the repair of the above property. Each line
+        says why it is needed.${foundCount ? ' ' + (foundCount === allItems.length
           ? (foundCount === 1 ? 'It was' : 'They were') + ' found during the work and could not be seen at the first inspection.'
           : foundCount + ' of the ' + allItems.length + (foundCount === 1 ? ' was' : ' were') + ' found during the work and could not be seen at the first inspection.') : ''}
         Pricing follows the same method as the original scope.
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        We respectfully request approval of the itemized supplement below.
+        The itemized supplement is below.
         ${hasPhotos ? 'Photos are shown with the lines they support.' : ''}
       </p>
     `;
@@ -796,7 +797,7 @@
       <div class="terms">
         <strong>Supplement Terms:</strong> This supplement is submitted in good faith.
         Pricing is consistent with the original estimate methodology and reflects current market
-        rates. Thank you for your timely review.
+        rates.
       </div>
 
       <div class="footer">

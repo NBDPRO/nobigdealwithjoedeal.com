@@ -73,6 +73,7 @@ for (const page of PAGES) {
   test.describe('visual regression: ' + page.name, () => {
     for (const vp of VIEWPORTS) {
       test(page.name + ' @ ' + vp.name, async ({ page: pw }) => {
+        test.setTimeout(60_000);   // the waits below can add up on a slow runner
         // Any same-origin /api/* call without a pinned payload fails the test
         // by name, instead of surfacing later as an unexplained pixel diff
         // driven by production data.
@@ -91,6 +92,24 @@ for (const page of PAGES) {
         await pw.setViewportSize({ width: vp.width, height: vp.height });
         await pw.goto(page.path, { waitUntil: 'networkidle' });
         expect(unpinned, 'unpinned /api/* calls hit production during a visual test; add a fixed payload to PINNED_API').toEqual([]);
+        // Load every picture before the first shot.
+        //
+        // WHY (2026-12-30): the job photos are loading="lazy" and the presenter video shows a poster, so the
+        // full-page shot itself starts some of those downloads. On a slow runner the first shot missed them:
+        // PR #3845 (run 52667479111) was 177190 px off the baseline, and its second shot differed from its
+        // FIRST by the same 177190 px, i.e. the second one was right. Playwright wanted a third to confirm it
+        // and the 5s ran out, three attempts in a row. A picture that never loads still shows up in the diff.
+        await pw.evaluate(async () => {
+          const pictures = [...document.images].filter((img) => img.currentSrc || img.src);
+          pictures.forEach((img) => { img.loading = 'eager'; });
+          document.querySelectorAll('video[poster]').forEach((v) => {
+            const poster = new Image();
+            poster.src = v.poster;
+            pictures.push(poster);
+          });
+          const loaded = Promise.all(pictures.map((img) => img.decode().catch(() => {})));
+          await Promise.race([loaded, new Promise((done) => setTimeout(done, 10_000))]);
+        });
         // Wait for fonts to settle — 'networkidle' alone fires before
         // late font swaps land.
         await pw.evaluate(() => document.fonts && document.fonts.ready);
@@ -137,6 +156,7 @@ for (const page of PAGES) {
         });
         await expect(pw).toHaveScreenshot(page.name + '--' + vp.name + '.png', {
           fullPage:        true,
+          timeout:         15_000,   // room for a third shot on a slow runner (was the 5s default)
           maxDiffPixelRatio: 0.02,
           // Mask any element that legitimately changes between runs
           // (live timestamps, "as of" counters, ad creatives, etc.).
