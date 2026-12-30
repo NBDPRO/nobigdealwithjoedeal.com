@@ -205,6 +205,7 @@ test.describe('phone close flow: send to homeowner + sign on this phone @shard2'
       const before = await estimatesFor(page, lead.id);
       expect(before.ids.length, 'nothing saved yet').toBe(0);
       await page.locator('#v2sendHoBtn').tap();
+      await page.locator('dialog.stm-win .stm-go').tap();   // how long it is good for: as it stands
       await expect(page.locator('#v2shareStatus')).toHaveText(/Link ready/, { timeout: 30_000 });
       const shared = await page.evaluate(() => window.__shared);
       expect(shared.length, 'the share sheet opened once').toBe(1);
@@ -222,6 +223,7 @@ test.describe('phone close flow: send to homeowner + sign on this phone @shard2'
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'close-sent-390.png') });
 
       await page.locator('#v2sendHoBtn').tap();
+      await page.locator('dialog.stm-win .stm-go').tap();   // how long it is good for: as it stands
       await expect.poll(async () => (await page.evaluate(() => window.__shared.length)), { timeout: 30_000 }).toBe(2);
       const again = await estimatesFor(page, lead.id);
       expect(again.ids, 'a second send updates the same estimate, no copy').toEqual(after.ids);
