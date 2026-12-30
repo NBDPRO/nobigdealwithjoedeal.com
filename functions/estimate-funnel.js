@@ -104,12 +104,14 @@ function buildPublicPatch(prev, data, a) {
     consent.reason = 'ticked';
     patch.tcpaConsent = true;
     if (p.tcpaConsentAt == null) {
-      Object.assign(patch, TCPA.consentRecord({ consent: true, kind: 'estimate', referer: a.referer, source: p.source || d.source, ip: a.ip, at: a.ts }));
+      Object.assign(patch, TCPA.consentRecord({ consent: true, kind: 'estimate', referer: a.referer, source: p.source || d.source, shown: a.shown, ip: a.ip, at: a.ts }));
     } else {
       // A re-tick after an untick: a fresh stamp; the original tcpaConsentAt
       // and the withdrawal stamp both stay (sms-consent-declined dates by the
       // newest of each).
       patch.tcpaConsentRenewedAt = a.ts;
+      // The words they ticked this time, which may not be the first page's.
+      patch.tcpaConsentText = TCPA.consentVersionShown(a.shown, 'estimate', p.source);
     }
   } else if (d.tcpaConsent === false && p.tcpaConsent !== false) {
     consent.changed = true;
@@ -128,7 +130,7 @@ function buildPublicPatch(prev, data, a) {
     patch.tcpaConsentHistory = a.arrayUnion({
       value, reason: consent.reason, atMs: a.nowMs,
       phoneDigits: phoneDigits10(d.phone !== undefined ? d.phone : p.phone),
-      version: TCPA.consentVersionForKind('estimate', p.source), step: a.stage === L.ESTIMATE_STAGE_COMPLETED ? 'finish' : 'step1',
+      version: TCPA.consentVersionShown(a.shown, 'estimate', p.source), step: a.stage === L.ESTIMATE_STAGE_COMPLETED ? 'finish' : 'step1',
     });
   }
   // The roof was measured for the step-1 address. A new address or point
@@ -304,7 +306,7 @@ async function applyEstimateUpdate(db, a) {
       const prev = ps.exists ? (ps.data() || {}) : null;
       if (!prev) return { refused: 'no_lead' };
       if (!L.isStartedEstimate(COLLECTION, prev)) return { refused: 'not_started' };
-      const { patch } = buildPublicPatch(prev, o.data, Object.assign({ stage, nowMs, ip: o.ip, referer: o.referer }, helpers));
+      const { patch } = buildPublicPatch(prev, o.data, Object.assign({ stage, nowMs, shown: o.shown, ip: o.ip, referer: o.referer }, helpers));
       tx.update(pubRef, patch);
       const gpatch = { estimateUpdates: FV.increment(1), lastEstimateUpdateAt: helpers.ts };
       if (stage === L.ESTIMATE_STAGE_COMPLETED) {

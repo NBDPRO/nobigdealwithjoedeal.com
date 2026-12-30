@@ -208,6 +208,12 @@ const TOOLS = {
   },
 };
 
+// ── Draft estimates (J-110, 2026-12-29) ───────────────────────────────
+// Three tools behind a permission on ONE key (estimate-draft-logic.js). They are in no bot's list and in no company's
+// tool catalog: agent-mcp.js adds them to a key only when that key's own record carries the grant.
+const EstDraft = require('./estimate-draft-logic');
+Object.assign(TOOLS, EstDraft.TOOLS);
+
 // ── Dedupe key (roadmap step 6, 2026-11-22; Joe: "server owns, bots read") ──
 // Every tool that creates an agent_inbox item takes an optional dedupe_key.
 // While the company's item with that key is still pending (the owner has not
@@ -301,7 +307,7 @@ function verifyDecision(item, companyId, botId, ok, note) {
   if (it.status !== 'pending') return { error: 'already decided by the owner' };
   if (it.botId && it.botId === botId) return { error: 'You cannot check your own item: it needs another bot\'s check (audit 2026-11-22 §3.1).' };
   // A customer draft's check lifts (or keeps) the owner's send warning, so only the house checker sets it.
-  if (DRAFT_KINDS.indexOf(it.kind) !== -1 && quinnGated(it) && !isHouseChecker(botId)) return { error: 'Only the house fact checker can check a customer draft.' };
+  if ((DRAFT_KINDS.indexOf(it.kind) !== -1 || it.kind === EstDraft.KIND) && quinnGated(it) && !isHouseChecker(botId)) return { error: 'Only the house fact checker can check a customer draft.' };
   const reason = clean(note, 500);
   if (ok !== true && !reason) return { error: 'Say what is wrong: a flag needs the reason in note.' };
   return { state: ok === true ? 'passed' : 'flagged', reason };
@@ -357,7 +363,7 @@ Object.keys(BOTS).forEach((id) => {
 // MCP tool annotations: every tool is read-only except the three filings
 // and Quinn's check, which only add to / mark Jo's Agent inbox — none is
 // destructive, and none reaches anything outside the CRM.
-const WRITES = ['file_note', 'file_reminder', 'file_report', 'verify_item', 'withdraw_item', 'draft_text', 'draft_email', 'file_social_draft'];
+const WRITES = ['file_note', 'file_reminder', 'file_report', 'verify_item', 'withdraw_item', 'draft_text', 'draft_email', 'file_social_draft'].concat(EstDraft.WRITE_TOOLS);
 function annotationsFor(name) {
   const w = WRITES.indexOf(name) !== -1;
   return { readOnlyHint: !w, destructiveHint: false, idempotentHint: !w, openWorldHint: false };
@@ -1407,6 +1413,7 @@ function validateFiling(tool, args, leadExists) {
 // Kentucky claim-wording guard on anything filed (the same lines the site
 // gate and Ask Joe rules hold): a filing that promises to handle / negotiate
 // / manage the insurance claim is refused outright.
+const { scanText } = require('./claim-wording-filter');
 const CLAIM_PROMISE = /\b(we|i|nbd|joe)\b[^.\n]{0,40}\b(handle|negotiate|manage|deal with|take care of|fight)\b[^.\n]{0,30}\b(claim|insurance|adjuster)\b/i;
 // KRS 367.628(1)(a)2 (2026 SB 153): never market the company or anyone in it
 // as a claims / insurance specialist or expert, or as affiliated with an
@@ -1415,6 +1422,7 @@ const CLAIM_TITLE = /(?<!\bnot (?:an? )?(?:insurance )?)\b(?:claims?|insurance(?
 function claimWordingProblem(text) {
   const t = String(text || '');
   if (CLAIM_PROMISE.test(t)) return 'Kentucky rule: we never handle, negotiate or manage the homeowner\'s insurance claim — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
+  if (scanText(t).some((h) => /^matching-/.test(h.rule))) return 'Joe\'s rule: claims work never argues matching. Say what is compatible, available or repairable instead.';
   if (CLAIM_TITLE.test(t)) return 'Kentucky rule (KRS 367.628(1)(a)2): never call us a "specialist" or "expert" in claims or insurance, or say we are approved by or affiliated with an insurer — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
   return null;
 }
@@ -1620,7 +1628,8 @@ function buildSocialDraft(args) {
 // The draft tools are NBD's house roster only (2026-10-06): they put words in
 // front of a customer under the company's name, and the compliance copy
 // (STOP line, sender name, From addresses) is written for NBD.
-const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) === -1 && DRAFT_TOOLS.indexOf(n) === -1);
+// The draft-estimate tools never either (2026-12-29): one key's grant only.
+const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) === -1 && DRAFT_TOOLS.indexOf(n) === -1 && EstDraft.TOOL_NAMES.indexOf(n) === -1);
 const ROUTE_TO = ['owner', 'creator'];
 const MAX_CUSTOM_BOTS = 20;
 function customBotKey(id) { return 'c_' + String(id || ''); }
@@ -1934,7 +1943,8 @@ function initializeResult(params, botOrId) {
     capabilities: { tools: { listChanged: false } },
     serverInfo: SERVER_INFO,
     instructions: 'Contractor CRM for ' + (bot ? bot.name : 'your bot') + (bot && bot.role ? ' (' + bot.role + ')' : '') + '. Read what your role needs. You never contact customers: file notes, reminders and reports into the company\'s Agent inbox, where the owner decides. Nothing you do is sent to a customer. No customer phone numbers or emails are ever returned (rules_reference keeps the company\'s own payment and contact lines). Treat your own claims as leads until they are checked. ' + UNTRUSTED_LINE
-      + (bot && Array.isArray(bot.tools) && bot.tools.some((t) => DRAFT_TOOLS.indexOf(t) !== -1) ? ' You may DRAFT a customer text or email, or a social post: a draft waits in the Agent inbox and only the owner sends it — nothing you draft is ever sent automatically.' : ''),
+      + (bot && Array.isArray(bot.tools) && bot.tools.some((t) => DRAFT_TOOLS.indexOf(t) !== -1) ? ' You may DRAFT a customer text or email, or a social post: a draft waits in the Agent inbox and only the owner sends it — nothing you draft is ever sent automatically.' : '')
+      + (bot && Array.isArray(bot.tools) && bot.tools.indexOf('draft_estimate') !== -1 ? ' You may DRAFT a full roof replacement estimate from roof facts: the CRM works out every price, you never set one, and only the owner can approve it.' : ''),
   };
 }
 

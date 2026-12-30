@@ -227,11 +227,13 @@ function fakeEls(ids) {
   }
   console.log('\nfunnel-1 — success and failure are scrolled to and focused');
   {
-    const after = [];
-    const q = loadQuickForm({ submitPublicLead: async () => ({ ok: true, id: 'x' }), intake: { read: () => ({ fields: { scheduling: 'contact_me' }, files: [] }), afterSubmit: async (box) => { after.push(box); } } });
+    const after = [], posts = [];
+    const q = loadQuickForm({ submitPublicLead: async (kind, d) => { posts.push(d); return { ok: true, id: 'x' }; }, intake: { read: () => ({ fields: { scheduling: 'contact_me' }, files: [] }), afterSubmit: async (box) => { after.push(box); } } });
     q.el('fn').value = GOOD.fn; q.el('ph').value = GOOD.ph; q.el('ad').value = GOOD.ad;
+    q.el('consent').checked = true; q.el('consent').setAttribute('data-consent-version', 'wording-on-this-page');
     await q.submit();
     const o = q.el('ok');
+    ok('the box and the version of the wording this form showed are posted together (J-097, 2026-12-29)', posts.length === 1 && posts[0].tcpaConsent === true && posts[0].tcpaConsentShown === 'wording-on-this-page', posts);
     ok('success: the confirmation text is set', /Got it/.test(o.textContent), o.textContent);
     ok('…scrolled to the middle of the screen', centered(o), o.calls);
     ok('…and focused (screen readers land on it)', q.focusLog[q.focusLog.length - 1] === q.uid + '-ok', q.focusLog);
