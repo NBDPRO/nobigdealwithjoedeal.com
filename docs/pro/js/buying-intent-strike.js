@@ -131,10 +131,19 @@
         phone: String(n.customerPhone || ''),
         amount: Number(n.estimateAmount || 0) || 0,
         viewedAtMs: v,
+        what: openedWhat(n),
       });
     });
     out.sort(function (a, b) { return b.viewedAtMs - a.viewedAtMs; });
     return out;
+  }
+
+  // What they opened, in the alert's own terms: only a portal open says "portal" (Joe, 2026-12-30).
+  function openedWhat(n) {
+    var t = String(n.title || '');
+    return n.source === 'deal_room' ? 'proposal' : n.source === 'remote_sign' ? 'document to sign'
+      : n.source === 'secure_link' ? 'document' : /^Report/.test(t) ? 'report'
+      : n.estimateId || /estimate/i.test(t) ? 'estimate' : 'portal';
   }
 
   var api = { detectFreshViews: detectFreshViews, pickFreshViewNotifs: pickFreshViewNotifs, FRESH_WINDOW_MS: FRESH_WINDOW_MS };
@@ -229,7 +238,7 @@
     // A portal-open match (no specific estimate — the homeowner may be looking
     // at photos, documents, or the timeline) says "portal" rather than claiming
     // they're on the estimate specifically.
-    r.a.textContent = m.name + ' is viewing your' + (m.source == 'estimate' ? (m.amount > 0 ? ' ' + money(m.amount) : '') + ' estimate' : ' portal');
+    r.a.textContent = m.name + ' is viewing your' + (m.source == 'estimate' ? (m.amount > 0 ? ' ' + money(m.amount) : '') + ' estimate' : ' ' + (m.what || 'portal'));
     // "Call now" is only true while they are on the page; older views say when.
     r.b.textContent = n < 5 ? "Call now — they're on the page" : 'Viewed ' + (n < 60 ? n + ' min' : (n / 60 | 0) + ' h') + ' ago';
     r.c.setAttribute('aria-label', 'Call ' + m.name);

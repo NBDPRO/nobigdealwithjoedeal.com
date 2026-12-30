@@ -196,7 +196,7 @@
       console.error('Checklist toggle failed:', e);
       if (el) el.checked = !checked; // revert the optimistic flip
       if (typeof window.showToast === 'function') {
-        window.showToast('Could not save checklist — try again', 'error');
+        window.showToast(e && e.code === 'job-locked' ? e.message : 'Could not save checklist — try again', 'error');
       }
     }
   };
