@@ -610,6 +610,8 @@ function editLead(id){
   // Insurance fields
   setV('lClaimNumber', l.claimNumber||'');
   setV('lClaimFiledBy', l.claimFiledBy||'');
+  setV('lClaimSubmitted', l.claimSubmitted||'');
+  setV('lClaimSubmittedDate', l.claimSubmittedDate||'');
   setV('lPolicyNumber', l.policyNumber||'');
   setV('lDateOfLoss', l.dateOfLoss||'');
   setV('lCarrierDecisionAt', l.carrierDecisionAt||'');
