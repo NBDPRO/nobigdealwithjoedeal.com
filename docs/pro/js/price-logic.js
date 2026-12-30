@@ -57,7 +57,7 @@ var UNITS = ['BDL', 'RL', 'BX', 'PC', 'EA', 'SHT', 'SQ', 'LF', 'SF', 'GAL', 'PAI
 var CATALOG_UNIT_OF = { BDL: 'BDNL', RL: 'RL', BX: 'BX', PC: 'PC', EA: 'EA', SQ: 'SQ', LF: 'LF', SF: 'SF', GAL: 'GAL', TUBE: 'TUBE', BAG: 'BAG' };
 var NO_PURCHASE_TWIN = ['CT', 'HR', 'RM', 'JOB', 'DAY'];
 var PL_UOM_ALIASES = {
-  BDL: ['BDL', 'BD', 'BNDL', 'BUNDLE', 'BUNDLES', 'BDLE'],
+  BDL: ['BDL', 'BDNL', 'BD', 'BNDL', 'BUNDLE', 'BUNDLES', 'BDLE'],
   RL: ['RL', 'ROLL', 'ROLLS', 'RO'],
   BX: ['BX', 'BOX', 'BOXES'],
   PC: ['PC', 'PCS', 'PIECE', 'PIECES'],

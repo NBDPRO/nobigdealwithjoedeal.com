@@ -538,6 +538,20 @@
     return out;
   }
 
+  // The same list with the numbers the rep chose to show (estimate-line-view.js rows, already worded), or null: names
+  // only. Never cut short: lines that stop early would not add up to the price.
+  function _scopeLines(list) {
+    if (!Array.isArray(list) || !list.length || list.length > 300) return null;
+    const s = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+    return list.map(r => ({ k: s(r && r.k, 10), desc: s(r && r.desc, 200), qty: s(r && r.qty, 24), rate: s(r && r.rate, 24), amount: s(r && r.amount, 24) }));
+  }
+  function _scopeLinesHtml(list) {
+    return '<style>.scope-nums li{display:flex;justify-content:space-between;gap:12px;}.scope-nums small{display:block;color:#c9ccd2;}.scope-nums b{white-space:nowrap;}.scope-nums .sum{font-weight:700;}</style><ul class="scope-list scope-nums">' + list.map(r => {
+      const q = [r.qty, r.rate ? 'at ' + r.rate : ''].filter(Boolean).join(' ');
+      return '<li' + (r.k === 'line' ? '' : ' class="sum"') + '><span>' + esc(r.desc) + (q ? '<small>' + esc(q) + '</small>' : '') + '</span>' + (r.amount ? '<b>' + esc(r.amount) + '</b>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+
   function createDealRoom(opts) {
     const deal = {
       id: generateId(),
@@ -570,6 +584,7 @@
       // through the deal link (functions/deal-packet-logic.js).
       ..._packetFields(opts.packet, opts.packetPhotoIds),
       scopeSummary: _scopeSummary(opts.scopeSummary),
+      scopeLines: _scopeLines(opts.scopeLines),
       roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
       // The approved cover note (2026-12-29); a deal without one has no such field.
       ...(opts.coverNote ? { coverNote: String(opts.coverNote).slice(0, 900) } : {}),
@@ -827,6 +842,7 @@
     // full packet; a re-send carries the new choice onto the same deal.
     const _packet = _packetFields(estimateData?.packet, estimateData?.packetPhotoIds);
     const _scope = _scopeSummary(estimateData?.scopeSummary);
+    const _lines = _scopeLines(estimateData?.scopeLines);
     // The deposit inputs (R2-2-5); a refresh keeps an older snapshot when the
     // caller passes none.
     const _depBasis = _depositBasisOf(estimateData);
@@ -837,6 +853,7 @@
       return updateDeal(existing.id, {
         ..._packet,
         scopeSummary: _scope,
+        scopeLines: _lines,
         roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
         ...(estimateData?.coverNote || existing.coverNote ? { coverNote: String(estimateData?.coverNote || '').slice(0, 900) } : {}),
         customerName: _nm || existing.customerName,
@@ -867,6 +884,7 @@
       packet: _packet.packet,
       packetPhotoIds: _packet.packetPhotoIds,
       scopeSummary: _scope,
+      scopeLines: _lines,
       roofMinNote: estimateData?.roofMinNote,
       coverNote: estimateData?.coverNote,
       depositBasis: _depBasis,
@@ -987,9 +1005,10 @@
   const PHOTO_MARKER = '<!--nbd:deal-photos-->';
   function _fullPacketHtml(deal, BRAND) {
     const scope = _scopeSummary(deal.scopeSummary);
-    const scopeHtml = scope.length
-      ? '<div class="section-title">What\'s Included</div><ul class="scope-list">' +
-        scope.map(s => '<li>✓ ' + esc(s) + '</li>').join('') + '</ul>'
+    const lines = _scopeLines(deal.scopeLines);
+    const scopeHtml = (scope.length || lines)
+      ? '<div class="section-title">What\'s Included</div>' + (lines ? _scopeLinesHtml(lines) : '') + (!scope.length ? '' : '<ul class="scope-list">' +
+        scope.map(s => '<li>✓ ' + esc(s) + '</li>').join('') + '</ul>')
       : '';
     // Reviews / trust: facts only. The reviews page is NBD's own (/review —
     // the live Google reviews widget); another tenant's page names none.
@@ -1502,7 +1521,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 
     // Upload + mint a single-use accept link (/deal/<token>) the homeowner
     // can actually accept from — not the raw Storage URL.
-    const shareUrl = await getDealAcceptLink(deal);
+    const term = await _askLastDay(deal);
+    if (!term) return;
+    const shareUrl = await getDealAcceptLink(deal, term.validThrough);
 
     if (shareUrl) {
       // Certification finding: outbound SMS/email named NBD while the linked
@@ -1550,7 +1571,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       return;
     }
 
-    const shareUrl = await getDealAcceptLink(deal);
+    const term = await _askLastDay(deal);
+    if (!term) return;
+    const shareUrl = await getDealAcceptLink(deal, term.validThrough);
 
     // Fail CLOSED without a link, exactly like sendViaSMS and copyDealLink.
     // This used to send anyway with "View your options here: [Link will be
@@ -1622,12 +1645,31 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     return { acceptUrl, items: all ? sent.map(a => ({ name: String((a && a.name) || ''), cents: Math.round(Number(a && a.cents)) || 0 })) : [] };
   }
 
+  // How long the quote and its link are good for (send-term.js), asked before a
+  // link goes out. → { validThrough } or null when the rep backed out or the
+  // quote could not be read. No quote on the deal: the Sales Links setting.
+  async function _askLastDay(deal, send) {
+    try {
+      if (!window.NBDSendTerm && window.ScriptLoader) {
+        await window.ScriptLoader.load('js/send-term.js?v=1');
+        if (!window.NBDSendTerm) throw new Error('send-term.js did not load');
+      }
+      if (!window.NBDSendTerm) return { validThrough: '' };
+      return await window.NBDSendTerm.askForEstimate(deal.estimateId, { days: _dealLinkDays(), send: send });
+    } catch (e) {
+      console.warn('[close-board] quote date read failed:', e && (e.code || e.name));
+      if (window.showToast) window.showToast('Could not read the quote, so no link was made. Check your connection and try again.', 'error');
+      return null;
+    }
+  }
+
   // Build the first-party ACCEPT link for a deal: upload the interactive HTML
   // to Storage, then mint a single-use token via createDealAcceptToken. The
   // homeowner opens /deal/<token> (served same-origin by getDealRoom) and can
   // actually ACCEPT — submitDealAcceptance records tier + signature + date and
   // notifies the rep. Returns the /deal/<token> URL, or null on failure.
-  async function getDealAcceptLink(deal) {
+  // lastDay: the last day the rep picked for the quote and this link, or '' for the quote's own.
+  async function getDealAcceptLink(deal, lastDay) {
     if (deal && deal.id != null) delete _linkRefusal[String(deal.id)];
     if (!window._user) {
       if (window.showToast) window.showToast('Sign in required to create a share link', 'error');
@@ -1672,7 +1714,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     }
     try {
       const fn = window._httpsCallable(window._functions, 'createDealAcceptToken');
-      const res = await fn({ dealId: deal.id });
+      const res = await fn(lastDay ? { dealId: deal.id, validThrough: lastDay } : { dealId: deal.id });
       const acceptUrl = res && res.data && res.data.acceptUrl;
       // integrations/sms.a2pApproved, read server-side (default false).
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
@@ -1710,8 +1752,10 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   async function copyDealLink(dealId) {
     const deal = _findDeal(dealId);
     if (!deal) return;
+    const term = await _askLastDay(deal, 'Make the link');
+    if (!term) return;
     if (window.showToast) window.showToast('Creating accept link…', 'info');
-    const url = await getDealAcceptLink(deal);
+    const url = await getDealAcceptLink(deal, term.validThrough);
     if (!url) return; // getDealAcceptLink already surfaced the failure
     // Mark the first share as Sent so Analytics counts a copied link like
     // SMS/email do (sentAt is the close-rate denominator). Escalate status only

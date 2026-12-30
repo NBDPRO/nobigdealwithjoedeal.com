@@ -426,6 +426,9 @@ function attachPatch(existing, incoming, meta) {
   if (sid && (ids.indexOf(sid) !== -1 || e.publicLeadId === sid)) return null;
   if (sid) ids.push(sid);
   const label = str(m.label || n.source || 'New');
+  // Where and when each added request came from. The card keeps its own first source, so without this a past
+  // customer's Yelp request counts for no channel and no month's average cost (J-100).
+  const requests = (Array.isArray(e.externalRequests) ? e.externalRequests.slice(-49) : []).concat({ id: sid, source: label, at: str(m.nowIso) });
   const day = str(m.nowIso).slice(0, 10);
   // Only a real address counts: a street, or an address with no house number (Rural
   // Route 2 Box 15, Highway 42, PO Box 15). A bare ZIP, or a city and state, is the
@@ -439,6 +442,7 @@ function attachPatch(existing, incoming, meta) {
   const patch = {
     notes: (prior ? prior + '\n\n' : '') + block,
     externalLeadIds: ids,
+    externalRequests: requests,
     lastExternalRequestAt: str(m.nowIso),
   };
   if (!str(e.email).trim() && normEmail(n.email)) patch.email = str(n.email).trim();
@@ -559,6 +563,7 @@ module.exports = {
   nameOf,
   zipOf,
   parseStreet,
+  placeOf,
   levenshtein,
   streetMatch,
   profileOf,
