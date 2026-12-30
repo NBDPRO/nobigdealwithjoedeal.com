@@ -651,6 +651,26 @@
     if (!EL || typeof EL.iceUnderSq !== 'function' || !m) return false;
     return EL.iceUnderSq((estimate && estimate.lines) || [], EL.buildContext(m), (l) => Number(l.quantity) || 0) > 0;
   }
+  // Economy prices ice and water at the eaves and in the valleys only (resolveEstimate). Said so from counting rules 6 on:
+  // a quote saved before keeps its sentence.
+  function _eavesAndValleysOnly(estimate, m) {
+    return !!(estimate && estimate.tier === 'economy' && m) && window.EstimateLogic.buildContext(m).qtyRules >= 6;
+  }
+
+  // The packages this quote shows side by side, in order. The selected one always prints, whatever Settings hides.
+  function _packagesShown(estimate, tiers) {
+    const TR = window.NBDTenantRules, priced = _tierOrder().filter(k => tiers[k]);
+    const keep = tiers.recommended || priced.find(k => tiers[k].total === estimate.total) || null;
+    return (TR && typeof TR.presentTiers === 'function') ? TR.presentTiers(priced, { keep: keep }) : priced;
+  }
+  // Economy offered beside other packages on one of NBD's new quotes: the packages, for a sentence that is true of each.
+  function _packagesWithEconomy(estimate, meta) {
+    const m = meta && meta.measurements, R = window.NBDRoofSystems;
+    if (!meta || !meta.tiers || !m || !(R && R.isPlatform && R.isPlatform()) || window.EstimateLogic.buildContext(m).qtyRules < 6) return null;
+    if (!_iceAlone(estimate, m) && estimate.tier !== 'beyond') return null;
+    const keys = _packagesShown(estimate, meta.tiers);
+    return keys.length > 1 && keys.indexOf('economy') !== -1 ? keys.map(k => ({ key: k, label: window.NBD_ESTIMATE_CONFIG.tierLabel(k) })) : null;
+  }
 
   // Do the roof details (how the valleys are done, pipe boot and drip edge color) belong on this estimate? Only on a
   // shingle roof replacement: a shingle line, a per-square roof price or a roof template, never a repair, a gutter
@@ -708,6 +728,7 @@
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
       included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured, iceAlone: _iceAlone(estimate, meta && meta.measurements),
+        eavesAndValleysOnly: _eavesAndValleysOnly(estimate, meta && meta.measurements), packages: _packagesWithEconomy(estimate, meta),
         // What the rep picked on this estimate (2026-12-28); nothing picked, no line.
         roofDetails: roofDetailsApply(estimate) ? (meta && meta.roofDetails) : null }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
