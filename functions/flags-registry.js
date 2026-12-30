@@ -140,6 +140,8 @@ const ROWS = {
     meaning: 'Automatic follow-up to new leads that went quiet. Live unless set to false (false = skipped).' },
   PORTAL_MOMENT_EMAILS_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/PORTAL-MOMENT-EMAILS.md',
     meaning: 'Drafts the homeowner\'s project-page link email in Docs to review at inspection booked, build day set and job done. A person sends it. Also needs automations portalMomentEmail. NBD only. Off = no drafts.' },
+  PORTAL_LINK_JOB_LIFE_ENABLED: { group: 'Customer follow-ups', kind: 'enabled', file: 'portal-link-life.js', dark: true, doc: 'documentation/runbooks/PORTAL-LINK-LIFE.md',
+    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = each tap makes a new link that lasts 30 days.' },
   DORMANT_NUDGE_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
     meaning: 'Nudges dormant leads to wake them up. Off = dry run, logs only.' },
   ANNIVERSARY_TOUCH_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
@@ -325,6 +327,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Sign-link panel: Send for Signature shows a QR, Text link, Copy link, Email it and Make a new link; a link can be made with no email and lasts 14 days, or 30 for a contract. Off = the old prompt and 7-day email link. Per person.' },
   { name: 'docCardFeeV1', default: false, dark: true, file: 'card-fee.js', doc: 'documentation/projects/CARD-FEE-V1-2026-11-18.md',
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
+  { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
+    meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
   { name: 'crewSupplementPdfs', default: false, dark: true, file: 'job-paper-pdf.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
     meaning: 'Job PDFs on the customer page: the crew sheet (no prices or homeowner contacts) and a packet for each saved supplement, made on the server and saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
 ];
