@@ -238,7 +238,7 @@
       'js/document-generator.js?v=84',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=60',
+      'js/doc-preflight.js?v=59',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -328,7 +328,7 @@
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
       'js/estimate-catalog-xactimate.js?v=16',
-      'js/estimate-logic-engine.js?v=21',
+      'js/estimate-logic-engine.js?v=20',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -349,13 +349,13 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=15',
+      'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=46',
+      'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=167',
+      'js/estimate-v2-ui.js?v=171',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
@@ -577,7 +577,7 @@
       'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
-      'js/prod-flags-panel.js?v=1'
+      'js/prod-flags-panel.js?v=2'
     ],
     // New-owner setup checklist on Home (2026-10-05, #2152 boot budget).
     // Never needed by NBD's own company: dashboard-bootstrap.module.js loads

@@ -291,6 +291,9 @@ exports.stormTipsSweep = require('./storm-tips-email').stormTipsSweep;
 // Text + email Joe the moment any public marketing lead lands (additive triggers).
 const leadAlertFns = require('./lead-alert');
 Object.assign(exports, leadAlertFns);
+// A Yelp or Thumbtack request added to an existing customer's card makes no new lead, so it alerts here (2026-12-29, J-100).
+exports.leadAlertAttachedYelp = require('./marketplace-alert').leadAlertAttachedYelp;
+exports.leadAlertAttachedThumbtack = require('./marketplace-alert').leadAlertAttachedThumbtack;
 // Every 10 min: a new NBD lead that no channel confirmed reaching Joe is
 // re-sent by email + push (2026-10-07). LEAD_ALERT_WATCHDOG_DISABLED=true → dry run.
 exports.leadAlertWatchdog = require('./lead-alert-watchdog').leadAlertWatchdog;
@@ -523,6 +526,8 @@ exports.saveAgentSettings = agentMcp.saveAgentSettings;
 // Agent inbox drafts (2026-10-06): the owner sends a bot draft from their own
 // phone / mail app; this re-checks the Do-Not-Text / unsubscribe lists and logs it.
 exports.agentDraftAction = agentMcp.agentDraftAction;
+// PDF preview of a bot's DRAFT estimate (J-110, 2026-12-29): a 30-minute private link, stamped DRAFT. See functions/estimate-draft-pdf.js.
+exports.draftEstimatePdf = require('./estimate-draft-pdf').draftEstimatePdf;
 // Storm Mode (2026-10-11): post-storm check-in DRAFTS into the Agent inbox, nothing sent.
 exports.fileStormDrafts = agentMcp.fileStormDrafts;
 // Storm REPORT outreach (2026-10-22): list past customers / open leads near a recorded storm + file approve-first drafts. Nothing sent.

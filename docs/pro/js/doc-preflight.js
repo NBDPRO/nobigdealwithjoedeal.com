@@ -3515,7 +3515,7 @@
    * Validate, persist, and fire the document generator.
    */
   // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
-  var SCOPE_JS = 'js/estimate-scope-standard.js?v=15';
+  var SCOPE_JS = 'js/estimate-scope-standard.js?v=14';
 
   async function submit() {
     // A money or number box holding something that isn't a number reads as

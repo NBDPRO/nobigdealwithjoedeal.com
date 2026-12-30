@@ -191,6 +191,16 @@
  *   Storage object name paired with `originalUrl` — same one-time,
  *   idempotent backup, set alongside it.
  *
+ * @property {string=} originalSha256
+ * @property {number=} originalBytes
+ *   Fingerprint and size of the file as first stored, written once by the
+ *   image pipeline (functions/photo-original.js). No client may set them.
+ *
+ * @property {string=} jobId
+ *   The customer's job (leads/{leadId}/jobs/{jobId}) the photo was taken on.
+ *   Set by the customer page when it is open on another job, otherwise the
+ *   customer's current job, by the image pipeline. Missing on older photos.
+ *
  * @property {string=} filename
  *   Original filename for display + report captions.
  *
@@ -227,6 +237,12 @@
  *
  * @property {boolean=} isAnnotated
  *   True when the photo editor has saved a marked-up overlay.
+ *
+ * @property {number=} markupBrightness
+ * @property {number=} markupContrast
+ *   The light and contrast drawn into the marked-up picture at its last save.
+ *   The editor reopens the clean original with them (2026-12-29); they are not
+ *   to be applied to `url`, which already has them.
  *
  * @property {boolean=} sharedWithHomeowner
  *   When true, the photo is exposed to the homeowner-facing
