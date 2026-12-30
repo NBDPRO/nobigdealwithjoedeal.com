@@ -15,6 +15,8 @@
   var MAX_VISITS = 30;
   // What the older portal log called things, for visits from before the view log.
   var OLD = { portal_open: 'Customer portal', estimate_view: 'Estimate shown on the portal', document_view: 'Document' };
+  var SAME = { portal_open: /^portal\|/, estimate_view: /^(portal|estimate)\|/, document_view: /^document\|/ };
+  var NEAR_MS = 5 * 60000;
 
   function ms(v) {
     if (!v) return 0;
@@ -49,13 +51,13 @@
         device: deviceText(r), on: [r.device, r.os, r.browser].join('|')
       });
     });
-    var first = items.reduce(function (a, i) { return Math.min(a, i.at); }, Infinity);
+    var logged = items.slice();
     (events || []).forEach(function (e) {
       var at = ms(e.createdAt);
       if (!at) return;
       if (e.type === 'photo_view' || e.type === 'photo_upload') items.push({ at: at, end: at, sec: 0, photo: e.type, on: '' });
-      // The view log has these from its first row on; before it, this is all there is.
-      else if (OLD[e.type] && at < first - 60000) items.push({ at: at, end: at, sec: 0, timed: false, what: OLD[e.type], key: e.type + '|' + (e.resourceId || ''), device: '', on: '' });
+      // The older log's word for an open the view log has too is dropped. One it does not have stays, with no time.
+      else if (OLD[e.type] && !logged.some(function (i) { return SAME[e.type].test(i.key) && at > i.at - NEAR_MS && at < i.end + NEAR_MS; })) items.push({ at: at, end: at, sec: 0, timed: false, what: OLD[e.type], key: e.type + '|' + (e.resourceId || ''), device: '', on: '' });
     });
     items.sort(function (a, b) { return a.at - b.at; });
 
@@ -109,7 +111,7 @@
         + lines(v).map(function (l) { return '<span class="cbx-act-view">' + esc(l) + '</span>'; }).join('') + '</span>'
         + '<span class="cbx-act-time">' + esc(sub) + '</span></div>';
     }).join('');
-    var note = 'Time is how long the page was on screen. If the link was passed on, someone else’s visit shows here too.';
+    var note = 'Time is how long the page was on screen, not proof it was read. If the link was passed on, someone else’s visit shows here too. Some visits can’t be seen, so nothing here doesn’t mean nothing was opened.';
     return (phone ? '<div class="m-jd-act-list">' + body + '</div>' : body)
       + '<p class="' + (phone ? 'm-jd-view-note' : 'cbx-view-note') + '">' + esc(note) + '</p>';
   }

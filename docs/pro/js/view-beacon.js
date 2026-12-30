@@ -11,7 +11,10 @@
  * nothing more is sent. Then the seconds since the last word every 45 s, and
  * when the page is hidden or closed. "On screen" is not proof of reading.
  *
- * No cookie, no storage, no pixel, nothing from another site, and no detail of
+ * A page left open and looked at again after 30 minutes out of sight is a new
+ * view, with its own time and date.
+ *
+ * Sets no cookie, no storage, no pixel, nothing from another site, and no detail of
  * the person or the device: functions/view-log.js keeps "iPhone", never more.
  */
 (function (root) {
@@ -58,7 +61,8 @@
 
   var URL_PING = '/api/doc-link-ping';
   var doc = root.document;
-  var token = '', page = null, over = null;
+  var AWAY_MS = 30 * 60000;
+  var token = '', page = null, over = null, what = {}, hiddenAt = 0;
 
   function counterFor(surface, refId) {
     var id = newId(root.crypto);
@@ -67,12 +71,21 @@
       send: function (m, isOpen) {
         var body = JSON.stringify({ p: surface, t: token, v: id, k: m.k, s: m.s, r: refId || undefined });
         if (!isOpen && root.navigator && root.navigator.sendBeacon) { root.navigator.sendBeacon(URL_PING, body); return null; }
-        return root.fetch(URL_PING, { method: 'POST', body: body, keepalive: true, credentials: 'omit' })
+        return root.fetch(URL_PING, { method: 'POST', body: body, keepalive: true, credentials: 'same-origin' }) // the CRM's own marker, when this browser has it: then it is our look (viewer-kind.js)
           .then(function (r) { return r.status === 200; });
       }
     });
   }
   function flush() { if (over) over.flush(); if (page) page.flush(); }
+
+  function seen() {
+    if (doc.visibilityState === 'hidden') { hiddenAt = Date.now(); flush(); return; }
+    if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) {
+      page = counterFor(what.page[0], what.page[1]);
+      if (over) over = counterFor(what.over[0], what.over[1]);
+    }
+    hiddenAt = 0;
+  }
 
   root.NBDViewBeacon = {
     /** The page's own content is up. Once per page load. */
@@ -80,15 +93,16 @@
       try {
         if (page || !linkToken || root.self !== root.top) return; // framed = our own preview
         token = String(linkToken);
+        what.page = [surface, refId];
         page = counterFor(surface, refId);
         // Only one of the two counts at a time, so the times add up.
         root.setInterval(function () { (over || page).tick(); }, 1000);
-        doc.addEventListener('visibilitychange', function () { if (doc.visibilityState === 'hidden') flush(); });
+        doc.addEventListener('visibilitychange', seen);
         root.addEventListener('pagehide', flush);
       } catch (e) { /* never fail the page */ }
     },
     /** A document opened on top of the page, and closed again. */
-    over: function (surface, refId) { try { if (page) { flush(); over = counterFor(surface, refId); } } catch (e) { /* never fail the page */ } },
+    over: function (surface, refId) { try { if (page) { flush(); what.over = [surface, refId]; over = counterFor(surface, refId); } } catch (e) { /* never fail the page */ } },
     back: function () { try { if (over) over.flush(); over = null; } catch (e) { /* never fail the page */ } }
   };
 })(typeof window !== 'undefined' ? window : null);

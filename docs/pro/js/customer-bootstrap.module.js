@@ -1296,7 +1296,7 @@ async function _viewLogHtml(leadId, events) {
   try {
     const snap = await getDocs(query(collection(db, 'leads', leadId, 'docViews'), orderBy('openedAt', 'desc'), limit(100)));
     const rows = snap.docs.map(d => d.data()).filter(r => r.openedAt);
-    if (!rows.length) return null;
+    if (!rows.some(r => r.surface)) return null; // only secure-link rows: the log was never on
     if (!window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
     return (window.NBDViewLog && window.NBDViewLog.html(rows, events)) || null;
   } catch (e) { return null; }

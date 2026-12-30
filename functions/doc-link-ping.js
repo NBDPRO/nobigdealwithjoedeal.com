@@ -174,7 +174,7 @@ async function handle(req, res, deps) {
   let r;
   if (page) {
     try {
-      r = await VL.applyBeacon(db, { surface: b.p, token, viewId, kind, seconds: b.s, refId: b.r, ua, nowMs });
+      r = await VL.applyBeacon(db, { surface: b.p, token, viewId, kind, seconds: b.s, refId: b.r, ua, nowMs, req });
     } catch (e) { logger.warn('[docLinkPing] view log failed', { msg: e && e.message }); }
     res.status(r && r.ok ? 200 : 204).end();
     return;

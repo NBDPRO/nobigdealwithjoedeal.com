@@ -1711,9 +1711,10 @@ function _mountCustomerActivityFeed() {
       try {
         const vs = await window.getDocs(window.query(window.collection(window.db, 'leads', leadId, 'docViews'), window.orderBy('openedAt', 'desc'), window.limit(100)));
         const rows = vs.docs.map(d => d.data()).filter(r => r.openedAt);
-        if (rows.length && !window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+        const logged = rows.some(r => r.surface);
+        if (logged && !window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
         if (window._cardDetailLeadId !== leadId) return;
-        const visits = rows.length && window.NBDViewLog ? window.NBDViewLog.html(rows, events, { phone: true }) : '';
+        const visits = logged && window.NBDViewLog ? window.NBDViewLog.html(rows, events, { phone: true }) : '';
         if (visits) { host.innerHTML = visits; return; }
       } catch (_) { /* the older list below */ }
       if (!events.length) {

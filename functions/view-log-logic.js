@@ -40,6 +40,15 @@ function serverOpenId(token, nowMs) {
     .update('view|' + token + '|' + Math.floor(nowMs / SERVER_OPEN_BUCKET_MS)).digest('hex').slice(0, 16);
 }
 
+// One word can carry up to 15 minutes: the proposal page sends what it could not send before.
+const WORD_MAX_SECONDS = 900;
+/** Seconds one word adds: never more than the time that really passed (+5 s), nor past 4 hours a view. */
+function secondsToAdd(claimed, elapsedMs, already) {
+  const s = Math.floor(Number(claimed)), el = Number(elapsedMs);
+  if (!Number.isFinite(s) || s <= 0 || !Number.isFinite(el) || el < 0) return 0;
+  return Math.max(0, Math.min(s, WORD_MAX_SECONDS, Math.ceil(el / 1000) + 5, L.VIEW_CAP_SECONDS - Math.max(0, Math.floor(Number(already) || 0))));
+}
+
 const text = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** The row, minus the server timestamps the caller adds. */
@@ -61,4 +70,4 @@ function newRow(o) {
   };
 }
 
-module.exports = { viewLogOn, SURFACES, surfaceOf, serverOpenId, newRow, text, SERVER_OPEN_BUCKET_MS };
+module.exports = { viewLogOn, secondsToAdd, SURFACES, surfaceOf, serverOpenId, newRow, text, SERVER_OPEN_BUCKET_MS };

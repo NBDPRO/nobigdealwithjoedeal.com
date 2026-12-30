@@ -45,10 +45,10 @@ function setUp() {
     ['portal_tokens/' + PREVIEW]: t({ purpose: 'preview' }),
     ['doc_sign_tokens/' + SIGN]: t({ docTypeName: 'Roofing Agreement', status: 'pending' }),
     ['esign_tokens/' + ESIGN]: { leadId: 'lead-1', ownerUid: 'u1', envelopeId: 'env-1', status: 'pending', expiresAt: exp },
-    'esign_envelopes/env-1': { title: 'Change Order 2', leadId: 'lead-1' },
+    'esign_envelopes/env-1': { title: 'Change Order 2', leadId: 'lead-1', companyId: 'u1' },
     ['report_share_tokens/' + REPORT]: t({ gallery: { title: 'Back slope photos', items: [{ s: 0 }] } }),
     ['report_share_tokens/' + PDF]: t({ kind: 'lead_document', documentId: 'doc-1', storagePath: UPLOAD_PATH, docLabel: 'Smith_Estimate.pdf' }),
-    ['deal_accept_tokens/' + PROPOSAL]: { leadId: 'lead-1', ownerUid: 'u1', dealId: 'deal-1', expiresAt: exp },
+    ['deal_accept_tokens/' + PROPOSAL]: { leadId: 'lead-1', ownerUid: 'u1', companyId: 'u1', dealId: 'deal-1', expiresAt: exp },
     'deal_rooms/deal-1': { userId: 'u1', leadId: 'lead-1' },
     'leads/lead-1/documents/shared-1': { type: 'contract', typeName: 'Roofing Agreement', sharedWithHomeowner: true, userId: 'u1' },
     'leads/lead-1/documents/private-1': { type: 'contract', typeName: 'Internal notes', userId: 'u1' },
@@ -56,21 +56,22 @@ function setUp() {
     'estimates/est-other': { leadId: 'lead-9', userId: 'u9' },
   });
 }
-async function beacon(p, t, v, k, s, extra, ua) {
+async function beacon(p, t, v, k, s, extra, ua, cookie) {
   const res = mkRes();
   const body = JSON.stringify(Object.assign({ p, t, v, k, s }, extra || {}));
-  await PING.handle(mkReq({ method: 'POST', body, headers: { 'user-agent': ua === undefined ? IPHONE : ua } }), res, { db: DB, now: () => W.now, push: world.pushStub });
+  await PING.handle(mkReq({ method: 'POST', body, headers: { 'user-agent': ua === undefined ? IPHONE : ua, cookie: cookie || '' } }), res, { db: DB, now: () => W.now, push: world.pushStub });
   await flush();
   return res.statusCode;
 }
 // deal-acceptance.js does not load in this world (job-spine); its one call is checked by text in E.
-async function readPing(b, ua) {
-  await VL.proposalTime(DB, { token: b.token, tok: W.docs['deal_accept_tokens/' + b.token], viewId: b.visit, seconds: b.seconds, ua: ua || IPHONE, nowMs: W.now });
+async function readPing(b, cookie) {
+  const req = mkReq({ method: 'POST', body: b, headers: { 'user-agent': IPHONE, cookie: cookie || '' } });
+  await VL.proposalTime(DB, { token: b.token, tok: W.docs['deal_accept_tokens/' + b.token], viewId: b.visit, seconds: b.seconds, req, nowMs: W.now });
   await flush();
 }
-async function openReport(token, ua) {
+async function openReport(token, ua, cookie) {
   const res = mkRes();
-  await SHARE.getSharedReport(mkReq({ path: '/report/' + token, headers: { 'user-agent': ua || IPHONE } }), res);
+  await SHARE.getSharedReport(mkReq({ path: '/report/' + token, headers: { 'user-agent': ua || IPHONE, cookie: cookie || '' } }), res);
   await flush();
   return res;
 }
@@ -108,6 +109,8 @@ async function openReport(token, ua) {
   await beacon('esign', ESIGN, ID(4), 'open', 3);
   await beacon('report', REPORT, ID(5), 'open', 3);
   ok('document, estimate, both signing pages, photo report', JSON.stringify(rowsOf().map((x) => x.docLabel)) === JSON.stringify(['Roofing Agreement', 'Estimate', 'Roofing Agreement', 'Change Order 2', 'Back slope photos']), JSON.stringify(rowsOf().map((x) => x.docLabel)));
+  W.docs['leads/lead-1'].userId = 'rep-2'; W.docs['leads/lead-1'].companyId = 'u1';
+  ok('a signing link the office sent for a rep\'s customer counts: the company is on the envelope', (await beacon('esign', ESIGN, ID(6), 'open', 3)) === 200);
   W.docs['doc_sign_tokens/' + SIGN].status = 'signed'; W.docs['doc_sign_tokens/' + SIGN].expiresAt = Timestamp.fromMillis(W.now - 1); W.now += 20000;
   ok('time still counts on a page left open while its link was signed', (await beacon('sign', SIGN, ID(3), 'ping', 20)) === 200);
 
@@ -122,6 +125,19 @@ async function openReport(token, ua) {
   ok('an unknown page, or one only the server may log', (await beacon('nope', PORTAL, ID(1), 'open', 3)) === 204 && (await beacon('pdf', PDF, ID(1), 'open', 3)) === 204 && (await beacon('constructor', PORTAL, ID(1), 'open', 3)) === 204);
   W.docs['portal_tokens/' + PORTAL].uses = 100;
   ok('CONTROL: the open that spent the last use is real and counts', (await beacon('portal', PORTAL, ID(1), 'open', 3)) === 200);
+  setUp();
+  const MINE = '__session=staff.u1.u1', OTHERS = '__session=staff.co-9.u9';
+  ok('the real link, in a browser signed in to NBD Pro for this company: every page', (await Promise.all([
+    beacon('portal', PORTAL, ID(1), 'open', 3, {}, undefined, MINE), beacon('document', PORTAL, ID(2), 'open', 3, { r: 'shared-1' }, undefined, MINE),
+    beacon('sign', SIGN, ID(3), 'open', 3, {}, undefined, MINE), beacon('esign', ESIGN, ID(4), 'open', 3, {}, undefined, MINE), beacon('report', REPORT, ID(5), 'open', 3, {}, undefined, MINE),
+  ])).every((c) => c === 204) && rowsOf().length === 0);
+  await readPing({ token: PROPOSAL, seconds: 30, visit: ID(6) }, MINE); await openReport(PDF, IPHONE, MINE);
+  ok('…the proposal and a PDF link too', rowsOf().length === 0);
+  ok('CONTROL: signed in to some other company is still the customer', (await beacon('portal', PORTAL, ID(1), 'open', 3, {}, undefined, OTHERS)) === 200);
+  setUp(); process.env.NBD_OWNER_UID = 'someone-else';
+  await openReport(PDF); await readPing({ token: PROPOSAL, seconds: 30, visit: ID(6) });
+  ok('another company\'s customer: not logged, whatever the page', (await beacon('portal', PORTAL, ID(1), 'open', 3)) === 204 && rowsOf().length === 0);
+  process.env.NBD_OWNER_UID = 'u1';
   setUp(); W.docs['portal_tokens/' + PORTAL].revokedAt = Timestamp.fromMillis(W.now);
   ok('a revoked link', (await beacon('portal', PORTAL, ID(1), 'open', 3)) === 204);
   setUp(); W.docs['portal_tokens/' + PORTAL].expiresAt = Timestamp.fromMillis(W.now - 1000);
@@ -140,10 +156,16 @@ async function openReport(token, ua) {
   await openReport(PDF, 'WhatsApp/2.23');
   ok('a message app fetching the PDF is not a view', rowsOf().length === 1);
   setUp();
-  await readPing({ token: PROPOSAL, seconds: 40, visit: ID(7) }); W.now += 60000;
+  const began = W.now - 40000;
+  await readPing({ token: PROPOSAL, seconds: 40, visit: ID(7) });
+  ok('a proposal\'s start is when its first seconds began', rowsOf()[0].openedAt.toMillis() === began); W.now += 60000;
   await readPing({ token: PROPOSAL, seconds: 25, visit: ID(7) });
   await readPing({ token: PROPOSAL, seconds: 10, visit: ID(8) });
   ok('a proposal: one row a visit, times added', rowsOf().length === 2 && rowsOf()[0].readSeconds === 65 && rowsOf()[1].readSeconds === 10 && rowsOf()[0].docLabel === 'Proposal', JSON.stringify(rowsOf().map((x) => x.readSeconds)));
+  W.now += 600000; await readPing({ token: PROPOSAL, seconds: 580, visit: ID(8) });
+  ok('ten minutes in one word count as ten, not one', rowsOf()[1].readSeconds === 590, String(rowsOf()[1].readSeconds));
+  W.now += 20000; await readPing({ token: PROPOSAL, seconds: 900, visit: ID(8) });
+  ok('…and never more than the clock', rowsOf()[1].readSeconds === 615, String(rowsOf()[1].readSeconds));
   await readPing({ token: PROPOSAL, seconds: 10 });
   ok('an older page with no visit id counts in the total only', rowsOf().length === 2);
   ok('the proposal page\'s ping hands its seconds over after its own total', /readSeconds: FieldValue\.increment\(seconds\) \}\)\.catch\(\(\) => \{\}\);\s*\/\/[^\n]*\n\s*await require\('\.\/view-log'\)\.proposalTime\(db, \{ token, tok, viewId: b\.visit, seconds,/.test(read('functions/deal-acceptance.js')) && /visit: visit/.test(read('docs/pro/deal-room.js')));
@@ -172,18 +194,25 @@ async function openReport(token, ua) {
     const win = { fetch: (u, o) => { calls.push(JSON.parse(o.body)); return Promise.resolve({ status: 200 }); }, crypto: require('crypto').webcrypto, navigator: { sendBeacon: (u, b) => { calls.push(JSON.parse(b)); return true; } },
       setInterval: (f) => { tick = f; }, addEventListener: (n, f) => { on[n] = f; }, document: { visibilityState: 'visible', addEventListener: (n, f) => { on[n] = f; } } };
     win.self = win; win.top = win; win.window = win;
-    vm.runInNewContext(read('docs/pro/js/view-beacon.js'), { window: win, Uint8Array, Promise, JSON });
+    vm.runInNewContext(read('docs/pro/js/view-beacon.js'), { window: win, Uint8Array, Promise, JSON, Date });
     const secs = async (n) => { for (let i = 0; i < n; i++) { tick(); await flush(2); } };
     win.NBDViewBeacon.page('portal', PORTAL); await secs(10);
     win.NBDViewBeacon.over('document', 'shared-1'); await secs(8);
     win.NBDViewBeacon.back(); await secs(5); on.pagehide();
     const sum = (p) => calls.filter((x) => x.p === p).reduce((a, x) => a + x.s, 0);
     ok('the portal\'s clock stops while a document is over it: 15 s and 8 s', sum('portal') === 15 && sum('document') === 8 && calls.find((x) => x.p === 'document').r === 'shared-1', sum('portal') + '/' + sum('document'));
+    const first = calls.find((x) => x.p === 'portal').v; let clock = Date.now(); const realNow = Date.now; Date.now = () => clock;
+    const away = (ms) => { win.document.visibilityState = 'hidden'; on.visibilitychange(); clock += ms; win.document.visibilityState = 'visible'; on.visibilitychange(); };
+    away(10 * 60000); await secs(45); on.pagehide();
+    ok('ten minutes away is the same view', calls[calls.length - 1].v === first);
+    away(31 * 60000); await secs(5); on.pagehide(); Date.now = realNow;
+    ok('back after half an hour on a page left open is a new view, opened then', calls.filter((x) => x.v !== first && x.p === 'portal').map((x) => x.k + x.s).join() === 'open3,ping2', JSON.stringify(calls.slice(-3)));
     const framed = Object.assign({}, win, { top: {} }); framed.self = framed; delete framed.NBDViewBeacon; tick = null;
     vm.runInNewContext(read('docs/pro/js/view-beacon.js'), { window: framed, Uint8Array, Promise, JSON });
     framed.NBDViewBeacon.page('portal', PORTAL);
     ok('inside a frame (the CRM\'s own preview) it never starts', tick === null);
   }
+  ok('the CRM keeps its older list until the log has a row of its own', [['docs/pro/js/customer-bootstrap.module.js', /if \(!rows\.some\(r => r\.surface\)\) return null;/], ['docs/pro/js/dashboard-actions.js', /const visits = logged && window\.NBDViewLog/]].every(([f, re]) => re.test(read(f))));
   for (const [page, js] of [['portal', 'portal.js'], ['sign', 'sign-page.js'], ['esign', 'esign-sign.js'], ['estimate-view', 'estimate-view.js']]) {
     const h = read('docs/pro/' + page + '.html');
     ok(page + '.html loads it before ' + js + ', which starts it', h.indexOf('js/view-beacon.js') > 0 && h.indexOf('js/view-beacon.js') < h.indexOf('js/' + js) && /NBDViewBeacon\.page\(/.test(read('docs/pro/js/' + js)));
@@ -211,6 +240,8 @@ async function openReport(token, ua) {
     ok('the phone visit: 6 min 20 s, coming back within half an hour is the same visit', v[2].sec === 380 && v[2].opened.length === 2 && v[2].opened[0].times === 2);
     ok('…in plain lines', JSON.stringify(UI.lines(v[2])) === JSON.stringify(['Customer portal, 5 min, 2 times', 'Roofing Agreement, 1 min', '2 photos opened']), JSON.stringify(UI.lines(v[2])));
     ok('a bare PDF says opened and claims no time', JSON.stringify(UI.lines(v[0])) === JSON.stringify(['Quote.pdf, opened']) && v[0].sec === 0);
+    const gap = UI.visits([rows[0]], [{ type: 'document_view', createdAt: at(2) }, { type: 'portal_open', createdAt: at(600) }]);
+    ok('an open the log missed stays on the list, with no time', gap.length === 2 && gap[0].opened[0].what === 'Customer portal' && !gap[0].opened[0].timed && gap[1].opened.some((o) => o.what === 'Document' && !o.timed), JSON.stringify(gap));
     ok('the portal\'s old and new records of one open are not two', v[2].opened.filter((o) => o.what === 'Customer portal').length === 1);
     const evil = UI.html([Object.assign({}, rows[0], { docLabel: '<img src=x onerror=1>' })], [], { phone: true });
     ok('a document\'s name is escaped, on the phone and the desktop', !/<img/.test(evil) && !/<img/.test(UI.html([Object.assign({}, rows[0], { docLabel: '<img src=x>' })], [])));
