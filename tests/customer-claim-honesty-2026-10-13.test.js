@@ -128,8 +128,8 @@ console.log('CLAIM HONESTY 2026-10-13 — (3) claim guide: no claim-handling or 
   const hail = read('docs/services/hail-damage-insurance-claim.html');
   absent('public hail-claim page does not say insurers "cannot raise your rates"',
     /cannot raise your rates/i, hail, 'In Ohio, insurance companies cannot raise your rates for a single weather-related claim');
-  ok('public hail-claim page keeps JSON-LD and visible FAQ answer in step',
-    (hail.match(/I can't promise a claim won't affect yours/g) || []).length === 2);
+  // 2026-12-29 (J-114, Joe): the rate question is gone from both copies.
+  absent('public hail page gives no advice on insurance rates', /raise (my|your) insurance rates|affect yours/i, hail, 'Will filing a claim raise my insurance rates?');
 }
 
 console.log('CLAIM HONESTY 2026-10-13 — (4) referral bonus is the code constant ($100)');
