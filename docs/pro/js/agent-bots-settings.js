@@ -118,7 +118,7 @@
 
   function newBotForm(d) {
     const tools = (d.toolCatalog || []).map((t) => '<label class="ab-tool"><input type="checkbox" name="abTool" value="' + esc(t.name) + '"' + (STARTER.indexOf(t.name) !== -1 ? ' checked' : '') + '>' +
-      '<span><b>' + esc(plainName(t.name)) + '</b>' + (t.files ? ' <span class="ab-tag">files to inbox</span>' : '') + '<span class="ab-meta ab-block">' + esc(t.description) + '</span></span></label>').join('');
+      '<span><b>' + esc(plainName(t.name)) + '</b>' + (t.files ? ' <span class="ab-tag">files to inbox</span>' : '') + '<span class="ab-meta ab-block">' + esc(t.about || t.description) + '</span></span></label>').join('');
     return '<div class="ab-card" id="abNewBot"><div class="ab-h3">Make a bot</div>' +
       '<label class="ab-label" for="abBotName">Name</label><input class="ab-input" id="abBotName" maxlength="60" placeholder="e.g. Follow-up helper" autocomplete="off">' +
       '<label class="ab-label" for="abBotRole">What it does</label><textarea class="ab-input" id="abBotRole" maxlength="300" rows="2" placeholder="e.g. Each morning, finds customers who went quiet and files a reminder"></textarea>' +

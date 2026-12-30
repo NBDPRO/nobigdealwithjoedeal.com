@@ -44,7 +44,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const TESTS = path.join(ROOT, 'tests');
@@ -819,7 +819,12 @@ const PER_SUITE_TIMEOUT_MS = 60000;    // slowest measured suite is 18.7s
 const BUCKET_BUDGET_MS = (Number(process.env.NBD_TEST_BUDGET_MIN) > 0
   ? Number(process.env.NBD_TEST_BUDGET_MIN)
   : (process.env.GITHUB_ACTIONS ? 13 : 40)) * 60000;   // Raised from 8 min 2026-11-18: normal runs took ~6.5 min and one queue run timed out at 8.9 min as suites were added; from 11 on 2026-12-26 (1,534 suites, two runs stopped 4 and 9 short)
-const MAX_BUFFER = 32 * 1024 * 1024;   // default 1 MiB turns a chatty PASS into ENOBUFS
+// The node bucket runs three suites at a time (2026-12-30): 1,667 suites one after another took 10 to 13 min, and a slow
+// runner ran out of the 13 with four left. The suites share nothing (own process, own temp folder), and
+// scripts/audit/run-node-parallel.js has run them six at a time since 2026-11-06. The other buckets stay one at a time:
+// emulator suites share one database. NBD_TEST_JOBS overrides.
+const JOBS = Number(process.env.NBD_TEST_JOBS) > 0 ? Math.floor(Number(process.env.NBD_TEST_JOBS))
+  : (RUN_BUCKET === 'node' ? Math.max(1, Math.min(3, require('os').cpus().length)) : 1);
 
 const gh = !!process.env.GITHUB_ACTIONS;
 const results = [];
@@ -836,35 +841,61 @@ function outputLooksFailed(out) {
   return null;
 }
 
-for (const f of queue) {
-  if (Date.now() - started > BUCKET_BUDGET_MS) { budgetExhausted = true; break; }
-  const t0 = Date.now();
-  const res = spawnSync(process.execPath, [path.join(TESTS, f)], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: PER_SUITE_TIMEOUT_MS, maxBuffer: MAX_BUFFER,
+// One suite in its own process. Resolves with what it printed and how it ended; never rejects.
+function runSuite(f) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(TESTS, f)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const outs = [], errs = [];
+    let timedOut = false;
+    child.stdout.on('data', (d) => outs.push(d));
+    child.stderr.on('data', (d) => errs.push(d));
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, PER_SUITE_TIMEOUT_MS);
+    let late = null;
+    const end = (status, signal, error) => {
+      clearTimeout(timer);
+      clearTimeout(late);
+      resolve({ status, signal, error, timedOut, out: Buffer.concat(outs).toString() + Buffer.concat(errs).toString() });
+    };
+    child.on('error', (e) => end(null, null, e));
+    child.on('close', (status, signal) => end(status, signal, null));
+    // Something the suite started can keep its output open after it has gone: don't wait on that for ever.
+    child.on('exit', (status, signal) => { late = setTimeout(() => end(status, signal, null), 5000); });
   });
-  const secs = (Date.now() - t0) / 1000;
-  const out = String(res.stdout || '') + String(res.stderr || '');
-  let why = null;
-  if (res.status !== 0) {
-    // ETIMEDOUT and ENOBUFS both arrive as status=null; naming them turns an
-    // unreadable empty-output red into a diagnosis.
-    why = res.error
-      ? (res.error.code || res.error.message) + (res.signal ? ' (signal ' + res.signal + ')' : '')
-      : 'exit ' + res.status + (res.signal ? ' (signal ' + res.signal + ')' : '');
-  } else {
-    why = outputLooksFailed(out);
-  }
-  results.push({ f: f, ok: !why, why: why, secs: secs, out: out });
-  if (gh) {
-    console.log('::group::' + (why ? '✗' : '✓') + ' tests/' + f + ' (' + secs.toFixed(1) + 's)' + (why ? ' — ' + why : ''));
-    if (out) console.log(out.trimEnd());
-    console.log('::endgroup::');
-  } else {
-    console.log((why ? '  ✗' : '  ✓') + ' ' + f + ' (' + secs.toFixed(1) + 's)' + (why ? ' — ' + why : ''));
-    if (why) console.error(out.split('\n').slice(-25).join('\n'));
+}
+
+async function runNext(list) {
+  while (list.length) {
+    if (Date.now() - started > BUCKET_BUDGET_MS) { budgetExhausted = true; return; }
+    const f = list.shift();
+    const t0 = Date.now();
+    const res = await runSuite(f);
+    const secs = (Date.now() - t0) / 1000;
+    let why = null;
+    if (res.status !== 0) {
+      // A timeout and a failed start both arrive as status=null; naming them turns an
+      // unreadable empty-output red into a diagnosis.
+      why = (res.timedOut ? 'ETIMEDOUT after ' + PER_SUITE_TIMEOUT_MS / 1000 + 's' : res.error ? (res.error.code || res.error.message) : 'exit ' + res.status)
+        + (res.signal ? ' (signal ' + res.signal + ')' : '');
+    } else {
+      why = outputLooksFailed(res.out);
+    }
+    results.push({ f: f, ok: !why, why: why, secs: secs, out: res.out });
+    // Printed whole once it is done, so two suites' lines never mix.
+    if (gh) {
+      console.log('::group::' + (why ? '✗' : '✓') + ' tests/' + f + ' (' + secs.toFixed(1) + 's)' + (why ? ' — ' + why : ''));
+      if (res.out) console.log(res.out.trimEnd());
+      console.log('::endgroup::');
+    } else {
+      console.log((why ? '  ✗' : '  ✓') + ' ' + f + ' (' + secs.toFixed(1) + 's)' + (why ? ' — ' + why : ''));
+      if (why) console.error(res.out.split('\n').slice(-25).join('\n'));
+    }
   }
 }
+
+(async () => {
+const waiting = queue.slice();
+await Promise.all(Array.from({ length: JOBS }, () => runNext(waiting)));
+results.sort((a, b) => queue.indexOf(a.f) - queue.indexOf(b.f));
 
 const failures = results.filter((r) => !r.ok);
 
@@ -890,10 +921,11 @@ if (gh) {
 }
 
 console.log('\n' + (results.length - failures.length) + '/' + results.length + ' ' + RUN_BUCKET
-  + ' suites passed (' + ((Date.now() - started) / 1000).toFixed(1) + 's)');
+  + ' suites passed (' + ((Date.now() - started) / 1000).toFixed(1) + 's' + (JOBS > 1 ? ', ' + JOBS + ' at a time' : '') + ')');
 if (budgetExhausted) die('RUNNER ERROR: wall-clock budget (' + (BUCKET_BUDGET_MS / 1000) + 's) exhausted after ' + results.length + '/' + queue.length + ' suites — a suite may be hanging, or this machine is slow (raise NBD_TEST_BUDGET_MIN).');
 // GitHub's log loses queued stdout when die() exits, so the reason rides on the one line that survives.
 if (failures.length) die('FAILED: ' + failures.map((r) => {
   const said = r.out.split('\n').filter((l) => /^\s*(FAILED:|✗|not ok)/.test(l)).pop();
   return r.f + (said ? ' (' + said.trim().slice(0, 400) + ')' : '');
 }).join(', '));
+})();

@@ -291,10 +291,11 @@ console.log('\n10. no carrier-pays / claim-approval promises');
   // 2026-11-26: the Mason hail page was merged into storm-damage-mason-oh (GSC content merge).
   const mason = stripComments(read('docs/services/storm-damage-mason-oh.html'), 'x.html');
   ok('the Mason hail & storm page uses the neutral documentation line', /how to document every strike, so you have clear photos and an itemized estimate\./.test(mason));
-  // 2026-12-29 (J-114, Joe): "to share with your insurer" came off the storm pages, so both forms count (17 files).
+  // 2026-12-29 (J-114, Joe): "to share with your insurer" came off the storm pages, so both forms count. A few pages dropped the
+  // whole answer where the question was about coverage (15 files).
   const neutral = FILES.filter((f) => /so you have clear photos and an itemized estimate/.test(f.text)).length;
   // 2026-11-26: 18 after the hail-damage-<town> pages were folded into their storm twins (one file per town now carries both).
-  ok('the neutral line replaced the promises across the hail/storm/area pages (>= 17 files)', neutral >= 17, String(neutral));
+  ok('the neutral line replaced the promises across the hail/storm/area pages (>= 15 files)', neutral >= 15, String(neutral));
 }
 
 // ── 11. Jo's final warranty model (2026-10-06) ─────────────────────────

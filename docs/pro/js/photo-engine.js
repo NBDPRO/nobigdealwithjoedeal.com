@@ -60,6 +60,7 @@
  *   photo-report.js         — Homeowner/adjuster PDF generator
  *   photo-editor.js         — Annotation overlay tool
  *   photo-smart-ingest.js   — Pre-upload EXIF/GPS analysis
+ *   photo-fast.js           — Picks that stay, GPS pill, nearby job (flag fasterPhotos)
  *   photo-queue-store.js    — IndexedDB store behind the offline queue
  *   photo-queue-recovery.js — drains that store on dashboard boot
  *
@@ -1080,6 +1081,23 @@
     return lead ? (lead._stageKey || lead.stage || null) : null;
   }
 
+  // The words the Review & Tag sheet offers; photo-fast.js puts the same ones over the shutter.
+  const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
+  const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
+
+  /** photo-fast.js when its switch is on (flag fasterPhotos, 2026-12-29), else null. */
+  function _fast() {
+    const f = window.NBDPhotoFast;
+    return f && f.on() ? f : null;
+  }
+  /** captureContext, plus the damage picked for the shot: it rides the queue in `capture` like the rest. */
+  function _shotContext(tags, stage, geo, lead) {
+    const c = captureContext(tags, stage, geo, lead);
+    const damage = _fast() && _fast().damageOf(tags, QUICK_DAMAGE);
+    if (damage) c.damageType = damage;
+    return c;
+  }
+
   /**
    * One GPS reading for this camera session. Resolves to {lat,lng,accuracy,at}
    * or null (denied, unavailable, timed out). Never rejects. The browser shows
@@ -1117,9 +1135,8 @@
   // viewfinder, shot(part, n) hears about each one saved (or, with -1, lost), done() replaces the tag-later sheet.
   async function openCamera(leadId, guide) {
     const g = guide && typeof guide.part === 'function' ? guide : null;
+    const fast = _fast();
     const bursting = () => !!g || state.captureMode === 'burst';
-    state.currentLeadId = leadId;
-    injectStyles();
     // Burst count for THIS camera session (the done sheet reports it).
     let burstShots = 0;
     // One GPS reading per camera session — asked for here, when the camera
@@ -1131,6 +1148,10 @@
       state.sessionGeoPromise = _readSessionGeo();
     }
     const geoPromise = state.sessionGeoPromise;
+    // No job chosen: ask, with the customers near here. A shot with no job cannot be saved.
+    if (fast && !leadId) { leadId = await fast.pickJob(geoPromise); if (!leadId) return; }
+    state.currentLeadId = leadId;
+    injectStyles();
 
     const modal = document.createElement('div');
     modal.className = 'pe-modal';
@@ -1179,6 +1200,7 @@
       modal.querySelector('#cam-hint').hidden = true;
       g.mount(modal);
     }
+    if (fast) fast.mount(modal, { leadId, geo: geoPromise, where: QUICK_LOCATIONS, damage: QUICK_DAMAGE, guided: !!g });
 
     const video = modal.querySelector('#camera-video');
     const captureBtn = modal.querySelector('#capture-btn');
@@ -1329,7 +1351,7 @@
     // Capture photo
     captureBtn.onclick = async () => {
       // Read at the press: the rep may move to the next part while this shot is still being saved.
-      const part = g ? g.part() : null;
+      const part = g ? g.part() : (fast ? fast.part() : null);
       try {
         // Flash effect
         const flashEl = modal.querySelector('#cam-flash');
@@ -1410,8 +1432,6 @@
     modal.className = 'pe-modal';
     modal.id = 'photo-preview-modal';
 
-    const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
-    const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
     const QUICK_TYPE = ['Before', 'During', 'After', 'Close-Up', 'Overview', 'Measurement'];
 
     const reader = new FileReader();
@@ -1475,6 +1495,7 @@
       `;
 
       document.body.appendChild(modal);
+      if (_fast()) _fast().sheet(modal, leadId);
 
       // Rep-only tip when the note names a cause (never blocks Save).
       const descEl = modal.querySelector('#photo-description');
@@ -1534,7 +1555,7 @@
           preset: state.currentPreset,
           // Phase (a picked phase tag wins over the stage), the session GPS
           // fix and the on-site check — pinned now, carried by the queue.
-          capture: captureContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
+          capture: _shotContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
         };
 
         let outcome = null;
@@ -1637,7 +1658,7 @@
   // Warn once per page that photos are held in memory only.
   let _burstMemoryWarned = false;
 
-  // `part` = { tags, location } on a guided shoot; otherwise a burst shot has neither.
+  // `part` = { tags, location } on a guided shoot or from the picks over the shutter; otherwise a burst shot has neither.
   async function _saveBurstShot(blob, leadId, geoPromise, part) {
     const tags = part && Array.isArray(part.tags) ? part.tags.slice() : [];
     const location = (part && part.location) || '';
@@ -1648,7 +1669,7 @@
       uploadId: generateId(),
       capturedAt: Date.now(),
       preset: state.currentPreset,
-      capture: captureContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
+      capture: _shotContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
     };
     let outcome = null;
     try {
@@ -2765,7 +2786,9 @@
         // never read it; the reports print only "on-site", never coordinates.
         geoLocation: ex.geoLocation || _cap.geo || null,
         onSite: ex.geoLocation ? onSiteFor(ex.geoLocation, _leadForCapture(leadId))
-          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null)
+          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null),
+        // The damage picked at capture (photo-fast.js); absent without one, as before.
+        ...(_cap.damageType ? { damageType: _cap.damageType } : {})
       };
 
       // A stable doc id makes the retry idempotent — but it also means the
@@ -3224,7 +3247,7 @@
     // 2026-10-04: photo-editor saves ride the same durable queue.
     enqueueEdit,
     // Pure capture helpers, exposed for tests and for the report engines.
-    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M },
+    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M, finiteLatLng: _finiteLatLng, GEO_MAX_ACCURACY_M },
     // Caption cause-word check (2026-12-17), exposed for tests.
     captionCauseWords,
     // Burst internals, exposed for the behavioural suite
