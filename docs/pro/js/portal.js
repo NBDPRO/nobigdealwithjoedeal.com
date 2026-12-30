@@ -440,6 +440,8 @@
       // never block the page on telemetry.
       _emitAuditEvent('portal_open');
       _emitMetric('m_open');
+      // Time on screen for the customer view log (J-129). Not on our own preview.
+      if (!IS_PREVIEW && window.NBDViewBeacon) window.NBDViewBeacon.page('portal', getToken().trim());
     } catch (e) {
       // Genuinely transient: DNS, offline, CORS, a 5xx that never parsed.
       // This is the one place "refresh and try again" is honest advice.
@@ -2321,6 +2323,7 @@
       const close = () => {
         overlay.classList.remove('open');
         overlay.querySelector('.doc-modal-iframe').srcdoc = '';
+        if (window.NBDViewBeacon) window.NBDViewBeacon.back();
         if (_docModalTrapHandler) { document.removeEventListener('keydown', _docModalTrapHandler); _docModalTrapHandler = null; }
         if (_docModalTriggerEl && typeof _docModalTriggerEl.focus === 'function') _docModalTriggerEl.focus();
       };
@@ -2426,6 +2429,7 @@
         modal.querySelector('.doc-modal-status').style.display = 'none';
         iframe.style.display = 'block';
         _emitAuditEvent('document_view', docId);
+        if (window.NBDViewBeacon) window.NBDViewBeacon.over('document', docId);
       } catch (err) {
         modal.querySelector('.doc-modal-status').textContent = 'Could not load this document — check your connection and try again.';
       }
