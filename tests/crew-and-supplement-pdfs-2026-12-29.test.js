@@ -211,7 +211,7 @@ const browserSays = (w, est, lead) => {
   ES.modifyItemQuantity(sup, 'RFG DRPE-AL', 183, 'Measured at the house.', pics('p4')); sup.modifiedItems[0].kind = 'quantity';
   ES.calculateDelta(sup);
   Object.assign(sup, { userId: 'rep', companyId: 'co', internalNotes: 'secret', submission: { responseNotes: 'secret' }, margin: 4448 });
-  const letter = ES.formatSupplementLetter(sup, { customer: { name: 'Pat Sample', address: LEAD.address }, claim: { carrier: 'Example Mutual', number: 'CLM-77', adjuster: 'Lee Desk', dateOfLoss: '2026-05-01' }, estimate: {} }).html
+  const letter = ES.formatSupplementLetter(sup, { customer: { name: 'Pat Sample', address: LEAD.address }, claim: { carrier: 'Example Mutual', number: 'CLM-77', adjuster: 'Lee Desk', dateOfLoss: '2026-05-01' }, estimate: {}, company: { name: 'Sample Roofing LLC', phone: '', email: '' } }).html
     .replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   const EST = { insurance: { carrier: 'Example Mutual', claimNumber: 'CLM-77', adjuster: 'Lee Desk', dateOfLoss: '2026-05-01' }, addr: LEAD.address };
   const photos = new Map([['p1', 'data:1'], ['p2', 'data:2'], ['p3', 'data:3'], ['p4', 'data:4']]);
