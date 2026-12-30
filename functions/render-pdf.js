@@ -682,6 +682,12 @@ async function reviewQrDataUri(url) {
 }
 
 // ─── Main callable ─────────────────────────────────────────────
+// What a finished document says, as text and table rows: the caller already holds every word of it.
+function printedOf(html) {
+  const C = require('./doc-send-checks');
+  return { text: C.printedText(html), rows: C.printedRows(html) };
+}
+
 // ─── Shared render helpers (2026-09-30) ─────────────────────────
 // Split out of renderPdf so functions/money-paper.js can render and FILE an
 // invoice / receipt from a trigger (no callable, no client). renderPdf calls
@@ -1079,6 +1085,8 @@ exports.renderPdf = onCall(
       timing: { buildMs, renderMs, totalMs },
       ownPages: own ? own.plan.before.length + own.plan.after.length : 0,
       ...(jobPaper ? { filedId, notes: jobPaper.notes } : {}),
+      // The words and lines the estimate printed, for the builder's estimate check (docs/pro/js/estimate-check.js).
+      ...(templateKey === 'estimate' ? { printed: printedOf(html) } : {}),
     };
   })
 );
@@ -1089,6 +1097,7 @@ exports.renderPdf = onCall(
 // be asserted on the real function instead of grepped for in the source.
 exports._buildFooterTemplate = buildFooterTemplate;
 exports.buildDocHtml = buildDocHtml;
+exports.printedOf = printedOf;
 exports.htmlToPdf = htmlToPdf;
 exports.TEMPLATES = TEMPLATES;
 // For tests: the statutory contract blocks (KY SB 153 / FTC 16 CFR 429).

@@ -416,7 +416,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
   } catch (e) { ok('storm text ran', false, e && e.stack); }
   {
     const MR = require(path.join(FN, 'missed-call-reply-logic.js'));
-    const lead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05', state: 'OH' };
+    const lead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', state: 'OH' };
     // a missed call as call-watch-logic.js isMissedCall defines it: inbound, short, not a text
     const plan = (t) => MR.planAutoText({ env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, lead, nowMs: t,
       call: { id: 'c1', leadId: 'L1', phoneDigits: '5135550100', direction: 'inbound', status: 'short', startedAtMs: t - 60000 } });
@@ -490,7 +490,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
   const EDGE_BEFORE = T('2026-11-24T00:59:59Z'); // 19:59:59 EST: the run's instant, inside
   const EDGE_AFTER = T('2026-11-24T01:00:01Z');  // 20:00:01 EST: when the text reaches guardTwilio
   const AT = require(path.join(FN, 'missed-call-autotext.js'));
-  const consentedLead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05' };
+  const consentedLead = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29' };
   const missedCall = (t) => ({ id: 'c-edge', leadId: 'L1', phoneDigits: '5135550100', direction: 'inbound', status: 'short', startedAtMs: t - 60000 });
   // call-center.js sendAutoText's shape: what the plan hands send() goes on to guardTwilio as ctx.
   const ccSend = (db, client) => (m) => MC.guardTwilio(db, client).messages.create({ to: m.to, body: m.body }, { recipient: m.recipient, companyProfile: m.companyProfile, nowMs: m.nowMs });
