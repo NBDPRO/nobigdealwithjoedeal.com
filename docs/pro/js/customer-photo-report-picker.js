@@ -82,7 +82,22 @@
     return (reg && typeof reg._photoReportOptions === 'function') ? reg._photoReportOptions : null;
   }
 
+  // The newer parts of a report (photo-report-builder.js): saved setups, the switches for what each photo tells, and
+  // pairs the rep picks. null while the photoReportBuilder flag is off, or until the file lands (warmBuilder).
+  var BUILDER_FILES = ['css/photo-report-builder.css?v=1', 'js/photo-report-builder.js?v=1'];
+  function builderOn() { return !!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder')); }
+  function ext() { return (builderOn() && window.NBDReportBuilder) || null; }
+  function warmBuilder() {
+    if (!builderOn() || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
+    Promise.all(BUILDER_FILES.map(function (f) { return window.ScriptLoader.load(f); })).then(function () {
+      if (!ext() || !state) return;
+      if (!state.x && state.mode !== 'roofhealth') setPreset(state.mode); // its defaults differ, so seed again
+      return ext().load().then(render);
+    }).catch(function (e) { console.warn('[photo report] builder parts not loaded:', e && e.message); });
+  }
+
   function resetState(mode) {
+    var X = ext(), kept = state && state.x ? state.x.pairs : [];
     var optsFn = _reportOptionsFn();
     var opts = optsFn
       ? optsFn(mode)
@@ -100,6 +115,7 @@
       titles: {},
       // Roof Health preset only: the rep's optional words (roof-health-photos.js).
       rh: { summary: '', nextStep: '' },
+      x: X ? Object.assign(X.fresh(), { pairs: kept }) : null,
     };
   }
 
@@ -162,9 +178,24 @@
     }).join('');
   }
 
+  // Above "Customize…", so a saved setup is one tap away.
+  function paintSetups(el, X) {
+    var host = document.getElementById('prpSetups');
+    if (!X) { if (host) host.remove(); return; }
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'prpSetups';
+      el.parentNode.insertBefore(host, el);
+    }
+    host.innerHTML = X.setupsHtml(state);
+    markPreset(state.mode);
+  }
+
   function render() {
     var el = document.getElementById(BUILDER_ID);
     if (!el || !state) return;
+    var X = state.x ? ext() : null;
+    paintSetups(el, state.mode === 'roofhealth' ? null : X);
     if (state.mode === 'roofhealth') { renderRoofHealth(el); return; }
     var counts = photoCounts();
     var html = '';
@@ -177,7 +208,7 @@
             + '<span class="prp-seg">' + segHtml(item, state.options[item.key]) + '</span></div>';
         }
       });
-      var checks = g.items.filter(function (i) { return i.type === 'check'; });
+      var checks = g.items.filter(function (i) { return i.type === 'check' && !(X && (i.key === 'showDate' || i.key === 'showLocation')); });
       if (checks.length) {
         html += '<div class="prp-row" style="gap:14px;">';
         checks.forEach(function (item) {
@@ -188,6 +219,8 @@
       }
       html += '</div>';
     });
+
+    if (X) html += X.switchesHtml(state) + X.pairsHtml(state);
 
     // Sections — order, on/off, title, and the rep's own note under the heading.
     html += '<div class="prp-group"><div class="prp-legend">Sections</div>';
@@ -232,14 +265,17 @@
     el.innerHTML = html;
   }
 
-  function setPreset(mode) {
-    resetState(mode);
+  function markPreset(mode) {
     var wrap = document.getElementById('photoReportPicker');
     if (wrap) {
       wrap.querySelectorAll('[data-prp-preset]').forEach(function (b) {
         b.setAttribute('aria-pressed', b.getAttribute('data-prp-preset') === mode ? 'true' : 'false');
       });
     }
+  }
+  function setPreset(mode) {
+    resetState(mode);
+    markPreset(mode);
     render();
   }
 
@@ -260,14 +296,18 @@
 
     var disabled = Object.keys(state.disabled).filter(function (k) { return state.disabled[k]; });
 
-    return {
-      options: state.options,
+    var X = state.x ? ext() : null;
+    return Object.assign({
+      // The flag on but its file not here yet: these are the old defaults, so let the report use the new ones.
+      options: builderOn() && !X ? undefined : state.options,
       notes: notes,
       sectionOrder: state.order.slice(),
       disabledSections: disabled,
       sectionTitles: titles,
-    };
+    }, X ? X.build(state) : null);
   }
+
+  var pressApi = { render: render, options: function (mode, o) { var fn = _reportOptionsFn(); return fn ? fn(mode, o) : Object.assign(ext().defaults(mode), o); } };
 
   // ── Wiring ────────────────────────────────────────────────────
   function onBuilderInput(e) {
@@ -319,7 +359,9 @@
       if (typeof showToast === 'function') showToast('No customer loaded yet', 'error');
       return;
     }
+    state = null;
     setPreset('homeowner');
+    warmBuilder();
     var b = document.getElementById(BUILDER_ID);
     var tgl = document.getElementById('prpToggle');
     if (b) b.hidden = true;
@@ -379,6 +421,8 @@
     wrap.addEventListener('click', function (e) {
       var preset = e.target && e.target.closest ? e.target.closest('[data-prp-preset]') : null;
       if (preset) { e.preventDefault(); setPreset(preset.getAttribute('data-prp-preset')); return; }
+      var px = state && state.x && ext() ? e.target.closest('button[data-prx]') : null;
+      if (px) { e.preventDefault(); ext().onPress(state, px, pressApi); return; }
       if (e.target.closest('#prpCancel')) { e.preventDefault(); closePhotoReportPicker(); return; }
       if (e.target.closest('#prpToggle')) {
         e.preventDefault();
@@ -402,6 +446,13 @@
         return;
       }
       if (e.target.closest('#' + BUILDER_ID)) onBuilderClick(e);
+    });
+
+    ['input', 'change'].forEach(function (type) {
+      wrap.addEventListener(type, function (e) {
+        if (!state || !state.x || !ext() || !e.target.matches('[data-prx-in]')) return;
+        if (e.target.tagName === 'SELECT') { if (type === 'change') ext().onPress(state, e.target, pressApi); } else ext().onInput(state, e.target);
+      });
     });
 
     // `input` for typing, `change` for checkboxes — one handler, both events,

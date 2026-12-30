@@ -552,6 +552,8 @@
   function saveToEstimateBlock(est) {
     if (isBuilderEstimate(est)) return SAVE_BLOCK_BUILDER;
     if (est && est.signatureStatus === 'signed') return SAVE_BLOCK_SIGNED;
+    // Signed on paper or by link counts too (flag estimateRecord).
+    if (typeof window !== 'undefined' && window.NBDEstimateRecord && window.NBDEstimateRecord.lockOf(est)) return SAVE_BLOCK_SIGNED;
     return '';
   }
 
@@ -3332,6 +3334,7 @@
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.afterSave({ id: est.id, prev: Object.assign({}, est), next: estUpdate });
       // Mutate cached copy so subsequent fields see it
       est.lineItems = mapped;
       est.lineItemsTotal = lineItemsTotal;
