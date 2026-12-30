@@ -91,6 +91,10 @@
       number: lead.claimNumber || '',
       carrier: lead.insCarrier || lead.insuranceCarrier || lead.carrier || '',
       filedBy: lead.claimFiledBy || '',
+      // Did the homeowner submit the claim, and when (J-122): 'yes' | 'no' | ''
+      // (not recorded). Never inferred from the status or Filed By.
+      submitted: (lead.claimSubmitted === 'yes' || lead.claimSubmitted === 'no') ? lead.claimSubmitted : '',
+      submittedDate: lead.claimSubmittedDate || '',
       policyNumber: lead.policyNumber || '',
       policyHolder: lead.policyHolder || '',
       dateOfLoss: lead.dateOfLoss || '',
@@ -199,6 +203,11 @@
       ? ' <span class="dol-suggested">· suggested from storm reports — confirm with the homeowner or adjuster</span>' : '');
   }
 
+  function submittedLabel(c) {
+    return c.submitted === 'yes' ? 'Yes, ' + (c.submittedDate ? esc(c.submittedDate) : 'date not recorded')
+      : c.submitted === 'no' ? 'Not yet' : 'Not recorded';
+  }
+
   function factCell(label, value) {
     return '<div class="info-item"><div class="info-label">' + esc(label) + '</div>' +
            '<div class="info-value">' + (value || '—') + '</div></div>';
@@ -261,6 +270,7 @@
         factCell('Type of Loss', dt(c.typeOfLoss)) +
         factCell('Carrier', dt(c.carrier)) +
         factCell('Claim Filed By', dt(c.filedBy)) +
+        factCell('Homeowner Submitted Claim', submittedLabel(c)) +
         factCell('Policy Number', dt(c.policyNumber)) +
         factCell('Policy Holder', dt(c.policyHolder)) +
         factCell('Date of Loss', dolLabel(c)) +
@@ -278,7 +288,7 @@
       '</div>' +
       (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
     if (!window.ClaimEvidence && !evLoad && window.ScriptLoader) {
-      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
+      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=2')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
     }
     paintStalledSoon(containerId, lead);
   }
@@ -351,7 +361,7 @@
     return '<div' + (slot ? ' data-claim-section="' + esc(slot) + '"' : '') + ' class="ccx-ffbarlowco-fs11px-w700">' + esc(t) + '</div>';
   }
   // Contact slot → the section heading and the field a "+ Add" lands on.
-  var SLOT_FIELD = { adjuster: 'clmAdjName', handler: 'clmHandlerName', mortgage: 'clmMortgageName' };
+  var SLOT_FIELD = { submitted: 'clmSubmitted', adjuster: 'clmAdjName', handler: 'clmHandlerName', mortgage: 'clmMortgageName' };
 
   // `slot` is set by a contact row's "+ Add" (data-arg); Edit and every
   // other caller pass nothing and get the editor from the top, as before.
@@ -375,6 +385,9 @@
             selectField('Status', 'clmStatus', STATUS_VALUES, c.status)) +
         row(field('Carrier', 'clmCarrier', 'text', c.carrier, 'State Farm'),
             selectField('Filed By', 'clmFiledBy', [['', 'Not Filed'], ['homeowner', 'Homeowner'], ['contractor', 'Contractor (NBD)'], ['agent', 'Insurance Agent']], c.filedBy)) +
+        '<div data-claim-section="submitted">' +
+        row(selectField('Homeowner submitted the claim?', 'clmSubmitted', [['', 'Not recorded'], ['yes', 'Yes'], ['no', 'Not yet']], c.submitted),
+            field('Date the homeowner submitted it', 'clmSubmittedDate', 'date', c.submittedDate, '')) + '</div>' +
         row(field('Policy Number', 'clmPolicyNumber', 'text', c.policyNumber, 'POL-9988776'),
             field('Policy Holder', 'clmPolicyHolder', 'text', c.policyHolder, 'Name on the policy')) +
         '<input type="hidden" id="clmDateOfLossWas" value="' + esc(c.dateOfLoss || '') + '">' +
@@ -431,6 +444,15 @@
     if (el) el.classList.remove('open');
   };
 
+  // Why the claim-submission answer can't be saved, or ''. Shared with the lead form (crm-leads.js).
+  function submittedIssue(answer, date) {
+    if (!date) return '';
+    var d = new Date(), today = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    return answer !== 'yes' ? 'To record the date, choose Yes for "Homeowner submitted the claim?".'
+      : date > today ? 'The date the homeowner submitted the claim can\'t be later than today.' : '';
+  }
+  window.ClaimCore.submittedIssue = submittedIssue;
+
   window.saveClaimEdits = async function () {
     var btn = document.getElementById('saveClaimBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'SAVING…'; }
@@ -444,7 +466,12 @@
     var meetErr = (meetDate && W && W.parseYmd && !W.parseYmd(meetDate)) ? 'The adjuster meeting date is not a real date.'
       : (meetStart && !/^([01]\d|2[0-3]):[0-5]\d$/.test(meetStart)) ? 'The adjuster meeting time must look like 10:00.'
       : (meetStart && !meetDate) ? 'Pick the adjuster meeting day for that time.'
-      : '';
+      : submittedIssue(val('clmSubmitted'), val('clmSubmittedDate'));
+    // Adjuster contact waits for the homeowner's claim date (crm-stages.js claimHoldFor).
+    if (!meetErr && window.NBDClaimGate) {
+      meetErr = window.NBDClaimGate.holdFor(window._currentLead || {}, { claimStatus: val('clmStatus'), adjusterMeetingDate: meetDate,
+        claimSubmitted: val('clmSubmitted'), claimSubmittedDate: val('clmSubmittedDate') });
+    }
     if (meetErr) {
       if (typeof window.showToast === 'function') window.showToast(meetErr, 'error');
       if (btn) { btn.disabled = false; btn.textContent = 'SAVE CLAIM'; }
@@ -457,6 +484,8 @@
         claimStatus: val('clmStatus') || 'No Claim',
         insCarrier: val('clmCarrier'),
         claimFiledBy: val('clmFiledBy'),
+        claimSubmitted: val('clmSubmitted'),
+        claimSubmittedDate: val('clmSubmittedDate'),
         policyNumber: val('clmPolicyNumber'),
         policyHolder: val('clmPolicyHolder'),
         dateOfLoss: val('clmDateOfLoss'),
