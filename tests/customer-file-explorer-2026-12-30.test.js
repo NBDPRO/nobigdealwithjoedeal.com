@@ -47,7 +47,7 @@ section('What the file lists say');
 const NOW = Date.UTC(2026, 11, 30), DAY = 864e5;
 /** A row the way customer-documents.js normalize() hands it over. */
 const paper = (o) => F.docItem(Object.assign({ id: 'a', name: 'Paper.pdf', date: new Date(NOW), url: 'https://x.test/a.pdf', homeownerShareable: true, sharedWithHomeowner: false, legacy: false, signed: false, link: null }, o), NOW);
-const lists = (x) => ['all', 'portal', 'action', 'documents', 'docs-internal', 'docs-shared', 'docs-reports', 'docs-notes'].filter((id) => F.inList(x, id)).join();
+const lists = (x) => ['all', 'portal', 'action', 'documents', 'docs-internal', 'docs-shared', 'docs-reports', 'docs-notes', 'photos', 'photos-shared'].filter((id) => F.inList(x, id)).join();
 ok('a new file is internal', !paper({}).shared && lists(paper({})) === 'all,documents,docs-internal');
 ok('a shared one is in Shared and on the portal, not in Internal', lists(paper({ sharedWithHomeowner: true })) === 'all,portal,documents,docs-shared');
 ok('a kind the portal never shows stays internal whatever its switch says, and says why', (() => { const x = paper({ docType: 'supplement_request', homeownerShareable: false, sharedWithHomeowner: true }); return !x.shared && !x.can && /always stays internal/.test(x.why) && lists(x) === 'all,documents,docs-reports' && !POLICY.isDocVisibleToHomeowner({ type: 'supplement_request', htmlPath: 'documents/a', sharedWithHomeowner: true }); })());
@@ -68,6 +68,13 @@ ok('only papers go in one: no note, photo or estimate', F.placeKey(paper({})) ==
 const have = [{ id: 'a', name: 'Permits' }];
 ok('a name must be there, fit, and not be a standard folder or a double', !F.nameProblem(' HOA ', have) && [' ', 'x'.repeat(41), 'internal', 'SHARED', 'Reports', 'permits '].every((n) => F.nameProblem(n, have)) && !F.nameProblem('Permits', have, 'a'));
 ok('the address knows them', X.sectionFrom('?folder=f-Ab12') === 'f-Ab12' && X.sectionFrom('?folder=f-../x') === null && X.sectionFrom('?folder=f-') === null);
+
+section('Photos');
+const pic = (o) => F.photoItem(Object.assign({ id: 'p', url: 'https://x.test/p.jpg', phase: 'Before', location: 'North slope', tags: ['Hail', 'Ridge'], damageType: 'Hail' }, o || {}));
+ok('internal until shared, and the shared set holds only the shared', lists(pic()) === 'all,photos' && lists(pic({ sharedWithHomeowner: true })) === 'all,portal,photos,photos-shared' && pic().can);
+ok('filters: when, where, damage and tag, together', F.passes(pic().src, {}) && F.passes(pic().src, { phase: 'Before', tags: 'Ridge' }) && !F.passes(pic().src, { phase: 'Before', tags: 'Valley' }) && !F.passes(pic({ location: '' }).src, { location: 'North slope' }));
+ok('a photo is sorted by the same rule as Review & Sort', F.photoSorted({ phase: 'Before' }) && !F.photoSorted({}) && !F.photoSorted({ phase: 'During', phaseSource: 'stage' }) && F.photoSorted({ phase: 'During', phaseSource: 'stage', location: 'Ridge' }));
+ok('the unsorted ones are one line in Needs Action, and no file anywhere', lists(F.sortItem(12, 0)) === 'action' && F.sortItem(12, 0).name === '12 photos to sort' && F.sortItem(1, 0).name === '1 photo to sort');
 
 section('The counts');
 ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText(' 99+ ') === '99+' && X.countText('Notes (4)', true) === '4' && X.countText('Invoices & Payments (12)', true) === '12');

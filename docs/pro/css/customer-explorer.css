@@ -100,6 +100,18 @@ html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display
 .cfe-file-needs { margin: 0; font-size: 13px; font-weight: 600; color: var(--ui-warn-text, var(--t)); }
 .cfe-badge { flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-xs, 4px); font: 700 12px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: var(--t); }
 .cfe-badge.is-shared { border-color: transparent; background: color-mix(in srgb, var(--green) 24%, transparent); }
+.cfe-cuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cfe-cut { flex: 0 1 auto; max-width: 180px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 600 14px/1.2 'Barlow', sans-serif; }
+.cfe-look { display: flex; gap: 8px; margin-left: auto; }
+.cfe-look .ui-chip { min-height: 40px; }
+.cfe-look .ui-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--orange) 26%, transparent); border-color: var(--orange); }
+.cfe-list.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; border-top: 0; }
+.cfe-list.is-grid > li { border-bottom: 0; min-width: 0; }
+.is-grid .cfe-file { position: relative; height: 100%; flex-direction: column; align-items: stretch; gap: 8px; padding: 6px; border-radius: var(--ui-radius-md, 8px); }
+.is-grid .cfe-thumb { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.is-grid .cfe-file-name { font-size: 14px; }
+.is-grid .cfe-badge { position: absolute; left: 12px; top: 12px; background: var(--s); }
+.is-grid .cfe-badge.is-shared { background: color-mix(in srgb, var(--green) 40%, var(--s)); }
 .cfe-more { width: 100%; min-height: 44px; margin-top: 12px; }
 .cfe-empty { padding: 24px 0; color: var(--m); }
 .cfe-pre { position: sticky; top: calc(var(--cfe-pin, 72px) + 16px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - var(--cfe-pin, 72px) - 32px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 14px; align-content: start; padding: 16px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-lg, 12px); background: var(--s); }
@@ -124,7 +136,7 @@ html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display
 .cfe-share-line { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--m); }
 .cfe-share-line:last-child { margin-bottom: 0; }
 html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
-:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary, .cfe-only .ui-chip, .cfe-more, .cfe-act):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
+:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary, .cfe-only .ui-chip, .cfe-look .ui-chip, .cfe-cut, .cfe-more, .cfe-act):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
 .cfe-row:focus-visible, .cfe-file:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: -2px; }
 
 @media (max-width: 1180px) and (min-width: 821px) {
@@ -181,7 +193,12 @@ html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
   .cfe-row { min-height: 48px; font-size: 15px; }
   .cfe-sub { min-height: 44px; }
   .cfe-file { padding: 10px 0; }
-  .cfe-only .ui-chip { min-height: 44px; }
+  .cfe-only .ui-chip, .cfe-look .ui-chip { min-height: 44px; }
+  .cfe-cut { min-height: 44px; font-size: 16px; flex: 1 1 130px; }
+  .cfe-look { flex: 1 1 100%; margin-left: 0; }
+  .cfe-list.is-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .is-grid .cfe-file { padding: 0 0 8px; }
+  .is-grid .cfe-badge { left: 6px; top: 6px; }
   html.cfe-sheet .cfe-pre { max-width: none; }
   html.cfe-drawer .cfe-shade { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay, 10000) - 1); background: color-mix(in srgb, var(--bg) 40%, rgba(0, 0, 0, .55)); }
   html.cfe-drawer body { overflow: hidden; }

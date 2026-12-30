@@ -8,6 +8,11 @@
  *   Documents            Internal, Shared, Reports and Notes: the same records seen four ways. The folder a file is in
  *                        is worked out when the page is read. Nothing is stored for it and no file moves.
  *
+ *   Photos               every photo as a grid or a list, filtered by when, where, damage and tag, and the shared set
+ *
+ * Photo numbers are not made here. With js/photo-numbers.js on the page (flag photoNumbers, its own switch) a photo
+ * reads "Internal #57" and "Shared #7", in its words; without it no number is shown at all.
+ *
  * Every row says INTERNAL or SHARED in words. The word follows the server's own rules (functions/portal.js,
  * functions/portal-doc-policy.js), not only the share switch: a carrier supplement stays internal whatever its switch says.
  *
@@ -83,6 +88,14 @@
   function photoItem(p) {
     return { key: 'photo:' + p.id, id: p.id, kind: 'photo', src: p, name: p.description || p.location || 'Photo', what: [p.phase, p.location].filter(Boolean).join(' · ') || 'Photo', date: ms(p.date || p.uploadedAt), report: false, shared: p.sharedWithHomeowner === true, via: p.sharedWithHomeowner === true ? 'switch' : '', can: true, needs: '', why: '' };
   }
+  /** pages/photo-review.js isReviewed: somebody has looked at it. p: the photo's own record. */
+  function photoSorted(p) { return p.phaseSource === 'stage' ? !!(p.phase && p.location) : !!p.phase; }
+  /** One line for all the photos nobody has sorted yet, not one each. */
+  function sortItem(n, date) { return { key: 'sort:photos', id: 'photos', kind: 'sort', src: {}, name: n + (n === 1 ? ' photo' : ' photos') + ' to sort', what: 'Photos', date: date, report: false, shared: false, via: '', can: false, needs: 'Not sorted yet', why: '' }; }
+  /** What a photo can be filtered by, as the words on it. */
+  var CUTS = [['phase', 'When', 'Any time'], ['location', 'Where', 'Anywhere'], ['damageType', 'Damage', 'Any damage'], ['tags', 'Tag', 'Any tag']];
+  function words(p, field) { var v = p[field]; return (Array.isArray(v) ? v : [v]).map(function (t) { return String(t == null ? '' : t).trim(); }).filter(Boolean); }
+  function passes(p, cut) { return CUTS.every(function (c) { return !cut[c[0]] || words(p, c[0]).indexOf(cut[c[0]]) !== -1; }); }
   /** functions/portal.js isSharedEstimate. */
   function estimateOut(e) { return e.sharedWithHomeowner === true || /^(sent|viewed|signed|declined|expired)$/.test(e.signatureStatus || '') || !!e.sentAt; }
   function estimateItem(e, name) {
@@ -103,7 +116,9 @@
   }
   /** Which files a list holds. A file can be in more than one, and is counted once in each. */
   function inList(x, id) {
+    if (x.kind === 'sort') return id === 'action';
     if (id === 'all') return true;
+    if (id === 'photos' || id === 'photos-shared') return x.kind === 'photo' && (id === 'photos' || x.shared);
     if (id === 'portal') return x.shared;
     if (id === 'action') return !!x.needs;
     if (id === 'docs-notes') return x.kind === 'note';
@@ -117,7 +132,7 @@
   }
   function newest(a, b) { return b.date - a.date; }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem, photoSorted: photoSorted, sortItem: sortItem, words: words, passes: passes };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDExplorerFiles) return;
 
   var w = window, d = document;
@@ -126,9 +141,9 @@
   var EMPTY = {
     all: 'Nothing on this customer yet.', portal: 'The customer’s portal shows none of these files yet.', action: 'Nothing is waiting on anyone.',
     documents: 'No documents yet. Create one, or upload a file.', 'docs-internal': 'No internal documents.', 'docs-shared': 'No document is shared with the customer.',
-    'docs-reports': 'No reports yet.', 'docs-notes': 'No notes yet.'
+    'docs-reports': 'No reports yet.', 'docs-notes': 'No notes yet.', photos: 'No photos yet. Upload some to start.', 'photos-shared': 'No photo is shared with the customer yet.'
   };
-  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates' };
+  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates', sort: 'camera' };
 
   function make(tag, cls, text) { var e = d.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function ico(n) { return typeof w.nbdIcon === 'function' ? w.nbdIcon(n, 18) : ''; }
@@ -137,6 +152,9 @@
   function viewer() { return !!(w.NBDRole && w.NBDRole.isViewer && w.NBDRole.isViewer()); }
   function narrow() { return w.innerWidth <= 1180; }
   function web(u) { return /^(https?:\/\/|blob:|data:image\/|\/)/i.test(u || ''); }
+  function numbers() { return w.NBDPhotoNumbers && w.NBDPhotoNumbers.label ? w.NBDPhotoNumbers : null; }
+  /** ["Internal #57", "Shared #7"] from photo-numbers.js, or nothing. The file name it adds is left off. */
+  function photoNumbers(p) { var N = numbers(); return N ? N.label(p).split(' · ').slice(0, 2).filter(function (t) { return t !== 'Not shared'; }) : []; }
   function find(key) { return items.filter(function (x) { return x.key === key; })[0] || null; }
 
   // ── the files ─────────────────────────────────────────────────────────
@@ -146,7 +164,13 @@
     (extra.envs || []).forEach(function (x) { if (x.status !== 'voided') out.push(envItem(x)); });
     (extra.reports || []).forEach(function (x) { out.push(reportItem(x)); });
     (extra.notes || []).forEach(function (x) { out.push(noteItem(x)); });
-    (w._allPhotos || []).forEach(function (x) { out.push(photoItem(x)); });
+    var L = numbers() && w.NBDPhotoNumbersLogic, left = (w._customerPhotos || []).filter(function (p) { return !photoSorted(p); });
+    (w._allPhotos || []).forEach(function (p) {
+      var x = photoItem(p);
+      if (L) x.via = (x.shared = L.isShared(p)) ? 'switch' : '';     // with numbers on, the shared set is what the portal shows
+      out.push(x);
+    });
+    if (left.length) out.push(sortItem(left.length, Math.max.apply(null, left.map(function (p) { return ms(p.uploadedAt || p.date); }))));
     (w._customerEstimates || []).forEach(function (x) { if (!(R.isJunkEstimate && R.isJunkEstimate(x))) out.push(estimateItem(x, R.estimateName ? R.estimateName(x) : '')); });
     var where = {}, live = {};
     (extra.folders || []).forEach(function (f) { live[f.id] = 1; });
@@ -241,6 +265,7 @@
   }
   function onMove(e) {
     var s = e.target, x = find(picked);
+    if (s.matches && s.matches('.cfe-cut')) { state(cur).cut[s.getAttribute('data-cut')] = s.value; state(cur).many = PAGE; draw(true); return; }
     if (!s.matches || !s.matches('.cfe-move-to') || !x) return;
     if (s.value !== '+') { if (s.value !== x.place) moveTo(x, s.value); return; }
     s.value = x.place;
@@ -248,7 +273,7 @@
   }
 
   // ── the list ──────────────────────────────────────────────────────────
-  function state(id) { return view[id] || (view[id] = { only: 'all', many: PAGE }); }
+  function state(id) { return view[id] || (view[id] = { only: 'all', many: PAGE, grid: /^photos/.test(id), cut: {} }); }
   function badge(x) { return make('span', 'cfe-badge' + (x.shared ? ' is-shared' : ''), x.shared ? 'SHARED' : 'INTERNAL'); }
   function thumb(x) {
     var u = x.kind === 'photo' && ((x.src.urls && (x.src.urls.thumb || x.src.urls.med)) || x.src.url), s = make('span', 'cfe-thumb');
@@ -259,37 +284,66 @@
     } else s.innerHTML = ico(ICON[x.kind] || 'docs');
     return s;
   }
-  function row(x) {
-    var li = make('li'), b = btn('cfe-file', '', { 'data-file': x.key }), mid = make('span', 'cfe-file-mid');
+  function row(x, grid) {
+    var li = make('li'), b = btn('cfe-file', '', { 'data-file': x.key }), mid = make('span', 'cfe-file-mid'), num = x.kind === 'photo' ? photoNumbers(x.src) : [];
     b.classList.toggle('is-on', x.key === picked);
     if (x.key === picked) b.setAttribute('aria-current', 'true');
     mid.appendChild(make('span', 'cfe-file-name', x.name));
-    mid.appendChild(make('span', 'cfe-file-sub', [x.what, day(x.date)].concat(x.signed ? ['Signed'] : []).join(' · ')));
+    mid.appendChild(make('span', 'cfe-file-sub', num.concat(grid ? [] : [x.what, day(x.date)], x.signed ? ['Signed'] : []).join(' · ')));
     if (x.needs) mid.appendChild(make('span', 'cfe-file-needs', x.needs));
     b.appendChild(thumb(x));
     b.appendChild(mid);
-    b.appendChild(badge(x));
+    if (x.kind !== 'sort') b.appendChild(badge(x));
     li.appendChild(b);
     return li;
   }
   function draw(keep) {
     var st = state(cur), hold = keep && d.activeElement && d.activeElement.getAttribute && box.contains(d.activeElement) ? d.activeElement.getAttribute('data-file') : null;
     var all = items.filter(function (x) { return inList(x, cur); });
-    var hits = all.filter(function (x) { return st.only === 'all' || (st.only === 'shared') === x.shared; });
+    var pics = /^photos/.test(cur), hits = all.filter(function (x) { return (!pics || passes(x.src, st.cut)) && (st.only === 'all' || (st.only === 'shared') === x.shared); });
     var mixed = all.some(function (x) { return x.shared; }) && all.some(function (x) { return !x.shared; });
     var bar = box.querySelector('.cfe-only'), ul = box.querySelector('.cfe-list'), more = box.querySelector('.cfe-more'), none = box.querySelector('.cfe-empty');
     bar.hidden = !mixed && st.only === 'all';
     Array.prototype.forEach.call(bar.children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-only') === st.only)); });
+    cuts(all, st, pics);
+    ul.classList.toggle('is-grid', pics && st.grid);
     ul.textContent = '';
-    hits.slice(0, st.many).forEach(function (x) { ul.appendChild(row(x)); });
+    hits.slice(0, st.many).forEach(function (x) { ul.appendChild(row(x, pics && st.grid)); });
     more.hidden = hits.length <= st.many;
     more.textContent = 'Show more (' + (hits.length - Math.min(st.many, hits.length)) + ' left)';
     none.hidden = !!hits.length;
-    none.textContent = all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
+    none.textContent = all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
     if (hold) { var h = ul.querySelector('[data-file="' + hold + '"]'); if (h) h.focus({ preventScroll: true }); }
     var x = picked && find(picked);
     if (!x || !inList(x, cur)) { if (!sheet) { picked = ''; paintPreview(null); } else if (!x) ctx.back(); }
     else if (keep) paintPreview(x, true);
+  }
+
+  /** Photos: grid or list, and one picker for each kind of word at least two photos differ in. */
+  function cuts(all, st, pics) {
+    var box2 = box.querySelector('.cfe-cuts'), held = box2.contains(d.activeElement) && d.activeElement.getAttribute('data-cut');
+    box2.hidden = !pics || !all.length;
+    box2.textContent = '';
+    if (box2.hidden) return;
+    CUTS.forEach(function (c) {
+      var seen = {};
+      all.forEach(function (x) { words(x.src, c[0]).forEach(function (t) { seen[t] = 1; }); });
+      var list = Object.keys(seen).sort();
+      if (st.cut[c[0]] && !seen[st.cut[c[0]]]) st.cut[c[0]] = '';
+      if (list.length < 2 && !st.cut[c[0]]) return;
+      var s = make('select', 'cfe-cut');
+      s.setAttribute('data-cut', c[0]);
+      s.setAttribute('aria-label', c[1]);
+      [''].concat(list).forEach(function (t) { var o = make('option', '', t || c[2]); o.value = t; s.appendChild(o); });
+      s.value = st.cut[c[0]] || '';
+      box2.appendChild(s);
+    });
+    var g = make('div', 'cfe-look');
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', 'Show photos as');
+    [['grid', 'Grid'], ['list', 'List']].forEach(function (o) { g.appendChild(btn('ui-chip', o[1], { 'data-look': o[0], 'aria-pressed': String((o[0] === 'grid') === st.grid) })); });
+    box2.appendChild(g);
+    if (held) { var h = box2.querySelector('[data-cut="' + held + '"]'); if (h) h.focus({ preventScroll: true }); }
   }
 
   // ── the preview ───────────────────────────────────────────────────────
@@ -298,7 +352,10 @@
     if (x.kind === 'doc' && s.size != null) out.push(['Size', s.size > 1048576 ? (s.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(s.size / 1024)) + ' KB']);
     if (x.kind === 'note' && s.createdBy) out.push(['By', s.createdBy]);
     if (x.signed) out.push(['Signed', day(ms(s.bothSignedAt || s.signedAt))]);
-    if (x.kind === 'photo' && s.category) out.push(['About', s.category]);
+    if (x.kind === 'photo') {
+      photoNumbers(s).forEach(function (n) { out.push(['Number', n]); });
+      [['About', s.category], ['Where', s.location], ['Damage', s.damageType], ['Tags', words(s, 'tags').join(', ')]].forEach(function (f) { if (f[1]) out.push(f); });
+    }
     return out;
   }
   /** The page's own buttons for this paper (sign your side, turn off the signing link, send for review, remove). */
@@ -328,6 +385,7 @@
       a = make('a', 'btn btn-orange cfe-act', 'Open'); a.href = '/pro/esign-setup?lead=' + encodeURIComponent(w._customerId) + '&env=' + encodeURIComponent(x.id); return a;
     }
     if (x.kind === 'photo') return btn('btn btn-orange cfe-act', 'Full screen', { 'data-cfe-do': 'photo' });
+    if (x.kind === 'sort') { a = make('a', 'btn btn-orange cfe-act', 'Review & Sort'); a.href = '/pro/photo-review?id=' + encodeURIComponent(w._customerId); return a; }
     if (x.kind === 'estimate') return btn('btn btn-orange cfe-act', 'Go to Estimates', { 'data-cfe-do': 'estimates' });
     if (x.kind === 'report' && web(s.htmlUrl)) { a = make('a', 'btn btn-orange cfe-act', 'Open'); a.href = s.htmlUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
     return null;
@@ -356,6 +414,7 @@
   function look(x, into) {
     var s = x.src, put = function (el) { into.textContent = ''; into.appendChild(el); }, isPdf = /\.pdf$/i.test(s.name || '') || !!s.pdfPath;
     if (x.kind === 'note') { put(make('div', 'cfe-note', s.text || '')); return; }
+    if (x.kind === 'sort') { put(say('These photos have no before, during or after yet, or nobody has said where they were taken.')); return; }
     if (x.kind === 'estimate') { put(say('Open Estimates to see the lines, change it or send it.')); return; }
     if (x.kind === 'env') { put(say(x.signed ? 'Open the signed copy to read it.' : x.needs + '.')); return; }
     if (x.kind === 'photo' || (s.url && /\.(jpe?g|png|webp|gif|svg)$/i.test(s.name || ''))) {
@@ -399,15 +458,16 @@
     top.appendChild(btn('cfe-x cfe-pre-x', '', { 'data-cfe-shut': '', 'aria-label': 'Close the preview' }));
     top.firstChild.innerHTML = ico('close');
     top.appendChild(h);
-    top.appendChild(badge(x));
+    if (x.kind !== 'sort') top.appendChild(badge(x));
     if (x.needs) foot.appendChild(make('p', 'cfe-file-needs', x.needs));
     facts(x).forEach(function (f) { dl.appendChild(make('dt', '', f[0])); dl.appendChild(make('dd', '', f[1])); });
-    foot.appendChild(dl);
+    if (x.kind !== 'sort') foot.appendChild(dl);
     var mv = mover(x);
     if (mv) foot.appendChild(mv);
-    foot.appendChild(sharing(x));
+    if (x.kind !== 'sort') foot.appendChild(sharing(x));
     var o = opener(x);
     if (o) acts.appendChild(o);
+    if (x.kind === 'photo' && !viewer()) acts.appendChild(btn('btn btn-ghost cfe-act', 'Edit or sort', { 'data-cfe-do': 'edit' }));
     if (!viewer()) ownButtons(x).forEach(function (b) { acts.appendChild(b); });
     if (acts.childNodes.length) foot.insertBefore(acts, foot.firstChild);
     if (held) { var f = p.querySelector('[' + held + ']'); if (f) f.focus({ preventScroll: true }); }
@@ -467,6 +527,7 @@
     var isDoc = b.hasAttribute('data-doc-homeowner-share'), id = b.getAttribute(isDoc ? 'data-doc-homeowner-share' : 'data-arg');
     var x = find((isDoc ? 'doc:' : 'photo:') + id);
     if (!x || !x.can) return;
+    if (!isDoc && x.via === 'switch' && numbers()) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }   // photo-numbers.js asks its own, better question
     var on = x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
     var ask = on ? 'Stop sharing ' + what + '?\n\nIt comes off the customer’s portal. A copy they already saved stays with them.'
       : 'Share ' + what + ' with the customer?\n\nOnly this ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. No email or text goes out.';
@@ -480,10 +541,17 @@
     });
   }
   function onClick(e) {
-    var t = e.target.closest && e.target.closest('[data-file], [data-only], .cfe-more, [data-cfe-shut], [data-cfe-do]');
+    var t = e.target.closest && e.target.closest('[data-file], [data-only], [data-look], .cfe-more, [data-cfe-shut], [data-cfe-do]');
     if (!t || !box.contains(t)) return;
     if (t.hasAttribute('data-file')) { pick(t.getAttribute('data-file')); return; }
     if (t.hasAttribute('data-only')) { state(cur).only = t.getAttribute('data-only'); state(cur).many = PAGE; draw(); return; }
+    if (t.hasAttribute('data-look')) {
+      state(cur).grid = t.getAttribute('data-look') === 'grid';
+      draw();
+      var again = box.querySelector('[data-look="' + t.getAttribute('data-look') + '"]');
+      if (again) again.focus({ preventScroll: true });
+      return;
+    }
     if (t.classList.contains('cfe-more')) {
       var had = state(cur).many;
       state(cur).many += PAGE;
@@ -497,7 +565,11 @@
     if (!x) return;
     if (how === 'estimates') ctx.open('estimates');
     else if (how === 'env') { Array.prototype.some.call(d.querySelectorAll('#esignEnvelopeList [data-esign-open]'), function (b) { if (b.getAttribute('data-esign-open') !== x.src.signedPath) return false; b.click(); return true; }); }
-    else if (how === 'photo' && w.openPhotoLightbox) { var a = w._allPhotos || []; w.openPhotoLightbox(x.src.url, x.src.description, a, a.indexOf(x.src)); }
+    else if (how === 'edit') {
+      ctx.open('photos-tools');
+      var tile = d.querySelector('#photosByPhase [data-photo-id="' + x.id + '"]');
+      if (tile) tile.scrollIntoView({ block: 'center' });
+    } else if (how === 'photo' && w.openPhotoLightbox) { var a = w._allPhotos || []; w.openPhotoLightbox(x.src.url, x.src.description, a, a.indexOf(x.src)); }
   }
   function onKey(e) {
     var p = box.querySelector('.cfe-pre');
@@ -510,7 +582,9 @@
     }
     if (!e.target.matches || !e.target.matches('.cfe-file')) return;
     var rows = Array.prototype.slice.call(box.querySelectorAll('.cfe-file')), at = rows.indexOf(e.target);
-    var to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : null;
+    var g = box.querySelector('.cfe-list.is-grid'), step = 1;
+    if (g) { var y = rows[0].offsetTop; step = rows.filter(function (b) { return b.offsetTop === y; }).length || 1; }
+    var to = e.key === 'ArrowDown' ? at + step : e.key === 'ArrowUp' ? at - step : g && e.key === 'ArrowRight' ? at + 1 : g && e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : null;
     if (to === null || !rows[to]) return;
     e.preventDefault();
     rows[to].focus();
@@ -527,6 +601,7 @@
     only.setAttribute('aria-label', 'Show');
     [['all', 'All'], ['internal', 'Internal'], ['shared', 'Shared']].forEach(function (o) { only.appendChild(btn('ui-chip', o[1], { 'data-only': o[0], 'aria-pressed': 'false' })); });
     pre.setAttribute('aria-label', 'Preview');
+    left.appendChild(make('div', 'cfe-cuts'));
     left.appendChild(only);
     left.appendChild(make('ul', 'cfe-list'));
     left.appendChild(btn('btn btn-ghost cfe-more', 'Show more'));

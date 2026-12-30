@@ -34,7 +34,9 @@
     { id: 'docs-reports', label: 'Reports', icon: 'clipboard', group: 'files', in: 'documents', list: 1 },
     { id: 'docs-notes', label: 'Notes', icon: 'note', group: 'files', in: 'documents', list: 1 },
     { id: 'docs-tools', label: 'Templates & Signing', icon: 'edit', group: 'files', in: 'documents', tab: '#documentsTab' },
-    { id: 'photos', label: 'Photos', icon: 'camera', group: 'files', tab: '#photosTab', dup: '.cpo-photos', count: '#navCountPhotos', pill: 1 },
+    { id: 'photos', label: 'Photos', icon: 'camera', group: 'files', list: 1, dup: '.cpo-photos', pill: 1 },
+    { id: 'photos-shared', label: 'Shared Portal Set', icon: 'photos', group: 'files', in: 'photos', list: 1 },
+    { id: 'photos-tools', label: 'Edit & Sort', icon: 'edit', group: 'files', in: 'photos', tab: '#photosTab' },
     { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', tab: '#callsTab', count: '#navCountCalls', pill: 1 },
     { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', tab: '#voiceTab' },
     { id: 'timeline', label: 'Activity Timeline', icon: 'clock', group: 'files', tab: '#timelineTab' },
@@ -279,6 +281,7 @@
     ui.head.querySelector('.cfe-group').textContent = (s.in ? find(s.in).label : GROUPS.filter(function (g) { return g[0] === s.group; })[0][1]);
     ui.head.querySelector('.cfe-acts').innerHTML = cur === 'docs-notes' ? '<button type="button" class="btn btn-ghost" data-cfe-go="notes">Add a note</button>'
       : s.own ? (w.NBDExplorerFiles && w.NBDExplorerFiles.canFile() ? '<button type="button" class="btn btn-ghost" data-cfe-rename>Rename folder</button>' : '')
+      : cur === 'photos' ? '<button type="button" class="btn btn-ghost" data-action="openUploadModal">Upload photos</button>'
       : cur === 'documents' || s.in === 'documents' && s.list ? '<button type="button" class="btn btn-ghost" data-action="openDocCreateModal">Create document</button>' : '';
     all('[data-cfe]').forEach(function (a) {
       var is = a.getAttribute('data-cfe') === cur;
@@ -325,11 +328,15 @@
     if (how.focus) ui.head.querySelector('.cfe-title').focus({ preventScroll: true });
   }
 
-  /** The section holding this part of the page, opened if it is not. True when it had to be. */
+  /** The section holding this part of the page. "Go to Photos" means the photos, not the tools that sort them. */
+  function placeOf(el) {
+    var hit = el && ui.box.contains(el) ? blocks().filter(function (b) { return b.id && b.el.contains(el); })[0] : null;
+    return !hit ? null : hit.el === el && find(hit.id).in || hit.id;
+  }
+  /** Opened if it is not. True when it had to be. */
   function reveal(el) {
-    if (!on || !el || !ui.box.contains(el)) return false;
-    var hit = blocks().filter(function (b) { return b.id && b.el.contains(el); })[0];
-    var id = hit ? hit.id : null;
+    if (!on || !el) return false;
+    var id = placeOf(el);
     if (!id || id === cur) return false;
     open(id, { stay: true });
     return true;
@@ -446,8 +453,7 @@
     if (w.ResizeObserver) { var ro = new ResizeObserver(measure); ro.observe(ui.bar); ro.observe(ui.pills); off.push(function () { ro.disconnect(); }); }
     facts();
     measure();
-    var h = w.location.hash.length > 1 ? $(w.location.hash.slice(1)) : null, hit = h && ui.box.contains(h) ? blocks().filter(function (b) { return b.id && b.el.contains(h); })[0] : null;
-    var st = w.history.state || {}, id = hit ? hit.id : sectionFrom(w.location.search) || START;
+    var st = w.history.state || {}, id = placeOf(w.location.hash.length > 1 ? $(w.location.hash.slice(1)) : null) || sectionFrom(w.location.search) || START;
     open(id, { push: false, first: true, y: st.cfe === id ? st.cfeY || 0 : 0 });
     w.history.replaceState(state(id), '', href(id) + w.location.hash);
     lists();

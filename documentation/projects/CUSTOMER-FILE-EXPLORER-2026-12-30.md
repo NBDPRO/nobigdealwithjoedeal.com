@@ -57,7 +57,8 @@ works here too, and a panel added later turns up in Overview by itself.
    Needs Action. Calls join All Files in 5.
 3. **The customer's own folders** under Documents and Move to folder: a new Firestore location, with rules and rule
    tests.
-4. Photos as folders, sharing one at a time. Numbers only once #3903 is in.
+4. **Photos as folders**: a grid or a list with filters, the shared set, sharing one at a time, and photos nobody
+   sorted as one line in Needs Action. Numbers show only while #3903's own switch (`photoNumbers`) is on, in its words.
 5. Calls with their recording, transcript, summary and promises; Transcripts; Recordings; the filtered timeline.
 6. Search, large jobs and the ten acceptance checks.
 
