@@ -12,7 +12,7 @@
  * don't get it.
  *
  * The texting box below is the site's one consent wording, word for word
- * (functions/tcpa-consent.js v3, tests/tcpa-consent.test.js). Never edit it here.
+ * (functions/tcpa-consent.js v4, tests/tcpa-consent.test.js). Never edit it here.
  *
  * Same browser floor as nbd-nav.js: no optional chaining, no nullish coalescing.
  */
