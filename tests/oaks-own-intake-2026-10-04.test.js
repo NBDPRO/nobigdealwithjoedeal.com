@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { parseTags } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const OAKS = path.join(ROOT, 'docs', 'sites', 'oaks');
@@ -236,6 +237,15 @@ function textOf(nodes) {
     'privacy page no longer claims the form only composes an email');
   ok(/own customer records/.test(privacy) && /automated check/.test(privacy),
     'privacy page describes our own intake and the spam check');
+
+  // 2026-12-29 (J-114, Joe: "Draft it"): the pages offer to document storm damage, not to help with a claim,
+  // and repair shingles are compatible ones, never a promised match.
+  // Every element's own words plus every attribute (meta descriptions, alt text), and the structured data.
+  const CLAIM_HELP = /insurance claim|claims process|insurance process|maximize their coverage|adjuster|deductible|match your existing materials/i;
+  const oaksPages = fs.readdirSync(OAKS).concat(fs.readdirSync(path.join(OAKS, 'services')).map((n) => 'services/' + n)).filter((p) => /\.html$/.test(p));
+  const claimPages = oaksPages.filter((p) => parseTags(fs.readFileSync(path.join(OAKS, p), 'utf8')).all
+    .some((el) => [el.text, ...Object.values(el.attrs)].some((v) => CLAIM_HELP.test(String(v)))));
+  ok(oaksPages.length > 5 && claimPages.length === 0, 'no page offers help with an insurance claim, or promises to match the old materials ' + claimPages.join(', '));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
