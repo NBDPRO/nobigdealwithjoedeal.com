@@ -76,6 +76,7 @@ const AUTOMATIONS = Object.freeze({
   ai_reply:           { label: 'AI reply (rep approved)',        channel: 'sms',   risk: 'MED',  customer: true,  auto: false, campaign: 'registered', perDay: 100 },
   storm_alert:        { label: 'Storm alert text',               channel: 'sms',   risk: 'HIGH', customer: true,  auto: true,  campaign: 'registered', perDay: 2000 },
   lead_ack_text:      { label: 'Estimate-request ack text',      channel: 'sms',   risk: 'HIGH', customer: true,  auto: true,  campaign: 'registered', perDay: 100 },
+  opt_in_confirm_text:{ label: 'Opt-in confirmation text',       channel: 'sms',   risk: 'HIGH', customer: true,  auto: true,  campaign: 'outside',    perDay: 100 },
   missed_call_text:   { label: 'Missed-call auto text',          channel: 'sms',   risk: 'HIGH', customer: true,  auto: true,  campaign: 'outside',    perDay: 50 },
   review_ask_text:    { label: 'Review ask text',                channel: 'sms',   risk: 'HIGH', customer: true,  auto: true,  campaign: 'outside',    perDay: 50 },
   owner_lead_alert_sms:   { label: 'New-lead text to owner',     channel: 'sms',   risk: 'LOW',  customer: false, auto: true,  campaign: 'manual',     perDay: 60 },
@@ -103,6 +104,7 @@ const INVENTORY = Object.freeze([
   { id: 'S5', label: 'Storm alert texts (NWS half)', seen: 'yes', via: 'storm_alerts_sent claims' },
   { id: 'S6', label: 'Storm Watch subscriber texts', seen: 'yes', via: 'storm_alerts_sent claims' },
   { id: 'S7', label: 'Estimate-request ack text', seen: 'yes', via: 'ackSmsSentAt on the public lead' },
+  { id: 'S18', label: 'Opt-in confirmation text', seen: 'yes', via: 'optInConfirmSentAt on the public lead' },
   { id: 'S8', label: 'Missed-call auto text', seen: 'yes', via: 'missed_call_autotext claims' },
   { id: 'S9', label: 'Review ask text', seen: 'yes', via: 'leads.reviewAutoAsk' },
   { id: 'S10', label: 'New-lead text to owner', seen: 'yes', via: 'alert_outbox' },
@@ -428,6 +430,11 @@ function fromLeadStamps(collection, id, d) {
       outcome: 'sent', toKey: phoneKey(phone), toDisplay: maskPhone(phone), templateId: 'lead_ack_sms', text: 'Got your estimate request',
       consent: consentOf(d) })));
   }
+  if (d.optInConfirmSentAt) {
+    out.push(base(Object.assign({}, common, { id: 'optin_sms_' + collection + '_' + id, channel: 'sms', automation: 'opt_in_confirm_text', atMs: toMs(d.optInConfirmSentAt),
+      outcome: 'sent', toKey: phoneKey(phone), toDisplay: maskPhone(phone), templateId: 'opt_in_confirm', text: "You're subscribed to the texts you requested",
+      consent: consentOf(d) })));
+  }
   if (d.followUpEmailSentAt) {
     out.push(base(Object.assign({}, common, { id: 'fu_em_' + collection + '_' + id, channel: 'email', automation: 'lead_followup_email', atMs: toMs(d.followUpEmailSentAt),
       outcome: str(d.followUpEmailStatus) === 'failed' ? 'failed' : 'sent', toKey: str(d.email).trim().toLowerCase(), toDisplay: maskEmail(d.email),
@@ -716,7 +723,7 @@ function controlsFrom(input) {
 
 /** automation (this page) -> keys in messaging_controls/automations; any one true enables it. */
 const AUTOMATION_CONTROL_KEYS = Object.freeze({
-  storm_alert: ['stormText', 'stormNwsText'], lead_ack_text: ['leadAckSms'], lead_ack_email: ['leadAckEmail'], lead_followup_email: ['leadFollowupEmail'],
+  storm_alert: ['stormText', 'stormNwsText'], lead_ack_text: ['leadAckSms'], opt_in_confirm_text: ['optInConfirmText'], lead_ack_email: ['leadAckEmail'], lead_followup_email: ['leadFollowupEmail'],
   review_ask_text: ['reviewAskAutoText'], review_ask_email: ['reviewAskAutoEmail'], missed_call_text: ['missedCallAutotext'],
   portal_moment_email: ['portalMomentEmail'], signed_copy_email: ['signedCopyEmail'],
 });

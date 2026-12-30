@@ -57,7 +57,7 @@ const smsText = visible(sms);
 
 ok('T2 canonical is https://nobigdealwithjoedeal.com/terms', /<link rel="canonical" href="https:\/\/nobigdealwithjoedeal\.com\/terms">/.test(raw));
 ok('T3 page is indexable (no robots noindex)', !/<meta name="robots"[^>]*noindex/i.test(raw));
-ok('T4 "Last updated: November 27, 2026" line (payment + emergency terms, 2026-11-27)', /Last updated: November 27, 2026/.test(text));
+ok('T4 "Last updated: December 29, 2026" line (missed-call texts, 2026-12-29)', /Last updated: December 29, 2026/.test(text));
 ok('S15 an unchecked box means no automatic texts; only Storm Alerts requires it', /do not send you automatic texts/.test(text) && /Storm Alerts signup is the one form where the box is required/.test(text));
 ok('T5 legal name + DBA: No Big Deal Solutions LLC (DBA No Big Deal Home Solutions)', /No Big Deal Solutions LLC,? (\(DBA|doing business as) No Big Deal Home Solutions/.test(text));
 
@@ -68,7 +68,7 @@ ok('S16 the SMS section names the LLC with its d/b/a and links /sms-program (202
 ok('S17 opt-in is by the website box only (no "texting us first" path)', !/texting us first|text us first/i.test(smsText));
 // [30559] program description — the campaign's use cases.
 const USES = [/appointment confirmations and reminders/i, /estimate and project updates/i, /invoice and payment notices/i,
-  /replies to questions/i, /storm-damage inspection reminders[^.]*opted in/i, /storm alerts[^.]*Storm Alerts/i];
+  /replies to questions/i, /automatic text if we miss a call[^.]*when the box you checked says so/i, /storm-damage inspection reminders[^.]*opted in/i, /storm alerts[^.]*Storm Alerts/i];
 const missingUses = USES.filter((re) => !re.test(smsText)).map(String);
 ok('S3 [30559] program description lists every campaign use case', missingUses.length === 0, missingUses.join(' | '));
 ok('S4 [30558] "Message frequency varies"', /Message frequency varies/.test(smsText));
