@@ -40,9 +40,12 @@
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
- *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
+ *   roofCheckPhotos     → roofcheck           (js/photo-lists-data.js, js/roof-check-photos.js: the photos a
  *                                              roof check needs, by slope and part, on the job's Photos tab,
  *                                              2026-12-28)
+ *   jobPhotoLists       → photolists          (the same two files, and js/photo-lists-settings.js: six photo
+ *                                              lists, the right one on each job, and the company's own
+ *                                              version of each in Settings > Company, 2026-12-29)
  *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
  *                                              wrong to the job template proposal in the
  *                                              customer's email, J-075, 2026-12-26)
@@ -55,6 +58,9 @@
  *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
+ *   fasterPhotos        → photofast           (js/photo-fast.js: picks that stay from shot to shot, a GPS pill, the
+ *                                              job near you, and picked photos sorted by where they were taken,
+ *                                              2026-12-29; the customer page loads it from its photo picker)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -95,11 +101,13 @@
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
-    roofcheck: ['js/roof-check-photos.js?v=1'],
+    roofcheck: ['js/photo-lists-data.js?v=1', 'js/roof-check-photos.js?v=1'],
+    photolists: ['js/photo-lists-data.js?v=1', 'js/photo-lists-settings.js?v=1', 'js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
-    subcoverage: ['js/sub-coverage.js?v=2']
+    subcoverage: ['js/sub-coverage.js?v=2'],
+    photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -117,10 +125,12 @@
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
     roofCheckPhotos: 'roofcheck',
+    jobPhotoLists: 'photolists',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
-    subCoverage: 'subcoverage'
+    subCoverage: 'subcoverage',
+    fasterPhotos: 'photofast'
   };
   var requested = {};
 
