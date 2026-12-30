@@ -821,8 +821,8 @@
     { value: 'economy', label: 'Economy — 1-Year Labor + Mfr Standard Limited (no system warranty)' },
     { value: 'good',   label: 'Good — 5-Year Labor + Mfr per package' },
     { value: 'better', label: 'Better — 10-Year Labor + Mfr per package (transferable)' },
-    { value: 'best',   label: 'Best — 20-Year Labor + Mfr per package (fully transferable + inspection)' },
-    { value: 'beyond', label: 'Beyond — 20-Year Labor + TAMKO HailGuard hail warranty (fully transferable + inspection)' }
+    { value: 'best',   label: 'Best — 20-Year Labor + Mfr per package (fully transferable + annual Roof Check)' },
+    { value: 'beyond', label: 'Beyond — 20-Year Labor + TAMKO HailGuard hail warranty (fully transferable + annual Roof Check)' }
   ];
 
   // The tier's workmanship sentence: estimate-config.js tierWarrantyText when
@@ -835,8 +835,8 @@
       economy: '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
       good:    '5-year written workmanship (labor) warranty; does not transfer on sale of property; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
       better:  '10-year written workmanship (labor) warranty; transferable to one subsequent owner within 30 days of sale; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
-      best:    '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
-      beyond:  '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply).'
+      best:    '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy Roof Check included; GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply).',
+      beyond:  '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy Roof Check included; plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply).'
     })[tier] || 'Written workmanship (labor) warranty per your package — see your estimate.';
   }
   // A roof that is not GAF shingles (tenant-rules.js) drops the System Plus part.
@@ -2545,8 +2545,8 @@
       { id: 'economy', name: 'Economy', tag: '1-Year Labor',              desc: '1-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
       { id: 'good',   name: 'Standard',  tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
       { id: 'better', name: 'Preferred', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
-      { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
-      { id: 'beyond', name: 'Beyond', tag: '20-Year Labor + HailGuard',   desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. TAMKO HailGuard shingles with TAMKO\'s hail warranty.' }
+      { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual Roof Check. Manufacturer warranty per package.' },
+      { id: 'beyond', name: 'Beyond', tag: '20-Year Labor + HailGuard',   desc: '20-year written workmanship (labor) warranty, fully transferable + annual Roof Check. TAMKO HailGuard shingles with TAMKO\'s hail warranty.' }
     ];
     var cur = (value || 'better').toLowerCase();
     var cards = tiers.map(function (t) {

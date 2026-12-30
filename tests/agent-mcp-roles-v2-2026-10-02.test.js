@@ -70,7 +70,7 @@ function ok(label, cond, detail) {
     if (w.workmanshipYears && !new RegExp(w.workmanshipYears + '-year').test(t.warranty)) return false;
     if (w.transferable === false && !/not transferable/.test(t.warranty)) return false;
     if (w.transferWindowDays && !new RegExp(w.transferWindowDays + ' days').test(t.warranty)) return false;
-    if (w.inspection && !/inspection|Elite warranty/.test(t.warranty)) return false;
+    if (w.inspection && !/annual Roof Check|Elite warranty/.test(t.warranty)) return false;
     if (w.hailWarranty && !/hail/.test(t.warranty)) return false;
     return true;
   }));

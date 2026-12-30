@@ -717,7 +717,7 @@
     let warrantyText = termYears
       ? 'Written workmanship warranty: our team guarantees the quality of installation for ' + (termYears === 1 ? 'one (1) year' : termYears + ' years') + ' from the issue date. If any defect in workmanship causes a leak or failure within that period, we will repair it at no cost to you.'
       : 'Written workmanship warranty: per your package — see your estimate.';
-    if (w.inspection) warrantyText += ' Includes priority service response and annual courtesy inspections.';
+    if (w.inspection) warrantyText += ' Includes priority service response and an annual courtesy Roof Check (a yearly inspection of the roof).';
     // Transferability is tier-driven by default; the rep-selected checkbox
     // (d.transferable) can only ADD transferability on top of the tier's
     // own default, never take away what the tier already promises.
