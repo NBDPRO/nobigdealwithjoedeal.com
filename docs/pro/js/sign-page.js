@@ -155,6 +155,7 @@
     frame.addEventListener('load', function () {
       hideMsg();
       foot.style.display = 'flex';
+      if (window.NBDViewBeacon) window.NBDViewBeacon.page('sign', token); // time on screen (J-129)
     }, { once: true });
   }
 
