@@ -264,7 +264,7 @@ const linkOf = (token) => W.docs['crew_photo_links/' + L.sha256(token)];
   const rules = read('firestore.rules');
   const ph = rules.slice(rules.indexOf('match /photos/{photoId}'), rules.indexOf('ALERT OUTBOX'));
   ok('rules: no browser may file a photo as the crew\'s', /allow create[\s\S]*get\('source', ''\) != 'crew_link'/.test(ph) && L.SOURCE === 'crew_link');
-  ok('rules: nor turn one into it, or rename the crew', /didNotChange\(\[[^\]]*'source'[^\]]*'crewName', 'crewLinkId'\]\)/.test(ph));
+  ok('rules: nor turn one into it, or rename the crew', /didNotChange\(\[[^\]]*'source'[^\]]*'crewName', 'crewLinkId'[^\]]*\]\)/.test(ph));
   ok('rules: the links are closed to every browser', /match \/crew_photo_links\/\{tokenHash\} \{\s*allow read, write: if false;/.test(rules));
   const fb = JSON.parse(read('firebase.json')).hosting;
   const rw = fb.rewrites.find((x) => x.source === '/api/crew-photos');
