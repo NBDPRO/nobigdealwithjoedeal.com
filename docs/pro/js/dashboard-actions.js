@@ -837,7 +837,7 @@ function goTo(name, params = {}) {
     }
     // Claim outcomes (2026-12-17): win/loss from the carrier-response logs. Its file
     // (claim-evidence-log.js) is not on the boot path; it loads the first time Reports opens.
-    Promise.resolve(window.ClaimOutcomes || !window.ScriptLoader ? 0 : ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1'))
+    Promise.resolve(window.ClaimOutcomes || !window.ScriptLoader ? 0 : ScriptLoader.load('/pro/js/claim-evidence-log.js?v=2'))
       .then(function () { window.ClaimOutcomes && ClaimOutcomes.render('claimOutcomesPanel'); }, function () {});
     // Package mix / losses by reason / results per storm (2026-10-04).
     if (window.NBDReportsNumbers) { try { window.NBDReportsNumbers.render(); } catch (e) { console.warn('[reports] numbers panel failed', e); } }
@@ -3268,10 +3268,14 @@ function editCardDetails() {
         return !!(el && el.classList.contains('open') && !el.hidden);
       });
       const lid = (_detailOpen ? window._cardDetailLeadId : '') || window._currentPhotoLeadId || window._customerId || '';
-      if (lid && window.PhotoEngine && typeof window.PhotoEngine.uploadFromFile === 'function') {
+      if (lid) {
         if (typeof showToast === 'function') showToast('Uploading photo…', 'info');
-        await window.PhotoEngine.uploadFromFile(lid, file);
-        if (typeof showToast === 'function') showToast('✓ Photo saved to the customer’s gallery', 'success');
+        // Not the stub: it answers before anything is saved.
+        const ready = () => window.PhotoEngine && typeof window.PhotoEngine.uploadFiles === 'function';
+        if (!ready() && window.ScriptLoader) await window.ScriptLoader.loadBundle('photos');
+        if (!ready()) throw new Error('photo tools did not load');
+        const r = await window.PhotoEngine.uploadFiles(lid, [file]);
+        if (typeof showToast === 'function') showToast(r.text, r.kind);
         return;
       }
 

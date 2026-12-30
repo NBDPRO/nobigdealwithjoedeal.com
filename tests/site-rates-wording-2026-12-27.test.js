@@ -3,8 +3,8 @@
  * a claim does to insurance rates, and no job write-up sells matching (J-080).
  *
  * The Fairfield page said one weather claim "typically does not raise rates".
- * Nobody but the insurer can say that, so the answer sends people to their
- * agent or insurer. The Franklin job, an insurance job, said matching an aged
+ * Nobody but the insurer can say that, so the answer sent people to their
+ * agent or insurer, and since 2026-12-29 (J-114) the question is off the page. The Franklin job, an insurance job, said matching an aged
  * roof is most of the skill; claims work never argues matching.
  *
  * Run: node tests/site-rates-wording-2026-12-27.test.js
@@ -12,6 +12,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { parseTags } = require('./lib/src-kit');
 const DOCS = path.join(__dirname, '..', 'docs');
 
 let passed = 0, failed = 0;
@@ -42,14 +43,16 @@ ok('the scan covers the public site (> 300 files)', files.length > 300, 'files='
 const found = files.flatMap((f) => hit(fs.readFileSync(f, 'utf8')).map((m) => path.relative(DOCS, f) + ': "' + m + '"'));
 ok('no public page carries the old lines', found.length === 0, found.join('\n      '));
 
+// 2026-12-29 (J-114, Joe): the insurance pages give no claim advice at all, so
+// the rates question came off these pages, copy and structured data alike.
+const ASKS_RATES = /insurance rates|raise my (rates|premium)/i;
 for (const page of ['storm-damage-fairfield-oh', 'storm-damage-mt-orab-oh', 'storm-damage-lexington-ky']) {
-  const html = fs.readFileSync(path.join(DOCS, 'services', page + '.html'), 'utf8');
-  const shown = (html.match(/raise my insurance rates\? <span[\s\S]*?<div class="faq-a">([\s\S]*?)<\/div>/) || [])[1] || '';
-  const answers = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
-    .map((m) => JSON.parse(m[1])).filter((d) => d['@type'] === 'FAQPage').flatMap((d) => d.mainEntity)
-    .filter((q) => /raise my insurance rates/.test(q.name)).map((q) => q.acceptedAnswer.text);
-  ok(page + ': the answer sends people to their agent or insurer', /can't promise/.test(shown) && /ask your agent or insurer/.test(shown), shown);
-  ok(page + ': the search-engine copy says the same', answers.length === 1 && answers[0] === shown, answers[0]);
+  const doc = parseTags(fs.readFileSync(path.join(DOCS, 'services', page + '.html'), 'utf8'));
+  const shown = doc.$$('.faq-q').map((el) => el.text);
+  const structured = doc.$$('script[type="application/ld+json"]').map((el) => JSON.parse(el.html))
+    .filter((d) => d['@type'] === 'FAQPage').flatMap((d) => d.mainEntity).map((q) => q.name);
+  ok(page + ': the FAQ no longer asks about insurance rates', shown.length > 0 && !shown.some((q) => ASKS_RATES.test(q)), shown.join(' | '));
+  ok(page + ': the search-engine copy says the same', structured.length > 0 && !structured.some((q) => ASKS_RATES.test(q)), structured.join(' | '));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

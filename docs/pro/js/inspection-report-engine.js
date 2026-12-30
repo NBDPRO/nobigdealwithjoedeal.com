@@ -1532,6 +1532,14 @@
         }
 
         @media print {
+          @page {
+            size: letter;
+            @bottom-right {
+              content: "Page " counter(page) " of " counter(pages);
+              font: 8px Helvetica, Arial, sans-serif;
+              color: #666;
+            }
+          }
           body {
             margin: 0;
             padding: 0;

@@ -21,8 +21,6 @@ const S = require('./lib/outbound-template-scan');
 
 // file -> phrase id -> exact count currently present, awaiting a decision.
 const KNOWN_PENDING_REVIEW = {
-  'functions/storm-watch.js': { damage_free_before_insurance: 1 },        // also the carrier-REGISTERED storm sample #2: change both together
-  'functions/storm-report-email.js': { insurance_meant_to_cover: 1 },
   'docs/pro/js/document-generator-templates.js': { we_handle: 2, handle_everything: 1 },
   'docs/pro/js/document-generator-library.js': { licensed: 1 },           // "a licensed public adjuster" (names who CAN do it): likely fine, counsel to confirm
 };
@@ -60,6 +58,8 @@ for (const p of S.PHRASES) {
   ok('scanner sees "' + p.id + '"', hits.some((h) => h.id === p.id), JSON.stringify(hits));
 }
 ok('scanner ignores a phrase that only appears in a // comment', S.scanSource('// never say we handle the claim\nconst a = 1;').length === 0);
+ok('"call a licensed electrician" is safety advice, "licensed roofer" and "licensed electricians on our crew" are not', S.scanSource('const t = "call a licensed electrician";').length === 0
+  && S.scanSource('const t = "your licensed roofer";').length === 1 && S.scanSource('const t = "licensed electricians on our crew";').length === 1);
 ok('scanner ignores a phrase that only appears in a /* */ comment', S.scanSource('/* in-house, W-2, licensed */ const a = 1;').length === 0);
 ok('"we\'ll handle" is caught', S.scanSource("const t = \"We'll handle it\";").some((h) => h.id === 'we_handle'));
 ok('a safe sentence is clean', S.scanSource('const t = "We are fully insured and use independent crews.";').length === 0);

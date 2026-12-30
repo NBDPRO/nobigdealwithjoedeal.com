@@ -219,8 +219,9 @@ const jobEvent = (jobId, before, after) => ({ params: { leadId: 'L1', jobId }, d
     ok('the referral-code text offers a free Roof Check and no bonus', refText.indexOf('for a free Roof Check.') > 0 && refText.indexOf('JANE-1') > 0 && !/\$\d|bonus|inspection/i.test(refText), refText);
     const refMail = referralEmail();
     ok('the referral-code email carries the code and names no reward', refMail.indexOf('{referralCode}') > 0 && !/\$\d|bonus|earn|reward/i.test(refMail), refMail);
-    ok('the warranty email\'s referral line says "paid in full"', /\$100 referral bonus for every referred job, once it is paid in full\./.test(rd('docs/pro/js/email_system.js')));
-    ok('the referral document\'s terms say "paid in full"', /Bonus paid after the referred job is paid in full\./.test(rd('docs/pro/js/doc-preflight.js')));
+    // The same for the thank-you email and the referral card (2026-12-29): the card prints a reward only when the rep types one.
+    ok('the thank-you email names no referral amount', !/referral bonus/.test(rd('docs/pro/js/email_system.js')));
+    ok('the referral card starts with no amount and no terms', /key: 'bonusAmount'[^}]*source: 'literal:',/.test(rd('docs/pro/js/doc-preflight.js')) && !/Bonus paid after/.test(rd('docs/pro/js/doc-preflight.js')));
     const all = rr + rd('docs/pro/js/review-engine.js') + rd('functions/email-functions.js') + rd('docs/pro/js/email_system.js') + rd('docs/pro/js/doc-preflight.js');
     ok('no "every job that closes" / "when their project closes" left', !/every job that closes|when their project closes|when the referred job closes/.test(all));
   }
