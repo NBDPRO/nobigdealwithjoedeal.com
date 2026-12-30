@@ -406,11 +406,11 @@ const CASES = [
   { fn: 'supplementDraft', file: 'supplement-writer.js', kind: 'call', data: { leadId: 'lead-1', lines: [{ name: 'Ridge cap' }] } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
-  // 2026-12-29: walkthrough videos on a job (assertNotViewer runs before the rate limit and before any read).
-  { fn: 'jobClip', file: 'job-clips.js', kind: 'call', data: { op: 'start', leadId: 'lead-1', bytes: 1000, contentType: 'video/mp4' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
+  // 2026-12-29: walkthrough videos on a job (assertNotViewer runs before the rate limit and before any read).
+  { fn: 'jobClip', file: 'job-clips.js', kind: 'call', data: { op: 'start', leadId: 'lead-1', bytes: 1000, contentType: 'video/mp4' } },
   // 2026-11-18: the supplier document reader (slice 9): priceCaller refuses a viewer before anything is read or paid.
   { fn: 'priceDocRead', file: 'price-doc-read.js', kind: 'call', data: { file: 'data:application/pdf;base64,JVBERg==', fileName: 'q.pdf' } },
   // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
