@@ -118,21 +118,36 @@ function loadData() {
   if (!rawLoading) rawLoading = loadRaw().finally(() => { rawLoaded = true; renderAll(); });
   return rawLoading;
 }
+// An invoice written without createdBy (a server or script write) names its owner
+// in userId only; Money counts it, so it is this person's revenue too. The rules let
+// only company staff ask for it, inside their own company. A refused read adds nothing.
+async function noCreatorInvoices(user) {
+  try {
+    const t = await user.getIdTokenResult();
+    const c = (t && t.claims) || {};
+    if (!c.companyId || !['company_admin', 'manager', 'admin'].includes(c.role)) return [];
+    const snap = await getDocs(query(collection(db, 'invoices'), where('companyId', '==', c.companyId), where('userId', '==', user.uid)));
+    return snap.docs.filter(d => !d.data().createdBy);
+  } catch (e) {
+    return [];
+  }
+}
 async function loadRaw() {
   const uid = currentUser?.uid;
   if (!uid) return;
 
   try {
-    const [leadsSnap, knocksSnap, invoicesSnap] = await Promise.all([
+    const [leadsSnap, knocksSnap, invoicesSnap, noCreator] = await Promise.all([
       getDocs(query(collection(db, 'leads'), where('userId', '==', uid))),
       getDocs(query(collection(db, 'knocks'), where('userId', '==', uid))),
-      getDocs(query(collection(db, 'invoices'), where('createdBy', '==', uid)))
+      getDocs(query(collection(db, 'invoices'), where('createdBy', '==', uid))),
+      noCreatorInvoices(currentUser)
     ]);
 
     rawData.leads = leadsSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => !l.deleted);
     rawData.knocks = knocksSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     // A deleted invoice keeps its payments but is not income (Money skips it too).
-    rawData.invoices = invoicesSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(inv => inv.deleted !== true);
+    rawData.invoices = invoicesSnap.docs.concat(noCreator).map(d => ({ id: d.id, ...d.data() })).filter(inv => inv.deleted !== true);
   } catch (e) {
     console.error('Leaderboard data load error:', e);
   }
