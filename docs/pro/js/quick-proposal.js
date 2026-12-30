@@ -546,7 +546,7 @@
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
     try {
-      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=9')]);
+      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=10')]);
       QQ = window.NBDQuickQuote;
       if (!QQ || !window.JobTemplatesUI || typeof window.JobTemplatesUI.quickPaper !== 'function') throw new Error('not loaded');
     } catch (e) {
