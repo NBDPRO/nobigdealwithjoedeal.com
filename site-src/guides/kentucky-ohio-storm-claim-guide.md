@@ -23,7 +23,7 @@ compliance:
   - General information, not legal advice.
 qa_allow:
   - { rule: claim-incentive, reason: "Red flags chapter: the walk-away list quotes a cash or gift-card offer as something to refuse; NBD never offers one" }
-  - { rule: licensed, reason: "Refers to a licensed public adjuster the homeowner may hire; not a claim about NBD" }
+  - { rule: licensed, reason: "Refers to a licensed public adjuster the homeowner may hire, and to a licensed electrician; not a claim about NBD" }
 ---
 
 # Before you call anyone
@@ -37,9 +37,10 @@ A hailstorm or a wind storm leaves a lot of people knocking on doors and a lot o
 
 ## If water is coming in
 
-- [ ] Move what you can away from the leak and put down a bucket or towels.
+- [ ] If water is near a light fixture, ceiling fan, switch, outlet or electrical panel, stay away. Do not touch the fixture or operate nearby switches. Call a licensed electrician. Stay out from under a sagging or bulging ceiling.
+- [ ] If it's safe, move what you can away from the leak and put down a bucket or towels.
 - [ ] Take photos and a short video of the water, the ceiling and the date.
-- [ ] Call or text a roofer for an emergency tarp. Don't climb on a wet roof yourself.
+- [ ] Call or text a roofer for an emergency tarp. Stay off the roof at all times.
 - [ ] Tell your insurance company promptly. Most policies expect you to protect the home from further damage.
 
 An emergency tarp from us is billed on its own invoice, separate from any repair or replacement.
