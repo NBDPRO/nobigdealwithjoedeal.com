@@ -38,7 +38,7 @@ Before storm season, spend 20 minutes walking around your house with your phone.
 ## Inside
 
 - [ ] Top-floor ceilings, especially near outside walls. Date: ____
-- [ ] The attic: the underside of the roof, around chimneys, vents and pipes. Date: ____
+- [ ] The attic, viewed only from its access opening: the underside of the roof, around chimneys, vents and pipes. Date: ____
 
 ## Paperwork to keep with the photos
 
