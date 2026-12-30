@@ -92,7 +92,7 @@ const POSTS = [
     tag: "Roofing",
     title: "A Steep Roof in Newtown: Why Steep Work Takes Longer",
     meta: "By Joe Deal · January 2027 · 4 min read",
-    excerpt: "Fourteen squares across seven slopes at a 10/12 pitch, down to the original plank decking: what a steep roof replacement in Newtown looked like, and why steep roofs cost more.",
+    excerpt: "Seven slopes at a 10/12 pitch, down to the original plank decking: what a steep roof replacement in Newtown looked like, and why steep roofs cost more.",
     published: "2027-01-12",
   },
   {
