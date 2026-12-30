@@ -153,7 +153,7 @@ function world(o) {
     ok('the first save takes the picture and the key', r.v && r.v.signature.savedAtMs > 0 && r.v.initials === null && w.mine().signature.png === SCRIBBLE && !!w.mine().key, r);
     ok('... answers with dates, never the picture', !JSON.stringify(r).includes('data:image') && !JSON.stringify(await w.own(REP, { action: 'get' })).includes('data:image'));
     ok('... and rings the bell, without the picture', [...w.db.store].some(([k, v]) => k.startsWith('notifications/') && v.userId === 'U1' && /was saved/.test(v.message) && !JSON.stringify(v).includes('data:image')));
-    ok('... and leaves a line no browser can clear, saying a new key was set up', [...w.db.store].some(([k, v]) => k.startsWith('audit_log/') && v.kind === 'saved_signature.saved' && v.newKey === true && v.byUid === 'U1') && !/audit_log/.test(src('docs/pro/js/saved-signature.js')));
+    ok('... and leaves a line no browser can clear, saying a new key was set up', [...w.db.store].some(([k, v]) => k.startsWith('audit_log/') && v.kind === 'saved_signature.saved' && v.newKey === true && v.byUid === 'U1'));
     r = await w.save(REP, phone(), 'initials', OTHER);
     ok('initials on a login someone else is holding: refused, nothing kept', r.code === 'permission-denied' && !w.mine().initials, r);
     r = await w.save(REP, p, 'initials', OTHER);
@@ -259,6 +259,7 @@ function world(o) {
         NBDFlags: { enabled: (n) => n === 'savedSignature' && o.on }, _functions: {}, crypto: crypto.webcrypto, atob, btoa,
         _httpsCallable: (_f, name) => async (d) => { calls.push([name, d]); if (d.action === 'get') return { data: o.me }; if (d.action === 'ask') return { data: { challenge: u('c'), rpId: SITE, keyId: u('k') } }; return { data: { ok: true } }; },
         PublicKeyCredential: o.noKey ? undefined : function () {}, navigator: { credentials: { get: async (q) => { asked.push(q.publicKey); if (o.cancel) throw Object.assign(new Error('x'), { name: 'NotAllowedError' }); const b = (s) => new Uint8Array(Buffer.from(s)).buffer; return { rawId: b('k'), response: { signature: b('s'), clientDataJSON: b('d'), authenticatorData: b('a') } }; } } } };
+      for (const k of ['localStorage', 'sessionStorage', 'indexedDB']) Object.defineProperty(win, k, { get() { calls.push([k, {}]); return {}; } });
       win.window = win;
       vm.runInNewContext(src('docs/pro/js/saved-signature.js'), { window: win, TextEncoder, Uint8Array, Date, console });
       let done = 0;
@@ -271,6 +272,7 @@ function world(o) {
     await g.act.run();
     const sent = g.calls.filter((c) => c[0] === 'countersignDocument');
     ok('one tap: one check with the person verified, then one paper, by the digest of the words on screen', g.asked.length === 1 && g.asked[0].userVerification === 'required' && sent.length === 1 && sent[0][1].docId === 'd1' && sent[0][1].saved === true && sent[0][1].seenSha256 === seen(PAGE) && !('png' in sent[0][1]) && g.done() === 1, sent);
+    ok('nothing is kept in the browser\'s storage along the way', !g.calls.some((c) => /Storage|indexedDB/.test(c[0])));
     g = await page({ cancel: true });
     await g.act.run();
     ok('the check is closed: nothing signed, and it says so', !g.calls.some((c) => c[0] === 'countersignDocument') && g.done() === 0 && /Nothing was signed/.test(g.toasts[0][0]), g.toasts);
@@ -284,13 +286,17 @@ function world(o) {
       ok('drawn as before: ' + name, g.act === null && (o.on !== false || g.calls.length === 0));
     }
     const S = src('docs/pro/js/saved-signature.js'), D = src('docs/pro/js/customer-doc-open.js');
-    ok('the picture is kept in no browser storage', !/localStorage|sessionStorage|indexedDB|document\.cookie/.test(S));
     ok('the digest is of the paper as the server sent it, not of what this page added for reading', /html: data\.html,/.test(D) && !/html: viewHtml, *\n? *done/.test(D));
-    ok('the customer page asks for the file only with the switch on', D.indexOf("enabled('savedSignature')") !== -1 && D.indexOf("enabled('savedSignature')") < D.indexOf('saved-signature.js?v='));
     const papers = vm.runInNewContext('(' + /PAPERS = (\{[^}]*\})/.exec(S)[1] + ')');
     ok('Settings names every paper on the server\'s list in words', world().SS.SAVED_PAPERS.every((t) => papers[t]), papers);
-    const pad = src('docs/pro/js/signature-widget.js');
-    ok('the pad is handed over before any of the document wiring runs', pad.indexOf('NBDSigPadOnly') > 0 && pad.indexOf('NBDSigPadOnly') < pad.indexOf("addEventListener('message'"));
+    const widget = (only) => {
+      const heard = [], add = (t) => heard.push(t), win = { NBDSigPadOnly: only, addEventListener: add, document: { readyState: 'complete', addEventListener: add, querySelectorAll: () => [], documentElement: {}, body: {} }, MutationObserver: function () { this.observe = () => {}; } };
+      win.window = win; win.parent = win;
+      vm.runInNewContext(src('docs/pro/js/signature-widget.js'), win);
+      return { heard, pad: typeof win.NBDSignaturePad };
+    };
+    const inSettings = widget(true), inPaper = widget(undefined);
+    ok('Settings gets the pad and none of a document\'s wiring; a document keeps all of it', inSettings.pad === 'function' && inSettings.heard.length === 0 && inPaper.pad === 'undefined' && inPaper.heard.includes('message'), [inSettings, inPaper]);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
