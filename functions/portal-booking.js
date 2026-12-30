@@ -77,23 +77,4 @@ function sharedReportRows(docRows, shownIds, nowMs) {
     });
 }
 
-/**
- * What the "book a time" card may offer, or null for no card (J-127 item 1,
- * J-128 C2, 2026-12-30: a signed, scheduled or finished job still asked the
- * customer to book an inspection).
- *   hp: homeowner-progress.js resolveHomeownerProgress(); estimateOut: an
- *   unsigned estimate is on the page.
- *   'visit'    the first visit is still to come
- *   'estimate' talk the estimate through before deciding
- *   'talk'     signed, the work has not started: a call, never a visit
- */
-function bookingOffer(hp, estimateOut) {
-  if (!hp) return null;
-  if (hp.canBookVisit) return { mode: 'visit', kind: hp.work.bookingKind, title: hp.work.visit.book };
-  const early = hp.currentKey === 'inspection' || hp.currentKey === 'estimate';
-  if ((early || hp.unsigned) && hp.behind !== 'finished' && hp.behind !== 'billed') return estimateOut ? { mode: 'estimate', kind: 'estimate' } : null;
-  if ((hp.currentKey === 'signed' || hp.currentKey === 'scheduled') && !hp.unsigned && hp.behind !== 'day_passed') return { mode: 'talk', kind: 'question' };
-  return null;
-}
-
-module.exports = { bookingCard, bookingOffer, sharedReportRows, CALCOM_BASE, REPORT_URL_BASE };
+module.exports = { bookingCard, sharedReportRows, CALCOM_BASE, REPORT_URL_BASE };

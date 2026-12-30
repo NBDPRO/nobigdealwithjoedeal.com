@@ -45,12 +45,6 @@ const TODAY_COPY = Object.freeze({
   changeAsk:       'Need to change something about your build day? Send {rep} a message below.',
 });
 
-/** The card's words for this job: a gutter or repair customer has a work day, not a build day (job-words.js). */
-function copyFor(work) {
-  if (!work || work.build) return TODAY_COPY;
-  return Object.freeze(Object.fromEntries(Object.entries(TODAY_COPY).map(([k, v]) => [k, v.replace(/build day/g, work.day || 'work day')])));
-}
-
 /** The rep's first name, or 'your rep'. */
 function repFirst(name) {
   const f = String(name || '').trim().split(/\s+/)[0];
@@ -142,4 +136,4 @@ async function loadToday(db, lead, opts) {
   return todayCard(lead, { nowMs, repName: o.repName, crewName, weather });
 }
 
-module.exports = { TODAY_COPY, copyFor, todayCard, noteFor, crewNameFor, loadToday, repFirst, NOTE_MAX, NOTE_FRESH_MS, WEATHER_BUDGET_MS };
+module.exports = { TODAY_COPY, todayCard, noteFor, crewNameFor, loadToday, repFirst, NOTE_MAX, NOTE_FRESH_MS, WEATHER_BUDGET_MS };

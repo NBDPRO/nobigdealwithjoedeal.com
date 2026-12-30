@@ -246,12 +246,10 @@ if (helperSrc.every(Boolean)) {
    ══════════════════════════════════════════════════════════════════ */
 group('The constant is Jo\'s draft, verbatim', () => {
   const want = [
-    // 2026-12-30 (J-127 item 1): "Roof Check" is the customer's word for the first visit (J-041), and {look} /
-    // {day} fit the kind of work; for a roof they still read "your roof" and "build day" (checked below).
-    ['inspection', 'Roof Check', '{rep} has looked at {look}.', '{rep} will come out and look at {look}.'],
+    ['inspection', 'Inspection', '{rep} has looked at your roof.', '{rep} will come out and look at your roof.'],
     ['estimate', 'Estimate', 'You have a written quote.'],
     ['signed', 'Signed', 'You\'re signed. Next: getting you on the schedule.'],
-    ['scheduled', 'Build day set', 'Your {day}: {date}.', 'We\'ll confirm your {day} soon.'],
+    ['scheduled', 'Build day set', 'Your build day: {date}.', 'We\'ll confirm your build day soon.'],
     ['build', 'Build', 'The crew is working on your home.'],
     ['walkthrough', 'Final walkthrough', 'Done. {rep} walks the job with you and sends your final photos.'],
     ['payment', 'Final payment', 'Your final invoice is ready.'],
@@ -298,8 +296,8 @@ group('Kentucky insurance-job law + subcontractor wording scan', () => {
 });
 
 group('One constant: no tracker wording anywhere else', () => {
-  const phrases = ['Build day set', 'Final walkthrough', 'Paid in full', 'Your {day}', 'has looked at {look}',
-    'confirm your {day}', 'warranty paperwork is on file', 'Your final invoice is ready', 'of {total} done'];
+  const phrases = ['Build day set', 'Final walkthrough', 'Paid in full', 'Your build day', 'has looked at your roof',
+    'confirm your build day', 'warranty paperwork is on file', 'Your final invoice is ready', 'of {total} done'];
   const fnCode = code(PORTAL_FN);
   const clientCode = code(PORTAL);
   const leaks = phrases.filter((p) => fnCode.includes(p) || clientCode.includes(p));
@@ -313,7 +311,7 @@ group('One constant: no tracker wording anywhere else', () => {
    ══════════════════════════════════════════════════════════════════ */
 group('Server wiring', () => {
   const fn = code(PORTAL_FN);
-  assert('the view sends the copy and the step states', /copy:\s+Object\.assign\(\{\}, HOMEOWNER_PROGRESS_COPY\.ui, \{ bookLink: hp\.work\.visit\.book \}\),/.test(fn) && /milestones:\s+hp\.steps,/.test(fn));
+  assert('the view sends the copy and the step states', /copy:\s+HOMEOWNER_PROGRESS_COPY\.ui,/.test(fn) && /milestones:\s+hp\.steps,/.test(fn));
   assert('the pay link is the EXISTING rep-sent link, only on an unpaid Final payment step',
     // each card (2026-11-04) is _balance with portal-pay.js extras: a bank
     // payment in flight blanks the link, so the step cannot offer it either.
