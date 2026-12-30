@@ -503,7 +503,7 @@ test.describe('phone portal: desktop unchanged @shard3 @phoneportal', () => {
 
     await openPortal(page, 'estimate', { mocked: true });
     const h = await safeEvaluate(page, () => ['Schedule'].map((t) => Math.round(document.querySelector('iframe[title="' + t + '"]').getBoundingClientRect().height)));
-    expect(h, 'desktop: the booking embed keeps 680px (the signing embed is gone — a link now)').toEqual([680]);
+    expect(h, 'desktop: the booking embed is 980px until Cal.com says how tall it is (the signing embed is gone — a link now)').toEqual([980]);
     expect(await page.locator('iframe[title="Sign Contract"]').count(), 'desktop: no signing iframe').toBe(0);
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('pm-text')).fontSize)).toBe('14px');
     await page.locator('#pm-text').click();
