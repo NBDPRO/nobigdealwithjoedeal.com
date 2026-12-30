@@ -172,6 +172,7 @@ async function alert(exportName, lead, docs) {
     ['docs/assets/js/inline/4053149b2f.js', "getElementById('tcpaConsent')"],
     ['docs/assets/js/inline/72f02d79d0.js', "getElementById('fieldConsent')"],
     ['docs/assets/js/quick-lead-form.js', "getElementById(uid + '-consent')"],
+    ['docs/assets/js/message-box.js', "getElementById('nmb-consent')"],
     // /storm-check, /roof-score and /storm-report merged into /roof-check (2026-11-25).
     ['docs/assets/js/roof-check.js', "$('rc-consent')"],
   ];
