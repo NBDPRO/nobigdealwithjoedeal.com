@@ -59,7 +59,11 @@ works here too, and a panel added later turns up in Overview by itself.
    tests.
 4. **Photos as folders**: a grid or a list with filters, the shared set, sharing one at a time, and photos nobody
    sorted as one line in Needs Action. Numbers show only while #3903's own switch (`photoNumbers`) is on, in its words.
-5. Calls with their recording, transcript, summary and promises; Transcripts; Recordings; the filtered timeline.
+5. **Calls**: phone calls, calls the phone assistant took, recordings made on the page and recorded visits in one list,
+   each with its summary, promises and transcript, and its audio fetched only on Play. Recordings and Transcripts are
+   the same rows, narrowed. No call item has a share switch, whatever its record says, and there is no link to one. A
+   recording held back over consent shows no words and no sound. The page's own cards (Handled, move, brief, texts) stay
+   one tap away. The filtered timeline shows in Activity Timeline as well as in Tasks.
 6. Search, large jobs and the ten acceptance checks.
 
 ## Checks

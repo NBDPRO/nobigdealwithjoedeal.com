@@ -23,6 +23,7 @@
 
   // One entry a section. `tab`: whole blocks of the page. `sel`: panels inside Overview. `count`: the page's own badge
   // or panel title that already carries the number. `dup`: Overview's short copy of a section, never shown twice.
+  // `also`: a panel of another section that belongs here too (the timeline sits in the tasks panel).
   // `list`: a list of files, drawn and counted by customer-explorer-files.js. `in`: the folder it sits under.
   var SECTIONS = [
     { id: 'all', label: 'All Files', icon: 'docs', group: 'views', list: 1 },
@@ -37,9 +38,12 @@
     { id: 'photos', label: 'Photos', icon: 'camera', group: 'files', list: 1, dup: '.cpo-photos', pill: 1 },
     { id: 'photos-shared', label: 'Shared Portal Set', icon: 'photos', group: 'files', in: 'photos', list: 1 },
     { id: 'photos-tools', label: 'Edit & Sort', icon: 'edit', group: 'files', in: 'photos', tab: '#photosTab' },
-    { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', tab: '#callsTab', count: '#navCountCalls', pill: 1 },
-    { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', tab: '#voiceTab' },
-    { id: 'timeline', label: 'Activity Timeline', icon: 'clock', group: 'files', tab: '#timelineTab' },
+    { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', list: 1, pill: 1 },
+    { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', in: 'calls', list: 1 },
+    { id: 'transcripts', label: 'Transcripts', icon: 'note', group: 'files', in: 'calls', list: 1 },
+    { id: 'calls-tools', label: 'Texts & Call Actions', icon: 'edit', group: 'files', in: 'calls', tab: '#callsTab' },
+    { id: 'calls-record', label: 'Record or Upload', icon: 'plus', group: 'files', in: 'calls', tab: '#voiceTab' },
+    { id: 'timeline', label: 'Activity Timeline', icon: 'clock', group: 'files', tab: '#timelineTab', also: '.cpo-tasks' },
     { id: 'overview', label: 'Overview', icon: 'home', group: 'customer', pill: 1 },
     { id: 'tasks', label: 'Tasks', icon: 'check', group: 'customer', sel: '.cpo-tasks', count: '#navCountTasks', pill: 1 },
     { id: 'notes', label: 'Add a Note', icon: 'plus', group: 'customer', sel: '.cpo-notes', pill: 1 },
@@ -73,6 +77,8 @@
     }
     return { id: START };
   }
+  /** Pure: the other section this block shows in, or ''. */
+  function alsoIn(el) { var s = SECTIONS.filter(function (x) { return x.also && el.matches(x.also); })[0]; return s ? s.id : ''; }
   /** Pure: the section an address asks for, or null. */
   function sectionFrom(search) {
     var m = new RegExp('[?&]' + PARAM + '=([A-Za-z0-9-]+)').exec(String(search || ''));
@@ -90,7 +96,7 @@
     return m && m[1] !== '0' ? m[1] : '';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, alsoIn: alsoIn, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDCustomerExplorer) return;
 
   var w = window, d = document, root = d.documentElement;
@@ -125,7 +131,7 @@
     all('#overviewTab > .ui-page > *').forEach(function (el) {
       if (!el.classList.contains('content-grid')) { out.push({ el: el, id: homeOf(el).id }); return; }
       all(':scope > div', el).forEach(function (col) {
-        Array.prototype.forEach.call(col.children, function (p) { var h = homeOf(p); out.push({ el: p, id: h.id, dup: h.dup }); });
+        Array.prototype.forEach.call(col.children, function (p) { var h = homeOf(p); out.push({ el: p, id: h.id, dup: h.dup, also: alsoIn(p) }); });
       });
     });
     return out;
@@ -134,7 +140,7 @@
     if (!on) return;
     var ov = $('overviewTab'), inOv = false, shown = [];
     blocks().forEach(function (b) {
-      var yes = b.id === cur && !b.dup;
+      var yes = (b.id === cur || b.also === cur) && !b.dup;
       b.el.classList.toggle('cfe-off', !yes);
       if (!yes) return;
       shown.push(b.el);
@@ -337,7 +343,7 @@
   function reveal(el) {
     if (!on || !el) return false;
     var id = placeOf(el);
-    if (!id || id === cur) return false;
+    if (!id || id === cur || blocks().some(function (b) { return b.also === cur && b.el.contains(el); })) return false;
     open(id, { stay: true });
     return true;
   }

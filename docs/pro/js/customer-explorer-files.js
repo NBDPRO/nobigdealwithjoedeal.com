@@ -10,6 +10,11 @@
  *
  *   Photos               every photo as a grid or a list, filtered by when, where, damage and tag, and the shared set
  *
+ *   Calls                every call and recording: what was said, promised and written down, and the audio
+ *
+ * Calls, recordings and transcripts are for the team only. No list, preview or button here can share one: they carry no
+ * switch at all, and neither does anything that reads them. The audio is fetched when Play is pressed, never before.
+ *
  * Photo numbers are not made here. With js/photo-numbers.js on the page (flag photoNumbers, its own switch) a photo
  * reads "Internal #57" and "Shared #7", in its words; without it no number is shown at all.
  *
@@ -24,7 +29,8 @@
  * change. Only making, naming and moving write anything. Rules: firestore.rules, "FILE EXPLORER FOLDERS".
  *
  * It reads what the page has loaded (window._customerDocs, _allPhotos, _customerEstimates) plus three lists the page
- * draws without keeping: notes, signature requests and saved reports.
+ * draws without keeping: notes, signature requests and saved reports. Calls come from js/customer-calls.js, which has
+ * already read them the way its rules allow; recordings made here are read once.
  *
  * window.NBDExplorerFiles = { mount, unmount, show, refresh, counts, pop, openFile, folders, newFolder, rename }. The rules at the top are pure and
  * exported for tests/customer-file-explorer-2026-12-30.test.js.
@@ -102,6 +108,46 @@
     var out = estimateOut(e);
     return { key: 'est:' + e.id, id: e.id, kind: 'estimate', src: e, name: name || e.title || 'Estimate', what: 'Estimate', date: ms(e.createdAt), report: false, shared: out, via: out ? 'sent' : '', can: false, needs: '', why: out ? 'The customer can open this estimate.' : 'An estimate is shared from Estimates.' };
   }
+  function digits(p) { var t = String(p || '').replace(/\D/g, '').slice(-10); return t.length === 10 ? '(' + t.slice(0, 3) + ') ' + t.slice(3, 6) + '-' + t.slice(6) : ''; }
+  /** A call kept by customer-calls.js: one from the company's own phone (_kind 'phone'), or one Thursday answered. */
+  function callItem(c) {
+    var own = c._kind === 'phone', ex = c.extraction || {}, id = own ? 'phone:' + c._id : c.callId || String(c._id || '').replace(/^bland_calls__/, '');
+    var due = c.handledAtMs ? '' : c.followUpDate ? 'Follow up ' + c.followUpDate : own && c.urgent ? 'Urgent' : '';
+    return {
+      key: 'call:' + id, id: id, kind: 'call', src: c, date: own ? Number(c.startedAtMs) || 0 : ms(c.startedAt) || ms(c.createdAt),
+      name: (own ? c.contactName || digits(c.phoneDigits) : ex.caller_name || c.callerName || digits(c.from)) || 'Unknown caller',
+      what: !own ? 'Call Thursday answered' : c.direction === 'outbound' ? 'Outgoing call' : c.direction === 'inbound' ? 'Incoming call' : 'Phone call',
+      report: false, shared: false, via: '', can: false, why: 'Calls stay with your team. They can’t be shared.',
+      needs: !own && c.route && c.route.action === 'possible_match' ? 'Check this call is theirs' : due,
+      said: String((own ? c.summary : c.issue || (c.call && c.call.summary)) || ''), text: String((own ? c.transcript : c.call && c.call.transcript) || ''),
+      promises: (Array.isArray(c.promises) ? c.promises : []).map(function (p) { return { who: p.who === 'jo' ? 'You' : 'They', text: String(p.text || ''), due: p.due || '' }; }),
+      secs: Number(c.durationSec) || 0, audio: !!(own ? c.storagePath : c.recordingPath)
+    };
+  }
+  var REC = { transcribing: 'Being written down', analyzing: 'Notes are being written', failed: 'Could not be processed', quarantined_consent: 'Held back: no consent on the recording' };
+  /** leads/{id}/recordings: a call recorded or uploaded on this page, with the notes made from it. */
+  function recItem(r) {
+    var sum = r.summary || {}, done = r.status === 'complete', held = r.status === 'quarantined_consent';
+    return {
+      key: 'rec:' + r.id, id: r.id, kind: 'rec', src: r, name: 'Recorded call', what: 'Recording', date: ms(r.recordedAt),
+      report: false, shared: false, via: '', can: false, why: 'Recordings stay with your team. They can’t be shared.', needs: r.status === 'failed' || held ? REC[r.status] : '', state: REC[r.status] || '',
+      said: done ? String(sum.overview || '') : '', secs: Number(r.audioDurationSec) || 0, audio: !!r.audioPath && !held,
+      text: !done ? '' : (Array.isArray(r.segments) && r.segments.length ? r.segments.map(function (g) { return (g.speaker ? g.speaker + ': ' : '') + String(g.text || '').trim(); }).join('\n') : String(r.transcript || '')),
+      promises: !done ? [] : (Array.isArray(sum.commitments) ? sum.commitments : []).map(function (p) { return { who: p.who || '', text: String(p.what || ''), due: p.when || '' }; })
+    };
+  }
+  /** users/{uid}/visit_captures: a visit recorded on site and filed on this customer. null: in the Bin, or not kept. */
+  function visitItem(v) {
+    var p = v.pipelineStatus || '', n = v.notes || {}, wait = p === 'consent_pending' || !v.transcript;     // nothing is read until the consent line is checked
+    if (v.binnedAtMs || v.status === 'discarded' || /^(skipped|discarded|purge_pending|quarantined_consent)$/.test(p)) return null;
+    return {
+      key: 'visit:' + v.id, id: v.id, kind: 'rec', src: v, name: 'Recorded visit', what: 'Recording', date: Number(v.startedAtMs) || 0,
+      report: false, shared: false, via: '', can: false, why: 'Recordings stay with your team. They can’t be shared.', needs: p === 'failed' ? REC.failed : '', state: p === 'failed' ? REC.failed : wait ? REC.transcribing : '',
+      said: wait ? '' : String(n.summary || ''), text: wait ? '' : String(v.transcript), secs: Number(v.durationSec) || 0, audio: !!v.audioPath && v.audioLive !== false && p !== 'consent_pending',
+      promises: wait ? [] : (Array.isArray(n.promises) ? n.promises : []).map(function (x) { return { who: x.who === 'jo' ? 'You' : 'They', text: String(x.text || ''), due: x.due || '' }; })
+    };
+  }
+  function long(secs) { var t = Math.round(secs || 0); return t < 1 ? '' : t < 60 ? t + ' sec' : Math.floor(t / 60) + ' min' + (t % 60 ? ' ' + t % 60 + ' sec' : ''); }
   var PAPER = { doc: 1, env: 1, report: 1 }, FIXED = ['Internal', 'Shared', 'Reports', 'Notes', 'Documents', 'All Files', 'Templates & Signing'];
   /** The id of a file's line in explorerPlaces, or '' for a kind that goes in no folder (notes, photos, estimates). */
   function placeKey(x) { return PAPER[x.kind] ? x.kind + '_' + x.id : ''; }
@@ -119,6 +165,7 @@
     if (x.kind === 'sort') return id === 'action';
     if (id === 'all') return true;
     if (id === 'photos' || id === 'photos-shared') return x.kind === 'photo' && (id === 'photos' || x.shared);
+    if (id === 'calls' || id === 'recordings' || id === 'transcripts') return (x.kind === 'call' || x.kind === 'rec') && (id === 'calls' || !!(id === 'recordings' ? x.audio : x.text));
     if (id === 'portal') return x.shared;
     if (id === 'action') return !!x.needs;
     if (id === 'docs-notes') return x.kind === 'note';
@@ -132,7 +179,7 @@
   }
   function newest(a, b) { return b.date - a.date; }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem, photoSorted: photoSorted, sortItem: sortItem, words: words, passes: passes };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem, callItem: callItem, recItem: recItem, visitItem: visitItem, long: long, photoSorted: photoSorted, sortItem: sortItem, words: words, passes: passes };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDExplorerFiles) return;
 
   var w = window, d = document;
@@ -141,9 +188,10 @@
   var EMPTY = {
     all: 'Nothing on this customer yet.', portal: 'The customer’s portal shows none of these files yet.', action: 'Nothing is waiting on anyone.',
     documents: 'No documents yet. Create one, or upload a file.', 'docs-internal': 'No internal documents.', 'docs-shared': 'No document is shared with the customer.',
-    'docs-reports': 'No reports yet.', 'docs-notes': 'No notes yet.', photos: 'No photos yet. Upload some to start.', 'photos-shared': 'No photo is shared with the customer yet.'
+    'docs-reports': 'No reports yet.', 'docs-notes': 'No notes yet.', photos: 'No photos yet. Upload some to start.', 'photos-shared': 'No photo is shared with the customer yet.',
+    calls: 'No calls yet. Calls and recordings show up here by themselves.', recordings: 'No recordings yet.', transcripts: 'Nothing has been written down yet.'
   };
-  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates', sort: 'camera' };
+  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates', sort: 'camera', call: 'phone', rec: 'robot' };
 
   function make(tag, cls, text) { var e = d.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function ico(n) { return typeof w.nbdIcon === 'function' ? w.nbdIcon(n, 18) : ''; }
@@ -172,6 +220,10 @@
     });
     if (left.length) out.push(sortItem(left.length, Math.max.apply(null, left.map(function (p) { return ms(p.uploadedAt || p.date); }))));
     (w._customerEstimates || []).forEach(function (x) { if (!(R.isJunkEstimate && R.isJunkEstimate(x))) out.push(estimateItem(x, R.estimateName ? R.estimateName(x) : '')); });
+    var K = w._nbdCalls;
+    if (K && K.leadId === w._customerId) (K.calls || []).forEach(function (c) { out.push(callItem(c)); });
+    if (!viewer()) (extra.recs || []).forEach(function (r) { if (r.status !== 'soft_deleted') out.push(recItem(r)); });
+    if (!viewer()) (extra.visits || []).forEach(function (v) { var x = visitItem(v); if (x) out.push(x); });
     var where = {}, live = {};
     (extra.folders || []).forEach(function (f) { live[f.id] = 1; });
     (extra.places || []).forEach(function (p) { if (live[p.folder]) where[p.id] = p.folder; });
@@ -183,6 +235,7 @@
     var id = w._customerId, u = w.auth && w.auth.currentUser && w.auth.currentUser.uid, mine = turn;
     if (!id || !u || !w.getDocs || !w.query) return;
     var asks = { notes: ['notes', ['leadId', id]], envs: ['esign_envelopes', ['ownerUid', u], ['leadId', id]], reports: ['reports', ['leadId', id], ['userId', u]], folders: ['leads/' + id + '/explorerFolders'], places: ['leads/' + id + '/explorerPlaces'] };
+    if (!viewer()) { asks.recs = ['leads/' + id + '/recordings', ['userId', u]]; asks.visits = ['users/' + u + '/visit_captures', ['attachedLeadId', id]]; }
     (which ? [which] : Object.keys(asks)).forEach(function (k) {
       var a = asks[k];
       w.getDocs(w.query.apply(null, [w.collection.apply(null, [w.db].concat(a[0].split('/')))].concat(a.slice(1).map(function (c) { return w.where(c[0], '==', c[1]); })))).then(function (s) {
@@ -289,7 +342,7 @@
     b.classList.toggle('is-on', x.key === picked);
     if (x.key === picked) b.setAttribute('aria-current', 'true');
     mid.appendChild(make('span', 'cfe-file-name', x.name));
-    mid.appendChild(make('span', 'cfe-file-sub', num.concat(grid ? [] : [x.what, day(x.date)], x.signed ? ['Signed'] : []).join(' · ')));
+    mid.appendChild(make('span', 'cfe-file-sub', num.concat(grid ? [] : [x.what, day(x.date)], x.secs ? [long(x.secs)] : [], x.signed ? ['Signed'] : []).join(' · ')));
     if (x.needs) mid.appendChild(make('span', 'cfe-file-needs', x.needs));
     b.appendChild(thumb(x));
     b.appendChild(mid);
@@ -312,7 +365,7 @@
     more.hidden = hits.length <= st.many;
     more.textContent = 'Show more (' + (hits.length - Math.min(st.many, hits.length)) + ' left)';
     none.hidden = !!hits.length;
-    none.textContent = all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
+    none.textContent = all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : viewer() && inList({ kind: 'call', audio: 1, text: 1 }, cur) && cur !== 'all' ? 'Calls and recordings are hidden for your role.' : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
     if (hold) { var h = ul.querySelector('[data-file="' + hold + '"]'); if (h) h.focus({ preventScroll: true }); }
     var x = picked && find(picked);
     if (!x || !inList(x, cur)) { if (!sheet) { picked = ''; paintPreview(null); } else if (!x) ctx.back(); }
@@ -351,6 +404,8 @@
     var s = x.src, out = [['Kind', x.what], ['Date', day(x.date)]];
     if (x.kind === 'doc' && s.size != null) out.push(['Size', s.size > 1048576 ? (s.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(s.size / 1024)) + ' KB']);
     if (x.kind === 'note' && s.createdBy) out.push(['By', s.createdBy]);
+    if (x.secs) out.push(['Length', long(x.secs)]);
+    if (x.kind === 'call' && x.src.handledAtMs) out.push(['Handled', day(x.src.handledAtMs)]);
     if (x.signed) out.push(['Signed', day(ms(s.bothSignedAt || s.signedAt))]);
     if (x.kind === 'photo') {
       photoNumbers(s).forEach(function (n) { out.push(['Number', n]); });
@@ -385,6 +440,7 @@
       a = make('a', 'btn btn-orange cfe-act', 'Open'); a.href = '/pro/esign-setup?lead=' + encodeURIComponent(w._customerId) + '&env=' + encodeURIComponent(x.id); return a;
     }
     if (x.kind === 'photo') return btn('btn btn-orange cfe-act', 'Full screen', { 'data-cfe-do': 'photo' });
+    if (x.audio) return btn('btn btn-orange cfe-act', 'Play recording', { 'data-cfe-do': 'play' });
     if (x.kind === 'sort') { a = make('a', 'btn btn-orange cfe-act', 'Review & Sort'); a.href = '/pro/photo-review?id=' + encodeURIComponent(w._customerId); return a; }
     if (x.kind === 'estimate') return btn('btn btn-orange cfe-act', 'Go to Estimates', { 'data-cfe-do': 'estimates' });
     if (x.kind === 'report' && web(s.htmlUrl)) { a = make('a', 'btn btn-orange cfe-act', 'Open'); a.href = s.htmlUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
@@ -410,9 +466,59 @@
     return f;
   }
   function say(text) { return make('p', 'cfe-nopre', text); }
+  /** A call or a recording, in order: what it was about, who promised what, and every word of it. */
+  function heard(x) {
+    var el = make('div', 'cfe-heard'), part = function (title, body) { el.appendChild(make('h4', 'cfe-heard-h', title)); el.appendChild(body); };
+    if (x.said) part('Summary', make('p', '', x.said));
+    if (x.promises.length) {
+      var ul = make('ul');
+      x.promises.forEach(function (p) {
+        var li = make('li');
+        if (p.who) { li.appendChild(make('b', '', p.who)); li.appendChild(d.createTextNode(': ')); }
+        li.appendChild(d.createTextNode(p.text + (p.due ? ' (by ' + p.due + ')' : '')));
+        ul.appendChild(li);
+      });
+      part('Promises', ul);
+    }
+    if (x.text) part('Transcript', make('div', 'cfe-words', x.text));
+    if (!el.firstChild) el.appendChild(say(x.state ? x.state + '.' : 'Nothing has been written down for this one yet.'));
+    return el;
+  }
+  var tapes = {};     // key → blob: URL, let go in unmount()
+  function tape(x, step) {
+    if (x.kind === 'call') return Promise.resolve(w._nbdCalls.audio(x.id, step));
+    if (tapes[x.key]) return Promise.resolve(tapes[x.key]);
+    return import('/assets/vendor/firebase/10.12.2/firebase-storage.js').then(function (S) { return S.getBlob(S.ref(w.storage, x.src.audioPath)); }).then(function (b) { return (tapes[x.key] = URL.createObjectURL(b)); });
+  }
+  /** Asked for by hand, played from a copy in this tab: there is never a link to a recording. */
+  function play(x, b) {
+    var slot = box.querySelector('.cfe-tape');
+    if (!slot || slot.getAttribute('data-busy')) return;
+    var tell = function (t) { slot.textContent = t; };
+    slot.setAttribute('data-busy', '1');
+    b.setAttribute('aria-disabled', 'true');
+    tell('Loading the recording…');
+    tape(x, tell).then(function (url) {
+      if (!slot.isConnected || picked !== x.key) return;
+      var a = make('audio');
+      a.controls = true; a.src = url;
+      a.setAttribute('aria-label', 'Recording: ' + x.name);
+      tell('');
+      slot.appendChild(a);
+      b.remove();
+      a.focus({ preventScroll: true });
+      Promise.resolve(a.play()).catch(function () { /* they can press play */ });
+    }).catch(function (e) {
+      console.warn('[explorer-files] recording not loaded:', e && e.message);
+      slot.removeAttribute('data-busy');
+      b.removeAttribute('aria-disabled');
+      if (slot.isConnected) tell('The recording didn’t load. Check your connection and try again.');
+    });
+  }
   /** What the file looks like, or a plain line that it can't be shown here. Fills `into` when it is ready. */
   function look(x, into) {
     var s = x.src, put = function (el) { into.textContent = ''; into.appendChild(el); }, isPdf = /\.pdf$/i.test(s.name || '') || !!s.pdfPath;
+    if (x.said != null) { put(heard(x)); return; }
     if (x.kind === 'note') { put(make('div', 'cfe-note', s.text || '')); return; }
     if (x.kind === 'sort') { put(say('These photos have no before, during or after yet, or nobody has said where they were taken.')); return; }
     if (x.kind === 'estimate') { put(say('Open Estimates to see the lines, change it or send it.')); return; }
@@ -448,7 +554,7 @@
     if (!(light && was === x.key)) {
       p.setAttribute('data-shown', x.key);
       p.textContent = '';
-      ['cfe-pre-top', 'cfe-pre-look', 'cfe-pre-foot'].forEach(function (c) { p.appendChild(make('div', c)); });
+      ['cfe-pre-top', 'cfe-tape', 'cfe-pre-look', 'cfe-pre-foot'].forEach(function (c) { p.appendChild(make('div', c)); });
       look(x, p.querySelector('.cfe-pre-look'));
     }
     var top = p.querySelector('.cfe-pre-top'), foot = p.querySelector('.cfe-pre-foot'), h = make('h3', 'cfe-pre-name', x.name), dl = make('dl', 'cfe-facts'), acts = make('div', 'cfe-pre-acts');
@@ -466,7 +572,8 @@
     if (mv) foot.appendChild(mv);
     if (x.kind !== 'sort') foot.appendChild(sharing(x));
     var o = opener(x);
-    if (o) acts.appendChild(o);
+    if (o && !(x.audio && p.querySelector('.cfe-tape audio'))) acts.appendChild(o);
+    if (x.kind === 'call' && !viewer()) acts.appendChild(btn('btn btn-ghost cfe-act', 'Call actions', { 'data-cfe-do': 'call' }));
     if (x.kind === 'photo' && !viewer()) acts.appendChild(btn('btn btn-ghost cfe-act', 'Edit or sort', { 'data-cfe-do': 'edit' }));
     if (!viewer()) ownButtons(x).forEach(function (b) { acts.appendChild(b); });
     if (acts.childNodes.length) foot.insertBefore(acts, foot.firstChild);
@@ -564,6 +671,12 @@
     var x = find(picked), how = t.getAttribute('data-cfe-do');
     if (!x) return;
     if (how === 'estimates') ctx.open('estimates');
+    else if (how === 'play') play(x, t);
+    else if (how === 'call') {
+      ctx.open('calls-tools');
+      var card = d.querySelector('#callsList [data-call-card="' + (w.CSS && w.CSS.escape ? w.CSS.escape(x.id) : x.id) + '"]');
+      if (card) card.scrollIntoView({ block: 'center' });
+    }
     else if (how === 'env') { Array.prototype.some.call(d.querySelectorAll('#esignEnvelopeList [data-esign-open]'), function (b) { if (b.getAttribute('data-esign-open') !== x.src.signedPath) return false; b.click(); return true; }); }
     else if (how === 'edit') {
       ctx.open('photos-tools');
@@ -576,7 +689,7 @@
     if (sheet && p.contains(e.target)) {
       if (e.key === 'Escape') { e.preventDefault(); ctx.back(); return; }
       if (e.key !== 'Tab') return;
-      var f = Array.prototype.filter.call(p.querySelectorAll('a[href], button, select, iframe'), function (n) { return n.offsetHeight; }), i = f.indexOf(e.target);
+      var f = Array.prototype.filter.call(p.querySelectorAll('a[href], button, select, iframe, audio'), function (n) { return n.offsetHeight; }), i = f.indexOf(e.target);
       if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
       return;
     }
@@ -615,11 +728,14 @@
     on(box, 'keydown', onKey);
     on(box, 'change', onMove);
     // The page redraws its own lists when something changed: that is the sign to look again.
-    [['docList'], ['photosByPhase'], ['estimateList'], ['notesList', 'notes'], ['esignEnvelopeList', 'envs'], ['reportList', 'reports']].forEach(function (x) {
+    [['docList'], ['photosByPhase'], ['estimateList'], ['callsList'], ['voiceIntelRoot', 'recs', '[data-slot="list"]'], ['notesList', 'notes'], ['esignEnvelopeList', 'envs'], ['reportList', 'reports']].forEach(function (x) {
       var el2 = d.getElementById(x[0]);
       if (!el2 || !w.MutationObserver) return;
-      var m = new MutationObserver(function () { if (x[1]) readExtra(x[1]); else refreshSoon(); });
-      m.observe(el2, { childList: true });
+      var m = new MutationObserver(function (seen) {
+        if (x[2] && !seen.some(function (c) { return c.target.matches(x[2]); })) return;      // not the clock of a recording under way
+        if (x[1]) readExtra(x[1]); else refreshSoon();
+      });
+      m.observe(el2, { childList: true, subtree: !!x[2] });
       off.push(function () { m.disconnect(); });
     });
     collect();
@@ -633,6 +749,8 @@
     off.forEach(function (f) { f(); });
     off = [];
     clearTimeout(timer);
+    Object.keys(tapes).forEach(function (k) { URL.revokeObjectURL(tapes[k]); });
+    tapes = {};
     timer = 0; ctx = null; box = null; cur = ''; items = [];
   }
   function show(id) { if (!ctx || id === cur) return; picked = ''; paintPreview(null); cur = id; if (id) draw(); }
