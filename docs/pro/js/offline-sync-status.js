@@ -15,6 +15,10 @@
  *     wait on a working link, and a full-width strip across the top (.is-strip) when the phone is offline or the
  *     signal is weak. It replaces offline-banner.js, which drew a second notice with its own count beside the
  *     pill; now only one can exist and its number is pending() read at the moment it is painted.
+ *     Since 2026-12-29 the same element also counts the photos still on this phone (photo-queue-recovery.js
+ *     status()). With no signal the strip counts them too. With signal, photos that failed or have not moved for 30 s
+ *     put up a bar with one Try again button (.is-photos, low on the screen: a photo that keeps failing must not cover
+ *     the header for good). It is gone when the phone holds none.
  *   - settle(writePromise): for save handlers. A Firestore write promise only
  *     resolves when the SERVER acknowledges it, so offline an `await`ed save
  *     never finishes and the Save button spins forever. settle() resolves
@@ -51,6 +55,10 @@
   let _since = 0;           // when the waiting count last moved (restarts when it drops); 0 = nothing waiting
   let _last = 0;
   let _seen = 0;            // when the indicator was last worked out
+  let _photos = { waiting: 0, failed: 0, memory: 0 };   // photos still on this phone
+  let _photosAt = 0;        // when that count last dropped (or began)
+  let _photosAsked = false; // the photo tools were asked for, to send what an earlier visit left
+  let _retrying = false;
 
   function _online() {
     return !(typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -149,6 +157,46 @@
     } catch (_) { return false; }
   }
 
+  // Photos on this phone. The customer page has no photo tools until they are needed, so photos a closed app left
+  // behind would sit there unseen: the queue's own counter says there are some, and loading the tools sends them.
+  async function _readPhotos() {
+    const R = window.NBDPhotoQueueRecovery;
+    if (!R || typeof R.status !== 'function') {
+      let left = 0;
+      try { left = parseInt(window.localStorage.getItem('nbd_photo_queue_last_known_size'), 10) || 0; } catch (_) {}
+      if (left > 0 && !_photosAsked && _uid() && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
+        _photosAsked = true;
+        window.ScriptLoader.loadBundle('photos');
+      }
+      return;
+    }
+    let s = null;
+    try { s = await R.status(); } catch (_) {}
+    if (!s) return;   // unknown: keep what was last known
+    if (!s.waiting) _photosAt = 0;
+    else if (!_photosAt || s.waiting < _photos.waiting || !_online()) _photosAt = Date.now();   // back online: the clock starts again
+    _photos = s;
+  }
+
+  // '' none to speak of, 'pill' they are on their way, 'stuck' they need signal or a tap. A photo sent within one
+  // poll is never mentioned: with signal each shot is on the phone for a second or two.
+  function _photoMode(now) {
+    if (!_photos.waiting) return '';
+    if (_photos.failed || !_online() || now - _photosAt >= WEAK_AFTER_MS) return 'stuck';
+    return now - _photosAt >= POLL_MS ? 'pill' : '';
+  }
+
+  async function _tryPhotos() {
+    const R = window.NBDPhotoQueueRecovery;
+    if (_retrying || !R || typeof R.retry !== 'function') return;
+    _retrying = true;
+    render();
+    try { await R.retry(); } catch (_) {}
+    _retrying = false;
+    await _readPhotos();
+    render();
+  }
+
   // What the indicator is: 'offline' and 'weak' are the strip, 'syncing' the pill, '' nothing to say.
   function _mode(now, n) {
     if (_seen && now - _seen > UNWATCHED_MS) _since = 0;
@@ -163,7 +211,16 @@
     return n > 0 ? 'syncing' : '';
   }
 
-  function _text(mode, n) {
+  function _text(mode, n, photos) {
+    if (photos) {
+      const one = photos.waiting === 1 && !n;
+      const what = photos.waiting + ' photo' + (photos.waiting === 1 ? '' : 's') + (n ? ' and ' + n + ' change' + (n === 1 ? '' : 's') : '');
+      if (mode === 'syncing') return what + ' waiting to upload';
+      const lead = mode === 'offline' ? 'You\'re offline. ' : mode === 'weak' ? 'Weak signal. ' : '';
+      return lead + what + (one ? ' is' : ' are') + ' waiting on this phone'
+        + (photos.failed ? '. ' + photos.failed + ' did not upload.' : mode === 'photos' ? '.' : ' and will upload when ' + (mode === 'offline' ? 'you reconnect.' : 'the signal improves.'))
+        + (photos.memory ? ' Keep this page open.' : '');
+    }
     const some = (n === 1 ? '1 change is' : n + ' changes are') + ' saved on this phone and will sync when ';
     if (mode === 'syncing') return n + ' change' + (n === 1 ? '' : 's') + ' waiting to sync';
     if (mode === 'offline') return n > 0 ? 'You\'re offline. ' + some + 'you reconnect.' : 'You\'re offline. Saves will queue and sync when you reconnect.';
@@ -180,13 +237,37 @@
     if (h) st.setProperty('--nbd-top-chrome', h + 'px'); else st.removeProperty('--nbd-top-chrome');
   }
 
+  // The words, and one Try again button beside them. The button stays the same element while it is up, so a tap or
+  // the keyboard's place on it is not lost when the count changes.
+  let _retryBtn = null, _retryWords = null;
+  function _paintRetry(el, text) {
+    if (!_retryBtn) {
+      el.textContent = '';
+      _retryWords = document.createElement('span');
+      _retryBtn = document.createElement('button');
+      _retryBtn.type = 'button';
+      _retryBtn.className = 'nbd-sync-retry';
+      _retryBtn.addEventListener('click', _tryPhotos);
+      el.appendChild(_retryWords);
+      el.appendChild(_retryBtn);
+    }
+    if (_retryWords.textContent !== text) _retryWords.textContent = text;
+    const label = _retrying ? 'Trying…' : 'Try again';
+    if (_retryBtn.textContent !== label) _retryBtn.textContent = label;
+    _retryBtn.disabled = _retrying;
+  }
+
   function render() {
     if (typeof document === 'undefined' || !document.body) return;
     const n = pending();
-    const mode = _mode(Date.now(), n);
+    const now = Date.now();
+    const pm = _photoMode(now);
+    let mode = _mode(now, n);
+    if (pm === 'stuck' && (!mode || mode === 'syncing')) mode = 'photos';   // offline and weak already say why
+    else if (pm && !mode) mode = 'syncing';
     let el = document.getElementById('nbdSyncBadge');
     // Hidden = emptied, so the next time it shows, the words are a change a live region announces.
-    if (!mode) { if (el) { el.hidden = true; if (el.textContent) el.textContent = ''; } _chrome(null); return; }
+    if (!mode) { if (el) { el.hidden = true; if (el.textContent) el.textContent = ''; } _retryBtn = null; _chrome(null); return; }
     if (!el) {
       el = document.createElement('div');
       el.id = 'nbdSyncBadge';
@@ -195,11 +276,17 @@
       el.setAttribute('aria-live', 'polite');
       document.body.appendChild(el);
     }
-    const text = _text(mode, n);
+    const text = _text(mode, n, pm ? _photos : null);
+    const strip = mode === 'offline' || mode === 'weak';
     // A live region announces a rewrite even of the same words: write only on a change.
-    if (el.textContent !== text) el.textContent = text;
-    const strip = mode !== 'syncing';
+    // No button with no signal: there is nothing to try, and they go by themselves when it is back.
+    if (pm && (mode === 'photos' || mode === 'weak')) _paintRetry(el, text);
+    else {
+      _retryBtn = null;
+      if (el.textContent !== text) el.textContent = text;
+    }
     el.classList.toggle('is-strip', strip);
+    el.classList.toggle('is-photos', mode === 'photos');
     el.setAttribute('data-state', mode);
     el.hidden = false;
     _chrome(strip ? el : null);
@@ -217,7 +304,7 @@
   }
 
   async function refresh() {
-    const n = await countPending();
+    const [n] = await Promise.all([countPending(), _readPhotos()]);
     if (typeof n === 'number') {
       _count = n;
       if (n === 0 && _online()) _hint = 0;
@@ -342,6 +429,8 @@
     window.addEventListener('load', _wrapToast);
     window.addEventListener('online', () => { render(); refresh(); });
     window.addEventListener('offline', render);
+    // A photo was held, sent or refused: recount now, not at the next poll.
+    window.addEventListener('nbd:photo-queue', () => { _readPhotos().then(render); });
     window.addEventListener('focus', render);   // not every browser fires online / offline on a bfcache restore
     window.addEventListener('resize', render);  // the strip's height follows the width
     try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', render); } catch (_) {}

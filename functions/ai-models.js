@@ -78,6 +78,11 @@ const ROUTES = {
   'promise-cleanup': Object.assign({ model: MODELS.HAIKU_4_5, maxTokens: 600, tier: 'internal', evalSuite: 'promise-cleanup',
     notes: 'Nightly "was it kept?" pass; verifyVerdicts keeps only quoted, later evidence.' }, NOTES),
 
+  // ── new on ai-client.js (2026-12-29): a signed-in rep reads and edits the draft; the office switch is off ──
+  'supplement-draft': { model: MODELS.HAIKU_4_5, maxTokens: 4000, timeoutMs: 60000, maxRetries: 0, tier: 'rep', client: 'ai-client',
+    source: 'functions/supplement-writer.js', evalSuite: 'supplement-draft',
+    notes: 'First draft of a supplement letter\'s own words, one or two sentences a line (supplement-writer-logic.js drops any sentence its checks fail).' },
+
   // ── still raw fetch: listed with their CURRENT model, migrate later ────
   'coach-line': { model: MODELS.HAIKU_4_5, maxTokens: 150, temperature: 0.2, timeoutMs: 20000, tier: 'rep', client: 'fetch',
     source: 'functions/coach-line.js', modelExport: 'functions/coach-line-logic.js#MODEL',

@@ -37,7 +37,7 @@ const SITE = 'https://nobigdealwithjoedeal.com';
 const PHONE_DISPLAY = '(859) 420-7382';
 const PHONE_TEL = 'tel:+18594207382';
 const FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const CONSENT_VERSION = 'guide-storm-tips-2026-11-26';
 const SOURCE = 'storm-tips';
 
@@ -89,10 +89,10 @@ const ISSUES = Object.freeze([
     paras: [
       'If a storm rolled through near you, here is what I’d do in the first couple of days.',
       'Stay off the roof. Walk around the house and take dated photos of anything that looks different: gutters, siding, window screens, the AC unit, anything on the ground.',
-      'Check the attic or top-floor ceilings for drips or stains. If water is coming in, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
-      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm claim guide explains how the process works in Kentucky and Ohio.',
+      'Check the attic or top-floor ceilings for drips or stains. If water is near a light fixture, ceiling fan, switch, outlet or electrical panel, stay away and call a licensed electrician. If it’s safe, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
+      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm damage guide explains how I document roof damage in Kentucky and Ohio.',
     ],
-    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm claim guide (KY & OH)' },
+    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm damage guide (KY & OH)' },
   },
   {
     id: 'fall-gutters',

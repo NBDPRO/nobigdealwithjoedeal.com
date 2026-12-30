@@ -1,0 +1,37 @@
+/* report-gallery.css: the phone page behind a shared photo report link (functions/photo-report-gallery.js,
+   2026-12-29). Customer-facing, brand values from DESIGN.md; any company's report opens here, so no logo. */
+.rg { margin: 0; font-family: Lato, system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f7f8; color: #14181f; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+.rg-top { background: #1a3057; color: #fff; padding: calc(16px + env(safe-area-inset-top)) 16px 16px; text-align: center; }
+.rg-top p { margin: 0; font-size: 15px; }
+.rg h1, .rg h2 { font-family: Montserrat, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.25; }
+.rg-top h1 { margin: 4px 0; font-size: 24px; }
+.rg main { max-width: 960px; margin: 0 auto; padding: 8px 12px calc(24px + env(safe-area-inset-bottom)); }
+.rg-sec h2 { margin: 20px 0 4px; font-size: 20px; color: #1a3057; }
+.rg-sec p { margin: 0 0 8px; font-size: 16px; white-space: pre-line; }
+.rg-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+.rg-tile { position: relative; display: block; color: inherit; text-decoration: none; background: #fff; border: 1px solid #dfe2e7; border-radius: 8px; overflow: hidden; }
+.rg-tile.is-gone { display: none; }
+.rg-tile img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e8eaee; }
+.rg-cap { display: block; padding: 8px 10px; font-size: 14px; }
+.rg-cap span { display: block; }
+.rg-num, .rg-stamp { position: absolute; top: 0; left: 0; padding: 3px 9px; background: #bd5728; color: #fff; font-size: 14px; border-bottom-right-radius: 6px; }
+.rg-stamp { background: #1a3057; }
+.rg-pair { margin: 12px 0 18px; }
+.rg-pair figcaption { padding: 8px 2px; font-size: 16px; }
+.rg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rg-note { font-size: 15px; color: #4c4c4d; }
+.rg-get { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.rg-btn { display: block; min-height: 24px; padding: 13px 18px; border: 1px solid #1a3057; border-radius: 8px; background: #fff; color: #1a3057; font-weight: 700; font-size: 16px; text-align: center; text-decoration: none; }
+.rg-btn-main { background: #bd5728; border-color: #bd5728; color: #fff; }
+.rg a:focus-visible, .rg button:focus-visible { outline: 3px solid #bd5728; outline-offset: 2px; }
+
+/* One photo, large. */
+.rg-big { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: #0f1115; color: #fff; touch-action: pan-y pinch-zoom; }
+.rg-big img { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; }
+.rg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; font-size: 16px; }
+.rg-words { padding: 10px 16px; font-size: 16px; text-align: center; max-height: 26vh; overflow-y: auto; }
+.rg-words span { display: block; }
+.rg-nav { display: flex; justify-content: space-between; padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
+.rg-big button { min-width: 48px; min-height: 48px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 20px; cursor: pointer; }
+.rg-big button[disabled] { opacity: .3; cursor: default; }
+@media (min-width: 720px) { .rg-grid { grid-template-columns: repeat(3, 1fr); } .rg-get { flex-direction: row; flex-wrap: wrap; } }

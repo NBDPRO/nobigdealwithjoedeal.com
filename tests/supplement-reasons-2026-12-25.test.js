@@ -100,7 +100,7 @@ console.log('\n6. Drip edge');
   ok('nothing else says code requires it in Ohio', !/drip edge[^'\n]{0,60}(required )?per (OBC|RCO)|(OBC|RCO) R905\.2\.8\.5|'Required by code on eaves/i.test(all));
 }
 
-ok('no letter claims "industry-standard" rates; the terms already say how it is priced', texts.every((t) => !/industry-standard/i.test(t) && /approval of the itemized supplement below\./.test(t) && /reflects current market rates/.test(t)));
+ok('no letter claims "industry-standard" rates; the terms already say how it is priced', texts.every((t) => !/industry-standard/i.test(t) && /The itemized supplement is below\./.test(t) && !/request approval/i.test(t) && /reflects current market rates/.test(t)));
 
 console.log('\n7. Kentucky claim wording');
 ok('every letter above passes the filter', texts.length > 8 && texts.every((t) => CW.scanText(t).length === 0), JSON.stringify(texts.map((t) => CW.scanText(t)).filter((x) => x.length)[0]));

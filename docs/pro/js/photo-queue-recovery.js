@@ -630,7 +630,66 @@
     }
   }
 
-  window.NBDPhotoQueueRecovery = { syncMarker };
+  /**
+   * How many of this person's photos are still on this phone, for the one
+   * waiting notice (offline-sync-status.js).
+   *   waiting  held in the queue, plus any only this page is holding
+   *   failed   of those, how many were tried and did not go through
+   *   memory   of those, how many are lost if this page is closed
+   * null when it cannot be known (signed out, storage unreadable).
+   */
+  async function status() {
+    const store = window.NBDPhotoQueueStore;
+    const uid = window._user && window._user.uid;
+    if (!uid) return null;
+    const engine = window.PhotoEngine;
+    const page = engine && typeof engine.queueState === 'function' ? engine.queueState() : { memory: 0, failed: 0 };
+    let held = store ? null : 0;
+    try { if (store) held = store.lastKnownCount() === 0 ? 0 : await store.pendingForUid(uid); } catch (_) {}
+    if (typeof held !== 'number') { if (!page.memory) return null; held = 0; }
+    const waiting = held + page.memory;
+    return { waiting, failed: Math.min(page.failed, waiting), memory: page.memory };
+  }
+
+  const RETRY_WAIT_MS = 20000;
+
+  /** The notice's Try again button: send what is waiting now, and say what happened. */
+  async function retry() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast('No signal yet. Your photos stay on this phone and upload when you are back online.', 'info');
+      return status();
+    }
+    const store = window.NBDPhotoQueueStore;
+    const uid = window._user && window._user.uid;
+    if (await loadPhotoEngine()) {
+      // Bounded: on a dead link one upload can hang for minutes; it carries on behind.
+      // A pass already running makes a new one a no-op, so let it finish first.
+      const engine = window.PhotoEngine;
+      const pass = async () => {
+        const until = Date.now() + RETRY_WAIT_MS;
+        while (engine.queueState && engine.queueState().sending && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+        await engine.flushUploadQueue();
+      };
+      try { await _bounded(pass(), RETRY_WAIT_MS); } catch (e) { console.warn('[PhotoQueueRecovery] retry failed:', e && e.message); }
+    }
+    // Door-knock photos share the phone's queue, but only the knock tracker can
+    // send them (each one attaches to its knock).
+    try {
+      const rows = store && uid ? await store.all() : [];
+      if (rows.some((r) => r && r.kind === 'knock' && r.uid === uid)) {
+        if (!window._D2DState && window.ScriptLoader) await window.ScriptLoader.loadBundle('d2d');
+        const d2d = window._D2DState;
+        if (d2d && typeof d2d.flushKnockPhotoQueue === 'function') await _bounded(d2d.flushKnockPhotoQueue(), RETRY_WAIT_MS);
+      }
+    } catch (e) { console.warn('[PhotoQueueRecovery] knock photo retry failed:', e && e.message); }
+    const left = await status();
+    if (left && left.waiting) {
+      toast((left.waiting === 1 ? '1 photo is' : left.waiting + ' photos are') + ' still on this phone. The app keeps trying.', 'warning');
+    }
+    return left;
+  }
+
+  window.NBDPhotoQueueRecovery = { syncMarker, status, retry };
 
   function start() {
     // Never let recovery break the dashboard boot.

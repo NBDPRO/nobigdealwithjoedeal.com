@@ -211,6 +211,7 @@ function agentDraftAction(p) {
 const WOULD = {
   stormTipsAdmin: 'send storm-season tips email to guide subscribers',
   workoutCoachRead: 'ask the AI coach for a read of your workout log',
+  supplementDraft: 'draft the words on this supplement',
   estimateCoverNote: 'write a cover note for this estimate',
   sendEstimateEnvelope: 'email the estimate to the homeowner',
   sendEsignEnvelope: 'send the contract for e-signature',
@@ -246,6 +247,7 @@ const WOULD = {
   createCompany: 'create a company',
   claimInvite: 'join a company',
   publishTenantSite: 'publish your website',
+  setJobLock: 'lock or unlock the finished job',
   setSiteSlug: 'reserve your website address',
   previewAiPersona: 'preview the AI texting persona',
   recordInPersonSignature: 'record the in-person signature on NBD Pro servers',

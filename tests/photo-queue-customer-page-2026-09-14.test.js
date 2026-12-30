@@ -24,8 +24,8 @@
  *      dedupe trap this codebase has hit before).
  *   2. photo-engine.js: enqueueForRetry is now public (window.PhotoEngine),
  *      so a caller outside the camera-capture flow can use it.
- *   3. customer-bootstrap.module.js: uploadSinglePhoto enqueues durably
- *      BEFORE the network attempt, and clears the entry on success.
+ *   3. customer-bootstrap.module.js: uploadSinglePhoto holds the photo durably
+ *      BEFORE the network attempt (since 2026-12-29 through photo-engine.js).
  *   4. standalone-compat.js: the installed-PWA link interceptor no longer
  *      hijacks blob:/data:/download anchors as same-origin navigation.
  *
@@ -97,26 +97,19 @@ console.log('\n2. photo-engine.js — enqueueForRetry is public');
   ok('the function itself still exists (name not just referenced)', /async function enqueueForRetry\(item\)/.test(pe));
 }
 
-console.log('\n3. customer-bootstrap.module.js — uploadSinglePhoto enqueues before uploading, clears on success');
+console.log('\n3. customer-bootstrap.module.js — every picked photo goes through the engine\'s queue, and nowhere else');
 {
+  // How it behaves (held first, sent once, kept with no signal) is run for real
+  // in tests/offline-photos-2026-12-29.test.js; this pins that no direct path
+  // to Storage or Firestore comes back beside it.
   const cb = read('docs/pro/js/customer-bootstrap.module.js');
   const fnStart = cb.indexOf('async function uploadSinglePhoto(item, index)');
   ok('uploadSinglePhoto exists', fnStart >= 0);
-  const fnBody = cb.slice(fnStart, fnStart + 12000);
-  const enqueueIdx = fnBody.indexOf('PhotoEngine.enqueueForRetry');
-  const uploadTaskIdx = fnBody.indexOf('uploadBytesResumable(storageRef, file)');
-  ok('calls PhotoEngine.enqueueForRetry(...)', enqueueIdx >= 0);
-  ok('the network attempt exists', uploadTaskIdx >= 0);
-  ok('the enqueue happens BEFORE the network attempt starts (enqueue-first, not queue-on-failure)',
-    enqueueIdx >= 0 && uploadTaskIdx >= 0 && enqueueIdx < uploadTaskIdx);
-  ok('the entry is cleared from the durable store on the success path (NBDPhotoQueueStore.remove)',
-    /NBDPhotoQueueStore\.remove\(_queueEntry\.id\)/.test(fnBody));
-  const removeIdx = fnBody.indexOf('NBDPhotoQueueStore.remove(_queueEntry.id)');
-  const resolveIdx = fnBody.indexOf('resolve();');
-  ok('…and that cleanup happens BEFORE resolve() (not racing the caller moving on)',
-    removeIdx >= 0 && resolveIdx >= 0 && removeIdx < resolveIdx);
-  ok('the enqueue is best-effort — wrapped so a missing bundle/store cannot break uploading (try/catch around it)',
-    /try \{[\s\S]{0,20}if \(window\.ScriptLoader/.test(fnBody));
+  const fnBody = cb.slice(cb.indexOf('function holdPickedPhoto(item)'), cb.indexOf('\n}\n', fnStart));
+  ok('it holds the photo, then sends that held photo', /await holdPickedPhoto\(item\);\s*return window\.PhotoEngine\.sendPicked\(hold/.test(fnBody));
+  ok('no upload or record of its own', !/uploadBytes|addDoc|setDoc/.test(fnBody));
+  const batch = cb.slice(cb.indexOf('window.uploadPhotos = async function()'), fnStart);
+  ok('the whole batch is held before the first upload starts', batch.indexOf('await holdPickedPhoto(it)') > 0 && batch.indexOf('await holdPickedPhoto(it)') < batch.indexOf('workers.push(worker())'));
 }
 
 console.log('\n4. standalone-compat.js — the PWA link interceptor no longer swallows blob:/data:/download exports');
