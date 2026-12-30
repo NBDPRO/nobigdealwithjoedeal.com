@@ -501,7 +501,7 @@
       var mfg = wl ? String(wl.manufacturer).replace(/^Manufacturer warranty:\s*/, '') : '';
       var due = '';
       // NBD's Economy names no shingle line (Joe, 2026-12-22).
-      var shingle = (t === 'economy' && !tenant) ? 'Economy shingles, three colors to pick from' : TIER_SHINGLE[t];
+      var shingle = (t === 'economy' && !tenant) ? 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer' : TIER_SHINGLE[t];
       if (R && typeof R.fromEstimate === 'function') {
         try {
           var plan = R.fromEstimate({ mode: insurance ? 'insurance' : '', claim: { deductible: d.deductible } },

@@ -95,7 +95,7 @@ ok('the hail template opens on UHDZ', tplCodes(W).includes('RFG 240-GAF-UHDZ'));
 pick(['jt_fr_tamko_hailguard']); W.click('set-roof-brand', 'gaf');
 ok('HailGuard keeps its own TAMKO parts whatever is pressed', ['RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC'].every((c) => tplCodes(W).includes(c)) && !tplCodes(W).some((c) => /GAF/.test(c)));
 const eco = W.JobTemplates.resolveSelection([{ templateId: 'jt_fr_asphalt_good', itemChoices: { 1: { brandCode: 'RFG 240-TAMKO-HERITAGE' } } }], { tier: 'economy', jobMode: 'cash' });
-ok('Economy names no shingle line', eco.lines.some((l) => l.name === 'Economy shingles, three colors to pick from') && !eco.lines.some((l) => /Heritage/.test(l.name)));
+ok('Economy names no shingle line', eco.lines.some((l) => l.name === 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer') && !eco.lines.some((l) => /Heritage/.test(l.name)));
 
 console.log('\nEstimate builder');
 const V = W.EstimateV2UI, S = V._test.getState();
@@ -194,7 +194,7 @@ ok('no card on either quote names a retired line', !RETIRED_NAME.test(flat(gq) +
 ok('a HailGuard job without TAMKO\'s parts claims none', !/Synthetic Guard|Moisture Guard/.test(card(cards(W, ['RFG 240-TAMKO-HAIL', 'RFG SYN-GAF-TP', 'RFG IWS-GAF-WW'], 'beyond'), 'Beyond').features.join()));
 ok('no year count in the maker\'s part of a card', !/\d+-yr/.test(flat(gq) + flat(tq)));
 ok('Economy names no line', !/Heritage|Timberline/.test(card(tq, 'Economy').features.join() + card(gq, 'Economy').features.join()));
-ok('the Economy card says Joe\'s words', card(gq, 'Economy').features[0] === 'Economy shingles, three colors to pick from' && !/economy-grade/i.test(flat(gq)), card(gq, 'Economy'));
+ok('the Economy card says Joe\'s words', card(gq, 'Economy').features[0] === 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer' && !/economy-grade/i.test(flat(gq)), card(gq, 'Economy'));
 const words = (only) => { const q = quote(W, sys('gaf', 'better'), 'better', only); return q.coverSub + ' ' + q.summary.headline; };
 ok('the cover and the headline count the packages on the quote', /five packages/.test(words()) && /^.*Five ways/.test(words()) && !/three/i.test(words()) && /three packages/.test(words(['good', 'better', 'best'])) && /Three ways/.test(words(['good', 'better', 'best'])), words());
 ok('the cards state the vent plan', /Two flow attic vents/.test(flat(gq.slice(1, 3))) && /One Roto attic turbine/.test(card(gq, 'Elite').features.join()) && /One Roto attic turbine/.test(card(gq, 'Beyond').features.join()) && /ventilation stays as it is/.test(card(gq, 'Economy').features.join()) && !/ridge vent/i.test(flat(gq)), flat(gq));
@@ -216,7 +216,7 @@ const dw = vm.runInNewContext('(function(window){' + fnSrc + '; return dealWarra
 ok('deal cards: System Plus only on a GAF roof', /System Plus/.test(dw({ roofMaker: 'gaf' }, 'better')) && /System Plus/.test(dw({}, 'better')) && !/GAF/.test(dw({ roofMaker: 'tamko' }, 'better')) && /TAMKO Shield/.test(dw({ roofMaker: 'tamko' }, 'better')) && !/Shield|GAF/.test(dw({ roofMaker: 'tamko' }, 'good')) && !/Shield|GAF/.test(dw({ roofMaker: 'other' }, 'best')));
 
 const td = (w) => vm.runInNewContext('(function(window){' + cb.slice(cb.indexOf('  const TIER_DESCRIPTIONS'), cb.indexOf('  // An empty { tierKey')) + '; return TIER_DESCRIPTIONS.economy; })')(w);
-ok('the deal page\'s Economy card says Joe\'s words, and another company\'s its own', /^Economy shingles, three colors/.test(td(W)) && /^Economy-grade/.test(td(world(false))), td(W));
+ok('the deal page\'s Economy card says Joe\'s words, and another company\'s its own', /^Architectural shingles selected by the contractor; up to 3 colors/.test(td(W)) && /^Economy-grade/.test(td(world(false))), td(W));
 
 console.log('\nAnother company keeps its own lines and none of NBD\'s claims');
 const O = world(false);
@@ -226,13 +226,13 @@ ok('its quote claims no System Plus, Shield, LumaNails or six nails', !/System P
 O.EstimateV2UI._test.getState().tier = 'better';
 O.EstimateV2UI.loadPreset('standard-reroof');
 ok('its presets load as before, ridge vent included', ['RFG SYN', 'RFG RIDG-VNT'].every((c) => O.EstimateV2UI._test.getState().scope.some((x) => x.code === c)));
-ok('its Economy card keeps the wording it had', /Economy-grade architectural shingle/.test(oq) && !/three colors/.test(oq), oq);
+ok('its Economy card keeps the wording it had', /Economy-grade architectural shingle/.test(oq) && !/up to 3 colors|selected by the contractor/.test(oq), oq);
 ok('its cards still say ridge vent', /ridge vent/i.test(oq) && !/flow attic|Roto/.test(oq), oq);
 
 console.log('\nThe supplier list still names the real shingle on an Economy job');
 const ml = W.NBDMaterials && W.NBDMaterials.buildList;
 if (ml) {
-  const l = ml([{ code: 'RFG 240-TAMKO-HERITAGE', desc: 'Economy shingles, three colors to pick from', quantity: 20, unit: 'SQ', materialTotal: 100 }]);
+  const l = ml([{ code: 'RFG 240-TAMKO-HERITAGE', desc: 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer', quantity: 20, unit: 'SQ', materialTotal: 100 }]);
   ok('TAMKO Heritage, not "Economy shingles"', l.groups[0].items[0].name === 'TAMKO Heritage', l.groups[0].items);
   const v = ml([{ code: 'RFG VNT-FLOW', desc: 'Roofivent Flow Attic Vent', quantity: 2, unit: 'EA', materialTotal: 10 }]).groups[0];
   ok('the attic vents are ordered from Roofivent', /^Roofivent/.test(v.store) && v.items[0].buyQty === 2, v);

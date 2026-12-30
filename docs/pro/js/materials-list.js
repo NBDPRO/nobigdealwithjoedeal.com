@@ -56,7 +56,7 @@
       const buyQty = pack ? Math.ceil(qty / pack - 1e-9) : Math.ceil(qty * 100) / 100;
       const item = {
         // Economy names no line to the customer; the supplier needs the real one.
-        name: meta.orderName || (!/^Economy sh/.test(r.desc) && r.desc) || meta.name || code, code,
+        name: meta.orderName || (!/^(Economy sh|Architectural shingles selected by the contractor;)/.test(r.desc) && r.desc) || meta.name || code, code,
         estQty: Math.round(qty * 100) / 100, estUnit: unit,
         buyQty, buyUnit: pack ? buy.unit : unit,
         note: (pack && buy.note) || '',

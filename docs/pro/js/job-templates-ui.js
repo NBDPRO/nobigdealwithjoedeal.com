@@ -1968,7 +1968,13 @@
     add.concat(choice.brandCode || it.code).forEach(function (code) {
       if (code && !out.some(function (o) { return o.code === code; })) out.push({ code: code, label: itemLabel({ code: code }) });
     });
+    // Economy offers no TAMKO and no 3-tab. The line's current pick stays in view; economyShingleProblem stops the save.
+    if (slot === 'shingle' && state.tier === 'economy') out = out.filter(function (o) { return o.code === choice.brandCode || !RS.economyProblem(o.code); });
     return out;
+  }
+  function economyShingleProblem() {
+    if (state.tier !== 'economy') return '';
+    return roofLines().map(function (l) { return roofSys().economyProblem(l.code); }).find(Boolean) || '';
   }
 
   function renderItemRow(tid, it, choice, idx) {
@@ -3778,6 +3784,8 @@
     // before the customer card asks who the estimate is for: no answer there can change it.
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
+    var ecoOff = economyShingleProblem();
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line.'); return; }
     var unpricedNow = unpricedNames(resolveCurrent());
     if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
@@ -4121,6 +4129,8 @@
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
+    var ecoOff = economyShingleProblem();
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line.'); return; }
     var upgNow = upgModel(resolveCurrent());
     if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
     var paper = state.lastPaper;

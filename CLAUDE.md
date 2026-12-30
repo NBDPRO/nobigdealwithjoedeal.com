@@ -55,7 +55,7 @@ cost real time. ("Jo" in older notes is Joe.)
   job templates, the estimate builder and the estimate PDFs read it. Never keep a second lineup.
   | Package | GAF | TAMKO |
   |---|---|---|
-  | Economy | no line named: "Economy shingles, three colors to pick from" | same |
+  | Economy | no line named: "Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer" | same |
   | Standard | Timberline NS | TAMKO Heritage |
   | Preferred | Timberline HDZ | Titan XT (Class 3) |
   | Elite | Timberline UHDZ (**Class 4**, Joe's GAF Class 4 offer) | StormFighter FLEX (Class 4) |

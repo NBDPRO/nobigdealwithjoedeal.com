@@ -208,9 +208,9 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
   ok('options: Economy = 1-year labor + no system warranty; Beyond = TAMKO HailGuard', tx.includes('1-year written workmanship (labor) warranty') && /no system warranty/i.test(tx) && tx.includes('TAMKO HailGuard shingles') && !/lifetime/i.test(tx));
   // Economy names no shingle line (Joe, 2026-12-22); another company keeps its own words.
   const eco = (h) => text((h.match(/data-tier="economy">([\s\S]*?)<\/dl><\/div>/) || [])[1] || '');
-  ok('options: the Economy card says Joe\'s words', eco(html).includes('Shingles Economy shingles, three colors to pick from') && !/economy-grade/i.test(tx), eco(html));
+  ok('options: the Economy card says Joe\'s words', eco(html).includes('Shingles Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer') && !/economy-grade/i.test(tx), eco(html));
   const other = eco(render('renderProposalOptions', Object.assign({}, OH, { tierPrices: ESTIMATE.prices }), loadEnv({ legalName: 'Acme Roofing', claims: { companyId: 'acme1' } })));
-  ok('options: another company\'s Economy card keeps the wording it had', /Economy-grade architectural shingles \(never a 3-tab\)/.test(other) && !/three colors/.test(other), other);
+  ok('options: another company\'s Economy card keeps the wording it had', /Economy-grade architectural shingles \(never a 3-tab\)/.test(other) && !/up to 3 colors/.test(other), other);
   // The figure is deposit-rule.js's own (50%, rounded to its step) — asked of
   // the rule here, never re-derived.
   const dep = env.win.NBDDepositRule.fromEstimate({}, { totalCents: 1452000, address: OH.address });

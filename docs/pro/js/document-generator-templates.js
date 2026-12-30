@@ -965,7 +965,7 @@
     // Roofivent per the install standard). Backward-compatible (GAF otherwise).
     // NBD's Economy names no maker or line (Joe, 2026-12-29), and its attic vents stay as they are.
     if (!(data && data.materials) && economyDoc(d)) {
-      d.materials = 'Economy shingles, three colors to pick from, synthetic underlayment, ice and water shield';
+      d.materials = 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer; synthetic underlayment; ice and water shield';
     } else if (!(data && data.materials)) {
       const _m = resolveDocManufacturer(d.estimateLineItems);
       if (_m.manufacturer === 'TAMKO') {

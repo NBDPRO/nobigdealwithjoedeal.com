@@ -166,7 +166,7 @@
     // NBD's words (Joe, 2026-12-22); another company keeps its own.
     get economy() {
       const tr = window.NBDTenantRules;
-      return (tr && tr.isPlatformTenant() ? 'Economy shingles, three colors to pick from' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
+      return (tr && tr.isPlatformTenant() ? 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
     },
     good:   'Standard shingle line. Scope exactly as written in your estimate.',
     better: 'Upgraded shingle line. Scope exactly as written in your estimate.',
