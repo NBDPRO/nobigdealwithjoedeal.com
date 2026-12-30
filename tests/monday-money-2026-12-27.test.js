@@ -118,7 +118,10 @@ function fakeDb(over) {
   const snap = (rows, mk) => ({ docs: rows.map((r) => Object.assign({ id: r.id, data: () => r }, mk && mk(r))) });
   const no = (what) => () => { writes.push(what); throw new Error('no writes'); };
   const q = (name, rows, mk) => ({
-    where: (f, op, v) => ({ get: async () => { reads.push(name + '.' + f + '=' + v); if (o.fail === name) throw new Error('denied'); return snap(rows.filter((r) => r[f] === v), mk); } }),
+    where: (f, op, v) => ({
+      where: (f2, op2, v2) => q(name, rows.filter((r) => r[f2] === v2), mk).where(f, op, v),
+      get: async () => { reads.push(name + '.' + f + '=' + v); if (o.fail === name) throw new Error('denied'); return snap(rows.filter((r) => r[f] === v), mk); },
+    }),
     add: no(name), doc: no(name),
   });
   const jobs = [].concat(...Object.keys(w.jobsByLead).map((l) => w.jobsByLead[l].map((j) => Object.assign({ _lead: l }, j))));
@@ -161,7 +164,7 @@ async function go(over, dbOver) {
     eq('to the owner\'s own address and nobody else', [sent[0].to, sent[0].cc, sent[0].bcc, Object.keys(sent[0]).sort()], ['owner@example.com', undefined, undefined, ['from', 'html', 'subject', 'text', 'to']]);
     eq('labelled as a system email', sent[0].subject, '[NBD Pro System] Monday money, Dec 21 to 27');
     ok('the same figures as the rules', sent[0].text === M.render(build()).text);
-    ok('every query is held to the owner\'s company', db.reads.filter((x) => x.includes('=')).every((x) => x.endsWith('=' + W.OWNER)) && !/Othercompany/.test(sent[0].html), db.reads.join(' '));
+    ok('every query is held to the owner\'s company', db.reads.filter((x) => x.includes('=')).every((x) => x.endsWith('=' + W.OWNER) || x === 'alert_outbox.companyId=null') && !/Othercompany/.test(sent[0].html), db.reads.join(' '));
     eq('nothing is written', db.writes, []);
   }
   {

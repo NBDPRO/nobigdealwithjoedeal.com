@@ -109,7 +109,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=13';
+const QQ_SRC = '/pro/js/quick-quote.js?v=14';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -3927,11 +3927,12 @@ window.exportCustomerEstimate = async function(estimateId) {
     if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
       await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=3');
     }
+    if (est.lineView && !window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-line-view.js?v=1');
     const pdf = new jsPDF('p', 'mm', 'letter');
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, tenantRules: window.NBDTenantRules });
+    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules });
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
