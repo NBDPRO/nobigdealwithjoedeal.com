@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=52'
+      'js/close-board.js?v=51'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -141,7 +141,7 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=14',
+      'js/price-logic.js?v=13',
       'js/price-ledger.js?v=14',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=10'
+      'js/decision-engine.js?v=7'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -235,11 +235,11 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/claim-wording-filter.js?v=2', // before the generator: claim papers use it
-      'js/document-generator.js?v=89',
-      'js/document-generator-templates.js?v=50',
+      'js/claim-wording-filter.js?v=1', // before the generator: claim papers use it
+      'js/document-generator.js?v=84',
+      'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=62',
+      'js/doc-preflight.js?v=59',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -313,7 +313,7 @@
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=14',
+      'js/price-logic.js?v=13',
       'css/price-ledger.css?v=6',
       'js/price-ledger.js?v=14',
       'js/price-offers-ui.js?v=12',
@@ -352,21 +352,21 @@
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
-      'js/form-numbers.js?v=7',
+      'js/form-numbers.js?v=6',
       // What the homeowner sees on each line (2026-12-29), before the finalizer and the builder.
       'js/estimate-line-view.js?v=1',
-      'js/estimate-finalization.js?v=53',
+      'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=177',
+      'js/estimate-v2-ui.js?v=171',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=21',
+      'js/estimate-v3-wizard.js?v=20',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
-      'js/claim-wording-filter.js?v=2',
-      'js/estimate-supplement.js?v=13',
-      'js/supplement-ui.js?v=14',
+      'js/claim-wording-filter.js?v=1',
+      'js/estimate-supplement.js?v=12',
+      'js/supplement-ui.js?v=13',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -377,7 +377,7 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=62',
+      'js/job-templates-ui.js?v=61',
       // Flat footprint or roof surface? (2026-12-29): both builders above ask it when they paint.
       // The slope factor is the Draw tool's own file (also in drawtool), kept last of this run so it splits nothing.
       'js/roof-area-basis.js?v=1',
@@ -421,9 +421,9 @@
       'js/photo-queue-recovery.js?v=4',
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
-      'js/claim-wording-filter.js?v=2',
-      'js/inspection-report-engine.js?v=16',
-      'js/photo-report.js?v=12'
+      'js/claim-wording-filter.js?v=1',
+      'js/inspection-report-engine.js?v=15',
+      'js/photo-report.js?v=11'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -580,7 +580,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=8',
+      'js/tenant-rules-settings.js?v=7',
       'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
