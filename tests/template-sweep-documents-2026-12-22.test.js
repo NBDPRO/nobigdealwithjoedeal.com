@@ -186,7 +186,7 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
     const docs = { 'estimates/q1': Object.assign({ userId: 'u1', companyId: 'oaks1', leadId: 'L1' }, QQ.toEstimateRecord(quote(10000))),
       'leads/L1': { userId: 'u1', companyId: 'oaks1', firstName: 'Margaret', address: CUSTOMER_ADDR, email: 'm@example.com' }, 'companyProfile/oaks1': profile };
     let html = '';
-    const r = await SRV.handle({ db: { doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, bucket: null, env: {}, logger: { info() {}, warn() {}, error() {} }, now: () => Date.UTC(2026, 11, 22),
+    const r = await SRV.handle({ db: { collection: () => ({ get: async () => ({ docs: [] }) }), doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, bucket: null, env: {}, logger: { info() {}, warn() {}, error() {} }, now: () => Date.UTC(2026, 11, 22),
       SendGuard: { callerCanAccessLead: () => true }, KyLaw: require(path.join(FN, 'ky-insurance-law.js')), stripeKey: () => '', renderPdf: async (h) => { html = h; return Buffer.from('x'); }, tenantSender: async () => null },
     { uid: 'u1', companyId: 'oaks1', role: 'company_admin' }, { action: 'preview', quoteId: 'q1' });
     return { terms: r.terms, html: text(html) };
@@ -200,20 +200,20 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
 section('5b. Quick Quote screen: the rep sees the same terms');
 {
   const { makeDom } = require('./lib/src-kit');
-  const open = (env, lead, rec) => {
+  const open = async (env, lead, rec) => {
     const dom = makeDom();
     const W = env.win;
-    W._customerId = 'L1'; W._currentLead = lead; W._customerPhotos = []; W.nbdModal = { open() {}, close() {} }; delete W.openQuickQuote; delete W.NBDQuickQuote;
+    W._customerId = 'L1'; W._currentLead = lead; W._customerPhotos = []; W.nbdModal = { open() {}, close() {} }; W.db = {}; W.collection = () => 'jobs'; W.getDocs = async () => ({ forEach() {} }); W.NBDJurisdiction = require(path.join(JS, 'ky-insurance-law.js')); delete W.openQuickQuote; delete W.NBDQuickQuote;
     const sb = { window: W, document: dom.document, location: { hostname: 'x' }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout };
     ['quick-quote-logic.js', 'quick-quote.js'].forEach((f) => vm.runInNewContext(js(f), sb, { filename: f }));
-    W.openQuickQuote(rec);
+    await W.openQuickQuote(rec);
     return dom.document.getElementById('qqBody').textContent + ' TERMS:' + dom.document.getElementById('qqTerms').value;
   };
   const rec = (cents) => ({ type: 'quick_quote', quickQuote: { lines: [{ text: 'Roof replacement', cents }], options: [] } });
   const lead = { firstName: 'Margaret', address: CUSTOMER_ADDR };
-  const n = open(docEnv('nbd'), lead, rec(3000000));
+  const n = await open(docEnv('nbd'), lead, rec(3000000));
   ok('NBD, Ohio $30,000: Deposit to schedule $3,000.00', /Deposit to schedule ?\$3,000\.00/.test(n) && /TERMS:10% deposit/.test(n), n.slice(-300));
-  const o = open(docEnv('oaks'), lead, rec(1000000));
+  const o = await open(docEnv('oaks'), lead, rec(1000000));
   ok('another company, no rule set: payment in full at completion', /TERMS:Payment in full \(\$10,000\.00\) is due at completion\.$/.test(o), o.slice(-300));
 }
 

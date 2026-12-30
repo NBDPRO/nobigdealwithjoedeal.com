@@ -534,7 +534,7 @@
       return;
     }
     if (!QQ) { toast('Quick Quote did not load. Refresh the page.', 'error'); return; }
-    openNow(rec);
+    return openNow(rec);
   };
   async function openNow(rec) {
     var lead = window._currentLead || window._leadDoc || null;
