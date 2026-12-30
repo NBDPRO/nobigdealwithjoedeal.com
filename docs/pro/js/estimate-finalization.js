@@ -946,8 +946,16 @@
         // Per-line rep note (V2 builder overrides.note → line.repNote).
         // Distinct styling from the catalog reason so the adjuster can
         // tell the field observation from the boilerplate justification.
-        const repNote = line.repNote
-          ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(line.repNote)}</div>`
+        // On an insurance scope the note reaches the insurer, so it passes the
+        // claim-wording filter first (2026-12-29). No filter, no paper.
+        let noteText = String(line.repNote || '');
+        if (insurance && noteText.trim()) {
+          const CW = window.NBDClaimWording;
+          if (!CW || typeof CW.cleanPaperText !== 'function') throw new Error('Claim-wording filter not loaded; insurance scope not generated');
+          noteText = CW.cleanPaperText(noteText, 'the note on ' + (line.name || 'a line'));
+        }
+        const repNote = noteText
+          ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(noteText)}</div>`
           : '';
         const codeRefs = fmtCodeRefs(line.codeRefs, houseState);
         const codeRefsHtml = codeRefs
@@ -1036,9 +1044,14 @@
     // and can follow the math to RCV. (B-8: replaces the old Material/Labor
     // aggregate rows, which showed retailed material yet didn't match the
     // cost-basis line totals.)
-    const summaryRows = byPackage ? [
+    // Add-ons accepted online are priced on their own, before the tax and rounding below.
+    const _R = window.NBDCustomerEstimateRows;
+    const _added = byPackage && _R && typeof _R.packageAddOns === 'function' ? _R.packageAddOns(estimate) : null;
+    const summaryRows = byPackage ? (_added ? [
+      [_added.name + (_added.taxed ? ' (before sales tax)' : ''), fmtMoney((Math.round((Number(estimate.subtotal) || 0) * 100) - _added.cents) / 100)]
+    ].concat(_added.items.map(i => [i.desc, fmtMoney(i.cents / 100)])) : []).concat([
       ['Subtotal', fmtMoney(estimate.subtotal)]
-    ] : showOhp ? [
+    ]) : showOhp ? [
       ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
       ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
       ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
@@ -1265,6 +1278,56 @@ ${footer}
     `;
   }
 
+  // Add-ons the homeowner accepted online with a per-square package (2026-12-29):
+  // the package at its own price, each add-on and the add-ons' tax, adding up to
+  // the total. null (nothing prints) on every other estimate.
+  const PACKAGE_PRICE_NOTE = 'The package prices above include the upgrades listed here, and the breakdown below shows the package, each upgrade, and the sales tax on the upgrades.';
+  function packagePriceRows(estimate) {
+    const R = window.NBDCustomerEstimateRows;
+    const p = R && typeof R.packageAddOns === 'function' ? R.packageAddOns(estimate) : null;
+    return p ? R.packageRows(p).map(r => ({ name: r.desc, value: fmtMoneyBig(r.total) })) : null;
+  }
+  function _packagePriceHtml(estimate, withPackages) {
+    const rows = packagePriceRows(estimate);
+    return rows ? `
+      <h2>Your Price</h2>${withPackages ? `
+      <p>${escapeHtml(PACKAGE_PRICE_NOTE)}</p>` : ''}
+      <table>
+        <tbody>
+          ${rows.map(r => `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+          <tr class="grand-row">
+            <td><strong>PROJECT TOTAL</strong></td>
+            <td class="num"><strong>${fmtMoneyBig(estimate.total)}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    ` : '';
+  }
+
+  // The lines with the numbers the rep chose to show (meta.customerLines, estimate-line-view.js). A number that is
+  // off is not in the rows, so its column is not here either. '' when no line carries a number: the list of names
+  // below is that paper.
+  function lineTableHtml(picked) {
+    if (!picked || !picked.numbers) return '';
+    const s = picked.show, col = (on, v) => on ? `<td class="num">${escapeHtml(v || '')}</td>` : '';
+    const amt = picked.amounts;
+    return `
+      <table class="line-pick">
+        <thead><tr><th>Work included</th>${s.qty ? '<th class="num">Qty</th>' : ''}${s.unit ? '<th class="num">Unit Price</th>' : ''}${amt ? '<th class="num">Amount</th>' : ''}</tr></thead>
+        <tbody>
+          ${picked.rows.map(r => `
+          <tr${r.k === 'line' ? '' : ' class="cat-subtotal"'}>
+            <td>${escapeHtml(r.desc)}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.line-pick th.num{text-align:right;}</style>`;
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1395,7 +1458,7 @@ ${footer}
     const deposit = depositPlan ? depositPlan.depositCents / 100 : null;
     const balance = depositPlan ? depositPlan.balanceCents / 100 : null;
     const _planOk = !!(depositPlan && depositPlan.totalCents > 0);
-    const depositTerms = `
+    const depositTerms = _packagePriceHtml(estimate, !!tiers) + `
       <h2>Payment Terms</h2>
       <table>
         <tbody>
@@ -1470,9 +1533,9 @@ ${footer}
       <p style="font-size:11px;color:#666;margin-bottom:12px;">
         This estimate includes everything listed below — no hidden charges.
       </p>
-      <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${lineTableHtml(meta.customerLines) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
-      </ul>
+      </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
@@ -1750,7 +1813,8 @@ ${orderLines}
   // (set in getCurrentEstimate), no comparison. finalize() already omits meta.tiers
   // for single-quote, so this is belt-and-suspenders.
   function formatSingleQuote(estimate, meta) {
-    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null });
+    // One number and the work by name: the picks for each line do not apply here.
+    const metaNoTiers = Object.assign({}, meta || {}, { tiers: null, customerLines: null });
     const out = formatRetailQuote(estimate, metaNoTiers);
     return Object.assign({}, out, { format: 'single-quote' });
   }
@@ -1845,6 +1909,8 @@ ${orderLines}
     formatSingleQuote,
     formatInternalView,
     optionRows,
+    packagePriceRows,
+    PACKAGE_PRICE_NOTE,
     openInNewWindow,
 
     // Helpers (exposed for reuse)

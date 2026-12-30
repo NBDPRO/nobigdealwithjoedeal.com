@@ -1719,7 +1719,7 @@
               <div class="meas-field"><label>Owner Name</label><input type="text" id="estOwner" placeholder="Homeowner name"></div>
               <div class="meas-field"><label>Parcel ID</label><input type="text" id="estParcel" placeholder="Parcel number"></div>
               <div class="meas-field"><label>Year Built</label><input type="text" id="estYear" placeholder="Year"></div>
-              <div class="meas-field"><label>Raw SqFt</label><input type="number" id="estRawSqft" placeholder="e.g. 2800" data-on-input="updateEstCalc"></div>
+              <div class="meas-field"><label>Flat SqFt (pitch adds slope)</label><input type="number" id="estRawSqft" placeholder="e.g. 2800" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Ridge LF</label><input type="number" id="estRidge" placeholder="0" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Eave LF</label><input type="number" id="estEave" placeholder="0" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Hip LF</label><input type="number" id="estHip" placeholder="0" data-on-input="updateEstCalc"></div>
@@ -4069,7 +4069,7 @@
             <div class="sf-row">
               <div class="sf"><label>Repair Minimum ($)</label><input type="number" id="v2minRepair" value="0" step="25" min="0"></div>
             </div>
-            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. Job templates and presets carry their own minimums and always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
+            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. The Small Repair and Shingle Patch buttons use it too when it is above 0. Job templates and the other buttons carry their own minimums, and those always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
           </div>
         </div>
 
