@@ -528,11 +528,51 @@
     }
   }
 
+  /* ── Message box (2026-12-29) ────────────────────────────────────────────
+     A small round button in the bottom corner that opens a form: name, phone
+     or email, message. It saves a lead; nothing answers by itself.
+
+     THE SWITCH IS THIS ONE LINE. Off = no request, no markup, nothing on any
+     page. To turn it on, set it to true and deploy (a returning visitor's
+     browser keeps this file for up to a day).
+
+     It lives here, like the search entry, because this file is already on
+     every homeowner page, so no page has to be restamped. It stays off pages
+     that ask for one thing (the estimate, the roof check, storm alerts, the
+     free roof entry, the review page), the legal pages, and every page marked
+     noindex. A page can opt out with <body data-no-message-box>. */
+  var MESSAGE_BOX_ON = false;
+  var MESSAGE_BOX_V = '1';
+  var NO_MESSAGE_BOX = /^\/(pro|admin|sites|tools|dev|estimate|roof-check|roof-health-report|storm-alerts|free-roof|review|search|careers|privacy|terms|sms-program|404|offline)(\.html)?(\/|$)/;
+  function messageBoxFits() {
+    if (NO_MESSAGE_BOX.test(window.location.pathname || '/')) return false;
+    if (document.body.hasAttribute('data-no-message-box')) return false;
+    var robots = document.querySelector('meta[name="robots"]');
+    return !(robots && /noindex/i.test(robots.getAttribute('content') || ''));
+  }
+  function loadMessageBox() {
+    if (!MESSAGE_BOX_ON || !messageBoxFits()) return;
+    // After the page itself has loaded: the button is never worth a slower page.
+    var go = function () {
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = '/assets/css/message-box.css?v=' + MESSAGE_BOX_V;
+      document.head.appendChild(css);
+      var s = document.createElement('script');
+      s.src = '/assets/js/message-box.js?v=' + MESSAGE_BOX_V;
+      s.defer = true;
+      document.head.appendChild(s);
+    };
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go, { once: true });
+  }
+
   function init() {
     addSearchEntry();
     nextFrame(syncHeaderHeight);
     initDrawer();
     initDropdowns();
+    loadMessageBox();
   }
 
   // This script ships with `defer`, so the DOM is parsed by the time it runs.
