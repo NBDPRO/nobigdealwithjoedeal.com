@@ -13,7 +13,9 @@
 
 /* ── The frame ───────────────────────────────────────────────────────── */
 html.cfe .cfe-off, html.cfe .jump-nav { display: none !important; }
-html.cfe { scroll-padding-top: calc(var(--cfe-pin, 72px) + 12px + env(safe-area-inset-top, 0px)); }
+html.cfe { --cfe-clear: calc(var(--cfe-pin, 72px) + 12px + env(safe-area-inset-top, 0px)); scroll-padding-top: var(--cfe-clear); }
+/* What is pinned at the top is always on screen: focus on it must not pull the page up to clear the space above. */
+html.cfe :is(.cfe-bar, .cfe-pills) :is(a, button, summary) { scroll-margin-top: calc(-1 * var(--cfe-clear)); }
 html.cfe .container { max-width: none; padding: 0; display: grid; grid-template-columns: 252px minmax(0, 1fr); align-content: start; }
 html.cfe .container > * { grid-column: 2; min-width: 0; margin-left: 24px; margin-right: 24px; max-width: 1080px; }
 html.cfe .container > .customer-header { margin-top: 0; }
