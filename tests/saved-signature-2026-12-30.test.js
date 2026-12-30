@@ -32,7 +32,7 @@ function phone(kind) {
   const pair = kind === 'rsa' ? crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }) : crypto.generateKeyPairSync('ec', { namedCurve: kind || 'prime256v1' });
   const id = crypto.randomBytes(16);
   const answer = (type, challenge, o) => {
-    o = Object.assign({ origin: ORIGIN, site: SITE, flags: type === 'webauthn.create' ? 0x45 : 0x05 }, o);
+    o = Object.assign({ origin: ORIGIN, site: SITE, flags: type === 'webauthn.create' ? 0x4d : 0x05 }, o);
     const clientData = Buffer.from(JSON.stringify({ type: o.type || type, challenge, origin: o.origin, crossOrigin: !!o.cross }));
     const len = Buffer.alloc(2); len.writeUInt16BE(id.length);
     const authData = Buffer.concat([sha(o.site), Buffer.from([o.flags]), Buffer.alloc(4)].concat(type === 'webauthn.create' ? [Buffer.alloc(16), len, id, Buffer.from('cose')] : []));
@@ -120,7 +120,8 @@ function world(o) {
     },
     ask: async (who, doc, words) => ((await w.own(who, { action: 'ask', purpose: 'stamp', leadId: 'L1', docId: doc || 'd1', seenSha256: seen(words || PAGE) })).v || {}).challenge,
     sign: (who, proof, doc, words) => run(RS.countersignDocument, who, { leadId: 'L1', docId: doc || 'd1', saved: true, seenSha256: seen(words || PAGE), proof }),
-    draw: (who) => run(RS.countersignDocument, who, { leadId: 'L1', docId: 'd1', png: OTHER }),
+    askDraw: async (who, doc, words) => (await w.own(who, { action: 'ask', purpose: 'draw', leadId: 'L1', docId: doc || 'd1', seenSha256: seen(words || PAGE) })).v || {},
+    draw: (who, proof, doc, words) => run(RS.countersignDocument, who, Object.assign({ leadId: 'L1', docId: doc || 'd1', png: OTHER }, proof ? { seenSha256: seen(words || PAGE), proof } : {})),
     row: (d) => db.store.get('leads/L1/documents/' + (d || 'd1')), mine: (id) => db.store.get('signer_stamps/' + (id || 'U1')) };
   return w;
 }
@@ -141,7 +142,8 @@ function world(o) {
     const swapped = Object.assign(phone().use(c), base, { key: made.key }); swapped.id = made.key.id;
     ok('  refused: their key\'s name on another key\'s signature', PK.verifyUse(swapped).reason === 'signature');
     ok('  refused: a "new key" answer used as a check', PK.verifyUse(Object.assign(p.make(c), { signature: u('x') }, base, { key: made.key })).reason === 'type');
-    ok('  refused: a new key made without the person verified', PK.verifyNewKey(Object.assign(p.make(c, { flags: 0x41 }), base)).reason === 'not_verified');
+    ok('  refused: a new key made without the person verified', PK.verifyNewKey(Object.assign(p.make(c, { flags: 0x49 }), base)).reason === 'not_verified');
+    ok('  refused: a new key that lives on one device alone', PK.verifyNewKey(Object.assign(p.make(c, { flags: 0x45 }), base)).reason === 'one_device');
   }
   ok('a key of a kind we don\'t read is refused', PK.verifyNewKey(Object.assign(phone('secp256k1').make('abc'), { challenge: 'abc', rpId: SITE, origins: [ORIGIN] })).reason === 'key_type');
   ok('rubbish is refused, never thrown', [null, 5, {}, 'x', '=='].every((v) => PK.verifyUse({ id: 'a', clientData: v, authData: v, signature: v, challenge: 'c', rpId: SITE, origins: [ORIGIN], key: { id: 'a', alg: -7, spki: 'x' } }).ok === false));
@@ -178,7 +180,7 @@ function world(o) {
     r = await w.own(REP, { action: 'remove', what: 'initials' });
     ok('removing one leaves the other', r.v && r.v.initials === null && !!r.v.signature && !w.mine().initials && !!w.mine().key, r);
     await w.own(REP, { action: 'remove', what: 'signature' });
-    ok('removing the last one takes the key too', w.mine() === undefined);
+    ok('removing the last picture leaves the check on, so drawn signatures stay guarded', !w.mine().signature && !!w.mine().key);
   }
   {
     const w = world();
@@ -190,7 +192,7 @@ function world(o) {
     ok('switched off: nothing can be saved, and the page is told', r.code === 'failed-precondition' && off.mine() === undefined && (await off.own(REP, { action: 'get' })).v.on === false, r);
     ok('no switch set at all counts as off', await (async () => { const x = world(); x.db.store.delete('feature_flags/U1'); return (await x.own(REP, { action: 'get' })).v.on === false; })());
     w.db.store.set('feature_flags/U1', { savedSignature: false });
-    ok('switched off later: it can still be removed', !!(await w.own(REP, { action: 'remove', what: 'signature' })).v && w.mine() === undefined);
+    ok('switched off later: it can still be removed', !!(await w.own(REP, { action: 'remove', what: 'signature' })).v && !w.mine().signature);
   }
 
   console.log('\nC. one tap on one paper');
@@ -229,10 +231,63 @@ function world(o) {
   }
   await refused('a contract, even by the company\'s owner', 'failed-precondition', async (w) => { const p = phone(); await w.save(BOSS, p, 'signature'); return w.sign(BOSS, p.use(await w.ask(BOSS))); }, { type: 'contract' });
   {
-    const w = world({ type: 'change_order' });
-    ok('... and drawing still signs those, as before, with no saved mark on the record', !!(await w.draw(REP)).v && !('method' in w.row().companySignature));
+    const w = world({ type: 'change_order', on: false });
+    ok('with the switch off, drawing signs as before: no check, and nothing new on the record', !!(await w.draw(REP)).v && !('method' in w.row().companySignature) && !('check' in w.row().companySignature) && w.mine() === undefined);
     const T = src('docs/pro/js/document-generator.js') + src('docs/pro/js/document-generator-templates.js') + src('docs/pro/js/document-generator-library.js');
     ok('every paper on the list is one NBD Pro makes, and none is contract-class', w.SS.SAVED_PAPERS.length > 0 && w.SS.SAVED_PAPERS.every((t) => T.includes(t) && !DE.isContractClass(t)), w.SS.SAVED_PAPERS);
+  }
+
+  console.log('\nC2. a signature drawn for the company asks for the same check (Joe, Dec 30)');
+  {
+    const w = world({ type: 'change_order' }), p = phone();
+    let r = await w.draw(REP);
+    ok('a copied picture sent with no check: refused, on any paper', r.code === 'failed-precondition' && /face, fingerprint or PIN/.test(r.m) && w.st.files.get(FILE('d1')) === PAGE, r);
+    const q = await w.askDraw(REP);
+    r = await w.draw(REP, p.make(q.challenge));
+    const cs = w.row().companySignature;
+    ok('the first drawn one sets the check up on the spot, and signs', q.keyId === null && r.v && r.v.ok && w.st.files.get(FILE('d1')).includes(OTHER) && !!w.mine().key && !w.mine().signature, r);
+    ok('... and the record says drawn, checked, and since when', cs.method === 'drawn' && cs.check === 'passkey' && cs.keyMadeAtMs === w.mine().key.madeAtMs && !('stampSha256' in cs), cs);
+    r = await w.draw(REP, phone().make((await w.askDraw(REP, 'd2')).challenge), 'd2');
+    ok('a second key can\'t be slipped in once there is one', r.code === 'permission-denied' && w.st.files.get(FILE('d2')) === PAGE, r);
+    r = await w.draw(REP, p.use(await w.ask(REP, 'd2')), 'd2');
+    ok('a check asked for a stamp does not send a drawn one', r.code === 'deadline-exceeded', r);
+    r = await w.draw(REP, p.use((await w.askDraw(REP, 'd1')).challenge), 'd2');
+    ok('a check for another paper does not either', r.code === 'permission-denied', r);
+    r = await w.draw(REP, p.use((await w.askDraw(REP, 'd2', 'old words')).challenge), 'd2', 'old words');
+    ok('nor on words that changed', r.code === 'failed-precondition' && /changed/.test(r.m), r);
+    r = await w.draw(REP, p.use((await w.askDraw(REP, 'd2')).challenge), 'd2');
+    ok('their own check: signed', r.v && r.v.ok, r);
+    const x = world(), get = x.db.doc;
+    x.db.doc = (path) => (path.startsWith('feature_flags/') ? { get: async () => { throw new Error('offline'); } } : get(path));
+    r = await x.draw(REP);
+    ok('a switch that can\'t be read is not a switch that is off', r.code === 'unavailable' && x.st.files.get(FILE('d1')) === PAGE, r);
+    const one = world();
+    r = await one.draw(REP, phone().make((await one.askDraw(REP)).challenge, { flags: 0x45 }));
+    ok('set up on a computer that keeps the key to itself: refused, and it says to use the phone', r.code === 'permission-denied' && /phone you carry/.test(r.m) && !one.mine().key, r);
+  }
+  {
+    const at = Date.now(), fresh = (who) => Object.assign({}, who, { auth_time: Math.floor(Date.now() / 1000) - 60 }), old = Object.assign({}, REP, { auth_time: Math.floor(at / 1000) - 3600 });
+    const w = world(), p = phone(), now = Date.now;
+    ok('nothing set up: nothing to start over', (await w.own(fresh(REP), { action: 'startOver' })).code === 'invalid-argument');
+    await w.save(REP, p, 'signature');
+    ok('lost phone: not on an old sign-in', (await w.own(old, { action: 'startOver' })).code === 'failed-precondition' && (await w.own(REP, { action: 'startOver' })).code === 'failed-precondition' && !w.mine().reset);
+    let r = await w.own(fresh(REP), { action: 'startOver' });
+    ok('a fresh one starts a day\'s wait and says so, and the old check still counts', r.v && r.v.startOverAtMs > at + 23 * 3600e3 && !!w.mine().key && (await w.draw(REP)).code === 'failed-precondition' && [...w.db.store.values()].some((v) => v.kind === 'saved_key.clear_asked'), r);
+    ok('it can\'t be hurried', (await w.own(fresh(REP), { action: 'startOver' })).code === 'failed-precondition' && !!w.mine().key);
+    await w.sign(REP, p.use(await w.ask(REP)));
+    ok('one use of the old key stops it', !w.mine().reset && !!w.mine().key && !!w.row().companySignature);
+    try {
+      await w.own(fresh(REP), { action: 'startOver' });
+      Date.now = () => at + 25 * 3600e3;
+      r = await w.own(fresh(REP), { action: 'startOver' });
+      ok('a day later, on a fresh sign-in, it is cleared', r.v && r.v.keyId === null && w.mine() === undefined, r);
+      r = await w.draw(REP, phone().make((await w.askDraw(REP, 'd2')).challenge), 'd2');
+      ok('... and a new phone signs', r.v && r.v.ok && !!w.mine().key, r);
+      await w.own(fresh(REP), { action: 'startOver' });
+      Date.now = () => at + 20 * 86400e3;
+      r = await w.own(fresh(REP), { action: 'startOver' });
+      ok('left for two weeks, it waits a day again', r.v && r.v.startOverAtMs > Date.now() && !!w.mine().key, r);
+    } finally { Date.now = now; }
   }
 
   console.log('\nD. nobody else reads it');
@@ -280,6 +335,10 @@ function world(o) {
       const p = await page({ cancel: true }), pr = p.win.NBDSavedSignature._pure.prove, sig = { purpose: 'save', what: 'signature' }, ini = { purpose: 'save', what: 'initials' };
       for (const q of [sig, sig, ini, sig]) await pr(q, true).catch(() => {});
       ok('a closed check is offered again on the next tap, unless another was asked for since', p.calls.filter((c) => c[1].action === 'ask').map((c) => c[1].what).join() === 'signature,initials,signature', p.calls);
+    }
+    { // the pad on the customer page: what goes with a drawn one
+      const p = await page(), with_ = await p.win.NBDSavedSignature.drawProof({ leadId: 'L1', docId: 'd1', html: PAGE });
+      ok('a drawn one goes with a check of its own, for the paper on screen', p.asked.length === 1 && with_.seenSha256 === seen(PAGE) && !!with_.proof.signature && p.calls.some((c) => c[1].purpose === 'draw' && c[1].docId === 'd1'), with_);
     }
     for (const [name, o] of [['switch off', { on: false }], ['nothing saved', { me: { on: true, signature: null, papers: ['material_selection'] } }], ['a paper not on the list', { type: 'contract' }], ['a browser that can\'t check', { noKey: true }], ['the server says off', { me: { on: false, signature: { savedAtMs: 1 }, papers: ['material_selection'] } }]]) {
       g = await page(o);

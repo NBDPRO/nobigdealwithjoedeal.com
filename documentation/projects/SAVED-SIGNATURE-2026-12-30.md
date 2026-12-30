@@ -10,7 +10,10 @@ signed, read it, and stamp their signature with one tap. Ships dark, per person.
 - **A paper that waits for the company's signature:** the button in the open paper reads "Stamp my signature" in place of
   "Sign your side". The phone or computer asks for a face, a fingerprint or the device PIN, and the paper is signed.
 - Every save and removal puts a line on the bell and in `audit_log`.
-- With the switch off, or on a paper that is not on the list, nothing changes: the signature is drawn as before.
+- **On any other paper sent by link, once the homeowner has signed:** the company's signature is drawn as before, and Save
+  asks for the same check (Joe, Dec 30: "Add the check"). The first one sets the check up on the spot.
+- The homeowner's signing does not change.
+- With the switch off nothing changes at all.
 
 ## Why it was drawn each time before
 
@@ -29,7 +32,20 @@ without the person's own check, made for that one paper.
 | Nobody sees the picture | `signer_stamps/{uid}` is closed to every client in `firestore.rules`, is in no export or log, and is erased with the account. |
 | A record | `companySignature` on the paper: who, when, from where, both digests, and `method: 'saved'`, `check: 'passkey'`, `keyMadeAtMs`, `preparedByUid`. |
 
+## Nobody gets locked out
+
+- **New phone:** only a passkey that the phone's own account keeps is accepted (iCloud Keychain, Google Password Manager). It
+  comes back when its owner signs in to that account.
+- **A computer with no face or fingerprint check:** the browser shows a code to scan, and the phone answers. A key that one computer
+  keeps to itself is refused, because it would be lost with it.
+- **Phone and account both gone:** Settings, Profile, "Start over". It needs a sign-in from the last 10 minutes and waits a day.
+  Using the old key once stops it. After the day it clears the saved signature and the key, and a new phone sets them up.
+- **Meanwhile:** sign in person, or on paper and upload it. An admin can also turn the switch off for that person.
+
 ## Which papers
+
+These lines are about the saved picture. A drawn signature goes on any paper, as before, with the check.
+
 
 `SAVED_PAPERS` in `functions/signer-stamp.js`: the homeowner's Roof Condition Report and the Material & Color Selection.
 Every other paper is drawn, whatever is added later, until Lincoln or the attorney clears its type. The Certificate of
@@ -38,19 +54,20 @@ Completion is off because it says the warranty is active.
 ## What it does not do
 
 - Contracts, change orders, payment papers, work authorizations, lien waivers, notices, warranty and claim papers.
-- Signing in person on the rep's phone, and a paper the homeowner has not signed.
+- Signing in person on the rep's phone, and a paper the homeowner has not signed. The browser makes that copy, so the server
+  has nothing to hold a check against.
 - A PDF made outside NBD Pro. See below.
 - Initials: no paper made here has a line for the company's initials yet.
-- `nobigdeal-pro.web.app`: a passkey belongs to nobigdealwithjoedeal.com. Drawing works there.
+- `nobigdeal-pro.web.app`: a passkey belongs to nobigdealwithjoedeal.com, so with the switch on the company signs there.
 
 ## Known limits
 
-- The check guards the saved picture and the stamp, not the drawing pad. Somebody holding the login can open a paper that is
-  already signed, copy the signature out of it and send it as a "drawn" one, on any paper that takes one. That is true of
-  every signed paper today, with or without this feature. Closing it means asking for the check on drawn signatures too.
-- They can also remove the saved one and set up another with a key of their own, a software one included. `audit_log` keeps a
-  line for every save and removal that no browser can delete, and a stamped paper records how old the key was
-  (`keyMadeAtMs`). Removing asks for no check on purpose: a lost phone must not lock its owner out.
+- A signed paper shows its signature to anyone who can open it. A picture copied from one can't be sent back on a paper signed by
+  link, because drawn ones ask for the check too. In-person signing is still open to it (see above).
+- Whoever signs in first after the switch goes on sets the check up, so its owner should do it the same day.
+- A bot that also knows the password could start over and wait out the day. `audit_log` keeps a line no browser can delete for
+  each save, removal and start-over, and a signed paper records how old the key was (`keyMadeAtMs`).
+- A password manager that holds the passkey and is open in a bot's browser could answer the check. Keep it on the phone.
 - The phone's prompt can't name the paper: passkeys show the site only. The paper itself is on the screen behind it.
 - The paper's type is the one its row was saved with. A paper is locked once the homeowner signs, but whoever made it chose
   its type.
@@ -68,6 +85,6 @@ can't tell a supplement from a contract in an uploaded file.
 
 1. Lincoln's answer on the papers.
 2. Set `savedSignature: true` on `feature_flags/{uid}` for one person (Joe's word first).
-3. That person saves their own signature in Settings on the phone they carry. Nobody does it for them.
+3. The same day, that person saves their own signature in Settings on the phone they carry. Nobody does it for them.
 
 Tests: `tests/saved-signature-2026-12-30.test.js`.

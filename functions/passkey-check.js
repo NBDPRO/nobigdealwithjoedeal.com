@@ -7,6 +7,8 @@
  *   verifyNewKey(input)  the answer to navigator.credentials.create(): { ok, key: { id, alg, spki } } or { ok:false, reason }
  *   verifyUse(input)     the answer to navigator.credentials.get() with a key kept by verifyNewKey
  *
+ * A new key must be of the kind the phone's own account keeps (iCloud Keychain, Google Password Manager), so a new phone has it.
+ *
  * Both refuse an answer that was not made on our own site, for our own domain, for this very challenge, with the person
  * verified (the UV flag), not only present. Nothing the browser says about itself is believed beyond that: a new key's
  * public half comes from the browser, which is the person's own.
@@ -17,6 +19,7 @@ const crypto = require('crypto');
 
 const FLAG_PRESENT = 0x01;
 const FLAG_VERIFIED = 0x04;
+const FLAG_BACKED_UP_KIND = 0x08;
 const FLAG_NEW_KEY = 0x40;
 const ALGS = { '-7': 'ec', '-257': 'rsa' };   // ES256 and RS256: what phones, Macs and Windows Hello make
 
@@ -57,6 +60,8 @@ function verifyNewKey(o) {
   const a = readAnswer(o, 'webauthn.create');
   if (!a.ok) return a;
   if (!(a.flags & FLAG_NEW_KEY) || a.auth.length < 55) return no('no_key');
+  // A key that lives on one device alone is lost with it, and no other device can ask for it.
+  if (!(a.flags & FLAG_BACKED_UP_KIND)) return no('one_device');
   const id = bytes(o.id);
   const n = a.auth.readUInt16BE(53);
   if (!id || n < 1 || a.auth.length < 55 + n || !same(a.auth.subarray(55, 55 + n), id)) return no('no_key');

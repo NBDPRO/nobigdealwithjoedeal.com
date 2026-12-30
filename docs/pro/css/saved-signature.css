@@ -13,3 +13,5 @@ canvas.ss-pad { cursor: crosshair; touch-action: none; }
 .ss-hid { display: flex; align-items: center; justify-content: center; border-style: solid; border-color: var(--br); background: var(--s2); color: var(--m); font-size: 13px; }
 .ss-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ss-row .btn { min-height: 44px; }
+.ss-lost { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--br); }
+.ss-lost .ss-note { margin-bottom: 0; }

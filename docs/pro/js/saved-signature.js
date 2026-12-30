@@ -2,7 +2,7 @@
  * saved-signature.js: your own signature and initials, saved once in Settings > Profile, and stamped on one document at a
  * time (2026-12-30, flag savedSignature, OFF; server: functions/signer-stamp.js).
  *
- * Every save, look and stamp asks the phone or computer in your hand for your face, fingerprint or device PIN (a passkey).
+ * Every save, look and stamp, and every signature drawn for the company on a paper sent by link (company-sign.js), asks the phone or computer in your hand for your face, fingerprint or device PIN (a passkey).
  * Being signed in is not enough, because an assistant may work here on your login. The saved picture is not on this page
  * unless you ask to see it: a stamp is made on the server, from the document you have open.
  *
@@ -45,7 +45,7 @@
   // Only the newest: the server keeps one open question.
   var asked = {};
   async function prove(req, makeKey) {
-    if (!canCheck()) throw new Error('This browser cannot check that it is you. Open NBD Pro in your phone’s own browser, or draw your signature.');
+    if (!canCheck()) throw new Error('This browser cannot check that it is you. Open NBD Pro in your phone’s own browser.');
     var k = JSON.stringify(req);
     var a = asked[k] && asked[k].until > Date.now() ? asked[k] : null;
     if (!a) { asked = {}; a = asked[k] = Object.assign(await call('signerStamp', Object.assign({ action: 'ask' }, req)), { until: Date.now() + 90000 }); }
@@ -58,7 +58,9 @@
           challenge: raw(a.challenge), rp: { id: a.rpId, name: 'NBD Pro' },
           user: { id: W.crypto.getRandomValues(new Uint8Array(16)), name: 'Saved signature' + (me.email ? ' (' + me.email + ')' : ''), displayName: 'Saved signature' },
           pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-          authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' }, attestation: 'none', timeout: 90000 } });
+          authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' }, attestation: 'none', timeout: 90000,
+          // On a computer, offer the phone first: a key kept on one computer can't be used from anywhere else, and the server refuses it.
+          hints: W.matchMedia && W.matchMedia('(pointer: coarse)').matches ? [] : ['hybrid'] } });
       } else {
         cred = await W.navigator.credentials.get({ publicKey: { challenge: raw(a.challenge), rpId: a.rpId, userVerification: 'required', timeout: 90000,
           allowCredentials: [{ type: 'public-key', id: raw(a.keyId) }] } });
@@ -78,6 +80,11 @@
   async function shaOf(html) {
     var h = await W.crypto.subtle.digest('SHA-256', new TextEncoder().encode(html));
     return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  /** Your check for a signature you drew on this paper. → what countersignDocument wants beside the picture. */
+  async function drawProof(o) {
+    var seen = await shaOf(o.html);
+    return { seenSha256: seen, proof: await prove({ purpose: 'draw', leadId: o.leadId, docId: o.docId, seenSha256: seen }, true) };
   }
   /**
    * The viewer's button for the document on screen, or null when it has to be drawn (switch off, nothing saved, or a paper
@@ -125,6 +132,16 @@
     }
     return h + '</div>';
   }
+  // A lost phone: its passkey normally comes back with the phone's own account. If it did not, this is the way in again.
+  function lost() {
+    if (!S.me.keyId) return '';
+    var due = S.me.startOverAtMs, now = Date.now();
+    var when = due ? new Date(due).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return '<div class="ss-lost"><div class="ss-name">Lost your phone?</div><p class="ss-note">' + (!due ? 'Sign in to the same Apple or Google account on your new phone and the check comes back by itself. If it does not, start over: sign out, sign in again, tap the button, and it clears after a day. Until then you can still sign in person or on paper.'
+      : due > now ? 'Starting over on ' + esc(when) + '. Didn’t ask for this? Tap Show it above, or sign one paper, and it stops.'
+        : 'The day’s wait is over. Sign out, sign in again, then finish. It clears your saved signature and the old check, and you set them up again.') + '</p>'
+      + (due > now ? '' : '<div class="ss-row">' + btn('startOver', '', due ? 'Finish starting over' : 'Start over') + '</div>') + '</div>';
+  }
   function html() {
     var body;
     if (S.error) body = '<p class="ss-note">Could not load your saved signature: ' + esc(S.error) + '</p>' + btn('reload', '', 'Try again');
@@ -133,8 +150,8 @@
       body = '<p class="ss-note">Save them once, then sign a paper with one tap. Each stamp asks for your face, fingerprint or PIN, so being signed in as you is not enough. As always, anyone who can open a signed paper sees the signature on it.</p>'
         + (canCheck() ? '' : '<p class="ss-note ss-warn">This browser cannot check that it is you, so nothing can be saved here. Open NBD Pro in your phone’s own browser.</p>')
         + '<div class="ss-boxes">' + boxHtml('signature') + boxHtml('initials') + '</div>'
-        + '<p class="ss-note"><b>One tap works on:</b> ' + esc((S.me.papers || []).map(function (p) { return PAPERS[p] || p; }).join(', ')) + ', after the homeowner has signed. Contracts, change orders and every other paper are still signed by hand.</p>'
-        + '<p class="ss-note">No paper made in NBD Pro has a place for your initials yet. They are kept for the ones that will.</p>';
+        + '<p class="ss-note"><b>One tap works on:</b> ' + esc((S.me.papers || []).map(function (p) { return PAPERS[p] || p; }).join(', ')) + ', after the homeowner has signed. Contracts, change orders and every other paper are still signed by hand, with the same check.</p>'
+        + '<p class="ss-note">No paper made in NBD Pro has a place for your initials yet. They are kept for the ones that will.</p><div data-ss-lost>' + lost() + '</div>';
     }
     return '<div class="panel-hdr"><div><div class="panel-label">Needs your face, fingerprint or PIN</div><div class="panel-title">Your signature and initials</div></div></div><div class="panel-body">' + body + '</div>';
   }
@@ -146,9 +163,10 @@
   // one: only that box changed, so what is drawn in the other one stays.
   async function paint(one) {
     if (!panel || !panel.isConnected) return;
-    var old = one && panel.querySelector('.ss-' + one);
+    var old = one && panel.querySelector('.ss-' + one), low = one && panel.querySelector('[data-ss-lost]');
+    if (low) low.innerHTML = lost();
     if (old) old.outerHTML = boxHtml(one);
-    else { panel.innerHTML = html(); pads = {}; }
+    else if (!low) { panel.innerHTML = html(); pads = {}; }
     delete pads[one];
     var boxes = panel.querySelectorAll('[data-ss-pad]');
     if (!boxes.length) return;
@@ -181,18 +199,25 @@
     if (name === 'clear' || name === 'undo') { if (pads[what]) pads[what][name](); return null; }
     if (name === 'replace' || name === 'keep') { S.open[what] = name === 'replace'; delete S.shown[what]; return paint(what); }
     if (name === 'hide') { delete S.shown[what]; return paint(what); }
+    var ask = W.nbdConfirm || function (m) { return Promise.resolve(W.confirm(m)); };
     quiet(true);
     try {
       if (name === 'show') {
         S.shown[what] = (await call('signerStamp', { action: 'show', proof: await prove({ purpose: 'show', what: what }) })).png;
+        if (S.me.startOverAtMs) { S.me = await info(true); }   // the check stopped it
       } else if (name === 'save') {
         var png = pngOf(what);
         if (!png) throw new Error('Draw your ' + what + ' in the box first.');
         S.me = await call('signerStamp', { action: 'save', what: what, png: png, proof: await prove({ purpose: 'save', what: what }, true) });
         S.open[what] = false; S.shown[what] = png; known = Promise.resolve(S.me);
         toast(NAMES[what] + ' saved.', 'success');
+      } else if (name === 'startOver') {
+        if (await ask(S.me.startOverAtMs ? 'Clear your saved signature and the old check?\n\nPapers you already signed keep their signature.' : 'Start over after a day?\n\nOnly do this if your phone is gone and the check did not come back on the new one.')) {
+          S.me = await call('signerStamp', { action: 'startOver' });
+          S.shown = {}; known = Promise.resolve(S.me);
+          toast(S.me.startOverAtMs ? 'Starting over in a day.' : 'Cleared. Save your signature again to set the check up.', 'success');
+        }
       } else if (name === 'remove') {
-        var ask = W.nbdConfirm || function (m) { return Promise.resolve(W.confirm(m)); };
         if (await ask('Remove your saved ' + what + '?\n\nPapers you already signed keep their signature.')) {
           S.me = await call('signerStamp', { action: 'remove', what: what });
           delete S.shown[what]; known = Promise.resolve(S.me);
@@ -206,7 +231,7 @@
       return null;
     }
     quiet(false);
-    return paint(what);
+    return paint(name !== 'startOver' ? what : S.me.keyId ? 'none' : '');
   }
   function mount() {
     if (!on()) return;
@@ -239,7 +264,7 @@
     wrapped.__ssWrapped = true;
     W.switchSettingsTab = wrapped;
   }
-  W.NBDSavedSignature = { actionFor: actionFor, mount: mount, _pure: { html: html, state: S, prove: prove, shaOf: shaOf } };
+  W.NBDSavedSignature = { actionFor: actionFor, drawProof: drawProof, mount: mount, _pure: { html: html, state: S, prove: prove, shaOf: shaOf } };
   hook();
   try { mount(); } catch (e) { /* the tab hook paints it later */ }
   W.addEventListener('nbd:flags-loaded', function () { hook(); mount(); });
