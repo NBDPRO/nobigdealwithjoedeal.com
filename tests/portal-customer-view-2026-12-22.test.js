@@ -596,10 +596,10 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
   {
     const QQ = require(fnPath('quick-quote-logic.js'));
     const NBD = QQ.NBD_OWNER_UID;
-    const page = async (dollars, lead, company, profile, typed) => {
+    const page = async (dollars, lead, company, profile, typed, job) => {
       const rec = QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'New roof', price: String(dollars) }], lead, termsText: typed }), {});
       world(Object.assign({ 'estimates/q': Object.assign(rec, { userId: REP, companyId: company, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) }) },
-        profile ? { ['companyProfile/' + company]: profile } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
+        profile ? { ['companyProfile/' + company]: profile } : {}, job ? { 'leads/lead-1/jobs/j2': job } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
       return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).quote || {};
     };
     const OH = { address: '1 Test St, Cincinnati, OH 45202', state: 'OH' };
@@ -614,10 +614,15 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD);
     ok('Kentucky insurance: nothing due at signing, no card fee', /Nothing is due at signing/.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
     const TYPED = 'Half to order the shingles, the rest the day we finish.';
-    q = await page(30000, OH, NBD, null, TYPED);
+    q = await page(25000, OH, NBD, null, TYPED);
     ok('terms typed on the quote show as typed', q.terms === TYPED, q.terms);
+    // Was shown as typed until 2026-12-30: half, on a job where Ohio allows 10%.
+    q = await page(30000, OH, NBD, null, TYPED);
+    ok('…except in Ohio over $25,000, where the 10% terms stay', /^10% deposit \(\$3,000\.00\)/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD, null, TYPED);
     ok('…except on a Kentucky insurance job, which keeps the required wording', /Nothing is due at signing/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
+    q = await page(10000, OH, NBD, null, TYPED, { title: 'Roof', jobType: 'insurance', stage: 'new' });
+    ok('a cash customer with an insurance job: the agreement\'s schedule, not the cash deposit', /^50% of the contract price \(\$5,000\.00\) is due before work begins/.test(q.terms) && !/deposit/i.test(q.terms), q.terms);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

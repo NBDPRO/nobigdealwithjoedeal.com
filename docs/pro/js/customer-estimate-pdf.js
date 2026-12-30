@@ -24,6 +24,8 @@
  * (J-135 A1, 2026-12-30). They come from quick-quote-logic.js buildModel, the
  * words the quote's own preview, email and customer page already print. Without
  * that file a Quick Quote is not drawn at all, never drawn without its terms.
+ * opts.jobs, the customer's jobs, is read by checked(): an insurance job on any
+ * of them sets the terms, and jobs that cannot be read stop the drawing.
  */
 (function (root) {
   'use strict';
@@ -138,15 +140,16 @@
   /**
    * A Quick Quote in its own printable form (buildModel), or null for any other
    * estimate. Terms the rep typed print as typed; the default ones are worked
-   * out for this total, as in the editor and the email. A Kentucky insurance
-   * job keeps its required terms whatever was typed.
+   * out for this total, as in the editor and the email. An insurance job keeps
+   * its own terms whatever was typed.
    */
   function quoteOf(est, o) {
     if (!est || est.type !== 'quick_quote' || !est.quickQuote) return null;
     var w = root || {}, QQ = o.quickQuote || w.NBDQuickQuote, law = o.jurisdiction || w.NBDJurisdiction, tr = o.tenantRules, lead = o.lead || {};
     if (!QQ) throw new Error('the quote\u2019s note and payment terms did not load. Try again.');
-    var input = Object.assign(QQ.inputFromRecord(est), { lead: lead,
-      kyInsurance: law && typeof law.classifyLead === 'function' ? law.classifyLead(lead, {}).kyInsurance === true : est.quickQuote.kyInsurance === true });
+    var N = o.jobsStore || w.NBDJobs, kind = QQ.customerKind(lead, o.jobs, law, N && N.isOpen);
+    if (kind.unread) throw new Error('this customer\u2019s jobs could not be checked for insurance. Try again.');
+    var input = Object.assign(QQ.inputFromRecord(est), { lead: lead, kyInsurance: kind.ky, insurance: kind.insurance });
     // Another company's own deposit rule (none set = no deposit), and no NBD card fee line.
     if (!party(o.brand).nbd) Object.assign(input, { cardFee: false, depositConfig: (tr && typeof tr.depositConfig === 'function' && tr.depositConfig()) || { CASH_DEPOSIT_PCT: 0 } });
     return QQ.buildModel(input);
@@ -353,6 +356,7 @@
     var w = root || {}, said = [], write = pdf.text;
     // The same file the quote's own editor loads.
     if (est && est.type === 'quick_quote' && !w.NBDQuickQuote && w.ScriptLoader) await w.ScriptLoader.load('/pro/js/quick-quote-logic.js?v=10');
+    if (est && est.type === 'quick_quote' && w.NBDQuickQuote) opts = Object.assign({}, opts, { jobs: await w.NBDQuickQuote.readJobs(w, est.leadId) });
     pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
     draw(pdf, est, opts);
     if (!w.NBDEstimateCheck && w.ScriptLoader) try { await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below

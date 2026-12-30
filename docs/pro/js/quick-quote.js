@@ -12,8 +12,8 @@
  *       → Send screen (quickQuote function: preview → optional test card
  *       link → send). The server re-reads the saved quote and the customer,
  *       re-checks the wording, picks the From address and the recipient, and
- *       decides Kentucky insurance from the lead. Nothing here is trusted for
- *       those.
+ *       decides from the customer's record and jobs whether it is an
+ *       insurance job. Nothing here is trusted for those.
  *
  * CSP: external file, fetched on first open by the stand-in in
  * customer-bootstrap.module.js (window.openQuickQuote._lazy); no inline handlers; every user value
@@ -31,7 +31,7 @@
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
 
-  var state = null; // { estId, lead, ky, lines:[], options:[], photos:{id:caption}, ... }
+  var state = null; // { estId, lead, kind: customerKind(), ky, ins, lines:[], options:[], photos:{id:caption}, ... }
 
   // ── tiny DOM helpers (textContent only) ────────────────────────────────
   function el(tag, cls, text) {
@@ -62,11 +62,14 @@
     var u = window.auth && window.auth.currentUser;
     return c.companyId || (u && u.uid) || '';
   }
-  function kyFor(lead) {
-    try {
-      return !!(window.NBDJurisdiction && window.NBDJurisdiction.classifyLead(lead || {}, {}).kyInsurance);
-    } catch (_) { return false; }
+  // Is this customer's work an insurance job? Their record and their open jobs.
+  async function kindFor(lead) {
+    var slow = new Promise(function (res) { setTimeout(function () { res(null); }, 8000); });
+    var jobs = await Promise.race([QQ.readJobs(window, window._customerId), slow]);
+    var N = window.NBDJobs;
+    return QQ.customerKind(lead, jobs, window.NBDJurisdiction, N && N.isOpen);
   }
+  var UNREAD = 'This customer\u2019s jobs could not be checked for insurance, so the payment terms may be wrong. Close Quick Quote and open it again.';
 
   // ── modal shell (built once) ───────────────────────────────────────────
   function shell() {
@@ -146,7 +149,7 @@
     return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
-      termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky,
+      termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky, insurance: s.ins,
       lead: s.lead, number: s.number,
       company: QQ.companyFor(tenantKey(), tenantProfile()),
       photos: selectedPhotos().map(function (p) { return { src: p.url || '', caption: state.photos[p.id] || '' }; })
@@ -237,7 +240,9 @@
       cust.appendChild(row);
     });
     if (!c.email) cust.appendChild(el('div', 'ui-hint qq-warn', 'No email on the record, so the quote can be saved and printed but not emailed. Add it with Edit Info.'));
-    if (s.ky) cust.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: nothing is due at signing, and the payment terms stay on the required wording.'));
+    var why = s.kind.job ? ' (from the job \u201c' + s.kind.job + '\u201d)' : '';
+    if (s.ky) cust.appendChild(el('div', 'ui-hint', 'Kentucky insurance job' + why + ': nothing is due at signing, and the payment terms stay on the required wording.'));
+    else if (s.ins) cust.appendChild(el('div', 'ui-hint', 'Insurance job' + why + ': the payment terms stay on your contract\u2019s schedule, not the cash deposit.'));
     body.appendChild(cust);
 
     body.appendChild(el('div', 'ui-sec-title qq-h', 'Work'));
@@ -302,10 +307,14 @@
 
     var terms = el('textarea', 'ui-input qq-text');
     terms.id = 'qqTerms'; terms.rows = 3; terms.maxLength = 2000;
-    terms.readOnly = s.ky;
     terms.addEventListener('input', function () { s.termsText = terms.value; s.termsEdited = true; refresh(); });
     var termsWrap = field('Payment terms', terms);
-    if (!s.ky) termsWrap.appendChild(button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); }));
+    var useDefault = button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); });
+    useDefault.id = 'qqTermsDefault';
+    termsWrap.appendChild(useDefault);
+    var limit = el('div', 'ui-hint', 'Ohio job over $25,000: no more than 10% may be taken before work begins, so the payment terms stay on that schedule.');
+    limit.id = 'qqTermsLimit';
+    termsWrap.appendChild(limit);
     body.appendChild(termsWrap);
 
     // Photos (optional page)
@@ -361,7 +370,15 @@
     var model = QQ.buildModel(inputForModel());
     var t = model.totals;
     var terms = $('qqTerms');
-    if (terms && (!s.termsEdited || s.ky) && document.activeElement !== terms) { terms.value = model.terms.text; s.termsText = model.terms.text; }
+    var locked = model.terms.locked;
+    if (terms) {
+      terms.readOnly = locked;
+      // Typed terms are kept while they are locked, and come back if the price drops.
+      if (!s.termsEdited) s.termsText = model.terms.text;
+      if (locked || document.activeElement !== terms) terms.value = locked ? model.terms.text : s.termsText;
+      $('qqTermsDefault').hidden = locked;
+      $('qqTermsLimit').hidden = !locked || s.ins;
+    }
     var tot = $('qqTotals');
     if (tot) {
       tot.textContent = '';
@@ -369,7 +386,7 @@
       if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
       rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
-      if (model.terms.depositCents > 0) rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
+      if (model.terms.depositCents > 0) rows.push([model.terms.kind === 'schedule' ? 'Due before work begins' : 'Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
         var row = el('div', 'qq-kv');
         row.appendChild(el('span', 'qq-k', r[0]));
@@ -383,6 +400,7 @@
       var errs = QQ.validate(s).filter(function (e) { return !/^Add at least one line/.test(e) || !hasAnyRow(); });
       var hits = QQ.scanForbidden(QQ.customerText(model));
       hits.forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
+      if (s.kind.unread) errs.unshift(UNREAD);
       errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
       s.blocked = errs.length > 0;
       // Not a blocker: the Ohio deposit limit could not be checked.
@@ -404,6 +422,7 @@
     if (window.NBDRole && !window.NBDRole.guard()) return;
     var s = state;
     var errs = QQ.validate(s);
+    if (s.kind.unread) errs.unshift(UNREAD);
     if (errs.length) { toast(errs[0], 'error'); refresh(); return; }
     var model = QQ.buildModel(inputForModel());
     var hits = QQ.scanForbidden(QQ.customerText(model));
@@ -572,6 +591,7 @@
   }
 
   // ── entry points ───────────────────────────────────────────────────────
+  var opening = false;
   /** Open a new quote, or an existing quick quote by its estimate record. */
   window.openQuickQuote = function (rec) {
     if (window.NBDRole && !window.NBDRole.guard()) return;
@@ -585,16 +605,21 @@
       return;
     }
     if (!QQ) { toast('Quick Quote did not load. Refresh the page.', 'error'); return; }
-    openNow(rec);
+    return openNow(rec);
   };
-  function openNow(rec) {
+  async function openNow(rec) {
     var lead = window._currentLead || window._leadDoc || null;
     if (!lead || !window._customerId) { toast('The customer is still loading. Try again in a moment.', 'warn'); return; }
+    if (opening) return;
+    opening = true;
+    var kind, who = window._customerId;
+    try { kind = await kindFor(lead); } finally { opening = false; }
+    if (window._customerId !== who) return;   // the page moved to another customer meanwhile
     var d = QQ.defaultDates();
     var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', color: '', scope: '', termsText: '', termsEdited: false, number: '', photos: {} };
     var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
     state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
-      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, ky: kyFor(lead) });
+      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, kind: kind, ky: kind.ky, ins: kind.insurance });
     if (!state.quoteDate) state.quoteDate = d.quoteDate;
     if (!state.validThrough) state.validThrough = d.validThrough;
     shell();
