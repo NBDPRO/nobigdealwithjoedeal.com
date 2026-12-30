@@ -11,13 +11,15 @@
  *   Copy link        the link on the clipboard
  *   Email it         asks for the address INSIDE the panel (validated), then the existing email path
  *   Make a new link  one tap: a new link, the QR is redrawn, the old link stops working
+ *   Change last day  the rep picks how long it lasts (send-term.js), then a new link that ends that day
  *
  * The link is a bearer token. The QR holds the link and nothing else (no name, address or phone),
  * and the panel says so: "Anyone with this link can sign: only show it to the homeowner."
  *
  * API: NBDSignLinkPanel.open({
- *        mint(opts) -> Promise<{ signLink, supersededOld?, emailed? }>   opts is { sendEmail:false } for a
- *                                              link-only link, or { email } for the email path
+ *        mint(opts) -> Promise<{ signLink, expiresAt?, supersededOld?, emailed? }>   opts is { sendEmail:false } for a
+ *                                              link-only link, or { email } for the email path; validThrough when picked
+ *        askLastDay() -> Promise<null | { validThrough }>   absent: the document prints its own day
  *        host, phone, leadId, firstName, docLabel, brand, emailDefault })
  *      -> { el, ready, close() }   (ready resolves once the first link is drawn or has failed)
  * No inline handlers (one delegated listener), no innerHTML except the QR SVG our own encoder
@@ -129,6 +131,7 @@
     var newBtn = act('button', 'new', 'Make a new link');
     var actions = mk('div', 'slp-actions');
     (noEmail ? [textBtn, copyBtn, newBtn] : [textBtn, copyBtn, emailBtn, newBtn]).forEach(function (b) { actions.appendChild(b); });
+    if (typeof o.askLastDay === 'function') actions.appendChild(act('button', 'last-day', 'Change last day'));
 
     var emailRow = mk('div', 'slp-row');
     emailRow.hidden = true; emailRow.setAttribute('hidden', '');
@@ -155,13 +158,15 @@
     var linkRow = mk('div', 'slp-row');
     linkRow.appendChild(linkLabel); linkRow.appendChild(linkInput);
 
+    var endsLine = mk('p', 'slp-note');
     var note = mk('p', 'slp-note', NOTE);
 
-    [head, qr, status, actions, emailRow, linkRow, note].forEach(function (n) { card.appendChild(n); });
+    [head, qr, status, actions, emailRow, linkRow, endsLine, note].forEach(function (n) { card.appendChild(n); });
 
     var link = '';
     var busy = false;
     var closed = false;
+    var lastDay = '';   // what the rep picked; '' = the quote's own day, or 30 days
 
     function say(msg, bad) {
       status.textContent = msg || '';
@@ -176,8 +181,10 @@
       qr.innerHTML = '';
       qr.textContent = 'The QR code is not available. Use Text link' + (noEmail ? ' or Copy link.' : ', Copy link or Email it.');
     }
-    function setLink(next) {
+    function setLink(next, endsAt) {
       link = String(next || '');
+      endsLine.textContent = endsAt > 0
+        ? 'This link ends ' + new Date(Number(endsAt)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '.' : '';
       linkInput.value = link;
       drawQr();
     }
@@ -189,9 +196,9 @@
     function newLink(isRemake) {
       if (busy || closed) return Promise.resolve();
       busy = true; say('Making the link…');
-      return Promise.resolve().then(function () { return o.mint({ sendEmail: false }); }).then(function (r) {
+      return Promise.resolve().then(function () { return o.mint(lastDay ? { sendEmail: false, validThrough: lastDay } : { sendEmail: false }); }).then(function (r) {
         if (!r || !r.signLink) throw new Error('No link came back. Try again.');
-        setLink(r.signLink);
+        setLink(r.signLink, r.expiresAt);
         if (isRemake && r.supersedeError === true) say('New link ready, but we could not confirm the old link was turned off. Make another link if unsure.', true);
         else say(isRemake && r.supersededOld === true ? 'New link ready. The old link no longer works.' : (isRemake ? 'New link ready.' : 'Link ready. The homeowner can scan the code.'));
       }).catch(function (e) {
@@ -200,14 +207,23 @@
       }).then(function () { busy = false; });
     }
 
+    function changeLastDay() {
+      if (busy || closed) return Promise.resolve();
+      return Promise.resolve().then(o.askLastDay).then(function (t) {
+        if (!t || closed) return null;
+        if (t.validThrough) lastDay = t.validThrough;
+        return newLink(true);
+      }).catch(function (e) { fail(e, 'Reading the last day'); });
+    }
+
     function sendEmail() {
       if (busy || closed) return Promise.resolve();
       var addr = String(emailInput.value || '').trim();
       if (!EMAIL_RE.test(addr)) { say('Enter a valid email address, like name@example.com.', true); return Promise.resolve(); }
       busy = true; say('Sending…');
-      return Promise.resolve().then(function () { return o.mint({ email: addr }); }).then(function (r) {
+      return Promise.resolve().then(function () { return o.mint(lastDay ? { email: addr, validThrough: lastDay } : { email: addr }); }).then(function (r) {
         if (!r || !r.signLink) throw new Error('No link came back. Try again.');
-        setLink(r.signLink);
+        setLink(r.signLink, r.expiresAt);
         say(r.emailed ? 'Emailed to ' + addr + '. The code above is that same link.' : 'The link is made, but the email did not go out. Use Text link or Copy link instead.', !r.emailed);
       }).catch(function (e) { fail(e, 'Sending the email'); }).then(function () { busy = false; });
     }
@@ -267,6 +283,7 @@
       if (a === 'text') { ev.preventDefault(); text(); }
       else if (a === 'copy') copy();
       else if (a === 'new') newLink(true);
+      else if (a === 'last-day') changeLastDay();
       else if (a === 'close') close();
       else if (a === 'email') {
         emailRow.hidden = false; emailRow.removeAttribute('hidden');
@@ -314,7 +331,11 @@
         return open({
           host: host,
           // { sendEmail:false } = a link with no email (QR / text / copy); { email } = the existing email path.
-          mint: function (m) { return (m && m.email) ? ctx.onSendForSignature(m.email) : ctx.onSendForSignature('', { sendEmail: false }); },
+          mint: function (m) { return (m && m.email) ? ctx.onSendForSignature(m.email, { validThrough: m.validThrough }) : ctx.onSendForSignature('', { sendEmail: false, validThrough: m && m.validThrough }); },
+          askLastDay: p.docType === 'proposal' ? null : function () {
+            return loadFile('js/send-term.js?v=1', function () { return !!root.NBDSendTerm; })
+              .then(function () { return root.NBDSendTerm.askForDocument({ leadId: ctx.leadId, type: p.docType }); });
+          },
           phone: p.signerPhoneDefault || '', leadId: ctx.leadId || '',
           firstName: String(p.signerNameDefault || '').trim().split(/\s+/)[0] || '',
           docLabel: p.docLabel || '', brand: brand, emailDefault: p.signerEmailDefault || ''

@@ -63,8 +63,8 @@ console.log('waiting list');
   ok('stamped, old, other-stage, deleted, prospect, undated and future leads are left out', !/c_old|d_stamped|e_contacted|f_deleted|g_prospect|h_nodate|i_future/.test(ids), ids);
   ok('a null stamp still counts as waiting', /j_nullstamp/.test(ids));
   ok('canChange filters leads the user may not edit', P.waitingLeads(leads, { now: NOW }, { canChange: (l) => l.id !== 'a_new' }).every((r) => r.id !== 'a_new'));
-  // 2026-12-12: Yelp dropped. There is no Yelp channel; a stored 'yelp' channel reads as Other.
-  ok('legacy: no Yelp channel is offered, a Yelp-tagged lead defaults to text, a stored yelp channel reads as other', P.CHANNELS.join() === 'text,call,thumbtack,other' && P.guessChannel({ source: 'Yelp' }) === 'text' && P.channelOf('yelp') === 'other' && P.channelOf('text') === 'text' && P.stampPatch('yelp', 'TS').firstRespondedChannel === 'other');
+  // 2026-12-16: Yelp is active again (Joe). It is a reply channel once more (the 2026-12-12 fold to Other is gone).
+  ok('Yelp is a reply channel: offered, a Yelp-tagged lead defaults to it, a yelp stamp stays yelp', P.CHANNELS.join() === 'text,call,thumbtack,yelp,other' && P.guessChannel({ source: 'Yelp' }) === 'yelp' && P.stampPatch('yelp', 'TS').firstRespondedChannel === 'yelp');
   ok('default channel follows the source', P.guessChannel({ source: 'Thumbtack' }) === 'thumbtack' && P.guessChannel({ source: 'Thumbtack Leads' }) === 'thumbtack' && P.guessChannel({ source: 'Google' }) === 'text' && P.guessChannel({}) === 'text');
 }
 console.log('summary: median / p90 by source, unstamped separate');
@@ -106,7 +106,7 @@ console.log('stamp / undo patches');
   ok('undo clears a manual stamp of the same channel', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'text' }, 'text').firstRespondedAt === null);
   ok('undo leaves a call-match stamp alone', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'call-match', firstRespondedChannel: 'call' }, 'call') === null);
   ok('undo leaves a lead alone that is no longer stamped or was re-stamped on another channel', P.undoPatch({}, 'text') === null && P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'thumbtack' }, 'text') === null);
-  ok('legacy: undo of a manual stamp stored as yelp still matches it as other', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'yelp' }, 'other').firstRespondedAt === null);
+  ok('undo of a manual yelp stamp matches yelp, not other', P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'yelp' }, 'yelp').firstRespondedAt === null && P.undoPatch({ firstRespondedAt: 5, firstRespondedSource: 'manual', firstRespondedChannel: 'yelp' }, 'other') === null);
 }
 
 // ── 2. call matching ─────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ const fresh = () => [mk('ZZ_QA_1', { userId: 'u1' }), mk('ZZ_QA_2', { userId: 'u
       e.clickBtn();
       let h = e.overlay().innerHTML;
       ok('panel lists each waiting lead with a Replied button and a channel choice', e.created.length === 1 && (h.match(/data-stl-act="replied"/g) || []).length === 2 && /data-stl-ch="ZZ_QA_1"/.test(h));
-      ok('the Thumbtack lead defaults to the Thumbtack channel, the Google one to Text, and no Yelp channel is offered', /data-stl-ch="ZZ_QA_1"[^>]*>(?:(?!<\/select>).)*<option value="thumbtack" selected/.test(h) && /data-stl-ch="ZZ_QA_2"[^>]*>(?:(?!<\/select>).)*<option value="text" selected/.test(h) && !/value="yelp"/.test(h));
+      ok('the Thumbtack lead defaults to the Thumbtack channel, the Google one to Text, and Yelp is offered', /data-stl-ch="ZZ_QA_1"[^>]*>(?:(?!<\/select>).)*<option value="thumbtack" selected/.test(h) && /data-stl-ch="ZZ_QA_2"[^>]*>(?:(?!<\/select>).)*<option value="text" selected/.test(h) && /<option value="yelp">Yelp<\/option>/.test(h));
       ok('nothing was written just by opening it', e.txWrites.length === 0);
       e.pickChannel('ZZ_QA_1', 'call');
       e.clickAct('replied', 'ZZ_QA_1');

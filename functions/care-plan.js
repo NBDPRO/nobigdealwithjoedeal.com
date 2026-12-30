@@ -152,6 +152,56 @@ async function archivedMemberCard(db, snaps) {
   }
   return null;
 }
+// The name + street lookup (Joe, 2026-12-20: "Yes, also match name and street"; a
+// returning member should land on their EXISTING plan, not a second pending one).
+// A member who signs up again with a new email AND a new phone, whose card was
+// archived, has a fresh live card beside it (2026-12-16), or was merged away as
+// the duplicate, is found by full name + street among THIS company's cards, which
+// findOrCreateLead has already loaded for the shared duplicate check (archived and
+// merged-away ones included): no query of its own, no per-name limit, and the
+// shared normalizers (C.sameNameAndStreet) do the matching, so spelling, case,
+// accents, Jr/Sr and spacing are not a key anyone has to guess. The candidates
+// are then settled by the plans, not by counting cards: a card holding an active
+// or past-due membership is handed back (the sign-up lands on it and
+// handleCheckout answers 409 already_member), whatever else sits beside it (the
+// live fresh card, a spouse, an archived duplicate). Two member cards are more
+// evidence that this is a member, not less, and the answer is the same whichever
+// is picked, so the first found is handed back. Zero member cards, or more cards
+// than a family could be: no match, and the sign-up behaves exactly as it did.
+// Conservative on the way in:
+//   - a card that is deleted or claims mergedInto counts only when the server's
+//     own trail agrees (customer_merges, admin-only; a rep can write mergedInto
+//     on any card), because a merge leaves the plan on the trashed duplicate;
+//   - the plan must be this company's (memberPlanFor), so another company's card
+//     is never a candidate.
+// The card is only handed back to be read: nothing here writes.
+const NAME_STREET_MAX_CARDS = 20;
+async function memberCardByNameStreet(db, tenant, data) {
+  try {
+    const probe = { firstName: data.firstName, lastName: data.lastName, address: data.address, zip: data.zip };
+    const cards = tenant.filter((x) => (x.companyId ? String(x.companyId) === OWNER : x.userId === OWNER) && C.sameNameAndStreet(x, probe));
+    if (!cards.length || cards.length > NAME_STREET_MAX_CARDS) return null;
+    const PO = require('./path-owner');
+    for (const x of cards) {
+      if ((x.deleted === true || x.mergedInto) && !(x.mergedInto && await PO.mergedInto(db, x.id, x.mergedInto, OWNER))) continue;
+      if ((await memberPlanFor(db, x.id)).member) return x;
+      // A customer merge moves the plan onto the card it kept (customer-merge.js, 2026-12-25): follow this card's trail, one proven hop at a time
+      // (a plan merged twice sits on the last card), and hand back the card that holds the plan.
+      let at = x;
+      for (let hops = 0; hops < 8 && at && at.mergedInto; hops++) {
+        const next = String(at.mergedInto);
+        if (!(await PO.mergedInto(db, at.id, next, OWNER))) break;
+        at = tenant.find((c) => c.id === next) || null;
+        if (at && (await memberPlanFor(db, at.id)).member) return at;
+      }
+    }
+    return null;
+  } catch (e) {
+    // Fail open, as the shared duplicate check does: a broken lookup never blocks a sign-up.
+    logger.warn('carePlan.name_street_lookup_failed', { err: e && e.message });
+    return null;
+  }
+}
 async function findOrCreateLead(db, data, carePlanId) {
   const leads = db.collection('leads');
   const snaps = [];
@@ -160,14 +210,30 @@ async function findOrCreateLead(db, data, carePlanId) {
   const held = await archivedMemberCard(db, snaps);
   if (held) return { leadId: held.id, lead: held.data() || {}, created: false };
   const hit = snaps.map(liveFirst).find(Boolean) || null;
+  // A live card that already holds the membership answers itself (handleCheckout: 409).
+  if (hit && (await memberPlanFor(db, hit.id)).member) return { leadId: hit.id, lead: hit.data() || {}, created: false };
+  // The company's cards, read ONCE: for the member lookup just below and for the shared
+  // duplicate check after it. A failed read leaves tenant null: no member lookup, and the
+  // shared check retries the read itself and fails open to "create", as it always did.
+  const CM = require('./customer-match');
+  let tenant = null;
+  try { tenant = await CM.loadTenantLeads(db, OWNER); } catch (e) { logger.warn('carePlan.tenant_load_failed', { err: e && e.message }); }
+  // A returning member whose plan sits on ANOTHER card of theirs (archived, merged away) lands on
+  // that plan, even when a live card (the sign-up's own email or phone, a spouse) would take them.
+  const logMeta = { companyId: OWNER, source: 'care-plan', sourceRef: COL + '/' + carePlanId };
+  const byName = tenant ? await memberCardByNameStreet(db, tenant, data) : null;
+  if (byName) {
+    logger.info('carePlan.member_by_name_street', { leadId: byName.id, carePlanId });
+    // The row the shared check wrote when it attached a sign-up to a live member card (audit only: IDs and reason codes).
+    await CM.recordDecision(db, { decision: 'attach', leadId: byName.id, candidateIds: [byName.id], reasons: ['first-name', 'last-name', 'street', 'member-plan'] }, logMeta);
+    return { leadId: byName.id, lead: byName, created: false };
+  }
   if (hit) return { leadId: hit.id, lead: hit.data() || {}, created: false };
   // The one duplicate-customer check (2026-12-15): an existing customer at the
   // same address (or a second phone on file) is linked, not made twice.
-  const CM = require('./customer-match');
-  const cm = await CM.findCustomerMatch(db, { companyId: OWNER, probe: {
+  const cm = await CM.findCustomerMatch(db, { companyId: OWNER, leads: tenant || undefined, probe: {
     firstName: data.firstName, lastName: data.lastName, phone: data.phone, email: data.email, address: data.address, zip: data.zip,
   } });
-  const logMeta = { companyId: OWNER, source: 'care-plan', sourceRef: COL + '/' + carePlanId };
   if (cm.decision === 'attach' && cm.leadId) {
     const snap = await leads.doc(cm.leadId).get();
     if (snap.exists && (snap.data() || {}).deleted !== true) {
@@ -175,7 +241,6 @@ async function findOrCreateLead(db, data, carePlanId) {
       return { leadId: cm.leadId, lead: snap.data() || {}, created: false };
     }
   }
-
   const LB = require('./lead-bridge-logic');
   const doc = LB.mapPublicLeadToLead({
     collection: COL, sourceId: carePlanId, ownerUid: OWNER, companyId: OWNER,
@@ -570,6 +635,7 @@ exports.carePlanAdmin = onCall(
 // Test seam (non-function export; not deployed).
 exports._internal = {
   handleCheckout, previewKeyOk, handlePortal, handleEvent, handleAdmin, findOrCreateLead, requireOwner, sha256,
+  NAME_STREET_MAX_CARDS,
   setStripe: (s) => { _stripe = s; },
   reset: () => { _productReady = false; },
 };

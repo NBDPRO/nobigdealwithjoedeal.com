@@ -1,6 +1,7 @@
 # New Yelp leads: alerts and cards (setup)
 
-Added 2026-12-27 (J-058). **Off until the steps below are done.** Code: `functions/integrations/yelp.js`
+Added 2026-12-27 (J-058). **On for NBD since 2026-12-27, 6:50 PM ET.** Checked 2026-12-29: the Zap is on, the
+Yelp connection reads Connected, and it has had no run yet because Yelp has had no new message lead since. Code: `functions/integrations/yelp.js`
 (`yelpLeadWebhook`), `leadBridgeYelp` in `functions/lead-bridge.js`, the alert in `functions/lead-alert.js`.
 
 ## How Yelp leads arrived before this
@@ -19,13 +20,30 @@ never written to; replies stay in Yelp.
 Why Zapier: Yelp gives its Leads API to reseller partners only and points other businesses to
 [its Zapier app](https://docs.developer.yelp.com/docs/leads-api-zapier-integration), which needs no approval.
 
+A past customer's request is added to the card they already have, so no new card appears. It alerts all the same
+(`functions/marketplace-alert.js`, 2026-12-29); before that it alerted nobody, and Thumbtack had the same gap.
+
+## When something fails
+
+| Where it stops | Who says so |
+|---|---|
+| The Zap can't reach NBD Pro, or gets an error inside 0.8 seconds | Zapier emails the account owner at once (Settings > Notifications, seen set to Immediately on 2026-12-29) |
+| NBD Pro refuses it, can't read it or can't save it, even after the Zap stopped waiting | NBD Pro: a bell and a phone push, once per lead (once a day for a wrong code) |
+| Saved, but no card was made or no alert reached the owner | `leadAlertWatchdog`: sent again after 10 minutes, marked MISSED ALERT |
+| Yelp never told Zapier | Nobody. Compare the lead count in Yelp with NBD Pro once a week |
+
 ## What it can't see
 
+- **Phone calls.** Yelp's Zapier app has no call trigger. In the 30 days to 2026-12-29 Yelp counted about as many
+  calls as messages, so expect NBD Pro to hold roughly half of what Yelp calls leads.
 - **Nearby Jobs.** Yelp's page about the Zapier app doesn't mention them. A Nearby Jobs post isn't a
   conversation with you until you reply, so expect Yelp's own alerts to be the only ones (step 0).
 - **The phone number, sometimes.** Yelp sends it only when the customer shares it. The card then says so.
 - **The email.** Yelp sends a relay address, never the customer's. It is not saved.
-- **What the lead cost.** Yelp bills by click. Type the month's spend in Where customers came from, Weekly.
+- **What the lead cost.** Yelp bills by the month. In Where customers came from, Weekly, **Yelp by month**, type the month's
+  bill, the Boost credit used, and Yelp's own lead count (it includes phone calls). Each lead then costs the bill over that
+  month's leads: provisional until the month is over and billed, never $0. Nothing is stored on a lead, so a late bill or
+  lead corrects it (`lead-cost-average.js`). The Monday money email reports Yelp each week from January through March 2027.
 
 ## Step 0: Yelp's own alerts (free, no code, do this first)
 
