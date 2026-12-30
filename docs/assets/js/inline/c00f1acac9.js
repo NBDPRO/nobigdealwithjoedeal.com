@@ -92,7 +92,7 @@ const POSTS = [
     tag: "Roofing",
     title: "A Steep Roof in Newtown: Why Steep Work Takes Longer",
     meta: "By Joe Deal · January 2027 · 4 min read",
-    excerpt: "Fourteen squares across seven slopes at a 10/12 pitch, down to the original plank decking: what a steep roof replacement in Newtown looked like, and why steep roofs cost more.",
+    excerpt: "Seven slopes at a 10/12 pitch, down to the original plank decking: what a steep roof replacement in Newtown looked like, and why steep roofs cost more.",
     published: "2027-01-12",
   },
   {
@@ -204,7 +204,7 @@ const POSTS = [
     tag: "Financing",
     title: "Roof Financing in Cincinnati: What I Tell Homeowners at the Kitchen Table",
     meta: "By Joe Deal · August 2026 · 10 min read",
-    excerpt: "When financing a roof makes sense, when it doesn't, and the deductible-plus-financing combo most homeowners have never heard of — explained the way Joe explains it in person, with zero lender boilerplate.",
+    excerpt: "When financing a roof makes sense, when it doesn't, and what a soft credit check really means — explained the way Joe explains it in person, with zero lender boilerplate.",
     published: "2026-08-17",
   },
   {
@@ -300,7 +300,7 @@ const POSTS = [
     tag: "Pricing Guide",
     title: "How Much Does a New Roof Cost in Cincinnati in 2026?",
     meta: "By Joe Deal · May 2026 · 11 min read",
-    excerpt: "What a new roof costs in Greater Cincinnati in 2026: per-square prices, a cost table by roof size, the Standard / Preferred / Elite tiers, what moves the price, and insurance vs. cash. Straight numbers from a local roofer.",
+    excerpt: "What a new roof costs in Greater Cincinnati in 2026: per-square prices, a cost table by roof size, the Standard / Preferred / Elite tiers, and what moves the price. Straight numbers from a local roofer.",
     published: "2026-05-12",
   },
   {

@@ -60,6 +60,7 @@
  *   photo-report.js         — Homeowner/adjuster PDF generator
  *   photo-editor.js         — Annotation overlay tool
  *   photo-smart-ingest.js   — Pre-upload EXIF/GPS analysis
+ *   photo-fast.js           — Picks that stay, GPS pill, nearby job (flag fasterPhotos)
  *   photo-queue-store.js    — IndexedDB store behind the offline queue
  *   photo-queue-recovery.js — drains that store on dashboard boot
  *
@@ -1080,6 +1081,23 @@
     return lead ? (lead._stageKey || lead.stage || null) : null;
   }
 
+  // The words the Review & Tag sheet offers; photo-fast.js puts the same ones over the shutter.
+  const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
+  const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
+
+  /** photo-fast.js when its switch is on (flag fasterPhotos, 2026-12-29), else null. */
+  function _fast() {
+    const f = window.NBDPhotoFast;
+    return f && f.on() ? f : null;
+  }
+  /** captureContext, plus the damage picked for the shot: it rides the queue in `capture` like the rest. */
+  function _shotContext(tags, stage, geo, lead) {
+    const c = captureContext(tags, stage, geo, lead);
+    const damage = _fast() && _fast().damageOf(tags, QUICK_DAMAGE);
+    if (damage) c.damageType = damage;
+    return c;
+  }
+
   /**
    * One GPS reading for this camera session. Resolves to {lat,lng,accuracy,at}
    * or null (denied, unavailable, timed out). Never rejects. The browser shows
@@ -1116,10 +1134,11 @@
   // bursts: part() gives the tags and location the next shot is saved with, mount(modal) draws over the
   // viewfinder, shot(part, n) hears about each one saved (or, with -1, lost), done() replaces the tag-later sheet.
   async function openCamera(leadId, guide) {
+    // A siding or multi-trade job goes round the house first (roof-check-photos.js, flag guidedHouseWalk).
+    if (!guide && window.NBDRoofCheck && window.NBDRoofCheck.takeOver && window.NBDRoofCheck.takeOver(leadId)) return;
     const g = guide && typeof guide.part === 'function' ? guide : null;
+    const fast = _fast();
     const bursting = () => !!g || state.captureMode === 'burst';
-    state.currentLeadId = leadId;
-    injectStyles();
     // Burst count for THIS camera session (the done sheet reports it).
     let burstShots = 0;
     // One GPS reading per camera session — asked for here, when the camera
@@ -1131,6 +1150,10 @@
       state.sessionGeoPromise = _readSessionGeo();
     }
     const geoPromise = state.sessionGeoPromise;
+    // No job chosen: ask, with the customers near here. A shot with no job cannot be saved.
+    if (fast && !leadId) { leadId = await fast.pickJob(geoPromise); if (!leadId) return; }
+    state.currentLeadId = leadId;
+    injectStyles();
 
     const modal = document.createElement('div');
     modal.className = 'pe-modal';
@@ -1179,6 +1202,7 @@
       modal.querySelector('#cam-hint').hidden = true;
       g.mount(modal);
     }
+    if (fast) fast.mount(modal, { leadId, geo: geoPromise, where: QUICK_LOCATIONS, damage: QUICK_DAMAGE, guided: !!g });
 
     const video = modal.querySelector('#camera-video');
     const captureBtn = modal.querySelector('#capture-btn');
@@ -1255,7 +1279,8 @@
       // getUserMedia denied or unsupported — fall back to the iOS file
       // chooser with capture=environment so the user still gets a path
       // to take/select a photo instead of seeing the modal vanish.
-      const part = g ? g.part() : null;
+      // A walk that started by itself has no screen here to name the stop, so the photo is a plain one.
+      const named = g && !g.auto, part = named ? g.part() : null;
       modal.remove();
       if (g) g.done();
       const fallback = document.createElement('input');
@@ -1263,7 +1288,7 @@
       fallback.accept = 'image/*,.heic,.heif,.avif';
       fallback.capture = 'environment';
       fallback.multiple = true;
-      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (g) g.shot(part, r.held); });
+      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (named) g.shot(part, r.held); });
       // A picker opened from code needs a recent tap, and on an iPhone the
       // camera request above has usually used it up, so click() did nothing
       // there (2026-11-25 parity). In the installed app (where nbdConfirm
@@ -1329,7 +1354,7 @@
     // Capture photo
     captureBtn.onclick = async () => {
       // Read at the press: the rep may move to the next part while this shot is still being saved.
-      const part = g ? g.part() : null;
+      const part = g ? g.part() : (fast ? fast.part() : null);
       try {
         // Flash effect
         const flashEl = modal.querySelector('#cam-flash');
@@ -1410,8 +1435,6 @@
     modal.className = 'pe-modal';
     modal.id = 'photo-preview-modal';
 
-    const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
-    const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
     const QUICK_TYPE = ['Before', 'During', 'After', 'Close-Up', 'Overview', 'Measurement'];
 
     const reader = new FileReader();
@@ -1475,6 +1498,7 @@
       `;
 
       document.body.appendChild(modal);
+      if (_fast()) _fast().sheet(modal, leadId);
 
       // Rep-only tip when the note names a cause (never blocks Save).
       const descEl = modal.querySelector('#photo-description');
@@ -1534,7 +1558,7 @@
           preset: state.currentPreset,
           // Phase (a picked phase tag wins over the stage), the session GPS
           // fix and the on-site check — pinned now, carried by the queue.
-          capture: captureContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
+          capture: _shotContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
         };
 
         let outcome = null;
@@ -1637,7 +1661,7 @@
   // Warn once per page that photos are held in memory only.
   let _burstMemoryWarned = false;
 
-  // `part` = { tags, location } on a guided shoot; otherwise a burst shot has neither.
+  // `part` = { tags, location } on a guided shoot or from the picks over the shutter; otherwise a burst shot has neither.
   async function _saveBurstShot(blob, leadId, geoPromise, part) {
     const tags = part && Array.isArray(part.tags) ? part.tags.slice() : [];
     const location = (part && part.location) || '';
@@ -1648,7 +1672,7 @@
       uploadId: generateId(),
       capturedAt: Date.now(),
       preset: state.currentPreset,
-      capture: captureContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
+      capture: _shotContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
     };
     let outcome = null;
     try {
@@ -1772,6 +1796,20 @@
     try { return JSON.parse(JSON.stringify(meta || {})); } catch (_) { return {}; }
   }
 
+  /** A refused write on a finished job's locked photo, in plain words (role-gate.js); any other error comes back as it was. */
+  async function _lockWords(e, photoId) {
+    const R = window.NBDRole;
+    if (!R || !R.explainLocked || !photoId || !window.doc || !window._db) return e;
+    return R.explainLocked(e, window.doc(window._db, 'photos', photoId));
+  }
+  /** The locked photo a queued editor save can never reach, or null. Saving a COPY is a new photo and still works. */
+  async function _editLockError(e, item) {
+    const edit = item && item.capture && item.capture.edit;
+    if (!edit || edit.mode === 'copy') return null;
+    const why = await _lockWords(e, edit.photoId);
+    return why && why.code === 'job-locked' ? why : null;
+  }
+
   /**
    * Apply one queued editor save. Throws on failure so the drain stops and
    * keeps the row (same contract as uploadPhotoToFirebase).
@@ -1870,17 +1908,22 @@
     const fakeItem = { uid: _currentUid(), leadId, capture: { edit } };
     const attempt = _applyQueuedEdit(blob, entry || fakeItem)
       .then(async () => { if (entry) await _dropItem(entry); return true; })
-      .catch((e) => {
+      .catch(async (e) => {
+        const locked = await _editLockError(e, entry || fakeItem);
+        if (locked) { if (entry) await _dropItem(entry); return locked; }
         if (entry) _inFlight.delete(_inFlightKey(entry));
         console.warn('[PhotoEngine] edit save failed, stays queued:', e && e.message);
         return false;
       });
+    const lockedOut = (r) => !!(r && r.code === 'job-locked');
+    if (!entry && lockedOut(await attempt)) return { status: 'refused', message: (await attempt).message };
     if (!entry) return (await attempt) ? { status: 'saved' } : { status: 'refused', message: 'Save failed — check your connection and try again' };
     const settled = await Promise.race([
       attempt,
       new Promise((r) => setTimeout(() => r('pending'), (o.waitMs != null ? o.waitMs : SAVE_CONFIRM_MS)))
     ]);
     if (settled === true) return { status: 'saved' };
+    if (lockedOut(settled)) return { status: 'refused', message: settled.message };
     return { status: outcome.durable ? 'held' : 'held-memory' };
   }
 
@@ -2402,6 +2445,14 @@
           sent++;
           removed++;
         } catch (e) {
+          // An edit made before the job was locked can never land: say so and drop it, or it would hold the queue for good.
+          const locked = (item.capture && item.capture.edit) ? await _editLockError(e, item) : null;
+          if (locked) {
+            await _dropItem(item);
+            removed++;
+            if (typeof showToast === 'function') showToast('A photo edit was not saved. ' + locked.message, 'info');
+            continue;
+          }
           _markFailed(item);
           // The photo stays queued either way; nothing here deletes it.
           // Wave-1 field #7 (2026-11-14): this used to stop the whole drain on
@@ -2765,7 +2816,9 @@
         // never read it; the reports print only "on-site", never coordinates.
         geoLocation: ex.geoLocation || _cap.geo || null,
         onSite: ex.geoLocation ? onSiteFor(ex.geoLocation, _leadForCapture(leadId))
-          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null)
+          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null),
+        // The damage picked at capture (photo-fast.js); absent without one, as before.
+        ...(_cap.damageType ? { damageType: _cap.damageType } : {})
       };
 
       // A stable doc id makes the retry idempotent — but it also means the
@@ -3117,6 +3170,8 @@
 
       if (photoSnap.exists()) {
         const photo = photoSnap.data();
+        // A finished job's photo is locked: stop before its file is touched.
+        if (photo.jobLock) throw Object.assign(new Error((window.NBDRole && window.NBDRole.JOB_LOCKED) || 'This job is locked.'), { code: 'job-locked' });
 
         // Delete from storage. The Firebase Storage SDK can construct a
         // Reference directly from a download URL via `ref(storage, url)`,
@@ -3224,7 +3279,7 @@
     // 2026-10-04: photo-editor saves ride the same durable queue.
     enqueueEdit,
     // Pure capture helpers, exposed for tests and for the report engines.
-    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M },
+    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M, finiteLatLng: _finiteLatLng, GEO_MAX_ACCURACY_M },
     // Caption cause-word check (2026-12-17), exposed for tests.
     captionCauseWords,
     // Burst internals, exposed for the behavioural suite
@@ -3290,14 +3345,16 @@
           if (cur.phaseSource === 'stage' && cur.phase) { await updateDoc(ref, { tags }); return; }
         } catch (_) { /* unreadable: fall through to the old behaviour */ }
       }
-      await updateDoc(ref, { tags, phase, phaseSource: phase ? 'tag' : null });
+      try { await updateDoc(ref, { tags, phase, phaseSource: phase ? 'tag' : null }); }
+      catch (e) { throw await _lockWords(e, photoId); }
     },
     updatePhotoDescription: async (photoId, description) => {
       if (!window._db) throw new Error('Firestore not initialized');
       const { doc, updateDoc } = await import(
         '/assets/vendor/firebase/10.12.2/firebase-firestore.js'
       );
-      await updateDoc(doc(window._db, 'photos', photoId), { description });
+      try { await updateDoc(doc(window._db, 'photos', photoId), { description }); }
+      catch (e) { throw await _lockWords(e, photoId); }
     },
 
     // Internal methods (prefixed with _)

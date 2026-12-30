@@ -1,0 +1,50 @@
+/* photo-fast.css: the picks and the GPS pill over the camera, the "which job" list and the list of photos picked
+   from the phone (js/photo-fast.js, 2026-12-29, flag fasterPhotos). Theme tokens only, except over the live
+   camera, which is always dark. */
+
+/* Over the live camera, right above the shutter, in reach of a thumb. */
+.pf-hud { position: absolute; left: 0; right: 0; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 88px); z-index: 11; display: flex; flex-direction: column; gap: 8px; pointer-events: none; font-family: 'Barlow', -apple-system, sans-serif; }
+.pf-hud button, .pf-scroll { pointer-events: auto; }
+.pf-gps { align-self: center; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .72); color: #FFFFFF; font-size: 14px; font-weight: 700; }
+.pf-gps::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #9CA3AF; }
+.pf-gps[data-gps="good"]::before { background: #4ADE80; }
+.pf-gps[data-gps="weak"]::before { background: #FBBF24; }
+.pf-gps[data-gps="off"]::before { background: transparent; border: 2px solid #FFFFFF; box-sizing: border-box; }
+.pf-rows { display: flex; flex-direction: column; gap: 8px; }
+.pf-row { display: flex; align-items: center; gap: 8px; padding-left: 12px; min-width: 0; }
+.pf-name { flex: none; width: 62px; color: #FFFFFF; font-size: 14px; font-weight: 700; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); }
+.pf-scroll { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; overflow-x: auto; padding: 3px 12px 3px 3px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.pf-scroll::-webkit-scrollbar { display: none; }
+.pf-pill { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px; background: rgba(0, 0, 0, .72); color: #FFFFFF; font: 700 15px 'Barlow', -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
+.pf-pill.is-on { max-width: 48%; overflow: hidden; text-overflow: ellipsis; background: #FFFFFF; border-color: #FFFFFF; color: #12223D; }
+.pf-pill:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 1px; }
+.pf-on .pe-cam-hint { display: none; }
+@media (max-height: 480px) { .pf-rows { flex-direction: row; } .pf-row { flex: 1 1 50%; } }
+
+.pf-bg > .modal.pf-modal { max-width: 560px; padding: 22px 20px 0; color: var(--t); }
+.pf-title { margin: 0; font-size: 20px; line-height: 1.2; color: var(--t); }
+.pf-note { margin: 8px 0 14px; font-size: 15px; line-height: 1.4; color: var(--m); }
+.pf-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 0 20px; }
+.pf-foot .btn { min-height: 48px; justify-content: center; }
+.pf-foot.is-stuck { position: sticky; bottom: 0; border-top: 1px solid var(--br); background: var(--s); }
+.pf-foot.is-stuck .btn { flex: 1 1 auto; }
+.pf-foot .btn[disabled] { opacity: .55; cursor: default; }
+.pf-left { flex: 1 1 100%; font-size: 14px; color: var(--m); }
+
+.pf-jobs { display: flex; flex-direction: column; gap: 8px; }
+.pf-job { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); font: 400 15px 'Barlow', -apple-system, sans-serif; text-align: left; cursor: pointer; }
+.pf-job b { font-size: 17px; }
+.pf-job span, .pf-job em { font-style: normal; color: var(--m); }
+.pf-job:hover, .pf-job:focus-visible { border-color: var(--orange); }
+
+.pf-group { margin-bottom: 18px; }
+.pf-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.pf-h h3 { margin: 0; font-size: 15px; color: var(--t); }
+.pf-h .btn { flex: none; min-height: 44px; }
+.pf-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.pf-photo { position: relative; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.3; color: var(--t); cursor: pointer; }
+.pf-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 2px solid var(--br); background: var(--s3); box-sizing: border-box; }
+.pf-photo input { position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; margin: 0; accent-color: var(--orange); }
+.pf-photo input:checked + img { border-color: var(--orange); }
+.pf-photo input:focus-visible + img { outline: 2px solid var(--orange); outline-offset: 2px; }
+.pf-group.is-far .pf-photo span { font-weight: 700; }

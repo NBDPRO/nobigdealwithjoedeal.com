@@ -359,6 +359,15 @@
   function onFilesPicked(ev) {
     var files = Array.prototype.slice.call((ev.target && ev.target.files) || []);
     if (!files.length) return;
+    if (!window.NBDPhotoFast) { sendFiles(files); return; }
+    // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+    var lead = _leadId;
+    window.NBDPhotoFast.choose(files, getLead()).then(function (picked) {
+      if (picked.length && _leadId === lead) sendFiles(picked);
+    });
+  }
+
+  function sendFiles(files) {
     ensureEngine().then(function (ok) {
       if (!ok || typeof window.PhotoEngine.uploadFiles !== 'function') {
         toast('Photo uploader is still loading — try again in a moment', 'warning');
@@ -409,7 +418,7 @@
       });
     }).catch(function (e) {
       console.error('[cph] delete failed:', e);
-      toast('Could not delete the photo', 'error');
+      toast(e && e.code === 'job-locked' ? e.message : 'Could not delete the photo', 'error');
     });
   }
 
@@ -485,7 +494,7 @@
       return window.PhotoEngine.updatePhotoTags(id, tags).catch(function (e) {
         photo.tags = prev; render();
         console.warn('[cph] tag write failed:', e && e.message);
-        toast('Could not save the tag', 'error');
+        toast(e && e.code === 'job-locked' ? e.message : 'Could not save the tag', 'error');
       });
     });
   }

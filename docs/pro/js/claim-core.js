@@ -118,7 +118,34 @@
     };
   }
 
+  // The subject of an email a person writes to the insurer: "Claim 12345, 12 Main St: photos".
+  // '' (the caller keeps its own subject) unless this is an insurance job with a claim number.
+  // What `topic` already says is not said twice. No line breaks: this ends up in a mail header.
+  // Never for an email to the homeowner.
+  function oneLine(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function emailSubject(lead, topic) {
+    var L = lead || {};
+    var track = oneLine(L.jobType).toLowerCase();
+    if (track && track !== 'insurance') return '';
+    var number = oneLine(L.claimNumber).replace(/^claim\b\s*/i, '').replace(/^(number|num|no)\b\.?\s*/i, '').replace(/^[#:\s]+/, '').slice(0, 60);
+    if (!number) return '';
+    var parts = oneLine(L.address).split(',').map(oneLine).filter(Boolean);
+    var street = (parts[0] || '') + (/^(apt|unit|suite|ste|lot|#)/i.test(parts[1] || '') ? ' ' + parts[1] : '');
+    var about = oneLine(topic).slice(0, 120);
+    // The whole number or street, not a piece of a longer one.
+    var has = function (s) { return (' ' + about.toLowerCase().replace(/[^a-z0-9-]+/g, ' ') + ' ').indexOf(' ' + s.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim() + ' ') !== -1; };
+    var head = [has(number) ? '' : 'Claim ' + number, street && !has(street) ? street.slice(0, 120) : ''].filter(Boolean).join(', ');
+    return head && about ? head + ': ' + about : head || about;
+  }
+  // The papers written for the insurer, by document type, and what the subject calls them.
+  var INSURER_PAPERS = { supplement_request: 'supplement request', inspectionInsurance: 'roof damage report' };
+  function paperSubject(type, lead) {
+    return Object.prototype.hasOwnProperty.call(INSURER_PAPERS, type) ? emailSubject(lead, INSURER_PAPERS[type]) : '';
+  }
+
   window.ClaimCore = {
+    emailSubject: emailSubject,
+    paperSubject: paperSubject,
     STATUS_VALUES: STATUS_VALUES,
     STAGE_TO_STATUS: STAGE_TO_STATUS,
     STATUS_COLORS: STATUS_COLORS,
@@ -192,7 +219,7 @@
   // it used to open at the top every time, which on a 412px phone put the
   // Claim Handler fields at y=861 — under the fold, behind 17 other fields
   // (2026-09-25 phone audit).
-  function contactRow(label, c, slot) {
+  function contactRow(label, c, slot, subject) {
     var has = c && (c.name || c.phone || c.email);
     var inner;
     if (!has) {
@@ -204,7 +231,7 @@
         links += '<a href="tel:' + esc(digits) + '" class="ccx-cgreen-tdnone-fs13px">📞 Call</a>';
         links += '<a href="sms:' + esc(digits) + '" class="ccx-cblue-tdnone-fs13px">💬 Text</a>';
       }
-      if (c.email) links += '<a href="mailto:' + esc(c.email) + '" class="ccx-corange-tdnone-fs13px">✉️ Email</a>';
+      if (c.email) links += '<a href="mailto:' + esc(c.email) + (subject ? '?subject=' + esc(encodeURIComponent(subject)) : '') + '" class="ccx-corange-tdnone-fs13px">✉️ Email</a>';
       inner = '<div class="ccx-ct-w600">' + esc(c.name || c.phone || c.email) + '</div>' +
               (c.phone ? '<div class="ccx-cm-fs12px-mt2px">' + esc(c.phone) + '</div>' : '') +
               (links ? '<div class="ccx-mt4px-ml10px">' + links + '</div>' : '');
@@ -255,8 +282,8 @@
         factCell('Adjuster Meeting', meetingLabel(c.adjusterMeeting) || '—') +
       '</div>' +
       '<div class="ccx-mt14px">' +
-        contactRow('Adjuster', c.adjuster, 'adjuster') +
-        contactRow('Claim Handler', c.claimHandler, 'handler') +
+        contactRow('Adjuster', c.adjuster, 'adjuster', emailSubject(L)) +
+        contactRow('Claim Handler', c.claimHandler, 'handler', emailSubject(L)) +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
       '</div>' +
       (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
