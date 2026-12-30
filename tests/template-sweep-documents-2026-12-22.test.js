@@ -258,6 +258,8 @@ async function bootBuilder(profile) {
   vm.createContext(sandbox);
   APP_FILES.forEach((f) => vm.runInContext(js(f), sandbox, { filename: f }));
   if (profile) await win._saveCompanyProfile(profile);
+  // This browser holds the company's saved rates (the starters), so no roof quote stops (old-roof-rates-stop-2026-12-29).
+  win._companyProfile.pricing.tierRates = Object.assign({}, win.NBD_ESTIMATE_CONFIG.TIER_RATES);
   return { W: win, UI: win.EstimateV2UI, V2: win.EstimateV2UI._test };
 }
 const NO_CLAIM = { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
