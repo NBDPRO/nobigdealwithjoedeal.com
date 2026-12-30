@@ -148,6 +148,10 @@
   let drawStart = { x: 0, y: 0 };
   let drawPoints = [];
   let animFrame = null;
+  // Which open (or photo switch) is current. Each one waits on the photo's
+  // record and picture; one that is no longer current must stop, or two quick
+  // taps build two editors and Back can only ever close one (2026-12-30).
+  let turn = 0;
 
   /* ==========================================
      UTILITY
@@ -286,13 +290,16 @@
      (the drawn-in picture's own size). If the original is missing, will not
      load, or has another shape, the drawn-in picture is used as before. */
   async function loadPicture(url, d) {
+    const mine = turn;
     S.isFlat = !!(d && d.isAnnotated === true);
     S.fromOriginal = false;
     const clean = await cleanOriginalOf(d);
     const flat = await loadImage(url);
+    if (mine !== turn) return;
     if (clean && clean !== url) {
       try {
         const orig = await loadImage(clean);
+        if (mine !== turn) return;
         if (Math.abs(orig.width / orig.height - flat.width / flat.height) < 0.02) {
           S.fromOriginal = true;
           S.originalImage = orig;
@@ -303,6 +310,7 @@
           return;
         }
       } catch (e) { console.warn('[editor] clean original did not load, using the marked picture'); }
+      if (mine !== turn) return;
     }
     S.originalImage = flat;
     const size = cappedSize(flat.width, flat.height);
@@ -921,6 +929,8 @@
 
   function onKeyDown(e) {
     if (!root) return;
+    // A question is up (leave, switch photo, a label): its keys are its own.
+    if (document.getElementById('nbd-dialog')) return;
     // Don't intercept when typing in inputs
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
 
@@ -1015,11 +1025,11 @@
   /* Queue one save and tell the rep the truth about where it is. Returns
      true when the save is safe (sent, or held on the device). */
   async function _queuedSave(mode, blob, meta, extra) {
+    // Named before the wait: the rep can leave and open another photo meanwhile.
+    const target = { leadId: S.leadId, photoId: S.photoId };
     const engine = await _editQueue();
     if (!engine) return null; // caller falls back to the direct write
-    const res = await engine.enqueueEdit(Object.assign({
-      mode, blob, meta, leadId: S.leadId, photoId: S.photoId
-    }, extra || {}));
+    const res = await engine.enqueueEdit(Object.assign({ mode, blob, meta }, target, extra || {}));
     if (res.status === 'saved') { toast(mode === 'meta' ? 'Tags saved!' : 'Saved!', 'success'); return true; }
     if (res.status === 'held') { toast('Saved on this phone — it uploads when you have signal.', 'success'); return true; }
     if (res.status === 'held-memory') { toast('Held — keep this page open until it uploads.', 'info'); return true; }
@@ -1872,8 +1882,9 @@
       const proceed = await _ask(
         `You have ${annotations.length} unsaved annotation${annotations.length === 1 ? '' : 's'} on this photo.\n\nSwitching photos will discard them. Continue?`
       );
-      if (!proceed) return;
+      if (!proceed || !root) return;
     }
+    const mine = ++turn;
     S.currentPhotoIndex = idx;
     const photo = S.allPhotos[idx];
     const url = typeof photo === 'string' ? photo : (photo.url || '');
@@ -1895,6 +1906,7 @@
       const rec = (photo && typeof photo === 'object') ? photo : {};
       trackOriginal(rec, url);
       await loadPicture(url, rec);
+      if (mine !== turn) return;
       initCanvases();
       renderImage();
       // Restore this photo's own saved shapes (falls back to blank for a
@@ -1909,7 +1921,7 @@
       syncAdjustUI();
       // Update strip active
       root?.querySelectorAll('.nbd-strip-thumb').forEach((t, i) => t.classList.toggle('active', i === idx));
-    } catch (err) { toast('Failed to load photo', 'error'); }
+    } catch (err) { if (mine === turn) toast('Failed to load photo', 'error'); }
   }
 
   /* ==========================================
@@ -1954,14 +1966,46 @@
   /* ==========================================
      CLOSE
      ========================================== */
+  let asking = false;
   async function closeWithPrompt() {
+    if (asking) return; // one question at a time
     if (S.hasUnsaved) {
-      // Batch 2 (iOS PWA): real async gate.
-      const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-      if (!(await _ask('You have unsaved changes. Close anyway?'))) return;
+      asking = true;
+      try {
+        // Batch 2 (iOS PWA): real async gate.
+        const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+        if (!(await _ask('You have unsaved changes. Close anyway?'))) { holdBack(); return; }
+      } finally { asking = false; }
     }
     closeEditor();
   }
+
+  // The phone's or browser's own Back closes the editor, with the same
+  // question, and stays on the customer. It used to leave the customer page.
+  // The open editor holds one history entry; closing any other way gives it
+  // back, so no extra Back press is left behind.
+  let backHeld = false;    // our entry is the current one
+  let backPending = false; // our own history.back() has not landed yet
+  function holdBack() {
+    if (!root || backHeld || backPending || !window.history || !window.history.pushState) return;
+    try { window.history.pushState({ nbdPhotoEditor: 1 }, ''); backHeld = true; } catch (_) { /* Back leaves the page, as before */ }
+  }
+  function releaseBack() {
+    if (!backHeld) return;
+    backHeld = false;
+    if (!window.history.state || !window.history.state.nbdPhotoEditor) return;
+    backPending = true;
+    window.history.back();
+  }
+  window.addEventListener('popstate', () => {
+    if (backPending) { backPending = false; holdBack(); return; }
+    if (!root) return;
+    backHeld = false;
+    // A question is up: Back answers Cancel, as it does on a phone.
+    const no = document.getElementById('nbd-dialog-cancel');
+    if (no) { no.click(); holdBack(); return; }
+    closeWithPrompt();
+  });
 
   // Audit batch 1: native browser navigation guard. The in-app close
   // button already prompts on unsaved (closeWithPrompt), but a rep who
@@ -1980,8 +2024,10 @@
   }
 
   function closeEditor() {
+    turn++; // an open still loading stops here
     if (root) root.remove();
     root = null;
+    releaseBack();
     mainCanvas = null; annoCanvas = null;
     mCtx = null; aCtx = null;
     annotations = [];
@@ -2005,6 +2051,7 @@
      ========================================== */
   async function openEditor(photoUrl, photoId, leadId, photoData, allPhotos) {
     closeEditor(); // Clean up any previous instance
+    const mine = turn;
 
     S.photoUrl = photoUrl;
     S.photoId = photoId;
@@ -2030,6 +2077,7 @@
 
     if (photoId) {
       const record = await readRecord(photoId);
+      if (mine !== turn) return; // tapped again, or closed, while it was read
       S.recordRead = !!record;
       if (record) photoData = Object.assign({}, photoData || {}, record);
       // A marked photo's shapes and clean original live on the record. Saving
@@ -2066,8 +2114,10 @@
 
     try {
       await loadPicture(photoUrl, photoData);
+      if (mine !== turn) return;
 
       buildEditor();
+      holdBack();
       initCanvases();
       renderImage();
       wireEvents();
@@ -2088,6 +2138,7 @@
       });
 
     } catch (err) {
+      if (mine !== turn) return;
       console.error('Editor open error:', err);
       toast('Failed to open editor: ' + err.message, 'error');
       closeEditor();

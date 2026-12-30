@@ -66,6 +66,7 @@ const VK = require('./viewer-kind');
 const DV = require('./deal-view-logic');
 const DLL = require('./doc-link-logic');
 const PRG = require('./photo-report-gallery');
+const VL = require('./view-log');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -864,6 +865,8 @@ exports.getSharedReport = onRequest(
           leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
           what: tok.docLabel || tok.filename || '',
         }).catch(() => {}));
+        // A bare PDF runs no script of ours: the view log gets the open, not the time (J-129).
+        pendingWrites.push(VL.serverOpen(db, { surface: 'pdf', token, tok, label: tok.docLabel || tok.filename || '', req }));
       }
       await awaitBriefly(pendingWrites);
       // R3-4 (2026-10-06): PDF ONLY, re-checked on EVERY view. The mint path
@@ -899,6 +902,7 @@ exports.getSharedReport = onRequest(
         leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
         title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
       }).catch(() => {}));
+      pendingWrites.push(VL.serverOpen(db, { surface: 'report', token, tok, label: 'Inspection report', req }));
     }
     await awaitBriefly(pendingWrites);
     res.status(200)
