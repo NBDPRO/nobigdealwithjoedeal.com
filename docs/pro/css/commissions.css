@@ -1,0 +1,24 @@
+/* commissions.css: Settings > Profile > Commissions (js/commissions.js, flag jobCommissions, 2026-12-29).
+   Targets are 44px; nothing scrolls sideways on a phone. */
+.cm-modal { max-width: 680px; width: 96vw; }
+.modal.cm-modal > .modal-close { position: absolute; top: 8px; right: 8px; min-width: 44px; min-height: 44px; }
+.cm-title { margin: 0 44px 10px 0; font-family: 'Barlow Condensed', sans-serif; font-size: 26px; color: var(--t); }
+.cm-modal .btn { min-height: 44px; }
+.cm-modal .ui-input-lg { min-height: 44px; font-size: 16px; min-width: 0; width: 100%; box-sizing: border-box; }
+.cm-tabs, .cm-foot { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.cm-tabs [aria-pressed="true"] { border-color: var(--orange); color: var(--t); font-weight: 700; }
+.cm-foot { flex: 1 1 100%; justify-content: flex-end; margin: 12px 0 0; }
+.cm-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.cm-top span { display: flex; flex-direction: column; font-size: var(--ui-fs-caption); color: var(--m); }
+.cm-top b { font-size: var(--ui-fs-heading); color: var(--t); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cm-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 16px 0 0; font-size: var(--ui-fs-body); color: var(--t); }
+.cm-h span { font-weight: 400; color: var(--m); }
+.cm-list { list-style: none; margin: 0; padding: 0; }
+.cm-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ui-line-hair); font-size: var(--ui-fs-body); color: var(--t); }
+.cm-list li > span:first-child { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.cm-list small { display: block; font-size: var(--ui-fs-body-sm); color: var(--m); }
+.cm-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cm-form { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; }
+.cm-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--ui-fs-body-sm); color: var(--m); }
+.cm-sub { margin: 8px 0; font-size: var(--ui-fs-body-sm); color: var(--m); overflow-wrap: anywhere; }
+.cm-warn, .cm-list small.cm-warn { margin: 8px 0; font-size: var(--ui-fs-body-sm); color: var(--ui-warn-text); overflow-wrap: anywhere; }
