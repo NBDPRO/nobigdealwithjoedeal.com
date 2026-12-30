@@ -156,7 +156,8 @@ async function pin(db, o) {
 }
 
 // ── the page ──────────────────────────────────────────────────────────
-const PAGE_CSP = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "form-action 'none'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"].join('; ');
+// connect-src: the page's own view beacon (view-beacon.js, J-129), same origin only.
+const PAGE_CSP = ["default-src 'none'", "connect-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "form-action 'none'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"].join('; ');
 const zipsOf = (g) => Math.ceil(g.items.length / ZIP_PHOTOS);
 
 /** Everything under a photo that the report shows, in one line each. Off details were never stored. */
@@ -187,7 +188,8 @@ function pageHtml(token, g) {
   const n = zipsOf(g), total = g.items.length;
   const zips = Array.from({ length: n }, (_, i) => '<a class="rg-btn" data-rg-zip href="' + base + '/zip/' + i + '" download>' + (n === 1 ? 'Download the photos' : 'Download photos ' + (i * ZIP_PHOTOS + 1) + ' to ' + Math.min(total, (i + 1) * ZIP_PHOTOS)) + '</a>').join('');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">'
-    + '<meta name="referrer" content="no-referrer"><title>' + esc(g.title || 'Photo report') + '</title><link rel="stylesheet" href="/pro/css/report-gallery.css?v=1"><script src="/pro/js/report-gallery.js?v=1" defer></script></head><body class="rg">'
+    + '<meta name="referrer" content="no-referrer"><title>' + esc(g.title || 'Photo report') + '</title><link rel="stylesheet" href="/pro/css/report-gallery.css?v=1">'
+    + '<meta name="nbd-report-token" content="' + esc(token) + '"><script src="/pro/js/view-beacon.js?v=1" defer></script><script src="/pro/js/report-gallery.js?v=1" defer></script></head><body class="rg">'
     + '<header class="rg-top">' + (g.brand ? '<p>' + esc(g.brand) + '</p>' : '') + '<h1>' + esc(g.title || 'Photo report') + '</h1><p>' + total + ' photo' + (total === 1 ? '' : 's') + '. Tap one to see it large.</p></header>'
     + '<main>' + (pairs ? '<section class="rg-sec"><h2>Before and after</h2>' + pairs + '</section>' : '') + sections
     + (g.missing > 0 ? '<p class="rg-note">' + g.missing + ' more ' + (g.missing === 1 ? 'photo is' : 'photos are') + ' in the PDF only.</p>' : '')

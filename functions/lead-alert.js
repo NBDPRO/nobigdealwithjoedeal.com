@@ -388,7 +388,7 @@ async function ackHomeowner(collection, d, leadId, target) {
     const ackGate = await MessagingControls.guardEmail(getFirestore(), {
       from: 'Joe Deal <jd@nobigdealwithjoedeal.com>',
       to: email,
-      reply_to: 'jd@nobigdealwithjoedeal.com',
+      reply_to: 'info@nobigdealwithjoedeal.com',
       subject: "Got it — Joe here. What happens next",
       html: ackEmailHtml(collection, firstName, d),
       text: ackEmailText(collection, firstName, d),

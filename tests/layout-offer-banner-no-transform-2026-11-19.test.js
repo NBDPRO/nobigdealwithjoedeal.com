@@ -27,5 +27,16 @@ check('no rule on .lo-banner uses transform or translate (the global :hover rese
 check('it centers with left 0, right 0 and an auto margin', rule.left === '0' && rule.right === '0' && rule.margin === '0 auto');
 check('the stylesheet cache-bust was bumped past v=1', !!bump && Number(bump[1]) >= 2);
 
+// Sample account (2026-12-30): its strip floats at the same height and covered the
+// offer's words. In each state the offer starts at least a strip (40px) higher.
+const demo = K.read('docs/pro/css/demo-mode.css');
+const up = (sel, media) => parseInt((((K.cssRule(demo, sel, { media }) || {}).bottom || '').split('calc(')[1]), 10);
+[['computer', 'html.nbd-demo:not(.lk-overlay-on) .lo-banner', '.nbd-demo-strip', null],
+  ['phone', 'html.nbd-demo .lo-banner', '.nbd-demo-strip', '(max-width: 900px)'],
+  ['phone with the record button', 'html.nbd-demo.nbd-vr-bar-on .lo-banner', 'html.nbd-demo.nbd-vr-bar-on .nbd-demo-strip', '(max-width: 900px)'],
+].forEach(([where, offer, strip, media]) => {
+  check('sample account, ' + where + ': the offer sits clear of the strip', up(offer, media) >= up(strip, media) + 40);
+});
+
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

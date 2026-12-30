@@ -285,7 +285,7 @@
         ', and only to the extent stated above.</div>' +
       T.sigBlock([repLine(B, co)], d) +
       notary +
-      T.footer('Lien Waiver No. ' + docNumber)
+      T.footer('Lien Waiver No. ' + docNumber, true)
     );
   };
 

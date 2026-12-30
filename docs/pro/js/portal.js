@@ -316,6 +316,11 @@
   // no timer, visibility change or finally-block re-arms the poll after it.
   let _pollStopped = false;
 
+  // Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+  function _viewer() {
+    try { const m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+  }
+
   // isPoll=true marks a background live-poll so the server doesn't count it
   // against the token's replay budget (only genuine opens do). See portal.js
   // getHomeownerPortalView.
@@ -324,7 +329,7 @@
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, poll: !!isPoll })
+      body: JSON.stringify(Object.assign({ token, poll: !!isPoll }, _viewer()))
     });
     return res;
   }
@@ -435,6 +440,8 @@
       // never block the page on telemetry.
       _emitAuditEvent('portal_open');
       _emitMetric('m_open');
+      // Time on screen for the customer view log (J-129). Not on our own preview.
+      if (!IS_PREVIEW && window.NBDViewBeacon) window.NBDViewBeacon.page('portal', getToken().trim());
     } catch (e) {
       // Genuinely transient: DNS, offline, CORS, a 5xx that never parsed.
       // This is the one place "refresh and try again" is honest advice.
@@ -720,7 +727,7 @@
         method: 'POST',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ token, type, resourceId: resourceId || null }, extra || {})),
+        body: JSON.stringify(Object.assign({ token, type, resourceId: resourceId || null }, _viewer(), extra || {})),
         keepalive: true,
       }).catch(() => {});
     } catch (_) { /* never fail the page */ }
@@ -2316,6 +2323,7 @@
       const close = () => {
         overlay.classList.remove('open');
         overlay.querySelector('.doc-modal-iframe').srcdoc = '';
+        if (window.NBDViewBeacon) window.NBDViewBeacon.back();
         if (_docModalTrapHandler) { document.removeEventListener('keydown', _docModalTrapHandler); _docModalTrapHandler = null; }
         if (_docModalTriggerEl && typeof _docModalTriggerEl.focus === 'function') _docModalTriggerEl.focus();
       };
@@ -2421,6 +2429,7 @@
         modal.querySelector('.doc-modal-status').style.display = 'none';
         iframe.style.display = 'block';
         _emitAuditEvent('document_view', docId);
+        if (window.NBDViewBeacon) window.NBDViewBeacon.over('document', docId);
       } catch (err) {
         modal.querySelector('.doc-modal-status').textContent = 'Could not load this document — check your connection and try again.';
       }
@@ -2682,7 +2691,7 @@
         const res = await fetch(FUNCTIONS_BASE + '/getPortalMessages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: TOKEN }),
+          body: JSON.stringify(Object.assign({ token: TOKEN }, _viewer())),
         });
         if (!res.ok) {
           // Silent fail on poll — don't spam status messages.

@@ -22,8 +22,9 @@
   // still listed here.
   const ALL = ['pledge', 'finalContract', 'entity', 'email'];
   const PAPERS = {
-    // The PDF the server makes for the Customer Total copy and the Single Quote.
-    server:    { needs: ALL, known: ['entity', 'permitWording'] },
+    // The PDF the server makes for the Customer Total copy and the Single Quote. Its legal name is in the
+    // footer of every page (render-pdf.js), which is not in the page text read here, so it is not looked for.
+    server:    { needs: ['pledge', 'finalContract', 'email'], known: ['permitWording'] },
     // The same two copies drawn in the browser when the server cannot make the PDF.
     quote:     { needs: ALL, known: ['finalContract', 'entity', 'permitWording'] },
     // The Itemized copy (an insurance scope on an insurance job). It carries no package warranty line.
@@ -32,8 +33,8 @@
     scope:     { needs: ['entity', 'email'], known: ['entity', 'permitWording', 'roofSize'] },
     // Export PDF on the customer page.
     customer:  { needs: ALL, known: ['pledge'] },
-    // The classic builder's Export PDF.
-    classic:   { needs: ALL, known: ALL },
+    // The classic builder's Export PDF. Its footer names the legal entity.
+    classic:   { needs: ALL, known: ['pledge', 'finalContract', 'email'] },
     // The Proposal document. Signing it is the contract, so "sign the final contract" does not belong on it.
     proposal:  { needs: ['pledge', 'entity', 'email'], known: [] },
   };

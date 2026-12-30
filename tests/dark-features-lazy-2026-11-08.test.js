@@ -37,7 +37,9 @@ const FEATURES = {
   bulkCloseStaleLeads: ['staleleads', 'docs/pro/js/stale-leads-cleanup.js'],
   leadSourceFixer: ['leadsourcefixer', 'docs/pro/js/lead-source-fixer.js'],
   speedToLead: ['speedtolead', 'docs/pro/js/speed-to-lead.js'],
+  customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
+  callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
@@ -169,6 +171,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-17: the Touch cadence logic and section (flag leadCadence) join at the end of the bundle.
   const order = ['js/estimate-follow-board.js', 'js/follow-up-board-logic.js', 'js/follow-up-board.js', 'js/opp-approval-logic.js', 'js/opp-approval.js', 'js/lead-cadence-logic.js', 'js/lead-cadence.js'];
   ok('followupboard loads the estimate board, then the logic, then the screen, then the Thumbtack logic and cards, then the touch cadence logic and section, in that order', fub.join() === order.join(), fub);
+  // 2026-12-29: conversation brings its own sheet, first, then the logic, then the inbox.
+  const cv = (B.conversation || []).map(base);
+  ok('conversation loads its sheet, then the logic, then the inbox', cv.join() === 'css/conversation.css,js/conversation-logic.js,js/conversation-inbox.js', cv);
   // 2026-12-26: productcatalog brings its own sheet, first, so a page with the flag off never fetches it.
   const pc = (B.productcatalog || []).map(base);
   ok('productcatalog loads its sheet, then the logic, then the screen', pc.join() === 'css/product-catalog.css,js/product-catalog-logic.js,js/product-catalog.js', pc);

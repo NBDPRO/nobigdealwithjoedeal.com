@@ -62,9 +62,11 @@ const { httpRateLimit, clientIp } = require('./integrations/upstash-ratelimit');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const ESL = require('./estimate-send-logic');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const DV = require('./deal-view-logic');
 const DLL = require('./doc-link-logic');
 const PRG = require('./photo-report-gallery');
+const VL = require('./view-log');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -769,6 +771,8 @@ exports.getSharedReport = onRequest(
       });
       return;
     }
+    // Our own look at the link, on a browser signed in to this company's CRM, is not a view (viewer-kind.js).
+    const staffView = VK.isStaffView(req, tok);
     const gallery = !!(tok.gallery && Array.isArray(tok.gallery.items) && tok.gallery.items.length);
     if (sub || (way && !gallery)) { errPage(400, 'This report link is invalid.'); return; }
 
@@ -783,6 +787,7 @@ exports.getSharedReport = onRequest(
           if (fail) errPage(fail.code, fail.msg);
         },
         onOpen: async () => {
+          if (staffView) return;
           const writes = [db.doc(`report_share_tokens/${token}`).update({
             viewedAt: FieldValue.serverTimestamp(), viewCount: FieldValue.increment(1),
           }).catch(() => {})];
@@ -801,7 +806,7 @@ exports.getSharedReport = onRequest(
     // Viewed stamp. R4-10 (2026-10-06): awaited briefly before the response
     // (awaitBriefly) so Cloud Run's post-response CPU throttle can't drop it.
     const pendingWrites = [];
-    pendingWrites.push(db.doc(`report_share_tokens/${token}`).update({
+    if (!staffView) pendingWrites.push(db.doc(`report_share_tokens/${token}`).update({
       viewedAt: FieldValue.serverTimestamp(),
       viewCount: FieldValue.increment(1),
     }).catch(() => {}));
@@ -835,11 +840,13 @@ exports.getSharedReport = onRequest(
       // "They opened it" (2026-10-03): stamp lead.lastViewedAt + the ONE
       // estimate_viewed alert, throttled per lead per 6h. A link preview
       // (iMessage fetches the link the moment Jo texts it) is not an open.
-      if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+      if (!staffView && tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
         pendingWrites.push(EVA.recordEstimateView(db, {
           leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
           what: tok.docLabel || tok.filename || '',
         }).catch(() => {}));
+        // A bare PDF runs no script of ours: the view log gets the open, not the time (J-129).
+        pendingWrites.push(VL.serverOpen(db, { surface: 'pdf', token, tok, label: tok.docLabel || tok.filename || '', req }));
       }
       await awaitBriefly(pendingWrites);
       // R3-4 (2026-10-06): PDF ONLY, re-checked on EVERY view. The mint path
@@ -870,11 +877,12 @@ exports.getSharedReport = onRequest(
     if (!html) { errPage(404, 'This report has no content to display.'); return; }
 
     // "They opened it", as for a PDF above.
-    if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+    if (!staffView && tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
       pendingWrites.push(EVA.recordEstimateView(db, {
         leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
         title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
       }).catch(() => {}));
+      pendingWrites.push(VL.serverOpen(db, { surface: 'report', token, tok, label: 'Inspection report', req }));
     }
     await awaitBriefly(pendingWrites);
     res.status(200)

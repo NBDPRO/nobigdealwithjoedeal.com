@@ -95,11 +95,15 @@
   }
   function hideMsg() { document.getElementById('spMsg').style.display = 'none'; }
 
+  // Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+  function viewer() {
+    try { var m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+  }
   async function post(path, body) {
     var res = await fetch(FN_BASE + '/' + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(Object.assign({}, body, viewer())),
     });
     var data = null;
     try { data = await res.json(); } catch (_) {}
@@ -151,6 +155,7 @@
     frame.addEventListener('load', function () {
       hideMsg();
       foot.style.display = 'flex';
+      if (window.NBDViewBeacon) window.NBDViewBeacon.page('sign', token); // time on screen (J-129)
     }, { once: true });
   }
 
