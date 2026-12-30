@@ -72,6 +72,6 @@ export function hailImpact() {
   svg.top(svg.note(40, 750, ['A lab rating, not a promise:', 'hail bigger or harder than the', 'test can still damage any roof.']));
   return svg.render({
     eyebrow: 'How it works · Impact rating', heading: 'What “Class 4” actually means.',
-    footnote: 'UL 2218 test per Owens Corning Pub. 10028281 & NRCA Professional Roofing',
+    footnote: 'UL 2218 test per NRCA Professional Roofing',
   });
 }

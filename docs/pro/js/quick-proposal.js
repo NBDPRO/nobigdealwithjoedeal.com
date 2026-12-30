@@ -126,7 +126,7 @@
     if (!qs.length) return '';
     return '<div class="qp-qs">' + qs.map(function (q) {
       return '<div class="qp-q"><span>' + esc(q.label) + '</span>' + chips('ans|' + esc(id) + '|' + q.k, q.options, a.typed && q.unit ? '' : a[q.k]) +
-        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + q.unit + '"> ' + q.unit + '</label>' : '') + '</div>';
+        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + (q.typedAs || q.unit) + '"> ' + (q.typedAs || q.unit) + '</label>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function rowHtml(id) {
@@ -318,6 +318,7 @@
     var q = t && L.quoteFrom(t.paper, t.sel.words, QQ, t.sel.estimated, alone);
     if (permitOpen(t)) { S.step = 'jobs'; paint(); return; }
     if (!q) { S.err = 'This one could not be priced. Check the jobs you ticked.'; paintCustomerFoot(); return; }
+    if (t.paper.ratesOff) { if (window._ensureCompanyProfile) window._ensureCompanyProfile(); S.err = t.paper.ratesOff; paintCustomerFoot(); return; }
     if (S.cust.email.trim() && !okEmail(S.cust.email)) { S.err = 'Check the email address.'; paintCustomerFoot(); return; }
     // Under the company's crew-cost floor: only an owner or admin may go on. They saw it in floorLine.
     if (t.paper.belowFloor) {
@@ -545,7 +546,7 @@
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
     try {
-      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=9')]);
+      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=10')]);
       QQ = window.NBDQuickQuote;
       if (!QQ || !window.JobTemplatesUI || typeof window.JobTemplatesUI.quickPaper !== 'function') throw new Error('not loaded');
     } catch (e) {

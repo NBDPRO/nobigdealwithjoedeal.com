@@ -406,7 +406,7 @@
     } else if (stormy && (oldRoof || hasSigns || ((hailNear || c.tornado) && severe))) {
       headline = 'Storm activity near you is worth a free inspection.';
       detail = 'Documented storms near your home plus ' + (hasSigns ? 'the signs you described' : (oldRoof ? 'your roof’s age' : 'how severe they were')) +
-        ' is a good reason to get a trained eye on the roof. Only a roof check can show whether there’s real damage. Joe documents anything he finds with dated photos and writes the estimate. The claim stays yours.';
+        ' is a good reason to get a trained eye on the roof. Only a roof check can show whether there’s real damage. Joe documents anything he finds with dated photos and writes the estimate.';
     } else if (stormy || hasSigns) {
       headline = 'It’s worth a free inspection.';
       detail = 'There’s enough here to get a trained eye on it. Joe will get on the roof, document what he finds and tell you straight, so you can decide what to do next. No pressure.';
@@ -569,7 +569,9 @@
 
     // tcpaConsent: the checkbox's real value (true or false), persisted so the
     // SMS ack gates on a stored record (TCPA fix, 2026-09-04; see #1377).
-    var payload = { name: fn, phone: ph, address: S.address || $('rc-address').value.trim(), source: '/roof-check', story: storyLine(), tcpaConsent: consent === true };
+    var payload = { name: fn, phone: ph, address: S.address || $('rc-address').value.trim(), source: '/roof-check', story: storyLine(), tcpaConsent: consent === true,
+      // Which wording this copy of the page showed (tcpa-consent.js consentVersionShown).
+      tcpaConsentShown: ($('rc-consent').dataset || {}).consentVersion || '' };
     if (em) payload.email = em;
     // The point the storm history was built for: the follow-up email finds the
     // same server-built report for its measured-gust line; the CRM lead gets lat/lng.

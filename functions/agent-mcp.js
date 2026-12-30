@@ -24,7 +24,9 @@
  * Every tool is in agent-mcp-logic.js (pure). Bots READ minimized CRM data
  * and FILE notes / reminders / reports into agent_inbox (the owner decides in
  * the CRM's Agent inbox). There is no tool that texts, emails, charges, edits
- * a customer or deletes anything. Since 2026-10-06 Marcus / Tucker may DRAFT a
+ * a customer or deletes anything. Since 2026-12-29 one key the owner picks may
+ * also DRAFT a roof estimate (estimate-draft.js; off on every key until the
+ * owner switches it on). Since 2026-10-06 Marcus / Tucker may DRAFT a
  * text or email and Dana / Priya a social post (draft_text / draft_email /
  * file_social_draft): drafts are inbox items the OWNER sends from their own
  * phone or mail app (agentDraftAction logs it) — never sent from here.
@@ -51,6 +53,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { enforceRateLimit } = require('./integrations/upstash-ratelimit');
 const { callableRateLimit } = require('./shared');
 const L = require('./agent-mcp-logic');
+const EstDraft = require('./estimate-draft-logic');
 const SO = require('./storm-outreach-logic');
 const SW = require('./schedule-window');
 const StageRoles = require('./stage-roles');
@@ -191,6 +194,11 @@ async function runTool(name, args, key) {
   const company = key.companyId;
   const tz = key.tz;
   const today = L.dayInZone(Date.now(), tz);
+  // Draft estimates (J-110): the grant on this key's own record, checked again here (authenticate added the tools).
+  if (EstDraft.TOOL_NAMES.indexOf(name) !== -1) {
+    if (key.mayDraftEstimates !== true || !key.isNbd) return L.toolErr('This tool is not part of your role.');
+    return require('./estimate-draft').run(name, args, key, { db, readDoc, companyLeads, companyJobsByLead, companyDocs, companyDealRooms, fileItem, today, tz });
+  }
   // Optional dedupe_key on every filing tool (roadmap step 6), checked before any read.
   const dk = L.FILING_TOOLS.indexOf(name) !== -1 ? L.dedupeKeyOf(args) : { key: null };
   if (dk.error) return L.toolErr(dk.error);
@@ -204,7 +212,7 @@ async function runTool(name, args, key) {
   if (name === 'list_leads') {
     // Paged (2026-10-06): customers + total + next_cursor; the cursor is
     // bound to THIS key's company and filters, so a cursor from elsewhere is refused.
-    const page = L.listLeadsPage(await companyLeads(company), args, Date.now(), company, tz);
+    const page = L.listLeadsPage(await companyLeads(company), args, Date.now(), company, tz, !!key.profile && key.profile.claimCheckpoint === true);
     return page.error ? L.toolErr(page.error) : L.toolText(page);
   }
 
@@ -223,7 +231,7 @@ async function runTool(name, args, key) {
     const lastNotes = notes.docs.map((d) => d.data()).sort((x, y) => L.ms(y.createdAt) - L.ms(x.createdAt)).slice(0, 5)
       .map((n) => Object.assign({ when: L.ms(n.createdAt) ? L.dayInZone(L.ms(n.createdAt), tz) : null }, freeText(n.text || '', 400)));
     const open = tasks.docs.map((d) => d.data()).map((t) => Object.assign({ due: t.dueDate || null }, freeText(t.title || t.text || '', 200)));
-    return L.toolText(Object.assign(L.minimalLead(lead, tz), { notes: lastNotes, open_reminders: open }));
+    return L.toolText(Object.assign(L.minimalLead(lead, tz), { claim: L.claimView(lead, tz, key.profile), notes: lastNotes, open_reminders: open }));
   }
 
   if (name === 'schedule') {
@@ -713,8 +721,11 @@ async function authenticate(raw) {
     if (L.isPersonalBot(k.botId) !== (k.scope === 'personal') || (k.scope === 'personal' && !k.ownerUid)) return refuse();
     bot = Object.assign({ id: k.botId, house: true }, L.BOTS[k.botId]);
   }
+  // The one permission a key can carry (J-110, 2026-12-29), read from the key's own record on every call.
+  const mayDraftEstimates = EstDraft.keyMayDraft(k, k.companyId === NBD_OWNER_UID);
+  if (mayDraftEstimates) bot = Object.assign({}, bot, { tools: bot.tools.concat(EstDraft.TOOL_NAMES) });
   const personal = k.scope === 'personal';
-  const key = await contextFor({ id, botId: k.botId, companyId: k.companyId, scope: personal ? 'personal' : 'crm', ownerUid: personal ? k.ownerUid : null, createdBy: k.createdBy || null, bot, platform: L.keyPlatform(k) });
+  const key = await contextFor({ id, botId: k.botId, companyId: k.companyId, scope: personal ? 'personal' : 'crm', ownerUid: personal ? k.ownerUid : null, createdBy: k.createdBy || null, bot, platform: L.keyPlatform(k), mayDraftEstimates });
   const sub = (key.isNbd || personal) ? null : await readDoc('subscriptions/' + k.companyId);
   const gate = L.accessDecision({ settings: key.settings, isNbd: key.isNbd, personal, sub });
   if (!gate.ok) return { status: gate.status, body: L.rpcError(null, gate.code, gate.message) };
@@ -757,8 +768,9 @@ async function handleHttp(req, res) {
   res.status(200).json(out);
 }
 
+// 512MiB (was 256): a draft estimate loads the Estimate Builder's own files (estimate-engine.js), about 90 MB with one priced.
 exports.crmMcp = onRequest(
-  { region: 'us-central1', invoker: 'public', maxInstances: 10, concurrency: 20, timeoutSeconds: 30, memory: '256MiB' },
+  { region: 'us-central1', invoker: 'public', maxInstances: 10, concurrency: 20, timeoutSeconds: 30, memory: '512MiB' },
   handleHttp
 );
 
@@ -849,7 +861,7 @@ async function listKeys(request) {
     planOk: c.isNbd || L.planAllowsBots(sub), plan: (sub && sub.plan) || (c.isNbd ? 'nbd' : 'free'),
     timezone: zone.tz, timezoneSet: zone.set,
     houseRules: c.isAdmin ? String((settings && settings.houseRules) || '') : '',
-    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
+    toolCatalog: L.CUSTOM_TOOLS.map((n) => ({ name: n, about: L.TOOL_ABOUT[n] || '', description: L.TOOLS[n].description, files: L.WRITES.indexOf(n) !== -1 })),
     // The house roster only for NBD; the personal tracker bots for anyone.
     bots: Object.keys(L.BOTS).filter((id) => canHouse || L.isPersonalBot(id))
       .map((id) => ({ botId: id, name: L.BOTS[id].name, tools: L.BOTS[id].tools, firstWave: L.FIRST_WAVE.indexOf(id) !== -1, personal: L.isPersonalBot(id) })),
@@ -860,7 +872,9 @@ async function listKeys(request) {
     // An owner / admin sees every company key; anyone else only their own.
     // Someone else's personal keys are theirs alone — never listed to an admin.
     keys: snap.docs.filter((d) => { const k = d.data(); return (k.scope !== 'personal' || k.ownerUid === uid) && (c.isAdmin || k.createdBy === uid || k.ownerUid === uid); })
-      .map((d) => { const k = d.data(); return { id: d.id, botId: k.botId, botName: botNames[k.botId] || k.botName, active: !!k.active, prefix: k.prefix, personal: k.scope === 'personal', custom: !!k.customBotId, platform: L.keyPlatform(k), label: k.label || '', mine: k.createdBy === uid || k.ownerUid === uid, createdAt: L.ms(k.createdAt) || null, lastUsedAt: L.ms(k.lastUsedAt) || null }; }),
+      .map((d) => { const k = d.data(); return { id: d.id, botId: k.botId, botName: botNames[k.botId] || k.botName, active: !!k.active, prefix: k.prefix, personal: k.scope === 'personal', custom: !!k.customBotId, platform: L.keyPlatform(k), label: k.label || '', mine: k.createdBy === uid || k.ownerUid === uid,
+        // null = this key can never have it; true / false = the owner's switch on the key row (J-110).
+        draftEstimates: c.isAdmin && EstDraft.grantable(k, EstDraft.GRANT, k.companyId === NBD_OWNER_UID) ? EstDraft.keyMayDraft(k, true) : null, createdAt: L.ms(k.createdAt) || null, lastUsedAt: L.ms(k.lastUsedAt) || null }; }),
   };
 }
 
@@ -933,9 +947,30 @@ async function deleteBot(request) {
   return { ok: true, keysRevoked: revoked };
 }
 
+// The owner's switch on ONE key: may it draft estimates (J-110, 2026-12-29)? The company's owner only, not an admin:
+// off until they turn it on, on the key they pick, and a new key starts without it.
+async function saveKeyGrant(c, data) {
+  const g = data.keyGrant || {};
+  const id = cleanId(g.id, /[^a-f0-9]/g);
+  if (g.grant !== EstDraft.GRANT || typeof g.on !== 'boolean' || !id) throw new HttpsError('invalid-argument', 'Not a permission a key can have.');
+  if (c.uid !== await companyOwnerUid(c.company)) throw new HttpsError('permission-denied', 'Only the company owner can change what a key may do.');
+  const ref = db().collection('agent_keys').doc(id);
+  await db().runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    const k = s.exists ? s.data() || {} : null;
+    if (!k || k.companyId !== c.company || k.active !== true) throw new HttpsError('not-found', 'No such key.');
+    if (!EstDraft.grantable(k, g.grant, c.company === NBD_OWNER_UID)) throw new HttpsError('failed-precondition', 'That key cannot have this permission.');
+    const rest = (Array.isArray(k.grants) ? k.grants : []).filter((x) => x !== g.grant);
+    tx.update(ref, { grants: g.on ? rest.concat([g.grant]) : rest, grantsBy: c.uid, grantsAt: FieldValue.serverTimestamp() });
+  });
+  logger.info('[agentKeys] permission changed', { keyId: id.slice(0, 12), grant: g.grant, on: g.on });
+  return { ok: true, on: g.on };
+}
+
 async function saveSettings(request) {
   const c = requireKeyAdmin(request);
   const data = request.data || {};
+  if (data.keyGrant !== undefined) return saveKeyGrant(c, data);
   const patch = { updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid };
   if (typeof data.enabled === 'boolean') patch.enabled = data.enabled;
   if (typeof data.houseRules === 'string') patch.houseRules = data.houseRules.slice(0, MAX_HOUSE_RULES);

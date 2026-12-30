@@ -1555,6 +1555,7 @@ const SMS = { to: '(859) 555-0134', message: 'Running 10 min late', leadId: 'lea
       // exercises the A2P-approved platform send, the one the outbox queues.
       + "let _serverSmsOk = true; const _phonePending = Object.create(null);\n"
       + "const _shareDealFromPhone = async () => { throw new Error('phone path not expected with A2P approved'); };\n"
+      + "const _askLastDay = async () => ({ validThrough: '' });\n"
       + 'let dealRooms = getRooms();\n'
       + applySrc.replace('loadDealRooms();', 'loadDealRooms(); dealRooms = getRooms();') + '\n' + regSrc + '\nasync ' + sendSrc
       + '\n_registerDealSmsReceipts();\nreturn { sendViaSMS, sync: () => { dealRooms = getRooms(); } };');

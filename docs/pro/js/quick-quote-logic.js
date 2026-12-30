@@ -38,8 +38,10 @@
   var CARD_FEE_PCT = 3;
   // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
   var DOC_ORANGE = '#BD5728';
-  var DEBIT_NOTE = 'Paying with a debit card? You can pay by check or bank transfer (ACH) instead, with no card fee.';
+  // Joe, 2026-12-29: no fee on debit cards. The pay page asks for the card type (functions/quick-quote-pay.js).
+  var DEBIT_NOTE = 'Debit cards have no card fee. You can also pay by check or bank transfer (ACH) with no fee.';
   var VALID_DAYS = 30;
+  var MAX_VALID_DAYS = 365;
   var MAX_LINES = 40;
   var MAX_OPTIONS = 10;
   var MAX_PHOTOS = 6;
@@ -148,6 +150,7 @@
     });
     var t = taxPct(q.taxPct);
     if (q.taxOn === true && !(t > 0)) errs.push('Enter a tax rate, or turn tax off.');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') && q.validThrough > lastDayMax(q.now)) errs.push('Pick a valid through date no more than a year from now.');
     return errs;
   }
 
@@ -187,6 +190,12 @@
   function _isoDay(d) {
     var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
     return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+  /** The latest day a quote can be good through: a year from now (Joe, 2026-12-29). YYYY-MM-DD in local time. */
+  function lastDayMax(now) {
+    var d = now instanceof Date ? new Date(now.getTime()) : new Date();
+    d.setDate(d.getDate() + MAX_VALID_DAYS);
+    return _isoDay(d);
   }
   /** -> { quoteDate, validThrough } as YYYY-MM-DD in local time. */
   function defaultDates(now) {
@@ -290,6 +299,7 @@
   /**
    * What a payment link would charge. choice: 'deposit' | 'base' | 'withOption'.
    * -> { ok, amountCents, feeCents, totalCents, label, reason }
+   * The fee and total are what a credit card pays. A debit card pays amountCents.
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
@@ -426,7 +436,7 @@
       brand: q.brand || brandFor(''),
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -640,9 +650,8 @@
     lines.push(m.terms && m.terms.text ? m.terms.text : '');
     if (link && link.url) {
       lines.push('');
-      lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link (a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + ' is added): ' + link.url);
-      // Joe, 2026-12-14: keep the fee on every card, and point debit payers to a no-fee way to pay.
-      lines.push(DEBIT_NOTE);
+      lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link: ' + link.url);
+      lines.push(DEBIT_NOTE + ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.');
     }
     lines.push('');
     lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
@@ -766,6 +775,7 @@
     taxPct: taxPct,
     computeTotals: computeTotals,
     defaultDates: defaultDates,
+    lastDayMax: lastDayMax,
     longDate: longDate,
     defaultTerms: defaultTerms,
     termsEdited: termsEdited,

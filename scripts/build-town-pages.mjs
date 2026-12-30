@@ -523,8 +523,8 @@ ${cards}
 // ── TOWNWHY ───────────────────────────────────────────────────────────
 // The four "why NBD" cards every area page carries. Same four promises,
 // several phrasings, picked per town — all within the claim-wording gate
-// (tests/claim-wording.test.js): Joe documents, estimates and meets the
-// adjuster after the homeowner files; the homeowner owns the claim. Every
+// (tests/claim-wording.test.js): Joe documents and estimates, with no claim
+// advice (J-114, 2026-12-29). Every
 // "personal" variant keeps the phrase "supervises the crew"
 // (tests/subcontracting-honesty.test.js reads it on the Amelia page).
 const WHY = [
@@ -535,10 +535,10 @@ const WHY = [
     ['The owner shows up', 'I’m the one on your roof for the inspection, the one who writes the number, and the one who supervises the crew when the work happens.'],
   ],
   [
-    ['Insurance jobs, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage and write the line-item estimate. The claim stays yours.'],
-    ['Storm work done by the book', 'I photograph every hit and write a line-item estimate. You own the claim and make the calls.'],
-    ['Your claim, my documentation', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You file the claim and decide what happens with it.'],
-    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are yours to use when you file.'],
+    ['Storm damage, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage with dated photos and write you a line-item estimate.'],
+    ['Storm work done by the book', 'I photograph every hit, date the photos and write a line-item estimate. You decide what happens next.'],
+    ['Photos you can keep', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You decide what gets done.'],
+    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are yours to keep.'],
   ],
   [
     ['Straight pricing', 'No inflated first number, no “today only” discount, no pressure to sign at the kitchen table. Take the quote, sleep on it, call when you’re ready.'],
@@ -754,7 +754,7 @@ function inspectionItems(t) {
       ? `NOAA logged 1-inch-plus hail on ${s.hailDays === 1 ? 'one day' : s.hailDays + ' days'} within about ${r} miles since 2019. I chalk-mark and photograph every bruise I find.`
       : `NOAA shows no 1-inch hail within about ${r} miles since 2019; wind is the record here, so I check for creased tabs and loose ridge caps.`],
     gutters: ['Gutters and fascia', trees ? 'With the tree cover here, I check what the valleys and gutters are holding and the fascia behind them.' : 'Checked on the same visit, including the fascia behind them.'],
-    report: ['A straight answer, and a report if you want one', 'Repair, replace, or nothing yet, the same day. The written report with photos is $150.'],
+    report: ['A straight answer, and a report if you want one', 'Repair, replace, or nothing yet, the same day. The written report with photos is available on request, with the price given beforehand.'],
   };
   const lf = localFact(t);
   if (lf) it.local = [`Local to ${esc(t.town)}`, `${esc(lf.text).replace(/[.]$/, '')} (${ext(lf.url, 'source')}). ${LOCAL_BRIDGE[lf.cat] || ''}`.trim()];
@@ -935,7 +935,7 @@ function svcFaqStorm(t, service) {
   if (service === 'roof-inspection') {
     const q = pick(t, 'fq-ri1', [`When should I get my ${T} roof inspected?`, `How soon after a storm should a ${T} roof be inspected?`]);
     return answer(t, [
-      seg('After any storm that brings hail or trees down near you, and before you file anything.'),
+      seg('After any storm that brings hail or trees down near you.'),
       ...hailSegs, topSeg,
       seg('Otherwise, yearly as the roof gets older.', { opt: true }),
       seg('The inspection is free and I send the photos either way.', { pad: true }),
@@ -947,7 +947,7 @@ function svcFaqStorm(t, service) {
   return answer(t, [
     seg(`NOAA logged ${s.nearbyCount} damaging-wind, hail or tornado reports within about ${r} miles of ${T} from 2019 through June 2026.`),
     topSeg, ...hailSegs,
-    seg('For storm damage, I document it; you file.', { opt: true }),
+    seg('For storm damage, I document it with dated photos.', { opt: true }),
     seg('Wind usually shows as unlocked panels and loose corners.', { pad: true }),
   ], q);
 }
@@ -1035,7 +1035,7 @@ function svcFaqGeneric(t, service) {
   const L = CORE[service];
   const G = {
     'roof-inspection': [
-      ['How long does a roof inspection take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is $150.`],
+      ['How long does a roof inspection take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is available on request, with the price given beforehand.`],
       ['What does the inspection report include?', `Photos of every finding, shingle condition and remaining life, flashing and ventilation notes, gutters, and a plain recommendation: repair, replace, or check back later. More on the <a href="${L}">roof inspection page</a>.`],
     ],
     'siding-replacement': [

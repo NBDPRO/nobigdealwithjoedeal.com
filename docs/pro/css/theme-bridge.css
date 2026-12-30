@@ -227,6 +227,7 @@ body.theme-frosted {
 .d2d-followups-banner { background:color-mix(in srgb, var(--gold) 12%, var(--s2)); border:1px solid color-mix(in srgb, var(--gold) 30%, var(--br)); border-radius:10px; padding:12px; margin-bottom:14px; }
 .d2d-followups-title { font-size:13px; font-weight:700; color:var(--ui-warn-text, var(--gold)); margin-bottom:8px; }
 .d2d-followups-list { display:flex; flex-direction:column; gap:4px; }
+.d2d-followups-list > * { flex-shrink:0; }
 .d2d-followup-item { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; transition:background .15s; }
 .d2d-followup-item:hover { background:rgba(255,255,255,.05); }
 .d2d-metrics-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:14px; }

@@ -162,7 +162,7 @@ test('no name set: portal texts, reminders, door knocks, on my way', async () =>
   ok('unnamed portal email: signed by the rep', /— Pat Sample\n\n\(513\) 555-0199$/.test(u.portalEmail), u.portalEmail);
   eq('unnamed door knock', u.knock, 'Pat from our team');
   const n = await run(NBD_CO);
-  ok('NBD portal text and email unchanged', / – No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
+  ok('NBD portal text signed Joe\'s way (J-097), email unchanged', / Joe Deal \/ No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
   eq('NBD door knock unchanged', n.knock, 'Pat from No Big Deal Home Solutions');
   const o = await run(OAKS);
   ok('named company, rep profile not loaded: its own name', /— Sample Oaks Roofing LLC\n/.test(o.portalEmail), o.portalEmail);
@@ -221,7 +221,7 @@ test('storm report email: nothing found at the address', async () => {
   ok('no offer of a storm map with nothing on it', !/event-by-event/.test(zero));
   ok('still offers the free look', /it's free: I'll come out, get on the roof, and document any damage\. You'll get my photos and a written repair estimate\. No obligation\./.test(zero));
   const some = make('ROOF CHECK | 12 events/5yr (4 hail, 8 wind, 0 tornado, max 1.25″) | roof age: 10 | signs: none');
-  ok('with storms the email is unchanged', /12 events\/5yr/.test(some) && /Storms like these are exactly what homeowners insurance/.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
+  ok('with storms: the damage may not show from the ground, and nothing about what insurance covers', /12 events\/5yr/.test(some) && /usually isn't visible from the ground/.test(some) && !/meant to cover|homeowners insurance/i.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
   ok('an unreadable summary is not "no storms"', S.noStorms('something else') === false && S.noStorms('') === false);
 });
 

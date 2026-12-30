@@ -35,7 +35,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/stale-leads-cleanup.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/lead-source-fixer.css?v=4">
 <link rel="stylesheet" media="print" data-late-css href="css/reputation.css?v=2">
-<link rel="stylesheet" media="print" data-late-css href="css/speed-to-lead.css?v=1">
+<link rel="stylesheet" media="print" data-late-css href="css/speed-to-lead.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-follow-board.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/follow-up-board.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dol-fill.css?v=1">
@@ -63,8 +63,8 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=15" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=68" as="script">
+<link rel="preload" href="js/crm-leads.js?v=16" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=69" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -77,8 +77,8 @@
 <link rel="modulepreload" href="js/nbd-emulator-connect.js">
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
-<link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=67" as="script">
+<link rel="preload" href="js/crm-snooze.js?v=7" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=68" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=499"></script>
+<script src="js/script-loader.js?v=501"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -1719,7 +1719,7 @@
               <div class="meas-field"><label>Owner Name</label><input type="text" id="estOwner" placeholder="Homeowner name"></div>
               <div class="meas-field"><label>Parcel ID</label><input type="text" id="estParcel" placeholder="Parcel number"></div>
               <div class="meas-field"><label>Year Built</label><input type="text" id="estYear" placeholder="Year"></div>
-              <div class="meas-field"><label>Raw SqFt</label><input type="number" id="estRawSqft" placeholder="e.g. 2800" data-on-input="updateEstCalc"></div>
+              <div class="meas-field"><label>Flat SqFt (pitch adds slope)</label><input type="number" id="estRawSqft" placeholder="e.g. 2800" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Ridge LF</label><input type="number" id="estRidge" placeholder="0" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Eave LF</label><input type="number" id="estEave" placeholder="0" data-on-input="updateEstCalc"></div>
               <div class="meas-field"><label>Hip LF</label><input type="number" id="estHip" placeholder="0" data-on-input="updateEstCalc"></div>
@@ -1947,7 +1947,7 @@
             aria-label="Search leads in the pipeline by name, address, phone, or claim number">
           <button id="crmSearchClear" class="crm-hdr-search-clear" data-action="call" data-fn="clearCrmSearch" title="Clear search">✕</button>
         </div>
-        <span id="crmSearchCount" style="font-size:11px;color:var(--m);white-space:nowrap;"></span>
+        <span id="crmSearchCount" style="font-size:11px;color:var(--m);min-width:0;"></span>
         <select id="crmDmgFilter" class="crm-hdr-select" aria-label="Filter by job type" data-on-change="kanbanFilter">
           <option value="">All Types</option>
           <option>Roof - Hail</option><option>Roof - Wind</option>
@@ -2669,9 +2669,9 @@
       <div class="tl-filters" id="tlFilters">
         <button class="tl-filter-btn tl-filter-active" data-action="call" data-fn="tlFilterCat" data-arg="all" data-pass-el>All <span class="tl-filter-count">24</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="generators" data-pass-el>⚡ Generators <span class="tl-filter-count">4</span></button>
-        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="insurance" data-pass-el>🛡️ Insurance <span class="tl-filter-count">5</span></button>
+        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="insurance" data-pass-el>🛡️ Insurance <span class="tl-filter-count">6</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="contracts" data-pass-el>📝 Contracts <span class="tl-filter-count">5</span></button>
-        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="leave_behind" data-pass-el>📂 Leave-Behinds <span class="tl-filter-count">5</span></button>
+        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="leave_behind" data-pass-el>📂 Leave-Behinds <span class="tl-filter-count">4</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="marketing" data-pass-el>📣 Marketing <span class="tl-filter-count">5</span></button>
       </div>
 
@@ -2730,7 +2730,7 @@
             <span class="tl-cat-icon">🛡️</span>
             <h3 class="tl-cat-title" style="color:var(--ui-info-text,var(--blue));">Insurance Documents</h3>
             <span class="tl-cat-badge" style="background:rgba(74,158,255,.12);color:var(--ui-info-text,var(--blue));">Claims & Supplements</span>
-            <span class="tl-cat-count">5 docs</span>
+            <span class="tl-cat-count">6 docs</span>
           </div>
           <div class="tl-cat-body">
             <div class="tl-doc-row" data-action="docgen" data-target="storm_history_report">
@@ -2770,6 +2770,14 @@
               <div class="tl-doc-info">
                 <div class="tl-doc-name">Change Order</div>
                 <div class="tl-doc-desc">Contract modification with added/removed items and revised project totals</div>
+              </div>
+              <div class="tl-doc-arrow">→</div>
+            </div>
+            <div class="tl-doc-row" data-action="docgen" data-target="claim_guide">
+              <div class="tl-doc-icon chip-blue">📖</div>
+              <div class="tl-doc-info">
+                <div class="tl-doc-name">Insurance Claim Process Guide</div>
+                <div class="tl-doc-desc">For after the homeowner has submitted a claim: what usually happens next, with common questions</div>
               </div>
               <div class="tl-doc-arrow">→</div>
             </div>
@@ -2836,7 +2844,7 @@
             <span class="tl-cat-icon">📂</span>
             <h3 class="tl-cat-title" style="color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">Leave-Behind Packets</h3>
             <span class="tl-cat-badge" style="background:rgba(156,39,176,.12);color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">Sales & Homeowner</span>
-            <span class="tl-cat-count">5 docs</span>
+            <span class="tl-cat-count">4 docs</span>
           </div>
           <div class="tl-cat-body">
             <div class="tl-doc-row" data-action="docgen" data-target="company_intro">
@@ -2868,14 +2876,6 @@
               <div class="tl-doc-info">
                 <div class="tl-doc-name">Storm Damage Checklist</div>
                 <div class="tl-doc-desc">Printable 5-section checklist covering roof, gutters, siding, windows, and interior</div>
-              </div>
-              <div class="tl-doc-arrow">→</div>
-            </div>
-            <div class="tl-doc-row" data-action="docgen" data-target="claim_guide">
-              <div class="tl-doc-icon" style="background:rgba(156,39,176,.1);color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">📖</div>
-              <div class="tl-doc-info">
-                <div class="tl-doc-name">Insurance Claim Process Guide</div>
-                <div class="tl-doc-desc">7-step process walkthrough with FAQs — builds trust and sets expectations</div>
               </div>
               <div class="tl-doc-arrow">→</div>
             </div>
@@ -3376,7 +3376,7 @@
                   <div class="meta-11">How tightly leads pack into the kanban</div>
                 </div>
               </div>
-              <div id="kanbanDensityGroup" style="display:flex;gap:6px;">
+              <div id="kanbanDensityGroup" style="display:flex;flex-wrap:wrap;gap:6px;">
                 <button type="button" class="kdens-btn ui-seg" data-density="compact"  data-action="call" data-fn="setKanbanDensity" data-arg="compact" >Compact</button>
                 <button type="button" class="kdens-btn ui-seg" data-density="comfortable" data-action="call" data-fn="setKanbanDensity" data-arg="comfortable">Comfortable</button>
                 <button type="button" class="kdens-btn ui-seg" data-density="spacious" data-action="call" data-fn="setKanbanDensity" data-arg="spacious">Spacious</button>
@@ -3947,7 +3947,7 @@
           <div class="panel-hdr"><div><div class="panel-label">Navigation</div><div class="panel-title">Customize Sidebar</div></div></div>
           <div class="panel-body">
             <p class="meta-12-mb14">Toggle sidebar items on/off. Hidden items are still accessible via the search bar (press /).</p>
-            <div id="sidebarCustomizerGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
+            <div id="sidebarCustomizerGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(max(165px,calc(50% - 3px)),1fr));gap:6px;"></div>
             <div style="display:flex;gap:8px;margin-top:14px;">
               <button class="btn btn-ghost" style="flex:1;justify-content:center;font-size:11px;" data-action="call" data-fn="resetSidebarCustomizer">Reset to Default</button>
             </div>
@@ -4069,7 +4069,7 @@
             <div class="sf-row">
               <div class="sf"><label>Repair Minimum ($)</label><input type="number" id="v2minRepair" value="0" step="25" min="0"></div>
             </div>
-            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. Job templates and presets carry their own minimums and always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
+            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. The Small Repair and Shingle Patch buttons use it too when it is above 0. Job templates and the other buttons carry their own minimums, and those always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
           </div>
         </div>
 
@@ -4670,7 +4670,7 @@
         <!-- Sales links (2026-10-03): companyProfile.salesLinks.dealLinkDays,
              read by createDealAcceptToken / freshEstimateLink. -->
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">How long a Close Board accept link works before the homeowner needs a fresh one. Blank = 30 days. A ↻ Fresh link on any estimate follow-up makes a new one and turns the old one off.</div><div class="panel-title">Sales Links</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">How long a Close Board accept link starts out at when the deal has no quote behind it. Blank = 30 days. With a quote, the link ends on the quote's last day, and you can change that day each time you send. A ↻ Fresh link on any estimate follow-up makes a new one and turns the old one off.</div><div class="panel-title">Sales Links</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Deal link lasts (days, 1–90)</label>
@@ -6007,6 +6007,12 @@
           </select>
         </div>
       </div>
+      <div class="mrow">
+        <div class="mfield"><label for="lClaimSubmitted">Homeowner submitted the claim?</label>
+          <select id="lClaimSubmitted"><option value="">Not recorded</option><option value="yes">Yes</option><option value="no">Not yet</option></select>
+        </div>
+        <div class="mfield"><label for="lClaimSubmittedDate">Date the homeowner submitted it</label><input type="date" id="lClaimSubmittedDate"></div>
+      </div>
       <!-- Policy # — needed by AOB, Insurance Inspection Report, Supplement
            Request, Claim Guide (as is Date of Loss, now up beside Damage Type).
            Optional today, but filling it upfront means the doc preflight
@@ -6476,7 +6482,7 @@
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=23"></script>
 <script defer src="js/dashboard-ui.js?v=23"></script>
-<script defer src="js/dashboard-actions.js?v=44"></script>
+<script defer src="js/dashboard-actions.js?v=45"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7397,7 +7403,7 @@
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=18"></script>
+<script defer src="js/nbd-doc-viewer.js?v=19"></script>
 <!-- Talk Tank: unified voice-capture inbox under #/talk-tank. Reads
      users/<uid>/captures (written by quick-capture.js). REC button on
      the page invokes window.NBDQuickCapture.open() — no duplicate
@@ -7440,24 +7446,24 @@
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
-<script defer src="js/today-plan.js?v=19"></script>
-<script defer src="js/crm-leads.js?v=15"></script>
+<script defer src="js/today-plan.js?v=20"></script>
+<script defer src="js/crm-leads.js?v=16"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
 <script defer src="js/photo-cache.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=10"></script>
+<script defer src="js/jobs-store.js?v=11"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=68"></script>
-<script defer src="js/crm-snooze.js?v=6"></script>
+<script defer src="js/crm-pipeline.js?v=69"></script>
+<script defer src="js/crm-snooze.js?v=7"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
      users/{uid}/fcmTokens so the backend reminder/lead pushes have recipients.
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=67"></script>
+<script defer src="js/crm-portal-bridge.js?v=68"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7468,7 +7474,7 @@
 <script defer src="js/storm-time.js?v=1"></script>
 <script defer src="js/dol-fill.js?v=3"></script>
 <script defer src="js/notif-bell.js?v=10"></script>
-<script defer src="js/agent-inbox.js?v=12"></script>
+<script defer src="js/agent-inbox.js?v=13"></script>
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
 <script defer src="js/agent-bots-settings.js?v=8"></script>
@@ -7497,7 +7503,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=44"></script>
+<script defer src="js/dark-features.js?v=45"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7510,7 +7516,7 @@
 <script defer src="js/portal-link-helpers.js?v=13"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
-<script defer src="js/templates-library.js?v=6"></script>
+<script defer src="js/templates-library.js?v=7"></script>
 <script defer src="js/smart-followup.js?v=8"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=3"></script>
@@ -7522,7 +7528,7 @@
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
 <script defer src="js/phone-share.js?v=10"></script>
-<script defer src="js/estimate-followups.js?v=5"></script>
+<script defer src="js/estimate-followups.js?v=6"></script>
 <script defer src="js/chibi.js?v=12"></script>
 <script defer src="js/game-sprite.js?v=6"></script>
 <script defer src="js/game-card.js?v=6"></script>
@@ -7542,7 +7548,7 @@
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
 <script defer src="js/overlay-a11y.js?v=1"></script>
 <script defer src="js/widgets.js?v=23"></script>
-<script defer src="js/today-home.js?v=33"></script>
+<script defer src="js/today-home.js?v=34"></script>
 <!-- Sheets above the iPhone keyboard (2026-10-08). -->
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
@@ -7559,14 +7565,14 @@
 <script defer src="js/warranty-claim.js?v=3"></script>
 <!-- Insurance Details panel reuse (mobile Details tab) — ClaimPanel.render
      is container-agnostic; not loaded on this page before. -->
-<script defer src="js/claim-core.js?v=9"></script>
+<script defer src="js/claim-core.js?v=10"></script>
 <!-- Job Checklist panel reuse (mobile Details tab) — not loaded on this
      page before. -->
 <script defer src="js/customer-checklist.js?v=61"></script>
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=58"></script>
+<script defer src="js/invoice-pipeline.js?v=59"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7687,7 +7693,7 @@
 <script defer src="js/estimate-analytics.js?v=4"></script>
 <!-- W153: Reports view performance dashboard — KPI tiles +
      period-over-period comparison + conversion funnel. -->
-<script defer src="js/reports-dashboard.js?v=5"></script>
+<script defer src="js/reports-dashboard.js?v=6"></script>
 <!-- W154: revenue trend sparkline + top customers/sources/engaged. -->
 <script defer src="js/reports-trends.js?v=4"></script>
 <!-- LAZY: estimate-v2-ui + product-library load via the `estimates` bundle (PR 2c). -->
@@ -7729,8 +7735,8 @@
 <script defer src="js/quick-capture.js?v=8"></script>
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="js/quick-capture-inbox.js?v=4"></script>
-<!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
-<script defer src="js/command-palette.js?v=11"></script>
+<!-- W133: Cmd+K command palette. Its shortcut only; the palette loads after the page settles or on first use -->
+<script defer src="js/command-palette-boot.js?v=1"></script>
 <!-- Visit recorder launcher (2026-10-13): entry points only; the recorder, its
      IndexedDB store and screens load on the first tap or when a recording is
      still on the phone. -->
