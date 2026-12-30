@@ -254,7 +254,7 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
 
     fresh();
     const asWho = (t, uid) => PN.setPhotoOrder({ auth: { uid: uid || 'x', token: t }, data: { leadId: 'L1', jobId: 'j1', ids: ['q1', 'q2', 'q3', 'q4'] } }).then(() => 'ok', (e) => e.code);
-    ok('another company, a viewer and nobody are refused', (await asWho({ companyId: 'rival', role: 'company_admin' })) === 'permission-denied' && (await PN.setPhotoOrder({ data: {} }).catch((e) => e.code)) === 'unauthenticated' && /assertNotViewer\(request\.auth\.token\)/.test(read('functions/photo-numbers.js')));
+    ok('another company, a viewer and nobody are refused', (await asWho({ companyId: 'rival', role: 'company_admin' })) === 'permission-denied' && (await PN.setPhotoOrder({ data: {} }).catch((e) => e.code)) === 'unauthenticated' && (await asWho({ companyId: 'co', role: 'viewer' }, 'boss')) === 'permission-denied');
     W.docs['feature_flags/_default'] = {};
     ok('and with the switch off there is nothing to order', /switched off/.test(await put(['q1', 'q2', 'q3', 'q4'])) && !set());
 
