@@ -61,6 +61,7 @@ const SIZE = new RegExp('\\b' + NUM + '[ -]?(?:squares?|sq|feet|foot|ft|linear|l
 const priced = JSON.parse(read('docs/assets/data/projects.json')).projects.filter((p) => p.priceLow);
 const both = priced.filter((p) => SIZE.test([p.title, p.description, JSON.stringify(p.photos)].join(' ')));
 ok('no priced job states its size, in digits or words (' + priced.length + ' jobs)', priced.length > 30 && both.length === 0, both.map((p) => p.slug).join(', '));
+pages.push('documentation/marketing/gbp-post-kit-2026-09-21.md');   // Google and Facebook post drafts carry the total too
 none('no page gives the size of those five jobs', /\b122 (ft|feet|linear)\b|\b32 squares\b|forty-five squares|sixty-eight feet|fourteen squares|\b14 squares across/i);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
