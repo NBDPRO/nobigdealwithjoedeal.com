@@ -59,7 +59,7 @@ const TWILIO_AUTH_TOKEN = defineSecret('TWILIO_AUTH_TOKEN');
 const TWILIO_PHONE_NUMBER = defineSecret('TWILIO_PHONE_NUMBER');
 
 const FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 
 async function repReviewUrl(db, uid) {
   try {

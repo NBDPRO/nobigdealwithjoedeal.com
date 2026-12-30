@@ -80,9 +80,9 @@ Code: `functions/missed-call-one-rule.js` (the two fast triggers) and
 
 | Who | What happens |
 |---|---|
-| A customer who typed this number on the form where they agreed to texts, Monday to Saturday, 8 AM to 6 PM where they are | One text, at most once per number per 24 hours |
+| A customer who typed this number on the form where they agreed to texts, in the wording that names the missed-call text (v4, on the site since Dec 30 2026), Monday to Saturday, 8 AM to 6 PM where they are | One text, at most once per number per 24 hours |
 | The same customer outside those hours | A one-tap draft on the call |
-| A new caller, a customer with no web-form consent, or one who agreed only to storm alerts or with another number | A one-tap draft on the call |
+| A new caller, a customer with no web-form consent, or one who agreed only to storm alerts, to an older wording or with another number | A one-tap draft on the call |
 | A customer who left the texting box unticked | No text and no draft: Joe can call |
 | A number on the STOP or Do Not Text list | Nothing |
 
@@ -137,7 +137,8 @@ number, but only when ALL of these hold:
 
 - the caller is a customer on file and the number is that customer's,
 - the customer has a stored web-form consent record (`tcpaConsent === true`
-  with a form consent version id) — never a cold caller,
+  with a form consent version id whose wording names the missed-call text,
+  v4 on) — never a cold caller,
 - no STOP / Do Not Text entry and the company texting switch is on,
 - 8am to 9pm in the homeowner's local time,
 - the call is under 3 hours old, and no auto-text went to that number in the

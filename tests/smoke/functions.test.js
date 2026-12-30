@@ -1151,7 +1151,7 @@ section('D2: Storage rules — content-type + size guards');
   // 2026-09-25 (Jo's decision B): owner writes go through ownerWrites(), the
   // owner check plus "not a viewer"; pin both halves.
   assert('delete rule requires owner (not a viewer) or admin on photos',
-    /match \/photos\/\{uid\}\/\{allPaths=\*\*\}[\s\S]{0,400}allow delete: if ownerWrites\(uid\) \|\| isAdmin\(\)/.test(src)
+    /match \/photos\/\{uid\}\/\{allPaths=\*\*\}[\s\S]{0,450}allow delete: if \(ownerWrites\(uid\) \|\| isAdmin\(\)\) && !storedObjectIsJobLocked\(\)/.test(src)
     && /function ownerWrites\(uid\) \{\s*return isOwner\(uid\) && request\.auth\.token\.get\('role', ''\) != 'viewer';/.test(src));
 }
 

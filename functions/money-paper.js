@@ -284,7 +284,9 @@ async function markJobPaid(db, inv) {
   if (!jobId) return null;
   const jobRef = leadRef.collection('jobs').doc(jobId);
   const js = await jobRef.get();
-  if (!js.exists || js.data().paidInFull === true) return js.exists ? jobId : null;
+  if (!js.exists) return null;
+  // Already marked paid: nothing to write, unless the job is closed and was only waiting for this money to lock (job-lock.js).
+  if (js.data().paidInFull === true && js.data().recordLockWaiting !== true) return jobId;
   await jobRef.update({ paidInFull: true, paidInFullAt: FieldValue.serverTimestamp() });
   return jobId;
 }
