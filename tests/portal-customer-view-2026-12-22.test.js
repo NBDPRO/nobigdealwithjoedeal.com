@@ -550,7 +550,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const seed = {
       'estimates/roof': signed,
       'estimates/gutters': est({ grandTotal: 2300, createdAt: ago(2), sharedAt: ago(2), internalNotes: 'secret words', rows: [{ desc: 'Gutters', qty: '1', cost: 777, retailTotal: 2300, total: 2300 }] }),
-      'estimates/siding': est({ grandTotal: 4000, createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
+      'estimates/siding': est({ grandTotal: 4000, rows: [{ desc: 'Vinyl siding', qty: '1', retailTotal: 4000, total: 4000 }], createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
       'esign_envelopes/env-siding': env,
       'esign_tokens/SIGNTOKEN12345': { envelopeId: 'env-siding', status: 'pending', signerId: 'signer', expiresAt: Timestamp.fromMillis(Date.now() + DAY) },
       'estimates/optionB': est({ grandTotal: 11000, createdAt: ago(7), sharedAt: ago(7) }),
@@ -572,7 +572,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
       && v.otherEstimates.map((o) => o.id + ':' + o.signatureStatus + ':' + o.grandTotal).join() === 'gutters:none:2300,roof:signed:9000', JSON.stringify(v.otherEstimates));
     // Two out for signature: the older one is beside, with its own link.
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }));
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }));
     v = await view();
     const siding = v.otherEstimates.find((o) => o.id === 'siding');
     ok('a second one out for signature carries its own signing link', v.estimate.id === 'late' && /t=SIGNTOKEN12345$/.test((siding || {}).signUrl || ''), JSON.stringify(v.otherEstimates));
@@ -585,7 +585,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('the cards: total, status, scope link, and Sign only where it waits on them', /4,000/.test(c[0]) && /Awaiting signature/.test(text(c[0])) && /t=SIGNTOKEN12345/.test(c[0])
       && /2,300/.test(c[1]) && /Sent to you/.test(text(c[1])) && !/sign →/.test(text(c[1])) && /estimateId=gutters/.test(c[1]), c.map(text).join(' | '));
     ok('that scope page opens', (await post('getEstimateForView', { token: TOK, estimateId: 'gutters' })).statusCode === 200);
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }), {}, { purpose: 'preview' });
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }), {}, { purpose: 'preview' });
     ok('a preview carries no signing link', (v = await view()).otherEstimates.length === 3 && v.otherEstimates.every((o) => o.signUrl === null));
     world({ 'estimates/a': est({ createdAt: ago(3) }), 'estimates/b': est({ createdAt: ago(1) }) });
     v = await view();

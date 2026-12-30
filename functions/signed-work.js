@@ -237,7 +237,12 @@ async function showAgain(db, estimateId, est) {
  */
 async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateWork, by }) {
   if (!okId(leadId) || !okId(estimateId) || !lead) return '';
-  const d = await load(db, (x) => x.get(), leadId, lead, ownerUid);
+  let d;
+  try { d = await load(db, (x) => x.get(), leadId, lead, ownerUid); } catch (e) {
+    // Nothing goes out on a guess, and the rep is told it is worth another try.
+    logger.warn('[signed-work] check before sending failed', { leadId, err: e && e.message });
+    throw new (require('firebase-functions/v2/https').HttpsError)('unavailable', 'Could not check what this customer has already signed. Try again shortly. Nothing was sent.');
+  }
   const est = d.estimates.find((e) => e.id === estimateId);
   if (!est || est.separateWork === true) return '';
   const hit = conflict({ key: 'send', route: 'send', estimateId, trades: JW.tradesOfEstimate(est), madeMs: Date.now() }, signedOn(d), d.jobStartMs);
