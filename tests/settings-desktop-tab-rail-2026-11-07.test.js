@@ -15,6 +15,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { cssRule } = require('./lib/src-kit');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 let passed = 0, failed = 0;
 function ok(name, cond, detail) {
@@ -43,8 +44,9 @@ ok('desktop: panels sit in the second column', /\.settings-scroll>\.stab-panel\{
 ok('desktop: the active tab keeps a visible marker (rail edge + tint)', /\.stab-btn\.stab-active\{border-right-color:var\(--orange\);background:/.test(mq));
 // Phone (2026-12-30): the "more tabs" arrow is pinned over the strip, so the tab
 // scrolling under it has to be hidden or the arrow prints on top of its name.
-const arrow = (css.match(/#stab-bar::after\{[^}]*\}/) || [''])[0];
-ok('phone: the pinned arrow has the page colour behind it, so no tab name shows through', /position:sticky/.test(arrow) && /background:linear-gradient\(to right,transparent,var\(--bg\) 10px\)/.test(arrow), arrow);
+const arrow = cssRule(css, '#stab-bar::after', { media: '(max-width:768px)' });
+ok('phone: the arrow is pinned to the right edge', arrow.position === 'sticky' && arrow.right === '0');
+ok('phone: the page colour is behind the arrow, so no tab name shows through', arrow.background === 'linear-gradient(to right,transparent,var(--bg) 10px)', arrow.background);
 ok('no retired oranges in the new rules', !/#E8720C|#F08030/i.test(mq));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
