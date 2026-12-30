@@ -136,6 +136,7 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
     for (const full of ['12 Test St, Dayton, OH 45402', '12 Test St Dayton 45402', '12 Test St, Covington, KY 41011-1234', '12 Test St, Dayton, OH 45402, USA']) ok('nothing is flagged on "' + full + '"', !/incomplete/.test(map({ address: full }).notes));
     const z = map({ address: '12 Test St', zip: '45402' });
     ok('a ZIP given in its own box is kept', z.address === '12 Test St, 45402' && !/incomplete/.test(z.notes), z.address);
+    ok('two different ZIPs: the card asks which one is right', /⚠ Two ZIP codes given\. Ask which one is right$/m.test(map({ address: '12 Test St, Florence, KY 41042', zip: '45202' }).notes));
     ok('...and not added twice', map({ address: '12 Test St, Dayton, OH 45402', zip: '45402' }).address === '12 Test St, Dayton, OH 45402');
     const none = map({ missingAddress: true });
     ok('no address at all keeps its own line', /No address given/.test(none.notes) && !/incomplete/.test(none.notes));
@@ -152,6 +153,17 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
     ok('no state on file: it asks for one', why({ address: '12 test st' }) === 'Add the state (OH or KY) to the property address to use this clock.', why({ address: '12 test st' }));
     ok('no comma, or only a ZIP: it works it out', why({ address: '12 Test St Goshen OH' }) === 'OH' && why({ address: '12 Test St, 41011' }) === 'KY');
     ok('a house number is not a ZIP', /^Add the state/.test(why({ address: '45202 Test St' })));
+    // Lincoln, 2026-12-30: a wrong state gives a wrong lien date, so a disagreement gives none.
+    const BAD = 'The state and ZIP on this property do not agree. Check the property address before using this clock.';
+    const show = (lead) => { const m = C.buildModel(Object.assign({ lienLastWorkDate: '2026-12-01' }, lead), { flagOn: true, LienClock: api['lien-clock'], now: new Date(2026, 11, 30) }); return { m, h: C.html(m).replace(/<[^>]+>/g, ' ') }; };
+    for (const lead of [{ address: '12 Test Street Florence OH 41042' }, { address: '12 Test Street Goshen KY 45122' }, { address: '12 Test St, Florence, OH 41042' }, { state: 'OH', address: '12 Test St, Florence, KY 41042' },
+      { state: 'Ohio', address: '12 Test St', zip: '41042' }, { address: '12 Test St, Florence, KY 41042, 45202' }, { state: 'KY', address: '12 Test St, Dayton, OH' }, { address: '12 Test St, Dayton, OH 10001' }]) {
+      const r = show(lead);
+      ok('no date when they disagree: ' + JSON.stringify(lead), r.m.clock.steps.length === 0 && r.m.clock.supported === false && r.h.includes(BAD) && !/State used/.test(r.h), r.h);
+    }
+    ok('when they agree the date is as before, and the state is named', show({ state: 'Ohio', address: '12 Test St, Dayton, OH 45402', zip: '45402-1234' }).m.clock.steps[0].deadline === '2027-01-30' && /State used: Ohio /.test(show({ address: '12 Test St, Dayton, OH 45402' }).h));
+    ok('a state read from the ZIP says so', /State used: Kentucky \(from ZIP\)/.test(show({ address: '12 Test St, 41011' }).h) && !/from ZIP/.test(show({ address: '12 Test St, Covington, KY 41011' }).h));
+    ok('it is named before a date is entered, and on a Kentucky insurance job', /State used: Ohio/.test(show({ state: 'OH', lienLastWorkDate: '' }).h) && /State used: Kentucky/.test(show({ state: 'KY', jobType: 'insurance' }).h));
     ok('another state is named, not called unsupported', why({ address: '5 Test Ln, Lawrenceburg, IN 47025' }) === 'This clock covers Ohio and Kentucky only. The property is in IN.');
   }
   done();

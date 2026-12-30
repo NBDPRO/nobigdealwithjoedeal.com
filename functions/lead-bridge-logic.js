@@ -245,6 +245,8 @@ function intakeNoteLines(data) {
 const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?\s*(?:,?\s*(?:USA|United States))?$/i;
 function addressNote(address) {
   const a = String(address || '').trim();
+  const two = /\b(\d{5})(?:-\d{4})?,\s*(\d{5})(?:-\d{4})?$/.exec(a);
+  if (two && two[1] !== two[2]) return '⚠ Two ZIP codes given. Ask which one is right';
   if (!a || ADDRESS_ZIP.test(a) || /^\d{5}$/.test(a)) return '';
   const missing = [];
   if (a.indexOf(',') === -1) missing.push('city');

@@ -33,25 +33,38 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  // The address reader the contracts use (js/ky-insurance-law.js): "Goshen OH 45122" with no
-  // comma, or a ZIP alone. '' = the address does not say, and the card asks for it.
-  function stateByLaw(lead, direct) {
-    if (/^[A-Z]{2}$/.test(direct)) return direct;
-    const J = root.NBDJurisdiction;
-    if (!J || typeof J.stateFromAddress !== 'function') return '';
-    const a = String((lead && lead.address) || '');
-    const zip = /(?:^|[\s,])(\d{5})(?:-\d{4})?\s*$/.exec(a);
-    return J.stateFromAddress(a) || (zip && typeof J.stateFromZip === 'function' ? J.stateFromZip(zip[1]) : '') || '';
+  const NAMES = { OH: 'Ohio', KY: 'Kentucky' };
+  const CONFLICT = 'The state and ZIP on this property do not agree. Check the property address before using this clock.';
+
+  /**
+   * The property's state and where it was read: { state, fromZip, conflict }.
+   * The saved state, the state written in the address and the ZIP must all agree. A
+   * wrong state gives a wrong lien date, so a disagreement gives no state at all
+   * (Lincoln, 2026-12-30). The address reader is the one the contracts use
+   * (js/ky-insurance-law.js): "Goshen OH 45122" with no comma, or a ZIP alone.
+   */
+  function readState(lead) {
+    const l = lead || {}, J = root.NBDJurisdiction || {}, a = String(l.address || '');
+    const saved = [l.state, l.propertyState].map(function (v) {
+      const s = String(v || '').trim().toUpperCase();
+      return s === 'OHIO' ? 'OH' : s === 'KENTUCKY' ? 'KY' : /^[A-Z]{2}$/.test(s) ? s : '';
+    });
+    const comma = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(a);
+    const written = (typeof J.stateFromAddress === 'function' && J.stateFromAddress(a)) || (comma ? (/^k/i.test(comma[1]) ? 'KY' : 'OH') : '');
+    const zips = [l.zip || l.zipCode, (/(?:^|[\s,])(\d{5}(?:-\d{4})?)\s*$/.exec(a) || [])[1]].map(function (v) {
+      const m = /^\s*(\d{5})(?:-\d{4})?\s*$/.exec(String(v || ''));
+      return m && typeof J.stateFromZip === 'function' ? { state: J.stateFromZip(m[1]) } : null;
+    }).filter(Boolean);
+    const said = saved.concat(written).filter(Boolean);
+    const state = said[0] || (zips[0] && zips[0].state) || '';
+    // stateFromZip knows every Ohio and Kentucky ZIP, so '' beside either one is a disagreement too.
+    const works = state === 'OH' || state === 'KY';
+    const conflict = said.some(function (v) { return v !== state; })
+      || zips.some(function (z) { return z.state ? z.state !== state : works; });
+    return { state: conflict ? '' : state, fromZip: !conflict && !!state && !said.length, conflict: conflict };
   }
 
-  // The property's state: an explicit lead.state wins, then ", OH 45xxx" / ", KY" in the address.
-  function stateOf(lead) {
-    const direct = String((lead && (lead.state || lead.propertyState)) || '').trim().toUpperCase();
-    if (direct === 'OH' || direct === 'KY') return direct;
-    const m = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(String((lead && lead.address) || ''));
-    if (!m) return stateByLaw(lead, direct);
-    return /^k/i.test(m[1]) ? 'KY' : 'OH';
-  }
+  function stateOf(lead) { return readState(lead).state; }
 
   // Same test the customer page uses for its insurance panel (customer-bootstrap.module.js).
   function isInsuranceJob(lead) {
@@ -72,14 +85,15 @@
     if (!opts.flagOn || !lead) return null;
     const LC = opts.LienClock || root.NBDLienClock;
     if (!LC) return null;
-    const state = stateOf(lead);
+    const read = readState(lead), state = read.state;
     const last = DATE_RE.test(String(lead.lienLastWorkDate || '')) ? lead.lienLastWorkDate : '';
     const filed = DATE_RE.test(String(lead.lienFiledDate || '')) ? lead.lienFiledDate : '';
     const clock = LC.compute({
       state: state, lastWorkDate: last, filedDate: filed,
       isInsurance: isInsuranceJob(lead), today: todayStr(opts.now)
     });
-    return { state: state, last: last, filed: filed, clock: clock, disclaimer: LC.DISCLAIMER };
+    if (read.conflict) clock.reason = CONFLICT;
+    return { state: state, fromZip: read.fromZip, last: last, filed: filed, clock: clock, disclaimer: LC.DISCLAIMER };
   }
 
   const CSS = ''
@@ -103,6 +117,7 @@
     if (!c.supported) {
       return h + '<div class="nlc-note">' + esc(c.reason || 'Add the property state to this customer to use the clock.') + '</div>';
     }
+    h += '<div class="nlc-note">State used: ' + esc(NAMES[m.state]) + (m.fromZip ? ' (from ZIP)' : '') + '</div>';
     if (c.suppressed) {
       return h + '<div class="nlc-note">' + esc(c.reason) + '</div>';
     }
