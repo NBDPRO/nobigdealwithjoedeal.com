@@ -372,6 +372,7 @@
     "vw-f06-2026-11-08.test.js",
     "d2d-knock-fast-2026-10-08.test.js",
     "d2d-map-vendor-race-2026-10-24.test.js",
+    "follow-up-guard-2026-12-29.test.js",
     "audit-pass1-leftovers-2026-10-24.test.js",
     "ui-sweep-a11y-2026-10-24.test.js",
     "st-f70-2026-11-08.test.js",
