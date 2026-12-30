@@ -58,7 +58,9 @@ function loadEnv(opts) {
     setTimeout, clearTimeout, Date, Math, JSON, Intl,
   };
   vm.createContext(sb);
-  const files = ['ky-insurance-law.js', 'deposit-rule.js', 'estimate-config.js', 'tenant-rules.js', 'document-generator.js',
+  const files = ['ky-insurance-law.js', 'deposit-rule.js', 'estimate-config.js', 'tenant-rules.js',
+    'claim-wording-filter.js', // claim papers are not generated without it (2026-12-29)
+    'document-generator.js',
     'document-generator-templates.js', 'document-generator-library.js', 'doc-preflight.js'];
   for (const f of files) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
   return { win, dg: win.NBDDocGen, pf: win.DocPreflight };

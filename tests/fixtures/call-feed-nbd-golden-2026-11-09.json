@@ -188,8 +188,8 @@
         "createdAtMs": 1790870400000,
         "replyDraft": {
           "kind": "manual",
-          "body": "Hi, it's Joe with No Big Deal Home Solutions. Sorry I missed your call, I'm on a roof. What can I help with? Free inspection: nobigdealwithjoedeal.com/inspect",
-          "smsHref": "sms:+18005551370?body=Hi%2C%20it's%20Joe%20with%20No%20Big%20Deal%20Home%20Solutions.%20Sorry%20I%20missed%20your%20call%2C%20I'm%20on%20a%20roof.%20What%20can%20I%20help%20with%3F%20Free%20inspection%3A%20nobigdealwithjoedeal.com%2Finspect",
+          "body": "Sorry I missed your call. What can I help with? You can reply right here. Joe Deal / No Big Deal Home Solutions",
+          "smsHref": "sms:+18005551370?body=Sorry%20I%20missed%20your%20call.%20What%20can%20I%20help%20with%3F%20You%20can%20reply%20right%20here.%20Joe%20Deal%20%2F%20No%20Big%20Deal%20Home%20Solutions",
           "createdAtMs": 1790870400000
         },
         "createdAt": {}

@@ -670,7 +670,8 @@ const syncRegion = (src, eol, start, end, render, anchor) => {
   const q = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(?:${q(start)}|${q(pricesOff(start))})[\\s\\S]*?${q(end)}\\r?\\n(?:\\r?\\n)?`);
   const has = re.test(src);
-  const noPrice = src.includes(pricesOff(start));
+  // 2026-12-29 (J-114): a region stamped on a page for the first time starts with prices off too.
+  const noPrice = !has || src.includes(pricesOff(start));
   const block = render(noPrice);
   if (!block) return has ? src.replace(re, '') : src;
   const full = toEol(`${noPrice ? pricesOff(start) : start}\n${block}\n${end}\n\n`, eol);
