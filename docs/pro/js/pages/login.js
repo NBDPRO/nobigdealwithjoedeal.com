@@ -27,6 +27,13 @@ const firebaseConfig = {
   appId: "1:717435841570:web:c2338e11052c96fde02e7b"
 };
 
+// Nobody is signed in on this page, so an opened customer link is the customer's again
+// (role-gate.js markViewer sets this marker, functions/viewer-kind.js reads it).
+try {
+  document.cookie = '__session=; Path=/; Max-Age=0; SameSite=Lax'
+    + (/(^|\.)nobigdealwithjoedeal\.com$/.test(location.hostname) ? '; Domain=nobigdealwithjoedeal.com' : '');
+} catch (_) { /* cookies off: there was no marker */ }
+
 const app = initializeApp(firebaseConfig);
 // App Check — only here so "Continue with Google" can open its popup inside
 // the click (same reasoning as pages/register.js, which this mirrors).

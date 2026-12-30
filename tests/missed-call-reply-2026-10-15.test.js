@@ -158,7 +158,7 @@ function fakeDb(seed) {
 
   console.log('F. the auto-text: OFF by default, consent-gated');
   const ON = { MISSED_CALL_AUTOTEXT_ENABLED: 'true' };
-  const consented = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05', state: 'OH' };
+  const consented = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', state: 'OH' };
   const fresh = Object.assign({}, call, { startedAtMs: NOW - 20 * MIN });
   const plan = (env, lead, c, now) => R.planAutoText({ env, call: c || fresh, lead, nowMs: now || NOW });
   ok('flag unset → off', plan({}, consented).reason === 'flag_disabled');

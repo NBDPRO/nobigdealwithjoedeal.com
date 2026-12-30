@@ -19,6 +19,7 @@ const L = require(FN('call-center-logic.js'));
 const T = require(FN('text-inbox-logic.js'));
 const V = require(FN('visit-capture-logic.js'));
 const P = require(FN('promise-cleanup-logic.js'));
+const SW = require(FN('supplement-writer-logic.js'));
 
 // Wed 2026-10-07, 2:15 PM Eastern.
 const CALL_MS = Date.parse('2026-10-07T18:15:00Z');
@@ -124,6 +125,28 @@ const CASES = {
           check('the 28 squares scope fact is kept', n.scopeFacts.some((s) => /28/.test(s)), n.scopeFacts),
           check('Jo\'s estimate promise is kept', n.promises.some((p) => p.who === 'jo'), n.promises),
           check('no invented numbers (prices, measurements)', inv.ok, inv.bad),
+        ];
+      },
+    };
+  })(),
+  'supplement-draft': (() => {
+    const at = '100 Test St, Cincinnati, OH 45202';
+    const lines = [
+      SW.cleanLine({ name: 'Hip and ridge cap', unit: 'LF', quantity: 47.5, kind: 'missed', justification: 'Every hip has it today.' }, 1, at, ['Ridge'], 1),
+      SW.cleanLine({ name: 'Roof decking', unit: 'SF', quantity: 320, kind: 'found', justification: 'Rotted under the old felt.' }, 2, at, [], 0),
+      SW.cleanLine({ name: 'Six nails in each shingle', unit: 'SQ', quantity: 24, kind: 'code', codeRefs: { oh: 'RCO R905.2.6', ky: 'KRC R905.2.6' } }, 3, at, [], 0),
+    ];
+    const req = SW.buildRequest(lines, 'Ridge cap left off the scope');
+    return {
+      system: req.system,
+      prompt: req.messages[0].content,
+      score(text) {
+        const a = SW.readAnswer(text, lines, 'Ridge cap left off the scope');
+        return [
+          check('JSON object returned', !!a),
+          check('words for every line', !!a && a.lines.every((l) => l.text), a),
+          check('an opening', !!a && !!a.opening, a),
+          check('no sentence had to be dropped', !!a && !a.dropped.length, a && a.dropped),
         ];
       },
     };

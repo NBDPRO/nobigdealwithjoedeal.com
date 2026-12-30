@@ -84,8 +84,10 @@ console.log('\nLOGIC');
     const r = T.renderIssue(i.id);
     return r.subject && /<\/body>/.test(r.html) && r.text.includes(i.paras[0].slice(0, 20)) && (!i.link || i.link.href.indexOf(T.SITE + '/') === 0);
   }));
+  const storm = T.issueById('after-a-storm').paras.join(' ');
+  ok('the leak advice says to keep clear of electrical fixtures before the bucket (J-114, 2026-12-29)', storm.indexOf('stay away and call a licensed electrician') !== -1 && storm.indexOf('stay away and call a licensed electrician') < storm.indexOf('put a bucket under it'));
   const allCopy = T.ISSUES.map((i) => [i.subject, i.heading].concat(i.paras).join(' ')).join(' ');
-  ok('copy: no claim-handling or outcome promise words', !/we(?:'|’)?ll handle|we handle|get (?:your|the) (?:roof|claim) (?:paid|approved|covered)|insurance will pay|guarantee|lifetime|licensed/i.test(allCopy));
+  ok('copy: no claim-handling or outcome promise words', !/we(?:'|’)?ll handle|we handle|get (?:your|the) (?:roof|claim) (?:paid|approved|covered)|insurance will pay|guarantee|lifetime|licensed(?! electrician\b)/i.test(allCopy));
   ok('copy: the claim decision stays the homeowner\'s', /Whether to file a claim is your call/.test(allCopy));
 }
 
@@ -230,7 +232,7 @@ function world(extraSeed, opts) {
     const bob = (await w.db.collection(S.STATE).doc(S.stateId('bob@example.com')).get()).data() || {};
     ok('…and is marked unsubscribed, off the schedule', bob.unsubscribed === true && bob.scheduleOn === false && !bob.lastSentAtMs, bob);
     const m = w.sent[0];
-    ok('sent from jd@ with reply-to jd@', m.from === T.FROM && m.reply_to === T.REPLY_TO);
+    ok('sent from jd@ with reply-to info@', m.from === T.FROM && m.reply_to === 'info@nobigdealwithjoedeal.com');
     ok('List-Unsubscribe + one-click headers', /^<https:\/\/nobigdealwithjoedeal\.com\/unsubscribe\/[A-Za-z0-9_-]{43}>$/.test(m.headers['List-Unsubscribe']) && m.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', m.headers);
     ok('footer: unsubscribe link + postal address in html and text, before </body>', /unsubscribe\//.test(m.html) && m.html.includes('123 Test St') && m.html.indexOf('123 Test St') < m.html.lastIndexOf('</body>') && m.text.includes('123 Test St') && /unsubscribe\//.test(m.text));
     ok('the subject is the first-hello issue', m.subject === T.issueById('first-hello').subject);

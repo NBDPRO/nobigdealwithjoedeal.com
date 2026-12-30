@@ -35,6 +35,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 
 const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const { freshViewNotifId, shouldNotify, buildFreshViewNotif } = require('./fresh-view-logic');
+const { isStaffView } = require('./viewer-kind');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -122,7 +123,8 @@ exports.recordCustomerEvent = onRequest({
 
   // A rep's own preview (portal-token-mint.js purpose 'preview') is not the
   // homeowner: no audit row, no metric, nothing for the strike trigger to see.
-  if (tok.purpose === 'preview') { res.status(204).end(); return; }
+  // Nor is a real link opened where we are signed in to the CRM (viewer-kind.js).
+  if (isStaffView(req, tok)) { res.status(204).end(); return; }
 
   if (isMetric) {
     const t = metricTarget(tok, type, metricKind, Date.now());

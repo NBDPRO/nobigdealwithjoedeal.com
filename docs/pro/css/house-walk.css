@@ -1,0 +1,41 @@
+/* house-walk.css: the guided walk around the house, over the live camera (js/house-walk.js, 2026-12-29, flag
+   guidedHouseWalk). The camera is always dark, so the white is fixed; the panel itself is roof-check-photos.css. */
+.rc-walk-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-walk-b .cph-btn { flex: 1 1 140px; }
+
+.rc-cam.is-walk { padding-right: 116px; }
+.rc-cam.is-walk .rc-cam-t { flex-wrap: wrap; gap: 0 10px; }
+.rc-cam.is-walk .rc-cam-t span { font-weight: 600; }
+.hw-plan { position: absolute; top: 8px; right: 8px; width: 100px; height: 100px; }
+.hw-plan text { fill: #FFFFFF; font: 700 13px 'Barlow', -apple-system, sans-serif; text-anchor: middle; }
+.hw-house { fill: rgba(255, 255, 255, .14); stroke: #FFFFFF; stroke-width: 2; }
+.hw-dot { fill: none; stroke: #FFFFFF; stroke-width: 1.5; }
+.hw-dot.is-done { fill: #FFFFFF; }
+.hw-dot.is-off { opacity: .4; }
+.hw-view { fill: rgba(255, 255, 255, .45); }
+.hw-here { fill: var(--orange); stroke: #FFFFFF; stroke-width: 2.5; }
+/* Tall enough that the words end below the plan. */
+.rc-cam.is-walk .rc-cam-tip { min-height: 74px; }
+/* The buttons run under the plan, the full width of the panel. */
+.rc-cam.is-walk .rc-cam-b, .rc-cam.is-walk .rc-why { margin-right: -104px; }
+.rc-cam.is-walk .rc-cam-b { padding-top: 2px; }
+
+.hw-over { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 4; pointer-events: none; }
+.hw-draw { position: absolute; top: 320px; bottom: 170px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: center; }
+.hw-draw svg { width: 100%; height: 100%; max-width: 900px; }
+.hw-draw path { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hw-halo { stroke: rgba(0, 0, 0, .55); stroke-width: 6; }
+.hw-line { stroke: #FFFFFF; stroke-width: 2.5; stroke-dasharray: 10 7; }
+.hw-level { position: absolute; left: 0; right: 0; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 88px); display: flex; flex-direction: column; align-items: center; gap: 8px; color: #FFFFFF; font: 700 15px 'Barlow', -apple-system, sans-serif; }
+.hw-level[hidden] { display: none; }
+.hw-level i { width: 120px; height: 4px; border-radius: 2px; background: #FFFFFF; box-shadow: 0 0 0 2px rgba(0, 0, 0, .5); }
+.hw-level span { padding: 4px 12px; border-radius: 14px; background: rgba(0, 0, 0, .72); }
+.hw-level.is-level i { background: var(--green); }
+
+/* A phone on its side is short: the panel stands on the left and the picture stays clear. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .rc-cam.is-walk { right: auto; width: 268px; max-height: calc(100% - 76px); overflow-y: auto; z-index: 12; }
+  .rc-cam.is-walk .rc-cam-b button { min-height: 44px; }
+  .hw-draw { top: 64px; bottom: 100px; left: 304px; right: 16px; }
+  .hw-level { left: 304px; right: 16px; bottom: 92px; flex-direction: row; justify-content: center; }
+}

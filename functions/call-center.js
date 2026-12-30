@@ -32,6 +32,7 @@ const L = require('./call-center-logic');
 const MG = require('./call-merge-logic');
 const TPL = require('./thursday-projection-logic'); // one call record (roadmap step 17C)
 const PR = require('./promise-logic');
+const CO = require('./call-outcome-logic'); // the one-tap outcome (2026-12-29)
 const TCT = require('./task-call-text'); // a call task's call text, off the viewer-readable task (Q11)
 const CL = require('./contact-labels');
 const PV = require('./ping-volume-logic'); // digest dedupe + the repeat-number summary line (audit F6/F7)
@@ -1772,8 +1773,8 @@ async function settleAway(db, call, auth, nowMs) {
   } catch (_) { /* the clearing action already succeeded */ }
 }
 
-const TWILIO_ROW_ACTIONS = ['handled', 'unhandled', 'snooze', 'unsnooze'];
-const THURSDAY_ROW_ACTIONS = ['handled', 'unhandled', 'rescueDismiss', 'rescueUndismiss', 'taskDone', 'taskUndone', 'snooze', 'unsnooze', 'unmerge'];
+const TWILIO_ROW_ACTIONS = ['handled', 'unhandled', 'snooze', 'unsnooze', 'outcome'];
+const THURSDAY_ROW_ACTIONS = ['handled', 'unhandled', 'rescueDismiss', 'rescueUndismiss', 'taskDone', 'taskUndone', 'snooze', 'unsnooze', 'unmerge', 'outcome'];
 // Handled on a Thursday call's projection is the Thursday inbox's "reviewed"
 // too (review 2026-11-25): callWatch and away mode judge the call by
 // thursday_calls.reviewed, and the projection carries reviewed back as
@@ -1787,7 +1788,37 @@ async function syncThursdayReviewed(db, call, auth, handled, nowMs) {
   if (!t || (t.companyId || t.userId) !== (call.companyId || call.userId)) return;
   await ref.set({ reviewed: handled, reviewedBy: { uid: auth.uid, at: new Date(nowMs) } }, { merge: true });
 }
-async function callAction({ db, auth, data, nowMs }) {
+// A call back tapped as the outcome (2026-12-29) uses the follow-up each kind of
+// row already has: a "Call back" promise task on the customer, or the promise that
+// rides on a call with no customer. A Thursday call moves its own follow-up task,
+// or waits on its row until that day; so does a missed NBD-line call with no customer.
+async function callBackOn({ db, auth, call, id, isThursday, isTwilio, dueYmd, nowMs }) {
+  const today = etToday(nowMs);
+  const bad = PR.dueProblem(dueYmd, today);
+  if (bad) throw new HttpsError('invalid-argument', bad);
+  const run = (d) => callAction({ db, auth, nowMs, data: Object.assign({ id }, d), fromOutcome: true });
+  if (isThursday || (isTwilio && !call.leadId)) {
+    const days = PR.daysBetween(today, dueYmd);
+    if (days > 30) throw new HttpsError('invalid-argument', 'Pick a day in the next 30 days for this call.');
+    return run(days ? { action: 'snooze', days } : { action: 'unsnooze' });
+  }
+  if (!call.leadId) {
+    const p = call.promise && call.promise.kind === 'promise' ? call.promise : null;
+    if (p && p.promiseKind !== 'callback' && p.done !== true) throw new HttpsError('failed-precondition', 'This call already has a promise on it. File it on a customer first, then add the call back.');
+    return run({ action: 'promise', kind: 'callback', dueYmd });
+  }
+  const at = (n) => db.doc('leads/' + call.leadId + '/tasks/promise-' + id + (n ? '-' + n : ''));
+  const snaps = await Promise.all([0, 1, 2, 3, 4, 5].map((n) => at(n).get()));
+  const pick = CO.callbackSlot(snaps.map((s) => (s.exists ? s.data() || {} : null)));
+  if (!pick) throw new HttpsError('failed-precondition', 'This call already has six promises. Add the call back on the customer page.');
+  if (pick.slot && pick.edit) {
+    await at(pick.slot).set({ dueDate: dueYmd, done: false, completedAt: null, outcome: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, on: 'task', dueDate: dueYmd };
+  }
+  return run({ action: 'promise', kind: 'callback', dueYmd, slot: pick.slot, retyped: true });
+}
+// fromOutcome is set only by callBackOn, never from a request.
+async function callAction({ db, auth, data, nowMs, fromOutcome }) {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   require('./crew-guard').assertNotCrew(auth.token);
   const id = String((data && data.id) || '');
@@ -1816,7 +1847,7 @@ async function callAction({ db, auth, data, nowMs }) {
   if (isThursday && !THURSDAY_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'File or change a Thursday call from the Thursday inbox.');
   // A missed NBD-line call can be cleared or parked here; filing it, moving it or merging it
   // reads recording fields it does not have, so those stay on the customer page.
-  if (isTwilio && !TWILIO_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'A missed call from the NBD line can be marked handled or snoozed here.');
+  if (isTwilio && !fromOutcome && !TWILIO_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'A missed call from the NBD line can be marked handled or snoozed here.');
   if (action === 'handled' || action === 'unhandled') {
     const hp = { handledAtMs: action === 'handled' ? nowMs : null, handledBy: auth.uid };
     // J-043: "Nothing owed" is recorded (it used to look like any Handled), and
@@ -1851,6 +1882,32 @@ async function callAction({ db, auth, data, nowMs }) {
       }
     }
     return { ok: true };
+  }
+  // One-tap outcome (2026-12-29, call-outcome-logic.js): what a person says
+  // happened on the call. It never sends, never moves the customer's stage and
+  // never marks the call handled, except a call back, which is a dated promise
+  // like any other. Tapping another outcome replaces this one.
+  if (action === 'outcome') {
+    if (isText) throw new HttpsError('invalid-argument', 'Only Handled applies to texts.');
+    const kind = String((data && data.outcome) || '');
+    if (!CO.isOutcome(kind)) throw new HttpsError('invalid-argument', 'Pick how the call went.');
+    const dueYmd = kind === 'callback' ? String((data && data.dueYmd) || '') : null;
+    const followUp = kind === 'callback' ? await callBackOn({ db, auth, call, id, isThursday, isTwilio, dueYmd, nowMs }) : null;
+    const callOutcome = { kind, atMs: nowMs, by: auth.uid, dueYmd };
+    await ref.set({ callOutcome }, { merge: true });
+    let contacted = 0;
+    if (call.leadId) {
+      try {
+        const ls = await db.doc('leads/' + call.leadId).get();
+        const lead = ls.exists ? ls.data() : null;
+        contacted = lead && lead.deleted !== true && leadInCallTenant(lead, call) ? CO.contactAtMs({ lead, call, kind }) : 0;
+        if (contacted) await db.doc('leads/' + call.leadId).set({ lastContactedAt: Timestamp.fromMillis(contacted), lastContactType: 'call' }, { merge: true });
+      } catch (e) {
+        contacted = 0; // the outcome is saved; only the "last contact" stamp is missing
+        logger.warn('call_outcome_contact_stamp_failed', { id, err: e && e.message });
+      }
+    }
+    return { ok: true, callOutcome, lastContactedAtMs: contacted || null, on: followUp ? followUp.on : null, handled: !!(followUp && followUp.taskId) };
   }
   // Call to Close P1 (2026-11-09): "Needs a next step" (the lost-lead rescue
   // list on the Call Center) — Dismiss takes one call off it, and only off

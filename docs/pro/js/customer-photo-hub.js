@@ -361,62 +361,40 @@
   function onFilesPicked(ev) {
     var files = Array.prototype.slice.call((ev.target && ev.target.files) || []);
     if (!files.length) return;
+    if (!window.NBDPhotoFast) { sendFiles(files); return; }
+    // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+    var lead = _leadId;
+    window.NBDPhotoFast.choose(files, getLead()).then(function (picked) {
+      if (picked.length && _leadId === lead) sendFiles(picked);
+    });
+  }
+
+  function sendFiles(files) {
     ensureEngine().then(function (ok) {
-      if (!ok || typeof window.PhotoEngine.uploadFromFile !== 'function') {
+      if (!ok || typeof window.PhotoEngine.uploadFiles !== 'function') {
         toast('Photo uploader is still loading — try again in a moment', 'warning');
         return;
       }
       _busy = true;
       render();
-      var done = 0, failed = 0;
-      // Pin the lead for the whole batch. _leadId is module-scoped and the per
-      // file .then bodies run LATER — they used to read whatever it happened to
-      // be at execution time. A rep who starts a 6-photo upload on LTE, backs
-      // out, and opens another customer had the remaining files written under
-      // the NEW lead's id: wrong Storage path, wrong Firestore doc, no signal.
-      // The first customer's roof photos simply end up on someone else's job.
+      // Pin the lead for the whole batch. _leadId is module-scoped: a rep who
+      // starts a 6-photo upload on LTE, backs out and opens another customer
+      // must not have the rest of the photos filed under the new one.
       var batchLead = _leadId;
       if (!batchLead) { _busy = false; render(); toast('No customer selected', 'error'); return; }
-      // Sequential, not parallel: phone uploads on LTE fall over when several
-      // multi-MB blobs contend, and the rep gets a clearer count this way.
-      var chain = Promise.resolve();
-      files.forEach(function (f) {
-        chain = chain.then(function () {
-          // Promise.resolve() so a non-promise return can never throw before
-          // the .catch below is attached — that failure mode is what rejected
-          // the whole chain and left the button stuck on "Uploading…".
-          return Promise.resolve(window.PhotoEngine.uploadFromFile(batchLead, f, [], ''))
-            .then(function (photo) {
-              if (photo && photo.id) {
-                // Cache under the lead the file was uploaded FOR, not the one
-                // on screen now — bag() reads the live _leadId.
-                // Dedupe by id: the engine now seeds this same cache on a
-                // successful write (so camera captures appear too), and this
-                // path goes through the engine.
-                if (!window._photoCache) window._photoCache = {};
-                if (!Array.isArray(window._photoCache[batchLead])) window._photoCache[batchLead] = [];
-                var _b = window._photoCache[batchLead];
-                if (!_b.some(function (p) { return p && p.id === photo.id; })) _b.push(photo);
-                done++;
-              }
-            })
-            .catch(function (e) {
-              failed++;
-              console.warn('[cph] upload failed:', e && e.message);
-            });
+      // Every file is held on this phone first, then sent one at a time (phone
+      // uploads on LTE fall over when several multi-MB files contend). The
+      // engine adds each saved photo to window._photoCache under batchLead.
+      Promise.resolve(window.PhotoEngine.uploadFiles(batchLead, files))
+        .catch(function (e) { return { photos: [], held: 0, failed: files.length, kind: 'error', text: 'Upload failed: ' + ((e && e.message) || 'try again') }; })
+        .then(function (r) {
+          _busy = false;
+          if (r.held || r.failed) toast(r.text, r.kind);   // even if another customer is open by now
+          // Repainting this panel, now showing someone else, would be wrong.
+          if (_leadId !== batchLead) return;
+          syncHost();
+          if (!r.held && !r.failed) toast(r.text, r.kind);
         });
-      });
-      chain.then(function () {
-        _busy = false;
-        // If the rep navigated to a different customer mid-batch, the upload
-        // still completed correctly against batchLead — but repainting this
-        // panel (now showing someone else) with that result would be wrong,
-        // and the toast would name the wrong job.
-        if (_leadId !== batchLead) return;
-        syncHost();
-        if (done) toast(done + ' photo' + (done === 1 ? '' : 's') + ' added' + (failed ? ' · ' + failed + ' failed' : ''), failed ? 'warning' : 'success');
-        else toast('Upload failed', 'error');
-      });
     });
   }
 
@@ -442,7 +420,7 @@
       });
     }).catch(function (e) {
       console.error('[cph] delete failed:', e);
-      toast('Could not delete the photo', 'error');
+      toast(e && e.code === 'job-locked' ? e.message : 'Could not delete the photo', 'error');
     });
   }
 
@@ -518,7 +496,7 @@
       return window.PhotoEngine.updatePhotoTags(id, tags).catch(function (e) {
         photo.tags = prev; render();
         console.warn('[cph] tag write failed:', e && e.message);
-        toast('Could not save the tag', 'error');
+        toast(e && e.code === 'job-locked' ? e.message : 'Could not save the tag', 'error');
       });
     });
   }

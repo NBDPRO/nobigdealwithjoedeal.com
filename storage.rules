@@ -121,14 +121,25 @@ service firebase.storage {
         && resource.metadata.get('signed', '') == 'true';
     }
 
+    // Finished-job lock (2026-12-29, functions/job-lock.js, flag jobLock): the EXISTING object belongs to a locked job
+    // (customMetadata jobLocked: 'true', set and cleared by the server only while a job is locked). It is neither
+    // overwritten nor deleted. A NEW file has no stored object, so adding photos to a locked job always works. The mark is
+    // on the object, like `signed` above, so no Firestore read (and no extra IAM grant) is needed here.
+    function storedObjectIsJobLocked() {
+      return resource != null
+        && resource.metadata != null
+        && resource.metadata.get('jobLocked', '') == 'true';
+    }
+
     // ── PHOTOS ─────────────────────────────────────────
     // Path: photos/{uid}/{file}
     match /photos/{uid}/{allPaths=**} {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if ownerWrites(uid)
         && request.resource.size < 15 * 1024 * 1024
-        && isImage();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isImage()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
     }
     // Legacy un-scoped path: blocked.
     match /photos/{file} {
@@ -144,8 +155,9 @@ service firebase.storage {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if ownerWrites(uid)
         && request.resource.size < 25 * 1024 * 1024
-        && isDocType();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isDocType()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
     }
     match /docs/{file} {
       allow read, write: if false;
@@ -185,8 +197,9 @@ service firebase.storage {
       allow write: if ownerWrites(uid)
         && request.resource.size < 5 * 1024 * 1024
         && isHtmlOnly()
-        && !storedObjectIsSigned();
-      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsSigned();
+        && !storedObjectIsSigned()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsSigned() && !storedObjectIsJobLocked();
     }
 
     // ── E-SIGN ENVELOPES ───────────────────────────────
@@ -275,8 +288,9 @@ service firebase.storage {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if ownerWrites(uid)
         && request.resource.size < 10 * 1024 * 1024
-        && isDocType();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isDocType()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
     }
 
     // ── SHARED DOCUMENTS ──────────────────────────────

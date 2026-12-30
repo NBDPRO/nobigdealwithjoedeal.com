@@ -46,6 +46,8 @@
     if (a && typeof a === 'object' && a.type === 'visit' && /^visit-/.test(String(id || ''))) return fromVisit(a);
     if (a && typeof a === 'object' && a.type === 'away_handback' && /^away-/.test(String(id || ''))) return fromAwayHandBack(a);
     if (a && typeof a === 'object' && a.type === 'quote_question') return fromQuoteQuestion(a);
+    // A finished job locked or unlocked, and by whom (functions/job-lock.js).
+    if (a && typeof a === 'object' && a.type === 'job_lock') return { time: toDate(a.createdAt) || new Date(), kind: 'lock', icon: '🔒', title: str(a.label, 140) || 'Job lock changed', desc: '', type: 'note' };
     const m = /^(cube|sms)-/.exec(String(id || ''));
     if (!m || !a || typeof a !== 'object') return null;
     const text = m[1] === 'sms';
