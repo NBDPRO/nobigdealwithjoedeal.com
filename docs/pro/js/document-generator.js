@@ -1146,6 +1146,12 @@ window.NBDDocGen = {
     }
     // Fail-closed send check on the rendered text: a [Bracket] or {{token}} left in the document.
     if (!this._docSendGate(type, data, html)) return;
+    // The estimate check (J-104, estimate-check.js): a proposal is a priced estimate the homeowner signs. It warns only.
+    if (type === 'proposal' && !data._isBlankPreview && !data._handFill && (window.NBDEstimateCheck || window.ScriptLoader)) {
+      if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+      if (!window.NBDEstimateCheck) { if (typeof showToast === 'function') showToast('This estimate was not checked. Read it through before it goes out.', 'warning'); }
+      else if (!(await window.NBDEstimateCheck.clear({ paper: 'proposal', html, lines: [], pledge: this._jobWarrantyText(data) === null }))) return;
+    }
     // Blank-preview watermark. Set by _blankifyDocData() on
     // customer.html when the rep uses the "Preview blank template"
     // escape hatch (either from the doc-template ⓘ icon or the
@@ -1267,6 +1273,9 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
+                // What a change order says it costs, read off the page itself (flag estimateRecord): Catch up and
+                // "What was approved" can then put a signed one on the job.
+                ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),
                 // The last day this proposal prints; its signing link ends then (remote-signing.js).
                 ...(type === 'proposal' && /^\d{4}-\d{2}-\d{2}$/.test(String(data.validThrough || '')) ? { validThrough: data.validThrough } : {}),
                 snapshot: {
@@ -1319,6 +1328,7 @@ window.NBDDocGen = {
         title: typeName + (customerName ? ' — ' + customerName : ''),
         filename: _filename,
         savedSigs: _savedSigs,
+        emailSubject: (window.ClaimCore && !data._isBlankPreview) ? window.ClaimCore.paperSubject(type, { claimNumber: data.claimNumber, address: data.address || (data.customer && data.customer.address), jobType: data.jobType }) : '',
         ...(_consent ? { consent: _consent } : {}),
         // Signatures PR4: remote signing. Only for signable docs tied to a
         // lead. Awaits the doc's persist (so it has a real docId/htmlPath),
@@ -2708,6 +2718,12 @@ window.NBDDocGen = {
           grid-template-columns: repeat(3, 1fr);
         }
 
+        /* A numbered photo with its date and caption (renderPhotoGrid) */
+        .photo-figure { break-inside: avoid; page-break-inside: avoid; }
+        .photo-figure .photo-zone { margin: 0 0 0.05in; }
+        .photo-figure-cap { font-size: 9px; color: #555; line-height: 1.35; }
+        .photo-figure-text { color: #222; }
+
         /* SIGNATURE BLOCKS */
         .signature-block {
           margin: 0.25in 0;
@@ -2856,9 +2872,17 @@ window.NBDDocGen = {
             page-break-after: always;
           }
 
+          /* The page number is the printer's own count, so it is right on every
+             page. The foot margin is the room it prints in. */
           @page {
-            margin: 0;
+            margin: 0 0 0.3in 0;
             size: letter;
+            @bottom-right {
+              content: "Page " counter(page) " of " counter(pages);
+              font: 8px Helvetica, Arial, sans-serif;
+              color: #666;
+              padding-right: 0.5in;
+            }
           }
         }
 
@@ -3107,20 +3131,28 @@ window.NBDDocGen = {
     `;
   },
 
+  /** The tenant's registered entity (Company Profile brand.entityName), raw text; '' when it has set none. */
+  _legalEntityName() {
+    try { return String(((typeof window._brand === 'function' && window._brand()) || {}).entityName || '').trim(); } catch (_) { return ''; }
+  },
+
   /**
    * Render branded document footer
-   * @param {object} data - Footer data (pageNumber optional)
+   * @param {object} data - Footer data. pageNumber is optional: the printed
+   *   "Page X of Y" comes from the @page rule in the print CSS.
    * @returns {string} HTML
    */
   renderFooter(data = {}) {
     const L = this._letterhead(data);
+    // Money and claim paper names the legal entity (CRM-060); no entity set: the brand name, as before.
+    const footName = (data.legalName && this._escHtml(this._legalEntityName())) || L.name;
     const pageNum = data.pageNumber || '';
     const pageText = pageNum ? `<span class="footer-page-number">Page ${pageNum}</span>` : '';
     const licenseLine = L.license ? `<div class="footer-license">License #${L.license}</div>` : '';
 
     return `
       <div class="document-footer">
-        <span class="footer-brand">${L.name}</span>
+        <span class="footer-brand">${footName}</span>
         <div>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
         ${licenseLine}
         ${pageText}
@@ -3249,33 +3281,84 @@ window.NBDDocGen = {
    * @returns {string} HTML
    */
   renderPhotoGrid(photos = [], columns = 2) {
+    // 2026-12-29: every photo prints as a numbered figure with its
+    // date and the rep's caption, and NO photos prints nothing at all (the
+    // caller drops the section) instead of empty "Photo" boxes. The
+    // pre-flight photo selector hands over photo RECORDS ({ id, url, … });
+    // a bare URL string still works (no caption or date to print).
+    const list = (Array.isArray(photos) ? photos : [])
+      .map(p => (typeof p === 'string' ? { url: p } : p))
+      .filter(p => p && typeof p.url === 'string' && p.url);
+    if (!list.length) return '';
     const colClass = columns === 3 ? 'three-col' : '';
     let html = `<div class="photo-grid ${colClass}">`;
-
-    if (!photos || photos.length === 0) {
-      // Empty placeholders
-      for (let i = 0; i < 2; i++) {
-        html += '<div class="photo-zone">Photo</div>';
-      }
-    } else {
-      photos.forEach(photo => {
-        // The pre-flight photo selector hands over photo RECORDS ({ id, url,
-        // … }), not URL strings, so this printed src="[object Object]" for
-        // every photo on a proposal (2026-10-06, found by the sample
-        // account's photos). Take the record's url, and escape it: it sits
-        // inside an attribute.
-        const url = typeof photo === 'string' ? photo : ((photo && photo.url) || '');
-        if (url) {
-          const safe = String(url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          html += `<div class="photo-zone has-image"><img src="${safe}" alt="Photo" /></div>`;
-        } else {
-          html += '<div class="photo-zone">Photo</div>';
-        }
-      });
-    }
-
+    list.forEach((photo, i) => {
+      const safe = this._photoSrc(photo).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cap = this._photoCaption(photo);
+      const when = this._photoDateLine(photo);
+      html += `<div class="photo-figure">` +
+        `<div class="photo-zone has-image"><img src="${safe}" alt="${this._escHtml(cap || ('Photo ' + (i + 1)))}" /></div>` +
+        `<div class="photo-figure-cap"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
+        (cap ? `<div class="photo-figure-text">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
+    });
     html += '</div>';
     return html;
+  },
+
+  /**
+   * A document's picked photos: the pre-flight hands over the records, which
+   * carry the caption and the date, plus a bare URL list. Records win. Pure.
+   */
+  _docPhotos(d) {
+    if (d && Array.isArray(d.photos) && d.photos.length) return d.photos;
+    return (d && Array.isArray(d.photoUrls)) ? d.photoUrls : [];
+  },
+
+  /**
+   * The picture a paper prints: the resized copy when there is one. It has no
+   * EXIF block; the original upload can hold the GPS position. Pure.
+   */
+  _photoSrc(p) {
+    const u = (p && p.urls) || {};
+    return String([u.full, u.med].find((v) => /^https?:/i.test(String(v || ''))) || (p && p.url) || '');
+  },
+
+  /**
+   * The caption printed under a photo: the rep's own words, never the AI's,
+   * through the same claim-wording filter the photo report uses (some of these
+   * papers go to an insurer). No filter loaded, no caption: the number and the
+   * date still print.
+   */
+  _photoCaption(p) {
+    const cap = String((p && (p.homeownerCaption || p.description || p.caption)) || '').trim();
+    const CW = window.NBDClaimWording;
+    return (cap && CW && typeof CW.cleanText === 'function') ? String(CW.cleanText(cap) || '').trim() : '';
+  },
+
+  /**
+   * "Taken Oct 4, 2026" from a capture time; "Uploaded Oct 4, 2026" when the
+   * only date is the upload's write time — an upload date must not
+   * read as the day the photo was taken. '' with no date. Pure.
+   */
+  _photoDateLine(p) {
+    const ms = (v) => {
+      if (v == null || v === '') return 0;
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      if (typeof v.toMillis === 'function') return v.toMillis();
+      if (typeof v.seconds === 'number') return v.seconds * 1000;
+      if (typeof v.getTime === 'function') return v.getTime();
+      if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+      return 0;
+    };
+    const fmt = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (!p) return '';
+    // A picked file's 'device' clock is the upload's, not the shutter's: the
+    // same rule as photo-report.js _dateLabel.
+    const clock = p.capturedAtSource === 'device' && (p.filename || p.name);
+    const taken = ms(p.exif && p.exif.takenAt) || ms(p.takenAt) || (clock ? 0 : ms(p.capturedAt));
+    if (taken) return 'Taken ' + fmt(taken);
+    const up = ms(p.capturedAt) || ms(p.createdAt) || ms(p.uploadedAt) || ms(p.date);
+    return up ? 'Uploaded ' + fmt(up) : '';
   },
 
   /**
@@ -3569,11 +3652,11 @@ window.NBDDocGen = {
               ${this.renderWarrantyFor(merged, { estimate: true })}
             </div>`}
 
-            <!-- PHOTOS -->
-            <div class="section">
+            <!-- PHOTOS (left out when none was picked) -->
+            ${(() => { const g = this.renderPhotoGrid(merged.photos, 2); return g ? `<div class="section">
               <div class="section-title">Site Documentation</div>
-              ${this.renderPhotoGrid(merged.photos, 2)}
-            </div>
+              ${g}
+            </div>` : ''; })()}
 
             <!-- TERMS & CONDITIONS -->
             <div class="section">
@@ -3602,7 +3685,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>
@@ -3849,7 +3932,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter()}
         </div>
       </body>
       </html>
@@ -3974,7 +4057,7 @@ window.NBDDocGen = {
             </div>` : ''}
 
             <!-- INSPECTION PHOTOS -->
-            ${this.renderPhotoGrid(Array.isArray(merged.photoUrls) ? merged.photoUrls : (Array.isArray(merged.photos) ? merged.photos.map(p => typeof p === 'string' ? p : (p && p.url)).filter(Boolean) : []), 2)}
+            ${this.renderPhotoGrid(this._docPhotos(merged), 2)}
 
             <!-- RECOMMENDATIONS -->
             <div class="section">
@@ -4005,7 +4088,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter()}
         </div>
       </body>
       </html>
@@ -4076,9 +4159,7 @@ window.NBDDocGen = {
       .map(s => `<li>${this._escHtml(s)}</li>`).join('')
       || '<li style="color:#888;">Restoration scope to be determined.</li>';
     // Real damage photos the assessor selected (never the 6 empty placeholders).
-    const _insPhotos = Array.isArray(merged.photoUrls)
-      ? merged.photoUrls
-      : (Array.isArray(merged.photos) ? merged.photos.map(p => typeof p === 'string' ? p : (p && p.url)).filter(Boolean) : []);
+    const _insPhotos = this._docPhotos(merged);
 
     const insuranceHTML = `
       <!DOCTYPE html>
@@ -4129,10 +4210,10 @@ window.NBDDocGen = {
             </div>
 
             <!-- PHOTO EVIDENCE -->
-            <div class="section">
+            ${(() => { const g = this.renderPhotoGrid(_insPhotos, 3); return g ? `<div class="section">
               <div class="section-title">Photographic Evidence</div>
-              ${this.renderPhotoGrid(_insPhotos, 3)}
-            </div>
+              ${g}
+            </div>` : ''; })()}
 
             <!-- SCOPE OF RESTORATION -->
             <div class="section">
@@ -4170,7 +4251,7 @@ window.NBDDocGen = {
             </div><!--end-auth-->` : ''}
           </div>
 
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>

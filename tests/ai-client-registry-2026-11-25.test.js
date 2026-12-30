@@ -163,8 +163,9 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
       migratedRoutes().map((r) => [r, Models.ROUTES[r].maxRetries, Models.ROUTES[r].timeoutMs]));
 
     const migrated = routes.filter((r) => Models.ROUTES[r].client === 'ai-client').sort();
-    ok('this PR migrates the internal notes routes, and only internal routes', JSON.stringify(migrated) === JSON.stringify(['call-center-facts', 'call-center-notes', 'promise-cleanup', 'text-notes', 'visit-notes'])
-      && migrated.every((r) => Models.ROUTES[r].tier === 'internal'), migrated);
+    // supplement-draft (2026-12-29) was born on ai-client: a rep reads and edits its draft, so its tier is 'rep'.
+    ok('the internal notes routes and the supplement writer are on ai-client, and nothing a customer reads is', JSON.stringify(migrated) === JSON.stringify(['call-center-facts', 'call-center-notes', 'promise-cleanup', 'supplement-draft', 'text-notes', 'visit-notes'])
+      && migrated.every((r) => Models.ROUTES[r].tier === (r === 'supplement-draft' ? 'rep' : 'internal')), migrated);
     ok('customer-facing routes, claudeProxy and Thursday are listed but NOT migrated yet', ['ai-texting', 'claude-proxy', 'thursday', 'public-funnel', 'public-visualizer'].every((r) => Models.ROUTES[r] && Models.ROUTES[r].client === 'fetch'));
     const Evals = require(path.join(ROOT, 'tests', 'ai-evals', 'evals.js'));
     ok('every migrated route has an eval case (tests/ai-evals/evals.js) with a prompt built by the route\'s own builder', migrated.every((r) => {
@@ -419,6 +420,10 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
       const p = Prompts.PROMPTS[id];
       const file = p.source && path.join(ROOT, p.source);
       const pageSrc = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+      if (p.serverOnly) {
+        ok(id + ': ' + p.source + ' sends the promptId and holds no copy of the prompt', pageSrc.includes("promptId: '" + id + "'") && !pageSrc.includes(p.system.slice(0, 24)));
+        continue;
+      }
       const at = pageSrc.indexOf(p.system.slice(0, 24));
       const pageText = at === -1 ? null : decodeLiteralChain(pageSrc, at);
       ok(id + ': the server prompt is word for word the one ' + p.source + ' still sends', pageText === p.system, pageText === null ? 'not found in the page' : pageText.slice(0, 80));
@@ -431,8 +436,9 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
     const proxyCallers = walkJs(path.join(ROOT, 'docs', 'pro', 'js'))
       .map((f) => ({ rel: path.relative(ROOT, f).split(path.sep).join('/'), src: stripJsComments(fs.readFileSync(f, 'utf8')) }))
       .filter((f) => !PLUMBING.includes(f.rel) && /callClaude\s*\(|\/claudeProxy\b/.test(f.src)).map((f) => f.rel).sort();
-    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file).sort();
-    ok('FREE_FORM_CALLERS is exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
+    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file)
+      .concat(Object.values(Prompts.PROMPTS).filter((p) => p.serverOnly).map((p) => p.source)).sort();
+    ok('FREE_FORM_CALLERS, with the pages that send only a promptId, is exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
   }
 
   // ═══════════════════════════════════════════════════════════════
