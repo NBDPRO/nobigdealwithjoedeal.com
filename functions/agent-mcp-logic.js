@@ -1658,6 +1658,36 @@ function buildSocialDraft(args) {
 // (STOP line, sender name, From addresses) is written for NBD.
 // The draft-estimate tools never either (2026-12-29): one key's grant only.
 const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) === -1 && DRAFT_TOOLS.indexOf(n) === -1 && EstDraft.TOOL_NAMES.indexOf(n) === -1);
+// What a PERSON reads beside each tool on Settings > Bots & API. The long
+// TOOLS[n].description is the bot's own instructions and stays as it is; this
+// text goes only to that page and never to a bot (toolsForBot reads TOOLS).
+// 'schedule' is quoted so the timer check (cron-deadman test) doesn't read it as a cron.
+const TOOL_ABOUT = {
+  crm_summary: 'How many active customers are in each stage, the value of open deals, and follow-ups due or overdue.',
+  'schedule': 'One day at a time: jobs, meetings, appointments and follow-ups due.',
+  overdue_followups: 'Customers whose follow-up date has passed, oldest first.',
+  list_leads: 'Names, addresses, stages and follow-up dates, with a filter for quiet customers. No phone or email.',
+  lead_detail: 'One customer’s stage, address, job details, last 5 notes and open reminders. No phone or email.',
+  file_note: 'Writes a note about a customer for you to approve. Nothing goes to the customer.',
+  file_reminder: 'Suggests a dated reminder, like calling someone back. It becomes a task only when you approve it.',
+  file_report: 'Leaves you a report to read, like a daily summary or a plan.',
+  inbox_pending: 'Sees what your bots have filed that you haven’t decided on yet.',
+  verify_item: 'Checks another bot’s waiting item against your rules, then passes it or says what’s wrong.',
+  withdraw_item: 'Pulls back something it filed by mistake, before you decide on it, and says why.',
+  estimates_status: 'Each customer’s latest estimate: the total they see, and whether they opened or accepted it. Never your costs.',
+  rules_reference: 'Reads your company’s own rules, so the bot can check its work against them.',
+  post_job: 'Finished jobs, with any balance still owed and whether a review was asked for. No phone or email.',
+  lead_sources: 'Where your customers came from, how many you won, and what each source cost you. No customer names.',
+  margin_review: 'Finished jobs from the last week that made less than usual, and the biggest cost on each. Keep it private.',
+  job_profit: 'What each finished job brought in, what it cost and what you kept. Keep it private.',
+  storm_near_customers: 'Recent hail, wind and tornado reports near your customers’ addresses.',
+  match_photo_location: 'Works out which customer a photo belongs to from where and when it was taken. Photo locations aren’t saved.',
+  team_activity: 'What each of your bots did lately, and how much of it you approved or tossed.',
+  review_sprint: 'Customers who paid in full in 2026 and were never asked for a Google review. It only makes the list.',
+  closes_this_week: 'Open deals most likely to close this week, with the reason and one next step for each.',
+  collected_revenue: 'Money you’ve actually been paid between two dates, by month and by top customer.',
+};
+const ABOUT_MAX = 115; // two lines on a computer, about three on a phone
 const ROUTE_TO = ['owner', 'creator'];
 const MAX_CUSTOM_BOTS = 20;
 function customBotKey(id) { return 'c_' + String(id || ''); }
@@ -2001,7 +2031,7 @@ module.exports = {
   TIERS, WORKMANSHIP_YEARS, DEPOSIT, PLEDGE_PROMISE, ESTIMATE_WARRANTY, rulesReference, postJob, completedMs, leadSources, expenseSignedCents, jobProfit, marginReview, stormNearCustomers, haversineMi, roleOf,
   reviewSprint, reviewSprintAsk, reviewDraftWaiting, isReviewAskDraft, sprintAsked, SPRINT_FROM_MS,
   PHOTO_MATCH, photoTimeMs, validatePhotoMatch, photoVisits, matchPhotoLocation, townOf, shortName,
-  botFor, CUSTOM_TOOLS, ROUTE_TO, MAX_CUSTOM_BOTS, customBotKey, customBotIdFromKey, normalizeBotInput, customBotView,
+  botFor, CUSTOM_TOOLS, TOOL_ABOUT, ABOUT_MAX, ROUTE_TO, MAX_CUSTOM_BOTS, customBotKey, customBotIdFromKey, normalizeBotInput, customBotView,
   SMS_MAX, STOP_LINE, EMAIL_FROM, SOCIAL_BRANDS, DRAFT_TOOLS, DRAFT_KINDS, companyNames, hasStopLine, editedTextProblem, buildTextDraft, buildStormCheckIn, textGate, buildEmailDraft, emailGate, buildSocialDraft,
   redactContact, redactDeep, UNTRUSTED_LINE, KEY_PLATFORMS, keyProvenanceInput, keyPlatform, pauseDecision,
   planAllowsBots, accessDecision, validTimeZone, companyTimeZone, dayInZone, rulesReferenceFor, houseRuleLines, NEUTRAL_GUIDANCE,

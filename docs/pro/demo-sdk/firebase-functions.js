@@ -245,6 +245,7 @@ const WOULD = {
   createCompany: 'create a company',
   claimInvite: 'join a company',
   publishTenantSite: 'publish your website',
+  setJobLock: 'lock or unlock the finished job',
   setSiteSlug: 'reserve your website address',
   previewAiPersona: 'preview the AI texting persona',
   recordInPersonSignature: 'record the in-person signature on NBD Pro servers',

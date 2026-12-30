@@ -15,6 +15,9 @@
  *   - Cal.com bookings, appointments/{id} { leadId, startTime, status } (cancelled ones out)
  *   - the lead's own timed visit, scheduledDate + scheduledStart (wall-clock in the company's zone)
  *
+ *   - an event added on the customer page with a two-hour arrival window (2026-12-29,
+ *     tasks/{id}.arrivalWindowMin 120); an event without that mark is not listed, as before
+ *
  * A reminder the rep ticked Done is stamped on the lead as
  * apptRemindersDone[<key>_<start ms>] and is never offered again for that start
  * (a moved appointment has a new start, so it is offered again).
@@ -37,6 +40,7 @@
     { key: 'ar_two_hours', label: 'About 2 hours before', openMs: 3 * H, closeMs: 30 * MIN },
     { key: 'ar_on_my_way', label: 'About 10 minutes before (on my way)', openMs: 30 * MIN, closeMs: -10 * MIN }
   ];
+  var ARRIVAL_WINDOW_MIN = 120;
   var DEFAULT_TZ = 'America/New_York';
   var DONE_FIELD = 'apptRemindersDone';
 
@@ -51,14 +55,16 @@
     return isFinite(n) ? n : 0;
   }
   function byKey(key) { return REMINDERS.filter(function (r) { return r.key === key; })[0] || null; }
-  function isDue(key, startMs, nowMs) {
+  // windowMin: an appointment with an arrival window keeps on-my-way due until the window ends.
+  function isDue(key, startMs, nowMs, windowMin) {
     var r = byKey(key);
     if (!r || typeof startMs !== 'number' || !isFinite(startMs)) return false;
-    return nowMs >= startMs - r.openMs && nowMs < startMs - r.closeMs;
+    var closeMs = key === 'ar_on_my_way' && windowMin > 0 ? -windowMin * MIN : r.closeMs;
+    return nowMs >= startMs - r.openMs && nowMs < startMs - closeMs;
   }
   /** The one reminder due now for this start, or null. */
-  function dueKey(startMs, nowMs) {
-    for (var i = 0; i < REMINDERS.length; i++) if (isDue(REMINDERS[i].key, startMs, nowMs)) return REMINDERS[i].key;
+  function dueKey(startMs, nowMs, windowMin) {
+    for (var i = 0; i < REMINDERS.length; i++) if (isDue(REMINDERS[i].key, startMs, nowMs, windowMin)) return REMINDERS[i].key;
     return null;
   }
   function doneKey(key, startMs) { return key + '_' + Math.round(startMs); }
@@ -67,10 +73,10 @@
     return !!(m && typeof m === 'object' && Object.prototype.hasOwnProperty.call(m, doneKey(key, startMs)) && m[doneKey(key, startMs)]);
   }
   /** Each point's state for one start: done | due | later | missed. */
-  function points(lead, startMs, nowMs) {
+  function points(lead, startMs, nowMs, windowMin) {
     return REMINDERS.map(function (r) {
       var state = isDone(lead, r.key, startMs) ? 'done'
-        : isDue(r.key, startMs, nowMs) ? 'due'
+        : isDue(r.key, startMs, nowMs, windowMin) ? 'due'
           : nowMs < startMs - r.openMs ? 'later' : 'missed';
       return { key: r.key, label: r.label, state: state };
     });
@@ -94,16 +100,28 @@
   }
 
   /** "Today · 2:00 PM" / "Tomorrow · 9:30 AM" / "Fri, Dec 19 · 8:00 AM", in tz. */
-  function whenLabel(startMs, nowMs, tz) {
+  function whenLabel(startMs, nowMs, tz, windowMin) {
     var zone = tz || DEFAULT_TZ;
     var ymd = function (t) { return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t)); };
     var dayNo = function (s) { return Math.round(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000); };
     var diff = dayNo(ymd(startMs)) - dayNo(ymd(nowMs));
     var day = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow'
       : new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(startMs));
-    var time = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(startMs))
-      .replace(/\u202f|\u00a0/g, ' ');
-    return day + ' · ' + time;
+    var time = function (t) { return new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(t)).replace(/\u202f|\u00a0/g, ' '); };
+    return day + ' · ' + time(startMs) + (windowMin > 0 ? ' to ' + time(startMs + windowMin * MIN) : '');
+  }
+
+  /** The live events that carry an arrival window, from tasks.js's cache { leadId: [task] }. Same test as the server's eventWindows. */
+  function windowEvents(cache) {
+    var out = [];
+    Object.keys(cache || {}).forEach(function (id) {
+      (cache[id] || []).forEach(function (t) {
+        if (!t || t.type !== 'event' || t.arrivalWindowMin !== ARRIVAL_WINDOW_MIN || t.done || t.deleted === true || t.cancelled === true || t.status === 'cancelled') return;
+        var ms = toMs(t.eventAt);
+        if (ms) out.push({ leadId: id, ms: ms });
+      });
+    });
+    return out;
   }
 
   /**
@@ -123,12 +141,14 @@
       byId[l.id] = l;
     });
     var starts = {};   // leadId -> [{ms, source}]
-    function add(id, ms, source) {
+    function add(id, ms, source, windowMin) {
       if (!ms) return;
       var list = starts[id] || (starts[id] = []);
       if (list.some(function (x) { return Math.abs(x.ms - ms) <= 5 * MIN; })) return;
-      list.push({ ms: ms, source: source });
+      list.push({ ms: ms, source: source, windowMin: windowMin || 0 });
     }
+    // Made on the customer page with a two-hour arrival window. First, so the same time in another list keeps its window.
+    windowEvents(o.taskCache).forEach(function (e) { if (byId[e.leadId]) add(e.leadId, e.ms, 'event', ARRIVAL_WINDOW_MIN); });
     (bookings || []).forEach(function (b) {
       if (!b || b.status === 'cancelled') return;
       var ms = toMs(b.startTime);
@@ -143,13 +163,13 @@
     Object.keys(starts).forEach(function (id) {
       var l = byId[id];
       starts[id].forEach(function (s) {
-        var key = dueKey(s.ms, nowMs);
+        var key = dueKey(s.ms, nowMs, s.windowMin);
         if (!key || isDone(l, key, s.ms)) return;
         if (typeof o.isHardStop === 'function' && o.isHardStop(l)) { out.skipped.dnc++; return; }
         if (typeof o.canText === 'function' && !o.canText(l)) { out.skipped.noText++; return; }
         out.rows.push({
           leadId: id, name: nameOf(l), firstName: firstNameOf(l), key: key, label: byKey(key).label,
-          startMs: s.ms, source: s.source, when: whenLabel(s.ms, nowMs, o.tz), points: points(l, s.ms, nowMs)
+          startMs: s.ms, source: s.source, when: whenLabel(s.ms, nowMs, o.tz, s.windowMin), points: points(l, s.ms, nowMs, s.windowMin)
         });
       });
     });
@@ -189,7 +209,7 @@
   var pure = {
     FLAG: FLAG, REMINDERS: REMINDERS, DONE_FIELD: DONE_FIELD, DEFAULT_TZ: DEFAULT_TZ,
     toMs: toMs, isDue: isDue, dueKey: dueKey, doneKey: doneKey, isDone: isDone, points: points,
-    scheduledMs: scheduledMs, whenLabel: whenLabel, buildReminders: buildReminders,
+    scheduledMs: scheduledMs, windowEvents: windowEvents, whenLabel: whenLabel, buildReminders: buildReminders,
     donePatch: donePatch, doneLocal: doneLocal, noteText: noteText, skippedLine: skippedLine
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;

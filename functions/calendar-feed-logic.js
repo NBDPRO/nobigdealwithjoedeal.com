@@ -32,6 +32,7 @@
 // holds the two equal.
 const SW = require('./schedule-window');
 const SR = require('./stage-roles');
+const AR = require('./appt-reminder-templates');
 
 const PRODID = '-//NBD Pro//Calendar Feed//EN';
 const UID_DOMAIN = 'nobigdealwithjoedeal.com';
@@ -172,6 +173,14 @@ function normalizeAppointment(doc) {
  * Deleted / cancelled events, events on a deleted lead, and anything that is
  * not an event (a plain task) → null.
  */
+// The two-hour arrival window the customer was given (2026-12-29), first in the entry's notes, or ''.
+// In the zone the event was typed in; the entry itself keeps its own start and length.
+function arrivalWindowLine(task, startMs) {
+  if (task.arrivalWindowMin !== AR.ARRIVAL_WINDOW_MIN) return '';
+  const words = (tz) => 'Arrival window: ' + AR.clock(startMs, tz) + ' to ' + AR.clock(startMs + task.arrivalWindowMin * 60000, tz);
+  try { return words(String(task.timeZone || '') || SW.DEFAULT_TZ); } catch (_) { return words(SW.DEFAULT_TZ); }
+}
+
 function leadEventToAppointment(task, lead, leadId, taskId) {
   if (!task || typeof task !== 'object' || task.type !== 'event') return null;
   if (task.deleted === true || task.cancelled === true || task.status === 'cancelled') return null;
@@ -194,7 +203,7 @@ function leadEventToAppointment(task, lead, leadId, taskId) {
     endTime: endMs,
     title: what + (name && what.indexOf(name) === -1 ? ' — ' + name : ''),
     location: String((lead && lead.address) || ''),
-    description: String(task.notes || ''),
+    description: [arrivalWindowLine(task, startMs), String(task.notes || '')].filter(Boolean).join('\n'),
     attendeeName: name,
     attendeePhone: String((lead && lead.phone) || ''),
     leadId: lid,

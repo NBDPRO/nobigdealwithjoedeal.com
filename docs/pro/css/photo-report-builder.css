@@ -1,0 +1,23 @@
+/* photo-report-builder.css: saved setups, the switches for what each photo tells, and before and after pairs in the
+   photo report screen (js/photo-report-builder.js, flag photoReportBuilder, 2026-12-29). Theme tokens only. */
+#photoReportPicker > div { box-sizing: border-box; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; }
+#prpSetups { margin-top: 16px; }
+#prpSetups .prx { margin: 0; }
+/* The setups sit above it, so a phone keeps the buttons under it in reach. */
+#prpSetups ~ #prpBuilder { max-height: 38vh; margin-top: 12px; padding-top: 12px; }
+.prx { color: var(--t); }
+.prx-l { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 13px; color: var(--m); }
+.prx-l input, .prx-l select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); font: inherit; font-size: 16px; }
+.prx-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.prx-btn { min-height: 44px; }
+.prx-note { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--m); }
+.prx-sw { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 4px 0; font-size: 15px; color: var(--t); cursor: pointer; }
+.prx-sw input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.prx-sw small { display: block; font-size: 13px; line-height: 1.35; color: var(--m); }
+.prx-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; margin-bottom: 8px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); }
+.prx-pair img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; }
+.prx-pair .prx-l { grid-column: 1 / -1; margin: 0; }
+.prx-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.prx-pic { padding: 0; border: 1px solid var(--br); border-radius: 6px; overflow: hidden; background: var(--s2); cursor: pointer; }
+.prx-pic img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.prx-pic:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
