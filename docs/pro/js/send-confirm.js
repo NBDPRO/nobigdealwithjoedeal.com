@@ -124,6 +124,10 @@
         var text = ta.value.trim();
         if (!text) return;
         var sub = bg.querySelector('#scmSubject');
+        // A blank such as "[Your Company]" still in it: say so, select it, stay open
+        // (nbd-comms.js refuses it too, but by then this sheet and the edits are gone).
+        var C = root.NBDComms;
+        if (C && typeof C.unfinished === 'function' && C.unfinished((sub ? sub.value + '\n' : '') + text)) return;
         finish({ draft: text, subject: sub ? sub.value.trim() : undefined, addPortalLink: !!(portalBox && portalBox.checked) });
       });
       ta.addEventListener('input', sync);

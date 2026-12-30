@@ -33,12 +33,23 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
+  // The address reader the contracts use (js/ky-insurance-law.js): "Goshen OH 45122" with no
+  // comma, or a ZIP alone. '' = the address does not say, and the card asks for it.
+  function stateByLaw(lead, direct) {
+    if (/^[A-Z]{2}$/.test(direct)) return direct;
+    const J = root.NBDJurisdiction;
+    if (!J || typeof J.stateFromAddress !== 'function') return '';
+    const a = String((lead && lead.address) || '');
+    const zip = /(?:^|[\s,])(\d{5})(?:-\d{4})?\s*$/.exec(a);
+    return J.stateFromAddress(a) || (zip && typeof J.stateFromZip === 'function' ? J.stateFromZip(zip[1]) : '') || '';
+  }
+
   // The property's state: an explicit lead.state wins, then ", OH 45xxx" / ", KY" in the address.
   function stateOf(lead) {
     const direct = String((lead && (lead.state || lead.propertyState)) || '').trim().toUpperCase();
     if (direct === 'OH' || direct === 'KY') return direct;
     const m = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(String((lead && lead.address) || ''));
-    if (!m) return '';
+    if (!m) return stateByLaw(lead, direct);
     return /^k/i.test(m[1]) ? 'KY' : 'OH';
   }
 
