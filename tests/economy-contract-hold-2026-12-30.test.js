@@ -81,7 +81,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   }
   for (const type of ['proposal', 'scope_of_work', 'work_authorization']) {
     const p = page(); await p.G.generate(type, data(HELD['the contractor\'s choice']));
-    ok(type + ' goes out, with no signature box to tap', p.made.length === 1 && p.made[0].d.signers.length === 0 && /can’t be signed here/.test(p.said.join()), p.said);
+    ok(type + ' goes out, with no signature box to tap', p.made.length === 1 && p.made[0].d.signers.length === 0 && /can’t be signed here.*Don’t have it signed on paper either/.test(p.said.join()), p.said);
     const q = page(); await q.G.generate(type, data(FREE.Preferred));
     ok(type + ' on another package keeps its signatures', q.made[0].d.signers.length === 1);
   }
@@ -113,9 +113,10 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
 
   console.log('\nSend for Signature');
   const real = (n) => require(path.join(FN, n));
-  const send = async (e) => {
-    const db = kit.makeDb({ 'leads/L1': { userId: 'REP', companyId: 'CO', firstName: 'Pat', lastName: 'Smith', address: '5 Vine St, Cincinnati, OH 45202', phone: '513-555-0101', email: 'pat@example.test', jobType: 'retail' },
-      'estimates/E1': Object.assign({ userId: 'REP', mode: 'cash', total: 9000, addr: '5 Vine St, Cincinnati, OH 45202' }, e), 'companyProfile/CO': { brand: { legalName: 'Test Roofing LLC' }, mailingAddress: '1 Test Pike' }, 'feature_flags/_default': {} });
+  const NBD = real('doc-evidence.js').NBD_OWNER_UID_FOR_TESTS;
+  const send = async (e, co = NBD) => {
+    const db = kit.makeDb({ 'leads/L1': { userId: 'REP', companyId: co, firstName: 'Pat', lastName: 'Smith', address: '5 Vine St, Cincinnati, OH 45202', phone: '513-555-0101', email: 'pat@example.test', jobType: 'retail' },
+      'estimates/E1': Object.assign({ userId: 'REP', mode: 'cash', total: 9000, addr: '5 Vine St, Cincinnati, OH 45202' }, e), ['companyProfile/' + co]: { brand: { legalName: 'Test Roofing LLC' }, mailingAddress: '1 Test Pike' }, 'feature_flags/_default': {} });
     const st = kit.makeStorage(), set = { './integrations/heartbeat': { onSchedule: (o, h) => h } };
     ['esign-stamp', 'esign-logic', 'doc-evidence', 'estimate-esign-pdf', 'ky-insurance-law', 'customer-estimate-rows', 'deposit-plan-view', 'cancel-window', 'cancel-notice-pdf'].forEach((n) => { set['./' + n] = real(n + '.js'); });
     const io = kit.loadHandler('esign-io.js', db, st, set, []).fns;
@@ -123,8 +124,13 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
     try { await L.fns.sendEstimateEnvelope({ auth: { uid: 'REP', token: { role: 'owner' } }, data: { estimateId: 'E1', signers: [{ name: 'Pat Smith', email: 'pat@example.test' }] } }); return 'sent'; } catch (x) { return x.message; }
   };
   ok('a new Economy contract is refused, with the reason', (await send(HELD['the contractor\'s choice'])) === HOLD && (await send(HELD['a named shingle printed as the contractor\'s choice'])) === HOLD);
-  const other = await send(FREE['a saved Economy quote on Heritage']);
-  ok('a saved one that names its shingle is not', other === 'sent', other);
+  // Lincoln, 2026-12-30: older Economy quotes that name no maker went out as a Roofing Contract.
+  const items = est('', '', { rows: undefined, lineItems: [{ name: 'Architectural shingles', qty: 20, total: 9000 }, { code: 'LAB TO1', name: 'Tear off', qty: 20, total: 0 }] });
+  const OLDER = { '"Roofing system"': est('', 'Roofing system'), '"Architectural shingles" with no code': est('', 'Architectural shingles'), 'line items only': items };
+  for (const k of Object.keys(OLDER)) { const m = await send(OLDER[k]); ok('refused, an older quote that names no maker: ' + k, m === HOLD, m); }
+  const gutters = est('GTR 5K', 'Seamless gutters'); gutters.rows = [gutters.rows[0]]; gutters.workKind = 'repair';
+  for (const [k, e] of Object.entries(FREE).concat([['a gutter repair', gutters]])) { const m = await send(e); ok('still sent: ' + k, m === 'sent', m); }
+  for (const [k, e] of Object.entries(OLDER)) { const m = await send(e, 'ACME'); ok('still sent, another company: ' + k, m === 'sent', m); }
 
   console.log('\nThe deal page');
   const HTML = (t) => '<html><head></head><body><div class="tier-cards">' + t + '</div></body></html>', PAGE = 'deal_rooms/U1/deal0001.html';

@@ -1039,7 +1039,7 @@ window.NBDDocGen = {
     }
     if (_ecoHold && ['proposal', 'proposal_options', 'scope_of_work', 'work_authorization'].indexOf(type) !== -1 && (data.signers || []).length) {
       data.signers = [];
-      if (typeof showToast === 'function') showToast('Economy can’t be signed here until its contract wording is approved, so this copy has no signature boxes to tap.', 'warning');
+      if (typeof showToast === 'function') showToast('Economy can’t be signed here until its contract wording is approved, so this copy has no signature boxes to tap. Don’t have it signed on paper either.', 'warning');
     }
 
     // Phase 3 (flag docAtticAckV1, default OFF): a re-roof contract is not generated for signing until the attic form is

@@ -727,8 +727,8 @@
     if (!est || isOtherCompany()) return '';
     const lines = [].concat(est.rows || [], est.lineItems || []).filter(Boolean);
     if (lines.some(function (l) { return l.code === 'RFG 240-ARCH' || /shingles selected by the contractor/i.test([l.desc, l.name, l.description].join(' ')); })) return ECONOMY_HOLD_TEXT;
-    // Only a page has tenant-rules.js. The server's one contract (estimate-esign-pdf.js) prints no manufacturer line, so the check above is all it needs.
-    const TR = typeof window !== 'undefined' ? window.NBDTenantRules : null;
+    // An Economy quote that names no maker is held too, on a page and on the server (its copy of tenant-rules.js, scripts/sync-crew-sheet.js).
+    const TR = typeof window !== 'undefined' ? window.NBDTenantRules : require('./tenant-rules');
     if (!TR || typeof TR.roofOf !== 'function' || String(est.tier || est.selectedTier || est.tierName || '').toLowerCase() !== 'economy') return '';
     const w = estimateWarranty(est);
     if (w && w.text !== null) return '';
