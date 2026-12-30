@@ -644,7 +644,9 @@
     // Both modes lock aspect-ratio so phone/drone/closeup photos land
     // uniform — the old report rendered native aspect ratios and looked
     // like a collage.
-    const photoGrid = (photos) => photos.map((p, i) => {
+    // `from` is how many photos earlier sections printed, so an insurance
+    // report has one Photo 07 and not one in each section.
+    const photoGrid = (photos, from) => photos.map((p, i) => {
       const cap = _captionFor(p, mode);
       const loc = _locationLabel(p);
       const dmg = _damageLabel(p);
@@ -656,7 +658,7 @@
       const scale = _scaleNote(p);
 
       if (isAdjuster) {
-        const num = (i + 1).toString().padStart(2, '0');
+        const num = ((from || 0) + i + 1).toString().padStart(2, '0');
         return (
           '<div class="ph-tile ph-tile-adj">' +
             '<div class="ph-img"><img ' + _imgAttrs(p, '200px') + ' alt="Photo ' + num + '"></div>' +
@@ -795,7 +797,7 @@
   @media print{
     .no-print{ display:none!important; }
     body{ margin:0; }
-    @page{ margin:0.5in; }
+    @page{ margin:0.5in; @bottom-right{ content:"Page " counter(page) " of " counter(pages); font:8px Helvetica,Arial,sans-serif; color:#666; } }
     .section,.ba-pair,.ph-tile{ break-inside: avoid; }
     .page-break{ page-break-before: always; }
   }
@@ -1176,21 +1178,21 @@
     <div class="section-eyebrow is-during">During</div>
     <h2 class="section-title">Work In Progress<span class="section-count">${during.length} photo${during.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Mid-project documentation of work in progress.' : 'Photos taken while the crew was on the property.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during, before.length)}</div>
   </section>` : ''}
 
   ${after.length > 0 ? `<section class="section">
     <div class="section-eyebrow is-after">After</div>
     <h2 class="section-title">Completed Project<span class="section-count">${after.length} photo${after.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Final-condition documentation post-completion.' : 'The finished work — what the property looks like now.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after, before.length + during.length)}</div>
   </section>` : ''}
 
   ${other.length > 0 ? `<section class="section">
     <div class="section-eyebrow">Project Photos</div>
     <h2 class="section-title">Other Photos<span class="section-count">${other.length} photo${other.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Photographic record of the property.' : 'Photos of your project.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other, before.length + during.length + after.length)}</div>
   </section>` : ''}
 
 </main>
