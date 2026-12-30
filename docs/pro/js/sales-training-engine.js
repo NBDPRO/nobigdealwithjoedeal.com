@@ -1270,11 +1270,11 @@
           prompt: '"Look, I like you guys, but $2,800 is $2,800. This other company is local, they\'ve been around 10 years. Why should I pay more?" He\'s sitting at his kitchen table with both quotes side by side.',
           options: [
             {
-              text: '"Fair question. May I see their scope? Because if your insurance approved $X, and they\'re coming in $2,800 under that, it means either they\'re using cheaper materials, fewer layers, or skipping line items your insurance is paying for. Let me show you exactly where the difference is."',
+              text: '"Fair question. May I see their scope? If they\'re $2,800 lower, the two scopes may not list the same work or materials. Let me go through both line by line and show you exactly where the difference is."',
               nextNode: 'line_by_line',
               score: 25,
               tags: { technical: 30, authority: 25, closing: 15, objection: 10 },
-              feedback: 'The scope comparison is the ultimate weapon. Insurance approved a specific amount for specific work. If the competitor is cheaper, they\'re either cutting scope or pocketing the difference. Showing this item by item turns price objection into a quality conversation.'
+              feedback: 'The scope comparison is your strongest answer. Put the two written scopes side by side and show the difference item by item. That turns a price objection into a quality conversation, and it leaves what insurance approved or will pay out of it.'
             },
             {
               text: '"I totally understand. Let me see if I can work with my team to get closer to that number."',
@@ -1294,7 +1294,7 @@
         },
         line_by_line: {
           id: 'line_by_line',
-          prompt: 'You compare the scopes. You find the competitor left out ice & water shield on the eaves, downgraded the underlayment from synthetic to felt, and didn\'t include starter strips. Total value of shortcuts: about $2,400. His eyes widen. "So my insurance is paying for that stuff and they\'re just... not doing it?"',
+          prompt: 'You compare the scopes. You find the competitor left out ice & water shield on the eaves, downgraded the underlayment from synthetic to felt, and didn\'t include starter strips. Total value of shortcuts: about $2,400. His eyes widen. "So that work just... isn\'t in their quote?"',
           options: [
             {
               text: '"Their quote leaves out ice and water shield on the eaves and starter strips, and it uses felt underlayment instead of synthetic. My quote includes those items and synthetic underlayment, and I\'ll put all of it in writing. For questions about what your insurance approved or how it would treat a future claim, ask your insurer."',
@@ -1325,7 +1325,7 @@
           prompt: '"That\'s what they all say. Can you give me a specific reason?" He\'s not convinced by marketing talk.',
           options: [
             {
-              text: '"You\'re right — let me show you specifically. Can I see their quote? I\'ll compare it line by line against what your insurance approved."',
+              text: '"You\'re right — let me show you specifically. Can I see their quote? I\'ll compare it line by line with mine."',
               nextNode: 'line_by_line',
               score: 18,
               tags: { technical: 15, authority: 10, empathy: 10, objection: 10 },

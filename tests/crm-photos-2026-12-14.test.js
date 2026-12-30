@@ -37,7 +37,7 @@ const CSS_RULES = K.cssRules(read('docs/pro/css/customer-bootstrap.css'));
 // The upload system, from its banner to the real uploadSinglePhoto (which we
 // replace with a fake), plus the one helper it calls from earlier in the file.
 const START = BOOT.indexOf('// PHOTO UPLOAD SYSTEM');
-const END = BOOT.indexOf('async function uploadSinglePhoto(item, index)');
+const END = BOOT.indexOf('function holdPickedPhoto(item)');
 const SECTION = START >= 0 && END > START ? BOOT.slice(BOOT.lastIndexOf('\n', START - 1), END) : '';
 const CB_NOTIFY = (() => { const i = BOOT.indexOf('function _cbNotify(msg, kind) {'); const j = BOOT.indexOf('\n}\n', i); return i < 0 || j < 0 ? '' : BOOT.slice(i, j + 3); })();
 ok('control: the photo upload section is found', SECTION.length > 5000, SECTION.length);
@@ -79,6 +79,7 @@ function sandbox(opts) {
   win.window = win;
   vm.createContext(win);
   const fake = '\nasync function uploadSinglePhoto(item, index) { return window.__fakeUpload(item, index); }\n'
+    + 'async function holdPickedPhoto(item) { if (window.__fakeHold) return window.__fakeHold(item); }\n'
     + 'async function loadAllCustomerPhotos() {}\n';
   vm.runInContext(CB_NOTIFY + SECTION + fake, win, { filename: 'customer-bootstrap.module.js(photo section)' });
   return { win, toasts, listeners, revoked, phaseBtns, els };
@@ -165,6 +166,19 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('the guard is off after a batch with a failure too', (S.listeners.beforeunload || []).length === 0);
   }
   {
+    // 2026-12-29: held first, all of them; then what stays on the phone is said once, and the modal closes.
+    const S = sandbox({ win: { PhotoEngine: { pickedMessage: (r) => ({ text: JSON.stringify([r.sent, r.held, r.failed]), kind: 'info' }), flushUploadQueue() {} } } });
+    S.win.isSupportedImageFile = () => true;
+    vm.runInContext('addFilesToQueue(__f);', Object.assign(S.win, { __f: files(4) }));
+    const log = [];
+    S.win.__fakeHold = async (it) => { log.push('hold'); };
+    S.win.__fakeUpload = async (it, i) => { log.push('send'); return i > 1 ? { held: true, durable: true } : {}; };
+    await vm.runInContext('window.uploadPhotos()', S.win);
+    ok('every photo is held before the first is sent', log.join() === 'hold,hold,hold,hold,send,send,send,send', log.join());
+    ok('two sent and two kept on the phone: one toast says so', S.toasts.length === 1 && S.toasts[0][0] === '[2,2,0]', JSON.stringify(S.toasts));
+    ok('kept photos are not left in the modal to be picked again', S.win._uploadQueue.length === 0, S.win._uploadQueue.length);
+  }
+  {
     const S = sandbox({ win: { NBD_PHOTO_UPLOAD_CONCURRENCY: 1 } });
     S.win.isSupportedImageFile = () => true;
     vm.runInContext('addFilesToQueue(__f);', Object.assign(S.win, { __f: files(4) }));
@@ -239,19 +253,16 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('...and each photo goes up with no phase (null), not During', later.length === 2 && later.every((v) => v === null), JSON.stringify(later));
   }
   {
-    // The photo doc writes the item's phase: the real uploadSinglePhoto, run over stub Storage/Firestore.
-    const UPLOAD_ONE = K.sliceFn(BOOT, 'uploadSinglePhoto', { unique: true });
-    ok('control: the real uploadSinglePhoto is found', !!UPLOAD_ONE && UPLOAD_ONE.length > 1000, UPLOAD_ONE && UPLOAD_ONE.length);
+    // The photo carries the item's phase and the page's job: the real functions, over a stub engine.
+    // (What the engine writes from them is run in tests/offline-photos-2026-12-29.test.js.)
+    const UPLOAD_ONE = ['holdPickedPhoto', 'uploadSinglePhoto'].map((n) => K.sliceFn(BOOT, n, { unique: true })).join('\n');
+    ok('control: the real picker functions are found', /holdPicked/.test(UPLOAD_ONE) && /sendPicked/.test(UPLOAD_ONE), UPLOAD_ONE.length);
     const writeDoc = async (itemPhase, pagePhase, page) => {
       const docs = [];
       const ctx = K.loadInVm(['upload-one'], Object.assign({
-        console: { log() {}, warn() {}, error() {} }, setTimeout,
-        auth: { currentUser: { uid: 'u1' } }, _customerId: 'L1', _uploadPhase: pagePhase, storage: {}, db: {},
-        ref: () => ({}), collection: () => 'photos', serverTimestamp: () => 'TS',
-        uploadBytesResumable: () => ({ snapshot: { ref: {} }, on(_evt, _progress, _err, done) { done(); } }),
-        getDownloadURL: async () => 'https://storage.test/p.jpg',
-        addDoc: async (_col, d) => { docs.push(d); return { id: 'ph1' }; },
-      }, page || {}), { src: { 'upload-one': (UPLOAD_ONE || '') + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
+        _customerId: 'L1', _uploadPhase: pagePhase,
+        PhotoEngine: { holdPicked: async (_lead, _file, o) => { docs.push(Object.assign({ phase: o.phase }, o.fields)); return {}; }, sendPicked: async () => ({}) },
+      }, page || {}), { src: { 'upload-one': UPLOAD_ONE + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
       await ctx.__uploadOne({ file: { name: 'a.jpg', size: 10, type: 'image/jpeg' }, phase: itemPhase }, 0);
       return docs;
     };
@@ -260,7 +271,7 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     const none = await writeDoc(undefined, undefined);
     const otherJob = await writeDoc('After', null, { _focusJobId: 'j2' });
     ok('on another job\'s page the photo names that job; otherwise the server files it (2026-12-29)', otherJob[0].jobId === 'j2' && !('jobId' in none[0]));
-    ok('the photo doc writes the chosen phase (the item\'s, then the modal\'s, null only when none was chosen)',
+    ok('the photo carries the chosen phase (the item\'s, then the modal\'s, null only when none was chosen)',
       picked.length === 1 && picked[0].phase === 'After' && fromModal[0].phase === 'Before' && none[0].phase === null,
       JSON.stringify([picked, fromModal, none].map((d) => d[0] && d[0].phase)));
   }
