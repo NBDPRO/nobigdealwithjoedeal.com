@@ -14,7 +14,8 @@
  *   Privacy Policy · Terms
  *   (2026-10-15: Twilio rejected the CTA twice, 30909. The registered brand
  *   is the LLC, so the box names it beside the d/b/a and lists the message
- *   types.)
+ *   types. 2026-12-29: the request forms also name the automatic text after
+ *   a missed call; Storm Alerts does not, on purpose.)
  *   (Privacy Policy -> /privacy#sms-terms, Terms -> /terms. Twilio error
  *   30564, 2026-10-06: reviewers want BOTH links right next to the opt-in.)
  *
@@ -97,9 +98,9 @@ function labelText(label) {
 const SENTENCE = /^I agree to receive text messages and calls from No Big Deal Home Solutions \(No Big Deal Solutions LLC\) at the number above about (.+?)\. Message frequency varies\. Message & data rates may apply\. Reply STOP to opt out, HELP for help\. Consent is not a condition of purchase\. Privacy Policy · Terms$/;
 
 // Each form keeps its own "what".
-const SHARED_WHAT = 'my request, including my results, appointment confirmations and reminders, estimate and project updates, and replies to my questions';
+const SHARED_WHAT = 'my request, including my results, appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions';
 const EXPECTED = {
-  'docs/roof-health-report.html#ins-consent': 'my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions',
+  'docs/roof-health-report.html#ins-consent': 'my inspection request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions',
   // /storm-check, /roof-score and /storm-report merged into /roof-check (2026-11-25).
   'docs/roof-check.html#rc-consent': SHARED_WHAT,
   // 2026-11-17: the homepage's own #fieldConsent box left with the long form; #contact now renders the quick form's box (the line below).
@@ -107,7 +108,7 @@ const EXPECTED = {
   // The website's message box (2026-12-29): the same shared box, word for word.
   'docs/assets/js/message-box.js#nmb-consent': SHARED_WHAT,
   'docs/storm-alerts.html#sa-consent': 'severe weather near my ZIP code (storm alerts, usually 2–4 per season) and related follow-up, such as inspection scheduling and replies to my questions',
-  'docs/estimate.html#tcpaConsent': 'my estimate request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions',
+  'docs/estimate.html#tcpaConsent': 'my estimate request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions',
 };
 
 console.log('\nSMS CONSENT — carrier A2P elements on every homeowner form\n' + '═'.repeat(64));

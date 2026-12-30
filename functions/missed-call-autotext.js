@@ -19,7 +19,9 @@
  *   3. the company's texting master switch (sms-texting-gate.js)
  *   3b. Thursday answered (2026-12-11): the Cube row is linked to her copy,
  *      or a thursday_calls doc from the same number started near it, so the
- *      caller already spoke to her: no text
+ *      caller already spoke to her: no text. With MISSED_CALL_ONE_RULE_ENABLED
+ *      (2026-12-29, dark) a caller who hung up on her counts as missed
+ *      (missed-call-reply-logic.js oneRuleBlock)
  *   4. THE CLAIM: missed_call_autotext/{tenant}__{digits10}, one transaction:
  *      refuses inside 24 h of the last auto-text to this number, else stamps
  *      lastSentAtMs BEFORE Twilio is called. A send that fails after its claim
@@ -45,8 +47,10 @@ const ConsentDeclined = require('./sms-consent-declined');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
 const TenantSender = require('./tenant-text-sender-logic');
+const RequestConsent = require('./request-consent');
 
 const CLAIMS = 'missed_call_autotext';
+const THURSDAY_ROWS = 20;
 
 async function maybeAutoTextMissedCall(args) {
   const a = args || {};
@@ -86,16 +90,22 @@ async function maybeAutoTextMissedCall(args) {
 
     // Thursday took this call (2026-12-11): no "sorry I missed you" after the
     // caller just talked to her. An unreadable answer is no text.
-    if (R.thursdayAnswered(call, [])) return done('thursday_answered');
+    const oneRule = !isTenant && env[R.ONE_RULE_FLAG] === 'true';
+    if (!oneRule && R.thursdayAnswered(call, [])) return done('thursday_answered');
     let thuRows;
     try {
-      const snap = await db.collection('thursday_calls').where('fromDigits', '==', R.digits10(call.phoneDigits)).limit(20).get();
+      const snap = await db.collection('thursday_calls').where('fromDigits', '==', R.digits10(call.phoneDigits)).limit(THURSDAY_ROWS).get();
       thuRows = snap.docs.map((d) => d.data() || {});
     } catch (e) {
       log.warn('missed_call_autotext_thursday_check_failed', { callId: call.id, err: e && e.message });
       return done('thursday_check_failed');
     }
-    if (R.thursdayAnswered(call, thuRows)) return done('thursday_answered');
+    if (oneRule) {
+      const why = R.oneRuleBlock(call, thuRows, THURSDAY_ROWS, nowMs);
+      if (why) return done(why);
+    } else if (R.thursdayAnswered(call, thuRows)) return done('thursday_answered');
+    // The card's phone can be corrected, or gain a second number, after the customer agreed. Ask the request itself.
+    if (oneRule && !(await RequestConsent.agreedForNumber(db, { leadId: call.leadId, digits: R.digits10(call.phoneDigits), companyId: tenantKey }))) return done('number_not_agreed');
 
     const opt = await OptOut.isOptedOut(db, plan.to, { companyId: tenantKey, timeoutMs: OptOut.READ_TIMEOUT_MS });
     if (opt.optedOut) return done('opted_out');
