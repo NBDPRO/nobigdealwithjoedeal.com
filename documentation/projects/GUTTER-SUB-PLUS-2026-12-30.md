@@ -32,8 +32,18 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
 | Customer rows | `customer-estimate-rows.js` and its copy in `functions/` |
 | Tests | `tests/gutter-sub-plus-2026-12-30.test.js` (invented prices) |
 
+## Before it goes on
+
+- **The build screen's boxes.** Typing feet on the gutter line or a downspout count changes the price at once, but the
+  boxes for downspout feet, elbows and guard feet keep their starting numbers; the figure beside the box is the priced
+  one. The fix is in `job-templates-ui.js`, which #3906 is editing, so it comes after that. Feet typed in Measurements
+  move every box today.
+- The gutter crew's smallest charge for one visit is not known.
+- K5's notes say 6 downspouts and its price has always counted 5. It starts at 5 and says so.
+
 ## Known limits
 
+- Steel or copper picked from a gutter line's list still prices from the line items, as it does today.
 - The line-item builder (V2) has no all-in gutter price, so "Insert into estimate" leaves these jobs out and says so.
 - The switch is read with the other feature flags. On a phone that never got them (offline from the start) it reads
   as off, like every flag, and the old prices show.

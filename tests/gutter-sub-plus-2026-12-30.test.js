@@ -237,6 +237,48 @@ const w = boot(true);
   vm.runInNewContext(read('company-prices.js'), { window: w, document: w.document, console });
   ok('the repair price list leaves the added lines out', !w.NBDCompanyPrices.linesFrom(w.JobTemplates.list()).some((l) => /-910\d$/.test(l.key)));
 
+  // ── what a fresh review found (each was a real miss) ─────────────────────
+  {
+    const o = at(150, 1), nm = (r) => job(r)[0].name;
+    // A copy saved before this existed has no mark of its own.
+    const old = JSON.parse(JSON.stringify(off.JobTemplates.get(K5)));
+    delete old.gutterSubPlus;
+    const c = boot(true), mine = c.JobTemplates.saveCustom(Object.assign({}, old, { id: 'jt_custom_zz', name: 'ZZ gutters', basedOn: K5 }));
+    const again = c.JobTemplates.saveCustom(Object.assign(JSON.parse(JSON.stringify(old)), { id: 'jt_custom_zz2', name: 'ZZ gutters 2', basedOn: mine.id }));
+    c.JobTemplates.saveCustom(JSON.parse(JSON.stringify(old)));
+    ok('an old copy, a copy of it and an edited K5 all price the new way', [mine.id, again.id, K5].every((id) => sub(go(c, entry(c, id), o)) === 225 * 11), [mine.id, again.id, K5].map((id) => sub(go(c, entry(c, id), o))));
+    const hr = JSON.parse(JSON.stringify(off.JobTemplates.get('jt_gi_half_round')));
+    c.JobTemplates.saveCustom(Object.assign({}, hr, { id: 'jt_custom_hr', name: 'ZZ hr', basedOn: 'jt_gi_half_round' }));
+    c.JobTemplates.saveCustom(Object.assign({}, hr, { id: 'jt_custom_hr2', name: 'ZZ hr2', basedOn: 'jt_custom_hr' }));
+    ok('a copy of a copy of half-round stops too', unset(go(c, entry(c, 'jt_custom_hr2'), {})).length >= 3);
+    const bald = JSON.parse(JSON.stringify(old)); bald.items = bald.items.filter((it) => it.code !== 'GTR DSP23-AL');
+    c.JobTemplates.saveCustom(Object.assign(bald, { id: 'jt_custom_bald', name: 'ZZ no spouts', basedOn: K5 }));
+    ok('a copy with no downspout line sells none, at the company\'s price', sub(go(c, entry(c, 'jt_custom_bald'), o)) === 150 * 11 && !/downspout|elbow/.test(nm(go(c, entry(c, 'jt_custom_bald'), o))));
+    // The editor keeps what was changed and nothing else.
+    const d = JSON.parse(JSON.stringify(c.JobTemplates.get(PACK)));
+    d.scopeNotes = 'ZZ mine. ' + d.scopeNotes; d.items[2].qty = 90; d.items[1].code = 'GTR 5K-CU'; delete d.items[1].follows; delete d.items[1].brandOptions;
+    const k = c.JobTemplates.saveCustom(d), ship = off.JobTemplates.get(PACK);
+    ok('an edit in the template editor stays', k.scopeNotes === 'ZZ mine. ' + ship.scopeNotes && k.items[2].qty === 90 && k.items[1].code === 'GTR 5K-CU' && !k.items[1].follows && !k.items[1].brandOptions && !/gsp/.test(JSON.stringify(k)), [k.scopeNotes.slice(0, 30), k.items[1], k.items[2]]);
+
+    // The customer's line names only what it charges.
+    const noDs = go(w, entry(w, K5, { 'GTR DSP23-AL': { include: false } }), o), noEl = go(w, entry(w, K5, { elbows: { include: false } }), o);
+    ok('downspouts unticked: not charged, not promised', sub(noDs) === 150 * 11 && !/downspout|elbow/.test(nm(noDs)), nm(noDs));
+    ok('elbows unticked: not charged, not promised', sub(noEl) === 210 * 11 && !/elbow/.test(nm(noEl)) && /5 downspouts/.test(nm(noEl)));
+    const own = go(w, entry(w, K5, { 'GTR 5K-AL': { unitPriceOverride: 20 } }), o);
+    ok('a price typed on the gutter prints the gutter once', !/ft of gutter/.test(nm(own)) && own.lines.some((l) => l.code === 'GTR 5K-AL' && l.retailTotal > 0));
+    ok('a new house has no old gutters to remove', !/removal/.test(nm(go(w, entry(w, NEW), {}))));
+    ok('0 feet of gutter stops', /Feet of new gutter/.test(unset(go(w, entry(w, K5, { 'GTR 5K-AL': { qty: 0 } }), o)).join()));
+
+    // Work the rep asked for is never dropped in silence.
+    const carp = (x) => go(w, [entry(w, K5), entry(w, 'jt_gr_tearoff_only', { 'LAB CARP': { include: true, qty: 4, unitPriceOverride: x } })], o);
+    ok('carpentry ticked on the tear-off still counts', sub(carp(null)) > 225 * 11 && Math.abs(sub(carp(50)) - 225 * 11 - 4 * 50 * 1.2) < 0.02 && carp(50).lines.filter((l) => l.costUnset).length === 0, sub(carp(50)));
+    ['GTR 5K-ST', 'GTR 5K-CU'].forEach((c2) => ok('a guard ticked on ' + c2 + ' stops', /T-Rex/.test(unset(go(w, entry(w, K5, { 'GTR 5K-AL': { brandCode: c2 }, trex: { include: true } }), o)).join())));
+    ok('a guard ticked on an insurance scope stops', /T-Rex/.test(unset(go(w, entry(w, K5, { trex: { include: true } }), Object.assign({ jobMode: 'insurance' }, o))).join()));
+    QP.useSubPlus(() => G);
+    ok('2 Quick Proposal: gutters and guards with a T-Rex', quick(PACK, { ft: 150, stories: 1, guards: 'trex' }).p.totalCents === cents(entry(w, PACK, { trex: { include: true } }), o));
+    QP.useSubPlus(() => null);
+  }
+
   // ── the private price list ────────────────────────────────────────────────
   w._userClaims = { role: 'company_admin' };
   w.NBDCatalogCosts.GUTTER_LINES = C.GUTTER_LINES;

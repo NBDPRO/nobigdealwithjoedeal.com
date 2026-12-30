@@ -359,7 +359,7 @@
     // Full gutter jobs while their switch is on (gutter-sub-plus.js): both sizes,
     // elbows, a downspout count and the guards, on a copy. Off = as shipped.
     const GSP = window.NBDGutterSubPlus;
-    return GSP && GSP.on() ? merged.map(GSP.dress) : merged;
+    return GSP && GSP.on() ? merged.map(t => GSP.dress(t, merged)) : merged;
   }
 
   function get(id) {
