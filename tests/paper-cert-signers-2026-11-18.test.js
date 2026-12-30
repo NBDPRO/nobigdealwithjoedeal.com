@@ -389,6 +389,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
   section('2. flag OFF: the five documents are byte-identical (goldens recorded from origin/main)');
   // 2026-12-25: warranty_certificate.* re-recorded for Joe's certificate line; only the "NBD Pledge:" line changed.
   // 2026-12-26: re-recorded again: "registered with GAF" now reads "subject to registration with GAF" (Lincoln).
+  // 2026-12-29: supplement_request, inspectionInsurance and lien_waiver re-recorded: only the footer changed (it names the LLC).
   const GOLD2 = JSON.parse(src('tests/fixtures/paper-cert-signers-golden.json'));
   const SIGN2 = [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Authorized NBD Representative', required: true }];
   const Q51 = ['supplement_request', 'inspectionInsurance', 'warranty_certificate', 'before_after_report', 'lien_waiver'];

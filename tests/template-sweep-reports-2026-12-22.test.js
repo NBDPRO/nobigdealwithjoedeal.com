@@ -120,7 +120,10 @@ test('server PDFs: the cover prints on page 1, under the letterhead (reports #5)
   const RP = renderPdf();
   const bad = [];
   let n = 0;
-  for (const t of Object.keys(RP.TEMPLATES)) {
+  // The crew sheet and the supplement packet are working papers: letterhead, then straight in, no cover (2026-12-30).
+  const NO_COVER = ['crewSheet', 'supplement'];
+  for (const t of NO_COVER) ok(t + ' has no cover', !/class="cover-v2/.test((await RP.buildDocHtml(t, { job: {} }, NBD)).html));
+  for (const t of Object.keys(RP.TEMPLATES).filter((k) => !NO_COVER.includes(k))) {
     for (const co of [NBD, 'longco']) {
       for (const who of [SHORT_WHO, LONG_WHO]) {
         for (const hero of ['estimate', 'inspection', 'photoReport'].includes(t) ? ['', PIXEL] : ['']) {

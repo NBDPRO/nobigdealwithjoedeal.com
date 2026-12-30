@@ -136,6 +136,8 @@
    *     sections:{before,during,after}}, sectionOrder:[], disabledSections:[],
    *     sectionTitles:{}, photoIds:[], coverPhotoUrl, coverEyebrow,
    *     coverTagline, coverSub, coverCaption }
+   *   With the photoReportBuilder flag on, also { title, pairPicks:[{ before,
+   *     after, caption }] } (photo-report-builder.js).
    *   Omit it entirely and the report renders on this mode's defaults.
    */
   async function generatePhotoReport(leadId, mode, build) {
@@ -160,6 +162,7 @@
       // Get lead data
       const lead = (window._leads || []).find(l => l.id === leadId);
       if (!lead) throw new Error('Lead not found');
+      const RB = await _builder();   // null while the photoReportBuilder flag is off: the report is what it was
 
       // Load all photos for this lead
       let photos = [];
@@ -198,6 +201,9 @@
         if (typeof showToast === 'function') showToast('No photos found for this lead — upload some first', 'error');
         return;
       }
+
+      // Shots skipped on the job's photo list, with the reason. Read against every photo, before any is left out.
+      let notTaken = await _shotsNotTaken(lead, photos);
 
       // Honour the rep's drag-rearranged gallery order.
       //
@@ -248,11 +254,12 @@
       // Photo report gaps (2026-12-17): a photo whose only image is an
       // original that may carry EXIF (GPS) is held back until the pipeline has
       // made its metadata-free copies, and the rep is told how many.
-      const _printable = photos.filter((p) => _reportImageUrl(p));
+      const _printable = photos.filter((p) => (RB ? RB.strippedUrl(p) : _reportImageUrl(p)));
       const _held = photos.length - _printable.length;
       photos = _printable;
       if (_held && !auto && typeof showToast === 'function') {
-        showToast(_held + ' photo' + (_held === 1 ? ' is' : 's are') + ' still being prepared for printing and ' + (_held === 1 ? 'was' : 'were') + ' left out. Try again in a minute.', 'warning');
+        if (RB) showToast(_held + ' photo' + (_held === 1 ? ' has' : 's have') + ' no print copy yet and ' + (_held === 1 ? 'was' : 'were') + ' left out. A new photo gets one within a minute.', 'warning');
+        else showToast(_held + ' photo' + (_held === 1 ? ' is' : 's are') + ' still being prepared for printing and ' + (_held === 1 ? 'was' : 'were') + ' left out. Try again in a minute.', 'warning');
       }
       if (!photos.length && !auto) {
         if (typeof showToast === 'function') showToast('No photos are ready to print yet. Try again in a minute.', 'error');
@@ -266,6 +273,24 @@
         if (_guessed && !auto && typeof showToast === 'function') {
           showToast(_guessed + (_guessed === 1 ? ' photo has an AI guess' : ' photos have an AI guess') + ' at the damage that nobody accepted, so it was left off. Set the damage type on the photo to print it.', 'warning');
         }
+      }
+
+      // The report builder's parts (2026-12-29). From here on each photo is a copy that no longer holds the facts
+      // switched off for this report, so nothing drawn below (page, PDF, shared list) can print one.
+      let extra = null;
+      if (RB) {
+        const O = _optionsFor(reportMode, build.options);
+        // Pairs the rep picked always print; "Before / after pairs" decides the automatic ones.
+        const picked = RB.pairs(build.pairPicks, photos, reportMode);
+        if (picked) O.showPairs = true;
+        const pairs = picked || (O.showPairs ? RB.autoPairs(_buildPairs(photos), photos, O) : []);
+        const notes = build.notes || {}, said = [build.title].concat(Object.values(build.sectionTitles || {}), Object.values(notes.sections || {}),
+          [notes.coverLetter, notes.summaryBody, notes.closing], (build.pairPicks || []).map((x) => x.caption));
+        const cut = RB.leftOut(said, reportMode);
+        if (cut.length && !auto && typeof showToast === 'function') showToast('Some of your words can’t go on this report and were left out: “' + cut[0].slice(0, 80) + '”', 'warning');
+        photos = photos.map((p) => RB.only(p, O, { label: _dateLabel, ms: _photoTimestampMs }));
+        extra = { RB, O, pairs, title: RB.words(build.title, reportMode) };
+        notTaken = notTaken.map((r) => ({ shot: RB.words(r.shot, reportMode), why: RB.words(r.why, reportMode) })).filter((r) => r.shot && r.why);
       }
 
       // Split into before/after using phase, tag, type, or category fields
@@ -313,7 +338,7 @@
         const ok = await _tryServerRenderPhotoReport(Object.assign({
           lead, name, before, during, after, other, hasPhases,
           mode: reportMode,
-          allPhotos: photos,
+          allPhotos: photos, notTaken, extra,
         }, build));
         if (ok) return auto ? 'filed' : undefined;
       } catch (e) {
@@ -323,7 +348,7 @@
       // automatic report stops here rather than popping a window unasked.
       if (auto) return 'render-failed';
 
-      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other);
+      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other, notTaken, extra);
 
       // Route through the Universal Document Viewer so the user
       // can Print or Download PDF via the action bar instead of
@@ -340,6 +365,7 @@
         window.NBDDocViewer.open({
           html: html,
           title: modeTag + ' Photo Report — ' + name,
+          emailSubject: _insurerSubject(reportMode, lead),
           filename: _pdfName,
           onSave: async () => {
             if (typeof showToast === 'function') {
@@ -358,6 +384,28 @@
       console.error('Photo report failed:', e);
       if (typeof showToast === 'function') showToast('Report generation failed: ' + e.message, 'error');
     }
+  }
+
+  /**
+   * [{ shot, why }] for shots the job's photo list skipped with a reason and that still have no photo
+   * (photo-lists-data.js, flag jobPhotoLists). Reasons pass the same wording filter as a caption. A lead with no
+   * reason on it, or the flag off, is [] with nothing fetched, and the report prints as it always has.
+   */
+  async function _shotsNotTaken(lead, photos) {
+    if (!(window.NBDFlags && window.NBDFlags.enabled('jobPhotoLists')) || !lead || !((lead.roofCheckList && lead.roofCheckList.why) || lead.photoLists)) return [];
+    try {
+      if (!window.NBDPhotoLists && window.ScriptLoader) await window.ScriptLoader.load('js/photo-lists-data.js?v=1');
+      const CW = window.NBDClaimWording, clean = (t) => (CW && typeof CW.cleanText === 'function' ? CW.cleanText(t) : t);
+      return window.NBDPhotoLists.notTaken(lead, photos).map((r) => ({ shot: clean(r.shot), why: clean(r.why) })).filter((r) => r.shot && r.why);
+    } catch (e) { console.warn('[photo-report] skipped shots not read:', e && e.message); return []; }
+  }
+
+  /** photo-report-builder.js while its flag is on, else null. On but not loaded stops the report: its switches decide what may print. */
+  async function _builder() {
+    if (!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder'))) return null;
+    if (!window.NBDReportBuilder && window.ScriptLoader) await window.ScriptLoader.load('js/photo-report-builder.js?v=1');
+    if (!window.NBDReportBuilder) throw new Error('part of it did not load. Check your signal and try again');
+    return window.NBDReportBuilder;
   }
 
   // Tiny inline HTML escaper for interpolation safety. Captions and
@@ -627,7 +675,7 @@
     return out.slice(0, 8);
   }
 
-  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode, other) {
+  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode, other, notTaken, extra) {
     const isAdjuster = mode === 'adjuster';
     other = other || [];
     const allPhotos  = before.concat(during).concat(after).concat(other);
@@ -644,7 +692,9 @@
     // Both modes lock aspect-ratio so phone/drone/closeup photos land
     // uniform — the old report rendered native aspect ratios and looked
     // like a collage.
-    const photoGrid = (photos) => photos.map((p, i) => {
+    // `from` is how many photos earlier sections printed, so an insurance
+    // report has one Photo 07 and not one in each section.
+    const photoGrid = (photos, from) => photos.map((p, i) => {
       const cap = _captionFor(p, mode);
       const loc = _locationLabel(p);
       const dmg = _damageLabel(p);
@@ -652,11 +702,12 @@
       // Every photo carries its date, and says "Uploaded" when only the
       // upload day is known; the scale reference prints when the rep set one
       // (photo report gaps, 2026-12-17).
-      const day = _dateLabel(p);
+      const day = p._told ? (p._told.when || '') : _dateLabel(p);
       const scale = _scaleNote(p);
+      const facing = (p._told && p._told.direction) ? 'Facing ' + p._told.direction : '';
 
       if (isAdjuster) {
-        const num = (i + 1).toString().padStart(2, '0');
+        const num = ((from || 0) + i + 1).toString().padStart(2, '0');
         return (
           '<div class="ph-tile ph-tile-adj">' +
             '<div class="ph-img"><img ' + _imgAttrs(p, '200px') + ' alt="Photo ' + num + '"></div>' +
@@ -666,6 +717,7 @@
               (dmg ? '<div class="ph-row"><span class="ph-k">Damage</span><span class="ph-v">' + _esc(dmg) + (sev ? ' · ' + _esc(sev) : '') + '</span></div>' : '') +
               (cap ? '<div class="ph-cap">' + _esc(cap) + '</div>' : '') +
               (scale ? '<div class="ph-scale">Scale: ' + _esc(scale) + '</div>' : '') +
+              (facing ? '<div class="ph-scale">' + _esc(facing) + '</div>' : '') +
               (day ? '<div class="ph-date">' + _esc(day) + '</div>' : '') +
             '</div>' +
           '</div>'
@@ -676,6 +728,8 @@
           '<div class="ph-img"><img ' + _imgAttrs(p, '260px') + ' alt=""></div>' +
           (cap ? '<div class="ph-cap-ho">' + _esc(cap) + '</div>' : '') +
           (scale ? '<div class="ph-scale">Scale: ' + _esc(scale) + '</div>' : '') +
+          (extra && loc && loc !== cap ? '<div class="ph-scale">' + _esc(loc) + '</div>' : '') +
+          (facing ? '<div class="ph-scale">' + _esc(facing) + '</div>' : '') +
           (day ? '<div class="ph-date">' + _esc(day) + '</div>' : '') +
         '</div>'
       );
@@ -744,21 +798,22 @@
     // earlier in the server-render code path. For the standalone fallback
     // we re-run it here so the homeowner version gets the showcase grid.
     let pairsSection = '';
-    if (!isAdjuster) {
-      const pairs = _buildPairs(allPhotos);
+    if (!isAdjuster || extra) {
+      const pairs = extra ? extra.pairs : _buildPairs(allPhotos);
       if (pairs.length) {
         const items = pairs.map((pair) => (
           '<div class="ba-pair">'
           + '<div class="ba-cell"><div class="ba-frame"><img src="' + _esc(pair.before.url) + '" alt="Before"><div class="ba-stamp">Before</div></div></div>'
           + '<div class="ba-cell"><div class="ba-frame"><img src="' + _esc(pair.after.url)  + '" alt="After"><div class="ba-stamp ba-after">After</div></div></div>'
-          + '<div class="ba-loc">' + _esc(pair.location) + '</div>'
+          + (extra && !pair.location ? '' : '<div class="ba-loc">' + _esc(pair.location) + '</div>')
+          + (pair.caption ? '<div class="ba-cap">' + _esc(pair.caption) + '</div>' : '')
           + '</div>'
         )).join('');
         pairsSection =
           '<div class="section avoid-break">'
           + '<div class="section-eyebrow">The Transformation</div>'
           + '<div class="section-title">Before &amp; After</div>'
-          + '<p class="section-lead">Side-by-side comparisons of the same locations at start and finish.</p>'
+          + '<p class="section-lead">' + (extra ? 'Before and after, side by side.' : 'Side-by-side comparisons of the same locations at start and finish.') + '</p>'
           + '<div class="ba-grid">' + items + '</div>'
           + '</div>';
       }
@@ -795,7 +850,7 @@
   @media print{
     .no-print{ display:none!important; }
     body{ margin:0; }
-    @page{ margin:0.5in; }
+    @page{ margin:0.5in; @bottom-right{ content:"Page " counter(page) " of " counter(pages); font:8px Helvetica,Arial,sans-serif; color:#666; } }
     .section,.ba-pair,.ph-tile{ break-inside: avoid; }
     .page-break{ page-break-before: always; }
   }
@@ -997,7 +1052,7 @@
     font-size:13px; font-weight:700;
     letter-spacing:.05em; text-transform:uppercase;
     color:#374151; padding:8px 4px 2px;
-  }
+  }${extra ? '\n  .ba-cap{ grid-column:1/-1; font-size:14px; color:#374151; padding:6px 4px 2px; }' : ''}
 
   /* ── Photo tile grid ─────────────────────────────────────────── */
   .photo-grid{
@@ -1109,9 +1164,9 @@
 <!-- Hero -->
 <header class="hero">
   <div class="hero-eyebrow">${isAdjuster ? 'Loss Documentation · Adjuster Copy' : 'Project Story · Before &amp; After'}</div>
-  <h1 class="hero-title">${isAdjuster ? 'Claim Photo Documentation' : _esc(name) + '’s Project'}</h1>
+  <h1 class="hero-title">${extra && extra.title ? _esc(extra.title) : isAdjuster ? 'Claim Photo Documentation' : _esc(name) + '’s Project'}</h1>
   <div class="hero-sub">${isAdjuster
-    ? 'Photographic evidence of property condition before, during, and after the scope of work performed by ' + _esc(BRAND.name) + '. Every image stamped with location, damage type, and severity where applicable.'
+    ? 'Photographic evidence of property condition before, during, and after the scope of work performed by ' + _esc(BRAND.name) + '.' + (extra ? '' : ' Every image stamped with location, damage type, and severity where applicable.')
     : 'A visual walkthrough of your roof project — what we found, the work as it happened, and the result.'}</div>
   ${heroUrl ? '<div class="hero-photo"><img src="' + _esc(heroUrl) + '" alt=""></div>' : ''}
 </header>
@@ -1176,21 +1231,26 @@
     <div class="section-eyebrow is-during">During</div>
     <h2 class="section-title">Work In Progress<span class="section-count">${during.length} photo${during.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Mid-project documentation of work in progress.' : 'Photos taken while the crew was on the property.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during, before.length)}</div>
   </section>` : ''}
 
   ${after.length > 0 ? `<section class="section">
     <div class="section-eyebrow is-after">After</div>
     <h2 class="section-title">Completed Project<span class="section-count">${after.length} photo${after.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Final-condition documentation post-completion.' : 'The finished work — what the property looks like now.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after, before.length + during.length)}</div>
   </section>` : ''}
 
   ${other.length > 0 ? `<section class="section">
     <div class="section-eyebrow">Project Photos</div>
     <h2 class="section-title">Other Photos<span class="section-count">${other.length} photo${other.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Photographic record of the property.' : 'Photos of your project.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other, before.length + during.length + after.length)}</div>
+  </section>` : ''}${(notTaken || []).length ? `
+
+  <section class="section">
+    <h2 class="section-title">Photos not taken</h2>
+    ${notTaken.map((r) => '<p class="section-lead">' + _esc(r.shot) + ': ' + _esc(r.why) + '</p>').join('')}
   </section>` : ''}
 
 </main>
@@ -1270,6 +1330,13 @@
       if (typeof base[k] === 'boolean' && !(o && Object.prototype.hasOwnProperty.call(o, k))) out[k] = base[k];
     });
     return out;
+  }
+
+  /** The options a report starts from: this mode's, and with the photoReportBuilder flag on, that builder's own
+   *  defaults for the facts on each photo (off for a homeowner). What the rep set wins. */
+  function _optionsFor(mode, o) {
+    const RB = window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder') && window.NBDReportBuilder;
+    return _reportOptions(mode, RB ? Object.assign(RB.defaults(mode), o) : o);
   }
 
   /**
@@ -1488,6 +1555,8 @@
         reportMode: rec.mode,
         reportNumber: rec.reportNumber || '',
         reportOptions: rec.options || null,
+        // The photo list a shared link opens as a phone page (photo-report-builder.js).
+        ...(rec.gallery ? { gallery: rec.gallery } : {}),
         // Built on its own when the install completed (NBDAutoBeforeAfter).
         autoBeforeAfter: rec.auto === true,
       });
@@ -1517,13 +1586,19 @@
   // ═════════════════════════════════════════════════════════
   // D-4: Server-side photo-report render
   // ═════════════════════════════════════════════════════════
+  // Only the adjuster's copy goes to the insurer (claim-core.js emailSubject).
+  function _insurerSubject(mode, lead) {
+    return (mode === 'adjuster' && window.ClaimCore) ? window.ClaimCore.emailSubject(lead, 'photos') : '';
+  }
+
   async function _tryServerRenderPhotoReport(opts) {
     if (!window._functions || !window._httpsCallable) {
       const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
       window._functions = mod.getFunctions();
       window._httpsCallable = mod.httpsCallable;
     }
-    const { lead, name, mode, allPhotos } = opts;
+    const { lead, name, mode, allPhotos, extra } = opts;   // extra: the report builder's parts, null with its flag off
+    const say = extra ? (t) => extra.RB.words(t, mode) : (t) => t;
     // No photo on the lead has a phase: `before` holds all of them (see
     // generatePhotoReport). They are project photos, not Before photos.
     const phased = opts.hasPhases !== false;
@@ -1561,7 +1636,7 @@
         severity: _severityLabel(p) || p.severity || '',
         // Capture date — the field that makes a frame evidentiary, captured by
         // the ingest pipeline since day one and never once printed.
-        dateLabel: _dateLabel(p),
+        dateLabel: p._told ? (p._told.when || '') : _dateLabel(p),
         // The rep's scale reference ("chalk circle = 1 test square").
         scaleNote: _scaleNote(p),
         // A marked-up frame has to be declarable, because the attestation says
@@ -1569,6 +1644,7 @@
         // report that called every frame unmodified was making a false
         // statement to a carrier.
         annotated: !!p.isAnnotated,
+        ...(p._told ? { id: p.id, direction: p._told.direction || '', location: _locationLabel(p), scaleNote: say(_scaleNote(p)) } : {}),
       };
     };
     const shape = (arr) => (arr || []).map(shapePhoto).filter(Boolean);
@@ -1577,7 +1653,7 @@
     // Tier 1: normalized location → Tier 2: damageType → Tier 3:
     // chronological "Project overview" when <2 pairs found. See
     // _buildPairs at the top of this module for the full picker logic.
-    const pairs = _buildPairs(allPhotos);
+    const pairs = extra ? extra.pairs : _buildPairs(allPhotos);
 
     const beforeShaped = shape(before);
     const duringShaped = shape(during);
@@ -1631,7 +1707,8 @@
         };
 
     // ── D-6: the document as a function of options ────────────────
-    const O = _reportOptions(mode, opts.options);
+    const O = extra ? extra.O : _reportOptions(mode, opts.options);
+    if (extra) summary.body = summary.body.replace(' Photos tagged with location, damage type, and severity where applicable.', '');
 
     // Ordered section list. This is what replaced the template's three fixed
     // phase blocks: the caller can reorder, retitle, drop a section, or add a
@@ -1664,9 +1741,9 @@
       .filter((id) => (opts.disabledSections || []).indexOf(id) < 0)
       .map((id) => ({
         id,
-        title: (opts.sectionTitles && opts.sectionTitles[typedId(id)]) || TITLES[id],
+        title: say((opts.sectionTitles && opts.sectionTitles[typedId(id)]) || '') || TITLES[id],
         blurb: SECTION_BLURBS[id],
-        note: sectionNotes[typedId(id)] || '',
+        note: say(sectionNotes[typedId(id)] || ''),
         photos: byId[id] || [],
       }))
       .filter((s) => s.photos.length);
@@ -1707,7 +1784,7 @@
       projectMeta,
       coverEyebrow: (opts.coverEyebrow != null ? opts.coverEyebrow
         : (mode === 'adjuster' ? 'Photo Report · Adjuster Dossier' : 'Photo Report · Project Story')),
-      coverTagline: (opts.coverTagline != null ? opts.coverTagline
+      coverTagline: extra && extra.title ? extra.title : (opts.coverTagline != null ? opts.coverTagline
         : (mode === 'adjuster' ? 'Documented.<br>Defensible.' : 'The work,<br>in pictures.')),
       coverSub: (opts.coverSub != null ? opts.coverSub
         : (mode === 'adjuster'
@@ -1727,9 +1804,9 @@
       mode,
       opts: O,
       notes: {
-        coverLetter: notes.coverLetter || '',
-        summaryBody: notes.summaryBody || '',
-        closing: notes.closing || '',
+        coverLetter: say(notes.coverLetter || ''),
+        summaryBody: say(notes.summaryBody || ''),
+        closing: say(notes.closing || ''),
       },
       sections,
       toc,
@@ -1737,6 +1814,9 @@
       pairs: O.showPairs ? pairs : [],
       hasAnnotated: sections.some((s) => s.photos.some((p) => p.annotated)),
     };
+    if ((opts.notTaken || []).length) payload.notTaken = opts.notTaken;
+    // The server takes the switched-off facts out again (functions/photo-report-gallery.js applyDetails).
+    if (extra) payload.details = extra.RB.details(O);
 
     const fn = window._httpsCallable(window._functions, 'renderPdf');
     const slug = (name || 'photos').replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
@@ -1769,6 +1849,7 @@
       reportNumber: reportNumber,
       options: O,
       auto: opts.auto === true,
+      gallery: extra ? extra.RB.gallery({ mode, options: O, sections, pairs: payload.pairs, title: extra.title || (mode === 'adjuster' ? 'Photo report' : 'The work, in pictures.') }) : null,
     });
 
     // The automatic Before & After report (2026-10-04) opens nothing: it is
@@ -1783,6 +1864,7 @@
       window.NBDDocViewer.open({
         url: data.url,
         title: modeTag + ' Photo Report — ' + name,
+        emailSubject: _insurerSubject(mode, lead),
         filename: data.filename || filename,
       });
     } else {
@@ -1890,7 +1972,7 @@
   // off window. The guard creates the registry if this lazy bundle is ever
   // the first thing on a page to touch it.
   window.__NBD_CALL_REGISTRY = window.__NBD_CALL_REGISTRY || Object.create(null);
-  window.__NBD_CALL_REGISTRY._photoReportOptions = _reportOptions;
+  window.__NBD_CALL_REGISTRY._photoReportOptions = _optionsFor;
   window.__NBD_CALL_REGISTRY._photoReportImageUrl = _reportImageUrl; // job-packet.js
   window._numberReportSections = _numberSections;
   window._photoReportDateLabel = _dateLabel;

@@ -53,7 +53,7 @@
     var st = d.createElement('style');
     st.id = 'nbd-send-term-styles';
     st.textContent = [
-      '.stm-win{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:20px;border:1px solid var(--br,#2a2f35);border-radius:var(--r-lg,14px);background:var(--s2,#181c22);color:var(--t,#e8eaf0);font-family:inherit}',
+      '.stm-win{margin:auto;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:20px;border:1px solid var(--br,#2a2f35);border-radius:var(--r-lg,14px);background:var(--s2,#181c22);color:var(--t,#e8eaf0);font-family:inherit}',
       '.stm-win::backdrop{background:rgba(11,13,16,.72)}',
       '.stm-title{margin:0 0 12px;font-size:18px;font-weight:700;line-height:1.25}',
       '.stm-field{display:flex;flex-direction:column;gap:10px;min-width:0;margin:0;padding:0;border:0}',

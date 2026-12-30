@@ -147,7 +147,7 @@ const AT = require(path.join(ROOT, 'functions/missed-call-autotext.js'));
 
   // I/O: the auto-text reads thursday_calls for the number and stops.
   const store = new Map(Object.entries(Object.assign({}, require('./lib/messaging-controls-open').OPEN_CONTROLS, {
-    'leads/L1': { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05', state: 'OH' },
+    'leads/L1': { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', state: 'OH' },
     'thursday_calls/bland_calls__t1': { fromDigits: '5135550100', startedAt: new Date(at + 45000) },
   })));
   const ref = (pp) => ({

@@ -114,9 +114,9 @@ const realNow = Date.now;
 Date.now = () => NOW;
 
 const FROM = '+15135550100', D = '5135550100';
-const LEAD = { userId: 'OWNER', companyId: 'OWNER', firstName: 'Pat', lastName: 'Example', phone: '(513) 555-0100', phoneDigits: D, state: 'OH', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05' };
+const LEAD = { userId: 'OWNER', companyId: 'OWNER', firstName: 'Pat', lastName: 'Example', phone: '(513) 555-0100', phoneDigits: D, state: 'OH', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29' };
 // The website request his card came from: the number as typed, and the box ticked.
-const REQ = { attachedLeadId: 'A', companyId: 'OWNER', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v2-2026-10-05', tcpaConsentAt: 1 };
+const REQ = { attachedLeadId: 'A', companyId: 'OWNER', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', tcpaConsentAt: 1 };
 const flags = (on) => { process.env.MISSED_CALL_AUTOTEXT_ENABLED = 'true'; process.env.TWILIO_INBOUND_ENABLED = 'true'; if (on === false) delete process.env.MISSED_CALL_ONE_RULE_ENABLED; else process.env.MISSED_CALL_ONE_RULE_ENABLED = 'true'; };
 function world(extra, autos) {
   store = new Map(Object.entries(clone(Object.assign({}, require('./lib/messaging-controls-open').OPEN_CONTROLS, {
@@ -221,6 +221,23 @@ async function thursday(o) {
   ok('a rep changed the phone on the card: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { phone: '(513) 555-0199' }) }));
   ok('no request on file for the number: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { attachedLeadId: 'B' }) }));
   ok('the request was another company\'s: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { companyId: 'oaks' }) }));
+  // 2026-12-30 (J-097): only the wording that names the missed-call text counts.
+  const V = require(path.join(FN, 'tcpa-consent.js'));
+  const named = Object.keys(V.CONSENT_TEXTS).filter((v) => /automated text if we miss a call/.test(V.CONSENT_TEXTS[v]));
+  ok('three wordings name the missed-call text', named.length === 3 && named.every((v) => /-v4-/.test(v)), named);
+  for (const v of Object.keys(V.CONSENT_TEXTS)) {
+    const both = { 'leads/A': Object.assign({}, LEAD, { tcpaConsentText: v }), 'contact_leads/r1': Object.assign({}, REQ, { tcpaConsentText: v }) };
+    const oldPath = R.planAutoText({ env: env0, call: cube, lead: both['leads/A'], nowMs: TUE });
+    if (named.includes(v)) {
+      world(both); await twilioMiss();
+      ok(v + ' names it: text, on both rules', sent.length === 1 && oldPath.send === true, oldPath.reason);
+    } else ok(v + ' never named it: a draft, and nothing on the old rule either', (await only(both)) && oldPath.send === false, oldPath);
+  }
+  ok('an unknown wording: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { tcpaConsentText: 'tcpa-v9-2030-01-01' }) }));
+  ok('no wording on file: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { tcpaConsentText: undefined }) }));
+  world({ 'leads/A': Object.assign({}, LEAD, { tcpaConsentText: 'tcpa-v2-2026-10-05' }), 'contact_leads/r0': Object.assign({}, REQ, { tcpaConsentText: 'tcpa-v2-2026-10-05' }) });
+  await twilioMiss();
+  ok('an old card whose newer request has the new wording: text', sent.length === 1);
   for (const v of ['tcpa-storm-alerts-v2-2026-10-05', 'tcpa-storm-alerts-v3-2026-10-15']) {
     ok(v + ' on the card: a draft', await only({ 'leads/A': Object.assign({}, LEAD, { tcpaConsentText: v }) }));
     ok(v + ' on the request: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { attachedLeadId: 'B' }), 'storm_alert_subscribers/s1': Object.assign({}, REQ, { tcpaConsentText: v }) }));

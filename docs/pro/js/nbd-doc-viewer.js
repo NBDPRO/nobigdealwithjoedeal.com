@@ -558,7 +558,8 @@
     if (!currentContext) return;
     // No product name or NBD fallback in a customer email (CRM audit
     // 2026-11-06, OR-F02): this body goes to the homeowner, for any tenant.
-    const subject = encodeURIComponent(currentContext.title || 'Document');
+    // emailSubject: only a paper for the insurer has one (claim-core.js emailSubject).
+    const subject = encodeURIComponent(currentContext.emailSubject || currentContext.title || 'Document');
     const body = encodeURIComponent(
       'See attached ' + (currentContext.title || 'document') + '.\n'
     );
@@ -769,6 +770,7 @@
       // embed gets blocked by Chrome/Brave and can freeze the renderer.
       pdfUrl: opts.url || null,
       title: opts.title || 'Document',
+      emailSubject: opts.emailSubject || '',
       filename: opts.filename || 'Document.pdf',
       leadId: opts.leadId || null,
       onSave: opts.onSave || null,
