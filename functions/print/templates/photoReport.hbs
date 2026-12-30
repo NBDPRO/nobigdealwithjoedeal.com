@@ -34,6 +34,9 @@
              decision made in one place, not re-derived per section here.
   toc[]      { title, count, note }
   meta[]     { label, value }   — property/claim key-value grid
+  details    { location, direction, dateTime }: only from the report builder (flag photoReportBuilder, 2026-12-29).
+             photo-report-gallery.js applyDetails has already taken out whatever is off; `direction` is on a photo
+             only then, and pairs[] may carry the rep's own caption in place of a location.
 
   Everything below degrades: an absent `opts` renders the D-4 document.
 --}}
@@ -124,18 +127,18 @@
 {{#if pairs.length}}{{#unless (eq opts.showPairs false)}}
 <section class="page-break ba-pair-section">
   <h2 class="keep-with-next">Before &amp; After</h2>
-  <p class="meta" style="margin-bottom: var(--s-4);">Side-by-side comparisons of the same locations at start and finish.</p>
+  <p class="meta" style="margin-bottom: var(--s-4);">{{#if details}}Before and after, side by side.{{else}}Side-by-side comparisons of the same locations at start and finish.{{/if}}</p>
   {{#each pairs}}
   <div class="ba-pair">
     <div class="ba-cell">
       <div class="ba-frame">
-        <img src="{{this.before.url}}" alt="Before — {{this.location}}">
+        <img src="{{this.before.url}}" alt="Before{{#if this.location}} — {{this.location}}{{/if}}">
         <div class="ba-stamp">Before</div>
       </div>
     </div>
     <div class="ba-cell">
       <div class="ba-frame">
-        <img src="{{this.after.url}}" alt="After — {{this.location}}">
+        <img src="{{this.after.url}}" alt="After{{#if this.location}} — {{this.location}}{{/if}}">
         <div class="ba-stamp after">After</div>
       </div>
     </div>
@@ -180,7 +183,7 @@
         </div>
         {{!-- The rep's scale reference ("chalk circle = 1 test square"),
              2026-12-17. Printed whenever it is set. --}}
-        {{#if this.scaleNote}}<div class="photo-loc pr-scale">Scale: {{this.scaleNote}}</div>{{/if}}
+        {{#if this.scaleNote}}<div class="photo-loc pr-scale">Scale: {{this.scaleNote}}</div>{{/if}}{{#if this.direction}}<div class="photo-loc">Facing {{this.direction}}</div>{{/if}}
         {{!-- What a person wrote on the photo: soft metal, test square and who counted (2026-12-29). --}}
         {{#if (eq ../../mode "adjuster")}}{{#each this.factLines}}<div class="photo-loc pr-fact">{{this}}</div>{{/each}}{{/if}}
         <div class="pr-tile-foot">
@@ -233,6 +236,14 @@
 </section>
 {{/if}}
 {{/each}}
+
+{{!-- ─────────── 7b. SHOTS SKIPPED, WITH THE REASON (photo-report.js _shotsNotTaken) ─────────── --}}
+{{#if notTaken.length}}
+<section class="avoid-break" style="margin-top: var(--s-6);">
+  <h2 class="keep-with-next">Photos not taken</h2>
+  {{#each notTaken}}<p class="pr-prose"><strong>{{this.shot}}</strong>: {{this.why}}</p>{{/each}}
+</section>
+{{/if}}
 
 {{!-- ─────────── 8. CLOSING NOTE ─────────── --}}
 {{#if notes.closing}}

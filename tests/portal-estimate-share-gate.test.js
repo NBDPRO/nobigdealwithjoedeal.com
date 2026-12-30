@@ -115,7 +115,7 @@ group('Rep side: the Share button persists the decision', () => {
 });
 
 group('Firestore lets the owner write the flag, and still protects provenance', () => {
-  const upd = RULES.match(/allow update: if \(isOwner\(resource\.data\.userId\)[\s\S]{0,400}?didNotChange\(\[([^\]]*)\]\)/);
+  const upd = RULES.match(/allow update: if \(+isOwner\(resource\.data\.userId\)[\s\S]{0,400}?didNotChange\(\[([^\]]*)\]\)/);
   assert('estimates update rule found', !!upd);
   if (upd) {
     assert('sharedWithHomeowner is NOT frozen (the rep must be able to set it)',

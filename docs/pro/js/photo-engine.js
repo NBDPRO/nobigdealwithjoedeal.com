@@ -60,6 +60,7 @@
  *   photo-report.js         — Homeowner/adjuster PDF generator
  *   photo-editor.js         — Annotation overlay tool
  *   photo-smart-ingest.js   — Pre-upload EXIF/GPS analysis
+ *   photo-fast.js           — Picks that stay, GPS pill, nearby job (flag fasterPhotos)
  *   photo-queue-store.js    — IndexedDB store behind the offline queue
  *   photo-queue-recovery.js — drains that store on dashboard boot
  *
@@ -1080,6 +1081,23 @@
     return lead ? (lead._stageKey || lead.stage || null) : null;
   }
 
+  // The words the Review & Tag sheet offers; photo-fast.js puts the same ones over the shutter.
+  const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
+  const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
+
+  /** photo-fast.js when its switch is on (flag fasterPhotos, 2026-12-29), else null. */
+  function _fast() {
+    const f = window.NBDPhotoFast;
+    return f && f.on() ? f : null;
+  }
+  /** captureContext, plus the damage picked for the shot: it rides the queue in `capture` like the rest. */
+  function _shotContext(tags, stage, geo, lead) {
+    const c = captureContext(tags, stage, geo, lead);
+    const damage = _fast() && _fast().damageOf(tags, QUICK_DAMAGE);
+    if (damage) c.damageType = damage;
+    return c;
+  }
+
   /**
    * One GPS reading for this camera session. Resolves to {lat,lng,accuracy,at}
    * or null (denied, unavailable, timed out). Never rejects. The browser shows
@@ -1116,10 +1134,11 @@
   // bursts: part() gives the tags and location the next shot is saved with, mount(modal) draws over the
   // viewfinder, shot(part, n) hears about each one saved (or, with -1, lost), done() replaces the tag-later sheet.
   async function openCamera(leadId, guide) {
+    // A siding or multi-trade job goes round the house first (roof-check-photos.js, flag guidedHouseWalk).
+    if (!guide && window.NBDRoofCheck && window.NBDRoofCheck.takeOver && window.NBDRoofCheck.takeOver(leadId)) return;
     const g = guide && typeof guide.part === 'function' ? guide : null;
+    const fast = _fast();
     const bursting = () => !!g || state.captureMode === 'burst';
-    state.currentLeadId = leadId;
-    injectStyles();
     // Burst count for THIS camera session (the done sheet reports it).
     let burstShots = 0;
     // One GPS reading per camera session — asked for here, when the camera
@@ -1131,6 +1150,10 @@
       state.sessionGeoPromise = _readSessionGeo();
     }
     const geoPromise = state.sessionGeoPromise;
+    // No job chosen: ask, with the customers near here. A shot with no job cannot be saved.
+    if (fast && !leadId) { leadId = await fast.pickJob(geoPromise); if (!leadId) return; }
+    state.currentLeadId = leadId;
+    injectStyles();
 
     const modal = document.createElement('div');
     modal.className = 'pe-modal';
@@ -1179,6 +1202,7 @@
       modal.querySelector('#cam-hint').hidden = true;
       g.mount(modal);
     }
+    if (fast) fast.mount(modal, { leadId, geo: geoPromise, where: QUICK_LOCATIONS, damage: QUICK_DAMAGE, guided: !!g });
 
     const video = modal.querySelector('#camera-video');
     const captureBtn = modal.querySelector('#capture-btn');
@@ -1255,7 +1279,8 @@
       // getUserMedia denied or unsupported — fall back to the iOS file
       // chooser with capture=environment so the user still gets a path
       // to take/select a photo instead of seeing the modal vanish.
-      const part = g ? g.part() : null;
+      // A walk that started by itself has no screen here to name the stop, so the photo is a plain one.
+      const named = g && !g.auto, part = named ? g.part() : null;
       modal.remove();
       if (g) g.done();
       const fallback = document.createElement('input');
@@ -1263,7 +1288,7 @@
       fallback.accept = 'image/*,.heic,.heif,.avif';
       fallback.capture = 'environment';
       fallback.multiple = true;
-      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (g) g.shot(part, r.held); });
+      fallback.onchange = (e) => _saveFallbackFiles(Array.from(e.target.files || []), leadId, part).then((r) => { if (named) g.shot(part, r.held); });
       // A picker opened from code needs a recent tap, and on an iPhone the
       // camera request above has usually used it up, so click() did nothing
       // there (2026-11-25 parity). In the installed app (where nbdConfirm
@@ -1329,7 +1354,7 @@
     // Capture photo
     captureBtn.onclick = async () => {
       // Read at the press: the rep may move to the next part while this shot is still being saved.
-      const part = g ? g.part() : null;
+      const part = g ? g.part() : (fast ? fast.part() : null);
       try {
         // Flash effect
         const flashEl = modal.querySelector('#cam-flash');
@@ -1410,8 +1435,6 @@
     modal.className = 'pe-modal';
     modal.id = 'photo-preview-modal';
 
-    const QUICK_LOCATIONS = ['Front Slope', 'Back Slope', 'Left Slope', 'Right Slope', 'Ridge', 'Valley', 'Eave', 'Gutter', 'Chimney', 'Interior'];
-    const QUICK_DAMAGE = ['Hail', 'Wind', 'Impact', 'Wear', 'Leak', 'Missing Shingles', 'Lifted', 'Cracked', 'Granule Loss', 'Flashing'];
     const QUICK_TYPE = ['Before', 'During', 'After', 'Close-Up', 'Overview', 'Measurement'];
 
     const reader = new FileReader();
@@ -1475,6 +1498,7 @@
       `;
 
       document.body.appendChild(modal);
+      if (_fast()) _fast().sheet(modal, leadId);
 
       // Rep-only tip when the note names a cause (never blocks Save).
       const descEl = modal.querySelector('#photo-description');
@@ -1534,7 +1558,7 @@
           preset: state.currentPreset,
           // Phase (a picked phase tag wins over the stage), the session GPS
           // fix and the on-site check — pinned now, carried by the queue.
-          capture: captureContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
+          capture: _shotContext(selectedTags, _stageOf(_lead), await _geoWithin(geoPromise, GEO_WAIT_MS), _lead)
         };
 
         let outcome = null;
@@ -1637,7 +1661,7 @@
   // Warn once per page that photos are held in memory only.
   let _burstMemoryWarned = false;
 
-  // `part` = { tags, location } on a guided shoot; otherwise a burst shot has neither.
+  // `part` = { tags, location } on a guided shoot or from the picks over the shutter; otherwise a burst shot has neither.
   async function _saveBurstShot(blob, leadId, geoPromise, part) {
     const tags = part && Array.isArray(part.tags) ? part.tags.slice() : [];
     const location = (part && part.location) || '';
@@ -1648,7 +1672,7 @@
       uploadId: generateId(),
       capturedAt: Date.now(),
       preset: state.currentPreset,
-      capture: captureContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
+      capture: _shotContext(tags, _stageOf(lead), await _geoWithin(geoPromise, GEO_WAIT_MS), lead)
     };
     let outcome = null;
     try {
@@ -1772,6 +1796,20 @@
     try { return JSON.parse(JSON.stringify(meta || {})); } catch (_) { return {}; }
   }
 
+  /** A refused write on a finished job's locked photo, in plain words (role-gate.js); any other error comes back as it was. */
+  async function _lockWords(e, photoId) {
+    const R = window.NBDRole;
+    if (!R || !R.explainLocked || !photoId || !window.doc || !window._db) return e;
+    return R.explainLocked(e, window.doc(window._db, 'photos', photoId));
+  }
+  /** The locked photo a queued editor save can never reach, or null. Saving a COPY is a new photo and still works. */
+  async function _editLockError(e, item) {
+    const edit = item && item.capture && item.capture.edit;
+    if (!edit || edit.mode === 'copy') return null;
+    const why = await _lockWords(e, edit.photoId);
+    return why && why.code === 'job-locked' ? why : null;
+  }
+
   /**
    * Apply one queued editor save. Throws on failure so the drain stops and
    * keeps the row (same contract as uploadPhotoToFirebase).
@@ -1870,18 +1908,206 @@
     const fakeItem = { uid: _currentUid(), leadId, capture: { edit } };
     const attempt = _applyQueuedEdit(blob, entry || fakeItem)
       .then(async () => { if (entry) await _dropItem(entry); return true; })
-      .catch((e) => {
+      .catch(async (e) => {
+        const locked = await _editLockError(e, entry || fakeItem);
+        if (locked) { if (entry) await _dropItem(entry); return locked; }
         if (entry) _inFlight.delete(_inFlightKey(entry));
         console.warn('[PhotoEngine] edit save failed, stays queued:', e && e.message);
         return false;
       });
+    const lockedOut = (r) => !!(r && r.code === 'job-locked');
+    if (!entry && lockedOut(await attempt)) return { status: 'refused', message: (await attempt).message };
     if (!entry) return (await attempt) ? { status: 'saved' } : { status: 'refused', message: 'Save failed — check your connection and try again' };
     const settled = await Promise.race([
       attempt,
       new Promise((r) => setTimeout(() => r('pending'), (o.waitMs != null ? o.waitMs : SAVE_CONFIRM_MS)))
     ]);
     if (settled === true) return { status: 'saved' };
+    if (lockedOut(settled)) return { status: 'refused', message: settled.message };
     return { status: outcome.durable ? 'held' : 'held-memory' };
+  }
+
+  // ============================================================================
+  // PICKED FILES THROUGH THE SAME QUEUE (2026-12-29)
+  //
+  // The camera held every shot on the phone before sending it. The file pickers
+  // did not, so a photo picked with no signal was lost. Every picker now goes
+  // through these: holdPicked() puts the file in the durable queue and claims it
+  // (a drain must not send it too), sendPicked() tries it once in front of the
+  // person and hands it back to the queue when there is no signal.
+  //
+  // The file is held and sent exactly as picked. It is never shrunk: it is the
+  // photo's original, its fingerprint (functions/photo-original.js) and its own
+  // date and GPS are evidence, and a canvas copy keeps none of them. The image
+  // pipeline makes the small copies the screens and customers see.
+  // ============================================================================
+
+  const PICK_MAX_BYTES = 15 * 1024 * 1024;       // storage.rules match /photos
+  const PICK_TYPES = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp', heic: 'heic', heif: 'heif', avif: 'avif', gif: 'gif' };
+  // After a try that got nowhere, the next picks go straight to the queue for
+  // this long instead of each waiting out its own try.
+  const PICK_NO_SIGNAL_MS = 20000;
+  let _pickStalledAt = 0;
+
+  /** The file with a type the server accepts (some pickers give none). Same bytes. */
+  function _pickedBlob(file) {
+    const type = String(file.type || '').toLowerCase();
+    const ext = (/\.([a-z0-9]+)$/i.exec(file.name || '') || [])[1] || '';
+    const known = Object.keys(PICK_TYPES).map((k) => 'image/' + PICK_TYPES[k]);
+    if (known.indexOf(type) !== -1) return file;
+    if (type && type !== 'image/jpg' && !(type === 'application/octet-stream' && PICK_TYPES[ext.toLowerCase()])) {
+      throw new Error('That file is not a photo this app can store');
+    }
+    return new Blob([file], { type: 'image/' + (PICK_TYPES[ext.toLowerCase()] || 'jpeg') });
+  }
+
+  /** Slope guess and camera heading from the photo (photo-smart-ingest.js), 4 s at most. */
+  function _slopeFromPhoto(blob, leadId) {
+    const read = async () => {
+      if (!window.PhotoSmartIngest && window.ScriptLoader && window.ScriptLoader.load) {
+        await window.ScriptLoader.load('js/photo-smart-ingest.js?v=2');
+      }
+      if (!window.PhotoSmartIngest || typeof window.PhotoSmartIngest.analyze !== 'function') return null;
+      const got = await window.PhotoSmartIngest.analyze(blob, _leadForCapture(leadId));
+      if (!got) return null;
+      const exif = {};
+      Object.keys(got.exif || {}).forEach((k) => { if (got.exif[k] !== undefined && got.exif[k] !== null) exif[k] = got.exif[k]; });
+      return { exif: Object.keys(exif).length ? exif : null, inferredLocation: got.inferredLocation || null };
+    };
+    return Promise.race([read(), new Promise((r) => setTimeout(r, 4000, null))]).catch(() => null);
+  }
+
+  async function _tryHold(h) {
+    let outcome = null;
+    try {
+      outcome = await enqueueForRetry({
+        blob: h.blob, leadId: h.leadId, tags: h.tags, description: h.description, location: '',
+        timestamp: h.shot.capturedAt, uploadId: h.shot.uploadId, preset: h.shot.preset, capture: h.shot.capture
+      });
+    } catch (e) {
+      console.warn('[PhotoEngine] could not hold a picked photo:', e && e.message);
+    }
+    h.entry = (outcome && outcome.entry) || null;
+    h.durable = !!(outcome && outcome.durable);
+    h.refused = (outcome && outcome.message) || 'The photo could not be saved on this phone';
+    if (h.entry) _inFlight.add(_inFlightKey(h.entry));
+  }
+
+  /**
+   * Put one picked file in the queue, claimed for sendPicked().
+   * @param opts {tags, description, phase, fields, slope}
+   *   phase   leave out: from the customer's stage. A value or null: exactly that.
+   *   fields  plain extra fields for the photo's record (strings: filename, jobId, ...)
+   *   slope   true: also guess the slope from the photo's own heading
+   * Throws for a file that could never upload (no customer, too large, not a photo).
+   */
+  async function holdPicked(leadId, file, opts) {
+    const o = opts || {};
+    if (!(file instanceof Blob)) throw new Error('Invalid file');
+    const preflight = _uploadPreflightError(leadId);
+    if (preflight) throw preflight;
+    if (file.size >= PICK_MAX_BYTES) throw new Error('That photo is too large (15 MB at most)');
+    const tags = Array.isArray(o.tags) ? o.tags.slice() : [];
+    const fields = {};
+    Object.keys(o.fields || {}).forEach((k) => { if (typeof o.fields[k] === 'string') fields[k] = o.fields[k]; });
+    if (file.name) fields.filename = String(file.name);
+    if (file.type) fields.type = String(file.type);
+    const capture = captureContext(tags, _stageOf(_leadForCapture(leadId)), null, null);
+    if (o.phase !== undefined) { capture.phase = o.phase || null; capture.phaseSource = o.phase ? 'tag' : null; }
+    capture.picked = { fields, slope: !!o.slope };
+    const h = {
+      leadId, tags, blob: _pickedBlob(file), description: o.description || '',
+      shot: { uploadId: generateId(), capturedAt: Date.now(), preset: state.currentPreset, capture }
+    };
+    await _tryHold(h);
+    return h;
+  }
+
+  /**
+   * Try a held photo once. Resolves to the photo's record when it is on the
+   * server, or { held: true, durable, id } when it stays on this phone and the
+   * queue will send it. Rejects only for a photo nothing could hold.
+   */
+  async function sendPicked(h, opts) {
+    const o = opts || {};
+    if (!h.entry) await _tryHold(h);   // the queue was full when it was picked; photos sent since made room
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const held = (error) => ({ held: true, durable: h.durable, id: h.shot.uploadId, error: error || null });
+    if (offline || (_pickStalledAt && Date.now() - _pickStalledAt < PICK_NO_SIGNAL_MS)) {
+      if (!h.entry) throw new Error(h.refused);
+      _inFlight.delete(_inFlightKey(h.entry));
+      _scheduleRetry(offline ? 'offline' : true);
+      return held();
+    }
+    const STALL_MS = window.__nbdPickStallMs || SAVE_CONFIRM_MS;
+    let beat = Date.now();
+    let settled = false;
+    const attempt = uploadPhotoToFirebase(h.blob, h.leadId, h.tags, h.description, '', Object.assign({}, h.shot, {
+      onProgress: (sent, total) => { beat = Date.now(); if (o.onProgress) o.onProgress(sent, total); }
+    })).then(async (photo) => {
+      _pickStalledAt = 0;
+      if (h.entry) await _dropItem(h.entry);
+      return { photo };
+    }).catch((e) => {
+      if (!h.entry) throw e;
+      _inFlight.delete(_inFlightKey(h.entry));
+      if (/retry-limit|network|unavailable/i.test(String((e && (e.code || e.message)) || ''))) _pickStalledAt = Date.now();
+      _markFailed(h.entry);
+      _scheduleRetry(true);
+      console.warn('[PhotoEngine] picked photo not sent, stays queued:', e && e.message);
+      return { error: e };
+    });
+    if (!h.entry) return (await attempt).photo;
+    // Storage retries a dead upload for ten minutes. The photo is already held,
+    // so once nothing has moved for a while say so; the try carries on behind.
+    const quiet = new Promise((resolve) => {
+      const look = () => {
+        if (settled) return;
+        if (Date.now() - beat >= STALL_MS) { _pickStalledAt = Date.now(); resolve({}); return; }
+        setTimeout(look, STALL_MS / 4);
+      };
+      setTimeout(look, STALL_MS / 4);
+    });
+    const res = await Promise.race([attempt, quiet]);
+    settled = true;
+    return res.photo || held(res.error);
+  }
+
+  /**
+   * Several picked files: every one is held first, so closing the app during
+   * the first upload loses none of the rest. Then they are sent one at a time.
+   * Resolves { photos, held, failed, memory, error, text, kind }; text and kind
+   * are the one toast to show.
+   */
+  async function uploadFiles(leadId, files, opts) {
+    const out = { photos: [], held: 0, failed: 0, memory: false, error: null };
+    const bad = (e) => { out.failed++; if (!out.error) out.error = e; console.warn('[PhotoEngine] picked photo not saved:', e && e.message); };
+    const list = [];
+    for (const f of Array.from(files || [])) {
+      try { list.push(await holdPicked(leadId, f, opts)); } catch (e) { bad(e); }
+    }
+    for (const h of list) {
+      try {
+        const r = await sendPicked(h, opts);
+        if (r.held) { out.held++; if (!r.durable) out.memory = true; } else out.photos.push(r);
+      } catch (e) { bad(e); }
+      if (opts && opts.onEach) opts.onEach(out.photos.length + out.held + out.failed);
+    }
+    if (out.photos.length) _kickDrain();
+    return Object.assign(out, pickedMessage(out));
+  }
+
+  /** What to tell the person about a batch of picked photos. */
+  function pickedMessage(r) {
+    const n = (k) => k + ' photo' + (k === 1 ? '' : 's');
+    const parts = [];
+    const sent = Array.isArray(r.photos) ? r.photos.length : (r.sent || 0);
+    if (sent) parts.push(n(sent) + ' uploaded.');
+    const one = r.held === 1;
+    if (r.held && r.memory) parts.push(n(r.held) + ' waiting for signal. Keep this page open until ' + (one ? 'it uploads.' : 'they upload.'));
+    else if (r.held) parts.push(n(r.held) + ' saved on this phone. ' + (one ? 'It uploads' : 'They upload') + ' when the app is open with signal.');
+    if (r.failed) parts.push(n(r.failed) + ' not saved' + (r.error && r.error.message ? ': ' + String(r.error.message).replace(/\.$/, '').slice(0, 120) : '') + '.');
+    return { text: parts.join(' '), kind: r.failed ? (sent || r.held ? 'warning' : 'error') : (r.held ? (r.memory ? 'warning' : 'info') : 'success') };
   }
 
   // ============================================================================
@@ -1965,6 +2191,20 @@
   // the row is exactly what the boot drain should retry.
   const _inFlight = new Set();
 
+  // Queue entries whose last try did not go through on this page, for the
+  // "photos waiting on this phone" notice (photo-queue-recovery.js status()).
+  // Kept in memory: after a reload the boot drain tries them all again anyway.
+  const _failed = new Set();
+  function _announceQueue() {
+    try { window.dispatchEvent(new CustomEvent('nbd:photo-queue')); } catch (_) {}
+  }
+  function _markFailed(entry) {
+    // With no signal at all nothing failed: the photo is only waiting.
+    if (!entry || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    _failed.add(_inFlightKey(entry));
+    _announceQueue();
+  }
+
   // How long the capture flow waits for an upload to confirm before telling
   // the rep the photo is held and handing the camera back. The photo is
   // already durable by then, so this only decides which true sentence to
@@ -2045,8 +2285,7 @@
           return {
             durable: false,
             queued: false,
-            message: 'Offline photo storage is full (' + store.MAX_ITEMS
-              + ' photos). Reconnect to upload before taking more.'
+            message: 'Photo storage on this phone is full. Reconnect to upload before taking more.'
           };
         }
         if (e && e.reason === 'quota') {
@@ -2119,11 +2358,13 @@
       catch (e) { console.warn('[PhotoEngine] could not drop queued photo:', e && e.message); }
     }
     _inFlight.delete(_inFlightKey(item));
+    _failed.delete(_inFlightKey(item));
     const q = state.uploadQueue || [];
     const idx = item && item.id != null
       ? q.findIndex((x) => x && x.id === item.id)
       : q.indexOf(item);
     if (idx !== -1) q.splice(idx, 1);
+    _announceQueue();
   }
 
   /**
@@ -2196,13 +2437,23 @@
               uploadId: item.uploadId || _legacyUploadId(item),
               capturedAt: item.timestamp,
               preset: item.preset,
-              capture: item.capture || null
+              capture: item.capture || null,
+              retry: true
             });
           }
           await _dropItem(item);
           sent++;
           removed++;
         } catch (e) {
+          // An edit made before the job was locked can never land: say so and drop it, or it would hold the queue for good.
+          const locked = (item.capture && item.capture.edit) ? await _editLockError(e, item) : null;
+          if (locked) {
+            await _dropItem(item);
+            removed++;
+            if (typeof showToast === 'function') showToast('A photo edit was not saved. ' + locked.message, 'info');
+            continue;
+          }
+          _markFailed(item);
           // The photo stays queued either way; nothing here deletes it.
           // Wave-1 field #7 (2026-11-14): this used to stop the whole drain on
           // ANY error, so one photo that always fails (a file the server
@@ -2423,7 +2674,7 @@
       throw preflight;
     }
 
-    const { ref, uploadBytes, getDownloadURL } = await import(
+    const { ref, uploadBytes, uploadBytesResumable, getDownloadURL } = await import(
       '/assets/vendor/firebase/10.12.2/firebase-storage.js'
     );
     const { doc, setDoc, updateDoc, getDoc, serverTimestamp } = await import(
@@ -2435,15 +2686,39 @@
     // comes from one pure derivation the tests can run directly.
     const ident = _uploadIdentity(uid, leadId, opts);
     const { uploadId, preset, photoPath, thumbPath } = ident;
+
+    // A photo taken from the queue may already be on the server: the app can be
+    // closed after the record was written and before the phone let go of the
+    // row. The record is written last, so if it is there, both files are too.
+    // Sending again would replace the original's file and, if the photo has
+    // been marked up since, point the record back at the unmarked picture.
+    // A record this phone wrote but the server has not confirmed does not count.
+    if (opts && opts.retry) {
+      const had = await getDoc(doc(window._db, 'photos', ident.photoId)).catch(() => null);
+      if (had && had.exists() && !(had.metadata && had.metadata.hasPendingWrites)) {
+        const landed = (typeof had.data === 'function' && had.data()) || {};
+        if (landed.storagePath) { delete state.photoCache[leadId]; return landed; }
+      }
+    }
     // The photo's own EXIF date + GPS (2026-11-09), read while the bytes fly.
     // ident.capturedAt (the device clock pinned at capture) stays the photo's
     // identity and the fallback; photo-exif.js loads only now, at upload.
     const exifPromise = _photoExif(blob, ident.capturedAt);
+    const picked = (opts && opts.capture && opts.capture.picked) || null; // a picked file (holdPicked)
+    const slopePromise = picked && picked.slope ? _slopeFromPhoto(blob, leadId) : null;
 
     try {
       // Upload main photo
       const photoRef = ref(window._storage, photoPath);
-      await uploadBytes(photoRef, blob);
+      if (opts && opts.onProgress && typeof uploadBytesResumable === 'function') {
+        await new Promise((resolve, reject) => {
+          uploadBytesResumable(photoRef, blob).on('state_changed',
+            (s) => { try { opts.onProgress(s.bytesTransferred, s.totalBytes); } catch (_) {} },
+            reject, () => resolve());
+        });
+      } else {
+        await uploadBytes(photoRef, blob);
+      }
       const photoUrl = await getDownloadURL(photoRef);
 
       // Generate and upload thumbnail. A photo this browser cannot decode
@@ -2485,7 +2760,11 @@
       // document instead of creating a second gallery entry for one photo.
       const photoId = ident.photoId;
       const ex = await exifPromise;
+      const slope = (slopePromise && await slopePromise) || {};
       const photoData = {
+        ...(picked ? { ...picked.fields, size: blob.size, date: serverTimestamp() } : {}),
+        ...(slope.exif && { exif: slope.exif }),
+        ...(slope.inferredLocation && { inferredLocation: slope.inferredLocation }),
         id: photoId,
         leadId,
         userId: uid,
@@ -2498,7 +2777,7 @@
         // the field stays absent rather than blocking an equality query.
         ...(window._userClaims && window._userClaims.companyId
           ? { companyId: window._userClaims.companyId }
-          : {}),
+          : (picked ? { companyId: uid } : {})),
         url: photoUrl,
         // Storage path for future-proof deletion. Without this, the
         // delete path has to parse the download URL — fragile and prone
@@ -2512,7 +2791,7 @@
         // — Photo Review still asks the rep to confirm a stage-stamped phase.
         phaseSource,
         description,
-        location,
+        location: location || (slope.inferredLocation && slope.inferredLocation.label) || '',
         quality: preset,
         width: blob.size > 0 ? 'auto' : 0,
         height: 'auto',
@@ -2537,7 +2816,9 @@
         // never read it; the reports print only "on-site", never coordinates.
         geoLocation: ex.geoLocation || _cap.geo || null,
         onSite: ex.geoLocation ? onSiteFor(ex.geoLocation, _leadForCapture(leadId))
-          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null)
+          : (typeof _cap.onSite === 'boolean' ? _cap.onSite : null),
+        // The damage picked at capture (photo-fast.js); absent without one, as before.
+        ...(_cap.damageType ? { damageType: _cap.damageType } : {})
       };
 
       // A stable doc id makes the retry idempotent — but it also means the
@@ -2891,6 +3172,8 @@
 
       if (photoSnap.exists()) {
         const photo = photoSnap.data();
+        // A finished job's photo is locked: stop before its file is touched.
+        if (photo.jobLock) throw Object.assign(new Error((window.NBDRole && window.NBDRole.JOB_LOCKED) || 'This job is locked.'), { code: 'job-locked' });
 
         // Delete from storage. The Firebase Storage SDK can construct a
         // Reference directly from a download URL via `ref(storage, url)`,
@@ -2984,10 +3267,21 @@
     // Returns { durable, queued, entry } — see the function body for the
     // durable-vs-memory-fallback and queue-full/quota messaging contract.
     enqueueForRetry,
+    // 2026-12-29: every file picker goes through the same queue (see holdPicked).
+    holdPicked,
+    sendPicked,
+    uploadFiles,
+    pickedMessage,
+    // For the waiting notice: photos only this page holds, tries that failed,
+    // and whether a queue pass is running now.
+    queueState: () => {
+      const uid = _currentUid();
+      return { memory: (state.uploadQueue || []).filter((x) => x && x.id == null && x.uid === uid).length, failed: _failed.size, sending: _draining };
+    },
     // 2026-10-04: photo-editor saves ride the same durable queue.
     enqueueEdit,
     // Pure capture helpers, exposed for tests and for the report engines.
-    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M },
+    _capture: { phaseForStage, phaseFromTags, haversineMeters, onSiteFor, captureContext, ON_SITE_RADIUS_M, finiteLatLng: _finiteLatLng, GEO_MAX_ACCURACY_M },
     // Caption cause-word check (2026-12-17), exposed for tests.
     captionCauseWords,
     // Burst internals, exposed for the behavioural suite
@@ -3014,11 +3308,12 @@
     getStagedPhotos,
     clearStagedPhotos,
     deletePhoto: deletePhotoFromFirebase,
+    // One picked file. Resolves to the photo's record, or { held: true, ... }
+    // when it stays on this phone until there is signal (sendPicked).
     uploadFromFile: async (leadId, file, tags = [], description = '') => {
-      if (!(file instanceof Blob)) {
-        throw new Error('Invalid file');
-      }
-      return uploadPhotoToFirebase(file, leadId, tags, description, '');
+      const photo = await sendPicked(await holdPicked(leadId, file, { tags, description }));
+      if (!photo.held) _kickDrain();
+      return photo;
     },
     // Writes `phase` alongside `tags`, because phase is DERIVED from tags and
     // was only ever computed at upload time (see uploadPhotoToFirebase). Tagging
@@ -3052,14 +3347,16 @@
           if (cur.phaseSource === 'stage' && cur.phase) { await updateDoc(ref, { tags }); return; }
         } catch (_) { /* unreadable: fall through to the old behaviour */ }
       }
-      await updateDoc(ref, { tags, phase, phaseSource: phase ? 'tag' : null });
+      try { await updateDoc(ref, { tags, phase, phaseSource: phase ? 'tag' : null }); }
+      catch (e) { throw await _lockWords(e, photoId); }
     },
     updatePhotoDescription: async (photoId, description) => {
       if (!window._db) throw new Error('Firestore not initialized');
       const { doc, updateDoc } = await import(
         '/assets/vendor/firebase/10.12.2/firebase-firestore.js'
       );
-      await updateDoc(doc(window._db, 'photos', photoId), { description });
+      try { await updateDoc(doc(window._db, 'photos', photoId), { description }); }
+      catch (e) { throw await _lockWords(e, photoId); }
     },
 
     // Internal methods (prefixed with _)

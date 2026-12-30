@@ -142,10 +142,24 @@ function world(o) {
 
   // ── the PDF engine (html2pdf) stand-in: same calls, same cover element, same hidden download link ──
   const build = o.build || {};
+  // The jsPDF document the engine leaves behind: a Letter page in mm. What is written on it is kept in made.words.
+  const pdfPages = (made, total, throws) => {
+    let at = total;
+    made.words = [];
+    return {
+      internal: { pageSize: { getWidth: () => 215.9, getHeight: () => 279.4 } },
+      getNumberOfPages() { if (throws) throw new Error('no page list'); return total; },
+      setPage(n) { at = n; }, setFont() {}, setFontSize() {}, setTextColor() {},
+      text(words, x, y, how) { made.words.push({ page: at, words, x, y, align: how && how.align }); },
+    };
+  };
   function html2pdf() {
     const prop = {};
-    const run = (kind) => new Promise((resolve, reject) => {
-      const made = { kind, html: prop.src && prop.src.html, left: prop.src && prop.src.left, opt: prop.opt, container: prop.container || { offsetWidth: 741, offsetHeight: 980 * (build.pages || 2) } };
+    let made = null;
+    // toPdf() draws the document (the cover, the wait, a failure); save() / outputPdf() then only hand it over, and
+    // draw it themselves when nothing is drawn yet, as the real engine does.
+    const draw = () => new Promise((resolve, reject) => {
+      made = { kind: null, html: prop.src && prop.src.html, left: prop.src && prop.src.left, opt: prop.opt, container: prop.container || { offsetWidth: 741, offsetHeight: 980 * (build.pages || 2) } };
       log.builds.push(made);
       const cover = doc.createElement('div');
       cover.className = 'html2pdf__overlay';
@@ -154,22 +168,28 @@ function world(o) {
       const finish = () => {
         if (build.fails) { reject(new Error('canvas too large')); return; }   // the real engine leaves its cover behind
         cover.remove();
-        if (kind !== 'save') { resolve(new Blob([BUILT], { type: 'application/pdf' })); return; }
-        const a = doc.createElement('a');
-        a.href = 'blob:' + ORIGIN + '/built';
-        a.download = prop.opt.filename;
-        a.click();
-        resolve();
+        prop.pdf = pdfPages(made, build.pages || 2, build.pagesThrow);
+        resolve(worker);
       };
       if (build.never) return;
       if (build.ms) clock.setTimeout(finish, build.ms); else finish();
     });
+    const run = async (kind) => {
+      if (!prop.pdf) await draw();
+      made.kind = kind;
+      if (kind !== 'save') return new Blob([BUILT], { type: 'application/pdf' });
+      const a = doc.createElement('a');
+      a.href = 'blob:' + ORIGIN + '/built';
+      a.download = prop.opt.filename;
+      a.click();
+    };
     const worker = {
       prop,
       set(opt) { prop.opt = Object.assign({}, prop.opt, opt); return worker; },
       from(src) { prop.src = src; return worker; },
       // The real engine lays the document out at the width of a Letter page less its margins (741 px); a page is 980 px tall.
       toContainer() { log.laidOut++; prop.container = { offsetWidth: 741, offsetHeight: 980 * (build.pages || 2) }; return Promise.resolve(worker); },
+      toPdf() { return prop.pdf ? Promise.resolve(worker) : draw(); },
       save() { return run('save'); },
       outputPdf(type) { return run('outputPdf:' + type); },
     };
@@ -507,6 +527,21 @@ const saysDownload = (w) => w.log.toasts.some((t) => /download/i.test(t.msg)) ||
     const labels = w.footer();
     if (PLATFORMS[platform].ios) ok(platform + ': Save to Customer, Email, Share PDF, Preview PDF', sameFooter(labels, IPHONE_FOOTER), JSON.stringify(labels));
     else ok(platform + ': Save to Customer, Email, Print, Download PDF (as today)', sameFooter(labels, DESKTOP_FOOTER), JSON.stringify(labels));
+  });
+  }
+  // Page numbers (2026-12-29): the PDF engine's pages carry none, so the viewer writes them before the file is handed over.
+  for (const [platform, button] of [['desktopTab', 'Download PDF'], ['iphoneTab', 'Download PDF'], [undefined, 'Share PDF']]) {
+  await scene(async () => {
+    const who = (platform || 'installed iPhone') + ', ' + button, setUp = (build) => world(Object.assign({ build }, platform ? { platform } : {}));
+    const made = async (build) => { const w = setUp(build); w.openDoc(); w.tap(w.btn(button)); await w.pass(3000); return w; };
+    const four = await made({ pages: 4 }), words = four.log.builds[0].words;
+    ok(who + ': a 4-page PDF says "Page 1 of 4" to "Page 4 of 4", each on its own page', words.map((x) => x.page + ':' + x.words).join('|') === '1:Page 1 of 4|2:Page 2 of 4|3:Page 3 of 4|4:Page 4 of 4', JSON.stringify(words));
+    ok(who + ': ...in the empty 10 mm margin at the bottom right', words.every((x) => x.align === 'right' && x.x === 205.9 && x.y > 269.4 + 3 && x.y < 279.4), JSON.stringify(words));
+    ok(who + ': ...and it is drawn once', four.log.builds.length === 1 && four.log.linkClicks.length + four.log.shares.length === 1);
+    const one = await made({ pages: 1 });
+    ok(who + ': a one-page PDF has no number', one.log.builds.length === 1 && one.log.builds[0].words.length === 0, JSON.stringify(one.log.builds[0].words));
+    const odd = await made({ pages: 4, pagesThrow: true });
+    ok(who + ': if the pages cannot be numbered, the PDF is still made', odd.log.linkClicks.length + odd.log.shares.length === 1 && !/failed/i.test(odd.pill().text), odd.pill().text);
   });
   }
   await scene(async () => {

@@ -11,13 +11,24 @@
  * NBDFlags reports its flag on:
  *
  *   bulkCloseStaleLeads → staleleads          (js/stale-leads-cleanup.js)
+ *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
+ *                                              test square counted by hand, on the photo itself, 2026-12-29; the
+ *                                              photo editor and the photo report load it on the customer page)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   reputationLoop      → reputation          (js/reputation.js)
+ *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
+ *                                              them, 2026-12-29; the customer page's Conversation section is
+ *                                              loaded by customer-calls.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
+ *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
+ *                                              the customer page loads it from customer-calls.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
+ *                                              against reviews by month, on the Reputation screen; it also needs
+ *                                              reputationLoop, 2026-12-29)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -40,9 +51,15 @@
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
- *   roofCheckPhotos     → roofcheck           (js/roof-check-photos.js: the photos a
+ *   roofCheckPhotos     → roofcheck           (js/photo-lists-data.js, js/roof-check-photos.js: the photos a
  *                                              roof check needs, by slope and part, on the job's Photos tab,
  *                                              2026-12-28)
+ *   jobPhotoLists       → photolists          (the same two files, and js/photo-lists-settings.js: six photo
+ *                                              lists, the right one on each job, and the company's own
+ *                                              version of each in Settings > Company, 2026-12-29)
+ *   guidedHouseWalk     → housewalk           (js/photo-lists-data.js, js/house-walk.js,
+ *                                              js/roof-check-photos.js: a guided walk around the outside of the
+ *                                              house, stop by stop, over the camera, 2026-12-29)
  *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
  *                                              wrong to the job template proposal in the
  *                                              customer's email, J-075, 2026-12-26)
@@ -55,9 +72,17 @@
  *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
- *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
- *                                              test square counted by hand, on the photo itself, 2026-12-29; the
- *                                              photo editor and the photo report load it on the customer page)
+ *   serviceAreaAndWindows → servicearea       (js/service-area.js: "about N miles away" on online leads outside the
+ *                                              service area, and its settings, 2026-12-29; the customer page loads it,
+ *                                              and js/arrival-window.js, from customer-tasks-ui.js)
+ *
+ *   estimateRecord      → estimaterecord      (js/change-order-paper.js, js/estimate-record-logic.js, js/estimate-record.js:
+ *                                              a signed estimate opens locked, estimates keep a change log, and
+ *                                              Catch up lists change orders on no invoice, 2026-12-29; the
+ *                                              customer page loads them from production.js)
+ *   fasterPhotos        → photofast           (js/photo-fast.js: picks that stay from shot to shot, a GPS pill, the
+ *                                              job near you, and picked photos sorted by where they were taken,
+ *                                              2026-12-29; the customer page loads it from its photo picker)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -76,11 +101,15 @@
   // opportunities cards extend it. estimate-followups.js (the Home card both
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
+    softmetal: ['js/photo-soft-metal.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
+    conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
+    calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -98,19 +127,27 @@
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
-    roofcheck: ['js/roof-check-photos.js?v=1'],
+    roofcheck: ['js/photo-lists-data.js?v=1', 'js/roof-check-photos.js?v=1'],
+    photolists: ['js/photo-lists-data.js?v=1', 'js/photo-lists-settings.js?v=1', 'js/roof-check-photos.js?v=1'],
+    housewalk: ['js/photo-lists-data.js?v=1', 'js/house-walk.js?v=1', 'js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],
-    softmetal: ['js/photo-soft-metal.js?v=1']
+    estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
+    servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1'],
+    photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
+    photoSoftMetal: 'softmetal',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     speedToLead: 'speedtolead',
+    customerConversation: 'conversation',
     reputationLoop: 'reputation',
+    callOutcomes: 'calloutcomes',
     estimateFollowBoard: 'estimatefollowboard',
+    reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     productLibraryQxo: 'productcatalog',
@@ -121,11 +158,15 @@
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
     roofCheckPhotos: 'roofcheck',
+    jobPhotoLists: 'photolists',
+    guidedHouseWalk: 'housewalk',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage',
-    photoSoftMetal: 'softmetal'
+    estimateRecord: 'estimaterecord',
+    serviceAreaAndWindows: 'servicearea',
+    fasterPhotos: 'photofast'
   };
   var requested = {};
 
