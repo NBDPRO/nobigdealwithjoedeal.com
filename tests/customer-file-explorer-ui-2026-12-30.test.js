@@ -303,7 +303,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await list('photos-shared');
     ok('the shared set holds the shared one', (await rows()).join() === 'Finished ridge SHARED');
     await list('photos');
-    await s.pg.locator('.cfe-file', { hasText: 'Sample photo 128' }).click();
+    await s.pg.locator('.cfe-file', { hasText: 'Sample photo 127' }).click();
     await s.pg.locator('.cfe-pre [data-action="toggleHomeownerShare"]').click();
     await s.pg.locator('#nbd-dialog-cancel').click();
     await s.pg.waitForTimeout(300);
