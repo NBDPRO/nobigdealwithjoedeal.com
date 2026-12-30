@@ -1,11 +1,12 @@
 /**
  * customer-share-panel.js — what this customer can see right now (J-127 items
- * 1 and 4, J-128 C5, 2026-12-30). Fetched by customer-bootstrap.module.js
+ * 1, 2, 4 and J-128 C5, 2026-12-30). Fetched by customer-bootstrap.module.js
  * through ScriptLoader once the lead is painted, so it costs no boot time.
  *
  * Under the action bar: is the customer's link live and until when, "Turn off
  * link", what no longer agrees between the stage and the job's records, and the
- * signed papers their page lists (each can be hidden).
+ * signed papers their page lists (each can be hidden). On each estimate row:
+ * whether the customer can see it, and the switch.
  *
  * All of it comes from getPortalStatus (functions/portal-share.js), which reads
  * the same rules the customer's page uses. Looking at it makes no link and
@@ -64,6 +65,19 @@
       + (papers.length ? '<p class="csp-head">Signed papers the customer can open</p><ul class="csp-papers">' + papers.map(paperLine).join('') + '</ul>' : '');
   }
 
+  /** Pure: one estimate row's line. */
+  function estimateHtml(id, e) {
+    var btn = function (to, text) { return '<button type="button" class="cbx-mini cbx-mini-nw" data-csp="estimate" data-id="' + esc(id) + '" data-to="' + to + '">' + text + '</button>'; };
+    if (e.signed) return '<span class="csp-chip is-on">Visible to customer</span><span class="csp-where">Signed. It stays on their page as their record.</span>';
+    if (!e.shown) return '<span class="csp-chip">Hidden from customer</span><span class="csp-where">' + (e.stopped ? 'You stopped sharing it. Its link and signing are off.' : '') + '</span>' + btn('1', 'Show to customer');
+    var where = e.replaced ? 'Its work is already signed on another estimate, so it can’t be signed.'
+      : e.waiting ? 'Out for signature.'
+        : e.place === 'main' ? 'The main estimate on their page. They can read it; Send for Signature asks them to sign.'
+          : e.place === 'beside' ? 'Also listed on their page. They can read it; Send for Signature asks them to sign.'
+            : 'Not listed on their page. It opens only from its own link.';
+    return '<span class="csp-chip is-on">Visible to customer</span><span class="csp-where">' + where + '</span>' + btn('0', 'Stop sharing');
+  }
+
   // ── drawing ───────────────────────────────────────────────────────────
   function box() {
     var el = document.getElementById(BOX);
@@ -86,6 +100,20 @@
     var el = box();
     if (!el || !state || forLead !== window._customerId) return;
     el.innerHTML = html(state);
+    var list = document.getElementById('estimateList');
+    if (!list) return;
+    if (!list._cspWired) { list._cspWired = true; list.addEventListener('click', onClick, true); }
+    var rows = list.querySelectorAll('.nbd-est-row');
+    for (var i = 0; i < rows.length; i++) {
+      var old = rows[i].querySelector('.csp-est');
+      if (old) old.remove();
+      var id = rows[i].getAttribute('data-est-id'), e = state.estimates && state.estimates[id];
+      if (!e) continue;
+      var line = document.createElement('div');
+      line.className = 'csp-est';
+      line.innerHTML = estimateHtml(id, e);
+      (rows[i].firstElementChild || rows[i]).appendChild(line);
+    }
   }
 
   async function refresh() {
@@ -125,11 +153,13 @@
   async function onClick(ev) {
     var b = ev.target && ev.target.closest && ev.target.closest('[data-csp]');
     if (!b) return;
-    ev.preventDefault();
+    ev.preventDefault(); ev.stopPropagation();   // the row itself opens the estimate
     var what = b.getAttribute('data-csp'), leadId = window._customerId, to = b.getAttribute('data-to') === '1', id = b.getAttribute('data-id');
     if (what === 'retry') { refresh(); return; }
     if (window.NBDRole && window.NBDRole.guard && !window.NBDRole.guard()) return;
     if (what === 'off' && (await ask(TURN_OFF)) !== true) return;
+    if (what === 'estimate' && !to && (await ask('Stop sharing this estimate?\n\nIt leaves the customer’s page, its own link stops, and a signing request that is still open is closed. You can show it again later.')) !== true) return;
+    if (what === 'estimate' && to && (await ask('Show this estimate to the customer?\n\nThey can read it on their page. This doesn’t ask them to sign: use Send for Signature for that.')) !== true) return;
     b.disabled = true;
     try {
       if (what === 'off') {
@@ -138,6 +168,8 @@
         toast(r && r.revoked ? 'The customer’s link is off' : 'There was no live link', 'success');
       } else {
         await call('setPortalVisibility', { leadId: leadId, kind: what, id: id, visible: to });
+        var est = what === 'estimate' && (window._customerEstimates || []).find(function (x) { return x && String(x.id) === id; });
+        if (est) { est.customerHidden = !to; if (to) est.sharedWithHomeowner = true; }
         toast(to ? 'The customer can see it now' : 'The customer can’t see it any more', 'success');
       }
     } catch (e) {
@@ -149,8 +181,9 @@
 
   window.addEventListener('nbd:data-refreshed', function (e) {
     var src = e && e.detail && e.detail.source;
+    if (src === 'estimates') setTimeout(paint, 0);
     if (src === 'estimates' || src === 'share-recorded') soon();
   });
 
-  window.NBDSharePanel = { refresh: refresh, paint: paint, html: html, forgetLinks: forgetLinks, TURN_OFF: TURN_OFF };
+  window.NBDSharePanel = { refresh: refresh, paint: paint, html: html, estimateHtml: estimateHtml, forgetLinks: forgetLinks, TURN_OFF: TURN_OFF };
 })();

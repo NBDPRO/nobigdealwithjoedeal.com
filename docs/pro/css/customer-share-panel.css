@@ -13,7 +13,11 @@
 .csp-papers { list-style: none; margin: 4px 0 0; padding: 0; }
 .csp-papers li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
 .csp-papers li span { min-width: 0; overflow-wrap: anywhere; }
+.csp-est { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.csp-chip { padding: 1px 8px; border: 1px solid var(--br); border-radius: var(--ui-radius-pill, 999px); color: var(--m); font-weight: 700; white-space: nowrap; }
+.csp-chip.is-on { border-color: var(--green); color: var(--ui-success-text, var(--green)); }
+.csp-where { color: var(--m); }
 @media (max-width: 640px) {
-  .csp-btn.csp-btn { min-height: 40px; }
+  .csp-btn.csp-btn, .csp-est .cbx-mini.cbx-mini { min-height: 40px; }
   .csp-link .csp-btn { margin-left: 0; }
 }

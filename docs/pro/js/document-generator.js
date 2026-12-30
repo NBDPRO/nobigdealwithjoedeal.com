@@ -1533,7 +1533,8 @@ window.NBDDocGen = {
     // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
     if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
     if (sendOpts && sendOpts.validThrough) payload.validThrough = sendOpts.validThrough;   // the last day the rep picked (send-term.js)
-    const res = await window._httpsCallable(window._functions, 'createSignRequest')(payload);
+    const fn = window._httpsCallable(window._functions, 'createSignRequest');
+    const res = window.NBDSendTerm ? await window.NBDSendTerm.sending(fn, payload) : await fn(payload);
     return res && res.data;
   },
 

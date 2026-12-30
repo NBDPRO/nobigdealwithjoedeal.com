@@ -3955,7 +3955,7 @@
       // 2026-11-14 review M2) — mark it shared before handing the link out,
       // or the customer would get "Estimate not available".
       try {
-        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, sharedAt: window.serverTimestamp() });
+        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, customerHidden: false, sharedAt: window.serverTimestamp() });
       } catch (e) { toast('Could not share the estimate — try again', 'error'); return; }
 
       var shared = false;

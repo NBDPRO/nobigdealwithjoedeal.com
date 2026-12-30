@@ -1,29 +1,36 @@
 /**
  * portal-share.js — what this customer can see right now, for the rep, and the
- * switch that takes a signed paper off their page (J-127 items 1 and 4, J-128
- * C5, 2026-12-30).
+ * switch that takes an estimate or a signed agreement off their page
+ * (J-127 items 1, 2, 4 and J-128 C5, 2026-12-30).
  *
- *   getPortalStatus      read only. Is a link live and until when, which signed
- *                        papers their page lists, how many photos are shared,
- *                        and what in the CRM no longer agrees (the stage says
- *                        one thing, the dates and signatures another). It makes
- *                        no link, marks nothing viewed and changes no record.
- *   setPortalVisibility  shows or hides one signed paper.
+ *   getPortalStatus      read only. Is a link live and until when, which
+ *                        estimates the customer can open and where each one
+ *                        shows, which signed papers their page lists, and what
+ *                        in the CRM no longer agrees (the stage says one thing,
+ *                        the dates and signatures another). It makes no link,
+ *                        marks nothing viewed and changes no record.
+ *   setPortalVisibility  shows or hides one estimate or one signed paper.
  *
  * Every answer comes from the code the customer's page itself uses
- * (signing-records.js, portal-after-signing.js, homeowner-progress.js,
- * portal-authz.js), so this panel and the page cannot disagree.
+ * (signing-records.js isShared, portal-after-signing.js pickPortalEstimate and
+ * estimatesBeside, homeowner-progress.js, portal-authz.js), so this panel and
+ * the page cannot disagree about what is shown.
+ *
+ * Hiding never touches a signed estimate: that is the customer's own record of
+ * what they agreed to. An unsigned one leaves the page, its own link stops, and
+ * an open signing request for it is closed. One half signed by a co-owner is
+ * refused here; it is ended from the e-sign list, where the rep sees who signed.
  */
 'use strict';
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const { CORS_ORIGINS } = require('./handlers/_shared');
 const { canManageLead, portalTenant, recordInPortalTenant, portalLinkRefusal, leadIsGone } = require('./portal-authz');
 const PAS = require('./portal-after-signing');
-const SR = require('./signing-records');
+const SWK = require('./signed-work');
 const ProductionFlow = require('./production-flow-logic');
 const { resolveHomeownerProgress } = require('./homeowner-progress');
 const { signedTitle } = require('./portal-doc-policy');
@@ -31,6 +38,7 @@ const { signedTitle } = require('./portal-doc-policy');
 const READ_LIMIT = 200;
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : (v instanceof Date ? v.getTime() : 0));
+const priceOf = (e) => Number(e.grandTotal ?? e.total ?? e.amount) || 0;
 
 /** What the rep reads when the job's records say more than its stage does. */
 const WARN = Object.freeze({
@@ -51,6 +59,29 @@ function linkState(tokens, lead, nowMs) {
   }
   const ends = live.map((t) => ms(t.expiresAt)).filter(Boolean);
   return { live: true, count: live.length, expiresAtMs: ends.length ? Math.max(...ends) : null, turnedOffAtMs: null, everMade: true };
+}
+
+/** Pure. Every estimate on the record: can the customer open it, and where does it show? */
+function estimateStates(d) {
+  const byNewest = d.estimates.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+  const main = PAS.pickPortalEstimate(byNewest, SWK.isShared, d.deals);
+  const beside = new Set(PAS.estimatesBeside(byNewest, SWK.isShared, main, d.deals).slice(0, PAS.BESIDE_MAX).map((e) => e.id));
+  const replaced = SWK.replacedIds(d, d.jobStartMs);
+  const accepted = new Set(d.deals.filter(PAS.dealIsAccepted).map((x) => x.estimateId).filter(Boolean));
+  const out = {};
+  for (const e of byNewest) {
+    const shown = SWK.isShared(e), signed = PAS.estimateIsSigned(e) || accepted.has(e.id);
+    out[e.id] = {
+      shown,
+      // main = the one on their project page; beside = also listed there; link = opens only from its own link.
+      place: !shown ? null : (main && main.id === e.id ? 'main' : beside.has(e.id) ? 'beside' : 'link'),
+      signed,
+      waiting: e.signatureStatus === 'sent' || e.signatureStatus === 'viewed',
+      replaced: !signed && replaced.has(e.id),
+      stopped: e.customerHidden === true && !signed,
+    };
+  }
+  return out;
 }
 
 /** Pure. The signed e-sign papers the customer's page lists, by the name they read there. */
@@ -89,21 +120,22 @@ exports.getPortalStatus = onCall(OPTS, async (request) => {
   const { db, leadId, lead } = await caller(request, 'getPortalStatus');
   const tenant = portalTenant({ ownerUid: lead.userId, companyId: lead.companyId || null }, lead);
   const [d, toks, invs, photos] = await Promise.all([
-    SR.load(db, (x) => x.get(), leadId, lead, lead.userId),
+    SWK.load(db, (x) => x.get(), leadId, lead, lead.userId),
     db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get(),
     db.collection('invoices').where('leadId', '==', leadId).limit(READ_LIMIT).get(),
     db.collection('photos').where('leadId', '==', leadId).where('sharedWithHomeowner', '==', true).limit(READ_LIMIT).get(),
   ]);
-  // The estimate on their page (portal.js picks it the same way).
-  const main = PAS.pickPortalEstimate(d.estimates.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt)), SR.isShared, d.deals);
+  const estimates = estimateStates(d);
+  const mainId = Object.keys(estimates).find((id) => estimates[id].place === 'main');
   const hp = resolveHomeownerProgress(lead, {
     invoices: invs.docs.map((x) => x.data() || {}).filter((i) => recordInPortalTenant(i, ['createdBy'], tenant)),
-    repName: '', today: ProductionFlow.nyDate(Date.now()), estimate: main || null,
+    repName: '', today: ProductionFlow.nyDate(Date.now()), estimate: d.estimates.find((e) => e.id === mainId) || null,
     signed: PAS.jobIsSigned({ lead, estimates: d.estimates, deals: d.deals, envelopes: d.envelopes, documents: d.documents }),
   });
   const shared = photos.docs.map((x) => Object.assign({ id: x.id }, x.data()));
   return {
     link: linkState(toks.docs.map((x) => x.data() || {}), lead, Date.now()),
+    estimates,
     papers: signedPapers(d.envelopes),
     step: hp.currentLabel,
     warnings: warningsFor(hp),
@@ -113,21 +145,61 @@ exports.getPortalStatus = onCall(OPTS, async (request) => {
 });
 
 exports.setPortalVisibility = onCall(OPTS, async (request) => {
-  const { db, leadId, lead } = await caller(request, 'setPortalVisibility');
+  const { uid, db, leadId, lead } = await caller(request, 'setPortalVisibility');
   const { kind, id, visible } = request.data;
-  if (!okId(id) || typeof visible !== 'boolean' || kind !== 'paper') {
+  if (!okId(id) || typeof visible !== 'boolean' || (kind !== 'estimate' && kind !== 'paper')) {
     throw new HttpsError('invalid-argument', 'kind, id and visible required');
   }
   const tenant = portalTenant({ ownerUid: lead.userId, companyId: lead.companyId || null }, lead);
-  const ref = db.doc(`esign_envelopes/${id}`);
-  const s = await ref.get(), env = s.exists ? (s.data() || {}) : null;
-  if (!env || env.leadId !== leadId || env.deleted === true || env.status !== 'completed' || !recordInPortalTenant(env, ['ownerUid'], tenant)) {
-    throw new HttpsError('not-found', 'That signed document is not on this customer.');
+  const mine = (r, fields) => r && r.leadId === leadId && r.deleted !== true && recordInPortalTenant(r, fields, tenant);
+
+  if (kind === 'paper') {
+    const ref = db.doc(`esign_envelopes/${id}`);
+    const s = await ref.get(), env = s.exists ? (s.data() || {}) : null;
+    if (!mine(env, ['ownerUid']) || env.status !== 'completed') throw new HttpsError('not-found', 'That signed document is not on this customer.');
+    await ref.update({ customerHidden: !visible });
+    logger.info('[portal-share] signed paper', { leadId, id, visible });
+    return { ok: true, visible };
   }
-  await ref.update({ customerHidden: !visible });
-  logger.info('[portal-share] signed paper', { leadId, id, visible });
-  return { ok: true, visible };
+
+  const ref = db.doc(`estimates/${id}`);
+  const s = await ref.get(), est = s.exists ? (s.data() || {}) : null;
+  if (!mine(est, ['userId'])) throw new HttpsError('not-found', 'That estimate is not on this customer.');
+
+  if (visible) {
+    if (!(priceOf(est) > 0)) throw new HttpsError('failed-precondition', 'This estimate has no price yet. Finish it before you show it to the customer.');
+    await ref.update({ sharedWithHomeowner: true, sharedAt: FieldValue.serverTimestamp(), customerHidden: false });
+    logger.info('[portal-share] estimate shown', { leadId, id });
+    return { ok: true, visible: true };
+  }
+
+  const refuseSigned = () => { throw new HttpsError('failed-precondition', 'This estimate is signed. It stays on the customer’s page as their record of what they agreed to.'); };
+  const deals = (await db.collection('deal_rooms').where('leadId', '==', leadId).limit(READ_LIMIT).get()).docs.map((x) => x.data() || {});
+  if (PAS.estimateIsSigned(est) || deals.some((x) => x.estimateId === id && PAS.dealIsAccepted(x) && recordInPortalTenant(x, ['userId'], tenant))) refuseSigned();
+  const envs = (await db.collection('esign_envelopes').where('leadId', '==', leadId).limit(READ_LIMIT).get()).docs
+    .filter((x) => { const e = x.data() || {}; return e.estimateId === id && (e.status === 'sent' || e.status === 'viewed') && recordInPortalTenant(e, ['ownerUid'], tenant); });
+  const { normalizeSigners } = require('./esign-logic');
+  if (envs.some((x) => normalizeSigners(x.data()).some((p) => p.status === 'signed'))) {
+    throw new HttpsError('failed-precondition', 'One person has already signed this and another has not. End that signing request in the e-sign list first.');
+  }
+  // Hidden first: the signing routes read this inside their own transactions, so a signature
+  // that lands a moment later is refused, and one that landed a moment earlier wins here.
+  await db.runTransaction(async (tx) => {
+    const now = await tx.get(ref);
+    if (!now.exists || PAS.estimateIsSigned(now.data())) refuseSigned();
+    tx.update(ref, { customerHidden: true, customerHiddenAt: FieldValue.serverTimestamp(), customerHiddenBy: uid });
+  });
+  const IO = require('./esign-io');
+  let closed = 0;
+  for (const x of envs) {
+    try {
+      const r = await IO.retireEnvelope(db, x.id, { why: 'stopped_sharing', by: uid, reason: 'the estimate was taken off the customer’s page', keepPartlySigned: true });
+      if (r.result === 'voided') { closed++; await IO.syncEstimate(db, x.id, r.env, 'voided'); }
+    } catch (e) { logger.warn('[portal-share] closing a signing request failed', { id: x.id, err: e && e.message }); }
+  }
+  logger.info('[portal-share] estimate hidden', { leadId, id, closed });
+  return { ok: true, visible: false, signingClosed: closed };
 });
 
 // For the suites; not deployed (index.js takes the two callables by name).
-exports._logic = { linkState, signedPapers, warningsFor, WARN };
+exports._logic = { linkState, estimateStates, signedPapers, warningsFor, WARN };
