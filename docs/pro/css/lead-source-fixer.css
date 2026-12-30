@@ -55,6 +55,9 @@
 .lsf-alerts { margin: 0 0 12px; padding: 10px 12px 10px 28px; border: 1px solid var(--bd, #DFE2E7); border-left: 4px solid #BD5728; border-radius: 6px; font-size: 13px; }
 .lsf-alerts li { margin: 2px 0; }
 
+/* "Yelp by month" boxes (yelp-months.js, 2026-12-29) */
+.lsf-ym-in { width: 6.5em; }
+
 /* Weekly tab spend box (2026-12-10): words on one line, the amount and Save side by side under them;
    on a phone the box sits to the right of its label like every other value in the card. */
 .lsf-spend { display: flex; flex-direction: column; gap: 6px; min-width: 12em; }

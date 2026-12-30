@@ -127,9 +127,8 @@ async function runSweep(db, now) {
       out.deferred++;
       continue;
     }
-    // A reminder re-sends the link minted at send time, so say how long THAT link has left, not a fresh link's 30 days.
-    const ttlDays = Math.max(1, Math.ceil((live.expiresAt - now) / 86_400_000));
-    const mail = await IO.emailLink(env, signer, IO.SIGN_URL_BASE + live.token, { reminder: true, ttlDays });
+    // A reminder re-sends the link minted at send time, so it names the day THAT link ends.
+    const mail = await IO.emailLink(env, signer, IO.SIGN_URL_BASE + live.token, { reminder: true, endsAtMs: live.expiresAt });
     // A reminder that did not actually go out (paused, bad address, provider error) must NOT use up a
     // reminder slot: keep the count, try again tomorrow, and give up after a few misses.
     if (!mail.emailed && !mail.stubbed) {
