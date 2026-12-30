@@ -361,7 +361,7 @@ section('Photo embeds: selected photos ride the estimate everywhere');
   // client renders them above the total.
   const portal = read(path.join(FUNCTIONS, 'portal.js'));
   assert('getEstimateForView whitelist passes photos URL-only',
-    /photos:\s*PF\.estimatePhotos\(token, estSnap\.id, est\.photos\)/.test(portal));   // each one is /portal-file/…; portal-files-2026-12-30.test.js
+    /photos:\s*await PF\.estimatePhotos\(db, token, tok, tokLead \|\| \{\}, estSnap\.id, est\.photos\)/.test(portal));   // each one is /portal-file/…; portal-files-2026-12-30.test.js
   const view = read(path.join(PRO_JS, 'estimate-view.js'));
   assert('shared view renders the Your Property photo grid',
     /Your Property/.test(view) && /est\.photos\.forEach/.test(view));

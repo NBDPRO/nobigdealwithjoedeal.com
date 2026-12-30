@@ -17,8 +17,8 @@
 const ESL = require('./esign-logic');
 
 const COPY = Object.freeze({
-  signed:   Object.freeze({ title: 'Signed', text: 'You have signed this. There is nothing more to do here.' }),
-  replaced: Object.freeze({ title: 'Nothing to sign here', text: 'You already signed for this work, so this one is only for your records.' }),
+  signed:   Object.freeze({ title: 'Signed', text: 'You have signed this. There is nothing more to sign on this page.' }),
+  replaced: Object.freeze({ title: 'Nothing to sign here', text: 'This one can’t be signed here, because this work, or earlier work of the same kind, is already signed. If this is for extra work, ask {rep} to send it again.' }),
   sign:     Object.freeze({ title: 'Ready to sign', text: 'Read it through, then sign when you are ready.', button: 'Review and sign' }),
   email:    Object.freeze({ title: 'Ready to sign', text: 'Your signing link is in your email. If you cannot find it, send {rep} a message.' }),
   cosigner: Object.freeze({ title: 'Waiting for the other signer', text: 'Your part is done. We sent the signing link to the other person on this contract.' }),

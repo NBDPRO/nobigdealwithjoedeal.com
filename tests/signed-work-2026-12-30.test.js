@@ -49,6 +49,7 @@ const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k)
   ok('the rep said it is separate work: open', has([signedRoof, E('b', ['roofing'], { separateWork: true })]) === '');
   ok('an earlier job\'s roof does not close this one\'s', has([signedRoof, E('b', ['roofing'])], {}, Date.now() - DAY) === '');
   ok('an uploaded contract that does not say what it covers closes what was already out', has([E('b', ['roofing'])], { envelopes: [{ id: 'x', kind: 'pdf', title: 'Agreement', status: 'completed', signedAt: ts(-DAY) }] }) === 'b');
+  ok('so does one whose file name is all underscores', has([E('b', ['roofing'])], { envelopes: [{ id: 'x', kind: 'pdf', title: 'zed_roof_agreement_v3.pdf', status: 'completed', signedAt: ts(-DAY) }] }) === 'b');
   ok('... and nothing sent after it', has([E('b', ['roofing'], { createdAt: ts(0) })], { envelopes: [{ id: 'x', kind: 'pdf', title: 'Agreement', status: 'completed', signedAt: ts(-DAY) }] }) === '');
   ok('a signed change order closes nothing', has([E('b', ['roofing'])], { envelopes: [{ id: 'x', kind: 'pdf', title: 'Change order 1', status: 'completed', signedAt: ts(-DAY) }] }) === '');
   ok('a voided envelope one person had signed closes nothing', has([E('b', ['roofing']), E('a', ['roofing'])], { envelopes: [{ id: 'x', kind: 'estimate', estimateId: 'a', title: 'Contract', status: 'voided', signers: [{ id: 's', status: 'signed' }] }] }) === '');
@@ -56,9 +57,9 @@ const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k)
   console.log('\n2. two package pages for the same roof');
   world(Object.assign({ 'estimates/e1': roof(), 'estimates/e2': roof() }, deal(1, 'e1'), deal(2, 'e2')));
   let r1 = await accept(1), r2 = await accept(2);
-  ok('one after the other: the second is refused, in plain words', r1.statusCode === 200 && r2.statusCode === 410 && r2.body.code === 'already_signed' && /already signed for this work/i.test(r2.body.error) && accepted() === 1, [r1.statusCode, r1.body, r2.statusCode, r2.body]);
+  ok('one after the other: the second is refused, in plain words', r1.statusCode === 200 && r2.statusCode === 410 && r2.body.code === 'already_signed' && /of the same kind, is already signed/i.test(r2.body.error) && accepted() === 1, [r1.statusCode, r1.body, r2.statusCode, r2.body]);
   let page = await PW.get(DEAL.getDealRoom, '/deal/DEALTOKEN0000000000002AB');
-  ok('its page now says so instead of offering a signature', page.statusCode === 410 && /already signed for this work/i.test(String(page.body)), [page.statusCode, String(page.body).slice(0, 200)]);
+  ok('its page now says so instead of offering a signature', page.statusCode === 410 && /of the same kind, is already signed/i.test(String(page.body)), [page.statusCode, String(page.body).slice(0, 200)]);
   for (let i = 0; i < 5; i++) {
     world(Object.assign({ 'estimates/e1': roof(), 'estimates/e2': roof() }, deal(1, 'e1'), deal(2, 'e2')));
     [r1, r2] = await Promise.all([accept(1), accept(2)]);
@@ -86,7 +87,7 @@ const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k)
   r1 = await accept(1);
   open = await post(SIGN.getSignDocument, { token: DTOK });
   ok('once the package page is accepted, the other roof\'s contract link is closed', r1.statusCode === 200 && open.statusCode === 410, [r1.body, open.statusCode, open.body]);
-  ok('and it says another contract was signed, not that this one was', /another contract|already signed for this work/i.test(open.body.error), open.body);
+  ok('and it says another contract was signed, not that this one was', /another contract|of the same kind, is already signed/i.test(open.body.error), open.body);
   world(Object.assign({ 'estimates/e1': roof({ signatureStatus: 'signed', signedAt: ts(-DAY) }) }, link(null, { docType: 'change_order', docTypeName: 'Change Order', priceSnapshot: null })));
   W.objects[`documents/${REP}/${LEAD}/doc1.html`] = { body: Buffer.from(HTML) };
   open = await post(SIGN.getSignDocument, { token: DTOK });

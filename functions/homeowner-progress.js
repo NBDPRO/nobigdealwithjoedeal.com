@@ -311,7 +311,8 @@ function resolveHomeownerProgress(lead, opts) {
   if (behind === 'billed') blurb = owesNow ? step.owed : step.received;
   if (behind === 'day_passed') blurb = HOMEOWNER_PROGRESS_COPY.steps[IDX.scheduled].passed;
 
-  const next = HOMEOWNER_PROGRESS_COPY.steps[ci + 1] || null;
+  // Billed early: whatever comes after the money is not next, the work is.
+  const next = behind === 'billed' ? null : (HOMEOWNER_PROGRESS_COPY.steps[ci + 1] || null);
   return {
     currentKey: current,
     currentIndex: ci,
@@ -331,6 +332,7 @@ function resolveHomeownerProgress(lead, opts) {
     unsigned,
     // A later day is still on the calendar (not today, not past).
     laterDay: hasDate && !!today && lastDay > today,
+    dayPassed,
     // The first visit is still to come, and nothing on the calendar or signed says otherwise.
     canBookVisit: current === 'inspection' && pending && o.signed !== true && !hasDate,
   };

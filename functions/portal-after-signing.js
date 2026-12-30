@@ -54,6 +54,14 @@ function dealIsAccepted(deal) {
 }
 
 /**
+ * Is this e-sign envelope the contract? Its title is often a file name, and a
+ * word next to an underscore has no edge ("smith_roof_agreement.pdf"), so the
+ * name is read as words first. Everything else is job-spine-logic.js's rule.
+ */
+const isContractEnvelope = (e) => !!e && (e.kind === 'estimate'
+  || envelopeIsContract({ title: String(e.title || '').replace(/\.(pdf|docx?)\b/ig, ' ').replace(/[_-]+/g, ' ') }));
+
+/**
  * Is there a signed contract on this job, by any route? (J-128 C1/C2,
  * 2026-12-30: a job whose contract was signed as an uploaded PDF still said
  * "You have a written quote" because nobody moved the card.) A change order, a
@@ -75,7 +83,7 @@ function jobIsSigned(a) {
   }
   return list(o.estimates).some(estimateIsSigned)
     || list(o.deals).some(dealIsAccepted)
-    || list(o.envelopes).some((e) => e.status === 'completed' && (e.kind === 'estimate' || envelopeIsContract(e)))
+    || list(o.envelopes).some((e) => e.status === 'completed' && isContractEnvelope(e))
     || list(o.documents).some((d) => CONTRACT_DOC_TYPES.indexOf(d.type) !== -1 && (d.status === 'signed' || !!d.signedAt));
 }
 
@@ -215,6 +223,8 @@ function portalJobStatus(a) {
   if (o.signatureStatus === 'sent' || o.signatureStatus === 'viewed') return null;
   if (p.paidInFull) return { key: 'paid_in_full', label: '✓ Paid in full', tone: 'green' };
   if (!o.via) return null;
+  // Billed while the stage is still early: the invoice may be the deposit, so it proves no finished work.
+  if (p.behind === 'billed') return { key: 'signed', label: '✓ Signed', tone: 'green' };
   switch (p.currentKey) {
     case 'payment':
     case 'walkthrough':
@@ -343,7 +353,7 @@ function portalUrlFor(tokens, leadId, ownerUid, nowMs) {
 }
 
 module.exports = {
-  DONE_DEAL_STATUSES,
+  isContractEnvelope, DONE_DEAL_STATUSES,
   ALREADY_SIGNED_MSG,
   estimateIsSigned,
   jobIsSigned,

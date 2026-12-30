@@ -77,6 +77,23 @@ vm.runInContext(['_uploadCardWords', '_bookingOffer', '_scheduleLine'].map(lift)
     v = await view({ stage: 'estimate_submitted' }, Object.assign(est(), envelope({ title })));
     ok(`a signed "${title}" is not a signed contract`, v.progress.currentKey === 'estimate');
   }
+  // Lincoln's check, Dec 30: a contract signed as an uploaded file, whose name is all underscores, and nothing else on file.
+  for (const title of ['Zed_Test_Roofing_Agreement', 'zed-roof-contract_v2.pdf']) {
+    v = await view({ stage: 'estimate_submitted' }, Object.assign(est(), envelope({ title })));
+    ok(`"${title}" is a signed contract`, v.progress.currentKey === 'signed' && v.documents.some((d) => d.name === 'Signed agreement'), v.progress.currentKey);
+  }
+  for (const title of ['zed_change_order_agreement.pdf', 'zed_warranty_agreement.pdf', 'lien_waiver_contract_work.pdf', 'completion_agreement.pdf']) {
+    v = await view({ stage: 'estimate_submitted' }, Object.assign(est(), envelope({ title })));
+    ok(`"${title}" is not`, v.progress.currentKey === 'estimate', v.progress.currentKey);
+  }
+  // Signed and billed (a deposit) with the card not moved: no finished work, no warranty next.
+  v = await view({ stage: 'estimate_submitted' }, Object.assign(est({ signatureStatus: 'signed' }), invoice()));
+  ok('billed early: the estimate reads Signed, never Work complete', v.estimate.jobStatus.key === 'signed' && !/complete/i.test(JSON.stringify(v.estimate.jobStatus)), v.estimate.jobStatus);
+  ok('... and nothing is named as next', !v.progress.nextLabel && v.progress.pending === true, v.progress.nextLabel);
+  v = await view({ stage: 'estimate_submitted', scheduledWeek: '2099-01-05' }, Object.assign(est({ signatureStatus: 'signed' }), invoice()));
+  ok('... its planned week still shows', v.progress.datePassed === false, v.progress);
+  v = await view({ stage: 'estimate_submitted', scheduledDate: ymd(-3) }, Object.assign(est({ signatureStatus: 'signed' }), invoice()));
+  ok('... and a day that has passed does not', v.progress.datePassed === true && v.estimate.jobStatus.key === 'signed', v.progress);
   v = await view({ stage: 'estimate_submitted' }, est());
   ok('CONTROL: a plain quote still says so, and offers to talk it through', v.progress.currentKey === 'estimate' && /written quote/i.test(v.progress.currentBlurb) && v.bookingOffer.mode === 'estimate');
   v = await view({ stage: 'estimate_submitted' }, Object.assign(est(), invoice({ status: 'paid', balanceDue: 0, amountPaid: 1000 })));
@@ -113,7 +130,8 @@ vm.runInContext(['_uploadCardWords', '_bookingOffer', '_scheduleLine'].map(lift)
   ok('a roof with a gutter apron line is still a roof', JW.workFor({}, { rows: [{ name: 'Shingles', total: 9000 }, { name: 'Gutter apron', total: 180 }] }).kind === 'roof');
 
   console.log('\n5. names of signed documents');
-  [['Roofing Contract — 12 Main St', 'Roofing Contract — 12 Main St'], ['CO_2_change-order.pdf', 'Signed change order'], ['scan0001.pdf', 'Signed document'], ['', 'Signed document'], ['Proposal-2026-10-04', 'Signed agreement'], ['Repair agreement', 'Repair agreement']]
+  [['Roofing Contract — 12 Main St', 'Roofing Contract — 12 Main St'], ['CO_2_change-order.pdf', 'Signed change order'], ['scan0001.pdf', 'Signed document'], ['', 'Signed document'], ['Proposal-2026-10-04', 'Signed agreement'], ['Repair agreement', 'Repair agreement'],
+    ['workmanship_warranty_certificate.pdf', 'Signed warranty'], ['Warranty claim form.pdf', 'Signed document'], ['roof_warranty_agreement.pdf', 'Signed document'], ['lien_waiver.pdf', 'Signed waiver'], ['Lien notice.pdf', 'Signed document']]
     .forEach(([a, b]) => ok(`"${a}" reads "${b}"`, DP.signedTitle({ title: a }) === b, DP.signedTitle({ title: a })));
 
   console.log('\n6. an answer from a server older than the page');

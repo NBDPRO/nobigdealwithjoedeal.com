@@ -32,13 +32,12 @@
 const PAS = require('./portal-after-signing');
 const JW = require('./job-words');
 const { isShared, jobStart, load, CONTRACT_DOC_TYPES } = require('./signing-records');
-const { envelopeIsContract } = require('./job-spine-logic');
 const { envelopeOfferMs, normalizeSigners } = require('./esign-logic');
 
 // Reached for only when something fails, so this file loads with no packages (the pure suites run it as it is).
 const logger = { warn: (...a) => { try { require('firebase-functions/v2').logger.warn(...a); } catch (_) { console.warn(...a); } } };
 
-const ALREADY_MSG = 'You have already signed for this work, so there is nothing more to sign here. If this is for extra work, ask your rep to send it again.';
+const ALREADY_MSG = 'This can’t be signed here, because this work, or earlier work of the same kind, is already signed. If this is for extra work, ask your rep to send it again.';
 const HIDDEN_MSG = 'This estimate is no longer shared. Ask your rep for an update.';
 
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -53,7 +52,7 @@ const live = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.de
 const isHidden = (est) => !!est && est.customerHidden === true && !PAS.estimateIsSigned(est);
 
 /** Does this envelope ask the customer to agree to the job itself? */
-const isOfferEnvelope = (env) => !!env && (env.kind === 'estimate' || envelopeIsContract(env));
+const isOfferEnvelope = (env) => !!env && PAS.isContractEnvelope(env);
 
 /**
  * Pure. Everything signed on this customer: [{ key, route, estimateId, trades, atMs, title }].
@@ -252,7 +251,7 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     return '';
   }
   return 'This customer already signed for this kind of work' + (hit.title ? ' (' + String(hit.title).slice(0, 80) + ')' : '')
-    + '. If this estimate replaces it, change the signed estimate and send that one again. If it is separate work, confirm that and send it.';
+    + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
 module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };

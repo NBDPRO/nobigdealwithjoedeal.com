@@ -76,8 +76,11 @@ function signedTitle(env) {
   const t = raw.replace(/[_-]+/g, ' ');
   if (/change ?order/i.test(t)) return 'Signed change order';
   if (/completion/i.test(t)) return 'Signed completion certificate';
-  if (/warranty/i.test(t)) return 'Signed warranty';
-  if (/lien|waiver/i.test(t)) return 'Signed waiver';
+  // Only a name that says it plainly: "Warranty claim form" is not the warranty, and "Lien notice" waives nothing.
+  const bare = t.replace(/\.(pdf|docx?|png|jpe?g|heic|html?)\b.*$/i, '').replace(/\s+/g, ' ').trim();
+  if (/^(signed )?((limited|workmanship|roof) )*warranty( certificate)?( v?\d+)?$/i.test(bare)) return 'Signed warranty';
+  if (/^(signed )?(lien )?waiver( v?\d+)?$/i.test(bare)) return 'Signed waiver';
+  if (/warranty|\blien\b|waiver|notice/i.test(t)) return 'Signed document';
   if (/contract|agreement|proposal|estimate/i.test(t)) return 'Signed agreement';
   return 'Signed document';
 }

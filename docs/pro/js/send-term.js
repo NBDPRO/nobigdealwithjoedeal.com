@@ -178,7 +178,7 @@
     try { return await fn(payload); } catch (e) {
       if (!(e && e.details && e.details.overlap === true)) throw e;
       var yesNo = root.nbdConfirm || function (m) { return Promise.resolve(root.confirm(m)); };
-      if (await yesNo('This customer already signed for this kind of work. Is this separate work, to be done and paid for as well? If it replaces what they signed, press Cancel, change the signed estimate and send that one again.') !== true) throw e;
+      if (await yesNo('This customer already signed for this kind of work. Is this separate work, to be done and paid for as well? If it replaces what they signed, press Cancel. A signed paper can’t be changed; any change to signed work goes on a change order.') !== true) throw e;
       return fn(Object.assign({}, payload, { separateWork: true }));
     }
   }
