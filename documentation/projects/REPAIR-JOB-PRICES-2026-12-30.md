@@ -6,7 +6,8 @@ price the lines add up to. Ships switched off. No price is in the repo.
 ## What a user sees with the switch on
 
 - **Company prices** has one more box, "Price for the whole job", on each of the twelve. Blank = that repair prices by
-  its lines, as before.
+  its lines, as before, at every size. NBD leaves fascia wrap, ridge vent and the 2-square rebuild blank on purpose
+  (Joe, 2026-12-30), so those three don't change when the switch goes on.
 - A repair with a price saved shows one more line at the end, named like the repair. The estimate is exactly that price.
   The trip, haul, cleanup, labor and parts print "Included" on screen and are left off the customer's paper.
 - Anything other than the job the price was set for stops and asks: another size, another product (copper, 6-inch,
@@ -37,7 +38,7 @@ hangers, 50 ft of guard reset, one skylight reflash, one chimney reflash, 80 ft 
 
 ## Not in this change
 
-Prices for other sizes. Until the owner picks them, another size stops and asks.
+Prices for other sizes of a repair that has a whole-job price. Until the owner picks them, another size stops and asks.
 
 ## Before it is switched on
 
