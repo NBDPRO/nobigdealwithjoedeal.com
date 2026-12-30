@@ -776,6 +776,10 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
     }
+    // Sharing a photo, or taking it back, and nothing else (/photos, an owner or manager on a teammate's photo).
+    function sharingTouchOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt']);
+    }
     // signatureEvidence (2026-11-18, evidence and clause foundation) is server-owned: the
     // record of who signed from where (IP, user agent), the clause-set version, the
     // document digest and the consent shown. submitSignature and recordInPersonSignature
@@ -2598,8 +2602,7 @@ service cloud.firestore {
         && (didNotChange(['thumbStoragePath']) || photoPathFieldOk('thumbStoragePath'));
       // An owner or manager may share a teammate's photo, or take it back, and change nothing else on it (2026-12-30,
       // photo-numbers.js): a report prints shared photos only, and theirs may be of a photo a rep took.
-      allow update: if isCompanyStaff() && sameCompanyAsResource()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt']);
+      allow update: if isCompanyStaff() && sameCompanyAsResource() && sharingTouchOnly();
       allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
       // CREATE (2026-10-05): a photo that names a lead must name one the
       // writer owns or can reach in their own tenant — the flat collection
