@@ -1168,6 +1168,29 @@
     return arr.map(s => (typeof s === 'string' ? { templateId: s } : s)).filter(s => s && s.templateId);
   }
 
+  // Repairs sold at one price for the whole job (repair-prices.js), worked out over
+  // everything picked before any line is made. null with the switch off.
+  function repairPlan(picks, opts) {
+    const R = window.NBDRepairPrices, X = window.NBD_XACT_CATALOG;
+    if (!R || !R.on()) return null;
+    const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
+    return R.plan(picks, {
+      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: jobPrice, packaged: perSqPriced,
+      choice: (p, i) => itemChoice(p.itemChoices, i),
+      included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
+      starts: (t, i) => startsIncluded(t, t.items[i]),
+      qty: (t, i, ch) => {
+        const it = t.items[i];
+        if (ch && ch.qty != null) return Number(ch.qty);
+        const q = measuredQty(it, t.measurements, opts);
+        return q != null ? q : retailOrNull(it.custom ? it.custom.qty : it.qty);
+      },
+      code: (t, p, i, ch) => quotedCode(t, p, t.items[i], ch, opts),
+      name: code => ((X && X.find && X.find(code)) || {}).name || code,
+      once: code => !!SINGLETON_CODES[code]
+    });
+  }
+
   // ─── Tier + workmanship warranty (2026-09-25) ───────────────────────
   // Good/Better/Best priced nothing on any template: tier reaches price only
   // through EstimateLogic.resolveMaterial(materialId, tier), and no template
@@ -1527,29 +1550,6 @@
     else if (/^GTR GG-/.test(line.code)) { if (line.code === 'GTR GG-MIC' && rates.mesh != null) line.fixedRetail = rates.mesh; else return; }
     else { line.fixedRetail = 0; line.inGutterPrice = true; line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package'); }
     line.costUnset = false;
-  }
-
-  // Repairs sold at one price for the whole job (repair-prices.js), worked out over
-  // everything picked before any line is made. null with the switch off.
-  function repairPlan(picks, opts) {
-    const R = window.NBDRepairPrices, X = window.NBD_XACT_CATALOG;
-    if (!R || !R.on()) return null;
-    const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
-    return R.plan(picks, {
-      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: jobPrice, packaged: perSqPriced,
-      choice: (p, i) => itemChoice(p.itemChoices, i),
-      included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
-      starts: (t, i) => startsIncluded(t, t.items[i]),
-      qty: (t, i, ch) => {
-        const it = t.items[i];
-        if (ch && ch.qty != null) return Number(ch.qty);
-        const q = measuredQty(it, t.measurements, opts);
-        return q != null ? q : retailOrNull(it.custom ? it.custom.qty : it.qty);
-      },
-      code: (t, p, i, ch) => quotedCode(t, p, t.items[i], ch, opts),
-      name: code => ((X && X.find && X.find(code)) || {}).name || code,
-      once: code => !!SINGLETON_CODES[code]
-    });
   }
 
   function resolveSelection(selection, opts) {
