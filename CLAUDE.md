@@ -125,6 +125,8 @@ g. Characters, sprites and animations meet the bar in
 - Strict CSP: no inline scripts, no inline handlers (`script-src-attr 'none'`).
 - New client JS = external file under `docs/assets/js/` (or `docs/pro/js/`),
   loaded with `defer`. Never inline `<script>`, never `on*=` attributes.
+- Never raise a `?v=` number: the deploy works out every version from the file's content
+  (`scripts/stamp-asset-versions.js`). A new file starts at `?v=1`; an existing number stays as it is.
 - Marker regions are **generator-owned** — never hand-edit between
   `<!-- nbd:partial ... -->`, `BLOG-*`, `OURWORK-*`, or `TOWN*:START/END`
   markers. Edit the source (`site-src/partials/`, the POSTS array,
