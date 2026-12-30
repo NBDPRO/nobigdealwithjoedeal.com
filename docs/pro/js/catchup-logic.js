@@ -123,7 +123,7 @@
    * signed === true: both sides signed it, so invoices and the statement carry it (customer-estimate-rows.js changeOrderPlan).
    * A job with no price ('noprice') or one that is not plain money ('price') is refused: the price is never guessed.
    */
-  function addChangeOrder(lead, label, dollars, nowMs, signed) {
+  function addChangeOrder(lead, label, dollars, nowMs, signed, how) {
     var cents = centsOf(dollars);
     var text = String(label || '').trim().slice(0, 80);
     if (!text) return { ok: false, reason: 'label' };
@@ -134,18 +134,20 @@
     var origCents = l.originalJobValue != null ? priceCents(l.originalJobValue) : (cur === null ? null : cur - changeOrdersCents(l));
     if (cur === null || origCents === null) return { ok: false, reason: 'price' };
     var list = changeOrdersOf(l);
-    var next = list.concat([Object.assign({ label: text, cents: cents, at: nowMs || Date.now() }, signed === true ? { signed: true, signedAt: nowMs || Date.now() } : {})]);
+    var next = list.concat([Object.assign({ label: text, cents: cents, at: nowMs || Date.now() }, signed === true ? Object.assign({ signed: true, signedAt: nowMs || Date.now() }, howOf(how)) : {})]);
     var total = cur + cents;
     if (total < 0) return { ok: false, reason: 'negative' };
     return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
   }
+  /** How the customer approved it, when the screen asked (flag estimateRecord). */
+  function howOf(how) { return how === 'signature' || how === 'email' || how === 'text' ? { how: how } : {}; }
   /** Mark change order number i (as listed) approved in writing (signed by both, or by email or text). at + cents name the one the rep tapped: { ok:false } if the list moved. */
-  function markChangeOrderSigned(lead, i, at, cents, nowMs) {
+  function markChangeOrderSigned(lead, i, at, cents, nowMs, how) {
     var list = changeOrdersOf(lead), c = list[i];
     if (!c || Number(c.at) !== Number(at) || Math.round(Number(c.cents)) !== Number(cents)) return { ok: false, reason: 'moved' };
     if (c.signed === true) return { ok: false, reason: 'already' };
     var next = list.slice();
-    next[i] = Object.assign({}, c, { signed: true, signedAt: nowMs || Date.now() });
+    next[i] = Object.assign({}, c, { signed: true, signedAt: nowMs || Date.now() }, howOf(how));
     return { ok: true, patch: { changeOrders: next } };
   }
   function signedCount(list) { return (Array.isArray(list) ? list : []).filter(function (c) { return c && c.signed === true; }).length; }

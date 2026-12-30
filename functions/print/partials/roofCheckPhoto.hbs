@@ -1,0 +1,10 @@
+{{!-- One photo on the roof check findings pages (roofCheckFindings.hbs). --}}
+<div class="photo-cell">
+  <div class="photo-frame"><img src="{{this.url}}" alt=""></div>
+  <div class="photo-meta">
+    {{#if this.caption}}<div class="photo-caption">{{this.caption}}</div>{{/if}}
+    {{#if this.where}}<div class="photo-loc">{{this.where}}</div>{{/if}}
+    {{#if this.stamp}}<div class="photo-loc photo-stamp">{{this.stamp}}</div>{{/if}}
+    {{#if this.scaleNote}}<div class="photo-loc photo-scale">Scale: {{this.scaleNote}}</div>{{/if}}
+  </div>
+</div>

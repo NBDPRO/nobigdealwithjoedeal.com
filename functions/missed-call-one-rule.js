@@ -11,7 +11,8 @@
  * Twilio line (which rings his cell first).
  *   - Monday to Saturday, 8 AM to 6 PM, where the homeowner is.
  *   - Only a customer on file who typed THIS number on the form where they agreed
- *     to texts (request-consent.js). The storm-alerts box does not count.
+ *     to texts, in the wording that names this text (request-consent.js). Older
+ *     wordings and the storm-alerts box do not count.
  *     Everyone else, and every call outside those hours, is a one-tap draft
  *     (replyDraft) that Joe sends himself.
  *

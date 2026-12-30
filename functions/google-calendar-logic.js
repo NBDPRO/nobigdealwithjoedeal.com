@@ -175,7 +175,7 @@ function desiredEventForLeadEvent(task, lead, leadId, taskId) {
   if (!out.location) delete out.location;
   return out;
 }
-const EVENT_TASK_WATCHED = ['type', 'title', 'text', 'eventAt', 'durationMin', 'notes', 'deleted', 'cancelled', 'status'];
+const EVENT_TASK_WATCHED = ['type', 'title', 'text', 'eventAt', 'durationMin', 'arrivalWindowMin', 'notes', 'deleted', 'cancelled', 'status'];
 function eventTaskFieldsChanged(before, after) {
   const a = before || {}, b = after || {};
   if (a.type !== 'event' && b.type !== 'event') return false;           // a plain task — nothing on the calendar
