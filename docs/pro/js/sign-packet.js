@@ -102,7 +102,7 @@
     async function showLink(data, made) {
       var SL = root.ScriptLoader, lead = root._currentLead || {}, brand = null;
       await SL.load('js/qr-code.js?v=1');
-      await SL.load('js/sign-link-panel.js?v=8');
+      await SL.load('js/sign-link-panel.js?v=9');
       if (!root.NBDSignLinkPanel) throw new Error('The link is made, but it could not be shown. Close this and make a new one.');
       try { brand = typeof root._brand === 'function' ? root._brand() : null; } catch (e) { brand = null; }
       // The panel closes itself when its host loses "open"; the host goes when the panel does.
