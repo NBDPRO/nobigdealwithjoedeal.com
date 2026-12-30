@@ -340,14 +340,14 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=20',
+      'js/estimates.js?v=19',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
       'js/estimate-entry.js?v=3',
       // Rock 2 PR 6: the estimates-list row actions (Firestore CRM ops, no
       // pricing math) split out of estimates.js.
-      'js/estimate-crm-ops.js?v=10',
+      'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
