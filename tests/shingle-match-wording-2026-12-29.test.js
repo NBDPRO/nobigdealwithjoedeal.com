@@ -1,5 +1,5 @@
 /**
- * tests/shingle-match-wording-2026-12-29.test.js - five service pages talk
+ * tests/shingle-match-wording-2026-12-29.test.js - six service pages and one post talk
  * about compatible, available shingles and never promise a match (J-114).
  *
  * Lincoln's Dec 29 read; Joe's standing rule is compatibility, availability and
@@ -31,10 +31,12 @@ ok('the check catches the old wording, and leaves page addresses alone',
   matches('<p>Can you match my existing shingles?</p>').length === 1
   && matches('<a href="/our-work/franklin-oh-color-matched-shingle-repair-2023">See this job</a>').length === 0);
 
-for (const slug of ['roof-repair', 'roof-repair-west-chester-oh', 'roof-repair-erlanger-ky', 'roof-repair-fairfield-oh', 'roof-replacement-indian-hill-oh']) {
-  const html = fs.readFileSync(path.join(ROOT, 'docs/services', slug + '.html'), 'utf8');
+const PAGES = ['services/roof-repair', 'services/roof-repair-west-chester-oh', 'services/roof-repair-erlanger-ky', 'services/roof-repair-fairfield-oh',
+  'services/roof-repair-lexington-ky', 'services/roof-replacement-indian-hill-oh', 'blog/winter-wind-lifted-shingles'];
+for (const page of PAGES) {
+  const html = fs.readFileSync(path.join(ROOT, 'docs', page + '.html'), 'utf8');
   const hits = matches(html);
-  ok(slug + ': has its FAQ and promises no shingle match', parseTags(html).$$('.faq-q').length > 0 && hits.length === 0, hits.join(' | '));
+  ok(page + ': promises no shingle match', parseTags(html).$$('h1').length === 1 && hits.length === 0, hits.join(' | '));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
