@@ -1947,7 +1947,7 @@
             aria-label="Search leads in the pipeline by name, address, phone, or claim number">
           <button id="crmSearchClear" class="crm-hdr-search-clear" data-action="call" data-fn="clearCrmSearch" title="Clear search">✕</button>
         </div>
-        <span id="crmSearchCount" style="font-size:11px;color:var(--m);white-space:nowrap;"></span>
+        <span id="crmSearchCount" style="font-size:11px;color:var(--m);min-width:0;"></span>
         <select id="crmDmgFilter" class="crm-hdr-select" aria-label="Filter by job type" data-on-change="kanbanFilter">
           <option value="">All Types</option>
           <option>Roof - Hail</option><option>Roof - Wind</option>
@@ -3376,7 +3376,7 @@
                   <div class="meta-11">How tightly leads pack into the kanban</div>
                 </div>
               </div>
-              <div id="kanbanDensityGroup" style="display:flex;gap:6px;">
+              <div id="kanbanDensityGroup" style="display:flex;flex-wrap:wrap;gap:6px;">
                 <button type="button" class="kdens-btn ui-seg" data-density="compact"  data-action="call" data-fn="setKanbanDensity" data-arg="compact" >Compact</button>
                 <button type="button" class="kdens-btn ui-seg" data-density="comfortable" data-action="call" data-fn="setKanbanDensity" data-arg="comfortable">Comfortable</button>
                 <button type="button" class="kdens-btn ui-seg" data-density="spacious" data-action="call" data-fn="setKanbanDensity" data-arg="spacious">Spacious</button>
@@ -3947,7 +3947,7 @@
           <div class="panel-hdr"><div><div class="panel-label">Navigation</div><div class="panel-title">Customize Sidebar</div></div></div>
           <div class="panel-body">
             <p class="meta-12-mb14">Toggle sidebar items on/off. Hidden items are still accessible via the search bar (press /).</p>
-            <div id="sidebarCustomizerGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
+            <div id="sidebarCustomizerGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(max(165px,calc(50% - 3px)),1fr));gap:6px;"></div>
             <div style="display:flex;gap:8px;margin-top:14px;">
               <button class="btn btn-ghost" style="flex:1;justify-content:center;font-size:11px;" data-action="call" data-fn="resetSidebarCustomizer">Reset to Default</button>
             </div>
