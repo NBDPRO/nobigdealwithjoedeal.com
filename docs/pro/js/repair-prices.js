@@ -142,7 +142,7 @@
         if (!fits) why.push('the quantities are not the ones it was set for');
         if (it.code && !samePart(it, c.code(t, p, i, ch[i]))) why.push(/^LAB TO/.test(it.code) ? 'there is more than one layer of old shingles' : 'another product is picked');
         if (ch[i] && ch[i].unitPriceOverride != null) why.push('a price is typed on one of its lines');
-        ch[i] = Object.assign({}, ch[i], { include: true, unitPriceOverride: null, flatPrice: 0 });
+        ch[i] = Object.assign({}, ch[i], { include: true, unitPriceOverride: null, flatPrice: 0, inRepair: items[k].wholeJob });
         // A line nobody grew grows here, so the scope and the cost behind the price are for this size.
         if (bigger && it.code && same(qty, was) && !c.once(it.code)) ch[i].qty = Math.round(was * times * 100) / 100;
       });
@@ -166,10 +166,10 @@
 
     // The trip, haul and cleanup are inside the job price. A job picked beside it
     // is done on the same visit: it pays only for what goes past them.
-    var inside = {}, isJob = {};
+    var inside = {}, owner = {}, isJob = {};
     jobs.forEach(function (j) {
       isJob[j.n] = true;
-      each(out[j.n], function (code, i, qty) { inside[code] = Math.max(inside[code] || 0, qty); });
+      each(out[j.n], function (code, i, qty) { inside[code] = Math.max(inside[code] || 0, qty); owner[code] = owner[code] || j.code; });
     });
     function each(p, fn) {
       var t = c.tpl(p.templateId);
@@ -190,7 +190,7 @@
         if (!(code in inside)) return;
         elsewhere[code] = true;
         if (c.packaged(t) || (was && was.unitPriceOverride != null)) return;
-        ch[i] = Object.assign({}, was, { include: true }, qty > inside[code] ? { qty: qty - inside[code] } : { flatPrice: 0 });
+        ch[i] = Object.assign({}, was, { include: true }, qty > inside[code] ? { qty: qty - inside[code] } : { flatPrice: 0, inRepair: owner[code] });
       });
       return Object.assign({}, p, { itemChoices: ch });
     });

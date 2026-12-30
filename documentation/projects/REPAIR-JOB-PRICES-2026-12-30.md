@@ -10,7 +10,8 @@ price the lines add up to. Ships switched off. No price is in the repo.
   its lines, as before, at every size. NBD leaves fascia wrap, ridge vent and the 2-square rebuild blank on purpose
   (Joe, 2026-12-30), so those three don't change when the switch goes on.
 - A repair with a price saved shows one more line at the end, named like the repair. The estimate is exactly that price.
-  The trip, haul, cleanup, labor and parts print "Included" on screen and are left off the customer's paper.
+  The trip, haul, cleanup, labor and parts print "Included" on screen and are left off the customer's paper. Another
+  job's $0.00 lines on the same estimate stay on the paper: that is work the customer is told is included.
 - A bigger job is the saved price plus the extras, rounded up to the shop's step. Tear-off, labor and parts nobody changed
   grow with it, so the cost behind the price is right. The customer's line says the size.
 - A smaller job stops and asks (Joe, 2026-12-30: "Ask me on small jobs"). So does a bigger one with no price for the extras,
@@ -38,6 +39,8 @@ hangers, 50 ft of guard reset, one skylight reflash, one chimney reflash, 80 ft 
 - Several jobs on one estimate: the job prices add up, and a job beside them pays only for a trip, haul or cleanup that
   goes past the one already inside. The order they are picked in changes nothing.
 - Sales tax is unchanged: with "Charge sales tax" on, tax goes on the price and the total rounds up to the shop's step.
+- Each line inside a job price is saved with the code of the repair it belongs to (`inRepair`), so the customer's paper
+  drops those lines only, also after the estimate is reopened, edited and saved again.
 - Insurance estimates keep their own lines and prices. Saved and sent estimates keep the price they were saved at, also
   after the switch goes off or the price changes.
 - The crew day-rate check still runs on the same costs, so a job price under the company's margin floor still asks the

@@ -203,7 +203,9 @@
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0),
+        // The whole-job repair line this row is a part of (repair-prices.js).
+        _job: row.inRepair || null
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
@@ -213,8 +215,9 @@
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
     // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
     rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
-    // A repair sold at one price for the whole job (repair-prices.js, line 9001) prints that line, never its parts at $0.00.
-    if (rows.some(function (r) { return /^JT .*-9001$/.test(r.code); })) rows = rows.filter(function (r) { return r.total !== 0; });
+    // A repair sold at one price for the whole job (repair-prices.js, line 9001) prints that line, never its own parts at
+    // $0.00. Another job's $0.00 rows stay: that is work the customer is told is included.
+    rows = rows.filter(function (r) { return !(r._job && r.total === 0 && rows.some(function (x) { return x.code === r._job; })); });
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
@@ -234,7 +237,7 @@
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._job;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;

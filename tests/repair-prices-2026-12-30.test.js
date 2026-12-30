@@ -209,6 +209,40 @@ IDS.forEach((id) => {
   ok(id + ': a saved estimate keeps its price', later.NBDCustomerEstimateRows.buildDisplayRows(saved)[0].total === PRICE[id] && saved.rows.some((x) => x.code === slug(id, 9001) && x.fixedRetail === PRICE[id]));
 });
 {
+  // Beside another job, only the repair's own parts leave the paper. The other job's
+  // included work stays, as it prints with the switch off, saved and reopened too.
+  const T2 = 'jt_gr_tearoff_only', PATCH = 'jt_rr_patch_1sq', HAUL = /haul away old gutters/i;
+  const paper = (doc) => W.NBDCustomerEstimateRows.buildDisplayRows(JSON.parse(JSON.stringify(doc)));
+  const save = (w, sel) => w.JobTemplates.buildEstimatePayload(res(w, sel), { name: 'ZZ Test' });
+  const zero = (doc) => paper(doc).filter((r) => r.total === 0).map((r) => r.code + r.desc).sort();
+  [[PATCH, T2], [T2, PATCH]].forEach((sel, n) => {
+    const doc = save(W, sel), rows = paper(doc);
+    ok('patch and gutter tear-off: the haul-away line stays on the paper, case ' + n, rows.some((r) => HAUL.test(r.desc)) && rows.filter((r) => r.code === slug(PATCH, 9001)).length === 1, rows);
+    ok('and no part of the patch is printed at $0.00, case ' + n, JSON.stringify(zero(doc)) === JSON.stringify(zero(save(GONE, T2))), [zero(doc), zero(save(GONE, T2))]);
+    // Reopened in the builder and saved again, then reopened, edited and saved.
+    const later = boot({ on: false, prices: {} }), T = later.EstimateV2UI._test;
+    const reopen = (d) => { later._estimates = [Object.assign({ id: 'zz-mix' }, JSON.parse(JSON.stringify(d)))]; T.rehydrateFromSaved('zz-mix'); };
+    const saveIt = () => T.buildSavePayload(T.effectiveEstimate(), T.getState());
+    reopen(doc);
+    const same1 = saveIt();
+    ok('reopened and saved with no change: the same paper, case ' + n, JSON.stringify(paper(same1)) === JSON.stringify(rows), [paper(same1), rows]);
+    reopen(same1);
+    later.EstimateV2UI.updateMeasurement('ridgeLf', 77);
+    const again = saveIt();
+    ok('then edited: the repair keeps its price, case ' + n, paper(again).some((r) => r.code === slug(PATCH, 9001) && r.total === PRICE[PATCH]), paper(again));
+    ok('reopened, edited and saved again: the same lines at $0.00, case ' + n, JSON.stringify(zero(again)) === JSON.stringify(zero(doc)), [zero(again), zero(doc)]);
+  });
+  // Every other template beside each repair: what it lists at $0.00 on its own, it still lists.
+  const lost = [];
+  ALL.filter((id) => IDS.indexOf(id) === -1).forEach((other) => {
+    const own = zero(save(GONE, other));
+    IDS.forEach((id) => { const both = zero(save(W, [id, other])); if (JSON.stringify(own) !== JSON.stringify(both)) lost.push([id, other, own.length, both.length]); });
+  });
+  ok('beside any other template, its own included lines stay and the repair\'s parts do not show', !lost.length, [lost.length, lost.slice(0, 5)]);
+  const two = paper(save(W, [PATCH, 'jt_rr_pipe_boot_1']));
+  ok('two repairs: two lines', two.length === 2 && two.every((r) => r.total > 0), two);
+}
+{
   // Quick Proposal, with the answers it opens on.
   const quick = (w, id, a) => {
     const sel = L.selection({ on: [id], answers: { [id]: a || {} }, template: (x) => w.JobTemplates.get(x) });

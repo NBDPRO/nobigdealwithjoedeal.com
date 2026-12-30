@@ -7340,7 +7340,7 @@
   // fixedRetailTagOf.
   function _fixedRetailTagOf(line) {
     const v = line ? line.fixedRetail : null;
-    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? { fixedRetail: Number(v) } : {};
+    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? Object.assign({ fixedRetail: Number(v) }, line.inRepair ? { inRepair: line.inRepair } : {}) : {};
   }
 
   function _savedRowsOf(estimate, state) {
@@ -7782,7 +7782,8 @@
         : Number(r.total) || 0,
       retailTotal: n(r.retailTotal),
       codeRefs: {},
-    }, _isUpgradeRow(r) ? Object.assign({
+      // A whole-job repair and the parts in it keep their price through a save with no edit (repair-prices.js).
+    }, r.inRepair || /^JT .*-9001$/.test(r.code) ? _fixedRetailTagOf(r) : {}, _isUpgradeRow(r) ? Object.assign({
       // An upgrade row replays at its face unit price (a re-save would
       // otherwise rebuild its rate from the null cost split as $0.00) and
       // keeps its tag, so the re-saved row is still an upgrade on the next

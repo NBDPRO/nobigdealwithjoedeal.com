@@ -866,7 +866,8 @@
   // changes its prices later never moves an estimate it already saved.
   function fixedRetailTagOf(line) {
     const v = line ? retailOrNull(line.fixedRetail) : null;
-    return v != null ? { fixedRetail: v } : {};
+    // A part of a whole-job repair (repair-prices.js) also keeps which repair it is in.
+    return v != null ? Object.assign({ fixedRetail: v }, line.inRepair ? { inRepair: line.inRepair } : {}) : {};
   }
 
   function retailOrNull(v) {
@@ -1475,6 +1476,7 @@
     if (v == null) return;
     line.fixedRetail = v;
     line.costUnset = false;
+    if (choice.inRepair) line.inRepair = choice.inRepair;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
   }
 
