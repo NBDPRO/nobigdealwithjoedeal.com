@@ -305,8 +305,8 @@ function resolveSpokenDate(phrase, callYmd, dir) {
  * with a valid role) — then only new / active / lost roles, never a signed
  * contract. Same fail-safe rules as crm-stages.js resolvePipelineConfig.
  */
-function tenantStages(pipelines) {
-  const list = DEFAULT_STAGES.map((s) => Object.assign({}, s));
+function tenantStages(pipelines, nbd) {
+  const list = DEFAULT_STAGES.map((s) => Object.assign({}, s, nbd && s.key === 'inspected' ? { label: 'Roof Check Done' } : null));
   const byKey = new Map(list.map((s) => [s.key, s]));
   const raw = pipelines && typeof pipelines === 'object' && pipelines.stages && typeof pipelines.stages === 'object' ? pipelines.stages : {};
   for (const key of Object.keys(raw)) {
