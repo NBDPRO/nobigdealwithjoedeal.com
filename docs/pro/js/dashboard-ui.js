@@ -1040,7 +1040,7 @@ function _calSignOff() {
   let b = null;
   try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
   const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
-  if (isNbd) return '\n\n- No Big Deal Exteriors';
+  if (isNbd) return '\n\n- No Big Deal Home Solutions';
   return b.legalName ? '\n\n- ' + b.legalName : '';
 }
 

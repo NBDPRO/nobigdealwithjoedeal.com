@@ -107,7 +107,7 @@ function buildEstimateEmailHtml({ firstName, estimateSummary, generic }) {
       <div style="background:#f5f3ef;border-left:4px solid #12223d;border-radius:6px;padding:16px 18px;margin:18px 0;font-family:'Courier New',Courier,monospace;font-size:14px;white-space:pre-line;">${escapeHtml(estimateSummary)}</div>
       <p style="font-size:16px;margin:0 0 16px;">The next step is simple, and it's free: I'll come out, walk the roof myself, and confirm exactly what you need (and what you don't).</p>
       <div style="text-align:center;margin:28px 0;">
-        <a href="${BOOKING_URL}" style="display:inline-block;background:#bd5728;color:#fff;padding:14px 28px;border-radius:8px;font-weight:800;font-size:15px;text-decoration:none;letter-spacing:.02em;">Book my free visit →</a>
+        <a href="${BOOKING_URL}" style="display:inline-block;background:#bd5728;color:#fff;padding:14px 28px;border-radius:8px;font-weight:800;font-size:15px;text-decoration:none;letter-spacing:.02em;">Book my Free Roof Check →</a>
       </div>
       <p style="font-size:15px;margin:0 0 16px;">Or if it's easier, just call or text me directly — I answer my own phone:</p>
       <p style="font-size:15px;margin:0 0 16px;"><strong>📞 ${PHONE_DISPLAY}</strong></p>
@@ -135,7 +135,7 @@ function buildEstimateEmailText({ firstName, estimateSummary, generic }) {
     '',
     "The next step is simple, and it's free: I'll come out, walk the roof myself, and confirm exactly what you need (and what you don't).",
     '',
-    'Book your free visit here:',
+    'Book your Free Roof Check here:',
     BOOKING_URL,
     '',
     "Or if it's easier, just call or text me directly — I answer my own phone:",

@@ -35,6 +35,8 @@ console.log('1. the public site');
     }
   })(DOCS);
   ok('no public page calls the visit a "free inspection" (' + pages + ' pages)', pages > 250 && bad.length === 0, bad.slice(0, 5));
+  const services = fs.readdirSync(path.join(DOCS, 'services')).filter((f) => f.endsWith('.html')).map((f) => read('docs/services/' + f)).join('\n');
+  ok('one name: no "Free Storm Damage Roof Check" and the like (Lincoln, 2026-12-30)', !/Free (Storm|Hail)( Damage)? Roof Check/.test(services));
   const pagesKept = fs.readdirSync(path.join(DOCS, 'services')).filter((f) => /^roof-inspection.*\.html$/.test(f));
   ok('the roof inspection search pages keep "Roof Inspection" as the main headline', pagesKept.length >= 15
     && pagesKept.every((f) => /<h1[^>]*>\s*Roof Inspection/.test(read('docs/services/' + f))));
