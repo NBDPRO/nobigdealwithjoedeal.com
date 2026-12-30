@@ -35,9 +35,14 @@
  * token stays the only credential and revocation/expiry are honoured on every
  * load. See the comment at the serve site for why a redirect is not equivalent.
  *
+ * A photo report made with the report builder (client flag photoReportBuilder,
+ * 2026-12-29) may also carry a list of its photos: the link then opens a phone
+ * page of them, with the same PDF behind a button (photo-report-gallery.js).
+ *
  * Exports:
  *   createReportShareToken (onCall)    — rep mints a share link for a report or
- *                                        a lead document they may share
+ *                                        a lead document they may share, or turns
+ *                                        a lead document's links off ({ off: true })
  *   getSharedReport        (onRequest) — /report/<token> → serves that content
  *
  * Security: getSharedReport is intentionally NOT App-Check / auth gated — that's
@@ -53,12 +58,15 @@ const { logger } = require('firebase-functions/v2');
 const { FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { defineSecret } = require('firebase-functions/params');
-const { httpRateLimit } = require('./integrations/upstash-ratelimit');
+const { httpRateLimit, clientIp } = require('./integrations/upstash-ratelimit');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const ESL = require('./estimate-send-logic');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const DV = require('./deal-view-logic');
 const DLL = require('./doc-link-logic');
+const PRG = require('./photo-report-gallery');
+const VL = require('./view-log');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -264,7 +272,16 @@ async function resolveReportSubject(db, { uid, isAdmin, reportId }) {
   };
 }
 
-async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token }) {
+/** May this caller hand out, or turn off, a link to this lead's documents? */
+function mayShareLead(lead, { uid, isAdmin, token }) {
+  const role = (token && token.role) || '';
+  const myCompany = (token && token.companyId) || '';
+  const isStaff = role === 'company_admin' || role === 'manager';
+  const sameCompany = !!myCompany && lead.companyId === myCompany;
+  return !!isAdmin || lead.userId === uid || (isStaff && sameCompany);
+}
+
+async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token, gallery }) {
   const leadSnap = await db.doc(`leads/${leadId}`).get();
   if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
   const lead = leadSnap.data() || {};
@@ -279,11 +296,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
   // act. The roles that may attach a document are the roles that may hand it
   // out — lead owner, same-company staff (company_admin|manager), platform
   // admin. A viewer who can see the report still cannot broadcast it.
-  const role = (token && token.role) || '';
-  const myCompany = (token && token.companyId) || '';
-  const isStaff = role === 'company_admin' || role === 'manager';
-  const sameCompany = !!myCompany && lead.companyId === myCompany;
-  if (!isAdmin && lead.userId !== uid && !(isStaff && sameCompany)) {
+  if (!mayShareLead(lead, { uid, isAdmin, token })) {
     throw new HttpsError('permission-denied', 'Not your lead');
   }
 
@@ -358,6 +371,19 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
 
   const isPhotoReport = row.source === 'photo_report';
   const label = String(row.reportNumber || row.name || 'document').slice(0, 160);
+  // The phone page (photo-report-gallery.js): only when the rep's screen asks for it and the report carries its list.
+  // Anything wrong with the list leaves the link as it always was, straight to the PDF.
+  let pinned = null;
+  if (gallery === true && isPhotoReport && row.gallery && !existingToken) {
+    try {
+      pinned = await require('./photo-report-gallery').pin(db, {
+        gallery: row.gallery, lead, leadId, bucketName: getStorage().bucket().name,
+        companyId: lead.companyId || lead.userId || uid, platformId: REPORT_NBD_OWNER_UID,
+      });
+    } catch (e) {
+      logger.warn('[createReportShareToken] photo list not read, sharing the PDF only', { leadId, documentId, err: e && e.message });
+    }
+  }
   return {
     kind: 'lead_document',
     logId: `${leadId}/${documentId}`,
@@ -370,7 +396,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
     bodyNoun: isPhotoReport ? (row.reportNumber ? `photo report ${row.reportNumber}` : 'photo report') : (row.name || 'document'),
     existingToken,
     existingExpiresAt,
-    tokenExtras: {
+    tokenExtras: Object.assign({
       documentId,
       storagePath,
       contentType,
@@ -378,7 +404,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
       filename: String(row.name || 'report.pdf').slice(0, 200),
       reportNumber: String(row.reportNumber || '').slice(0, 64),
       docLabel: label,
-    },
+    }, pinned ? { gallery: pinned } : null),
     // Record the link on the row so the Documents tab can show that this
     // document has been shared, and so the next "Share link" reuses it rather
     // than minting a second URL for the same file. Best-effort: the token is
@@ -396,6 +422,33 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
       }
     },
   };
+}
+
+/**
+ * "Turn off link" (2026-12-29): every live link to this lead document, not only the one on its row (a client can
+ * write the row). Links with their own switch (secure_doc, revokeDocumentLink) are left alone. Works with the PDF
+ * gone or the row removed.
+ */
+async function turnOffLeadDocumentLinks(db, { uid, isAdmin, leadId, documentId, token }) {
+  const leadSnap = await db.doc(`leads/${leadId}`).get();
+  if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
+  if (!mayShareLead(leadSnap.data() || {}, { uid, isAdmin, token })) throw new HttpsError('permission-denied', 'Not your lead');
+  const all = await db.collection('report_share_tokens').where('leadId', '==', leadId).get();
+  const batch = db.batch();
+  let off = 0;
+  all.forEach((t) => {
+    const v = t.data() || {};
+    if (v.documentId !== documentId || v.purpose === 'secure_doc' || (v.status && v.status !== 'active')) return;
+    batch.update(t.ref, Object.assign(ESL.revokedTokenPatch(uid, Date.now(), Timestamp, FieldValue), { status: 'revoked', turnedOff: true }));
+    off++;
+  });
+  if (off) await batch.commit();
+  // The links are off from here on. The row only tells the rep so.
+  await db.doc(`leads/${leadId}/documents/${documentId}`).update({
+    shareToken: FieldValue.delete(), shareUrl: FieldValue.delete(), shareExpiresAt: FieldValue.delete(), shareOffAt: FieldValue.serverTimestamp(),
+  }).catch((e) => logger.warn('[createReportShareToken] turn-off note failed', { leadId, documentId, err: e && e.message }));
+  logger.info('[createReportShareToken] turned off', { leadId, documentId, off });
+  return { ok: true, off };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -438,6 +491,11 @@ exports.createReportShareToken = onCall(
     const db = getFirestore();
     const isAdmin = request.auth.token.role === 'admin';
 
+    if (d.off === true) {
+      if (!wantsLeadDoc) throw new HttpsError('invalid-argument', 'A valid leadId and documentId are required');
+      return turnOffLeadDocumentLinks(db, { uid, isAdmin, leadId, documentId, token: request.auth.token });
+    }
+
     // The share subject is one of two things.
     //
     //   'report'        — a row in the top-level /reports collection whose HTML
@@ -453,7 +511,7 @@ exports.createReportShareToken = onCall(
     // disagree; PR #1483 had just finished removing one instance of exactly
     // that (a picker promising numbered photos a template never emitted).
     const subject = wantsLeadDoc
-      ? await resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token: request.auth.token })
+      ? await resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token: request.auth.token, gallery: d.gallery === true })
       : await resolveReportSubject(db, { uid, isAdmin, reportId });
 
     const now = Date.now();
@@ -662,11 +720,12 @@ exports.getSharedReport = onRequest(
     memory: '256MiB',
   },
   async (req, res) => {
+    let errTitle = 'Inspection Report';
     const errPage = (code, msg) => {
       res.status(code).set('Content-Type', 'text/html; charset=utf-8').set('X-Robots-Tag', 'noindex, nofollow')
         // Neutral, unbranded title — an unresolvable/expired report link must
         // not assert NBD's (or any tenant's) identity to a stranger's homeowner.
-        .send(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Inspection Report</title><body style="font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e5e7eb;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><div style="font-size:44px">📋</div><p style="max-width:420px;line-height:1.6;font-size:16px">${escHtml(msg)}</p></div></body>`);
+        .send(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>${errTitle}</title><body style="font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e5e7eb;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><div style="font-size:44px">📋</div><p style="max-width:420px;line-height:1.6;font-size:16px">${escHtml(msg)}</p></div></body>`);
     };
     // token is the last path segment: /report/<token>
     let m = (req.path || '').match(/\/report\/([A-Za-z0-9]{10,64})\/?$/);
@@ -678,16 +737,23 @@ exports.getSharedReport = onRequest(
       const m2 = (req.path || '').match(/\/report\/([A-Za-z0-9]{10,64})\/(unlock|file)\/?$/);
       if (m2) { m = m2; sub = m2[2]; }
     }
-    const token = m ? m[1] : '';
+    // A photo report's phone page: its photos, zip and PDF are under the link (photo-report-gallery.js).
+    const way = m ? null : PRG.route(req.path);
+    const token = m ? m[1] : (way ? way.token : '');
     if (!token) { errPage(400, 'This report link is invalid.'); return; }
-    // Per-IP rate limit — stops token brute-forcing.
-    if (!(await httpRateLimit(req, res, 'sharedreport-get:ip', 30, 60_000))) return;
+    // Per-IP rate limit — stops token brute-forcing. One photo at a time has its
+    // own, larger one: a page asks for every photo on it.
+    if (way && way.what === 'photo') {
+      if (!PRG.photoAllowed(clientIp(req), Date.now())) { errPage(429, 'Too many photos at once. Try again in a minute.'); return; }
+    } else if (!(await httpRateLimit(req, res, 'sharedreport-get:ip', 30, 60_000))) return;
 
     const db = getFirestore();
     const tokSnap = await db.doc(`report_share_tokens/${token}`).get();
     if (!tokSnap.exists) { errPage(404, 'This report link is invalid.'); return; }
     const tok = tokSnap.data();
+    if (tok.gallery || tok.turnedOff === true) errTitle = 'Photo report';
     if (tok.status && tok.status !== 'active') {
+      if (tok.turnedOff === true) { errPage(410, 'This link was turned off by the company that shared it. Ask them for a new one.'); return; }
       errPage(410, 'This report link has been revoked. Ask your rep for a fresh one.'); return;
     }
     if (tok.expiresAt && tok.expiresAt.toMillis && tok.expiresAt.toMillis() < Date.now()) {
@@ -705,12 +771,42 @@ exports.getSharedReport = onRequest(
       });
       return;
     }
-    if (sub) { errPage(400, 'This report link is invalid.'); return; }
+    // Our own look at the link, on a browser signed in to this company's CRM, is not a view (viewer-kind.js).
+    const staffView = VK.isStaffView(req, tok);
+    const gallery = !!(tok.gallery && Array.isArray(tok.gallery.items) && tok.gallery.items.length);
+    if (sub || (way && !gallery)) { errPage(400, 'This report link is invalid.'); return; }
+
+    if (gallery) {
+      await PRG.serve({
+        req, res, token, tok, way, errPage, logger, bucket: getStorage().bucket(),
+        // The same PDF, under the same checks as below. Opening it is not a second view.
+        servePdf: async () => {
+          const path = typeof tok.storagePath === 'string' ? tok.storagePath : '';
+          const fail = RENDER_PATH_RE.test(path) ? await streamLeadPdf(res, tok, token, path, { csp: PDF_ONLY_CSP })
+            : { code: 404, msg: 'This report is no longer available.' };
+          if (fail) errPage(fail.code, fail.msg);
+        },
+        onOpen: async () => {
+          if (staffView) return;
+          const writes = [db.doc(`report_share_tokens/${token}`).update({
+            viewedAt: FieldValue.serverTimestamp(), viewCount: FieldValue.increment(1),
+          }).catch(() => {})];
+          if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+            writes.push(EVA.recordEstimateView(db, {
+              leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
+              title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
+            }).catch(() => {}));
+          }
+          await awaitBriefly(writes);
+        },
+      });
+      return;
+    }
 
     // Viewed stamp. R4-10 (2026-10-06): awaited briefly before the response
     // (awaitBriefly) so Cloud Run's post-response CPU throttle can't drop it.
     const pendingWrites = [];
-    pendingWrites.push(db.doc(`report_share_tokens/${token}`).update({
+    if (!staffView) pendingWrites.push(db.doc(`report_share_tokens/${token}`).update({
       viewedAt: FieldValue.serverTimestamp(),
       viewCount: FieldValue.increment(1),
     }).catch(() => {}));
@@ -744,11 +840,13 @@ exports.getSharedReport = onRequest(
       // "They opened it" (2026-10-03): stamp lead.lastViewedAt + the ONE
       // estimate_viewed alert, throttled per lead per 6h. A link preview
       // (iMessage fetches the link the moment Jo texts it) is not an open.
-      if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+      if (!staffView && tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
         pendingWrites.push(EVA.recordEstimateView(db, {
           leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
           what: tok.docLabel || tok.filename || '',
         }).catch(() => {}));
+        // A bare PDF runs no script of ours: the view log gets the open, not the time (J-129).
+        pendingWrites.push(VL.serverOpen(db, { surface: 'pdf', token, tok, label: tok.docLabel || tok.filename || '', req }));
       }
       await awaitBriefly(pendingWrites);
       // R3-4 (2026-10-06): PDF ONLY, re-checked on EVERY view. The mint path
@@ -779,11 +877,12 @@ exports.getSharedReport = onRequest(
     if (!html) { errPage(404, 'This report has no content to display.'); return; }
 
     // "They opened it", as for a PDF above.
-    if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+    if (!staffView && tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
       pendingWrites.push(EVA.recordEstimateView(db, {
         leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
         title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
       }).catch(() => {}));
+      pendingWrites.push(VL.serverOpen(db, { surface: 'report', token, tok, label: 'Inspection report', req }));
     }
     await awaitBriefly(pendingWrites);
     res.status(200)

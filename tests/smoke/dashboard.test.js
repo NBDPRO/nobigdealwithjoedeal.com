@@ -3256,7 +3256,7 @@ section('Globals Tranches 0+1: converted names stay off window');
     'setupContactTab', 'loadCommunicationLog', 'logGeneratedDoc',
     // Tranche 3 T3-C (2026-09-18): two single-name edges outside the
     // dashboard shell — photo-report.js -> customer-photo-report-picker.js
-    // (rename-on-register: _reportOptions registered as _photoReportOptions)
+    // (rename-on-register: _optionsFor registered as _photoReportOptions)
     // and pro-analytics.js -> pro-analytics-gate.js (the first registry use
     // on analytics.html). See the T3-C assertion block below.
     '_photoReportOptions', 'bootAnalytics',
@@ -4588,8 +4588,8 @@ section('Globals Tranche 2c: __NBD_CALL_REGISTRY dispatch layer');
   {
     const photoReportSrc = read(path.join(PRO_JS, 'photo-report.js'));
     const prPickerSrc = read(path.join(PRO_JS, 'customer-photo-report-picker.js'));
-    assert('photo-report.js registers _reportOptions as __NBD_CALL_REGISTRY._photoReportOptions (T3-C)',
-      /window\.__NBD_CALL_REGISTRY = window\.__NBD_CALL_REGISTRY \|\| Object\.create\(null\);\r?\n\s*window\.__NBD_CALL_REGISTRY\._photoReportOptions = _reportOptions;/.test(photoReportSrc));
+    assert('photo-report.js registers _optionsFor (over _reportOptions) as __NBD_CALL_REGISTRY._photoReportOptions (T3-C)',
+      /window\.__NBD_CALL_REGISTRY = window\.__NBD_CALL_REGISTRY \|\| Object\.create\(null\);\r?\n\s*window\.__NBD_CALL_REGISTRY\._photoReportOptions = _optionsFor;/.test(photoReportSrc));
     // Anchors WHERE `reg` comes from, not just the second line: `var reg =
     // window;` would put the read back on window as `reg._photoReportOptions`,
     // which the T1_NAMES walk above cannot see. tests/photo-report-builder.test.js

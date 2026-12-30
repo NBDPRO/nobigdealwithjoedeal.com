@@ -1,0 +1,126 @@
+{{!--
+  SUPPLEMENT PACKET (2026-12-29). One PDF for the insurer's adjuster: the letter,
+  the lines and their numbered photos.
+  Payload: functions/supplement-packet.js build() and nothing else. Every amount
+  arrives as printed text; no unit cost, markup, GPS position or file address
+  reaches this template.
+--}}
+<section class="sp-top avoid-break">
+  <div>
+    <div class="eyebrow">{{docNumber}}</div>
+    <h1>Supplement Request</h1>
+    <p class="meta">{{date}}</p>
+  </div>
+  <div class="sp-total"><div class="kv-label">Supplement total</div><div class="sp-amount">{{total}}</div></div>
+</section>
+
+<h2>Claim Information</h2>
+<div class="kv-grid">
+  {{#each facts}}
+  <div class="kv"><div class="kv-label">{{this.label}}</div><div class="kv-value">{{this.value}}</div></div>
+  {{/each}}
+</div>
+
+<h2>Purpose of Supplement</h2>
+{{#each letter}}<p class="sp-letter">{{this}}</p>{{/each}}
+
+{{#if added.length}}
+<h2 class="keep-with-next">Added Items</h2>
+<p class="meta">These items are not on the original scope. The reason is with each one.</p>
+<table class="sp-lines">
+  <thead><tr><th class="sp-n">#</th><th class="sp-code">Code</th><th>Description and reason</th><th class="num sp-qty">Qty</th><th class="num sp-amt">Line total</th></tr></thead>
+  <tbody>
+    {{#each added}}
+    <tr class="avoid-break">
+      <td>{{this.n}}.</td><td>{{this.code}}</td>
+      <td>
+        <strong>{{this.name}}</strong>
+        {{#if this.why}}<div><strong>Why:</strong> {{this.why}}</div>{{/if}}
+        {{#if this.note}}<div class="sp-small">{{this.note}}</div>{{/if}}
+        {{#if this.codeRef}}<div class="sp-small">{{this.codeRef}}</div>{{/if}}
+        {{#if this.seePhotos}}<div class="sp-see">{{this.seePhotos}}</div>{{/if}}
+      </td>
+      <td class="num">{{this.quantity}}</td><td class="num"><strong>{{this.amount}}</strong></td>
+    </tr>
+    {{/each}}
+  </tbody>
+</table>
+{{/if}}
+
+{{#if adjusted.length}}
+<h2 class="keep-with-next">Quantity Adjustments</h2>
+<p class="meta">These items are on the original scope at a different quantity. The reason is with each one.</p>
+<table class="sp-lines">
+  <thead><tr><th class="sp-n">#</th><th class="sp-code">Code</th><th>Description and reason</th><th class="num sp-qty">Quantity</th><th class="num sp-qty">Change</th><th class="num sp-amt">Line total</th></tr></thead>
+  <tbody>
+    {{#each adjusted}}
+    <tr class="avoid-break">
+      <td>{{this.n}}.</td><td>{{this.code}}</td>
+      <td>
+        <strong>{{this.name}}</strong>
+        {{#if this.why}}<div><strong>Why:</strong> {{this.why}}</div>{{/if}}
+        {{#if this.note}}<div class="sp-small">{{this.note}}</div>{{/if}}
+        {{#if this.seePhotos}}<div class="sp-see">{{this.seePhotos}}</div>{{/if}}
+      </td>
+      <td class="num">{{this.quantity}}</td><td class="num">{{this.change}}</td><td class="num"><strong>{{this.amount}}</strong></td>
+    </tr>
+    {{/each}}
+  </tbody>
+</table>
+{{/if}}
+
+<div class="avoid-break">
+  <h2>Supplement Financial Summary</h2>
+  <table class="sp-summary">
+    <tbody>
+      {{#each summary}}<tr{{#if this.strong}} class="sp-strong"{{/if}}><td>{{this.label}}</td><td class="num">{{this.value}}</td></tr>{{/each}}
+    </tbody>
+  </table>
+  {{#if delta}}<p class="meta">{{delta}}</p>{{/if}}
+</div>
+
+<div class="sig-block">
+  <h2>Acknowledgment</h2>
+  <div class="sig-grid">
+    <div class="sig"><div class="sig-line"></div><div class="sig-caption">Contractor: {{sign.contractor}}<br>{{sign.company}}<br>Date: {{sign.date}}</div></div>
+    <div class="sig"><div class="sig-line"></div><div class="sig-caption">Adjuster Acknowledgment{{#if sign.adjuster}}: {{sign.adjuster}}{{/if}}<br>Carrier: {{sign.carrier}}<br>Date: ____________________</div></div>
+  </div>
+  <p class="meta"><strong>Supplement Terms:</strong> {{terms}}</p>
+</div>
+
+{{#if photos.length}}
+<section class="page-break">
+  <h2>Photos</h2>
+  <div class="sp-photos">
+    {{#each photos}}
+    {{#if this.heading}}<h3 class="sp-place">{{this.heading}}</h3>{{/if}}
+    <figure class="avoid-break">
+      <img src="{{this.src}}" alt="Photo {{this.n}}">
+      <figcaption><strong>Photo {{this.n}}</strong>{{#if this.lines}}: {{this.lines}}{{/if}}</figcaption>
+    </figure>
+    {{/each}}
+  </div>
+</section>
+<section>
+  <h2 class="keep-with-next">Photo Log</h2>
+  <p class="meta">{{photoLog.note}}</p>
+  <table class="sp-lines sp-log">
+    <thead><tr><th class="sp-n">#</th><th>Place</th><th>Date and time taken</th><th>Added by</th><th>Original file</th></tr></thead>
+    <tbody>
+      {{#each photoLog.rows}}<tr class="avoid-break"><td>{{this.n}}</td><td>{{this.place}}</td><td>{{this.taken}}</td><td>{{this.by}}</td><td>{{this.original}}</td></tr>{{/each}}
+    </tbody>
+  </table>
+</section>
+{{/if}}
+
+{{#if storm}}
+<section class="avoid-break">
+  <h2>Storm Record</h2>
+  <div class="kv-grid">
+    {{#each storm.facts}}
+    <div class="kv"><div class="kv-label">{{this.label}}</div><div class="kv-value">{{this.value}}</div></div>
+    {{/each}}
+  </div>
+  <p class="meta">{{storm.note}}</p>
+</section>
+{{/if}}

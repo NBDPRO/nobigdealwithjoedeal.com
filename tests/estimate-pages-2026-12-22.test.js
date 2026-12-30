@@ -170,7 +170,7 @@ const FN = path.join(__dirname, '..', 'functions');
       if (own !== undefined) ctx.window.NBDEstimatePages = { forRender: async () => own, why: (e) => e.message + ' This copy is the estimate without them.' };
       if (own === 'offline') { ctx.window.NBDEstimatePages = undefined; ctx.window.NBDFlags = { enabled: () => true }; ctx.window.ScriptLoader = { load: async () => { throw new Error('offline'); } }; }
       const ui = read('docs/pro/js/estimate-v2-ui.js');
-      const fn = vm.runInContext(sliceFn(ui, '_loadOwnPages') + ';(' + sliceFn(ui, '_tryServerRenderEstimate') + ')', ctx);
+      const fn = vm.runInContext(sliceFn(ui, '_loadOwnPages') + ';' + sliceFn(ui, '_estimateCheck') + ';(' + sliceFn(ui, '_tryServerRenderEstimate') + ')', ctx);
       const done = await fn(format, {}, { estimate: { number: 7 } }, '<p>preview</p>');
       return { calls, opened, toasts, done };
     };

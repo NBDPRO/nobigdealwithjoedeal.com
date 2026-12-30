@@ -418,7 +418,7 @@
       });
     }).catch(function (e) {
       console.error('[cph] delete failed:', e);
-      toast('Could not delete the photo', 'error');
+      toast(e && e.code === 'job-locked' ? e.message : 'Could not delete the photo', 'error');
     });
   }
 
@@ -494,7 +494,7 @@
       return window.PhotoEngine.updatePhotoTags(id, tags).catch(function (e) {
         photo.tags = prev; render();
         console.warn('[cph] tag write failed:', e && e.message);
-        toast('Could not save the tag', 'error');
+        toast(e && e.code === 'job-locked' ? e.message : 'Could not save the tag', 'error');
       });
     });
   }

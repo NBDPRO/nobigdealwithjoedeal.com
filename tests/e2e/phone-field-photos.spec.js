@@ -287,4 +287,43 @@ test.describe('phone field photos: burst capture + daylight editor @shard3', () 
       return d.phase + '/' + (Array.isArray(d.annotations) ? 'ann' : 'none');
     }, photoIds[0]), { timeout: 30_000 }).toBe('After/ann');
   });
+
+  // Joe, 2026-12-30: "I click okay, and then it doesn't let me leave." Two
+  // quick taps built two editors and Back could only close the top one.
+  test('editor: two quick taps open one editor; Back, OK and the browser Back all leave it', async ({ page }) => {
+    test.setTimeout(180_000);
+    await signIn(page);
+    const leadId = await seedLead(page, { stage: 'inspected', lat: LAT, lng: LNG });
+    await safeEvaluate(page, async (id) => {
+      const fsMod = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
+      await fsMod.addDoc(fsMod.collection(window.db || window._db, 'photos'), {
+        leadId: id, userId: (window._auth || window.auth).currentUser.uid, url: location.origin + '/assets/images/joe-hero.jpg', phase: 'Before', createdAt: new Date(),
+      });
+    }, leadId);
+    await page.goto('/pro/customer.html?id=' + leadId);
+    const tile = page.locator('#photoList .nbd-photo-item').first();
+    await expect(tile).toBeAttached({ timeout: 30_000 });
+    const ed = page.locator('.nbd-editor-overlay');
+    const ok = page.locator('#nbd-dialog-confirm');
+    const open = async (taps) => {
+      await tile.evaluate((el, n) => { for (let i = 0; i < n; i++) el.click(); }, taps);
+      await expect(ed.first()).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(1500); // time for a second one to build
+      await expect(ed, 'one editor').toHaveCount(1);
+    };
+
+    await open(2);
+    await ed.locator('.nbd-phase-tab[data-phase="After"]').evaluate((b) => b.click());
+    await ed.locator('[data-act="back"]').tap();
+    await ok.tap();
+    await expect(ed, 'OK leaves the editor').toHaveCount(0);
+
+    await open(1);
+    await page.evaluate(() => window.history.back());
+    await expect(ed, 'the browser Back closes the editor').toHaveCount(0);
+    // Hosting serves the page without its .html, so compare the path and id apart.
+    const at = new URL(page.url());
+    expect(at.pathname, 'and stays on the customer').toMatch(/^\/pro\/customer(\.html)?$/);
+    expect(at.searchParams.get('id')).toBe(leadId);
+  });
 });
