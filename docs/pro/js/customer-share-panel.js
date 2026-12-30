@@ -3,8 +3,8 @@
  * 1 and 4, J-128 C5, 2026-12-30). Fetched by customer-bootstrap.module.js
  * through ScriptLoader once the lead is painted, so it costs no boot time.
  *
- * Under the action bar: is the customer's link live and until when, "Turn off
- * link", what no longer agrees between the stage and the job's records, and the
+ * Under the action bar (on a phone, after the invoices): is the customer's
+ * link live and until when, "Turn off link", what no longer agrees between the stage and the job's records, and the
  * signed papers their page lists (each can be hidden).
  *
  * All of it comes from getPortalStatus (functions/portal-share.js), which reads
@@ -65,6 +65,13 @@
   }
 
   // ── drawing ───────────────────────────────────────────────────────────
+  // Under the action bar on a computer. On a phone that spot belongs to notes, estimates and payments
+  // (css/customer-phone-order.css), so the panel follows Invoices & Payments there.
+  var PHONE = window.matchMedia ? window.matchMedia('(max-width: 900px)') : null;
+  function place(el) {
+    var after = (PHONE && PHONE.matches && document.getElementById('invoicesPanel')) || document.querySelector('.quick-actions');
+    after.parentNode.insertBefore(el, after.nextSibling);
+  }
   function box() {
     var el = document.getElementById(BOX);
     if (el) return el;
@@ -77,8 +84,9 @@
     }
     el = document.createElement('section');
     el.id = BOX; el.className = 'csp'; el.setAttribute('aria-label', 'What this customer can see');
-    bar.parentNode.insertBefore(el, bar.nextSibling);
+    place(el);
     el.addEventListener('click', onClick);
+    if (PHONE && PHONE.addEventListener) PHONE.addEventListener('change', function () { place(el); });
     return el;
   }
 

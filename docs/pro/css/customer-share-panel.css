@@ -13,6 +13,8 @@
 .csp-papers { list-style: none; margin: 4px 0 0; padding: 0; }
 .csp-papers li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
 .csp-papers li span { min-width: 0; overflow-wrap: anywhere; }
+/* On a phone it comes after Invoices & Payments (js place(); the order is customer-phone-order.css's). */
+@media (max-width: 900px) { .cpo-overview #custSharePanel { order: 8; margin: 0 0 16px; } }
 @media (max-width: 640px) {
   .csp-btn.csp-btn { min-height: 40px; }
   .csp-link .csp-btn { margin-left: 0; }
