@@ -990,7 +990,8 @@ exports.getHomeownerPortalView = onRequest(
       copy:          Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: hp.work.visit.book }),
       // The job ran past its day, or is finished: the date is history, not a plan
       // ("Scheduled for ..." on a finished job, J-128 C4).
-      datePassed:    hp.behind === 'finished' || hp.behind === 'day_passed' || (hp.currentIndex > STEP_KEYS.indexOf('build') && !hp.laterDay),
+      // Billed early is neither: only the day itself says so.
+      datePassed:    hp.behind === 'billed' ? hp.dayPassed : hp.behind === 'finished' || hp.behind === 'day_passed' || (hp.currentIndex > STEP_KEYS.indexOf('build') && !hp.laterDay),
       // The install date. crm-stages.js requires scheduledDate on EVERY track
       // to reach CREW_SCHEDULED (tests/crm-required-fields.test.js guards it),
       // so from that stage on this is a real commitment a rep typed, not a
@@ -3033,7 +3034,7 @@ exports.getEstimateForView = onRequest(
       // photo-doc fields stay server-side.
       // Each one an address that dies with this link, and never the file as the
       // phone wrote it (portal-files.js, 2026-12-30).
-      photos:      PF.estimatePhotos(token, estSnap.id, est.photos),
+      photos:      await PF.estimatePhotos(db, token, tok, tokLead || {}, estSnap.id, est.photos),
     };
     if (withAddOns && !safeEstimate.pricePending) safeEstimate.priceLines = displayRows.map(r => ({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.total }));
     // "See what's included" on an estimate priced per square (2026-12-22): its

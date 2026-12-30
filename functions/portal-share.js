@@ -39,7 +39,7 @@ const WARN = Object.freeze({
   scheduled: 'A work day is set, but the stage is still before Scheduled. Move the stage, or clear the day.',
   signed: 'The customer has signed, but the stage is still before Signed. Move the stage.',
   billed: 'An invoice is out, but the stage is still early. Move the stage.',
-  unsigned: 'Nothing on file shows this customer signed. Their page says so in plain words; it does not mark the estimate signed.',
+  unsigned: 'Nothing on file shows this customer signed. Their page does not mark the job signed.',
 });
 
 /** Pure. The live link a customer may be holding. Previews are the rep's own and are not counted. */
@@ -65,6 +65,14 @@ function warningsFor(hp) {
   if (hp.behind && WARN[hp.behind]) out.push({ kind: hp.behind, text: WARN[hp.behind] });
   if (hp.unsigned) out.push({ kind: 'unsigned', text: WARN.unsigned });
   return out;
+}
+
+/** Pure. Photos picked on a shared estimate that are not shared: the online estimate leaves them out (portal-files.js). */
+function unsharedPicks(estimates, sharedIds) {
+  const picks = new Set();
+  estimates.filter((e) => e.deleted !== true && SR.isShared(e)).forEach((e) => (Array.isArray(e.photos) ? e.photos : [])
+    .forEach((p) => { if (p && (p.id || p.url) && !sharedIds.has(p.id)) picks.add(p.id || p.url); }));
+  return picks.size;
 }
 
 async function caller(request, name) {
@@ -102,11 +110,12 @@ exports.getPortalStatus = onCall(OPTS, async (request) => {
     signed: PAS.jobIsSigned({ lead, estimates: d.estimates, deals: d.deals, envelopes: d.envelopes, documents: d.documents }),
   });
   const shared = photos.docs.map((x) => Object.assign({ id: x.id }, x.data()));
+  const left = photos.docs.length < READ_LIMIT ? unsharedPicks(d.estimates, new Set(shared.map((p) => p.id))) : 0;
   return {
     link: linkState(toks.docs.map((x) => x.data() || {}), lead, Date.now()),
     papers: signedPapers(d.envelopes),
     step: hp.currentLabel,
-    warnings: warningsFor(hp),
+    warnings: warningsFor(hp).concat(left ? [{ kind: 'estimate_photos', text: (left === 1 ? '1 photo picked on their estimate isn’t shared with them, so their online estimate leaves it out.' : left + ' photos picked on their estimates aren’t shared with them, so their online estimates leave them out.') + ' Share ' + (left === 1 ? 'it' : 'them') + ' in Photos to show ' + (left === 1 ? 'it' : 'them') + '.' }] : []),
     // `waiting`: no stripped copy on file ten minutes after it came in (portal-files.js makes one on the fly when it can).
     photos: { shared: shared.length, waiting: shared.filter((p) => p.source !== 'homeowner' && !(p.urls && p.urls.full) && Date.now() - (ms(p.createdAt) || ms(p.uploadedAt)) > 600_000).length },
   };
@@ -130,4 +139,4 @@ exports.setPortalVisibility = onCall(OPTS, async (request) => {
 });
 
 // For the suites; not deployed (index.js takes the two callables by name).
-exports._logic = { linkState, signedPapers, warningsFor, WARN };
+exports._logic = { linkState, signedPapers, warningsFor, unsharedPicks, WARN };

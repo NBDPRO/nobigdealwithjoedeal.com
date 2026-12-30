@@ -12,7 +12,7 @@
  * else:
  *
  *   /portal-file/<token>/photo/<photoId>/<t|m|f>     a shared photo
- *   /portal-file/<token>/est/<estimateId>/<n>/<size>  photo n of a shared estimate
+ *   /portal-file/<token>/est/<estimateId>/<n>/<size>  photo n of a shared estimate, when it is shared too
  *   /portal-file/<token>/doc/<documentId>             a shared document
  *   /portal-file/<token>/paper/<envelopeId>           a signed e-sign paper
  *
@@ -58,9 +58,26 @@ const base = (token) => '/portal-file/' + token;
 const photoUrls = (token, id) => ({ thumb: `${base(token)}/photo/${id}/t`, med: `${base(token)}/photo/${id}/m`, full: `${base(token)}/photo/${id}/f` });
 const docUrl = (token, id) => `${base(token)}/doc/${id}`;
 const paperUrl = (token, id) => `${base(token)}/paper/${id}`;
-/** The estimate page's photos: one address per picked photo, in the rep's order. */
-const estimatePhotos = (token, estimateId, photos) => (Array.isArray(photos) ? photos : [])
-  .map((p, n) => (p && (okId(p.id) || typeof p.url === 'string') ? { url: `${base(token)}/est/${estimateId}/${n}/f` } : null)).filter(Boolean);
+
+/**
+ * The photo record behind one pick on an estimate, when the customer may see it. An estimate shows
+ * photos from the job's one shared set (J-128 C7: every outside party gets the same photos), so a pick that is not shared, or that names no record, stays off. The CRM's sharing panel
+ * says how many were left off (portal-share.js).
+ */
+async function sharedPick(db, pick, tok, lead, tenant, team) {
+  if (!pick || !okId(pick.id)) return null;
+  const s = await db.doc(`photos/${pick.id}`).get();
+  const p = s.exists ? (s.data() || {}) : null;
+  if (!p || p.leadId !== tok.leadId || p.deleted === true || p.sharedWithHomeowner !== true) return null;
+  return await photoIsOurs(db, p, tok, lead, tenant, team) ? p : null;
+}
+
+/** The estimate page's photos: one address per shared pick, in the rep's order. */
+async function estimatePhotos(db, token, tok, lead, estimateId, photos) {
+  const tenant = portalTenant(tok, lead), team = new Map();
+  const seen = await Promise.all((Array.isArray(photos) ? photos : []).slice(0, 60).map((p) => sharedPick(db, p, tok, lead, tenant, team).catch(() => null)));
+  return seen.map((p, n) => (p ? { url: `${base(token)}/est/${estimateId}/${n}/f` } : null)).filter(Boolean);
+}
 
 /** Our bucket's object behind a Firebase download link → { path, token } or null. */
 function fromDownloadUrl(url, bucketName) {
@@ -157,18 +174,9 @@ async function resolve(db, bucket, tok, lead, kind, id, n) {
   if (kind === 'est') {
     const e = await read(`estimates/${id}`);
     if (!e || e.leadId !== tok.leadId || e.deleted === true || !recordInPortalTenant(e, ['userId'], tenant) || !isShared(e)) return null;
-    const pick = Array.isArray(e.photos) ? e.photos[n] : null;
-    if (!pick) return null;
-    if (okId(pick.id)) {
-      const p = await read(`photos/${pick.id}`);
-      if (p && p.leadId === tok.leadId && p.deleted !== true && await photoIsOurs(db, p, tok, lead, tenant)) {
-        const path = await photoPath(bucket, p, tok.leadId);
-        if (path) return { photo: path };
-      }
-    }
-    // The photo record is gone or was never kept: the link the estimate itself holds.
-    const link = fromDownloadUrl(pick.url, bucket.name);
-    return link && await holdsToken(bucket, link) ? { photo: link.path } : null;
+    const p = await sharedPick(db, Array.isArray(e.photos) ? e.photos[n] : null, tok, lead, tenant);
+    const path = p ? await photoPath(bucket, p, tok.leadId) : '';
+    return path ? { photo: path } : null;
   }
 
   if (kind === 'doc') {
