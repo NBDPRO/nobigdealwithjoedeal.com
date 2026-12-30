@@ -318,6 +318,7 @@
     var q = t && L.quoteFrom(t.paper, t.sel.words, QQ, t.sel.estimated, alone);
     if (permitOpen(t)) { S.step = 'jobs'; paint(); return; }
     if (!q) { S.err = 'This one could not be priced. Check the jobs you ticked.'; paintCustomerFoot(); return; }
+    if (t.paper.ratesOff) { if (window._ensureCompanyProfile) window._ensureCompanyProfile(); S.err = t.paper.ratesOff; paintCustomerFoot(); return; }
     if (S.cust.email.trim() && !okEmail(S.cust.email)) { S.err = 'Check the email address.'; paintCustomerFoot(); return; }
     // Under the company's crew-cost floor: only an owner or admin may go on. They saw it in floorLine.
     if (t.paper.belowFloor) {
