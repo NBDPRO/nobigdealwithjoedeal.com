@@ -12,6 +12,8 @@
  *  4. The Milford job write-up and the Class 4 test drawing don't name Owens
  *     Corning, which NBD doesn't sell (Joe, 2026-12-29). Comparison posts stay.
  *
+ *  5. No finished gutter job shows both its total and its length (Joe, 2026-12-29).
+ *
  * The roof package ranges Joe approved on Dec 26 stay: roof-price-ranges-2026-12-26.
  *
  * Run: node tests/public-prices-off-2026-12-29.test.js
@@ -52,6 +54,14 @@ for (const rel of ['docs/services/storm-damage.html', 'docs/services/gutter-clea
 ok('llms.txt: no Care Plan price', !/\$199|\$19\/month|\$19 a month/.test(read('docs/llms.txt')));
 ok('Milford job write-up names no Owens Corning product', !/owens corning/i.test(read('docs/assets/data/projects.json')));
 none('no page cites Owens Corning for the UL 2218 test', /owenscorning\.com\/dms\/10028281|Owens Corning: how UL 2218/i);
+
+// A finished gutter job may show its total or its length, never both: the two together give a price per foot.
+const jobs = JSON.parse(read('docs/assets/data/projects.json')).projects;
+const gutterJobs = jobs.filter((p) => p.services.some((x) => /^gutter/.test(x)) && p.priceLow);
+const LENGTH = /\b\d[\d,]*[ -]?(ft|feet|foot|linear|lf)\b/i;
+const both = gutterJobs.filter((p) => LENGTH.test([p.title, p.description, JSON.stringify(p.photos)].join(' ')));
+ok('no priced gutter job states its length (' + gutterJobs.length + ' jobs)', gutterJobs.length > 0 && both.length === 0, both.map((p) => p.slug).join(', '));
+none('no page gives that gutter job\'s length', /\b122 (ft|feet|linear)\b/i);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
