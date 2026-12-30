@@ -732,6 +732,8 @@
     if (!TR || typeof TR.roofOf !== 'function' || String(est.tier || est.selectedTier || est.tierName || '').toLowerCase() !== 'economy') return '';
     const w = estimateWarranty(est);
     if (w && w.text !== null) return '';
+    // Gutters, soffit, fascia or interior work with no roof in it. A line with no code could be a roof.
+    if (lines.some(function (l) { return /^(GTR|SFT|FSC|INT)\b/.test(l.code); }) && !lines.some(function (l) { return !l.code || /^(RFG|JT|CUP|LAB (TO|INST|ADR))/.test(l.code); })) return '';
     const roof = TR.roofOf(lines);
     return (roof.sh ? roof.sh.maker : roof.other) ? '' : ECONOMY_HOLD_TEXT;
   }

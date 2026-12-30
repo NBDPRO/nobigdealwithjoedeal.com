@@ -32,7 +32,10 @@ const est = (code, desc, o) => Object.assign({ id: 'E1', leadId: 'L1', builder: 
 const HELD = { 'the contractor\'s choice': est('RFG 240-ARCH', NEW), 'a named shingle printed as the contractor\'s choice': est('RFG 240-GAF-NS', NEW), 'no shingle named': est('', 'Roofing system'),
   'the contractor\'s choice under another package': est('RFG 240-ARCH', NEW, { tier: 'better', selectedTier: 'better' }) };
 const FREE = { 'a saved Economy quote on Heritage': est('RFG 240-TAMKO-HERITAGE', OLD), 'Preferred': est('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', { tier: 'better', selectedTier: 'better' }),
-  'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }), 'a metal roof': est('RFG METAL-SS', 'Standing Seam Metal') };
+  'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }), 'a metal roof': est('RFG METAL-SS', 'Standing Seam Metal'),
+  'gutters alone': est('', '', { rows: [row('GTR 5K-AL', 'Seamless gutters'), row('LAB DTL-HR', 'Detail work')] }) };
+HELD['gutters with a roof that names no maker'] = est('', 'Roofing system', { rows: [row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters')] });
+HELD['gutters with a tear-off and no roof line'] = est('LAB TO1', 'Tear off', { rows: [row('LAB TO1', 'Tear off'), row('GTR 5K-AL', 'Seamless gutters')] });
 
 // A page, with the document generator, its form and the certificate wizard.
 function page(other) {
@@ -128,8 +131,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   const items = est('', '', { rows: undefined, lineItems: [{ name: 'Architectural shingles', qty: 20, total: 9000 }, { code: 'LAB TO1', name: 'Tear off', qty: 20, total: 0 }] });
   const OLDER = { '"Roofing system"': est('', 'Roofing system'), '"Architectural shingles" with no code': est('', 'Architectural shingles'), 'line items only': items };
   for (const k of Object.keys(OLDER)) { const m = await send(OLDER[k]); ok('refused, an older quote that names no maker: ' + k, m === HOLD, m); }
-  const gutters = est('GTR 5K', 'Seamless gutters'); gutters.rows = [gutters.rows[0]]; gutters.workKind = 'repair';
-  for (const [k, e] of Object.entries(FREE).concat([['a gutter repair', gutters]])) { const m = await send(e); ok('still sent: ' + k, m === 'sent', m); }
+  for (const [k, e] of Object.entries(FREE)) { const m = await send(e); ok('still sent: ' + k, m === 'sent', m); }
   for (const [k, e] of Object.entries(OLDER)) { const m = await send(e, 'ACME'); ok('still sent, another company: ' + k, m === 'sent', m); }
 
   console.log('\nThe deal page');
