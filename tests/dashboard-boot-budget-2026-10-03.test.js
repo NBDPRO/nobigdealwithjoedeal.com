@@ -356,6 +356,10 @@ SHIPPED_CEILING.localBytes += 4 * 1024 + 512;
 // +0.25 KB dashboard, +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): the Share button and
 // its rule on generated documents (customer-documents.js, dashboard-actions.js). 56 B and 533 B over with the pinned esbuild. Own line.
 SHIPPED_CEILING.localBytes += 256;
+// +2.5 KB shipped local, deliberate (2026-12-29, Joe OK'd merging #3859): J-122 claim checkpoint. The two claim-date
+// fields and the hold on the surfaces that log adjuster contact (crm-stages.js, claim-core.js, stage-gate-sheet.js); the
+// supplement log and the Reports list load lazily. 2,386 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024 + 512;
 // +1 KB shipped local, deliberate (2026-12-26, flat-price estimates save): the save drops no field silently and never sends
 // Firestore an undefined (dashboard-bootstrap.module.js), and the shared reader knows an estimate with no roof package
 // (customer-estimate-rows.js). +870 B by a whitespace-only minify of base and branch. Own line.
@@ -649,6 +653,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 768;
 // +2 KB shipped, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its money
 // and privacy half), measured 1,464,874 B against 1,463,296 B. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +2.75 KB shipped local, deliberate (2026-12-29, Joe OK'd merging #3859): J-122 claim checkpoint, the same files as
+// the dashboard raise above. 2,566 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 768;
 // +4 KB customer page, deliberate (2026-12-27, Joe: "Yes do both"): #3755, see the dashboard line. 3,774 B over. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 // +1.5 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): Call and Text buttons
