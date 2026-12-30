@@ -170,10 +170,10 @@ function housingParagraph(t) {
     `Only ${own}% of homes are owner-occupied, so plenty of roofs here are a landlord’s call, and those tend to get patched longer than they should.`,
     `Just ${own}% of homes are owner-occupied; rentals make up the rest, and rental roofs tend to get patched until they can’t be.`,
   ]);
-  const s4 = pick(t, 'h4', ['That’s a pattern, not a diagnosis.', 'Your house can be the exception, which is what an inspection is for.', 'None of that replaces getting on your roof.', '']);
+  const s4 = pick(t, 'h4', ['That’s a pattern, not a diagnosis.', 'Your house can be the exception, which is what a Roof Check is for.', 'None of that replaces getting on your roof.', '']);
   const s5 = t.region === 'central-ky' ? ' ' + pick(t, 'h5', [
     `I’m based in Cincinnati, so ${T} work runs on scheduled trips, with an exact window instead of a maybe.`,
-    `${T} jobs run on scheduled trips from my Cincinnati base; I batch the inspections and tell you the day.`,
+    `${T} jobs run on scheduled trips from my Cincinnati base; I batch the Roof Checks and tell you the day.`,
   ]) : '';
   return [s1, s2, s3, s4].filter(Boolean).join(' ') + s5;
 }
@@ -214,9 +214,9 @@ function stormBox(t) {
     if (c) county = ' ' + `One of the strongest events in ${esc(c.county)} County over the same stretch came on ${fdate(c.e.date)}: ${esc(describe(c.o, c.e))} (${link(noaaUrl(c.e.noaa), 'NOAA')}).`;
   }
   const close = pick(t, 'sc', [
-    'Think your roof took a hit? The inspection is free, I photograph what I find, and if nothing’s wrong I’ll tell you that.',
+    'Think your roof took a hit? The Roof Check is free, I photograph what I find, and if nothing’s wrong I’ll tell you that.',
     'If one of those storms, or a newer one, has you wondering, I’ll come look for free and show you photos either way.',
-    'Wondering whether yours was one of the roofs that got hit? A free inspection with photos answers it, and “nothing’s wrong” is an answer I give often.',
+    'Wondering whether yours was one of the roofs that got hit? A Free Roof Check with photos answers it, and “nothing’s wrong” is an answer I give often.',
     'Not sure the last storm did anything? I’ll get on the roof, photograph it, and give you a straight yes or no, free.',
   ]);
   return `    <div class="storm-section">
@@ -407,7 +407,7 @@ function faqPermit(t) {
   if (t.historic && t.historic.review) segs.push(seg('Historic districts have their own review; see below.', { opt: true }));
   segs.push(seg(`Source: ${p.authority}.`, { href: p.url, anchor: p.authority, opt: true }));
   segs.push(seg('Rules change, so confirm for your address before the tear-off.', { pad: true }));
-  segs.push(seg('Either way, the free inspection and written estimate come first.', { pad: true }));
+  segs.push(seg('Either way, the Free Roof Check and written estimate come first.', { pad: true }));
   return answer(t, segs, q);
 }
 
@@ -485,14 +485,14 @@ function faqZips(t) {
   const region = {
     'cincy-oh': pick(t, 'zr', [`${T} is part of my regular Greater Cincinnati service area.`, `${t.county.split(' / ')[0]} is part of my regular Greater Cincinnati territory.`]),
     nky: pick(t, 'zr', ['Northern Kentucky is part of my regular service area, just across the river from Cincinnati.', `${T} is a short drive over the river from my Cincinnati base, and I cover the rest of Northern Kentucky too.`]),
-    'central-ky': `${T} work runs on scheduled trips from my Cincinnati base, so I batch inspections and give you an exact window.`,
+    'central-ky': `${T} work runs on scheduled trips from my Cincinnati base, so I batch Roof Checks and give you an exact window.`,
   }[t.region];
   // NKY towns link their region hub (/areas/northern-kentucky, 2026-11-27).
   const hub = t.region === 'nky' ? { href: '/areas/northern-kentucky', anchor: 'Northern Kentucky' } : {};
   const segs = [
     seg(`${yes} Most of ${T}’s land falls in ${list}${many}, and I work every street.`),
     seg(region, hub),
-    seg(pick(t, 'q5o', ['Every inspection is free, and I do it myself, on the roof, with photos.', 'Inspections are free and I do them personally, with photos you keep.', 'I do every inspection myself, free, and send the photos.']), { opt: true }),
+    seg(pick(t, 'q5o', ['Every Roof Check is free, and I do it myself, on the roof, with photos.', 'Roof Checks are free and I do them personally, with photos you keep.', 'I do every Roof Check myself, free, and send the photos.']), { opt: true }),
     seg('Call or text (859) 420-7382 to set a time.', { pad: true }),
     seg('The estimate comes in writing, itemized, with no deadline attached.', { pad: true }),
   ];
@@ -532,7 +532,7 @@ const WHY = [
     ['You get me, start to finish', 'No franchise, no call center. The person who answers the phone inspects your roof, writes the estimate and supervises the crew.'],
     ['One name on the job: mine', 'The guy who climbs your roof writes the estimate and supervises the crew. There’s no salesperson in between, because there isn’t one.'],
     ['No hand-offs', 'The crews are independent subs I’ve used for years, and I’m the one who supervises the crew on your roof, from tear-off to cleanup.'],
-    ['The owner shows up', 'I’m the one on your roof for the inspection, the one who writes the number, and the one who supervises the crew when the work happens.'],
+    ['The owner shows up', 'I’m the one on your roof for the Roof Check, the one who writes the number, and the one who supervises the crew when the work happens.'],
   ],
   [
     ['Storm damage, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage with dated photos and write you a line-item estimate.'],
@@ -624,7 +624,7 @@ function townLocal(t, service, opts = {}) {
 // Everything interpretive is phrased as typical ("houses that age usually…");
 // every number is from towns.json and linked to its source.
 const CORE = { 'roof-inspection': '/services/roof-inspection', 'siding-replacement': '/services/siding-replacement', 'siding-repair': '/services/siding-repair' };
-const SVC_NAME = { 'roof-inspection': 'roof inspection', 'siding-replacement': 'siding replacement', 'siding-repair': 'siding repair' };
+const SVC_NAME = { 'roof-inspection': 'Roof Check', 'siding-replacement': 'siding replacement', 'siding-repair': 'siding repair' };
 const svcLink = (service, text) => `<a href="${CORE[service]}">${text}</a>`;
 const ext = (href, text) => link(href, text);
 const strongest = (t) => [...t.storms.events].sort((a, b) => score(b) - score(a))[0];
@@ -693,8 +693,8 @@ function permitCard(t, service) {
   const out = [];
   let h;
   if (service === 'roof-inspection') {
-    h = pick(t, k + 'h', ['If the inspection turns up work', 'Permits, if it comes to that']);
-    out.push(para(`The inspection itself needs no permit. If it leads to a re-roof, here is what I know. ${esc(p.summary)} ${pick(t, k + 's', ['Source:', 'See'])} ${ext(p.url, esc(p.authority))}.`));
+    h = pick(t, k + 'h', ['If the Roof Check turns up work', 'Permits, if it comes to that']);
+    out.push(para(`The Roof Check itself needs no permit. If it leads to a re-roof, here is what I know. ${esc(p.summary)} ${pick(t, k + 's', ['Source:', 'See'])} ${ext(p.url, esc(p.authority))}.`));
     if (p.ask) out.push(para(`For a covering-only job, ask ${esc(p.ask)} for the answer at your address.`));
     if (t.historic && t.historic.review) out.push(para(`<strong>Historic districts:</strong> ${esc(t.historic.text)} ${ext(t.historic.url, 'Source')}.`));
   } else {
@@ -778,7 +778,7 @@ const LOCAL_BRIDGE = {
   trees: 'On wooded lots I check for moss, scraped shingles and debris packed into the valleys.',
   historic: 'On houses in and around those districts I note the original roofing and details before anyone talks about changing them.',
   history: 'On the oldest streets in town an earlier roof is sometimes still under the current one, so I check for extra layers and board decking.',
-  growth: 'That puts many roofs here on the same clock, and the inspection tells you where yours actually is on it.',
+  growth: 'That puts many roofs here on the same clock, and the Roof Check tells you where yours actually is on it.',
   hoa: 'In an HOA neighborhood I note the shingle color and style, so any repair or replacement can match what the association allows.',
 };
 function localFact(t) {
@@ -901,7 +901,7 @@ function townScope(t, service, opts = {}) {
   const eyebrow = pick(t, k + 'e', ['What’s included', 'The scope, for this town', 'In the order I check it']);
   const rows = items.map(([label, note]) => `      <div class="inc-item"><span class="inc-check">✓</span><span><strong>${label}.</strong> ${note}</span></div>`).join('\n');
   const more = {
-    'roof-inspection': pick(t, k + 'm', [`What the full inspection covers and what the photo report looks like: ${svcLink(service, 'roof inspection')}.`, `More on how I inspect, and a sample of the report: ${svcLink(service, 'roof inspection')}.`]),
+    'roof-inspection': pick(t, k + 'm', [`What the full Roof Check covers and what the photo report looks like: ${svcLink(service, 'Roof Check')}.`, `More on how I inspect, and a sample of the report: ${svcLink(service, 'Roof Check')}.`]),
     'siding-replacement': pick(t, k + 'm', [`Materials, timelines and repair-versus-replace, in more depth: ${svcLink(service, 'siding replacement')}.`, `The longer guide to materials and timing: ${svcLink(service, 'siding replacement')}.`]),
     'siding-repair': pick(t, k + 'm', [`How color matching and panel sourcing work, in more depth: ${svcLink(service, 'siding repair')}.`, `The longer guide to matching and repair scope: ${svcLink(service, 'siding repair')}.`]),
   }[service];
@@ -938,7 +938,7 @@ function svcFaqStorm(t, service) {
       seg('After any storm that brings hail or trees down near you.'),
       ...hailSegs, topSeg,
       seg('Otherwise, yearly as the roof gets older.', { opt: true }),
-      seg('The inspection is free and I send the photos either way.', { pad: true }),
+      seg('The Roof Check is free and I send the photos either way.', { pad: true }),
     ], q);
   }
   const q = service === 'siding-replacement'
@@ -955,10 +955,10 @@ function svcFaqStorm(t, service) {
 function svcFaqPermit(t, service) {
   const T = t.town, p = t.permit, sd = t.siding;
   if (service === 'roof-inspection') {
-    const q = pick(t, 'fq-ri2', [`Do I need a permit if the inspection finds work in ${T}?`, `If my ${T} roof needs work, who issues the permit?`]);
+    const q = pick(t, 'fq-ri2', [`Do I need a permit if the Roof Check finds work in ${T}?`, `If my ${T} roof needs work, who issues the permit?`]);
     const first = { yes: 'For a re-roof, yes.', no: 'For a like-for-like re-roof, usually not.', unknown: 'For a re-roof, no official page settles it.', varies: 'For a re-roof, it depends on the job.' }[p.status];
     return answer(t, [
-      seg('The inspection needs no permit.'), seg(first),
+      seg('The Roof Check needs no permit.'), seg(first),
       seg(p.status === 'unknown' ? p.summary.replace(/^I have not found a written (answer|rule)[.] /, '') : p.summary, { opt: !!p.ask }),
       ...(p.ask ? [seg(`Ask ${p.ask} before work starts.`)] : []),
       ...(t.historic && t.historic.review ? [seg('Local historic districts add their own review.', { opt: true })] : []),
@@ -1001,7 +1001,7 @@ function svcFaqAge(t, service) {
         eighties: ['On houses that age: swollen OSB at the eaves, cracked pipe boots, and overlays on top of the first roof.', 'At that age: second roofs laid over the first, soft OSB where gutters overflow, and pipe boots cracked by the sun.', 'Usually: original skylights past their seals, buried soffit vents, and some roofs that were never replaced at all.', 'Often: wall flashing skipped behind the siding during a re-roof, cracked pipe boots, and OSB soft along the eaves.', 'Mostly: overlays, attics without baffles, and pipe boots and skylights from an earlier roof.', 'At that age: sided chimneys leaking at the cricket, soft eaves, and a ridge vent added without fixing the intake.'],
         newer: 'On houses that age: tired builder-grade shingles, failing pipe boots, and caulked wall flashing.',
       })),
-      seg('Your roof can be the exception, which is what the inspection is for.', { opt: true }),
+      seg('Your roof can be the exception, which is what the Roof Check is for.', { opt: true }),
       seg('I photograph everything and tell you plainly: repair, replace, or leave it.', { pad: true }),
     ], q);
   }
@@ -1035,8 +1035,8 @@ function svcFaqGeneric(t, service) {
   const L = CORE[service];
   const G = {
     'roof-inspection': [
-      ['How long does a roof inspection take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is available on request, with the price given beforehand.`],
-      ['What does the inspection report include?', `Photos of every finding, shingle condition and remaining life, flashing and ventilation notes, gutters, and a plain recommendation: repair, replace, or check back later. More on the <a href="${L}">roof inspection page</a>.`],
+      ['How long does a Roof Check take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is available on request, with the price given beforehand.`],
+      ['What does the Roof Check report include?', `Photos of every finding, shingle condition and remaining life, flashing and ventilation notes, gutters, and a plain recommendation: repair, replace, or check back later. More on the <a href="${L}">Roof Check page</a>.`],
     ],
     'siding-replacement': [
       ['How do I know if I need siding replacement or just repair?', `Repair fits damage confined to a few panels or one wall. Replacement makes sense when the siding is brittle or faded throughout, the profile is discontinued, or water has gotten behind it. More on the <a href="${L}">siding replacement page</a>.`],
@@ -1044,7 +1044,7 @@ function svcFaqGeneric(t, service) {
     ],
     'siding-repair': [
       ['How do you match siding color on a repair?', `Vinyl fades, so an exact match to 20-year-old siding rarely exists. I source the closest profile and color and tell you before ordering if the difference will show. More on the <a href="${L}">siding repair page</a>.`],
-      ['What’s included in a siding repair inspection?', `Every panel in the damaged area, J-channel at windows and doors, corner posts, the wood trim, and where I can reach it, the wrap behind the panels.`],
+      ['What’s included in a siding repair check?', `Every panel in the damaged area, J-channel at windows and doors, corner posts, the wood trim, and where I can reach it, the wrap behind the panels.`],
     ],
   }[service];
   return G.map(([q, html]) => ({ q, html, a: html.replace(/<[^>]+>/g, '') }));
@@ -1088,7 +1088,7 @@ function svcFaqLocal(t) {
     growth: [pick(t, 'fq-rl-g', [`Why do so many ${T} roofs need attention at once?`, `Why do ${T} neighbors face roof questions at the same time?`]),
       ...nthPeer(t, [
         ['Houses built in the same boom tend to age together, so whole streets reach roof decisions within a few years.',
-          'The inspection tells you where your roof actually stands instead of guessing from the neighbors.'],
+          'The Roof Check tells you where your roof actually stands instead of guessing from the neighbors.'],
         ['When a town is built mostly in one stretch of years, its original roofs reach the end of their rated life together, and the replacements do too.',
           'Your roof may be older or newer than your neighbor’s, which is what the visit sorts out.'],
       ])],
@@ -1096,7 +1096,7 @@ function svcFaqLocal(t) {
   return answer(t, [
     seg(`${f.text} (Source)`, { href: f.url, anchor: 'Source' }),
     seg(body), seg(more, { opt: true }),
-    seg('The inspection is free and I send the photos either way.', { pad: true }),
+    seg('The Roof Check is free and I send the photos either way.', { pad: true }),
   ], q);
 }
 
