@@ -51,7 +51,7 @@ const changed = (changes) => { const a = versions({}), b = versions(changes); re
 const read = (root, f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 section('1. which files get a new version');
-ok('every version is six hex characters, one for each file named with ?v=', Object.keys(versions({})).length === 8 && Object.values(versions({})).every((v) => /^[0-9a-f]{6}$/.test(v)), JSON.stringify(versions({})));
+ok('every version is six digits (layout-system.js refuses letters), one for each file named with ?v=', Object.keys(versions({})).length === 8 && Object.values(versions({})).every((v) => /^[1-9][0-9]{5}$/.test(v)), JSON.stringify(versions({})));
 ok('nothing changed: the same versions, whichever folder it is built in', changed({}) === '');
 ok('a file nothing else loads: that file only', changed({ 'docs/pro/js/alone.js': 'alone 2\n' }) === 'pro/js/alone.js');
 ok('a lazy file: it, and the loader that names it', changed({ 'docs/pro/css/lazy.css': 'b{color:red}\n' }) === 'pro/css/lazy.css pro/js/loader.js');
@@ -78,7 +78,7 @@ section('2. what is written');
   ok('…and nothing else in the page moved (BOM, CRLF, accents, other hosts)', read(root, 'docs/pro/dashboard.html') === SITE['docs/pro/dashboard.html'].replace('?v=9', '?v=' + v['pro/js/loader.js']).replace('?v=3', '?v=' + v['pro/js/alone.js']));
   const ran = new Function(read(root, 'docs/pro/js/loader.js') + 'return { B, R };')();
   ok('the loader names its files with their versions', ran.B.join() === 'js/lazy.js?v=' + v['pro/js/lazy.js'] + ',css/lazy.css?v=' + v['pro/css/lazy.css']);
-  ok('a path plus a variable still runs, with the version in it', ran.R === '/pro/js/late.js?v=' + v['pro/js/late.js'] + '.3', ran.R);
+  ok('a path plus a variable still runs, with the version in it', ran.R === '/pro/js/late.js?v=' + v['pro/js/late.js'] + '3', ran.R);
   ok('an image, a missing file and the service worker keep their text', read(root, 'docs/index.html').includes('a.svg?v=2') && read(root, 'docs/pro/customer.html').includes('js/gone.js?v=1') && read(root, 'docs/pro/sw.js') === SITE['docs/pro/sw.js']);
   ok('a second run does not write over the backup', run('--write', '--backup', back).status === 1);
   ok('stamping a stamped tree gives the same versions', JSON.stringify(S.plan(root).version) === JSON.stringify(v));
@@ -93,10 +93,23 @@ section('3. the real site');
   const p = S.plan(K.ROOT);
   ok(p.refs + ' references to ' + Object.keys(p.version).length + ' files are worked out', p.refs > 1000 && Object.keys(p.version).length > 500);
   const files = Object.keys(p.version), left = [];
-  for (const [f, w] of p.writes) for (const m of w.after.matchAll(S.REF)) if (String(m[3]).replace(/\.$/, '').length !== 6 && files.some((k) => k.endsWith(m[2].replace(/^[./]+/, '')))) left.push(f + ' ' + m[2]);
+  for (const [f, w] of p.writes) for (const m of w.after.matchAll(S.REF)) if (String(m[3]).length !== 6 && files.some((k) => k.endsWith(m[2].replace(/^[./]+/, '')))) left.push(f + ' ' + m[2]);
   ok('no hand-raised number is left on a file that exists', left.length === 0, left.slice(0, 5).join(', '));
   const lines = (t) => t.split('\n').length;
   ok('no page or script gains or loses a line', [...p.writes.values()].every((w) => lines(w.before) === lines(w.after)));
+}
+
+// The layout registry keeps a shared file only when its address fits a strict pattern. A first draft wrote letters,
+// and Job Profit and Present opened without the files they need (found by the browser job, 2026-12-29).
+section('3b. every screen layout keeps the files it needs');
+{
+  const f = 'pro/js/layout-system.js';
+  const load = (code) => { const m = { exports: {} }; new Function('module', 'exports', code)(m, m.exports); return m.exports; };
+  const count = (R) => R.listAll().map((l) => l.id + ' ' + (l.needs.script.length + l.needs.css.length)).join();
+  const w = S.plan(K.ROOT).writes.get(f);
+  const was = count(load(w.before)), now = count(load(w.after));
+  ok('the registry loads, and names files with versions', /profit [1-9]/.test(was), was);
+  ok('with the deploy\'s versions in it, no layout loses one', now === was, now);
 }
 
 section('4. the order of the deploy steps');

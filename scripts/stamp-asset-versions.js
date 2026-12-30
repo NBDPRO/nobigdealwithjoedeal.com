@@ -9,7 +9,7 @@
  * same number, a changed file kept its old version (customer-bootstrap.module.js, 2026-12-29).
  *
  * WHAT. docs/ keeps whatever number is committed, and nobody raises it. On the deploy runner only, before
- * minify, every versioned reference to one of our .js/.mjs/.css files is rewritten to `?v=<6 hex>`, a hash of
+ * minify, every versioned reference to one of our .js/.mjs/.css files is rewritten to `?v=` and six digits, a hash of
  *   - the file's own bytes, with the version numbers inside it blanked, and
  *   - the same for every versioned file it loads, and what those load in turn. script-loader.js names 300+
  *     files, and its shipped text changes when any of their versions does, so its version has to as well.
@@ -18,7 +18,7 @@
  * Same content = same version, whoever deploys and in whatever order PRs merged, so a browser and the CRM's
  * offline copy (docs/pro/sw.js keeps files by exact ?v= address) fetch exactly the files that changed.
  *
- * A path joined to a variable ('/pro/js/x.js?v=' + V) gets the hash and a dot put after `?v=`; V stays.
+ * A path joined to a variable ('/pro/js/x.js?v=' + V) gets the six digits put after `?v=`; V stays.
  * Left alone: references to files that do not exist, other hosts, images, data and vendor copies without ?v=,
  * and the service workers' own text. Bytes other than the version are never changed (read as latin1).
  *
@@ -102,15 +102,17 @@ function plan(root) {
   for (const a of [...assets].sort()) {
     const seen = new Set([a]);
     for (const x of seen) for (const y of loads.get(x)) seen.add(y); // a Set grows while it is walked
-    version[a] = sha([salt, a, ...[...seen].sort().map((x) => x + ' ' + own.get(x))].join('\n')).slice(0, 6); // short: these sit in every page a phone downloads
+    const hash = sha([salt, a, ...[...seen].sort().map((x) => x + ' ' + own.get(x))].join('\n'));
+    // Six digits, never letters: layout-system.js (pathList) drops a layout's file whose ?v= is not 1 to 6 digits.
+    version[a] = String(100000 + parseInt(hash.slice(0, 12), 16) % 900000);
   }
   const writes = new Map();
   for (const [f, t] of text) {
-    const next = t.replace(REF, (all, pre, url, v) => {
+    const next = t.replace(REF, (all, pre, url) => {
       const a = resolve(f, url);
       if (!a) return all;
       refs++;
-      return pre + url + '?v=' + version[a] + (v === undefined ? '.' : '');
+      return pre + url + '?v=' + version[a];
     });
     if (next !== t) writes.set(f, { before: t, after: next });
   }
