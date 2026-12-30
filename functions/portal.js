@@ -3098,6 +3098,8 @@ exports.getEstimateForView = onRequest(
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
         kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
+        // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
+        feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),
       }));
       const t = m.totals;
       const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
