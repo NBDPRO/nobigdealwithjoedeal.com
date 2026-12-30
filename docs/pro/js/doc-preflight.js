@@ -552,6 +552,8 @@
   function saveToEstimateBlock(est) {
     if (isBuilderEstimate(est)) return SAVE_BLOCK_BUILDER;
     if (est && est.signatureStatus === 'signed') return SAVE_BLOCK_SIGNED;
+    // Signed on paper or by link counts too (flag estimateRecord).
+    if (typeof window !== 'undefined' && window.NBDEstimateRecord && window.NBDEstimateRecord.lockOf(est)) return SAVE_BLOCK_SIGNED;
     return '';
   }
 
@@ -1769,7 +1771,7 @@
     // ── 17. CLAIM GUIDE ─────────────────────────────────────────
     claim_guide: {
       title: 'Insurance Claim Guide',
-      subtitle: 'Carrier-specific instructions.',
+      subtitle: 'Only for a homeowner who has already submitted a claim.',
       sections: [
         {
           id: 'carrier', title: 'Carrier', collapsed: false,
@@ -1785,6 +1787,9 @@
                 { value: 'Farmers', label: 'Farmers' },
                 { value: 'Other', label: 'Other' }
               ] },
+            { key: 'claimNumber', label: 'Homeowner’s claim number', type: 'text', required: true,
+              source: 'lead.claimNumber', persist: PERSIST.LEAD,
+              help: 'No claim number yet? Give them the estimate and photos only.' },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
               source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
@@ -3329,6 +3334,7 @@
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.afterSave({ id: est.id, prev: Object.assign({}, est), next: estUpdate });
       // Mutate cached copy so subsequent fields see it
       est.lineItems = mapped;
       est.lineItemsTotal = lineItemsTotal;
@@ -3577,6 +3583,14 @@
     }
     if (notNumbers.length) {
       toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
+    // A thank-you letter asks for a review: Yelp forbids asking, so no Yelp link goes on one.
+    var RE = window.ReviewEngine;
+    var badLink = state.fieldIndex.reviewLink && RE && RE.linkProblem ? RE.linkProblem(state.values.reviewLink) : '';
+    if (badLink) {
+      toast(badLink, 'error');
       return;
     }
 

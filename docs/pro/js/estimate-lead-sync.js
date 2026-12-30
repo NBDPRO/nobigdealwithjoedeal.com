@@ -134,7 +134,12 @@ export async function archiveEstimateAndSyncLead({ estimateId, estimate, estimat
   }
 
   // SOFT DELETE — never deleteDoc on estimates (standing rule: never lose a job).
-  await fs.updateDoc(estRef, { deleted: true, deletedAt: fs.serverTimestamp() });
+  try { await fs.updateDoc(estRef, { deleted: true, deletedAt: fs.serverTimestamp() }); }
+  catch (e) {
+    // A finished job's estimate is locked: say so in words (role-gate.js), not as a permission error.
+    const R = typeof window !== 'undefined' && window.NBDRole;
+    throw (R && R.explainLocked) ? await R.explainLocked(e, estRef) : e;
+  }
 
   const leadId = (est && est.leadId) || null;
   if (!leadId) return { leadId: null, leadPatch: null };

@@ -4420,7 +4420,12 @@
       if (!(await getDocs(query(collection(db,'leads',id,'documents'), where('signedAt','!=',null), limit(1)))).empty) return 'Kept: it has a signed document.';
     } catch(e) { return false; }
     try { await deleteDoc(doc(db,'leads',id)); return true; }
-    catch(e) { console.error('permanentDelete error:', e && e.code, e); return false; }
+    catch(e) {
+      console.error('permanentDelete error:', e && e.code, e);
+      const R = window.NBDRole;
+      const why = (R && R.explainLocked) ? await R.explainLocked(e, doc(db,'leads',id)) : e;
+      return why && why.code === 'job-locked' ? 'Kept: it has a closed and paid job that is locked. Unlock the job first.' : false;
+    }
   };
 
   // Deleted bin (CRM audit 2026-11-06, PL-F13). Was own-userId only (a
@@ -4598,9 +4603,14 @@
             if (ps.exists()) _prev = { id: editId, ...ps.data() };
           } catch (_) { /* the stamp-back below degrades to data.leadId */ }
         }
+        // Signed = locked: this throws (flag estimateRecord, estimate-record.js).
+        const _rec = window.NBDEstimateRecord;
+        if (_rec) _prev = await _rec.beforeSave(editId);
         // Update existing estimate
-        await updateDoc(doc(db,'estimates',editId), {...data, updatedAt:serverTimestamp()});
+        try { await updateDoc(doc(db,'estimates',editId), {...data, updatedAt:serverTimestamp()}); }
+        catch (e) { throw (window.NBDRole && window.NBDRole.explainLocked) ? await window.NBDRole.explainLocked(e, doc(db,'estimates',editId)) : e; }
         window._editingEstimateId = null;
+        if (_rec && _prev) _rec.afterSave({ id: editId, prev: _prev, next: data });
         // Re-save of the lead's PRIMARY estimate (V2 reopen / re-send): the
         // pipeline, Home KPIs, Numbers and crm_summary read lead.jobValue, so
         // it follows the new total (review R2-2-3, 2026-10-06). Same rules as
@@ -4667,6 +4677,8 @@
         const ref2 = await addDoc(collection(db,'estimates'), {...data, createdAt:serverTimestamp(),
           userId:window._user?.uid,
           companyId: (window._userClaims && window._userClaims.companyId) || window._user?.uid || null});
+        const _rec = window.NBDEstimateRecord;
+        if (_rec) _rec.afterSave({ id: ref2.id, prev: null, next: data });
         await loadEstimates();
         // Pipeline wiring: Pipeline/dashboard-KPI/Leaderboard all read
         // lead.jobValue, not the estimate itself — nothing wrote that back
@@ -4707,6 +4719,11 @@
                 // native confirm()).
                 const existingVal = Number(lead.jobValue) || 0;
                 const newVal = _estValue(data);
+                // The job runs on a signed estimate: the rep picks, whatever the price (null = it is not signed).
+                const useIt = _rec ? await _rec.pickPrimary(lead, data.leadId) : null;
+                if (useIt === true) {
+                  await updateDoc(leadRef, Object.assign({ primaryEstimateId: ref2.id, lastEstimateAt: serverTimestamp() }, _canStampJobValue(newVal) ? { jobValue: newVal } : {}));
+                }
                 // Never OFFER to trade a real job value for a zero. The old code
                 // read grandTotal alone, so a Classic estimate produced the
                 // prompt "Use this new estimate's $0 instead?" — which reads as a
@@ -4714,7 +4731,7 @@
                 // wiped the deal's value from the kanban, KPIs and leaderboard.
                 // Same amount already on the customer (in whole cents: 1234.5600000000002 is
                 // 1234.56): nothing to choose, move the pointer only.
-                if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
+                if (useIt !== null) { /* answered above */ } else if (!_canStampJobValue(newVal) || Math.round(newVal * 100) === Math.round(existingVal * 100)) {
                   await updateDoc(leadRef, {
                     primaryEstimateId: ref2.id,
                     lastEstimateAt: serverTimestamp(),
@@ -4791,6 +4808,7 @@
       return true;
     } catch (e) {
       console.error('Delete estimate error:', e);
+      if (e && e.code === 'job-locked' && typeof window.showToast === 'function') window.showToast(e.message, 'info');
       return false;
     }
   }
@@ -4814,7 +4832,7 @@
       // A copy is a new, unsigned estimate: no signature state, and never the
       // server-only signed price (firestore.rules refuses it on create). It was
       // never sent either, so it carries no "Estimate sent" stamp.
-      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents']
+      ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents', 'jobLock']
         .forEach((k) => { delete copy[k]; });
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);
@@ -4832,6 +4850,12 @@
     }
   };
 
+  // A refused write on a finished job's locked record says so in words (role-gate.js).
+  function _tellLocked(e, coll, id) {
+    const R = window.NBDRole;
+    if (R && R.tellLocked && id) R.tellLocked(e, doc(db, coll, id)).catch(() => {});
+  }
+
   // Rename an estimate in place — just writes back the name field.
   // Cheap and atomic.
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
@@ -4846,6 +4870,7 @@
       return true;
     } catch (e) {
       console.error('Rename estimate error:', e);
+      _tellLocked(e, 'estimates', id);
       return false;
     }
   }
@@ -4966,6 +4991,7 @@
       return true;
     } catch (e) {
       console.error('Assign estimate error:', e);
+      _tellLocked(e, 'estimates', id);
       return false;
     }
   }
@@ -5037,6 +5063,7 @@
       return true;
     } catch (e) {
       console.error('[Reports] deleteReport failed:', e);
+      _tellLocked(e, 'reports', id);
       return false;
     }
   }
@@ -5179,31 +5206,16 @@
   }
 
   // ── PHOTOS ─────────────────────────────────────
-  // Storage rules (storage.rules, 2026-04-11 hardening) require
-  // `photos/{uid}/{...}`. The old `photos/{leadId}/...` path
-  // hits the default-deny rule and returns permission-denied —
-  // root cause of "upload failed" errors reported by users.
+  // The photo box's files, through the same on-phone queue as the camera
+  // (photo-engine.js uploadFiles, 2026-12-29): held first, sent once, kept when
+  // there is no signal. Resolves { photos, held, failed, text, kind }.
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
   // Tranche 3 T3-C, 2026-09-18), no longer bare window globals.
-  async function _uploadPhoto(leadId, file) {
-    try {
-      const uid = window._user?.uid;
-      if (!uid) throw new Error('Not signed in');
-      const safeName = (file.name || 'upload').replace(/[^A-Za-z0-9._-]+/g, '_').substring(0, 120);
-      const storagePath = `photos/${uid}/${leadId}/${Date.now()}_${safeName}`;
-      const r = ref(storage, storagePath);
-      const exif = Promise.race([import('./photo-exif.js?v=1').then((m) => m.photoExifFields(file, Date.now())), new Promise((r) => setTimeout(r, 4000, {}))]).catch(() => ({})); // EXIF date + GPS, 4 s ceiling incl. the fetch (2026-11-09)
-      await uploadBytes(r, file);
-      const url = await getDownloadURL(r);
-      await addDoc(collection(db,'photos'), {leadId, url, name:file.name, userId:uid, createdAt:serverTimestamp(), uploadedAt:serverTimestamp(), ...(await exif),
-        // Canonical Storage object name — the image pipeline
-        // (functions/image-pipeline.js) finds this doc by storagePath
-        // equality to stamp `urls:{thumb,med,full}` variants.
-        storagePath,
-        // Tenant key (claims.companyId || uid) — company-scoped photo reads.
-        companyId: (window._userClaims && window._userClaims.companyId) || uid});
-      return url;
-    } catch(e) { console.error('Upload failed',e); return null; }
+  async function _uploadPhotos(leadId, files) {
+    const ready = () => window.PhotoEngine && typeof window.PhotoEngine.uploadFiles === 'function';
+    if (!ready() && window.ScriptLoader) await window.ScriptLoader.loadBundle('photos');
+    if (!ready()) return { photos: [], held: 0, failed: files.length, kind: 'error', text: 'The photo tools did not load, so nothing was saved. Check your signal and pick the photos again.' };
+    return window.PhotoEngine.uploadFiles(leadId, files);
   }
 
   async function _getPhotos(leadId) {
@@ -5345,6 +5357,8 @@
     const phone = (document.getElementById('settingsPhone')?.value || '').trim().slice(0, 30);
     const rawReview = (document.getElementById('settingsGoogleReview')?.value || '').trim();
     const googleReviewUrl = /^https?:\/\//i.test(rawReview) ? rawReview.slice(0, 500) : '';
+    // Yelp forbids asking for reviews: a Yelp link is refused, and the link saved before it stays.
+    const badReviewLink = window.ReviewEngine?.linkProblem?.(rawReview) || '';
     // Company / Role / License # had no writer: typed values vanished on the
     // next load while the save said "Settings saved!". Kept on the rep's own
     // user doc (never `role` — that key is claims-owned and rules-protected).
@@ -5367,7 +5381,7 @@
           dormantNudgeEnabled,
           reviewNudgeEnabled,
           phone,
-          googleReviewUrl,
+          ...(badReviewLink ? {} : { googleReviewUrl }),
           profileCompany,
           jobTitle,
           licenseNumber
@@ -5382,9 +5396,11 @@
         calcomUsername: calcomUsername || '',
         displayName: name,
         phone,
-        googleReviewUrl
+        ...(badReviewLink ? {} : { googleReviewUrl })
       } : { displayName: name });
-      if (rawReview && !googleReviewUrl) {
+      if (badReviewLink) {
+        showToast('Your other settings are saved. ' + badReviewLink, 'warning');
+      } else if (rawReview && !googleReviewUrl) {
         showToast('Saved — but the Google review link must start with https:// and was cleared', 'warning');
       } else {
         showToast('Settings saved!', 'success');
@@ -7710,6 +7726,6 @@ Object.assign(window.__NBD_CALL_REGISTRY, {
   partitionLeadsByColumn: partitionLeadsByColumn,
   // Globals Tranche 3 T3-C (2026-09-18): the dashboard-widgets.js photo
   // modal edge.
-  _uploadPhoto: _uploadPhoto,
+  _uploadPhotos: _uploadPhotos,
   _getPhotos: _getPhotos,
 });

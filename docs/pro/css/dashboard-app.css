@@ -2563,9 +2563,12 @@ body[data-nbd-size="comfortable"] .crm-icon-btn { width: calc(32px * var(--nbd-s
   }
   /* J-006 SWP-038: the fade alone read as the end of the row (13 tabs, 3
      showing at 412px). A chevron pinned to the right edge says "swipe for
-     more", and rests past the last tab once scrolled to the end. */
+     more", and rests past the last tab once scrolled to the end. The page
+     colour behind it hides the tab passing under: the arrow printed over that
+     tab's name (live look, 2026-12-30). */
   #stab-bar::after{
-    content:'›'; position:sticky; right:0; flex:0 0 22px;
+    content:'›'; position:sticky; right:0; flex:0 0 30px;
+    background:linear-gradient(to right,transparent,var(--bg) 10px); padding-left:8px;
     display:flex; align-items:center; justify-content:center;
     font-size:22px; font-weight:700; line-height:1; color:var(--orange);
     pointer-events:none;
