@@ -95,7 +95,7 @@
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
-    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=2', 'js/appt-reminders.js?v=2'],
+    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
