@@ -681,6 +681,9 @@ exports.invoiceOverdueSweep = require('./invoice-overdue').invoiceOverdueSweep;
 exports.jobsMirrorOnLead = require('./jobs-mirror').jobsMirrorOnLead;
 // Stage 2b: a job changed → promote the next open job when the active one is done.
 exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
+// Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
+exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
+exports.setJobLock = require('./job-lock').setJobLock;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;
@@ -1008,6 +1011,9 @@ exports.coachLine = require('./coach-line').coachLine;
 // Workout Coach's AI read (2026-12-02, coach-9): two or three sentences on the lifter's own counted history, on a tap;
 // server-built prompt, fenced lift names, number post-check, 5 a day per user (functions/workout-coach-read.js).
 exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
+// The supplement writer (2026-12-29): a first draft of the letter's own words, for the edit boxes; every sentence is
+// checked in code. Switch supplementWriter, off (functions/supplement-writer.js).
+exports.supplementDraft = require('./supplement-writer').supplementDraft;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill

@@ -129,9 +129,9 @@
 
         <p><strong>The Skeptic:</strong> They've heard pitches before. They're guarded. Don't oversell. Be factual: "You had a hail storm come through. I can check the damage and you'll know for sure. Takes 20 minutes, no obligation." They respect directness and respect that you're not wasting their time. Offer specifics: "I'll look at the roof, take photos, and write down what I see. You can share that with your insurance company if you decide to file."</p>
 
-        <p><strong>The Eager Homeowner:</strong> They're excited about getting their roof done. They may have already looked and seen damage themselves. With these folks, you can be enthusiastic too, but temper expectations: "Great—we're going to do a thorough inspection, and then we'll talk you through the insurance process step by step." They need to know you'll guide them, not just push them.</p>
+        <p><strong>The Eager Homeowner:</strong> They're excited about getting their roof done. They may have already looked and seen damage themselves. With these folks, you can be enthusiastic too, but temper expectations: "Great—we're going to do a thorough inspection, and then I'll go through what I found and what the work would cost." They need clear facts, not a push.</p>
 
-        <p><strong>The Overwhelmed One:</strong> They're dealing with a lot—maybe their roof is just one of many problems from the storm. They're stressed. Don't add to it. Be calm, clear, and reassuring: "Here's what we'll do: I'll inspect today, write a detailed report, and we'll go through it together before you talk to insurance. You won't be alone in this process."</p>
+        <p><strong>The Overwhelmed One:</strong> They're dealing with a lot—maybe their roof is just one of many problems from the storm. They're stressed. Don't add to it. Be calm, clear, and reassuring: "Here's what we'll do: I'll inspect today, write a detailed report, and we'll go through it together. Then you can take your time and decide what you want to do."</p>
 
         <p><strong>The Hostile One:</strong> Some people have had a bad experience before. They're defensive. Don't take it personally. Keep your voice calm and your demeanor respectful. "I get it—not all contractors are created equal. I'm here to help you do this right. Let me show you what the damage looks like, and you decide if you want to move forward." Sometimes they'll come around; sometimes they won't. That's okay.</p>
 
@@ -237,7 +237,7 @@
 
         <p><strong>Objection #2: "We already have a roofer / contractor."</strong> Response: "That's great—sounds like you're being proactive. If you ever want a second opinion or they're backed up, give us a call. Here's my card." Don't push. Some will call back.</p>
 
-        <p><strong>Objection #3: "We already filed a claim."</strong> Response: "Perfect. Well, once the adjuster comes out and they scope the damage, if there are items they missed, we can help submit supplements. Also, when you're ready to do the work, we'd love to be your contractor. Want me to check our work in—worst case, you'll have my number if you need anything."</p>
+        <p><strong>Objection #3: "We already filed a claim."</strong> Response: "Thanks for telling me. If you want a written estimate for the work itself, I'm glad to put one together. Here's my number either way."</p>
 
         <p><strong>Objection #4: "I don't trust contractors."</strong> Response: "I respect that. A lot of people have had bad experiences. Here's what I suggest: let me inspect the roof, give you a detailed report, and you can check our reviews, ask your neighbors, whatever you need to do. You won't make any decisions today. Deal?" Respect their skepticism. Earn trust by being patient and transparent.</p>
 
@@ -245,13 +245,13 @@
 
         <p><strong>Objection #6: "How do I know you're legit?"</strong> Response: "Great question. You can check us out: [website], [insurance certificate], [reviews]. Here's a card. Or, ask your neighbors—we've been working in this area since [date/reference]. I can also give you references if you want."</p>
 
-        <p><strong>Objection #7: "I can't afford a new roof."</strong> Response: "I understand. That's actually why insurance is so important. If there's damage from the storm, your insurance might cover it. We just need to find out if there's damage first. And the inspection is free—no cost, no obligation."</p>
+        <p><strong>Objection #7: "I can't afford a new roof."</strong> Response: "I understand. Let's find out what it needs first. It may be a repair and not a whole roof. The look is free, and you'll have the price in writing before you decide anything."</p>
 
         <p><strong>Objection #8: "The roof looks fine to me."</strong> Response: "That's actually really common. Hail damage isn't always obvious from the ground. A lot of damage is on the back side of shingles or on the ridges. Takes an expert eye up close. Let me take a look—might surprise you either way."</p>
 
         <p><strong>Objection #9: "I need to talk to my spouse / family first."</strong> Response: "Totally understand. When would be a good time to do the inspection when you can both be home? Or I can do it whenever and just provide the report, and you two can go through it together." Make it easy.</p>
 
-        <p><strong>Objection #10: "I'll call you if I need you."</strong> Response: "Great. I'll leave you my card. Just so you know, the sooner we inspect, the sooner we can file, and the sooner you get your roof done. Storms like this create a backlog pretty quick. You available Tuesday or Wednesday?" Try for commitment; if you don't get it, leave the card and follow up in a few days.</p>
+        <p><strong>Objection #10: "I'll call you if I need you."</strong> Response: "Great. I'll leave you my card. If you'd like me to take a look, I have time Tuesday or Wednesday." Try for commitment; if you don't get it, leave the card and follow up in a few days.</p>
       </div>`,
       checklist: [
         'Stay calm and not defensive with any objection',
@@ -488,7 +488,7 @@
 
         <p><strong>Written Damage Report:</strong> Accompany photos with written notes. Not a full novel—clear, concise descriptions: "South slope: multiple hail impacts concentrated in 40-foot section, ranging from 0.75 to 1 inch diameter, concentrated along ridge and upper third of slope. Ridge cap shows cracking and displacement. Underlying deck appears sound." This is professional and specific.</p>
 
-        <p><strong>Roof Dimensions & Coverage Area:</strong> Measure or estimate roof dimensions. Count the ridge length. Get an approximate square footage (you can calculate from house dimensions). This helps with insurance claims and ensures you're calculating material costs correctly later. Note: "Roof dimensions approximately 35 feet x 50 feet (1,750 sq ft), 7/12 pitch, 4 slopes."</p>
+        <p><strong>Roof Dimensions & Coverage Area:</strong> Measure or estimate roof dimensions. Count the ridge length. Get an approximate square footage (you can calculate from house dimensions). This makes sure you're calculating material costs correctly later. Note: "Roof dimensions approximately 35 feet x 50 feet (1,750 sq ft), 7/12 pitch, 4 slopes."</p>
       </div>`,
       checklist: [
         'Take 50-100 photos per typical inspection (more for large/complex roofs)',
@@ -533,11 +533,11 @@
       subtitle: 'Checking attics, ceilings, and walls for water intrusion and secondary damage',
       icon: '🏘️',
       content: `<div class="rda-content">
-        <p>The interior tells the story of water intrusion. Even if the roof looks relatively okay, water may have found its way inside. Interior damage often justifies larger claims and more extensive repairs. This part of the inspection is critical—and many new reps skip it or do it superficially.</p>
+        <p>The interior tells the story of water intrusion. Even if the roof looks relatively okay, water may have found its way inside. Interior damage often means more extensive repairs. This part of the inspection is critical—and many new reps skip it or do it superficially.</p>
 
         <p><strong>The Attic Inspection:</strong> Go up into the attic with a flashlight. Look at the underside of the roof deck. Are there water stains? Discoloration? Soft spots in insulation? Recent rain or moisture? This is proof of water intrusion. Even small stains can be significant. Document with photos. Note the location relative to roof damage: "Water stains on south slope deck, approximately 8 feet from east gable, consistent with location of hail damage on exterior."</p>
 
-        <p><strong>Mold Indicators:</strong> If you see mold (dark, fuzzy growth), document it but don't diagnose it. Say: "I see discoloration that may indicate mold. You should have a mold specialist inspect." Mold can significantly increase claim value and repair scope. It also creates insurance and liability concerns for you. Report it, document it, move on.</p>
+        <p><strong>Mold Indicators:</strong> If you see mold (dark, fuzzy growth), document it but don't diagnose it. Say: "I see discoloration that may indicate mold. You should have a mold specialist inspect." Mold can change the repair scope, and it creates liability concerns for you. Report it, document it, move on.</p>
 
         <p><strong>Wood Rot & Structural Damage:</strong> Look at the wood framing. Is it soft? Discolored? Deteriorating? Press gently with a tool—sound wood resists, rotten wood gives. Document any concerns. This feeds into scope later (new decking, structural repair). Note: "Rafter near hail impact area shows soft spots, consistent with prior water intrusion."</p>
 
@@ -547,7 +547,7 @@
 
         <p><strong>Getting Permission & Safety:</strong> Ask permission before going into the attic. It can be hot, dusty, and dangerous if you're not careful. Use a flashlight and watch for nails. Don't step on insulation—step on joists. If it's too cramped or unsafe, document what you can see from the attic opening and move on.</p>
 
-        <p><strong>Connecting Interior to Exterior:**</strong> This is important for your documentation. Interior damage didn't happen randomly—it corresponds to exterior damage. Your job is to connect the dots: "South slope exterior shows hail damage with cracked shingles. Interior attic space below shows recent water staining on deck. This suggests water intrusion from the roof damage." This narrative is powerful in a claim.</p>
+        <p><strong>Connecting Interior to Exterior:**</strong> This is important for your documentation. Interior damage didn't happen randomly—it corresponds to exterior damage. Your job is to connect the dots: "South slope exterior shows hail damage with cracked shingles. Interior attic space below shows recent water staining on deck. This suggests water intrusion from the roof damage." Write what you saw and keep it factual.</p>
       </div>`,
       checklist: [
         'Ask permission before accessing attic',
@@ -562,13 +562,13 @@
         'If mold suspected, recommend specialist inspection'
       ],
       proTips: [
-        'Water stains on the underside of a roof deck are gold—they prove water intrusion and justify the claim',
+        'Water stains on the underside of a roof deck are gold—they show that water got in',
         `Interior damage often doesn't show until after water has been there a while; document what you see and suggest homeowner monitor for further damage`,
         'Mold should be flagged but not diagnosed by you; let the adjuster or a specialist assess',
         'Older water stains are still valuable evidence; they show the roof has been vulnerable for some time'
       ],
       commonMistakes: [
-        'Skipping the interior inspection; you miss critical damage that would increase claim value',
+        'Skipping the interior inspection; you can miss damage that belongs in the repair',
         'Not connecting interior to exterior damage; the adjuster has to guess the relationship',
         `Diagnosing mold; you're not qualified—just document and recommend specialist`,
         'Taking poor interior photos; use flash and multiple angles'
@@ -647,57 +647,47 @@
     },
 
     // ============================================================================
-    // PHASE 3: FILING THE CLAIM (4 nodes)
+    // PHASE 3: ESTIMATE & THE HOMEOWNER'S DECISION (3 nodes)
     // ============================================================================
 
     {
       id: 'ins_12_educate_homeowner',
       branch: 'insurance',
       phase: 'filing',
-      phaseLabel: 'Filing the Claim',
+      phaseLabel: 'Estimate & the Homeowner\'s Decision',
       phaseNumber: 3,
-      title: 'Educating the Homeowner',
-      subtitle: 'Explaining insurance process, deductibles, and realistic timelines',
+      title: 'Talking About Price and Insurance',
+      subtitle: 'Give them your estimate, and leave the insurance decision to them',
       icon: '📚',
       content: `<div class="rda-content">
-        <p>Most homeowners have never filed an insurance claim. They don't understand the process, they're confused about deductibles, and they expect everything to happen in a week. Your job is to educate them—calmly and clearly—so they have realistic expectations and aren't surprised later.</p>
+        <p>You have inspected the roof and written it up. Now give the homeowner your estimate: the work and what it costs. Insurance may come up. You do not know what their insurer will do, so don't say you do.</p>
 
-        <p><strong>How Insurance Works (Simple Version):</strong> "Here's how this works. You pay your insurance premium to protect your home. When damage happens from a covered event—like the hail storm we documented—you file a claim. Insurance sends an adjuster to inspect the damage. They decide what's covered, calculate the damage cost, and issue a payment. We get paid after the work is done. You own the process—it's your insurance, your roof. We're here to guide you through it."</p>
+        <p><strong>Before there is a claim, say this:</strong> "Here is our estimate for the work and what it costs. You may have insurance that can handle this, but it's up to you whether to submit it, and coverage depends on your policy." Use those words, then stop and let them think.</p>
 
-        <p><strong>Deductibles Explained:</strong> "Your insurance policy has a deductible. This is what you pay out of pocket before insurance covers the rest. For example, if you have a $1,000 deductible and the damage is $8,000, insurance pays $7,000 and you pay $1,000. Most homeowners have deductibles between $500 and $2,000. You should check your policy to see yours. It affects whether the claim is worth filing." This is honest and helps them make informed decisions.</p>
+        <p><strong>If they ask what insurance will pay:</strong> "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us."</p>
 
-        <p><strong>ACV vs. RCV:</strong> "Most policies pay 'actual cash value' (ACV), which means insurance covers the cost to fix the damage minus depreciation for roof age. Older roofs get less coverage. Some policies have 'replacement cost value' (RCV), which is better—it covers the full cost to fix, no depreciation penalty. Check your policy to see which you have." This is important because it affects their financial outcome.</p>
+        <p><strong>If they ask how their policy works:</strong> Deductibles, depreciation, coverage and deadlines all depend on the policy. "Your insurer or agent can answer that. I don't want to guess."</p>
 
-        <p><strong>Depreciation & Holdback:**</strong> "Insurance usually holds back a percentage of the payout (often 20-30%) until the work is completed and inspected. Here's how it works: (1) Adjuster approves claim, insurance pays the ACV portion, (2) We do the work, (3) We submit proof of completion and final invoice, (4) Insurance releases the holdback. This usually takes 2-4 weeks after the work is finished. It's a normal process."</p>
+        <p><strong>What you can explain:</strong> The damage you found, the work you recommend, your price, your schedule and what your written agreement says.</p>
 
-        <p><strong>Timeline Expectations:**</strong> "This process typically takes 4-8 weeks from filing to final payment, depending on how busy the insurance company is. Here's the typical timeline: (1) File the claim—24-48 hours, (2) Adjuster schedules inspection—could be 5-14 days depending on their workload, (3) Adjuster inspects and issues estimate—1-2 weeks, (4) We schedule and complete work—1-2 weeks depending on weather and crew schedule, (5) We submit completion documentation—1-2 weeks for insurance to process. Some claims are faster, some slower. Don't panic if it takes a while."</p>
-
-        <p><strong>Coverage Questions:**</strong> "Your insurance policy covers damage from covered events—usually hail, wind, and ice. It may NOT cover damage from poor maintenance, age-related wear, or events not covered by your policy (like earthquake or flood). We document what we see, the adjuster decides what's covered. Sometimes they cover things we think they won't—sometimes they don't cover things we think they will. That's the adjuster's job."</p>
-
-        <p><strong>Setting Realistic Expectations:**</strong> "Here's what to expect: your insurance may not cover 100% of the cost. You may need to upgrade materials or pay for extras beyond what insurance covers. We'll talk through all that. But the main thing: we're here to help you through this process. We'll prepare all the documentation, meet with the adjuster, handle permits, do the work, and get final payment. You're not alone in this."</p>
+        <p><strong>Where the line is:</strong> Never tell a homeowner what insurance will or won't pay, that their deductible is all they will owe, or that they should file. Never offer to waive, cover or discount a deductible.</p>
       </div>`,
       checklist: [
-        'Explain basic insurance claim process clearly',
-        'Discuss their deductible (ask them to verify on their policy)',
-        'Explain ACV vs. RCV and depreciation',
-        'Walk through timeline: filing through final payment',
-        'Address common concerns: Will it be covered? How long? What do I pay?',
-        'Discuss policy coverage limits and potential exclusions',
-        'Explain your role: guide, advocate, professional advisor',
-        'Set expectations: some damage may not be covered, timeline may vary',
-        'Provide written summary if possible (email or printed sheet)'
+        'Give the homeowner your written estimate',
+        'Go through the scope and the price line by line',
+        'Use the set wording if insurance comes up',
+        'Send policy questions to their insurer or agent',
+        'Leave the decision with them'
       ],
       proTips: [
-        'Most homeowners appreciate honesty over false promises; set realistic expectations and you build trust',
-        'If they have a policy they can share with you, review it together; this helps you understand their coverage',
-        'The word "depreciation" confuses people; explain it as "insurance reduces the payout based on roof age"',
-        `Timeline varies; don't promise a specific date, but give them a realistic range`
+        `Saying 'I don't know what your insurer will do' is honest, and homeowners trust it`,
+        'Your photos and your estimate are what you bring. Talk about those',
+        'If they read their policy to you, listen, but do not interpret it for them'
       ],
       commonMistakes: [
-        'Overpromising coverage or outcomes; this creates liability for you',
-        'Not explaining deductibles; they find out later and blame you',
-        `Making it sound simple when it's complex; be honest about the process`,
-        'Not discussing timeline; homeowners expect results in a week and get frustrated'
+        'Saying what insurance will pay, even as a guess',
+        'Explaining what their policy covers',
+        'Doing deductible math for them at the kitchen table'
       ],
       nextNodes: ['ins_13_should_they_file'],
       prevNodes: ['ins_11_inspection_report'],
@@ -712,51 +702,38 @@
       id: 'ins_13_should_they_file',
       branch: 'insurance',
       phase: 'filing',
-      phaseLabel: 'Filing the Claim',
+      phaseLabel: 'Estimate & the Homeowner\'s Decision',
       phaseNumber: 3,
-      title: 'Should They File? The Decision Tree',
-      subtitle: 'Helping homeowners decide if filing a claim makes financial sense',
+      title: 'The Homeowner Decides',
+      subtitle: 'Whether to file is their call. You give them the facts about the roof',
       icon: '🤔',
       content: `<div class="rda-content">
-        <p>Not every roof damage scenario warrants filing a claim. Sometimes the damage is minor and not worth the deductible. Sometimes the roof is so old that depreciation eats the payout. Your job is to help the homeowner think through the decision objectively.</p>
+        <p>Some homeowners file. Some pay for the work themselves. Some wait. That choice is theirs, and pushing it either way is not your job.</p>
 
-        <p><strong>The Math:</strong> Here's the framework. (1) Estimated damage cost: What will the repair actually cost? (2) Their deductible: What will they pay out of pocket? (3) Insurance payout (ACV): Estimated cost minus depreciation. (4) Net benefit: Insurance payout minus deductible. Is it worth it? Example: "Damage is approximately $8,000. Your deductible is $1,000. Insurance pays $7,000 ACV (minus depreciation on a 12-year-old roof). You pay $1,000. Net benefit to you: $6,000. That's worth filing." Another example: "Damage is approximately $2,500. Your deductible is $1,500. Insurance would pay maybe $1,000 ACV. You pay $1,500. Net benefit: negative. May not be worth filing."</p>
+        <p><strong>If they ask "Should I file?":</strong> "That's up to you. I can show you what I found and what the repair costs. Your agent can tell you how a claim works under your policy."</p>
 
-        <p><strong>Roof Age Consideration:**</strong> "A newer roof (under 5 years) will have minimal depreciation. Insurance might cover 80-90% of the cost. An older roof (15+ years) might only get 30-40% coverage due to age depreciation. This dramatically affects whether a claim is worth filing. If your roof is very old anyway, maybe the claim plus depreciation isn't attractive. But if your roof is relatively new, it's almost always worth filing."</p>
+        <p><strong>Don't work out a payout for them:</strong> No depreciation math, no net benefit, no opinion on whether a claim is worth it. You would be guessing, and they would remember the number.</p>
 
-        <p><strong>Coverage Uncertainty:</strong> "Sometimes we can't predict exactly what insurance will cover until the adjuster inspects. That's okay. My job is to document damage thoroughly so the adjuster has everything they need to make a decision. Your insurance company sets coverage. I present the facts."</p>
+        <p><strong>Don't use a deadline to push them:</strong> If they ask how long they have, their insurer or agent can give them the date from their policy.</p>
 
-        <p><strong>Other Damage Factors:**</strong> "If the damage extends beyond the roof—into ceilings, walls, insulation—it increases the claim value significantly. Interior damage often justifies filing even if roof damage alone is borderline."</p>
+        <p><strong>If they decide not to file:</strong> Your estimate still stands. Talk about schedule and payment the way you would on any other job.</p>
 
-        <p><strong>Multiple Claims History:**</strong> "One thing to know: filing a claim becomes part of your claim history. Multiple claims might affect your premium or insurability in the future. This isn't something I decide—it's an insurance company decision. But it's worth considering. One claim from a major storm is normal. Multiple claims for different events might affect your rates. That's a conversation to have with your insurance agent."</p>
-
-        <p><strong>The 'Wait and See' Approach:**</strong> "Some homeowners say, 'I'll wait and see if the roof leaks before filing a claim.' That's risky. Once damage happens and you notice it, you have a limited time window to file. If you wait 6 months and then file, the insurance company will investigate why you waited and might deny the claim. My recommendation: document damage now while it's fresh, file if it makes financial sense, and address it. Better to be proactive than reactive."</p>
-
-        <p><strong>Your Role:**</strong> "I'm not an insurance agent. I can't tell you 'you should definitely file' or 'don't file.' What I can do is give you all the information: the damage, the estimated cost, what insurance typically covers for roof age, and let you decide. Call your insurance agent, discuss it, and let me know what you want to do. I'm here to support whatever decision you make."</p>
+        <p><strong>If they decide to file:</strong> They make the call. Give them a copy of your photos and your estimate if they ask for it.</p>
       </div>`,
       checklist: [
-        'Calculate estimated repair cost from your inspection',
-        'Ask homeowner to verify their deductible on policy',
-        'Estimate insurance payout (ACV minus depreciation)',
-        'Calculate net financial benefit to homeowner',
-        'Assess roof age and depreciation impact',
-        'Consider if interior damage increases claim value',
-        'Discuss claim history and future rate implications',
-        'Explain timeline and process implications',
-        'Let homeowner decide; document their choice',
-        'If they decide not to file, note this and close gracefully'
+        'Show the damage and the repair cost',
+        'Send claim and policy questions to their agent',
+        'Write down what they decided',
+        'Protect the roof if it is leaking, on its own written agreement'
       ],
       proTips: [
-        `Be honest: sometimes filing isn't worth the effort. If you tell them this, they'll trust you on claims that ARE worth filing`,
-        `Newer roofs have less depreciation and are almost always worth claiming; older roofs often aren't`,
-        'Interior damage significantly increases claim value; emphasize this if you found water stains or other issues',
-        `Multiple claims history is a real concern for homeowners; mention it so they're aware`
+        'A homeowner who feels no pressure is more likely to hire you, whichever way they pay',
+        'Offer dated photos either way, so they have a record'
       ],
       commonMistakes: [
-        'Pushing people to file when it might not benefit them; this creates liability if they get a low payout',
-        'Not calculating the actual financial impact; homeowners will feel misled if the payout is lower than expected',
-        'Ignoring roof age and depreciation; this is critical to realistic expectations',
-        'Not explaining the trade-offs; people need to understand the full picture'
+        'Telling someone a claim is or is not worth filing',
+        'Offering a gift, a discount or an upgrade tied to filing',
+        'Warning that time is running out'
       ],
       nextNodes: ['ins_14_filing_claim_together'],
       prevNodes: ['ins_12_educate_homeowner'],
@@ -771,53 +748,36 @@
       id: 'ins_14_filing_claim_together',
       branch: 'insurance',
       phase: 'filing',
-      phaseLabel: 'Filing the Claim',
+      phaseLabel: 'Estimate & the Homeowner\'s Decision',
       phaseNumber: 3,
-      title: 'Filing the Claim Together',
-      subtitle: 'Guiding the homeowner through the claim filing process and securing the contract',
+      title: 'Before and After They File',
+      subtitle: 'What goes in the folder, what stays out, and when you can talk to the adjuster',
       icon: '📞',
       content: `<div class="rda-content">
-        <p>After the inspection and education, the homeowner has decided to file. Now you guide them through calling their insurance company. You're not calling for them—they are the policyholder and must initiate the claim. But you're coaching them on what to say and making sure they get accurate information.</p>
+        <p>Think of a line. Before the homeowner files, you give them your own estimate and nothing about filing. After they file, you can give the adjuster facts about your own work.</p>
 
-        <p><strong>Before the Call:**</strong> Brief them: "Here's what to say when you call. Let them know you had hail/wind damage on [date], you've had a professional inspection, and you want to file a claim. Have your policy number ready. The insurance company will ask for details about the damage, your address, and whether anyone is hurt. Keep it simple. Tell them you'll email or mail your inspection report. Got all that?"</p>
+        <p><strong>What goes in the folder before a claim:</strong> Your estimate, your photos, information about your company and, if they want to hire you, your agreement.</p>
 
-        <p><strong>What to Say (Framework, Not Script):</strong> "Hi, I had hail storm damage to my roof on [date]. I've had it inspected by a professional contractor, and I want to file a claim. My address is [address], and my policy number is [number]. Can you walk me through the next steps?" This is clear, concise, and gets the process started.</p>
+        <p><strong>What stays out:</strong> Claim forms, blank claim emails, claim worksheets and scripts for calling an insurer.</p>
 
-        <p><strong>What NOT to Say:**</strong> Coach them on this: "Don't say 'I want a new roof' or 'The damage is terrible and needs immediate attention.' Don't overstate the damage. Don't commit to a contractor before the adjuster inspects. Don't say you're getting multiple bids. Just state the facts: damage occurred, you want to file. Let the adjuster assess from there."</p>
+        <p><strong>After they file:</strong> Ask for two things and write both down. "When you've filed, let me know the date and your claim number. If you'd like me there when the adjuster comes out, tell me the day." Nobody contacts the adjuster until the date is written down.</p>
 
-        <p><strong>Important: The Date of Loss:**</strong> "Tell them the exact date the storm occurred. This is crucial. Your claim is filed based on that date. If you get the date wrong, it could affect coverage. So check the news or weather records to confirm the exact date, and tell them that date."</p>
-
-        <p><strong>Assignment of Benefits (AOB) vs. Contingency:**</strong> "Some insurance companies will ask if you want to assign benefits to the contractor. This is a legal question, and it varies by state. My recommendation: don't sign anything the insurance company suggests without reading it carefully or having a lawyer review it. When the adjuster comes out, they'll explain the terms. You decide what you're comfortable with. I'll explain my role either way—I'm here to do the work and get paid, but the legal terms are between you and your insurance."</p>
-
-        <p><strong>What Happens Next:**</strong> "After you file, insurance will schedule an adjuster inspection. You'll get a call or email with a date and time. Write it down. Call me after the inspection is scheduled so I can coordinate. For the adjuster inspection, have your inspection report ready. Have my contact info ready. The adjuster will want to talk to me on the roof about the damage and my assessment."</p>
-
-        <p><strong>Getting a Claim Number:**</strong> "Insurance will give you a claim number. This is important. Write it down. You'll use this number for all future communication with insurance. I'll also note it in our file so I can reference it when I call insurance or submit supplements."</p>
-
-        <p><strong>The Contingency Agreement / Contract:**</strong> "After you've filed and decided to move forward with us, I'll have you sign a work agreement. This documents that we'll be your contractor for this roof project. It explains our pricing, timeline, warranty, and other terms. Read it carefully and ask questions. This is a contract between you and us. Don't sign it if you don't understand something."</p>
+        <p><strong>Your agreement:</strong> It is between the homeowner and your company, for the work and the price in it. Never ask them to sign their insurance benefits over to you. On a Kentucky insurance job, nothing is due at signing.</p>
       </div>`,
       checklist: [
-        'Help homeowner locate insurance policy and policy number',
-        'Confirm exact date of storm damage',
-        'Coach on what to say when calling insurance',
-        'Warn against overstatement or making commitments',
-        'Explain AOB vs. contingency agreement concept',
-        'Advise having inspection report ready for adjuster',
-        'Make sure they note claim number after filing',
-        'Coordinate scheduling of adjuster inspection',
-        'Prepare contingency agreement/work contract',
-        'Get work agreement signed before proceeding with estimates'
+        'Check the folder: no claim forms, claim emails or claim worksheets',
+        'Record the date the homeowner filed',
+        'Record the claim number they give you',
+        'Ask whether they want you there for the adjuster visit'
       ],
       proTips: [
-        `Have them call insurance while you're present or nearby (but not on the phone); this ensures accuracy and you can answer questions`,
-        `Write down the claim number for them; it's critical for all future communication`,
-        'The inspection report you prepared is valuable for this call; the homeowner can reference it and give the insurance company specific information',
-        'Some homeowners will be nervous about filing; reassure them: "Thousands of homeowners file claims every day. This is what insurance is for"'
+        'Record the filing date the day you hear it, because everything after depends on it',
+        'The homeowner makes every call to their insurer'
       ],
       commonMistakes: [
-        'Calling insurance yourself as the contractor; this puts you in a bad position legally',
-        `Letting homeowners overstate damage or make commitments they can't keep`,
-        'Not getting a claim number in writing; this causes confusion later',
-        'Signing work agreements before the homeowner has filed; you need the insurance claim to proceed'
+        'Coaching the homeowner on what to say to their insurer',
+        'Calling the insurer for them',
+        'Contacting the adjuster before the homeowner has filed'
       ],
       nextNodes: ['ins_16_preparing_for_adjuster'],
       prevNodes: ['ins_13_should_they_file'],
@@ -842,7 +802,7 @@
       subtitle: 'Organizing documentation, knowing roof specs, and understanding expectations',
       icon: '📋',
       content: `<div class="rda-content">
-        <p>The adjuster inspection is a critical moment. This is where insurance formally assesses the damage and decides what they'll cover. You want to be prepared and professional. A good adjuster meeting sets the tone for the entire claim.</p>
+        <p>Go to the adjuster visit only after the homeowner has filed and has asked you to be there. The adjuster inspection is a critical moment. This is where insurance formally assesses the damage and decides what they'll cover. You want to be prepared and professional. A good adjuster meeting sets the tone for the entire claim.</p>
 
         <p><strong>Before the Adjuster Arrives:</strong> Pull together everything: your inspection report, all photos (organized by roof section), roof measurements, material specifications, any written notes you took. Have these ready to show. Organization matters. An adjuster can tell within 5 minutes if you're thorough or sloppy.</p>
 
@@ -898,10 +858,10 @@
       phaseLabel: 'Adjuster Meeting',
       phaseNumber: 4,
       title: 'Meeting the Adjuster on the Roof',
-      subtitle: 'Professional protocol, positioning as advocate (not combatant), and strategic communication',
+      subtitle: 'Professional protocol, showing what you documented, and leaving the claim to the homeowner',
       icon: '🤝',
       content: `<div class="rda-content">
-        <p>This is your moment. How you interact with the adjuster will influence their perception of the damage and their estimate. You're not adversarial. You're a professional advocate. There's a difference.</p>
+        <p>This is your moment. How you interact with the adjuster will influence their perception of the damage and their estimate. You are there to show what you documented. You do not represent the homeowner on the claim.</p>
 
         <p><strong>The Tone:</strong> Be respectful, professional, and collaborative. "Hi, I'm [name]. I've inspected this roof thoroughly and documented the damage. I want to walk through what I found and show you what concerns me." This is professional. You're not confrontational. You're showing expertise and concern for the property.</p>
 
@@ -911,7 +871,7 @@
 
         <p><strong>Showing Without Telling:**</strong> This is crucial. Don't say "this shingle needs to be replaced." Instead: "Here's a hail impact. The shingle has a crack here and here. Water will get in at these points. What do you recommend for this area?" Let the adjuster do their job. When you tell them what to write, you put them in a defensive position. When you show them damage and ask their opinion, they're more likely to agree.</p>
 
-        <p><strong>Taking Notes:**</strong> Bring a clipboard and take notes on what the adjuster includes and excludes. "South slope ridge cap—approved for replacement. South slope field shingles—partial damage, 200 sq ft approved." Later, you'll compare their estimate to your findings. If they missed something significant, that's where you submit a supplement.</p>
+        <p><strong>Taking Notes:**</strong> Bring a clipboard and take notes on what the adjuster includes and excludes. "South slope ridge cap—approved for replacement. South slope field shingles—partial damage, 200 sq ft approved." Later, you'll compare their estimate to your findings. If your work needs something that is not there, write it up as a supplement about your own scope.</p>
 
         <p><strong>Questions to Ask (Strategically):</strong> "Do you see this damage the same way I do?" "What's your recommendation for this area?" "Are you including the ridge cap in your estimate?" These are genuine questions that show you're engaged and seeking their expert opinion. They're not adversarial.</p>
 
@@ -930,10 +890,10 @@
         'Avoid arguing or becoming defensive if they disagree'
       ],
       proTips: [
-        `The best adjusters want to be thorough; if you show them damage clearly, they'll usually include it`,
+        `Show the damage clearly and let the adjuster decide; what goes in their estimate is up to them`,
         `Adjusters are trained to catch exaggeration; stick to facts and they'll trust you`,
         `If the adjuster is taking extensive notes, that's good—it means they're documenting thoroughly`,
-        `Some adjusters will miss things; that's where supplements come in. Don't expect perfection on the first inspection`
+        `If your scope and theirs differ, write down the difference and keep it factual`
       ],
       commonMistakes: [
         'Being aggressive or confrontational; this makes adjusters defensive',
@@ -964,15 +924,15 @@
 
         <p><strong>Test Squares:**</strong> Adjusters often count "test squares"—a predetermined area (usually a 10x10 ft section or less) to count damage and extrapolate to the whole roof. You should be counting along with them. "I count 23 hail impacts in this test square" is an objective fact. If you count 23 and they count 15, that's a material difference. Note this and be ready to discuss. "I counted 23 impacts in this area. What number are you using for your estimate?"</p>
 
-        <p><strong>Exclusions & Denials on the Spot:**</strong> Listen carefully. If the adjuster says something like "I'm not including the drip edge because it's pre-existing," note it. "So you're not approving drip edge replacement on the east slope. I have it listed as damaged in my report. Can you explain your reasoning?" They may have a valid reason, or they may have missed it. Either way, you know to address it in a supplement later.</p>
+        <p><strong>Exclusions & Denials on the Spot:**</strong> Listen carefully. If the adjuster says something like "I'm not including the drip edge because it's pre-existing," note it. "So you're not approving drip edge replacement on the east slope. I have it listed as damaged in my report. Can you explain your reasoning?" They may have a valid reason, or they may have missed it. Either way, write it down.</p>
 
         <p><strong>Materials & Specs:**</strong> Watch what materials they're specifying. If you identified the shingles as brand X and they're using brand Y in their estimate, that's a difference. Different shingles have different costs and lifespans. Note it. "I documented these as Owens Corning shingles. Your estimate shows GAF. Is that correct?" They may adjust it.</p>
 
         <p><strong>Roof Measurements:**</strong> They're likely getting their own measurements with a laser or measuring wheel. Let them. If they're getting different dimensions than you, don't argue. They have tools. Your dimensions were estimates; theirs are more accurate. Their measured dimensions will be what the estimate is based on.</p>
 
-        <p><strong>The Professional Photographer:**</strong> You're also documenting the adjuster inspection. Take photos of them on the roof, of test squares, of areas of disagreement. These photos are valuable if you need to appeal or submit a supplement. "Here's a photo of the test square we counted together—adjuster estimate did not include replacement of this area despite visible hail damage."</p>
+        <p><strong>The Professional Photographer:**</strong> You're also documenting the adjuster inspection. Take photos of them on the roof, of test squares, of areas of disagreement. Give the homeowner copies. "Here's a photo of the test square we counted together, with the date and the count."</p>
 
-        <p><strong>Keeping Notes Organized:**</strong> Your clipboard should have columns: Roof Section | Your Finding | Adjuster Approval | Items Excluded | Notes. As you walk the roof, fill this in. This creates a comparison document. Later, you'll use this to identify what was missed and what needs a supplement.</p>
+        <p><strong>Keeping Notes Organized:**</strong> Your clipboard should have columns: Roof Section | Your Finding | Adjuster Approval | Items Excluded | Notes. As you walk the roof, fill this in. This creates a comparison document. Later, you'll use this to compare the two scopes line by line.</p>
 
         <p><strong>Tone During Differences:**</strong> If you disagree on damage assessment, stay calm and factual. "I'm seeing hail damage here on the east slope field shingles. You're not including it. Help me understand the reason." Genuinely listen to their explanation. Maybe they're right. Maybe they'll reconsider. Either way, you're documenting the discussion for later reference.</p>
       </div>`,
@@ -989,10 +949,10 @@
         'Ask clarifying questions about material specs and measurements'
       ],
       proTips: [
-        `Test square counts are objective facts; if numbers differ significantly, that's a data point for a supplement`,
+        `Test square counts are objective facts; if the numbers differ, write down both`,
         'Adjusters usually spend more time on the most damaged areas; less time on minor damage. Stay alert for what they might skip',
         'Photos of the adjuster inspection are valuable documentation, especially if you disagree on findings',
-        'Be collaborative during the inspection; save disagreement for supplements and appeals'
+        'Stay factual during the inspection; do not argue about what the policy covers'
       ],
       commonMistakes: [
         'Arguing about test square counts on the roof; you look defensive',
@@ -1030,7 +990,7 @@
 
         <p><strong>Timeline for Estimate:**</strong> You might get the estimate within 24-48 hours, or it might take 1-2 weeks depending on the insurance company's workload. Ask the adjuster: "What's your timeline for issuing the estimate?" and "How will you send it to the homeowner?"</p>
 
-        <p><strong>Your Next Steps Depend on the Outcome:</strong> Each path (Approval, Partial, Denied) has a different strategy and timeline. We'll walk through each one.</p>
+        <p><strong>Your Next Steps Depend on the Outcome:</strong> Whatever the insurer decides, your scope and your price are still the ones in your estimate. We'll walk through each path.</p>
       </div>`,
       checklist: [
         'Ask adjuster for timeline on estimate delivery',
@@ -1038,12 +998,12 @@
         'Get adjuster contact info for follow-up questions',
         'Plan to review estimate within 24 hours of receipt',
         'Prepare analysis comparing estimate to your findings',
-        'Decide on strategy: accept, supplement, or appeal'
+        'Go over your own scope and price with the homeowner'
       ],
       proTips: [
         `Don't expect the estimate the same day; adjusters have multiple inspections and it takes time to process`,
         `Get the adjuster's phone number in case you need clarification on the estimate`,
-        'The estimate will likely be lower than your findings; this is normal—supplements handle the gaps'
+        'The insurer\'s number may be different from yours. Your price is still the amount in your estimate'
       ],
       commonMistakes: [
         'Expecting an estimate immediately after the inspection',
@@ -1073,48 +1033,35 @@
       phaseLabel: 'Approved — Moving Forward',
       phaseNumber: 5,
       title: 'Full Approval: Reading the Insurance Scope',
-      subtitle: 'Understanding line items, O&P, depreciation holdback, and code upgrades',
+      subtitle: `Check the insurer's scope against your own, item by item`,
       icon: '✅',
       content: `<div class="rda-content">
-        <p>Great news: the adjuster approved the claim. Now you need to carefully read the insurance estimate to understand what's covered and what's not. This is where many claims go wrong—contractors and homeowners misunderstand the scope and end up in disputes.</p>
+        <p>The homeowner shares the insurer's estimate with you. Read it to see whether it describes the same work you quoted. You are checking scope, not the policy.</p>
 
-        <p><strong>Estimate Breakdown:</strong> The insurance estimate will have line items. Typical lines: "Asphalt shingle tearoff: 1,800 sq ft @ $X per sq ft." "Drip edge installation: 350 LF @ $X per LF." "Roof replacement: 1,800 sq ft @ $X per sq ft." Each line has a quantity and a unit price. Make sure the quantities match the roof you inspected. "Is 1,800 sq ft correct? I measured approximately 1,850 sq ft. Where's the discrepancy?"</p>
+        <p><strong>Quantities:</strong> Compare the roof area, ridge, valley and edge lengths with your own measurements. Write down any difference.</p>
 
-        <p><strong>Material Specs:**</strong> Check the shingle specification. Does it match the replacement shingles the homeowner selected? Is it the same brand/quality as the old roof? Sometimes insurance specifies a lower-grade shingle than what was there. You may need to upsell to match or upgrade. "Insurance is specifying a standard 3-tab shingle. The old roof was architectural. I can upgrade the material at a cost difference, or use what insurance approved."</p>
+        <p><strong>Materials:</strong> Compare the shingle and accessories listed with the ones in your estimate. If the homeowner picked something different, your agreement should say so and show the price.</p>
 
-        <p><strong>O&P (Overhead & Profit):**</strong> Insurance estimates include an "overhead and profit" percentage (usually 10-15%). This is meant to cover your business costs and profit margin. The line item might say "O&P on labor: $2,500." This is your operational cost. Make sure it's reasonable for the job size. If the overall estimate feels low on O&P, note it.</p>
+        <p><strong>What is in your scope and not in theirs:</strong> List the items, why the work needs each one and what each costs. Those facts can go in a supplement.</p>
 
-        <p><strong>Depreciation Holdback:**</strong> The estimate will show "Initial Payment" (what they're paying now) and "Holdback" (what they'll pay after completion). Typical split: 80% initial, 20% holdback. If the estimate is $10,000, you get $8,000 now and $2,000 after. Confirm this breakdown with the homeowner so there's no surprise later.</p>
+        <p><strong>Your price:</strong> "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us."</p>
 
-        <p><strong>What's Included/Excluded:**</strong> Carefully review what insurance included. Common items sometimes excluded: ice & water shield (upgrades), drip edge (sometimes), flashing upgrades, pipe jacks, attic ventilation, gutters (usually not covered). If these are excluded but needed, you'll submit a supplement or ask the homeowner to pay for them.</p>
-
-        <p><strong>Code Upgrades:**</strong> Building codes change. If the old roof was 15 years old, code may now require updated materials or installation methods. Some insurance companies will cover code upgrades; some won't. "The estimate doesn't include ice & water shield on the entire roof, but current code requires it. We'll need to supplement this or you'll need to pay the difference." This is a conversation with the homeowner.</p>
-
-        <p><strong>Contingency for Deck Damage:**</strong> The estimate may say "deck damage contingent upon inspection during tear-off." This means: once you tear off old shingles, if there's rotted decking or other damage, the homeowner will pay for repairs (or insurance may supplement if it's storm-related). Communicate this clearly: "If we find structural damage under the shingles, that could increase the cost. We'll document it and submit to insurance if it's storm-related."</p>
+        <p><strong>Payments from the insurer:</strong> The insurer decides what it pays and when. If the homeowner asks about depreciation or held-back money, send them to their insurer or agent. What they owe you, and when, is in your agreement.</p>
       </div>`,
       checklist: [
-        'Review estimate line-by-line for accuracy of quantities',
-        'Verify roof square footage matches your measurement',
-        'Check shingle specification matches material selected',
-        'Understand O&P calculation and reasonableness',
-        'Identify initial payment vs. holdback amounts',
-        'List items included and excluded from estimate',
-        'Identify potential code upgrades not covered',
-        'Note contingencies (like deck damage discovery)',
-        'Create comparison: estimate vs. your inspection findings',
-        'Prepare explanation for homeowner on excluded items'
+        'Compare quantities with your measurements',
+        'Compare materials with your estimate',
+        'List work in your scope that theirs leaves out',
+        'Go over your own scope and price with the homeowner'
       ],
       proTips: [
-        'Insurance estimates are often conservative; most jobs end up needing supplements for items the adjuster missed',
-        'Code upgrades are standard on re-roofs; budget these in your estimates to the homeowner',
-        `The holdback percentage matters; if it's too high, the homeowner may not have cash to pay it and you won't get paid`,
-        'Ice & water shield is a common missed item; many adjusters exclude it, forcing you to supplement'
+        'A side-by-side list is easier for a homeowner to follow than two estimates',
+        'Hidden damage found later goes in writing before you do the extra work'
       ],
       commonMistakes: [
-        'Not reading the estimate carefully; you miss important details',
-        `Not understanding the holdback; you think you're getting paid more than you are`,
-        'Not communicating excluded items to homeowner; they find out later and blame you',
-        'Assuming the estimate is complete; most claims need supplements'
+        'Telling the homeowner what the insurer owes them',
+        'Explaining what the policy should pay',
+        'Starting work before the scope and price are in writing'
       ],
       nextNodes: ['ins_21_supplement_strategy'],
       prevNodes: ['ins_19_adjuster_decision'],
@@ -1131,51 +1078,37 @@
       phase: 'approved',
       phaseLabel: 'Approved — Moving Forward',
       phaseNumber: 5,
-      title: 'Supplement Strategy',
-      subtitle: 'Identifying missed items and preparing documentation for supplement submission',
+      title: 'Supplements: Documenting Added Work',
+      subtitle: 'What your own work needs, why it needs it, and what it costs',
       icon: '📝',
       content: `<div class="rda-content">
-        <p>Even on "approved" claims, insurance almost always misses items. Your job is to identify what's missing, document it professionally, and submit supplements to get additional coverage. This is a critical skill that separates average contractors from top performers.</p>
+        <p>A supplement is a written record of work that the first scope did not include. It covers your work and your cost. It is not an argument about the claim.</p>
 
-        <p><strong>Common Missed Items:</strong> Drip edge (often excluded), ice & water shield (frequently missed), starter strip, flashing upgrades (valleys, penetrations), pipe jacks, vent boot replacements, satellite dish reset, gutter damage or replacement, fascia/soffits (if damaged), ridge vent installation or upgrade, attic ventilation upgrades. These items are often code-required or necessary for a quality job, but adjusters overlook them.</p>
+        <p><strong>The line to open with:</strong> "This supplement documents the additional work and [company]'s cost to perform it, including our overhead."</p>
 
-        <p><strong>The Supplement Workflow:</strong> (1) Identify items in your inspection report that weren't in the adjuster's estimate, (2) Document why each item is necessary (code requirement, damage, quality standard), (3) Get pricing for each item, (4) Create a supplement proposal, (5) Submit with supporting documentation, (6) Follow up until approved.</p>
+        <p><strong>When:</strong> Only after the homeowner has filed, and the date they filed is written down.</p>
 
-        <p><strong>Building Your Case:**</strong> For each supplement item, explain: what it is, why it's necessary, what code or standard requires it, what the cost is. Example: "Ice & water shield (IWS): Installing IWS on all valleys and roof perimeter is required by current building code (per IRC Section R905). The original roof did not have IWS. Code-compliant replacement requires IWS installation. Cost: $0.25 per sq ft × 800 sq ft = $200." This is professional and defensible.</p>
+        <p><strong>What goes in it:</strong> Each added item, the quantity, your price, a photo and one plain sentence on why the work needs it. Give a code section only where you are sure it applies in that town.</p>
 
-        <p><strong>Photo Documentation:**</strong> Use photos from your inspection and adjuster meeting to support supplements. "See photo 23: South valley. Original roof shows no ice & water shield. Replacement must include IWS per code."</p>
+        <p><strong>Who gets it:</strong> Give it to the homeowner. They decide whether it goes to their insurer.</p>
 
-        <p><strong>Pricing Strategy:**</strong> Price supplements using industry-standard materials and labor. Use Xactimate pricing if you have access, or quotes from your suppliers. Don't over-inflate—be reasonable. Insurance reviews supplements for reasonableness. "Drip edge replacement: 350 LF @ $1.50/LF (installed) = $525." This is straightforward and defensible.</p>
-
-        <p><strong>The Submission Package:</strong> When you submit a supplement, include: (1) Cover letter explaining the scope additions, (2) Line-item breakdown with quantities and pricing, (3) Supporting documentation (code sections, manufacturer specs, photos), (4) Your professional estimate. Be organized and professional.</p>
-
-        <p><strong>Timing:**</strong> Submit supplements after the adjuster estimate is issued but before you start the job. Some contractors submit during the job ("discovered damage") but this can cause problems. Better to anticipate supplements upfront. "Based on our damage assessment, I'm anticipating these code-required upgrades won't be in the initial estimate. Let me submit them now so we can get approval."</p>
-
-        <p><strong>When Supplements Get Denied:**</strong> Sometimes insurance denies a supplement. They say "ice & water shield is not storm-related, it's a code upgrade, you have to absorb it." This is where you have a conversation with the homeowner: "Insurance didn't approve the IWS supplement. It costs $200. Do you want me to include it anyway for code compliance, or do you want to skip it?" Most homeowners will agree to code-required items once they understand.</p>
+        <p><strong>If the insurer pays less than your price:</strong> "We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer."</p>
       </div>`,
       checklist: [
-        'Compare inspection report to adjuster estimate line-by-line',
-        `Identify items in your report that weren't approved`,
-        `For each item, determine if it's code-required, damage-related, or quality standard`,
-        'Document with photos from your inspection',
-        'Get pricing for each supplement item',
-        'Create supplement proposal with clear breakdown',
-        'Include supporting documentation (code references, specs)',
-        'Prepare cover letter explaining rationale',
-        'Submit supplements within 7-14 days of adjuster estimate',
-        'Follow up on submitted supplements'
+        'Confirm the homeowner has filed and the date is recorded',
+        'List each added item with quantity, price and photo',
+        'Say in one sentence why the work needs it',
+        'Give the supplement to the homeowner',
+        'Log the date and what you gave them'
       ],
       proTips: [
-        'Code requirements are your strongest supplement argument; if something is code-required, insurance is more likely to approve',
-        'Ice & water shield is almost always a supplement; expect to need this on every job',
-        'Build relationships with adjusters who approve supplements readily; they make your job easier',
-        'Document every supplement attempt; if insurance denies reasonable supplements, you have evidence for a complaint or appeal'
+        'Extra roof layers, damaged decking and code items are easier to show with a dated photo',
+        'Keep the price the same as the one you gave the homeowner'
       ],
       commonMistakes: [
-        'Not submitting supplements; you end up absorbing costs the insurance should cover',
-        'Submitting poor-quality supplements with no supporting documentation; these get denied',
-        'Being argumentative in supplement submission; stay professional and factual',
-        'Waiting too long to submit supplements; by then the adjuster has moved on to other claims'
+        'Writing about what the policy covers',
+        'Adding items the work does not need',
+        'Promising the homeowner that a supplement will be approved'
       ],
       nextNodes: ['ins_22_material_selection'],
       prevNodes: ['ins_20_full_approval'],
@@ -1196,28 +1129,28 @@
       subtitle: 'Working with homeowner on color/style and managing upgrade upsells',
       icon: '🏗️',
       content: `<div class="rda-content">
-        <p>Once the claim is approved and supplemented, it's time to select materials. This is where you discuss options, upsells, and finalize what's going on the roof. You want the homeowner happy with their choice and you want to have materials ordered in advance.</p>
+        <p>Once the homeowner has decided to go ahead, it's time to select materials. This is where you discuss options, upsells, and finalize what's going on the roof. You want the homeowner happy with their choice and you want to have materials ordered in advance.</p>
 
-        <p><strong>Shingle Selection:</strong> Insurance approved a specific shingle (usually basic 3-tab or standard architectural). Now you discuss options. "Insurance approved standard asphalt shingles. If you want to stay with basic coverage, we can use what insurance specified. But I recommend upgrading to impact-resistant shingles. They're more durable, look better, and some insurers give premium discounts. Here are the options and costs." This is an upsell, but it's presented as value, not pressure.</p>
+        <p><strong>Shingle Selection:</strong> Start with the shingle in your estimate, then show the other options. "This is the shingle in your estimate. I can also price an impact-resistant one. Here are the options and what each costs. If you want to know whether a shingle changes your premium, ask your agent." This is an upsell, but it's presented as value, not pressure.</p>
 
         <p><strong>Color & Style:**</strong> Have samples. Let the homeowner see shingle colors and styles in different light. "Let me bring samples to your house so you can see them in natural light. What color is closest to what you'd like?" Color matters—it affects curb appeal and resale value. Take time with this decision. Don't rush it.</p>
 
         <p><strong>Upgrade Options:**</strong> Beyond shingles, discuss: ice & water shield (higher coverage percentage), premium underlayment, ridge vent upgrades, hip and ridge starter strips (vs. cut shingles). These are legitimate upgrades that add value. "The base estimate includes standard underlayment. Upgrading to synthetic underlayment adds $400 but lasts significantly longer and is more water-resistant. Worth considering." Present options, let them decide.</p>
 
-        <p><strong>Code Compliance:**</strong> Be clear: "Current building code requires ice & water shield on all valleys and 3 feet up from the eaves. Your insurance estimate doesn't include this. You can either pay the difference ($X), or we can include it in the supplement we're submitting to insurance." Give them options and let them choose.</p>
+        <p><strong>Code Compliance:**</strong> Be clear: "Current building code requires ice & water shield on all valleys and 3 feet up from the eaves. It's in our estimate for $X." Show them the line and the reason for it.</p>
 
         <p><strong>Ordering & Lead Times:**</strong> Once materials are selected, order quickly. Shingles have lead times—sometimes 2-4 weeks depending on color and availability. Order early so materials are on site before the work starts. Talk to your supplier: "I need [X] bundles of [specific shingle] in [color], plus underlayment, drip edge, and flashing. What's your lead time?" Build lead time into your scheduling.</p>
 
         <p><strong>Material Holding & Inventory:**</strong> Some suppliers will hold material for a short time. Some charge storage fees. Know your supplier's policies. Don't order materials weeks in advance if you're not ready; they may not hold them. Coordinate material delivery with your work schedule: "Materials should arrive 2-3 days before we start work."</p>
 
-        <p><strong>The Upgrade Conversation:**</strong> When discussing upgrades, present them as value propositions, not upsells. "The basic estimate covers a standard roof. For an additional $600, you can get impact-resistant shingles with a 30-year warranty and potential insurance discount. Many homeowners make this upgrade for peace of mind." Present it factually and let them decide. Don't pressure.</p>
+        <p><strong>The Upgrade Conversation:**</strong> When discussing upgrades, present them as value propositions, not upsells. "The basic estimate covers a standard roof. For an additional $600, you can get impact-resistant shingles with a 30-year warranty. Many homeowners make this upgrade for peace of mind." Present it factually and let them decide. Don't pressure.</p>
       </div>`,
       checklist: [
-        'Get insurance-approved material specification',
+        'Confirm the material listed in your agreement',
         'Prepare shingle samples in multiple colors',
         'Discuss basic vs. premium shingle options',
         'Present upgrade options (underlayment, ventilation, etc.)',
-        'Explain code requirements vs. insurance coverage',
+        'Explain which items the local code requires',
         'Get homeowner material selection in writing',
         'Confirm upgrade costs and get approval',
         'Order materials 2-3 weeks before scheduled work',
@@ -1255,7 +1188,7 @@
       subtitle: 'Crew coordination, permits, material delivery, weather windows, and homeowner communication',
       icon: '📅',
       content: `<div class="rda-content">
-        <p>Material is ordered. Insurance estimate is in place. Now you need to coordinate all the moving parts: crew availability, permit requirements, material delivery, weather, and homeowner expectations. This requires logistics planning.</p>
+        <p>Material is ordered. The agreement is signed. Now you need to coordinate all the moving parts: crew availability, permit requirements, material delivery, weather, and homeowner expectations. This requires logistics planning.</p>
 
         <p><strong>Permit Requirements:</strong> Check with your local municipality. Some areas require permits for roof replacement; some don't. If required, pull the permit before scheduling the job. Permit timelines vary—could be 1-2 weeks or could be same-day. Find out the timeline and get it done. "Permit is required for this job. Estimated time: 5-7 days. I'll pull it this week, and we can schedule the work once it's approved."</p>
 
@@ -1316,46 +1249,34 @@
       phase: 'supplement',
       phaseLabel: 'Partial Approval — Supplement Process',
       phaseNumber: 5,
-      title: 'Analyzing the Adjuster\'s Scope',
-      subtitle: 'Line-by-line comparison of what they approved vs. what\'s needed',
+      title: `Comparing the Adjuster's Scope`,
+      subtitle: 'Line by line: the work in their scope and the work in yours',
       icon: '🔍',
       content: `<div class="rda-content">
-        <p>The adjuster approved some items but not others. This is actually the most common outcome. The approval isn't full—it's partial. Your job is to understand exactly what they approved and what's missing, then build a strategy to get the missing items approved or manage the homeowner's expectations.</p>
+        <p>The insurer's scope has some of your items and not others. Your job is to show the homeowner, plainly, how the two scopes differ. What the insurer does about it is between the two of them.</p>
 
-        <p><strong>The Comparison Sheet:</strong> Create a side-by-side comparison: Your Inspection Finding | Adjuster's Estimate | Approved? | Notes. For example: "South slope ridge cap damage (12 linear feet)" | "Ridge cap replacement: 12 LF" | "Yes, approved" | "Included in estimate." Another example: "Ice & water shield on valleys (80 sq ft)" | "Not included" | "No" | "Need to supplement or homeowner pays."</p>
+        <p><strong>The comparison sheet:</strong> Four columns: your item, their item, the difference and why the work needs it. Leave out any opinion about what should have been approved.</p>
 
-        <p><strong>Understanding Exclusions:**</strong> Ask the adjuster or review the estimate for the reason items were excluded. Common reasons: "Pre-existing condition," "Not storm damage," "Maintenance item," "Code upgrade (not storm-related)," "Outside damage area." If you disagree with their reasoning, note it. You'll address it in a supplement.</p>
+        <p><strong>If the reason for an item is not clear:</strong> The homeowner can ask their insurer. You can answer questions about your own work.</p>
 
-        <p><strong>Damage vs. Code Upgrades:**</strong> Distinguishing this is critical. If hail damaged the ridge cap, insurance covers replacement—this is storm damage. If the existing roof had no ice & water shield (because it wasn't required when built) and now code requires it, insurance may not cover it—this is a code upgrade. However, if hail damage to a valley was the reason water is entering, and ice & water shield would prevent this, you might argue it's storm-related repair. This is nuanced.</p>
+        <p><strong>Shingles:</strong> Write down two facts and keep the proof: is a compatible shingle still available, and can the damaged area be repaired without breaking the shingles around it?</p>
 
-        <p><strong>Common Partial Approvals:**</strong> "South slope approved for full replacement (1,200 sq ft). North slope approved for partial replacement (300 sq ft). Ridge cap approved (80 LF). Ice & water shield: not approved (homeowner responsibility). Drip edge: approved (350 LF). Flashing: approved (replaced as needed). O&P: 12% of labor cost." Adjuster approved the primary repair but excluded upgrades and some materials.</p>
-
-        <p><strong>The Coverage Gap:**</strong> Between what they approved and what you need for a complete, code-compliant job, there's a gap. This is where supplements come in. The gap might be 10-20% of the total project cost. You need to close this gap through supplements, homeowner payment, or combination.</p>
-
-        <p><strong>Strategic Questions for the Adjuster:**</strong> Before you give up on excluded items, call the adjuster. "I see you didn't include ice & water shield. Can you explain the reasoning? If we can show it's damage-related rather than just code upgrade, would you reconsider?" Sometimes you can negotiate without a formal supplement. Other times the answer is no, and you move to supplement.</p>
+        <p><strong>What to tell the homeowner:</strong> "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us."</p>
       </div>`,
       checklist: [
-        'Create detailed comparison: your findings vs. adjuster estimate',
-        'List all items excluded and understand why',
-        'Distinguish between storm damage and code upgrades',
-        'Identify items worth supplementing vs. items homeowner should pay for',
-        'Call adjuster to question exclusions (tactfully)',
-        `Note adjuster's reasoning for future supplement preparation`,
-        'Calculate total gap between estimate and complete repair',
-        'Prepare homeowner for likely out-of-pocket costs',
-        'Plan supplement strategy for most important items'
+        'Make the four-column comparison',
+        'Add a photo for each item that is different',
+        'Record shingle availability and repairability, with proof',
+        'Go over it with the homeowner'
       ],
       proTips: [
-        'Adjusters sometimes exclude items by mistake, not policy; a friendly call may fix it without a formal supplement',
-        'Ice & water shield and code upgrades are almost always partial exclusions; expect to supplement these',
-        'Some homeowners will pay for excluded items if you frame them as necessary for code compliance or longevity',
-        `Document every exclusion; if you supplement later, you have the adjuster's original reasoning on file`
+        'Write it so the homeowner can read it without you there',
+        'A short list of real differences is stronger than a long one'
       ],
       commonMistakes: [
-        'Not understanding the exclusion reason; you submit a weak supplement that gets denied',
-        'Assuming all excluded items are unapprovable; some can be negotiated',
-        `Not explaining exclusions to homeowner; they think you're trying to upsell them`,
-        `Not planning for the gap; you start work and realize you don't have approval or payment for critical items`
+        'Telling the homeowner that the insurer is wrong',
+        'Calling the adjuster to argue an item',
+        'Promising that the missing items will be added'
       ],
       nextNodes: ['ins_25_writing_supplement'],
       prevNodes: ['ins_19_adjuster_decision'],
@@ -1373,50 +1294,38 @@
       phaseLabel: 'Partial Approval — Supplement Process',
       phaseNumber: 5,
       title: 'Writing the Supplement',
-      subtitle: 'Format, documentation, pricing, and professional presentation',
+      subtitle: 'Facts about your work, your cost and the photos that show it',
       icon: '📋',
       content: `<div class="rda-content">
-        <p>A supplement is a formal request for additional coverage beyond the initial adjuster estimate. It needs to be professional, well-documented, and compelling. A poorly written supplement gets denied quickly. A well-written one has a much better chance.</p>
+        <p>A supplement should be short, factual and easy to check. It describes your work. It does not say what the insurer owes.</p>
 
-        <p><strong>Supplement Structure:</strong> (1) Cover letter explaining the scope additions, (2) Itemized breakdown with quantities and pricing, (3) Supporting documentation (photos, code references, manufacturer specs, original inspection report), (4) Professional layout.</p>
+        <p><strong>The opening line:</strong> "This supplement documents the additional work and [company]'s cost to perform it, including our overhead."</p>
 
-        <p><strong>The Cover Letter:</strong> "Based on our comprehensive roof inspection and comparison with the adjuster's estimate, we have identified the following items necessary for a complete, code-compliant repair. These items were not included in the initial estimate and require supplemental coverage." Then list the items and brief explanation for each. Professional, factual, not emotional.</p>
+        <p><strong>Each item:</strong> Description, quantity, unit, unit price and total. Add your overhead and profit as their own lines, so each part can be read by itself.</p>
 
-        <p><strong>Itemization & Pricing:</strong> For each item, show: Description | Quantity | Unit | Unit Price | Total. Example: "Ice and water shield, 36-inch width, asphalt | 800 | sq ft | $0.25 | $200." Use realistic, industry-standard pricing. If you're using Xactimate pricing, reference it: "Pricing based on Xactimate standard rates for [region]."</p>
+        <p><strong>The reason:</strong> One sentence. For example: 'Two layers of old shingles were found at tear-off. Removing the second layer added labor and dump fees. See photo 14.'</p>
 
-        <p><strong>Supporting Documentation:**</strong> For each item, include why it's necessary. For code items: "Per IRC Section R905.2.8.1, ice and water shield installation required in all valleys and 3 feet up from roof eave." For damage items: "Photo 23 from original inspection shows valley damage requiring ice and water shield replacement for water-tightness." For safety items: "OSHA compliance requires appropriate fall protection anchoring on roof edge—ridge vent modification supports safety equipment installation."</p>
+        <p><strong>Code items:</strong> Name the section only if you are sure that it applies in that town.</p>
 
-        <p><strong>Photo References:**</strong> Use photos from your original inspection to show damage justifying the supplement. "See original inspection photo 12: South ridge cap—cracking and separation visible. Replacement of ridge cap extends the supplemental scope to include new ridge vent installation (standard practice in re-roofing)."</p>
+        <p><strong>Shingles:</strong> Stick to compatibility, availability and repairability, and attach the proof.</p>
 
-        <p><strong>Manufacturer Specifications:</strong> If upgrading materials, include specs showing why the upgrade is necessary. "Impact-resistant shingles recommended per [manufacturer] standards for hail-prone regions. Original roof used standard asphalt; upgrade provides superior performance and 30-year warranty vs. 20-year on standard material."</p>
-
-        <p><strong>Presentation & Professionalism:**</strong> Use a template if you have one. Include your company letterhead. Number pages. Proofread meticulously. Poor spelling and grammar undermines your credibility. This is a formal document going to an insurance company.</p>
-
-        <p><strong>Justification Tone:**</strong> You're not arguing—you're explaining and justifying. "We discovered the original roof lacked ice and water shield in the valleys. Current code requires this for water tightness. Supplemental coverage is requested to address this code compliance issue." This is professional and factual.</p>
+        <p><strong>What stays out:</strong> Opinions about coverage, the policy, the adjuster or the settlement.</p>
       </div>`,
       checklist: [
-        'Create professional supplement document',
-        'Write clear, factual cover letter',
-        'Itemize each supplemental item with quantity and pricing',
-        'Use realistic, industry-standard pricing',
-        'Include code section references for code-required items',
-        'Attach supporting photos from original inspection',
-        'Include manufacturer or industry standards documentation',
-        'Reference original adjuster estimate for context',
-        'Proofread for grammar and spelling',
-        'Package professionally for submission'
+        'Open with the set line',
+        'List each item with quantity and price',
+        'Show overhead and profit on their own lines',
+        'Attach a photo for each item',
+        'Proofread it'
       ],
       proTips: [
-        'Code references are your strongest argument; if something is code-required, insurance is more likely to approve',
-        `Pricing consistency matters; if you bid $0.25 per sq ft for IWS in the supplement, make sure it's consistent with what you quoted the homeowner`,
-        'Photos are powerful; a photo showing the specific damage or code issue is more persuasive than written description',
-        'Organize supplements by roof area or by category; make it easy for the adjuster to understand and approve'
+        'If you can take a photo of it, you can explain it in one sentence',
+        'Use the same prices you gave the homeowner'
       ],
       commonMistakes: [
-        'Writing an emotional or argumentative tone; this alienates the adjuster',
-        'Inflated pricing; adjusters have tools to check reasonableness',
-        `Vague justification; "this is necessary" isn't as strong as "code requires this per IRC Section X"`,
-        'Poor presentation; sloppy supplements suggest sloppy work'
+        'Asking for more coverage',
+        'Citing a code section you have not checked',
+        'Writing in anger'
       ],
       nextNodes: ['ins_26_submitting_supplement'],
       prevNodes: ['ins_24_partial_approval'],
@@ -1433,49 +1342,34 @@
       phase: 'supplement',
       phaseLabel: 'Partial Approval — Supplement Process',
       phaseNumber: 5,
-      title: 'Submitting & Following Up on Supplements',
-      subtitle: 'Routing, expected response times, escalation paths, and persistent follow-up',
+      title: 'Handing Over the Supplement',
+      subtitle: 'Who gets it, what to log and what to say',
       icon: '📬',
       content: `<div class="rda-content">
-        <p>Writing the supplement is one thing; getting it approved is another. Submission and follow-up are critical. Many supplements sit in queue and never get reviewed unless you actively manage them.</p>
+        <p>Give the finished supplement to the homeowner. It is their claim, and they decide whether to send it to their insurer.</p>
 
-        <p><strong>Who to Send It To:</strong> The adjuster who inspected the property is the first choice. If you have their email, send it directly to them with a note: "I've attached a supplement request based on our inspection and comparison with your estimate. Please let me know if you need any additional information." If you don't have the adjuster's direct contact, send it through the insurance company's online claim portal or to the claims office with the claim number and property address.</p>
+        <p><strong>What to say:</strong> "Here is the added work and what it costs. It's your claim, so sending it is up to you."</p>
 
-        <p><strong>Expected Response Time:</strong> Most insurance companies have SLAs (service level agreements) for supplements. Typical timeline: 5-10 business days. Some companies are faster; some slower. Ask when you submit: "What's the typical timeline for supplement review?" This sets expectations.</p>
+        <p><strong>If the adjuster asks you a question:</strong> Answer it if it is about your own work: what you did, why and what it cost. Send anything about the policy or the settlement back to the homeowner.</p>
 
-        <p><strong>Follow-Up Protocol:**</strong> If you haven't heard anything in 7 days, send a courtesy follow-up email: "I submitted a supplement request on [date] for [address] regarding ice and water shield and drip edge replacement. Claim number: [number]. Could you give me an update on status?" This is professional and keeps the supplement top-of-mind.</p>
+        <p><strong>Log it:</strong> The date, the version, what was in it and who you gave it to. Do the same each time you update it.</p>
 
-        <p><strong>Escalation Paths:</strong> If the supplement is denied or stalls, you have options: (1) Ask the adjuster for specific reason for denial and submit a rebuttal supplement addressing their concerns, (2) Request supervisor review, (3) File a complaint with the state insurance commissioner (nuclear option, but it exists), (4) Hire a public adjuster (if the claim is large enough to justify cost).</p>
-
-        <p><strong>Rebuttal Supplements:**</strong> Sometimes the adjuster rejects a supplement with a reason like "ice and water shield is code upgrade, not storm damage." You can respond: "We respectfully disagree. The original roof lacked IWS in the valley where the adjuster documented hail damage (Photo 23). The hail damage to the valley creates a water intrusion path. Proper repair requires IWS per manufacturer installation standards for damage prevention. We're requesting reconsideration." This is a professional rebuttal, not an argument.</p>
-
-        <p><strong>Multiple Supplements:**</strong> Some jobs require multiple supplement rounds. First round gets ice & water shield approved. Second round (discovered during tear-off) gets decking damage approved. This is normal. Build it into your timeline and budget.</p>
-
-        <p><strong>Homeowner Communication During Process:**</strong> Keep the homeowner informed. "I submitted a supplement request for materials not included in the initial estimate. We're waiting for insurance to review—should hear back in 7-10 days. I'll update you as soon as I hear something." Transparency prevents frustration and keeps them engaged.</p>
+        <p><strong>The work itself:</strong> Before you do extra work, get the homeowner's written approval of the work and the price.</p>
       </div>`,
       checklist: [
-        'Identify correct contact (adjuster or claims office) for submission',
-        'Submit supplement via email or online portal',
-        'Include claim number and property address clearly',
-        'Ask about expected response timeline',
-        'Document submission date for follow-up tracking',
-        'Follow up after 7 days if no response',
-        'Monitor for approval, denial, or request for more information',
-        'Prepare rebuttal if supplement is denied',
-        'Keep homeowner informed of supplement status',
-        'Plan for multiple supplements if needed'
+        'Give the homeowner the supplement and the photos',
+        'Log the date, the version and who received it',
+        'Get written approval before doing extra work',
+        'Tell the homeowner about any change to your own schedule'
       ],
       proTips: [
-        'Direct email to the adjuster is best; they have personal investment in the claim',
-        'Supplements sometimes get lost in queue; following up brings attention',
-        'Approval rate depends on strength of documentation; well-documented supplements have higher approval rates',
-        'Some adjusters will negotiate; a friendly call can sometimes resolve disputes faster than formal supplements'
+        'Number the versions so nobody works from an old one',
+        'Check in about the job, not the claim'
       ],
       commonMistakes: [
-        'Submitting and forgetting; no follow-up means supplements sit in queue',
-        'Submitting poor supplements and expecting approval; documentation quality matters',
-        `Getting angry or emotional in follow-ups; this hardens the adjuster's position`,
-        `Not keeping homeowner informed; they wonder what's happening`
+        'Chasing the insurer for a decision',
+        'Doing extra work without written approval',
+        'Losing track of which version went out'
       ],
       nextNodes: ['ins_27_negotiation_tactics'],
       prevNodes: ['ins_25_writing_supplement'],
@@ -1492,49 +1386,33 @@
       phase: 'supplement',
       phaseLabel: 'Partial Approval — Supplement Process',
       phaseNumber: 5,
-      title: 'Negotiation Tactics',
-      subtitle: 'When to push, when to compromise, leveraging code requirements, and appraisal clause',
+      title: 'If the Insurer Pays Less',
+      subtitle: `Keep to your scope and your price. The settlement is the homeowner's`,
       icon: '🤝',
       content: `<div class="rda-content">
-        <p>Sometimes supplements get rejected. Sometimes the adjuster and you disagree on scope. This is where negotiation skills matter. You need to know when to push, when to compromise, and when to pull out the heavy tools.</p>
+        <p>Sometimes the insurer's number stays below your price. You do not negotiate it. Never negotiate a claim for a homeowner. If the homeowner wants someone to represent them on the claim, that is a licensed public adjuster or an attorney they choose.</p>
 
-        <p><strong>The Direct Conversation:**</strong> Don't rely entirely on written supplements. Call the adjuster. "Hi, I sent a supplement for ice and water shield. You denied it as code upgrade, not storm damage. I want to understand your reasoning and see if we can find common ground." Have a conversation. Many disagreements resolve in a single call.</p>
+        <p><strong>What to say:</strong> "We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer."</p>
 
-        <p><strong>Leverage Code Requirements:**</strong> If something is code-required, you have leverage. "I need to tell you upfront: I can't install a roof that violates building code. Code requires ice and water shield in all valleys. If insurance doesn't cover it, my options are: (1) homeowner pays the cost, or (2) I include it in my price. But we need to resolve this before I start work." This is professional and factual. You're not threatening—you're explaining constraints.</p>
+        <p><strong>If they ask what it means for the job:</strong> "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us."</p>
 
-        <p><strong>The Compromise Play:**</strong> Sometimes you split the difference. "Insurance won't approve full ice and water shield coverage. I'll cover the valleys (most critical areas) and homeowner covers the perimeter strip. This is a compromise that satisfies code while reducing insurance's exposure." This solves the problem and keeps things moving.</p>
+        <p><strong>If they want to change the job:</strong> You can offer a different scope or a different price. Put it in a written change order with the homeowner before the work starts.</p>
 
-        <p><strong>The Appraisal Clause:**</strong> Many insurance policies include an appraisal clause: if the contractor and adjuster disagree on scope/cost, either party can invoke appraisal. An independent appraiser reviews both positions and makes a binding decision. This is a last resort, but it's powerful. "If we can't agree on scope through supplements, I can invoke the appraisal clause per your policy. An appraiser will review and make a binding decision. I'm confident in our documentation, but let's try to resolve this ourselves first." Sometimes just mentioning appraisal causes the adjuster to reconsider.</p>
-
-        <p><strong>When to Walk Away:**</strong> Not every item is worth fighting for. If ice and water shield gets denied and the homeowner doesn't want to pay, and the gap isn't code-required for that area, maybe you include it in your margin and move on. "I wanted ice & water shield on the entire roof, but insurance will only cover the valleys. That's what we'll do. It's not ideal, but it's workable."</p>
-
-        <p><strong>Documentation of Disagreement:**</strong> Keep written record of disagreements. "Adjuster stated in phone call [date] that ice and water shield is code upgrade, not storm damage. Contractor respectfully disagrees based on manufacturer standards and code interpretation. This difference noted for potential appraisal if needed." Having documentation protects you if the dispute escalates.</p>
-
-        <p><strong>Know Your Limits:**</strong> Some claims are just damaged beyond what insurance will cover. Some homeowners don't want to pay for upgrades. At some point, you negotiate to a deal both sides can live with. "Here's what I can do within the insurance approval and homeowner's budget. It's not perfect, but it's a solid repair. Is this acceptable?" Get agreement and move forward.</p>
+        <p><strong>Never do these:</strong> Waive or absorb a deductible, take over the claim, invoke anything in their policy, or ask them to sign their benefits over to you.</p>
       </div>`,
       checklist: [
-        'Have direct phone conversation with adjuster before escalating',
-        'Explain code requirements and your constraints',
-        'Identify areas for compromise',
-        'Explore split-cost solutions',
-        'Document adjuster responses and positions',
-        'Understand appraisal clause in the policy',
-        'Prepare appraisal argument if needed',
-        'Know when to concede and move forward',
-        'Get final scope agreement from homeowner and adjuster',
-        'Document final agreement before starting work'
+        'Use the set wording',
+        'Offer a written change order if the scope or price changes',
+        'Have the homeowner approve the change in writing before work starts'
       ],
       proTips: [
-        'Adjusters often respond better to direct conversation than formal letters; pick up the phone',
-        'Code requirements are your strongest argument; use them',
-        `Compromise preserves relationships; you'll work with this adjuster again`,
-        'Appraisal clause is powerful but expensive; use as last resort'
+        'A calm, plain answer keeps the job. An argument with an insurer does not',
+        'If they want someone to act for them, they choose that person themselves'
       ],
       commonMistakes: [
-        `Being too aggressive; this hardens the adjuster's position`,
-        `Not understanding your own constraints; you commit to things you can't do`,
-        `Trying to fight every exclusion; some battles aren't worth it`,
-        'Not documenting agreements; disputes arise about what was decided'
+        'Bargaining with the adjuster',
+        'Splitting the difference without a written change order',
+        'Telling the homeowner what they are owed'
       ],
       nextNodes: ['ins_32_pre_production_checklist'],
       prevNodes: ['ins_26_submitting_supplement'],
@@ -1546,58 +1424,40 @@
     },
 
     // ============================================================================
-    // PHASE 5C: DENIED — APPEAL PROCESS (4 nodes)
+    // PHASE 5C: DENIED — THE HOMEOWNER DECIDES (4 nodes)
     // ============================================================================
 
     {
       id: 'ins_28_denied',
       branch: 'insurance',
       phase: 'appeal',
-      phaseLabel: 'Denied — Appeal Process',
+      phaseLabel: 'Denied — The Homeowner Decides',
       phaseNumber: 5,
-      title: 'Understanding the Denial',
-      subtitle: 'Common denial reasons, getting denial in writing, and assessing appeal viability',
+      title: 'When a Claim Is Denied',
+      subtitle: 'What to say, and what is still yours to do',
       icon: '❌',
       content: `<div class="rda-content">
-        <p>The worst-case scenario: insurance denies the claim. This can happen for various reasons, and your response depends on understanding why they denied it and whether the denial is legitimate or defensible.</p>
+        <p>The homeowner tells you that the insurer turned the claim down. They may be upset. Listen first.</p>
 
-        <p><strong>Common Denial Reasons:</strong> (1) Pre-existing damage—adjuster found damage that predates the storm, (2) Maintenance neglect—roof was in poor condition before the storm, (3) Policy exclusion—event isn't covered by the policy (earthquake, flood, intentional damage), (4) Insufficient damage—adjuster found damage but decided it doesn't meet deductible threshold, (5) Excluded peril—damage isn't covered under their specific policy language, (6) Fraud concern—insurance suspects misrepresentation on the claim.</p>
+        <p><strong>What to say:</strong> "I'm sorry, that's frustrating. We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer."</p>
 
-        <p><strong>Getting it in Writing:**</strong> Never accept a verbal denial. "The adjuster said they're denying the claim." That's not official. Ask for a written denial letter. "Can you please send me a formal denial letter explaining the reasons?" A written denial gives you specifics to address and appeal against. Without it, you can't build a rebuttal.</p>
+        <p><strong>Don't judge the denial:</strong> You can't say whether it was right, because that depends on their policy. Don't tell them it can be won.</p>
 
-        <p><strong>Denial Letter Analysis:**</strong> Read the denial carefully. Identify the specific reason. "The adjuster's investigation determined that damage to the south slope is consistent with weathering and age, not storm damage. Claim is denied based on pre-existing condition exclusion." That's the reason. Now you know what to argue.</p>
-
-        <p><strong>Legitimacy Check:**</strong> Ask yourself: is this denial legitimate or defensible? If the roof was genuinely in terrible condition before the storm, maybe the denial has merit. If the adjuster misidentified damage or ignored evidence of the storm, the denial is probably defensible and worth fighting. Be honest with yourself. Not every denial is wrong.</p>
-
-        <p><strong>Communicating to the Homeowner:**</strong> This is tough. "I have some difficult news. Insurance denied the claim. Here's the reason they gave: [reason]. This is disappointing, and I believe we can appeal this decision. Here's what I recommend..." Be honest about the situation while remaining hopeful about options. Don't hide bad news.</p>
-
-        <p><strong>Is It Worth Fighting?:**</strong> This depends on claim size and likelihood of success. A $3,000 claim with a weak appeal probably isn't worth the time and legal cost. A $15,000 claim with a strong appeal probably is. You need to assess: (1) How strong is our position? (2) How likely is the appeal to succeed? (3) What's the cost of appealing (your time, potential legal fees)? (4) Is the benefit worth the cost?</p>
-
-        <p><strong>Denial Reason Categories:</strong> Some denials are easier to appeal than others. "Pre-existing damage" you might argue against with photos showing fresh damage. "Policy exclusion" is harder—if the policy doesn't cover it, you need to prove it's covered or you're stuck. "Fraud concern" is nuclear—if insurance suspects dishonesty, the appeal becomes adversarial and potentially legal.</p>
+        <p><strong>What is still yours:</strong> The roof. If it is leaking, offer a tarp or an emergency repair on its own written agreement. Your estimate for the work still stands.</p>
       </div>`,
       checklist: [
-        'Request written denial letter from insurance',
-        'Read denial carefully and identify specific reason',
-        'Document denial reason and any supporting detail from adjuster',
-        'Review original inspection findings against denial reason',
-        'Assess legitimacy: is the denial justified or defensible?',
-        'Evaluate cost-benefit of appealing',
-        'Gather additional documentation supporting your position',
-        'Consider independent engineer report or public adjuster',
-        'Communicate openly with homeowner about options',
-        'Make decision: appeal, accept, or refer to attorney'
+        'Listen before you talk',
+        'Use the set wording',
+        'Check whether the roof needs protecting now',
+        'Ask if they want a copy of your photos and estimate'
       ],
       proTips: [
-        'Written denial is your starting point; use it to build specific rebuttal',
-        'Some denials are legitimate; not every denial is wrong. Be objective',
-        'Pre-existing damage denials are hardest to overcome; you need evidence of freshness',
-        'Policy exclusion denials are often final; unless you can prove the damage is covered, appealing is futile'
+        'How you act on a bad day is what they tell the neighbors'
       ],
       commonMistakes: [
-        'Accepting verbal denial without written explanation; you have no specifics to address',
-        'Appealing everything on principle without assessing viability; some denials are correct',
-        'Not analyzing the denial reason carefully; your rebuttal misses the key point',
-        `Not communicating honestly with homeowner; they find out later you didn't pursue options`
+        'Saying that the insurer is wrong',
+        'Offering to fight it for them',
+        'Disappearing because the claim was denied'
       ],
       nextNodes: ['ins_29_building_appeal'],
       prevNodes: ['ins_19_adjuster_decision'],
@@ -1612,51 +1472,33 @@
       id: 'ins_29_building_appeal',
       branch: 'insurance',
       phase: 'appeal',
-      phaseLabel: 'Denied — Appeal Process',
+      phaseLabel: 'Denied — The Homeowner Decides',
       phaseNumber: 5,
-      title: 'Building Your Appeal',
-      subtitle: 'Independent inspection, engineering reports, additional documentation, and re-inspection requests',
+      title: 'What You Can Give the Homeowner',
+      subtitle: 'Photos, measurements and facts about the roof',
       icon: '📑',
       content: `<div class="rda-content">
-        <p>A denial doesn't have to be final. You can appeal—but the appeal needs to be strong. You need additional evidence or expert opinion to counter the denial reason.</p>
+        <p>If the homeowner asks for a second look, the request comes from them. You can give them facts to go with it.</p>
 
-        <p><strong>Independent Inspection:**</strong> Get a second opinion from another contractor or engineer. Have them inspect and document their findings independently (don't tell them what you found first). "This roof shows fresh hail damage consistent with [date] storm. Evidence: impact bruising on shingles is not oxidized, indicating recent damage. Damage pattern is consistent with hail impact, not age-related wear." An independent professional opinion carries weight with insurance.</p>
+        <p><strong>A one-page damage list:</strong> Where on the roof, what you saw and which photo shows it. Nothing about coverage.</p>
 
-        <p><strong>Engineering Report:**</strong> For higher-value claims or complex denials, consider hiring a structural engineer or professional engineer specializing in roofing. They inspect and provide an expert report. "Engineer Certification: I have inspected the roof at [address] and determined that damage is consistent with hail impact from [date] storm. Damage characteristics rule out pre-existing wear or maintenance issues." This is professional-grade documentation that insurance takes seriously.</p>
+        <p><strong>Shingle facts:</strong> Whether a compatible shingle is still available, in writing from the supplier or maker, and whether the area can be repaired without breaking the shingles around it.</p>
 
-        <p><strong>Historical Data:**</strong> If the adjuster said "no hail in this area on that date," you can counter with weather records. "National Weather Service records show hail up to 1 inch in the [zip code] area on [date]. This documentation supports the homeowner's claim of hail damage." Use objective data.</p>
-
-        <p><strong>Photographic Comparison:**</strong> If you have "before" photos (from your inspection) showing fresh damage and the adjuster's photos showing wear, create a comparison document. Side-by-side photos showing your finding (fresh, bright impact marks) versus the adjuster's claim (oxidation, age) tell a powerful story. "Photo 12 (our inspection): bright, fresh hail impact. Adjuster claims this is pre-existing wear. Fresh damage does not show oxidation present in other areas of roof."</p>
-
-        <p><strong>Material Specification Analysis:</strong> If the denial was based on roof age/depreciation, provide documentation of actual roof age. "Homeowner provided roofing receipt from [date] showing installation was [X] years ago, not [Y] years as adjuster estimated. This affects depreciation calculation."</p>
-
-        <p><strong>Requesting Re-inspection:**</strong> You can formally request a re-inspection with a different adjuster. "Based on our disagreement with the initial assessment, we request a re-inspection by a different adjuster per the homeowner's policy rights. We believe additional expert review will identify damage initially missed." Some insurance companies will do this. It costs them, so they're not eager, but it's an option.</p>
-
-        <p><strong>The Appeal Submission:**</strong> Prepare a formal appeal letter: "We respectfully appeal the denial dated [date]. The initial assessment concluded [denial reason]. We have obtained additional independent inspection, documentation, and expert analysis that contradicts this conclusion. Details attached." Then attach your evidence: independent report, photos, engineering analysis, etc.</p>
+        <p><strong>If the insurer comes back out:</strong> If the homeowner asks you to, be there and point out what you documented.</p>
       </div>`,
       checklist: [
-        'Obtain independent inspection from another contractor/engineer',
-        'Get written report from independent inspector',
-        'Consider engineering report for significant claims',
-        'Gather supporting documentation: weather records, installation dates, etc.',
-        'Create photo comparison showing fresh vs. old damage',
-        'Document material specifications and roof age',
-        'Request re-inspection with different adjuster if applicable',
-        'Prepare formal written appeal with all supporting documents',
-        'Submit appeal through proper channels (claims office, online portal)',
-        'Keep copies of everything for your records'
+        'Write the one-page damage list',
+        'Attach dated photos, in order by slope',
+        'Attach any letter from the supplier or maker',
+        'Give it all to the homeowner'
       ],
       proTips: [
-        'Independent professional opinions carry weight; adjuster vs. adjuster is a wash, but contractor + engineer + photos is compelling',
-        'Weather data is objective and powerful; if it shows the hail/storm occurred, use it',
-        'Photo comparison tells a story better than written argument; organize before/after photos clearly',
-        `Engineering reports cost money, but they're worth it for large claims (over $10,000)`
+        'Only include tests, repair attempts and letters that really happened'
       ],
       commonMistakes: [
-        `Getting a second opinion from your buddy who also does roofing; insurance knows it's biased. Get a truly independent expert`,
-        'Not having photos to support your position; photos are critical evidence',
-        'Submitting weak appeals with generic arguments; insurance expects data and specifics',
-        'Giving up after first appeal; sometimes you need two appeals or escalation'
+        'Writing the request to the insurer yourself',
+        'Adding anything you did not see',
+        'Saying what the insurer should pay'
       ],
       nextNodes: ['ins_30_escalation_options'],
       prevNodes: ['ins_28_denied'],
@@ -1671,51 +1513,34 @@
       id: 'ins_30_escalation_options',
       branch: 'insurance',
       phase: 'appeal',
-      phaseLabel: 'Denied — Appeal Process',
+      phaseLabel: 'Denied — The Homeowner Decides',
       phaseNumber: 5,
-      title: 'Escalation Options',
-      subtitle: 'Supervisor complaints, state insurance commissioner, public adjusters, appraisal, attorneys',
+      title: 'Who the Homeowner Can Call',
+      subtitle: 'Their options, in plain words. They pick, and they make the call',
       icon: '📞',
       content: `<div class="rda-content">
-        <p>If appeals to the adjuster fail, you have escalation options. Each is more aggressive and more costly, but each brings more leverage.</p>
+        <p>A homeowner who disagrees with their insurer may ask you what to do. It is their claim, so every call about it is theirs. You can tell them who is out there.</p>
 
-        <p><strong>Supervisor Review:</strong> Request a supervisor/management review of the denial. "We've submitted appeals with additional documentation. We request a supervisor review of this decision given the conflicting evidence." A supervisor may override the adjuster if the appeal is strong. This costs the insurance company little, so it's worth requesting.</p>
+        <p><strong>Their insurer or agent:</strong> For questions about the decision or the policy.</p>
 
-        <p><strong>State Insurance Commissioner Complaint:</strong> Every state has an insurance commissioner. You can file a formal complaint alleging the insurance company made an unfair or wrongful denial. "Insurance Company X wrongfully denied claim [number] despite clear evidence of storm damage. Request commissioner investigation." This creates regulatory pressure on the insurance company. They hate regulatory complaints. Sometimes a complaint prompt quick resolution.</p>
+        <p><strong>Their state insurance department:</strong> Ohio and Kentucky both take questions and complaints from policyholders.</p>
 
-        <p><strong>Public Adjuster:**</strong> A public adjuster is a third-party licensed professional who negotiates with insurance on your behalf. They're paid as a percentage of recovered claim value (typically 5-10%). If you have a $20,000 denied claim and a public adjuster recovers $15,000, they take $1,500. Worth it if they succeed, expensive if they don't. Use for significant claims only.</p>
+        <p><strong>An attorney or a licensed public adjuster:</strong> Someone the homeowner chooses and pays. Don't pick one for them, and don't take a fee for sending them.</p>
 
-        <p><strong>Appraisal Clause (Policy Right):</strong> Many policies include appraisal clauses: if policyholder and insurance disagree on damage/value, either can invoke appraisal. Independent appraiser reviews both positions and makes binding decision. Cost: typically $500-1,500 for the appraisal fee. If you're confident in your evidence, appraisal is powerful. "We invoke the appraisal clause per your policy. An independent appraiser will make the final determination."</p>
-
-        <p><strong>Attorney Involvement:</strong> If the claim is large and the denial appears wrongful, consulting an attorney is warranted. Insurance bad faith (wrongfully denying a valid claim) is illegal. An attorney can send a demand letter, file suit, or negotiate settlement. Attorneys typically work on contingency (payment from recovery). Cost: 30-40% of recovered amount. Use for significant claims with strong legal merit.</p>
-
-        <p><strong>The Escalation Decision Tree:</strong> (1) Start with supervisor review—low cost, reasonable chance. (2) If that fails, file state insurance commissioner complaint—free, regulatory pressure. (3) If significant claim (over $10,000) and strong evidence, consider public adjuster or attorney. (4) If claim is marginal or evidence is weak, accept and move on. Not every battle is worth fighting.</p>
-
-        <p><strong>Communicating with Homeowner:**</strong> "We've exhausted initial appeals. Here are your remaining options: (1) File complaint with state insurance commissioner (free, could pressure insurance), (2) Hire public adjuster (costs 5-10% of recovery), (3) Consult attorney (could pursue legal action). Each option has cost and timeline implications. You decide what you're comfortable with." Let them choose.</p>
+        <p><strong>What to say:</strong> "It's your claim, so I can't act for you on it. Those are the people who can help. You'll have my photos and my estimate."</p>
       </div>`,
       checklist: [
-        'Request supervisor review if initial appeal fails',
-        'Prepare supervisor review request letter',
-        'Investigate state insurance commissioner process',
-        'File complaint if appropriate',
-        'Research public adjusters in your area',
-        'Understand public adjuster fee structure',
-        'Consult attorney for significant claims',
-        'Understand appraisal clause mechanics',
-        'Communicate all options clearly to homeowner',
-        'Document all escalation attempts'
+        'Name the options without steering them',
+        'Make sure they have your photos and estimate',
+        'Offer to protect the roof while they decide'
       ],
       proTips: [
-        'Supervisor review is free and effective; always request it before going nuclear',
-        'State insurance commissioners take complaints seriously; insurance companies fear regulatory action',
-        'Public adjusters are effective but expensive; use for claims worth $10,000+',
-        `Appraisal clause is binding but fair; if you have solid evidence, it's a powerful tool`
+        'Ask about the roof when you check in, not the claim'
       ],
       commonMistakes: [
-        'Jumping to attorney immediately; supervisors and commissioners are cheaper first',
-        `Not explaining options clearly to homeowner; they don't understand cost/benefit`,
-        'Escalating claims that are actually correctly denied; know when to accept',
-        'Hiring bad attorney; get a good insurance law specialist, not your cousin'
+        'Filing a complaint for them',
+        'Recommending a public adjuster who pays you',
+        'Threatening an insurer'
       ],
       nextNodes: ['ins_31_when_to_walk_away'],
       prevNodes: ['ins_29_building_appeal'],
@@ -1730,53 +1555,32 @@
       id: 'ins_31_when_to_walk_away',
       branch: 'insurance',
       phase: 'appeal',
-      phaseLabel: 'Denied — Appeal Process',
+      phaseLabel: 'Denied — The Homeowner Decides',
       phaseNumber: 5,
-      title: 'When to Walk Away',
-      subtitle: 'Knowing the difference between a defensible denial and one worth fighting, maintaining relationships',
+      title: 'Your Next Step on the Job',
+      subtitle: 'Keep the estimate open, protect the roof and stay in touch',
       icon: '🚪',
       content: `<div class="rda-content">
-        <p>At some point, you need to decide: is this worth fighting for? Not every denial is wrong. Not every appeal succeeds. Knowing when to walk away is as important as knowing when to fight.</p>
+        <p>Whatever the insurer decides, the homeowner still has a roof that you looked at. Give them a clear next step that does not depend on a claim.</p>
 
-        <p><strong>Legitimacy Assessment:</strong> Be honest. Did the adjuster find legitimate damage that's covered? If the roof was genuinely falling apart before the storm, maybe the denial has merit. If the policy clearly excludes the peril, you're fighting an uphill battle. Be objective about whether the denial is defensible.</p>
+        <p><strong>Offer the work on its own:</strong> "Our price for this work is the amount in your estimate. I can't tell you what your insurance will pay. Your agreement for the work is with us. If you'd like to go ahead, I can walk you through the schedule and the payment terms."</p>
 
-        <p><strong>Evidence Quality:</strong> Do you have strong evidence to win an appeal? If your inspection shows clear fresh damage and the adjuster disagrees, you have a case. If your evidence is marginal and the adjuster's photos show degradation, you're probably going to lose. Assess realistically.</p>
+        <p><strong>Offer something smaller:</strong> If a full replacement is not possible right now, price the repair that keeps the water out.</p>
 
-        <p><strong>Financial Math:</strong> Is the claim size worth the effort? A $2,000 claim that requires an engineer report ($1,500) and attorney consultation ($3,000) to recover doesn't make sense. A $25,000 claim where you have good evidence makes sense to fight. Do the math.</p>
-
-        <p><strong>Time Investment:</strong> Appealing takes time. Months of back-and-forth with insurance, attorneys, engineers. Is your time worth it? If you could spend that time on new sales and new jobs, maybe walking away and moving forward is smarter.</p>
-
-        <p><strong>Relationship Implications:**</strong> The world is small. If you fight the same insurance company too hard on questionable claims, they may flag you as "difficult." This affects your reputation with other adjusters and homeowners working with that company. Pick your battles. Fight the legitimate ones, let go of the questionable ones.</p>
-
-        <p><strong>The Walk-Away Conversation:**</strong> "I've reviewed this denial carefully, and while I disagree with the adjuster's assessment, I think fighting this claim could cost more than we'd recover. You'd be better off accepting this denial and moving on. I'm sorry this didn't work out, and I'd like to maintain a good relationship for future opportunities."</p>
-
-        <p><strong>Graceful Exit:**</strong> Walking away doesn't mean you were wrong or failed. It means you made a business decision. Let the homeowner know: "The adjuster's position is different from ours. I've analyzed appeal options, and the cost and timeline don't justify the benefit. This is a business decision based on realistic assessment."</p>
-
-        <p><strong>Future Referrals:**</strong> Even if you don't win this claim, if you handle the rejection professionally and gracefully, the homeowner may refer neighbors to you anyway. "I'm sorry insurance denied this claim. I still think we could have worked together on a future project. Please let me know if anything changes, or if you know someone else I can help."</p>
+        <p><strong>If they are not ready:</strong> Leave the dated photos and your number. Ask when they would like you to check back.</p>
       </div>`,
       checklist: [
-        'Honestly assess if denial is legitimate or defensible',
-        'Evaluate strength of your evidence for appeal',
-        'Calculate cost-benefit of appealing',
-        'Consider time investment vs. potential return',
-        'Think about relationship implications',
-        'Decide: fight, compromise, or accept',
-        'Have transparent conversation with homeowner',
-        'Document final decision',
-        'Maintain professional relationship regardless',
-        'Move forward to next opportunity'
+        'Offer the work at your written price',
+        'Price a smaller repair if it would hold',
+        'Leave dated photos',
+        'Set a date to check back'
       ],
       proTips: [
-        `Sometimes the right business decision is to walk away; you'll have other opportunities`,
-        'Accepting a loss gracefully is better than fighting a losing battle and burning out',
-        'Homeowners remember how you handle bad news; professional handling builds loyalty for next time',
-        'Not every claim is winnable; knowing the difference separates experienced pros from burnt-out fighters'
+        'An honest repair today is often the replacement you do later'
       ],
       commonMistakes: [
-        'Fighting every claim on principle; some denials are legitimate',
-        `Sinking time into appeals that won't succeed; know when to cut losses`,
-        'Letting frustration drive decisions; step back, be objective',
-        'Burning bridges with insurance companies; your reputation matters'
+        'Dropping the homeowner when there is no claim',
+        'Cutting your price to a number you cannot build for'
       ],
       nextNodes: [],
       prevNodes: ['ins_30_escalation_options'],
@@ -1862,13 +1666,13 @@
       subtitle: 'Quality control, step-by-step execution, tear-off through ridge cap completion',
       icon: '🏗️',
       content: `<div class="rda-content">
-        <p>This is the actual work. You're tearing off an old roof and installing a new one. This is where your inspection knowledge becomes production knowledge. Quality matters—insurance is watching, homeowner is watching, and your reputation is on the line.</p>
+        <p>This is the actual work. You're tearing off an old roof and installing a new one. This is where your inspection knowledge becomes production knowledge. Quality matters: the homeowner is watching, and your reputation is on the line.</p>
 
         <p><strong>Tear-Off Phase:</strong> Crew starts by removing old roof materials. This is loud, dusty, and physically demanding. Proper tear-off exposes the deck so you can assess for damage. Key points: (1) Use tarps to protect landscaping, (2) Ensure all old material is removed completely, (3) Inspect deck during tear-off—you may find rot or damage not visible from above, (4) Document any new damage discovered with photos, (5) Have materials ready to start new installation same day (don't leave deck exposed overnight if possible).</p>
 
-        <p><strong>Deck Inspection During Tear-Off:</strong> This is when you discover issues. Soft spots, rot, water damage, prior repairs—all become visible when the old roof is off. Document with photos and notes. "South slope, 8 feet from east end: 3x4 foot area of soft decking, consistent with prior water damage from the hail-damaged area identified in inspection." This becomes a supplement request if it's storm-related and wasn't in the original scope.</p>
+        <p><strong>Deck Inspection During Tear-Off:</strong> This is when you discover issues. Soft spots, rot, water damage, prior repairs—all become visible when the old roof is off. Document with photos and notes. "South slope, 8 feet from east end: 3x4 foot area of soft decking, consistent with prior water damage from the hail-damaged area identified in inspection." Show the homeowner, and write it up as added work.</p>
 
-        <p><strong>Deck Repair/Replacement:</strong> If damage is found, repair or replace decking as needed. If it was pre-existing and not storm-related, homeowner pays. If it's connected to the storm damage, you supplement. Either way, get approval before proceeding. "Found soft decking—appears to be prior water damage, possibly from the hail impact area. Recommend replacement of damaged section. I'm submitting this to insurance as a storm-related supplement."</p>
+        <p><strong>Deck Repair/Replacement:</strong> If damage is found, repair or replace decking as needed. Get the homeowner's written approval of the work and the price before you go on. "We found soft decking here. This section needs to be replaced. Here are the photos and what it costs."</p>
 
         <p><strong>Installation Sequence:</strong> (1) Deck preparation and sweeping, (2) Drip edge installation (if applicable), (3) Ice & water shield installation on valleys and high-risk areas, (4) Underlayment installation (felt or synthetic), (5) Field shingle installation—start at eaves, work up, ensuring proper nail placement and overlap, (6) Valley flashing (if new valleys), (7) Ridge cap installation, (8) Pipe jacks and vents, (9) Cleanup and final inspection.</p>
 
@@ -1883,7 +1687,7 @@
         'Oversee tear-off—ensure complete removal of old material',
         'Inspect deck during tear-off for damage/rot',
         'Document any new damage found with photos and notes',
-        'Approve or supplement deck repairs',
+        'Get written approval for deck repairs',
         'Oversee installation sequence: drip edge, underlayment, shingles, flashing, ridge',
         'Check nail placement and fastener specifications',
         'Verify shingle overlap and alignment throughout',
@@ -1898,7 +1702,7 @@
         'Crew will try to cut corners to speed up; your oversight prevents this'
       ],
       commonMistakes: [
-        'Not inspecting deck carefully; you miss damage that could be supplemented',
+        'Not inspecting deck carefully; you miss damage that belongs in the repair',
         'Not catching nail placement issues; shingles fail prematurely in wind',
         'Leaving deck exposed overnight; rain can cause additional damage',
         'Not photographing work; you have no documentation of quality later'
@@ -1932,7 +1736,7 @@
 
         <p><strong>Problem-Solving During Work:**</strong> Issues arise. Old roof has additional rot. Weather window closes sooner. Crew member gets sick. Address these as they happen. "Found more deck rot than expected—we'll need to budget X more hours. That could extend timeline to 4 days instead of 3. The homeowner has approved the supplemental scope, so we have green light."</p>
 
-        <p><strong>Change Orders:</strong> If scope changes mid-job, get approval before expanding work. "During tear-off, we found that the fascia is rotted and needs replacement. That's not in the current scope. I'll submit that to insurance as a supplement. In the meantime, should we proceed assuming we'll get approval, or wait?" Document every change and who approved it.</p>
+        <p><strong>Change Orders:</strong> If scope changes mid-job, get approval before expanding work. "During tear-off, we found that the fascia is rotted and needs replacement. That's not in the current scope. Here's the price to replace it. Do you want us to do it now?" Document every change and who approved it.</p>
 
         <p><strong>Safety Management:</strong> You're responsible for crew safety. No shortcuts on fall protection, no rushing on dangerous slopes, no working in unsafe conditions. "We're not working in rain—it's too slippery and risky. We'll wait for conditions to improve." Crew might grumble, but safety is non-negotiable.</p>
 
@@ -2104,17 +1908,17 @@
       subtitle: 'Building the completion packet with photos, warranty, material specs, final invoice',
       icon: '🏆',
       content: `<div class="rda-content">
-        <p>Installation is done. Cleanup is complete. Now you need to close out the job officially. This means building a completion packet that you submit to insurance to collect final payment and provide to homeowner for their records.</p>
+        <p>Installation is done. Cleanup is complete. Now you need to close out the job officially. This means building a completion packet for the homeowner. If their insurer asks for proof that the work is done, they can send it from there.</p>
 
         <p><strong>Completion Packet Contents:</strong> (1) Completion certificate from your company, (2) Before/after photos (roof during tear-off, completed roof), (3) Material specifications document (what was installed), (4) Manufacturer warranty information, (5) Your workmanship warranty, (6) Final invoice showing line items and total cost, (7) Proof of permits and code inspection (if applicable), (8) Homeowner sign-off on completion.</p>
 
-        <p><strong>The Completion Certificate:</strong> A simple document: "[Company Name] certifies that roofing work at [address] has been completed on [date] per the approved insurance estimate and work agreement. Work includes: [brief scope]. All work performed per applicable building code. Quality inspected and approved. Signed: [your name/title], [date]." Professional, factual, official.</p>
+        <p><strong>The Completion Certificate:</strong> A simple document: "[Company Name] certifies that roofing work at [address] has been completed on [date] per the signed work agreement. Work includes: [brief scope]. All work performed per applicable building code. Quality inspected and approved. Signed: [your name/title], [date]." Professional, factual, official.</p>
 
         <p><strong>Before/After Photos:</strong> Select 5-10 key photos: (1) House exterior before tear-off, (2) Tear-off in progress showing old material, (3) Deck exposed (showing inspection), (4) New underlayment/ice & water shield, (5) Field shingles installation, (6) Ridge cap complete, (7) Final completed roof (wide shot), (8) Final completed roof (detail shots), (9) Cleanup complete. Organize chronologically. These photos tell the story of the job.</p>
 
         <p><strong>Material Specifications:</strong> Document what was actually installed. "Roof covering: 18 bundles architectural asphalt shingles, Owens Corning Duration, Driftwood color. Underlayment: 400 sq ft synthetic, 30-pound. Ice & water shield: 800 sq ft, 36-inch width. Drip edge: 350 linear feet. Fasteners: #1 roofing nails, per manufacturer spec. Ridge cap: Owens Corning matching bundle." Be specific. This proves you installed what you promised.</p>
 
-        <p><strong>Final Invoice Breakdown:</strong> Show line-item costs that match the insurance estimate and supplements. Example: "Roof tear-off (1,800 sq ft): $3,600. New roof installation (1,800 sq ft): $7,200. Drip edge (350 LF): $525. Ice & water shield (800 sq ft): $200. Labor (8 days × $400): $3,200. Total: $14,725." This matches insurance approval + supplements. If homeowner paid for upgrades, show those separately: "Ice & water shield perimeter (homeowner upgrade): $300."</p>
+        <p><strong>Final Invoice Breakdown:</strong> Show line-item costs that match the signed agreement and any written change orders. Example: "Roof tear-off (1,800 sq ft): $3,600. New roof installation (1,800 sq ft): $7,200. Drip edge (350 LF): $525. Ice & water shield (800 sq ft): $200. Labor (8 days × $400): $3,200. Total: $14,725." This matches the signed agreement. If homeowner paid for upgrades, show those separately: "Ice & water shield perimeter (homeowner upgrade): $300."</p>
 
         <p><strong>Warranty Documents:**</strong> Include original manufacturer warranty for the shingles (you got this in the bundle or from supplier). Also include your workmanship warranty. "Installation warranty: as written in your signed agreement. Covers repair or replacement of any materials if installation defect is discovered."</p>
 
@@ -2132,7 +1936,7 @@
         'Gather permit and code inspection copies',
         'Prepare homeowner sign-off form',
         'Package everything professionally',
-        'Submit to homeowner and insurance'
+        'Give the packet to the homeowner'
       ],
       proTips: [
         'Photo organization is powerful; chronological sequence tells the job story',
@@ -2161,48 +1965,33 @@
       phase: 'closeout',
       phaseLabel: 'Close-Out & Collection',
       phaseNumber: 7,
-      title: 'Collecting Depreciation Holdback',
-      subtitle: 'How RCV policies work, submitting completion documentation, and getting final payment',
+      title: 'Collecting What the Agreement Says',
+      subtitle: 'Your payment schedule is in the agreement. Insurance payments are between the homeowner and their insurer',
       icon: '💰',
       content: `<div class="rda-content">
-        <p>On RCV (Replacement Cost Value) policies, insurance pays in two stages: (1) initial payment at time of estimate (ACV—Actual Cash Value, accounting for depreciation), (2) final payment after work is complete (the depreciation holdback). You need to understand this and manage it professionally.</p>
+        <p>The job is done and the packet is in the homeowner's hands. What they owe you, and when, is in the signed agreement.</p>
 
-        <p><strong>How RCV Works:</strong> Let's say total damage is $10,000. Roof is 10 years old, 15% depreciation. ACV payment = $10,000 - (10,000 × 0.15) = $8,500. Insurance sends $8,500 when they approve the claim. You complete work. Homeowner submits final invoice and proof of completion. Insurance then releases the holdback: $10,000 - $8,500 = $1,500. That's the final payment.</p>
+        <p><strong>If they are waiting on their insurer:</strong> "Your insurer decides what it pays and when, so I can't give you a date. Your payment schedule is in our agreement."</p>
 
-        <p><strong>The Submission Process:**</strong> (1) You complete the work, (2) You prepare completion packet with photos and final invoice, (3) Homeowner submits completion packet to insurance, (4) Insurance reviews and issues holdback check, (5) You collect from homeowner. Timeline: typically 1-4 weeks depending on insurance company's workload.</p>
+        <p><strong>What you can give them:</strong> The final invoice, the completion photos and the completion certificate. They send their insurer whatever it asks for.</p>
 
-        <p><strong>Managing Homeowner Expectations:**</strong> Many homeowners don't understand holdbacks. They think they're getting the full amount now. "Your insurance will pay the holdback after we finish and submit completion documentation. This typically takes 2-4 weeks. I'll help prepare all the paperwork so the process moves smoothly."</p>
+        <p><strong>What you don't do:</strong> Tell them how much is coming, call the insurer to push for a payment, or ask for an insurance check to be signed over to you.</p>
 
-        <p><strong>Your Role in Submission:**</strong> You can submit completion documents directly to insurance, or homeowner can. Best practice: you prepare everything (photos, invoice, completion certificate) and homeowner submits. Or you submit on their behalf if they authorize it. "I have all the completion documentation ready. Would you like me to submit to insurance, or do you prefer to do it? Either way, let's get it submitted ASAP to start the clock on the final payment."</p>
-
-        <p><strong>What Insurance Reviews:**</strong> They verify: (1) Work is complete—photos confirm, (2) Cost matches estimate—final invoice is itemized, (3) Materials match spec—documentation provided, (4) No additional damage claims—make sure no new issues are being claimed, (5) Code inspection passed (if required). If all checks pass, they issue holdback.</p>
-
-        <p><strong>Collection Issues:**</strong> Sometimes insurance delays releasing holdback. "We submitted your completion documentation 3 weeks ago. I'm following up with insurance on the holdback release. Should hear back in a few days." Keep pressure on insurance but stay professional. If insurance is dragging feet, escalate: "Can you give me an update on the holdback release? We've been waiting 4 weeks and I want to make sure we're not missing anything."</p>
-
-        <p><strong>Getting Paid from Homeowner:**</strong> Once insurance releases the holdback, it goes to the homeowner (usually). You need to collect from them. Have the conversation: "Insurance just released your holdback check for $1,500. When would be a good time for me to come collect it, or would you prefer to mail it?" Make it easy but get paid.</p>
+        <p><strong>Kentucky insurance jobs:</strong> Nothing is due until the insurer's written coverage decision and the cancellation period have passed. Follow the agreement.</p>
       </div>`,
       checklist: [
-        `Understand homeowner's policy (ACV vs. RCV)`,
-        'Calculate expected holdback amount',
-        'Prepare completion documentation',
-        'Submit to insurance or have homeowner submit',
-        'Track submission with insurance',
-        'Follow up if insurance delays',
-        'Communicate progress to homeowner',
-        'Collect holdback check from homeowner',
-        'Document payment received'
+        'Send the final invoice',
+        'Give the homeowner the completion photos and certificate',
+        'Check the payment schedule in the agreement',
+        'Record each payment the day it comes in'
       ],
       proTips: [
-        `RCV policies require two payments; explain this to homeowner upfront so there's no surprise`,
-        `Holdback timing varies; don't promise "2 weeks"—say "typically 2-4 weeks"`,
-        'Submitting documentation yourself speeds the process; if homeowner submits, it may sit',
-        `Follow up with insurance after 2 weeks if you haven't heard anything`
+        'Send the invoice the day the job is finished, while the new roof is fresh in their mind'
       ],
       commonMistakes: [
-        `Not explaining holdback to homeowner; they get angry when they don't get full amount immediately`,
-        'Not submitting completion documents promptly; you delay your own payment',
-        'Not following up with insurance; holdbacks can sit in queue for months',
-        `Not collecting from homeowner; you do the work but don't get paid in full`
+        'Promising when an insurance payment will arrive',
+        'Calling the insurer about their check',
+        'Quoting an amount that is not in the agreement'
       ],
       nextNodes: ['ins_39_final_payment_warranty'],
       prevNodes: ['ins_37_completion_packet'],
@@ -2223,9 +2012,9 @@
       subtitle: 'Collecting remaining balance, warranty registration, lien waiver, and professional closure',
       icon: '✔️',
       content: `<div class="rda-content">
-        <p>You've completed the work, insurance has paid, now you're collecting final payment and delivering warranties. This is the administrative close-out.</p>
+        <p>You've completed the work. Now you're collecting final payment and delivering warranties. This is the administrative close-out.</p>
 
-        <p><strong>Collecting Remaining Balance:**</strong> Once insurance pays the holdback (or if you were paid in full on non-RCV claims), you need to collect any homeowner-responsible amounts. "Insurance approved $10,000 and paid the holdback. Your deductible and upgrade selections total $1,500. I'll email you an invoice. When would be convenient to collect that?"</p>
+        <p><strong>Collecting Remaining Balance:**</strong> Collect the balance shown in the signed agreement and any written change orders. "Here's your final invoice. The balance is the one in our agreement. What's the easiest way for you to pay it?"</p>
 
         <p><strong>Payment Methods:</strong> Offer multiple options: check, credit card, bank transfer, cash. "You can mail a check, or I can pick it up. Whatever is most convenient for you." Make collection easy.</p>
 
@@ -2235,9 +2024,9 @@
 
         <p><strong>Warranty Documentation Handoff:**</strong> (1) Original manufacturer warranty certificate, (2) Your company's workmanship warranty, (3) Care & maintenance guidelines (provided by manufacturer), (4) Emergency contact info (yours and manufacturer's), (5) Claim procedures if warranty work is needed. Package these professionally. "Here's your warranty packet. It includes the manufacturer warranty, our workmanship warranty, and contact information if you ever need warranty service. Keep this somewhere safe."</p>
 
-        <p><strong>Final Invoice & Receipt:**</strong> Provide a final invoice showing all amounts paid. "Total work value: $12,000. Insurance payment: $10,000. Homeowner payment: $1,500. Your responsibility paid: $500. Total paid: $12,000. PAID IN FULL." This is your final record.</p>
+        <p><strong>Final Invoice & Receipt:**</strong> Provide a final invoice showing all amounts paid. "Contract total: $12,000. Payments received: $12,000. Balance: $0. PAID IN FULL." This is your final record.</p>
 
-        <p><strong>Professional Closure:**</strong> A final conversation: "Your roof project is complete. Insurance has paid, you've paid your responsibility, and everything is documented. You have the written labor warranty for your package, the NBD Pledge, and the manufacturer's warranty on the materials. If anything comes up, give me a call. And please don't hesitate to refer us to neighbors or friends—we appreciate your business."</p>
+        <p><strong>Professional Closure:**</strong> A final conversation: "Your roof project is complete, it's paid, and everything is documented. You have the written labor warranty for your package, the NBD Pledge, and the manufacturer's warranty on the materials. If anything comes up, give me a call. And please don't hesitate to refer us to neighbors or friends—we appreciate your business."</p>
       </div>`,
       checklist: [
         `Calculate homeowner's remaining balance`,
@@ -2415,7 +2204,7 @@
 
         <p><strong>Review Targets:**</strong> Aim for 1 review per job. That might be ambitious, but it's the goal. 10 reviews is 10 jobs. 30 reviews is 30 jobs of positive proof. Reviews compound over time and become a major marketing asset.</p>
 
-        <p><strong>What Good Reviews Say:**</strong> "Professional crew, high quality, on time, clean." "[Contractor name] guided us through the insurance process. Transparent and honest." "Would recommend without hesitation." These are gold because they address what potential customers care about: professionalism, process, recommendation.</p>
+        <p><strong>What Good Reviews Say:**</strong> "Professional crew, high quality, on time, clean." "[Contractor name] explained the work and the price clearly. Honest." "Would recommend without hesitation." These are gold because they address what potential customers care about: professionalism, process, recommendation.</p>
 
         <p><strong>Follow-Up for Non-Reviews:**</strong> If you don't get a review right away, follow up once: "Hi [name], just checking—were you able to leave that review? Happy to help if you had any questions." But don't be pushy. If someone doesn't want to review, respect that.</p>
       </div>`,
@@ -2529,7 +2318,7 @@
 
         <p><strong>Before/After Portfolio:**</strong> Create a before/after portfolio on your website showing completed work. "See our recent projects." Include 3-5 before/after photos per project, address, completion date, testimonial if available. This is your visual proof of quality. Professional portfolio converts more than promises.</p>
 
-        <p><strong>Case Study Development:**</strong> For significant or interesting jobs, write a brief case study. "Customer had hail damage to 10-year-old roof. Insurance initially denied. We appealed with engineer report. Won the appeal and completed full roof replacement. Customer very satisfied." Case studies tell your story better than generic descriptions.</p>
+        <p><strong>Case Study Development:**</strong> For significant or interesting jobs, write a brief case study. "Hail damaged a 10-year-old roof. We documented it, wrote the estimate and replaced the roof in two days." Case studies tell your story better than generic descriptions.</p>
 
         <p><strong>Testimonial Requests:**</strong> Ask satisfied customers for written testimonials. "Would you be willing to write a brief review of your experience? Something like: 'What was the biggest challenge and how did we solve it? Would you recommend us?' We use these on our website and marketing." Most will comply and it's more powerful than a Google review.</p>
 

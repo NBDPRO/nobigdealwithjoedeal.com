@@ -3240,10 +3240,12 @@ window.openUploadModal = function() {
   initPhotoUploadHandlers();
 };
 
-window.handleFileSelect = function(event) {
+window.handleFileSelect = async function(event) {
   const files = Array.from(event.target.files);
-  addFilesToQueue(files);
   event.target.value = ''; // Reset input
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if (files.length > 1 && window.NBDFlags?.enabled('fasterPhotos')) await window.ScriptLoader?.load('/pro/js/photo-fast.js?v=1');
+  addFilesToQueue(window.NBDPhotoFast ? await window.NBDPhotoFast.choose(files, window._currentLead) : files);
 };
 
 // No batch cap (J-021, 2026-12-14). Picking more than 25 photos used to keep
@@ -3932,7 +3934,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules });
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land

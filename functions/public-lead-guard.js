@@ -29,6 +29,11 @@
  * silence another (or NBD). A limiter outage fails OPEN: the lead is not
  * marked, and lead-alert behaves exactly as before.
  *
+ * The website's message box (2026-12-29) counts repeats on its own: someone who
+ * sent a form this morning and writes "it's leaking now" tonight must still reach
+ * Joe. So its first MESSAGE_ALERTS_PER_DAY messages from one phone (or email, when
+ * no phone was given) alert, in a bucket apart from the forms'; more are a repeat.
+ *
  * Pure apart from the injected limiter, so tests drive it directly.
  */
 'use strict';
@@ -37,6 +42,7 @@ const L = require('./lead-bridge-logic');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DAILY_ALERT_CAP = 75;
+const MESSAGE_ALERTS_PER_DAY = 3;
 
 function dailyAlertCap(env) {
   const n = Number((env || {}).PUBLIC_LEAD_ALERT_DAILY_CAP);
@@ -91,9 +97,12 @@ async function classifyPublicLead(args) {
   if (typeof enforce !== 'function' || !isAlertEligible(collection, data)) return {};
   const tenant = String((data && data.companyId) || 'nbd');
 
-  const digits = dedupeDigits(data && data.phone);
+  const message = L.isMessageBox(collection, data);
+  const digits = dedupeDigits(data && data.phone) || (message ? String((data && data.email) || '').trim().toLowerCase() : '');
   if (digits) {
-    const r = await tryBucket(enforce, 'publicLead:phone24h', tenant + '|' + digits, 1);
+    const r = message
+      ? await tryBucket(enforce, 'publicLead:message24h', tenant + '|' + digits, MESSAGE_ALERTS_PER_DAY)
+      : await tryBucket(enforce, 'publicLead:phone24h', tenant + '|' + digits, 1);
     if (r === 'limited') {
       log.info('submitPublicLead: repeat phone within 24h — stored, alerts skipped', { collection });
       return { duplicateLead: true, alertSuppressed: 'duplicate' };
@@ -119,5 +128,5 @@ async function classifyPublicLead(args) {
 
 module.exports = {
   classifyPublicLead, isAlertEligible, safeGreetingName, dedupeDigits, dailyAlertCap,
-  DEFAULT_DAILY_ALERT_CAP, DAY_MS,
+  DEFAULT_DAILY_ALERT_CAP, MESSAGE_ALERTS_PER_DAY, DAY_MS,
 };
