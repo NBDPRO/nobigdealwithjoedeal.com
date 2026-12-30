@@ -79,8 +79,9 @@ function copiedJobId(dupId, jobId) {
   return 'm_' + String(dupId).slice(0, 60) + '_' + String(jobId).slice(0, 60);
 }
 
-/** New id for a subcollection doc copied over: its own id when free, else prefixed. */
-function copiedDocId(dupId, docId, taken) {
+/** New id for a subcollection doc copied over: its own id when free, else prefixed. photoSets are kept by job id, so each follows its copied job. */
+function copiedDocId(dupId, docId, taken, name, jobMap) {
+  if (name === 'photoSets') return (jobMap && jobMap[docId]) || copiedJobId(dupId, docId);
   return taken && taken[docId] ? 'm_' + String(dupId).slice(0, 60) + '_' + docId : docId;
 }
 

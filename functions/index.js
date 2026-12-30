@@ -690,8 +690,9 @@ exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
 // Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
 exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
 exports.setJobLock = require('./job-lock').setJobLock;
-// Photo numbers and the one shared set per customer (2026-12-30, flag photoNumbers, OFF).
+// Photo numbers and the one shared set per job (2026-12-30, flag photoNumbers, OFF).
 exports.photoNumbersOnWrite = require('./photo-numbers').photoNumbersOnWrite;
+exports.setPhotoOrder = require('./photo-numbers').setPhotoOrder;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;

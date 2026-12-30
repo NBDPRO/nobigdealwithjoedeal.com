@@ -839,7 +839,8 @@ async function preparePacket(ask, request, companyId) {
     db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucketName: getStorage().bucket().name,
     mayOpen: require('./document-view')._isAuthorized, HttpsError,
     // The one shared set of photos (photo-set.js); null while its switch is off.
-    shelf: (leadId, lead) => require('./photo-set').shelf({ db }, leadId, lead),
+    sharedOn: (lead) => require('./photo-set').isOn({ db }, lead),
+    shelf: (leadId, lead, jobId) => require('./photo-set').shelf({ db }, leadId, lead, jobId),
     held: (p, sh) => require('./photo-set').held(p, sh),
   });
 }
@@ -858,10 +859,12 @@ async function holdToSharedSet(data, payload, request, companyId) {
   if (!lead || !(await require('./document-view')._isAuthorized(db, claims, uid, lead)) || (lead.companyId && lead.companyId !== companyId)) {
     throw new HttpsError('permission-denied', 'Not your customer');
   }
-  const shelf = await PN.shelf({ db }, leadId, lead);
+  const listOf = (v) => (Array.isArray(v) ? v : []);
+  const shelf = await PN.shelf({ db }, leadId, lead, [].concat(...listOf(payload.sections).map((s) => listOf(s && s.photos))).filter(Boolean));
   if (!shelf) return null;
+  if (shelf.mixed) throw new HttpsError('failed-precondition', 'Those photos are from two jobs, and each job has its own photo numbers. Make one report for each job.', { photoSet: true });
   const out = PN.stampReport(payload, shelf);
-  if (!out.nums.length) throw new HttpsError('failed-precondition', shelf.total ? 'None of those photos can go on a report yet. Share the ones to print. A photo added in the last minute or two may still need its print copy.' : 'No photos are shared on this customer yet. Share the ones to print first.', { photoSet: true });
+  if (!out.nums.length) throw new HttpsError('failed-precondition', shelf.total ? 'None of those photos can go on a report yet. Share the ones to print. A photo added in the last minute or two may still need its print copy.' : 'No photos are shared on this job yet. Share the ones to print first.', { photoSet: true });
   return Object.assign(out, { leadId, shelf });
 }
 
@@ -874,6 +877,8 @@ async function prepareJobPaper(kind, ask, request, companyId) {
     db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucket: getStorage().bucket(), HttpsError,
     mayOpen: require('./document-view')._isAuthorized, reencode: require('./photo-reencode').reencodePhoto,
     flagOn: (flag) => require('./doc-evidence').flagForUid(db, uid, { flag }),
+    // The one shared set of photos (photo-set.js); null while its switch is off.
+    shelf: (leadId, lead, pick) => require('./photo-set').shelf({ db }, leadId, lead, pick),
   });
 }
 
@@ -1101,6 +1106,17 @@ exports.renderPdf = onCall(
       });
     }
 
+    // Which shared photos this paper showed, so the customer page can say it is out of date later.
+    const paper = shared ? { leadId: shared.leadId, shelf: shared.shelf, nums: shared.nums, kind: payload.mode === 'adjuster' ? 'insurance_report' : 'homeowner_report' }
+      : packet && packet.photoSet ? Object.assign({ kind: 'paid_packet' }, packet.photoSet)
+      : jobPaper && jobPaper.photoSet ? Object.assign({ kind: 'supplement_packet' }, jobPaper.photoSet) : null;
+    // A paper that isn't recorded is not handed over: nobody could be told later that it is out of date.
+    if (paper) {
+      const kept = await require('./photo-set').recordPaper({ db: getFirestore() }, Object.assign({ path: objectPath, uid }, paper))
+        .catch((e) => { logger.error('[renderPdf] could not record which photos the paper shows', { err: e && e.message }); return null; });
+      if (!kept) throw new HttpsError(kept === false ? 'failed-precondition' : 'unavailable', kept === false ? 'The photo numbers were put in a new order while this was being made. Make it again.' : 'This couldn’t be finished just now. Make it again.', { photoSet: true });
+    }
+
     // Kept on the job. A miss here doesn't lose the PDF the rep is waiting for; they are told to make it again to file it.
     let filedId = null;
     if (jobPaper) {
@@ -1111,12 +1127,6 @@ exports.renderPdf = onCall(
     const totalMs = Date.now() - t0;
     logger.info('[renderPdf] ok', { template: templateKey, uid, urlMode, buildMs, renderMs, totalMs, bytes: pdfBuffer.length });
     await recordRenderOutcome(true, { template: templateKey });
-
-    // Which shared photos this paper showed, so the customer page can say it is out of date later.
-    const paper = shared ? { leadId: shared.leadId, shelf: shared.shelf, nums: shared.nums, kind: payload.mode === 'adjuster' ? 'insurance_report' : 'homeowner_report' }
-      : (packet && packet.photoSet ? Object.assign({ kind: 'paid_packet' }, packet.photoSet) : null);
-    if (paper) await require('./photo-set').recordPaper({ db: getFirestore() }, Object.assign({ path: objectPath, uid }, paper))
-      .catch((e) => logger.warn('[renderPdf] could not record which photos the paper shows', { err: e && e.message }));
 
     return {
       ok: true,

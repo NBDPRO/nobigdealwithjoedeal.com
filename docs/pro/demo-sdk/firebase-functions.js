@@ -290,6 +290,7 @@ const WOULD = {
   revokeMySessions: 'sign you out everywhere',
   revokePortalToken: "turn off this customer's portal link",
   setPortalVisibility: 'change what this customer can see',
+  setPhotoOrder: 'put the shared photos in order',
   routeDrive: "plan the drive between today's stops",
   saveEsignFields: 'save the signature fields on this document',
   voidEsignEnvelope: 'void this signing request',

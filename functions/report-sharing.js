@@ -280,6 +280,9 @@ function mayShareLead(lead, { uid, isAdmin, token }) {
   return !!isAdmin || lead.userId === uid || (isStaff && sameCompany);
 }
 
+/** The photos on a filed report's own list, to find the job they are on. */
+const galleryPhotos = (g) => [].concat(...(Array.isArray(g && g.sections) ? g.sections : []).map((s) => (Array.isArray(s && s.photos) ? s.photos : [])));
+
 async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token, gallery }) {
   const leadSnap = await db.doc(`leads/${leadId}`).get();
   if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
@@ -378,7 +381,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
       pinned = await require('./photo-report-gallery').pin(db, {
         gallery: row.gallery, lead, leadId, bucketName: getStorage().bucket().name,
         companyId: lead.companyId || lead.userId || uid, platformId: REPORT_NBD_OWNER_UID,
-        shelf: await require('./photo-set').shelf({ db }, leadId, lead),
+        shelf: await require('./photo-set').shelf({ db }, leadId, lead, galleryPhotos(row.gallery)),
       });
     } catch (e) {
       logger.warn('[createReportShareToken] photo list not read, sharing the PDF only', { leadId, documentId, err: e && e.message });

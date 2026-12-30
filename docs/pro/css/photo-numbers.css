@@ -16,3 +16,22 @@
 /* over the full-size view */
 .pn-big { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 92vw; padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, .78); color: #fff; font-size: 14px; font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
 .pn-big:empty { display: none; }
+/* Set the order: the first order of the shared numbers */
+.pn-dlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid var(--br, #2a2f35); border-radius: 12px; background: var(--s, #101216); color: var(--t, #e8eaf0); overflow: auto; }
+.pn-dlg::backdrop { background: rgba(0, 0, 0, .6); }
+.pn-dlg > * { margin: 0; padding: 0 16px 12px; }
+.pn-dlg p, .pn-dlg label, .pn-dlg summary { font-size: 14px; line-height: 1.45; }
+.pn-dlg-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding-top: 8px; background: inherit; }
+.pn-dlg h2 { margin: 0; font-size: 18px; }
+.pn-paste summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.pn-paste textarea { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 10px; border: 1px solid var(--br, #2a2f35); border-radius: 8px; background: var(--s2, #181c22); color: inherit; font: 16px/1.4 inherit; font-family: inherit; }
+.pn-dlg .pn-err { color: #ff9d8a; font-weight: 600; }
+.pn-dlg .pn-err:empty { display: none; }
+.pn-rows { list-style: none; display: grid; }
+.pn-rows li { display: grid; grid-template-columns: 68px 64px 1fr; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--br, #2a2f35); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.pn-rows input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 6px 8px; border: 1px solid var(--br, #2a2f35); border-radius: 8px; background: var(--s2, #181c22); color: inherit; font-family: inherit; font-size: 16px; font-weight: 700; text-align: center; }
+.pn-rows img { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--s2, #181c22); }
+.pn-btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--br, #2a2f35); border-radius: 8px; background: var(--s2, #181c22); color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.pn-btn.pn-go { width: 100%; border-color: #BD5728; background: #BD5728; color: #fff; }
+.pn-btn:disabled { opacity: .6; }
+.pn-dlg-foot { position: sticky; bottom: 0; padding-top: 12px; background: inherit; }

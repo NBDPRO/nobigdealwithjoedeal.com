@@ -30,6 +30,7 @@ const { photoAllowed, join } = require('./estimate-pages');
 const { fmtDate, footedInvoice, PREPARED_BY, METHOD_LABEL } = require('./money-paper-logic');
 
 const MAX_PHOTOS = 24, MAX_LINES = 8;
+const MAX_SHARED = 500;   // with photo numbers on: the job's whole shared set, none dropped
 const DEAD = { void: 1, voided: 1, cancelled: 1, canceled: 1, uncollectible: 1 };
 const DEAD_REFUND = { failed: 1, canceled: 1, cancelled: 1, won: 1 };
 
@@ -215,8 +216,8 @@ function photos(list, lead, bucketName, shelf) {
     .concat([lead.insCarrier, lead.insuranceCarrier, lead.insuranceCompany, lead.carrier].map((c) => text(c, 100).toLowerCase().replace(/\b(insurance|ins|company|co)\b\.?/g, '').trim()).filter((c) => c.length > 1));
   const say = (v, max) => { const t = cleanText(text(v, max)); return /\b(claims?|insur\w*|adjuster|deductible|carrier)\b/i.test(t) || claim.some((c) => t.toLowerCase().includes(c)) ? '' : t; };
   const by = { before: [], during: [], after: [], other: [] };
-  (Array.isArray(list) ? list : []).filter((p) => p && ok(String(p.url || ''))).slice(0, MAX_PHOTOS).forEach((p) => {
-    (by[p.phase] || by.other).push({ url: String(p.url), caption: say(p.caption, 160), location: say(p.location, 40), dateLabel: text(p.date, 30), scaleNote: '', ...(shelf ? { n: p.n } : {}) });
+  (Array.isArray(list) ? list : []).filter((p) => p && ok(String(p.url || ''))).slice(0, shelf ? MAX_SHARED : MAX_PHOTOS).forEach((p) => {
+    (by[p.phase] || by.other).push({ url: String(p.url), caption: say(p.caption, shelf ? 2000 : 160), location: say(p.location, 40), dateLabel: text(p.date, 30), scaleNote: '', ...(shelf ? { n: p.n } : {}) });
   });
   if (shelf) Object.values(by).forEach((a) => a.sort((x, y) => x.n - y.n));
   const sections = Object.keys(by).filter((k) => by[k].length).map((k) => ({ id: k, title: PHASES[k][0], blurb: PHASES[k][1], photos: by[k] }));
@@ -249,7 +250,7 @@ async function prepare(ask, ctx) {
   const m = money({ lead, leadId, jobs, estimates: own, invoices, jobId: ask.jobId ? String(ask.jobId) : '' });
   if (m.refuse) throw new HttpsError('failed-precondition', m.refuse);
   const last = m.payments[m.payments.length - 1];
-  const facts = { jobId: m.jobId, estimateId: m.estimateId, total: dollars(m.totalCents), payments: m.payments.map((p) => ({ amount: dollars(p.cents), method: p.method, date: p.at ? fmtDate(p.at) : '' })), warnings: m.warnings, maxPhotos: MAX_PHOTOS };
+  const facts = { jobId: m.jobId, estimateId: m.estimateId, total: dollars(m.totalCents), payments: m.payments.map((p) => ({ amount: dollars(p.cents), method: p.method, date: p.at ? fmtDate(p.at) : '' })), warnings: m.warnings, maxPhotos: ctx.sharedOn && await ctx.sharedOn(lead) ? MAX_SHARED : MAX_PHOTOS };
   if (ask.check === true) return { facts };
 
   const prefix = /^[A-Z0-9]{2,6}$/.test(String(ask.prefix || '')) ? ask.prefix : 'CUS';
@@ -268,9 +269,10 @@ async function prepare(ask, ctx) {
   }
   if (w) w.unfiled = !filed; // "Recorded on file" only when it is
   if (w) parts.push({ key: 'warranty', payload: w });
-  // Only photos in the shared set go on a paper that leaves here, each with its shared number.
-  const shelf = ctx.shelf ? await ctx.shelf(leadId, lead) : null;
-  const ph = photos(shelf ? (Array.isArray(ask.photos) ? ask.photos : []).map((p) => ctx.held(p, shelf)).filter(Boolean) : ask.photos, lead, ctx.bucketName, shelf);
+  // Only photos in this job's shared set go on a paper that leaves here, each with its shared number and its own caption.
+  const shelf = ctx.shelf ? await ctx.shelf(leadId, lead, m.jobId) : null;
+  const held = (p) => { const h = ctx.held(p, shelf); return h && Object.assign(h, { caption: shelf.find(p).caption || h.caption }); };
+  const ph = photos(shelf ? (Array.isArray(ask.photos) ? ask.photos : []).map(held).filter(Boolean) : ask.photos, lead, ctx.bucketName, shelf);
   if (ph) parts.push({ key: 'photoReport', payload: ph });
   const inside = ['your receipt', w && 'your warranty certificate', ph && 'photos of the job'].filter(Boolean);
   const number = mint('PKT');

@@ -330,7 +330,7 @@ const FIRESTORE_FLAGS = [
   { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
     meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
   { name: 'photoNumbers', default: false, dark: true, file: 'photo-set.js', doc: 'documentation/projects/PHOTO-NUMBERS-2026-12-30.md',
-    meaning: 'Photo numbers and one shared set per customer: the customer page, photo reports and paid-job packets show only shared photos, by shared number. Off = nothing is numbered. Run scripts/backfill-photo-numbers.js before turning it on.' },
+    meaning: 'Photo numbers and one shared set per job: the customer page, photo reports, paid-job packets and supplement packets show only that job\'s shared photos, by shared number. Off = nothing is numbered. Run scripts/backfill-photo-numbers.js before turning it on.' },
   { name: 'crewSupplementPdfs', default: false, dark: true, file: 'job-paper-pdf.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
     meaning: 'Job PDFs on the customer page: the crew sheet (no prices or contacts) and a packet for each saved supplement (photos by place, photo log, storm record), saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
   { name: 'supplementWriter', default: false, dark: true, file: 'supplement-writer.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',

@@ -250,7 +250,7 @@
       const PN = await _photoNumbers();
       if (PN) {
         const picked = Array.isArray(build.photoIds) && build.photoIds.length ? photos : null;
-        photos = await PN.forReport(photos, picked, auto);
+        photos = await PN.forReport(photos, picked, auto, lead);
         if (!photos) return;                  // the rep said no to sharing them
         if (auto && !photos.length) return 'needs-share';
       }

@@ -5,8 +5,8 @@
  * switch is turned on. The same code as the live trigger (functions/photo-numbers.js sync), so a customer done here and
  * one done by the trigger come out the same.
  *
- * Internal numbers follow the upload time, oldest first. Photos shared today get shared numbers 1, 2, 3 in that same
- * order. Nothing is written on a photo, and nothing that is shared or not shared changes.
+ * Internal numbers follow the upload time, oldest first, for each job on its own. Photos shared today get shared numbers
+ * 1, 2, 3 in that same order, and "Set the order" in the Photos tab can change it until anyone outside has seen them. Nothing is written on a photo, and nothing that is shared or not shared changes.
  *
  * SAFETY
  *   • Dry-run by default: prints what WOULD change, writes nothing.
@@ -35,14 +35,14 @@ async function run(io) {
     const lead = doc.data() || {};
     n.customers++;
     try {
-      const before = await lib.setRef(db, doc.id).get(), had = (before.exists && before.data().photos) || {};
-      const out = await lib.sync({ db }, doc.id, lead, { dry: !apply }), rows = out.set.photos, ids = Object.keys(rows);
-      if (!out.photos.length && !ids.length) return;
-      const fresh = ids.filter((id) => !had[id]).length, share = ids.filter((id) => rows[id].s && !(had[id] && had[id].s)).length;
+      const had = await lib.readSets(db, doc.id), out = await lib.sync({ db }, doc.id, lead, { dry: !apply }), jobs = Object.keys(out.sets);
+      const was = (j, id) => ((had[j] || {}).photos || {})[id], rows = [].concat(...jobs.map((j) => Object.entries(out.sets[j].photos).map(([id, r]) => ({ r, was: was(j, id) }))));
+      if (!out.photos.length && !rows.length) return;
+      const fresh = rows.filter((x) => !x.was).length, share = rows.filter((x) => x.r.s && !(x.was && x.was.s)).length;
       n.withPhotos++; n.photos += out.photos.length; n.toNumber += fresh; n.toShare += share;
       if (!fresh && !out.changes.length) return;
       n.changed++;
-      log(doc.id + '  ' + out.photos.length + ' photos, ' + fresh + ' get a number, ' + share + ' get a shared number');
+      log(doc.id + '  ' + out.photos.length + ' photos, ' + fresh + ' get a number, ' + share + ' get a shared number' + (jobs.length > 1 ? ', on ' + jobs.length + ' jobs that each count from 1' : ''));
     } catch (e) { n.failed++; log(doc.id + '  FAILED: ' + (e && e.message)); }
   }
   if (io.lead) {

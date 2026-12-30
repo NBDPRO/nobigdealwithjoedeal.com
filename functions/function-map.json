@@ -314,6 +314,7 @@
   "sendVerificationCode": "./verify-functions",
   "setCompanySeatCount": "./handlers/seats",
   "setJobLock": "./job-lock",
+  "setPhotoOrder": "./photo-numbers",
   "setPortalVisibility": "./portal-share",
   "setReviewAskProfile": "./review-ask-tenant",
   "setSiteSlug": "./handlers/public-site",

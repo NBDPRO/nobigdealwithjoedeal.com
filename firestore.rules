@@ -1526,7 +1526,7 @@ service cloud.firestore {
       }
 
       // ── PHOTO NUMBERS and the one shared set (2026-12-30, functions/photo-set.js, flag photoNumbers) ──
-      // photoSets/{leadId}: every photo's internal number and shared number. photoSets/{leadId}/changes/{v}: what was
+      // photoSets/{jobId}: each photo's internal and shared number on that job. photoSets/{jobId}/changes/{v}: what was
       // shared or taken back, and when. photoPapers: which shared photos each paper showed. All written by the server,
       // so no browser can hand out, change or reuse a number. A person who may edit this customer's documents may write
       // down who got a paper (gaveTo), and nothing else on it.

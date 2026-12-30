@@ -47,8 +47,9 @@ const world = (on, more) => PW.reset(Object.assign({
   'companies/co': { ownerId: 'boss' }, 'leads/L1': { companyId: 'co', userId: 'boss', firstName: 'ZZ', lastName: 'Test', address: '1 Example Street', stage: 'inspected' },
   ['portal_tokens/tok' + 'a'.repeat(28)]: { leadId: 'L1', ownerUid: 'boss', companyId: 'co', expiresAt: PW.Timestamp.fromMillis(Date.now() + 9 * 24 * HOUR), uses: 0 },
 }, on ? { 'feature_flags/_default': { photoNumbers: true } } : {}, more));
-const set = (lead) => W.docs[`leads/${lead || 'L1'}/photoSets/${lead || 'L1'}`] || null;
-const row = (id, lead) => ((set(lead) || {}).photos || {})[id] || {};
+const set = (lead, job) => W.docs[`leads/${lead || 'L1'}/photoSets/${job || 'j1'}`] || null;
+const sets = (lead) => Object.assign({}, ...PW.under(`leads/${lead || 'L1'}/photoSets/`).filter((k) => k.split('/').length === 4).map((k) => ({ [k.split('/').pop()]: W.docs[k] })));
+const row = (id, lead, job) => ((set(lead, job) || {}).photos || {})[id] || {};
 const event = (id, before, after) => PN.photoNumbersOnWrite({ params: { photoId: id }, time: new Date().toISOString(), data: { before: { exists: !!before, data: () => before }, after: { exists: !!after, data: () => after } } });
 /** Write a photo the way a browser does, and run the trigger on it. after null = deleted. */
 async function save(id, after) {
@@ -84,7 +85,7 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     ok('numbers read out plainly', L.say([9, 1, 2, 3, 4, 7]) === '1 to 4, 7 and 9' && L.say([3, 5]) === '3 and 5' && L.say([]) === '');
     const p = L.paperLine([9, 3, 5], Array.from({ length: 33 }, (_, i) => i + 1));
     ok('a paper with part of the set says which part and what the whole set is', p.line === 'Shared photos 3, 5 and 9 of 33.' && p.full === 'The full shared set is photos 1 to 33.', JSON.stringify(p));
-    ok('a paper with all of it says so', L.paperLine([1, 2], [1, 2]).line === 'All 2 shared photos.' && L.paperLine([1], [1]).line === 'The one shared photo.');
+    ok('a paper with all of it says so', L.paperLine([1, 2], [1, 2]).line === 'All 2 photos in the shared set.' && L.paperLine([1], [1]).line === 'The one shared photo.');
     const r = { n: 57, s: 7, on: true };
     ok('search finds either number or the file name', L.found('57', r) && L.found('#7', r) && L.found('photo 7', r) && L.found('shared 7', r) && !L.found('internal 7', r) && !L.found('shared 57', r) && L.found('dji_04', r, 'DJI_0412.JPG') && !L.found('8', r, 'a.jpg') && L.found('', r));
     ok('a taken-back photo is not found by its old shared number', !L.found('shared 7', { n: 57, s: 7 }));
@@ -115,7 +116,7 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     ok('the page’s answer has no internal number, no count of all photos and no camera file name', v.photos.length === 4 && !/DJI_|GPS|filename|nextNo|photoSets|internal/i.test(text) && Object.keys(row0).filter((k) => /no|num|count|total/i.test(k)).length === 0, Object.keys(row0).join() + ' ' + (text.match(/.{20}(DJI_|GPS|filename).{20}/i) || [''])[0]);
     await save('c1', photo('c1'));
     ok('a new photo takes the next number, not the deleted one’s', row('c1').n === 9 && row('b1').gone === true, row('c1').n);
-    const log = PW.under('leads/L1/photoSets/L1/changes/').map((k) => W.docs[k]);
+    const log = PW.under('leads/L1/photoSets/j1/changes/').map((k) => W.docs[k]);
     ok('what was shared, and when, is kept', log.length === set().v && log.every((c) => c.at > 0 && c.changes.length), log.length + ' ' + set().v);
   }
 
@@ -146,11 +147,11 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     PW.reset(Object.assign({}, Object.fromEntries(w.docs), { 'feature_flags/_default': { photoNumbers: true } },
       ...[0, 1, 2].map((i) => ({ ['photos/k' + i]: photo('k' + i, { leadId: 'lead1', companyId: lead1.companyId, userId: lead1.userId, createdAt: PW.Timestamp.fromMillis(T0 + i), sharedWithHomeowner: i !== 1 }) }))));
     const r = PKW.rep(PKW.NBD), ctx = { db: DB, uid: r.uid, token: r.token, companyId: PKW.NBD, company: { isNbd: true, footerName: 'Sample Roofing LLC' }, bucketName: B, mayOpen: async () => true, HttpsError: PW.HttpsError, nowMs: Date.now(),
-      shelf: (id, l) => lib.shelf(deps, id, l), held: lib.held };
+      sharedOn: async () => true, shelf: (id, l, job) => lib.shelf(deps, id, l, job), held: lib.held };
     const pk = await PACKET.prepare(PKW.ask('lead1', { photos: [0, 1, 2].map((i) => ({ id: 'k' + i, url: variant('k' + i, 1600), phase: 'after', caption: '' })) }), ctx);
     const ph = pk.parts.find((x) => x.key === 'photoReport').payload;
-    ok('the packet prints the shared photos only, with their shared numbers', ph.sections[0].photos.map((p) => p.n).join() === '1,2' && ph.nums.join() === '1,2' && ph.sharedSet.line === 'All 2 shared photos.' && ph.summary.headline === 'Selected project photos', JSON.stringify(ph.nums));
-    const off = await PACKET.prepare(PKW.ask('lead1', { photos: PKW.photos(3) }), Object.assign({}, ctx, { shelf: async () => null }));
+    ok('the packet prints the shared photos only, with their shared numbers', ph.sections[0].photos.map((p) => p.n).join() === '1,2' && ph.nums.join() === '1,2' && ph.sharedSet.line === 'All 2 photos in the shared set.' && ph.summary.headline === 'Selected project photos', JSON.stringify(ph.nums));
+    const off = await PACKET.prepare(PKW.ask('lead1', { photos: PKW.photos(3) }), Object.assign({}, ctx, { sharedOn: async () => false, shelf: async () => null }));
     const oph = off.parts.find((x) => x.key === 'photoReport').payload;
     ok('with the switch off the packet is what it was', oph.count === 3 && oph.summary.headline === 'Your project in pictures' && oph.opts.numbering === 'none' && !('sharedSet' in oph) && !('nums' in oph) && !('photoSet' in off) && oph.sections.every((s) => s.photos.every((p) => !('n' in p))));
   }
@@ -162,12 +163,12 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     await lib.recordPaper(deps, { leadId: 'L1', shelf: out.shelf, nums: out.nums, kind: 'insurance_report', path: 'pdf-renders/boss/r1.pdf', uid: 'boss' });
     await lib.noteSent(deps, 'L1', 'pdf-renders/boss/r1.pdf', 'adjuster@example.com');
     const papers = () => PW.under('leads/L1/photoPapers/').map((k) => Object.assign({ id: k.split('/').pop() }, W.docs[k]));
-    ok('right after it is made, no paper is out of date', L.outOfDate(papers(), set(), 'L1').length === 0);
+    ok('right after it is made, no paper is out of date', L.outOfDate(papers(), sets()).length === 0);
     await patch('p3', { sharedWithHomeowner: true });
-    let old = L.outOfDate(papers(), set(), 'L1');
+    let old = L.outOfDate(papers(), sets());
     ok('one more photo shared, and the paper that went out before it is listed with who has it', old.length === 1 && old[0].added.join() === '3' && old[0].emailedTo.join() === 'adjuster@example.com' && old[0].title === 'Insurance photo report', JSON.stringify(old));
     await patch('p2', { sharedWithHomeowner: false });
-    old = L.outOfDate(papers(), set(), 'L1');
+    old = L.outOfDate(papers(), sets());
     ok('a taken-back photo that a paper shows is named', old[0].shows.join() === '2');
     ok('it leaves the customer page at once', (await page()).photos.map((p) => p.n).join() === '1,3');
     await save('p4', photo('p4', { sharedWithHomeowner: true }));
@@ -184,15 +185,13 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     await patch('p1', { leadId: 'L2' });
     ok('a photo moved to another customer is numbered there and leaves here', row('p1', 'L2').n === 1 && row('p1', 'L2').s === 1 && row('p1').gone === true && !row('p1').on);
     ok('the sub-records of a merged customer come along', require(fnPath('customer-merge-logic.js')).SUB_COLLECTIONS.includes('photoSets') && require(fnPath('customer-merge-logic.js')).SUB_COLLECTIONS.includes('photoPapers'));
-    const merged = L.outOfDate([{ id: 'x', setOf: 'L9', nums: [1], set: [1], at: 1 }], set(), 'L1');
-    ok('a paper from a merged record says its numbers are not the ones used now', merged.length === 1 && merged[0].renumbered === true);
 
     await save('h1', photo('h1', { source: 'homeowner', sharedWithHomeowner: true }));
     ok('a photo the homeowner sent has an internal number and is not in the shared set', row('h1').n > 0 && !row('h1').s);
-    ok('it is on their own page, after the numbered ones, with no number', (await page()).photos.slice(-1)[0].n === undefined);
+    ok('and it isn’t on the customer page either, so nobody outside sees a photo the others don’t', !(await page()).photos.some((p) => p.id === 'h1'));
     ok('and it can’t go on a paper', !(await lib.shelf(deps, 'L1', W.docs['leads/L1'])).find({ id: 'h1' }));
     await patch('h1', { sharedSet: true });
-    ok('until someone here shares it', row('h1').on === true && L.sharePatch({ source: 'homeowner' }, true).sharedSet === true && !('sharedWithHomeowner' in L.sharePatch({ source: 'homeowner' }, false)));
+    ok('until someone here shares it', row('h1').on === true && (await page()).photos.some((p) => p.id === 'h1' && p.n === row('h1').s) && L.sharePatch({ source: 'homeowner' }, true).sharedSet === true && !('sharedWithHomeowner' in L.sharePatch({ source: 'homeowner' }, false)));
 
     await DB.doc('photos/evil').set(photo('evil', { companyId: 'rival', userId: 'rival', sharedWithHomeowner: true }));
     await lib.sync(deps, 'L1', W.docs['leads/L1']);
@@ -219,6 +218,119 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     ok('a path outside this customer’s folder is never signed', (await lib.shelf({ db: DB, sign }, 'L1', W.docs['leads/L1'])).find({ id: 'h1' }).url === '');
     ok('a report made before the numbers is known by having no record', (await lib.isPaper(deps, 'L1', 'pdf-renders/boss/r1.pdf')) === true && (await lib.isPaper(deps, 'L1', 'pdf-renders/boss/old.pdf')) === false);
     ok('and with the switch off, the report’s own list and numbers', plain.items.map((i) => i.n).join() === '50,51,52' && !('shared' in plain));
+  }
+
+  console.log('\n4b. The first order, until anyone outside has seen the numbers');
+  {
+    const shot = (id, i, more) => ({ ['photos/' + id]: photo(id, Object.assign({ createdAt: PW.Timestamp.fromMillis(T0 + i * 1000), sharedWithHomeowner: true }, more)) });
+    const fresh = () => world(true, Object.assign({}, shot('q1', 1), shot('q2', 2), shot('q3', 3), shot('q4', 4), shot('q5', 5, { sharedWithHomeowner: false })));
+    const who = (over) => ({ auth: { uid: 'boss', token: Object.assign({ companyId: 'co', role: 'company_admin' }, over) } });
+    const put = (ids, more) => PN.setPhotoOrder(Object.assign(who(), { data: Object.assign({ leadId: 'L1', jobId: 'j1', ids }, more) })).then(() => '', (e) => e.code + ' ' + e.message);
+    const look = (body) => PW.post(PORTAL.getHomeownerPortalView, Object.assign({ token: 'tok' + 'a'.repeat(28) }, body)).then((r) => r.body);
+    fresh(); await lib.sync(deps, 'L1', W.docs['leads/L1']);
+    ok('fixture: 1 to 4 by upload time', ['q1', 'q2', 'q3', 'q4'].map((id) => row(id).s).join() === '1,2,3,4');
+    await patch('q2', { sharedWithHomeowner: false });
+    const said = await put(['q4', 'q1', 'q3']);
+    ok('the shared photos take the chosen order, 1 to 3, with no gap from a number nobody saw', said === '' && ['q4', 'q1', 'q3'].map((id) => row(id).s).join() === '1,2,3' && !row('q2').s && set().nextShared === 4, said + JSON.stringify(set().photos));
+    const log = PW.under('leads/L1/photoSets/j1/changes/').map((k) => W.docs[k]).find((c) => c.by === 'boss');
+    ok('and who set it, and what it is, is kept', !!log && log.changes.map((c) => c.id + c.s).join() === 'q41,q12,q33');
+    ok('internal numbers don’t move', ['q1', 'q2', 'q3', 'q4', 'q5'].map((id) => row(id).n).join() === '1,2,3,4,5');
+    ok('a list that isn’t the shared photos exactly is refused', /changed while/.test(await put(['q4', 'q1'])) && /changed while/.test(await put(['q4', 'q1', 'q5'])) && /invalid-argument/.test(await put(['q4', 'q4', 'q1'])));
+    ok('our own look at the page fixes nothing', (await look({ viewer: 'staff.co.boss' })).photos.map((p) => p.id).join() === 'q4,q1,q3' && !set().usedAt);
+    ok('so the order can still be changed', (await put(['q1', 'q3', 'q4'])) === '');
+    ok('the customer opens their page', (await look()).photos.map((p) => p.id + p.n).join() === 'q11,q32,q43' && !!set().usedAt);
+    ok('and from then on the numbers stay', /fixed/.test(await put(['q4', 'q3', 'q1'])) && row('q1').s === 1);
+    await patch('q5', { sharedWithHomeowner: true });
+    ok('a photo shared later takes the next number', row('q5').s === 4);
+
+    fresh();
+    const out = await print(report(['q1', 'q2']));
+    ok('a paper that is only being made fixes nothing', !set().usedAt);
+    await put(['q4', 'q3', 'q2', 'q1']);
+    const o = { leadId: 'L1', shelf: out.shelf, nums: out.nums, kind: 'insurance_report', path: 'x.pdf', uid: 'boss' };
+    ok('a paper made from the old order is never handed over', (await lib.recordPaper(deps, o)) === false && !PW.under('leads/L1/photoPapers/').length);
+    const next = await print(report(['q1', 'q2']));
+    ok('a paper that is recorded fixes the numbers', (await lib.recordPaper(deps, Object.assign(o, { shelf: next.shelf }))) === true && /fixed/.test(await put(['q1', 'q2', 'q3', 'q4'])));
+
+    fresh();
+    const asWho = (t, uid) => PN.setPhotoOrder({ auth: { uid: uid || 'x', token: t }, data: { leadId: 'L1', jobId: 'j1', ids: ['q1', 'q2', 'q3', 'q4'] } }).then(() => 'ok', (e) => e.code);
+    ok('another company, a viewer and nobody are refused', (await asWho({ companyId: 'rival', role: 'company_admin' })) === 'permission-denied' && (await PN.setPhotoOrder({ data: {} }).catch((e) => e.code)) === 'unauthenticated' && /assertNotViewer\(request\.auth\.token\)/.test(read('functions/photo-numbers.js')));
+    W.docs['feature_flags/_default'] = {};
+    ok('and with the switch off there is nothing to order', /switched off/.test(await put(['q1', 'q2', 'q3', 'q4'])) && !set());
+
+    // The list somebody pastes, such as rows copied from a spreadsheet.
+    const P = [{ id: 'a', filename: 'DJI_0001.JPG', n: 11 }, { id: 'b', filename: 'DJI_0002.JPG', n: 12 }, { id: 'c', filename: 'image.jpg', n: 13 }, { id: 'd', filename: 'image.jpg', n: 14 }];
+    const a = L.readList('number,file,caption\n1,dji_0002.jpg,"Ridge, finished"\n2,DJI_0001,North\n3,Internal 14\n4,Internal #13\n', P);
+    ok('file names, with or without the ending, and internal numbers are read; the headings are passed over', a.ids.join() === 'b,a,d,c' && !a.bad.length && !a.missing.length, JSON.stringify(a));
+    const b = L.readList('DJI_0002.JPG\nnope.jpg\nDJI_0002.JPG\nimage.jpg', P);
+    ok('a line that names no photo, one twice, or two photos at once is pointed out', b.bad.map((x) => x.line + x.why).join() === '2unknown,3twice,4two' && b.missing.map((p) => p.id).join() === 'a,c,d', JSON.stringify(b));
+    ok('a shared number in the first column is not taken for a photo', L.readList('11,DJI_0002.JPG', P).ids.join() === 'b');
+  }
+
+  console.log('\n4c. Two jobs for one customer');
+  {
+    const shot = (id, i, jobId) => ({ ['photos/' + id]: photo(id, Object.assign({ createdAt: PW.Timestamp.fromMillis(T0 + i * 1000), sharedWithHomeowner: true, homeownerCaption: 'Says ' + id }, jobId ? { jobId } : {})) });
+    const two = () => world(true, Object.assign({ 'leads/L1/jobs/j1': { title: 'Roof' }, 'leads/L1/jobs/j2': { title: 'Gutters' } }, shot('r1', 1), shot('r2', 2, 'j1'), shot('g1', 3, 'j2'), shot('g2', 4, 'j2')));
+    two(); W.docs['leads/L1'].activeJobId = 'j1';
+    let v = await page();
+    ok('each job counts from 1', row('r1').s === 1 && row('r2').s === 2 && row('g1', 'L1', 'j2').s === 1 && row('g2', 'L1', 'j2').n === 2, JSON.stringify(sets()));
+    ok('the customer page names the jobs, the current one first, and says which photo is whose', v.photoJobs.join() === 'Roof,Gutters' && v.photos.map((p) => p.id + p.j + p.n).join() === 'r101,r202,g111,g212', JSON.stringify(v.photos.map((p) => [p.id, p.j, p.n])));
+    const g = await print(report(['g2', 'g1'], 'adjuster'));
+    ok('a report is for the job its photos are on, and counts that job’s set', g.nums.join() === '1,2' && g.shelf.jobId === 'j2' && g.payload.sharedSet.line === 'All 2 photos in the shared set.');
+    const e = await print(report(['r1', 'g1'])).catch((x) => x);
+    ok('a report with photos from two jobs is refused in plain words', e.code === 'failed-precondition' && /two jobs/.test(e.message) && e.details.photoSet === true, e && e.message);
+    await lib.recordPaper(deps, { leadId: 'L1', shelf: g.shelf, nums: g.nums, kind: 'insurance_report', path: 'g.pdf', uid: 'boss' });
+    const papers = () => PW.under('leads/L1/photoPapers/').map((k) => W.docs[k]);
+    await save('r3', photo('r3', { jobId: 'j1', sharedWithHomeowner: true }));
+    ok('a photo shared on the other job doesn’t make this job’s paper out of date', L.outOfDate(papers(), sets()).length === 0);
+    await save('g3', photo('g3', { jobId: 'j2', sharedWithHomeowner: true }));
+    ok('one shared on its own job does', L.outOfDate(papers(), sets()).length === 1);
+    W.docs['leads/L1'].activeJobId = 'j2';
+    await patch('r1', { phase: 'After' }); await lib.sync(deps, 'L1', W.docs['leads/L1']);
+    ok('when the current job changes, a photo with no job written on it stays where it is numbered', row('r1').s === 1 && !row('r1').gone && !row('r1', 'L1', 'j2').n);
+    await patch('r2', { jobId: 'j2' });
+    ok('a photo moved to the other job is numbered there, and its old number is left empty', row('r2').gone === true && row('r2', 'L1', 'j2').s === 4 && row('r1').s === 1);
+    await save('z1', photo('z1', { jobId: 'someone-elses-job' }));
+    ok('a job id this customer doesn’t have is not believed', !sets()['someone-elses-job'] && row('z1', 'L1', 'j2').n > 0);
+
+    // Two customers merged into one: the copied job brings its numbers with it.
+    const M = require(fnPath('customer-merge-logic.js')), map = { j1: M.copiedJobId('L9', 'j1') };
+    ok('a merged customer’s sets keep their numbers, under the copied job', M.SUB_COLLECTIONS.includes('photoSets') && M.SUB_COLLECTIONS.includes('photoPapers') && M.copiedDocId('L9', 'j1', { j1: true }, 'photoSets', map) === map.j1 && M.copiedDocId('L9', 'j1', {}, 'photoSets', map) === map.j1 && M.copiedDocId('L9', 'x', {}, 'notes', map) === 'x');
+    const old = JSON.parse(JSON.stringify(set('L1', 'j2')));
+    world(true, { ['leads/L1/photoSets/' + map.j1]: old, ['leads/L1/jobs/' + map.j1]: { title: 'Gutters' }, 'photos/g1': photo('g1', { sharedWithHomeowner: true }) });
+    await lib.sync(deps, 'L1', W.docs['leads/L1']);
+    ok('and a photo that came along keeps its number there', row('g1', 'L1', map.j1).s === 1 && !set(), JSON.stringify(sets()));
+  }
+
+  console.log('\n4d. Captions, long packets, the supplement packet');
+  {
+    const long = 'The back slope after the new shingles went on. ' + 'Every plane was walked and photographed from the ridge down. '.repeat(4).trim();
+    world(true, { 'photos/c1': photo('c1', { sharedWithHomeowner: true, description: long }), 'photos/c2': photo('c2', { sharedWithHomeowner: true, description: 'Mine', homeownerCaption: 'Theirs', createdAt: PW.Timestamp.fromMillis(T0 + 1) }), 'photos/c3': photo('c3', { sharedWithHomeowner: true, description: 'New ridge. It matches the old one.', createdAt: PW.Timestamp.fromMillis(T0 + 2) }) });
+    const v = await page();
+    ok('the customer page carries the photo’s whole caption', long.length > 280 && v.photos[0].caption === long && v.photos[1].caption === 'Theirs', v.photos[0].caption);
+    ok('through the same claim wording rules as the reports', v.photos[2].caption === 'New ridge.', v.photos[2].caption);
+    W.docs['feature_flags/_default'] = {};
+    ok('off: only the caption written for the homeowner, as before', (await page()).photos.map((p) => p.caption).sort().join() === ',,Theirs');
+
+    const w = PKW.world(), lead1 = w.docs.get('leads/lead1'), ids = Array.from({ length: 41 }, (_, i) => 'm' + i);
+    PW.reset(Object.assign({}, Object.fromEntries(w.docs), { 'feature_flags/_default': { photoNumbers: true } }, ...ids.map((id, i) => ({ ['photos/' + id]: photo(id, { leadId: 'lead1', companyId: lead1.companyId, userId: lead1.userId, createdAt: PW.Timestamp.fromMillis(T0 + i), sharedWithHomeowner: true, description: i ? 'Photo of ' + id : long }) }))));
+    const r = PKW.rep(PKW.NBD), ctx = { db: DB, uid: r.uid, token: r.token, companyId: PKW.NBD, company: { isNbd: true, footerName: 'Sample Roofing LLC' }, bucketName: B, mayOpen: async () => true, HttpsError: PW.HttpsError, nowMs: Date.now(), sharedOn: async () => true, shelf: (id, l, job) => lib.shelf(deps, id, l, job), held: lib.held };
+    const send = (list) => PACKET.prepare(PKW.ask('lead1', { photos: list.map((id) => ({ id, url: variant(id, 1600), phase: 'after', caption: 'cut short' })) }), ctx).then((x) => ({ p: x.parts.find((y) => y.key === 'photoReport').payload, facts: x.facts }));
+    const all = await send(ids), some = await send(ids.slice(0, 30));
+    ok('the packet prints all 41 shared photos, not the first 24', all.p.count === 41 && all.facts.maxPhotos === 500 && all.p.sharedSet.line === 'All 41 photos in the shared set.', all.p.count);
+    ok('with the whole caption kept on the photo, not what the browser sent', all.p.sections[0].photos[0].caption === long && all.p.sections[0].photos[1].caption === 'Photo of m1', all.p.sections[0].photos[0].caption);
+    ok('and says which ones it has when it has some', some.p.sharedSet.line === 'Shared photos 1 to 30 of 41.');
+
+    const PAPER = require(fnPath('job-paper-pdf.js'));
+    world(true, { 'photos/s1': photo('s1', { sharedWithHomeowner: true }), 'photos/s2': photo('s2', { createdAt: PW.Timestamp.fromMillis(T0 + 1) }), 'photos/s3': photo('s3', { sharedWithHomeowner: true, createdAt: PW.Timestamp.fromMillis(T0 + 2) }), 'photos/s4': photo('s4', { sharedWithHomeowner: true, createdAt: PW.Timestamp.fromMillis(T0 + 3) }),
+      'supplements/sup': { leadId: 'L1', companyId: 'co', userId: 'boss', version: 1, addedItems: [{ name: 'Drip edge', quantity: 10, unit: 'LF', kind: 'missed', lineTotal: 50, photos: ['s4', 's2'] }, { name: 'Ice and water', quantity: 1, unit: 'SQ', kind: 'found', lineTotal: 50, photos: ['s3'] }], modifiedItems: [] } });
+    const sctx = (sh) => ({ db: DB, uid: 'boss', token: { companyId: 'co', role: 'company_admin' }, companyId: 'co', company: { isNbd: false, footerName: 'Sample Roofing LLC' }, bucket: Object.assign({}, PW.bucket, { name: B }), HttpsError: PW.HttpsError, mayOpen: async () => true, flagOn: async () => true, reencode: async () => Buffer.from('x'), shelf: sh });
+    const sup = await PAPER.prepare('supplement', { leadId: 'L1', supplementId: 'sup' }, sctx((id, l, pick) => lib.shelf(deps, id, l, pick)));
+    ok('the supplement packet shows the shared photos only, under their shared numbers', sup.payload.photos.map((p) => p.n).join() === '2,3' && sup.payload.photosTitle === 'Selected project photos' && sup.payload.sharedSet.line === 'Shared photos 2 and 3 of 3.' && sup.photoSet.nums.join() === '2,3', JSON.stringify(sup.payload.sharedSet));
+    ok('its lines and its log point at the same numbers', sup.payload.added.map((x) => x.seePhotos).join() === 'See photo 3.,See photo 2.' && sup.payload.photoLog.rows.map((x) => x.n).join() === '2,3', JSON.stringify(sup.payload.added.map((x) => x.seePhotos)));
+    ok('and the rep is told what was left out', sup.notes.some((n) => /isn’t in this job’s shared photos/.test(n)), sup.notes.join('|'));
+    const was = await PAPER.prepare('supplement', { leadId: 'L1', supplementId: 'sup' }, sctx(async () => null));
+    ok('off: the supplement packet is what it was', was.payload.photos.map((p) => p.n).join() === '1,2,3' && was.payload.photosTitle === 'Photos' && was.payload.sharedSet === null && !('photoSet' in was));
   }
 
   console.log('\n5. The switch');
@@ -264,19 +376,21 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
   console.log('\n7. The Photos tab');
   {
     const el = () => ({ style: {}, dataset: {}, className: '', children: [], set innerHTML(v) { this._h = v; }, get innerHTML() { return this._h || ''; }, textContent: '', addEventListener() {}, setAttribute() {}, getAttribute: () => '', querySelector: () => null, insertBefore() {}, appendChild() {}, parentNode: { insertBefore() {} } });
-    const els = { photosByPhase: el(), lightbox: el(), lightboxImg: el(), pnQ: el(), pnSay: el(), pnOld: el() }, said = [], asked = [], batches = [];
+    const els = { photosByPhase: el(), lightbox: el(), lightboxImg: el(), pnQ: el(), pnSay: el(), pnOrder: el(), pnOld: el() }, said = [], asked = [], batches = [];
     const list = [{ id: 'x1', filename: 'DJI_0412.JPG', url: 'u1', sharedWithHomeowner: true }, { id: 'x2', filename: 'IMG_9.HEIC', url: 'u2' }, { id: 'x3', filename: '<b>.jpg', url: 'u3', source: 'homeowner', sharedWithHomeowner: true }];
     let answer = true, snapCb = null;
     const win = { NBDFlags: { enabled: (f) => f === 'photoNumbers' }, _customerId: 'L1', db: {}, _allPhotos: list, _photoById: new Map(list.map((p) => [p.id, p])), __NBD_CALL_REGISTRY: { redrawPhotos() {} }, showToast: (m) => said.push(m), nbdConfirm: async (m) => { asked.push(m); return answer; },
       doc: (_, ...a) => a.join('/'), collection: (_, ...a) => a.join('/'), serverTimestamp: () => 'now', onSnapshot: (r, cb) => { snapCb = cb; return () => {}; },
-      getDocs: async () => ({ docs: [{ id: 'P1', data: () => ({ title: 'Insurance photo report', setOf: 'L1', nums: [7], set: [7], at: 5, kind: 'insurance_report' }) }] }),
+      getDocs: async () => ({ docs: [{ id: 'P1', data: () => ({ title: 'Insurance photo report', jobId: 'j1', nums: [7], set: [7], at: 5, kind: 'insurance_report' }) }] }),
       writeBatch: () => { const ops = []; return { update: (r, v) => ops.push([r, v]), commit: async () => { batches.push(ops); } }; } };
     const ctx = vm.createContext(Object.assign(win, { window: win, console, Promise, Map, Object, Date, MutationObserver: class { observe() {} }, document: { getElementById: (id) => els[id] || null, createElement: el, querySelector: () => null } }));
     vm.runInContext(read('docs/pro/js/photo-numbers-logic.js'), ctx);
     vm.runInContext(read('docs/pro/js/photo-numbers.js'), ctx);
     await PW.flush();
     const N = win.NBDPhotoNumbers;
-    snapCb({ exists: () => true, data: () => ({ v: 1, photos: { x1: { n: 57, s: 7, on: true }, x2: { n: 58 }, x3: { n: 59 } } }) });
+    const j1 = { v: 1, photos: { x1: { n: 57, s: 7, on: true }, x2: { n: 58 }, x3: { n: 59 } } };
+    snapCb({ docs: [{ id: 'j1', data: () => j1 }] });
+    ok('one job: no job name anywhere', !/job/i.test(N.badges(list[0]).replace(/title="[^"]*"/, '')) && N._st.jobs === 1);
     ok('a shared photo shows both numbers', /Internal #57/.test(N.badges(list[0])) && />Shared #7</.test(N.badges(list[0])));
     ok('a photo not shared shows its internal number and a Share button', /Internal #58/.test(N.badges(list[1])) && />Share</.test(N.badges(list[1])));
     ok('the full-size view names the photo, its numbers and its file', N.label(list[0]) === 'Internal #57 · Shared #7 · DJI_0412.JPG');
@@ -295,6 +409,16 @@ const print = (payload, leadId) => PDF._holdToSharedSet({ photoSet: { leadId: le
     said.length = 0;
     ok('with nothing shared, a report never offers to share every photo there is', (await N.forReport([{ id: 'q', sharedWithHomeowner: false }], null, false)) === null && /No photos are shared/.test(said[0]) && asked.length === 3, asked.length);
     ok('the automatic report only ever takes what is shared', (await N.forReport(list, null, true)).every((p) => win.NBDPhotoNumbersLogic.isShared(p)));
+    ok('it offers the order while nobody outside has seen the numbers', !/pn-order/.test(els.pnOrder.innerHTML));
+    snapCb({ docs: [{ id: 'j1', data: () => ({ v: 1, photos: { x1: { n: 57, s: 1, on: true }, x2: { n: 58, s: 2, on: true } } }) }, { id: 'j2', data: () => ({ v: 1, usedAt: 5, photos: { x3: { n: 1, s: 1, on: true } } }) }] });
+    ok('two shared, not seen: it offers to set the order, for that job', /data-pn-order="j1"/.test(els.pnOrder.innerHTML) && !/j2/.test(els.pnOrder.innerHTML), els.pnOrder.innerHTML);
+    ok('two jobs: the job is named with each number, and each is counted', /Current job: Internal #57/.test(N.badges(list[0])) && /Other job: Internal #1</.test(N.badges(list[2])) && /Current job: 2 of 2 photos shared\. Other job: 1 of 1 photo shared\./.test(els.pnSay.textContent), els.pnSay.textContent);
+    said.length = 0;
+    ok('a report can’t mix two jobs', (await N.forReport(list, [list[0], list[2]], false)) === null && /two jobs/.test(said[0]));
+    snapCb({ docs: [{ id: 'j1', data: () => ({ v: 2, usedAt: 9, photos: { x1: { n: 57, s: 1, on: true }, x2: { n: 58, s: 2, on: true }, x3: { n: 59 } } }) }] });
+    ok('once somebody outside has seen them, it doesn’t', els.pnOrder.innerHTML === '');
+    const LL = win.NBDPhotoNumbersLogic, three = [{ id: 'a', filename: 'a.jpg', n: 1 }, { id: 'b', filename: 'b.jpg', n: 2 }, { id: 'c', filename: 'c.jpg', n: 3 }], say = (t) => N._listTrouble(LL.readList(t, three), 3);
+    ok('a pasted list is used only when it names every shared photo once, and what is wrong is said by line', say('a.jpg\nc.jpg\nb.jpg') === '' && /None of those lines/.test(say('x\ny')) && /^Line 2 doesn’t name/.test(say('a.jpg\nq.jpg\nb.jpg\nc.jpg')) && /2 of the 3 shared photos\. Not on it: c\.jpg\./.test(say('a.jpg\nb.jpg')) && /Line 4 repeats/.test(say('a.jpg\nb.jpg\nc.jpg\na.jpg')), say('a.jpg\nb.jpg'));
     const rp = read('docs/pro/js/photo-report.js');
     ok('with numbers on, the browser’s own copy of the report never stands in for the server’s', /if \(\(PN \|\| \(e && e\.details && e\.details\.photoSet\)\) && !auto\) \{[\s\S]{0,420}return;/.test(rp));
     ok('nothing loads while the switch is off', /if \(window\.NBDFlags\?\.enabled\('photoNumbers'\)\)/.test(read('docs/pro/js/production.js')) && !/photo-numbers/.test(read('docs/pro/customer.html')) && !/photo-numbers/.test(read('docs/pro/portal.html')));

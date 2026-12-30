@@ -49,14 +49,14 @@ async function run() {
   const nobody = env.unauthenticatedContext().firestore();
   const { getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, doc, serverTimestamp } = require('firebase/firestore');
 
-  const at = new Date(Date.now() - 86400000), SET = 'leads/L1/photoSets/L1', CH = SET + '/changes/v1', PAPER = 'leads/L1/photoPapers/p1';
+  const at = new Date(Date.now() - 86400000), SET = 'leads/L1/photoSets/j1', CH = SET + '/changes/v1', PAPER = 'leads/L1/photoPapers/p1';
   const photo = { leadId: 'L1', companyId: 'co-a', userId: 'co-a', jobId: 'j1', url: 'https://dl.example/x', storagePath: 'photos/co-a/L1/x.jpg', createdAt: at, phase: 'After' };
   await env.withSecurityRulesDisabled(async (c) => {
     const f = c.firestore();
     await setDoc(doc(f, 'leads/L1'), { companyId: 'co-a', userId: 'co-a', stage: 'inspected' });
     await setDoc(doc(f, SET), { companyId: 'co-a', v: 1, nextNo: 3, nextShared: 2, photos: { x1: { n: 1, s: 1, on: true }, x2: { n: 2 } } });
     await setDoc(doc(f, CH), { v: 1, at: 1, changes: [{ what: 'shared', id: 'x1', n: 1, s: 1 }] });
-    await setDoc(doc(f, PAPER), { kind: 'insurance_report', title: 'Insurance photo report', setOf: 'L1', v: 1, set: [1], nums: [1], path: 'pdf-renders/co-a/r.pdf', by: 'co-a', at });
+    await setDoc(doc(f, PAPER), { kind: 'insurance_report', title: 'Insurance photo report', jobId: 'j1', v: 1, set: [1], nums: [1], path: 'pdf-renders/co-a/r.pdf', by: 'co-a', at });
     await setDoc(doc(f, 'photos/x1'), photo);
     await setDoc(doc(f, 'photos/xh'), Object.assign({}, photo, { source: 'homeowner', sharedWithHomeowner: true }));
     await setDoc(doc(f, 'photos/xl'), Object.assign({}, photo, { source: 'homeowner', sharedWithHomeowner: true, jobLock: 'j1' }));
@@ -64,6 +64,7 @@ async function run() {
 
   for (const [who, db, want] of [['the owner', owner, 'allow'], ['a manager', mike, 'allow'], ['a viewer', viewer, 'allow'], ['another company', rival, 'deny'], ['nobody signed in', nobody, 'deny']]) {
     await check(who + ' reads the numbers', want, getDoc(doc(db, SET)));
+    await check(who + ' reads every job’s numbers at once', want, getDocs(collection(db, 'leads/L1/photoSets')));
     await check(who + ' reads the history', want, getDoc(doc(db, CH)));
     await check(who + ' reads the papers', want, getDocs(collection(db, 'leads/L1/photoPapers')));
   }
@@ -76,6 +77,7 @@ async function run() {
     await check(who + ' deletes a paper', 'deny', deleteDoc(doc(db, PAPER)));
     await check(who + ' changes what a paper showed', 'deny', updateDoc(doc(db, PAPER), { nums: [2] }));
   }
+  await check('the owner reopens the order by hand', 'deny', updateDoc(doc(owner, SET), { usedAt: null }));
   await check('the owner writes down who got a paper', 'allow', updateDoc(doc(owner, PAPER), { gaveTo: 'The adjuster' }));
   await check('so does a manager', 'allow', updateDoc(doc(mike, PAPER), { gaveTo: 'The adjuster, by hand' }));
   await check('not with something else beside it', 'deny', updateDoc(doc(owner, PAPER), { gaveTo: 'x', set: [1, 2] }));

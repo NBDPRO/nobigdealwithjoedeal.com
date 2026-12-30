@@ -1,17 +1,19 @@
 /**
- * photo-set.js: hands out photo numbers and holds every outside paper to the one shared set
+ * photo-set.js: hands out photo numbers and holds every outside paper to the one shared set of its job
  * (J-128 C7, 2026-12-30). The rules of the numbers are in photo-numbers-logic.js.
  *
- *   onPhotoWritten()      a new, deleted, moved, shared or taken-back photo brings its customer's record up to date
+ *   onPhotoWritten()      a new, deleted, moved, shared or taken-back photo brings its customer's records up to date
  *                         (the trigger is photo-numbers.js).
- *   sync()                that work: one transaction on leads/{leadId}/photoSets/{leadId}, so two uploads at the same
+ *   sync()                that work: one transaction on leads/{leadId}/photoSets/{jobId}, so two uploads at the same
  *                         moment can never get one number. It reads every photo on the customer and works from what is
  *                         true now, so a late, repeated or lost event does no harm.
- *   shelf()               the shared photos, for a paper or a page about to show some. Brings the record up to date first.
+ *   setOrder()            puts a job's shared numbers in the order somebody chose, only before anyone outside has seen them.
+ *   shelf()               one job's shared photos, for a paper about to show some. Brings the records up to date first.
  *   stampReport()         a photo report's payload held to the shelf: only shared photos, their shared numbers, the
  *                         copies with no camera data, and a line saying which shared photos these are.
  *   recordPaper()         what a paper showed, in leads/{leadId}/photoPapers, so the customer page can say which papers
  *                         went out before the shared set changed. noteSent() adds who a link went to.
+ *   forPortal()           the same sets for the customer's page.
  *
  * SWITCH: Firestore flag `photoNumbers` (feature_flags/_default or the company owner's own doc), OFF. Off = nothing is
  * numbered, read or refused, and every paper and page is what it was. Photos already on a customer get their numbers
@@ -33,7 +35,12 @@ const FLAG = 'photoNumbers';
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const TITLE = 'Selected project photos';
 
-const setRef = (db, leadId) => db.doc(`leads/${leadId}/photoSets/${leadId}`);
+const setsOf = (db, leadId) => db.collection('leads').doc(leadId).collection('photoSets');
+const setRef = (db, leadId, jobId) => setsOf(db, leadId).doc(jobId);
+const jobsOf = (db, leadId) => db.collection('leads').doc(leadId).collection('jobs');
+const byId = (snap) => Object.assign({}, ...snap.docs.map((d) => ({ [d.id]: d.data() || {} })));
+/** Every job's record for one customer: { [jobId]: record }. */
+const readSets = async (db, leadId) => byId(await setsOf(db, leadId).get());
 const papersOf = (db, leadId) => db.collection('leads').doc(leadId).collection('photoPapers');
 
 /** The switch, as set for everyone or for the owner of this customer's company (the same test as job-lock.js). */
@@ -59,27 +66,56 @@ function companyFilter(db, lead) {
   };
 }
 
-/** Bring one customer's record up to date. dry: work it out and write nothing. → { set, changes, photos } */
+/**
+ * Bring one customer's records up to date, one for each job that has photos.
+ * opts.dry: work it out and write nothing. opts.order: { jobId, ids, by }, the first order of that job's shared numbers.
+ * → { sets: { [jobId]: record }, changes: [{ jobId, ... }], photos, jobs: Map photo id → job id, why }
+ */
 async function sync(deps, leadId, lead, opts) {
-  const { db } = deps, now = deps.now ? deps.now() : Date.now(), mine = companyFilter(db, lead), ref = setRef(db, leadId);
+  const { db } = deps, o = opts || {}, now = deps.now ? deps.now() : Date.now(), mine = companyFilter(db, lead), home = L.homeJob(lead);
   return db.runTransaction(async (tx) => {
-    const [snap, all] = await Promise.all([tx.get(ref), tx.get(db.collection('photos').where('leadId', '==', leadId))]);
-    const photos = [];
-    for (const d of all.docs) { const p = Object.assign({}, d.data(), { id: d.id }); if (await mine(p)) photos.push(p); }
-    const out = L.plan(snap.exists ? snap.data() : null, photos, now);
-    if (out.changed && !(opts && opts.dry)) {
-      tx.set(ref, Object.assign({ companyId: lead.companyId || lead.userId || null, updatedAt: FieldValue.serverTimestamp() }, out.set));
-      if (out.changes.length) tx.set(ref.collection('changes').doc('v' + out.set.v), { v: out.set.v, at: now, changes: out.changes });
+    const [had, all, known] = await Promise.all([tx.get(setsOf(db, leadId)).then(byId), tx.get(db.collection('photos').where('leadId', '==', leadId)), tx.get(jobsOf(db, leadId)).then((x) => x.docs.map((d) => d.id))]);
+    const photos = [], jobs = new Map(), piles = Object.assign({}, ...Object.keys(had).map((j) => ({ [j]: [] })));
+    for (const d of all.docs) {
+      const p = Object.assign({}, d.data(), { id: d.id });
+      if (!(await mine(p))) continue;
+      const j = L.jobOf(p, had, home, known);
+      photos.push(p); jobs.set(p.id, j); (piles[j] = piles[j] || []).push(p);
     }
-    return { set: out.set, changes: out.changes, photos };
+    const sets = {}, changes = [];
+    let why = '';
+    Object.keys(piles).forEach((jobId) => {
+      const ref = setRef(db, leadId, jobId), out = L.plan(had[jobId] || null, piles[jobId], now), log = [];
+      let set = out.set, changed = out.changed;
+      if (out.changes.length) log.push({ v: set.v, at: now, changes: out.changes });
+      if (o.order && o.order.jobId === jobId) {
+        const put = L.reorder(set, o.order.ids, now);
+        if (put.why) why = put.why;
+        else { set = put.set; changed = true; log.push({ v: set.v, at: now, by: o.order.by || null, changes: put.changes }); }
+      }
+      sets[jobId] = set;
+      out.changes.forEach((c) => changes.push(Object.assign({ jobId }, c)));
+      if (!changed || o.dry) return;
+      tx.set(ref, Object.assign({}, set, { companyId: lead.companyId || lead.userId || null, updatedAt: FieldValue.serverTimestamp() }));
+      log.forEach((x) => tx.set(ref.collection('changes').doc('v' + x.v), x));
+    });
+    if (o.order && !piles[o.order.jobId]) why = 'changed';
+    return { sets, changes, photos, jobs, why };
   });
 }
 
+/** Put one job's shared photos in the order somebody chose, 1, 2, 3. → '' when done, or 'off' | 'used' | 'changed' */
+async function setOrder(deps, leadId, lead, order) {
+  if (!(await isOn(deps, lead, true))) return 'off';
+  return (await sync(deps, leadId, lead, { order })).why;
+}
+
 const leadOf = (p) => (p && typeof p.leadId === 'string' && ID_RE.test(p.leadId) ? p.leadId : '');
-/** The customers whose record this write could change. A caption, a phase or a new web copy changes none. */
+const jobOn = (p) => (p && typeof p.jobId === 'string' ? p.jobId : '');
+/** The customers whose records this write could change. A caption, a phase or a new web copy changes none. */
 function touched(before, after) {
   const a = leadOf(before), b = leadOf(after);
-  if (a === b) return b && L.isShared(before) !== L.isShared(after) ? [b] : [];
+  if (a === b) return b && (L.isShared(before) !== L.isShared(after) || jobOn(before) !== jobOn(after)) ? [b] : [];
   return [a, b].filter(Boolean);
 }
 
@@ -89,9 +125,10 @@ async function onPhotoWritten(deps, photoId, before, after) {
     const ls = await deps.db.doc('leads/' + leadId).get(), lead = ls.exists ? (ls.data() || {}) : null;
     if (!lead || !(await isOn(deps, lead, true))) continue;     // strict: a switch that can't be read is tried again
     // A hundred photos landing together ask a hundred times, and the first few answers cover the rest.
-    const s = await setRef(deps.db, leadId).get(), row = ((s.exists && s.data().photos) || {})[photoId];
-    const here = leadOf(after) === leadId;
-    if (row && here && !row.gone && !!row.on === L.isShared(after)) continue;
+    if (leadOf(after) === leadId) {
+      const sets = await readSets(deps.db, leadId), row = ((sets[jobOn(after)] || {}).photos || {})[photoId];
+      if (row && !row.gone && !!row.on === L.isShared(after)) continue;
+    }
     await sync(deps, leadId, lead);
     done.push(leadId);
   }
@@ -112,22 +149,29 @@ async function printUrl(deps, p, leadId) {
 }
 
 /**
- * null while the switch is off. → { all: [shared numbers], total, v, find({ id, url }) → { id, n, url } | null, signed }
+ * One job's shared photos. null while the switch is off.
+ * pick: the job's id, or the photos a paper asks for ([{ id, url }]), and then it is the job those shared photos are on.
+ * → { jobId, all: [shared numbers], total, v, orders, find({ id, url }) → { id, n, url } | null, signed, mixed }
  * signed: the printable addresses that are not a pipeline copy, which photo-report-gallery.js applyDetails would drop.
+ * mixed: the photos asked for are on more than one job, so no one set covers them.
  */
-async function shelf(deps, leadId, lead) {
+async function shelf(deps, leadId, lead, pick) {
   if (!(await isOn(deps, lead))) return null;
-  const { set, photos } = await sync(deps, leadId, lead), byId = new Map(), byUrl = new Map(), signed = new Set();
-  for (const p of photos) {
-    const row = set.photos[p.id];
-    if (!row || !row.on) continue;
-    const it = { id: p.id, n: row.s, url: await printUrl(deps, p, leadId) };
+  const { sets, photos, jobs } = await sync(deps, leadId, lead), ids = new Map(), urls = new Map(), signed = new Set();
+  const on = photos.filter((p) => ((sets[jobs.get(p.id)].photos || {})[p.id] || {}).on);
+  on.forEach((p) => { ids.set(p.id, p); [p.url].concat(Object.values(p.urls || {})).forEach((u) => { if (typeof u === 'string' && u) urls.set(u, p); }); });
+  const known = (x) => (x && (ids.get(x.id) || urls.get(x.url))) || null;
+  const asked = Array.isArray(pick) ? [...new Set(pick.map(known).filter(Boolean).map((p) => jobs.get(p.id)))] : [];
+  const jobId = asked[0] || (typeof pick === 'string' && ID_RE.test(pick) ? pick : L.homeJob(lead)), set = sets[jobId] || {};
+  const rows = new Map();
+  for (const p of on) {
+    if (jobs.get(p.id) !== jobId) continue;
+    const it = { id: p.id, n: set.photos[p.id].s, url: await printUrl(deps, p, leadId), caption: L.caption(p) };
     if (it.url && !isStripped(it.url)) signed.add(it.url);
-    byId.set(p.id, it);
-    [p.url].concat(Object.values(p.urls || {})).forEach((u) => { if (typeof u === 'string' && u) byUrl.set(u, it); });
+    rows.set(p.id, it);
   }
   const all = L.numbers(set);
-  return { all, total: all.length, v: set.v, signed, find: (x) => (x && (byId.get(x.id) || byUrl.get(x.url))) || null };
+  return { jobId, all, total: all.length, v: set.v || 0, orders: set.orders || 0, signed, mixed: asked.length > 1, find: (x) => { const p = known(x); return (p && rows.get(p.id)) || null; } };
 }
 
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -175,13 +219,24 @@ function stampReport(payload, sh) {
   };
 }
 
-const KINDS = { homeowner_report: 'Homeowner photo report', insurance_report: 'Insurance photo report', paid_packet: 'Paid-job packet' };
+const KINDS = { homeowner_report: 'Homeowner photo report', insurance_report: 'Insurance photo report', paid_packet: 'Paid-job packet', supplement_packet: 'Supplement packet' };
 
-/** Keep what a paper showed. path: the PDF's own file, which is how a link made from it later is matched. */
+/**
+ * Keep what a paper showed. path: the PDF's own file, which is how a link made from it later is matched. From here on
+ * the job's shared numbers are fixed. → false when they were put in a new order while the paper was being made, and
+ * then the paper shows numbers that mean other photos now and must not be handed over.
+ */
 async function recordPaper(deps, o) {
-  await papersOf(deps.db, o.leadId).add({
-    kind: o.kind, title: KINDS[o.kind] || 'Photos', setOf: o.leadId, v: o.shelf.v, set: o.shelf.all, nums: o.nums,
-    path: o.path, by: o.uid, at: FieldValue.serverTimestamp(),
+  const ref = setRef(deps.db, o.leadId, o.shelf.jobId);
+  return deps.db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), d = (s.exists && s.data()) || {};
+    if ((d.orders || 0) !== o.shelf.orders) return false;
+    if (s.exists && !d.usedAt) tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
+    tx.set(papersOf(deps.db, o.leadId).doc(), {
+      kind: o.kind, title: KINDS[o.kind] || 'Photos', jobId: o.shelf.jobId, v: o.shelf.v, set: o.shelf.all, nums: o.nums,
+      path: o.path, by: o.uid, at: FieldValue.serverTimestamp(),
+    });
+    return true;
   });
 }
 
@@ -200,24 +255,43 @@ async function isPaper(deps, leadId, path) {
 
 /** A report link's own photo list as it may be shown now: a photo taken back since the link was made is off the page. */
 async function trim(deps, leadId, gallery) {
-  const s = await setRef(deps.db, leadId).get(), rows = (s.exists && s.data().photos) || {};
-  return Object.assign({}, gallery, { items: gallery.items.map((it) => (rows[it.id] && rows[it.id].on ? it : Object.assign({}, it, { off: true }))) });
+  const sets = Object.values(await readSets(deps.db, leadId)), here = (it) => sets.some((x) => { const r = (x.photos || {})[it.id]; return r && r.on && r.s === it.n; });
+  return Object.assign({}, gallery, { items: gallery.items.map((it) => (here(it) ? it : Object.assign({}, it, { off: true }))) });
 }
 
-/** What a customer's page needs: number(photoId) → shared number or null, or null while the switch is off. */
-async function forPortal(deps, leadId, lead, docs) {
+/**
+ * What a customer's page shows. null while the switch is off.
+ * seen: a customer is looking, not us, and from then on the numbers on the page are fixed.
+ * → { of(photoId) → { n, j } | null, jobs: [{ id, title }] }: the photos in the shared sets and nothing else, each with
+ *   its number and its job's place in jobs, the current job first. If the records can't be read, the page still shows
+ *   only photos in a shared set (j -1), with no numbers.
+ */
+async function forPortal(deps, leadId, lead, docs, opts) {
+  if (!(await isOn(deps, lead).catch((e) => { logger.warn('[photoNumbers] switch not read', { leadId, err: e && e.message }); return false; }))) return null;
+  const shared = docs.map((d) => ({ ...d.data(), id: d.id })).filter(L.isShared);
   try {
-    if (!(await isOn(deps, lead))) return null;
-    const shared = docs.map((d) => ({ ...d.data(), id: d.id }));
-    const s = await setRef(deps.db, leadId).get();
-    let rows = (s.exists && s.data().photos) || {};
+    let sets = await readSets(deps.db, leadId);
+    const rowIn = (j, id) => { const r = (sets[j].photos || {})[id]; return r && r.on ? r : null; };
     // Shared a moment ago and not numbered yet.
-    if (shared.some((p) => L.isShared(p) && !(rows[p.id] && rows[p.id].on))) rows = (await sync(deps, leadId, lead)).set.photos;
-    return (id) => (rows[id] && rows[id].on ? rows[id].s : null);
+    if (shared.some((p) => !Object.keys(sets).some((j) => rowIn(j, p.id)))) sets = (await sync(deps, leadId, lead)).sets;
+    const shown = () => Object.keys(sets).filter((j) => L.numbers(sets[j]).length);
+    const fresh = opts && opts.seen ? shown().filter((j) => !sets[j].usedAt) : [];
+    if (fresh.length) {
+      // Fixed first and read again after, so an order set at this same moment is either on the page or refused.
+      await Promise.all(fresh.map((j) => setRef(deps.db, leadId, j).update({ usedAt: FieldValue.serverTimestamp() })));
+      sets = await readSets(deps.db, leadId);
+    }
+    const home = L.homeJob(lead), order = shown().sort((a, b) => (b === home) - (a === home) || (a < b ? -1 : 1));
+    const jobs = order.length < 2 ? order.map((id) => ({ id, title: '' })) : await Promise.all(order.map(async (id, i) => {
+      const s = await jobsOf(deps.db, leadId).doc(id).get(), t = String((s.exists && (s.data() || {}).title) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      return { id, title: t || 'Project ' + (i + 1) };
+    }));
+    return { jobs, of: (id) => { const j = order.findIndex((x) => rowIn(x, id)); return j === -1 ? null : { n: rowIn(order[j], id).s, j }; } };
   } catch (e) {
     logger.warn('[photoNumbers] the customer page has no numbers this time', { leadId, err: e && e.message });
-    return null;
+    const ids = new Set(shared.map((p) => p.id));
+    return { jobs: [], of: (id) => (ids.has(id) ? { n: 0, j: -1 } : null) };
   }
 }
 
-module.exports = { FLAG, TITLE, isOn, sync, touched, onPhotoWritten, shelf, stampReport, held, recordPaper, noteSent, isPaper, trim, forPortal, setRef };
+module.exports = { FLAG, TITLE, caption: L.caption, isOn, sync, setOrder, touched, onPhotoWritten, shelf, stampReport, held, recordPaper, noteSent, isPaper, trim, forPortal, setRef, setsOf, readSets };

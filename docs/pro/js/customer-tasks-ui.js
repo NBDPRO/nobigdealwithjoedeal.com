@@ -2061,6 +2061,7 @@ function photoDocToView(id, d) {
     isAnnotated: d.isAnnotated || false,
     sharedWithHomeowner: !!d.sharedWithHomeowner,
     sharedSet: d.sharedSet === true,
+    jobId: d.jobId || '',
     source: d.source || '',
     homeownerCaption: d.homeownerCaption || '',
     date: d.date,
