@@ -410,7 +410,7 @@
       // the real upload later and returns nothing — so we'd never learn the
       // new photo's id. Treat the stub as "not loaded" and load the real one.
       const real = () => window.PhotoEngine && !window.PhotoEngine.__nbdLazyPhotosStub
-        && typeof window.PhotoEngine.uploadFromFile === 'function';
+        && typeof window.PhotoEngine.uploadFiles === 'function';
       if (!real() && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
         await window.ScriptLoader.loadBundle('photos');
       }
@@ -418,23 +418,16 @@
         say('Photos are not available right now — add them from the customer page.');
         return;
       }
-      const done = [];
-      let failed = 0;
-      for (let i = 0; i < files.length; i++) {
-        say('Uploading ' + (i + 1) + ' of ' + files.length + '…');
-        try {
-          const p = await window.PhotoEngine.uploadFromFile(leadId, files[i], [], '');
-          if (p && p.id) done.push(p.id);
-        } catch (e) {
-          failed++;
-          console.warn('[estimate-v3] photo upload failed:', e);
-        }
-      }
+      const step = (i) => { if (i < files.length) say('Uploading ' + (i + 1) + ' of ' + files.length + '…'); };
+      step(0);
+      const r = await window.PhotoEngine.uploadFiles(leadId, files, { onEach: step });
+      const done = r.photos.map((p) => p && p.id).filter(Boolean);
       const a = v2();
       if (a && typeof a.reloadLeadPhotos === 'function') await a.reloadLeadPhotos();
       if (a && typeof a.includePhoto === 'function') done.forEach((id) => a.includePhoto(id));
       say((done.length ? done.length + ' photo' + (done.length === 1 ? '' : 's') + ' added to this estimate.' : '') +
-        (failed ? ' ' + failed + ' did not upload — try again with signal.' : ''));
+        (r.held || r.failed ? ' ' + window.PhotoEngine.pickedMessage({ held: r.held, failed: r.failed, memory: r.memory, error: r.error }).text
+          + (r.held ? ' Add ' + (r.held === 1 ? 'it' : 'them') + ' here once uploaded.' : '') : ''));
     } finally {
       if (btn) btn.disabled = false;
     }

@@ -73,18 +73,15 @@ group('The remove button carries the real index', () => {
 });
 
 group('The progress callback no longer dereferences a stale index', () => {
-  const i = BOOT.indexOf('bytesTransferred / snapshot.totalBytes');
-  const region = i === -1 ? '' : BOOT.slice(i, i + 900);
+  // Since 2026-12-29 the callback writes to the photo it was given, not to a
+  // place in the queue, so a queue that shrinks mid-upload cannot matter.
+  const i = BOOT.indexOf('onProgress: (sent, total) => {');
+  const region = i === -1 ? '' : BOOT.slice(i, i + 300);
   assert('found the progress callback', i !== -1);
-  assert('the queue slot is guarded before write',
-    /if \(window\._uploadQueue\?\.\[index\]\) window\._uploadQueue\[index\]\.progress = progress;/.test(region),
-    'kept to ONE line deliberately — smoke/crm.test.js:332 needs updateUploadPreviewItem(index) within 400 chars of the handler, and a three-line guard put it at 456');
-  // The guarded line legitimately CONTAINS the old text as its consequent, so
-  // a whole-file "substring absent" check can never pass. Assert per line
-  // instead: every write to that slot must sit behind the guard on its line.
+  assert('it writes the progress to its own photo',
+    /item\.progress = total \? \(sent \/ total\) \* 100 : 0;/.test(region), region);
   const writes = BOOT.split('\n').filter((l) => /_uploadQueue\[index\]\.progress\s*=/.test(l));
-  assert('at least one write exists (fixture sanity)', writes.length > 0);
-  assert('every write to the slot is guarded on its own line',
+  assert('any write by queue place is guarded on its own line',
     writes.every((l) => /if \(window\._uploadQueue\?\.\[index\]\)/.test(l)),
     'unguarded: ' + writes.filter((l) => !/if \(window\._uploadQueue\?\.\[index\]\)/.test(l)).map((l) => l.trim()).join(' | '));
 });

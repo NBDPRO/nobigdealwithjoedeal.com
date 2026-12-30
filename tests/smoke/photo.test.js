@@ -120,11 +120,13 @@ section('Image pipeline (Storage trigger → WebP variants → srcset)');
     /\burls:\s*generated\b/.test(pipeline)
     && /variantsGeneratedAt:[\s\S]{0,80}serverTimestamp\(\)/.test(pipeline));
 
-  // Upload write path: customer.html must persist storagePath so
-  // the trigger has something to query against.
-  assert('customer.html upload stores storagePath alongside url',
-    /storagePath:\s*storagePath/.test(customer)
-    && /const storagePath\s*=\s*`photos\/\$\{uid\}\/\$\{filename\}`/.test(customer));
+  // Upload write path: every picker writes its record through photo-engine.js,
+  // which must persist storagePath so the trigger has something to query against.
+  const engineSrc = read(path.join(PRO_JS, 'photo-engine.js'));
+  assert('the photo record stores storagePath alongside url',
+    /url: photoUrl,[\s\S]{0,300}storagePath: photoPath,/.test(engineSrc)
+    && /photoPath: `photos\/\$\{uid\}\/\$\{leadId\}\/\$\{uploadId\}_\$\{preset\}\.jpg`/.test(engineSrc)
+    && /PhotoEngine\.sendPicked\(/.test(customer));
 
   // Render path: <img srcset> helper present + used by both the
   // overview strip and the phase grid tiles.
@@ -192,9 +194,8 @@ section('Image pipeline: nested upload shapes (2026-08-16)');
   // above; pin the dashboard + photo-editor writers that joined in
   // the nested-shapes fix.
   const dashboardBoot = read(path.join(PRO_JS, 'dashboard-bootstrap.module.js'));
-  assert('dashboard _uploadPhoto uploads to a storagePath var and stamps it on the doc',
-    /const storagePath = `photos\/\$\{uid\}\/\$\{leadId\}\/\$\{Date\.now\(\)\}_\$\{safeName\}`/.test(dashboardBoot)
-    && /addDoc\(collection\(db,'photos'\),\s*\{leadId, url, name:file\.name, userId:uid, createdAt:serverTimestamp\(\),[\s\S]{0,400}\bstoragePath,/.test(dashboardBoot));
+  assert('dashboard _uploadPhotos hands its files to photo-engine.js (the storagePath writer above)',
+    /async function _uploadPhotos\(leadId, files\)[\s\S]{0,600}PhotoEngine\.uploadFiles\(leadId, files\)/.test(dashboardBoot));
 
   const editor = read(path.join(PRO_JS, 'photo-editor.js'));
   assert('photo-editor stamps storagePath on save-as (addDoc)',
