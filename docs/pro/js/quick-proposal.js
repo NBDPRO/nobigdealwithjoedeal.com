@@ -382,6 +382,7 @@
       rec.createdAt = window.serverTimestamp();
       how = await settle(window.setDoc(ref, rec));
     }
+    if (window.NBDEstimateRecord && !s.saved) window.NBDEstimateRecord.afterSave({ id: s.estId, prev: null, next: rec });
     s.saved = QQ.moneyKey(rec);
     if (how === 'queued') throw new Error('No signal. The proposal is saved on this phone and can be emailed once you are back online.');
     try { s.quote.ids.forEach(function (id) { window.JobTemplates.markUsed(id); }); } catch (e) { /* only orders the library */ }

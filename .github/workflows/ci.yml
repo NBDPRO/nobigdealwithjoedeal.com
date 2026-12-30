@@ -754,6 +754,15 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-photoexif-test 'node firestore-rules.photo-exif-fields.test.js'
+      # Finished-job lock (2026-12-29, flag jobLock): a record stamped jobLock is not edited or deleted by any client; payments, new photos, notes and claims still go through. Own files (positive controls inside).
+      - name: Run job-lock rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-joblock-test 'node firestore-rules.job-lock.test.js'
+      - name: Run job-lock storage rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only storage --project nbd-joblockst-test 'node storage-rules.job-lock.test.js'
       # Project-page consent tick (2026-11-09): leads/{id}.projectConsent, owner side only, {on, by, at}. Own file.
       - name: Run project-consent rules tests under emulator
         run: |

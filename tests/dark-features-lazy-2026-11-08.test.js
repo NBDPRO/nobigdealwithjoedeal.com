@@ -43,17 +43,22 @@ const FEATURES = {
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
+  reportsPage: ['reportspage', 'docs/pro/js/reports-page.js'], // 2026-12-29: tabs over the Reports page, and saved views
   weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
   qualifyLeads: ['qualifyleads', 'docs/pro/js/lead-qualify.js'], // 2026-12-21 (J-045): the four first-call questions and the lead sort
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
   roofCheckPhotos: ['roofcheck', 'docs/pro/js/roof-check-photos.js'], // 2026-12-28: the photos a roof check needs, by slope and part
+  jobPhotoLists: ['photolists', 'docs/pro/js/photo-lists-settings.js'], // 2026-12-29: six photo lists, and the company's own version of each
+  guidedHouseWalk: ['housewalk', 'docs/pro/js/house-walk.js'], // 2026-12-29: a guided walk around the outside of the house
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
   shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
-  reportsPage: ['reportspage', 'docs/pro/js/reports-page.js'], // 2026-12-29: tabs over the Reports page, and saved views
+  serviceAreaAndWindows: ['servicearea', 'docs/pro/js/service-area.js'], // 2026-12-29: how far away an online lead is
   subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
+  estimateRecord: ['estimaterecord', 'docs/pro/js/estimate-record.js'], // 2026-12-29: a signed estimate opens locked, and estimates keep a change log
+  fasterPhotos: ['photofast', 'docs/pro/js/photo-fast.js'], // 2026-12-29: picks that stay, GPS pill, nearby job, picked photos sorted by place
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -177,7 +182,11 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   vm.runInNewContext(read('docs/pro/js/tamko-load.js'), lw);
   const tr = lw.loads;
   ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
-  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations' && f !== 'reportsPage').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  const er = (B.estimaterecord || []).map(base);
+  ok('estimaterecord loads its sheet, the change order reader, the rules, then the screen', er.join() === 'css/estimate-record.css,js/change-order-paper.js,js/estimate-record-logic.js,js/estimate-record.js', er);
+  // A sheet a bundle brings is not also loaded by dashboard.html, so it is never fetched twice (2026-12-30; replaces a hand-kept list of names).
+  const sheets = new Set(require('./lib/src-kit').parseTags(read('docs/pro/dashboard.html')).$$('link').map((l) => path.basename(String(l.attrs.href || l.attrs['data-href'] || '').split('?')[0])));
+  ok('no bundle brings a sheet that dashboard.html already loads', sheets.size > 20 && Object.keys(FEATURES).every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s) || !sheets.has(path.basename(base(s))))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');

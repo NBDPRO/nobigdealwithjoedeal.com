@@ -108,6 +108,7 @@ textarea.tb-in { resize: vertical; line-height: 1.45; }
 
 /* ── fill form ───────────────────────────────────────────── */
 .tb-custs { display: flex; flex-direction: column; max-height: 340px; overflow-y: auto; }
+.tb-custs > * { flex-shrink: 0; } /* a two-line customer keeps its height; the list scrolls */
 .tb-cust { width: 100%; min-height: 46px; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--es-line); background: transparent; color: var(--es-ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .tb-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 1px solid var(--es-line); border-radius: 12px; padding: 8px 14px; }
 
