@@ -316,7 +316,7 @@
   function wpPageKey(lead) {
     var s = String((lead && lead.sourcePage) || '').trim();
     if (/^calcom:/i.test(s)) return 'Cal.com booking';
-    s = s.replace(/^page-form:/i, '');
+    s = s.replace(/^(?:page-form|message-box):/i, '');
     if (!s) {
       var col = WP_COLLECTION[lead && lead.publicLeadCollection];
       return '(page not recorded)' + (col ? ' · ' + col : '');

@@ -269,6 +269,8 @@
     }
     modal.innerHTML = _renderModalBody();
     _wireModalEvents(modal);
+    // The words on each line and the draft writer, with its flag on (supplement-writer.js).
+    if (window.NBDFlags?.enabled('supplementWriter')) window.ScriptLoader.load('/pro/js/supplement-writer.js?v=1').then(() => window.NBDSupplementWriter.attach(modal, _currentSupplement), () => {});
   }
 
   function _renderModalBody() {
@@ -848,6 +850,10 @@
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open({
           title: 'Supplement #' + _currentSupplement.version + ' — preview',
+          emailSubject: window.ClaimCore ? window.ClaimCore.emailSubject({
+            claimNumber: ins.claimNumber || pe.claimNumber || (pe.claim && pe.claim.number) || '',
+            address: pe.customerAddress || pe.address || '',
+          }, 'supplement ' + _currentSupplement.version) : '',
           html,
         });
       } else {

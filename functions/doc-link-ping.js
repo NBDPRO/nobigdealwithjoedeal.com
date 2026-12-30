@@ -65,6 +65,7 @@ async function applyBeacon(db, { token, viewId, kind, seconds, ua, nowMs }) {
     }
     if (lead.deleted === true || lead.isDeleted === true || !PO.tokenOwnerMatchesLead(tok, lead)) return { ok: false, reason: 'owner_mismatch' };
     if (view.botSuspect === true) return { ok: false, reason: 'bot_view' };
+    if (view.staffView === true) return { ok: false, reason: 'staff_view' };
 
     const dev = L.parseDevice(ua);
     const fetchedMs = L.ms(view.fetchedAt);
