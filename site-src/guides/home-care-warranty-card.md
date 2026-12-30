@@ -26,13 +26,13 @@ A roof rarely fails all at once. It wears at the edges: a lifted shingle, a clog
 :::
 
 > [!WARNING] Stay on the ground
-> Almost all of this list works from the yard with a pair of binoculars, or from inside the attic. If something needs a ladder or the roof, call or text me. The inspection is free.
+> Almost all of this list works from the yard with a pair of binoculars, or by looking into the attic only from its access opening. If something needs a ladder or the roof, call or text me. The inspection is free.
 
 ## Spring
 
 - [ ] Look up from the yard for missing, lifted or creased shingles after winter wind.
 - [ ] Watch a hard rain: water should leave the downspouts, not spill over the front of the gutters.
-- [ ] Check the attic on a sunny day for daylight or water stains around chimneys, vents and pipes.
+- [ ] On a sunny day, look into the attic only from its access opening for daylight or water stains around chimneys, vents and pipes.
 - [ ] Walk the siding for cracked, loose or warped panels, especially on the sunny side.
 
 ## Summer
@@ -44,7 +44,7 @@ A roof rarely fails all at once. It wears at the edges: a lifted shingle, a clog
 
 ## Fall
 
-- [ ] Clean the gutters once most leaves are down, then flush each downspout.
+- [ ] Have the gutters cleaned and the downspouts flushed once most leaves are down. Leave the ladder work to me.
 - [ ] Point downspouts at least four feet away from the foundation.
 - [ ] Look for sagging gutter runs or hangers pulling away from the fascia.
 - [ ] If the roof is 15 years or older, book an inspection before winter.
@@ -53,7 +53,7 @@ A roof rarely fails all at once. It wears at the edges: a lifted shingle, a clog
 
 - [ ] Watch the eaves for ice dams and heavy icicles: both point to heat escaping into the attic.
 - [ ] Never rake snow off the roof from a ladder.
-- [ ] Check the attic for frost on nail tips or damp insulation.
+- [ ] Look into the attic only from its access opening for frost on nail tips or damp insulation.
 - [ ] Keep downspout outlets clear so meltwater can drain.
 
 # After a storm
@@ -65,7 +65,7 @@ Hail and high wind leave clues you can see from the ground. Before anything gets
 - [ ] Siding cracked, chipped or holed on the side the storm came from.
 - [ ] New water stains on ceilings, or damp spots in the attic.
 
-Then call or text me. Whether insurance covers it depends on your policy and the damage. I document the damage with photos so you can decide whether to file a claim.
+Then call or text me. I document the damage with dated photos and write you a line-item estimate.
 
 # Your warranty, plainly
 

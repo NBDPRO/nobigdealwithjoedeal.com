@@ -163,13 +163,13 @@
       { icon: '🏠',  name: 'Roofing',         desc: 'Full replacements, repairs, and storm damage restoration' },
       { icon: '🧱',  name: 'Siding',          desc: 'Vinyl, fiber cement, LP SmartSide, and board & batten' },
       { icon: '🌧️', name: 'Gutters',         desc: 'Seamless gutters, guards, downspouts, and drainage' },
-      { icon: '🪟',  name: 'Windows & Doors', desc: 'Energy-efficient upgrades and storm damage replacement' },
+      { icon: '🪟',  name: 'Windows & Doors', desc: 'Energy-efficient upgrades and replacements' },
       { icon: '🎨',  name: 'Interior',        desc: 'Water damage repair, paint, drywall, flooring' },
-      { icon: '⛈️', name: 'Storm Damage',    desc: 'Damage inspection, photo documentation and a detailed repair estimate for your claim' }
+      { icon: '📸', name: 'Roof Checks',     desc: 'Roof check, photo documentation and a detailed repair estimate' }
     ],
     valueProps: [
       { icon: '🛡️', title: 'Warranty Protection',  desc: 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.' },
-      { icon: '📋',  title: 'Storm Damage Documentation', desc: 'We document the damage and give you a detailed repair estimate. You manage your claim, and we can meet your adjuster after you file.' },
+      { icon: '📋',  title: 'Storm Damage Documentation', desc: 'We document the damage and give you a detailed repair estimate. You manage your claim. If you ask us to, we can be at the home to point out the damage we documented.' },
       { icon: '⭐',  title: '5-Star Service',        desc: 'Exceptional service from first contact through final walkthrough and beyond.' },
       { icon: '💰',  title: 'Flexible Financing',    desc: 'Affordable monthly payments through our partnership with Acorn Finance.' }
     ],
