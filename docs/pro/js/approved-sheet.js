@@ -26,7 +26,7 @@
   async function pipeline() {
     if (!w._db && w.db) w._db = w.db;
     if (!w._auth && w.auth) w._auth = w.auth;
-    if (!w.InvoicePipeline) await w.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+    if (!w.InvoicePipeline) await w.ScriptLoader.load('js/invoice-pipeline.js?v=59');
     if (!w.InvoicePipeline) throw new Error('invoice code did not load');
     return w.InvoicePipeline;
   }
