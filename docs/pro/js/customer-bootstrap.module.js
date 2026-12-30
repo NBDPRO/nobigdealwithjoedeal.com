@@ -3916,7 +3916,9 @@ window.exportCustomerEstimate = async function(estimateId) {
     // tenant: a filename with no prefix at all is a different bug, and that
     // test encodes real product behaviour. This ordering strictly improves the
     // hydrated case and never regresses the unhydrated one.
-    const _estBase = `Estimate_${custName}_${estimateId.slice(0, 6)}.pdf`;
+    // A Quick Quote's file carries its quote number, as its paper does (J-135 A11).
+    const _estNo = est.type === 'quick_quote' ? window.NBDCustomerEstimatePdf.numberOf(est).replace(/[^A-Za-z0-9-]+/g, '-').slice(0, 60) : estimateId.slice(0, 6);
+    const _estBase = `Estimate_${custName}_${_estNo}.pdf`;
     const _estSync = _isNbd ? 'NBD' : (String(_b.docPrefix || '').replace(/[^A-Za-z0-9]+/g, '') || 'Estimate');
     let _estResolved = '';
     try {

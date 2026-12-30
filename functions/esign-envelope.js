@@ -777,7 +777,7 @@ exports.sendEstimateEnvelope = onCall(
         sellerAddress: KyLaw.contractorMailingAddress(profile),
         state: (j && j.state) || '',
         title: 'Roofing Contract',
-        estimateNumber: est.number || estimateId.slice(0, 8),
+        estimateNumber: est.number || (est.type === 'quick_quote' && est.quickQuote && est.quickQuote.number) || estimateId.slice(0, 8),
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
         lines: estimateLines(est, pickedLines),

@@ -599,6 +599,13 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
         profile ? { ['companyProfile/' + company]: profile } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
       return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).quote || {};
     };
+    {
+      // One quote number everywhere (J-135 A11): on the page before signing and after it.
+      const rec = Object.assign(QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'Gutters', price: '1350' }], number: 'NBD-0000-Q261230-X7K2' }), {}), { userId: REP, companyId: NBD, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) });
+      const numberOn = async (over) => { world({ 'estimates/q': Object.assign({}, rec, over) }, { companyId: NBD, stage: 'new' }, { companyId: NBD }); return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).number; };
+      const signed = { signedAt: ago(1), signedPrice: { at: ago(1), grandTotal: 1350, lineItems: rec.lineItems } };
+      ok('the page says the quote number, unsigned and signed', (await numberOn({})) === 'NBD-0000-Q261230-X7K2' && (await numberOn(signed)) === 'NBD-0000-Q261230-X7K2', [await numberOn({}), await numberOn(signed)]);
+    }
     const OH = { address: '1 Test St, Cincinnati, OH 45202', state: 'OH' };
     let q = await page(30000, OH, NBD);
     ok('NBD, Ohio, over $25,000: the 10% deposit, not half', /10% deposit \(\$3,000\.00\)/.test(q.terms) && !/50%/.test(q.terms), q.terms);
