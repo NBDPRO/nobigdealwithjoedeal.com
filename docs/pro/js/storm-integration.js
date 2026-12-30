@@ -268,7 +268,7 @@
               `We're offering free inspections to anyone affected by this storm event.`,
         bullets: [
           'Most homes have damage they can\'t see from the ground',
-          'We document everything for your insurance claim',
+          'We photograph the damage we find and give you a written repair estimate',
           'You file and own your claim. If you ask us to, we can be at the home to point out the damage we documented.'
         ],
         cta: `${company.phone}`,
@@ -282,12 +282,12 @@
       platform: 'facebook',
       text: `🏠 Homeowners in ${zoneName} — did you get hit by the ${eventType} on ${when}?\n\n` +
             `We're doing free roof inspections for everyone in the affected area. ` +
-            `We document the damage with photos. If you ask us to, we can be at the home to point out the damage we documented.\n\n` +
+            `We photograph the damage we find and give you a written repair estimate.\n\n` +
             `Local, fully insured, no out-of-state storm chasers.\n\n` +
             `📞 ${company.phone}\n` +
             `🌐 ${company.website}\n\n` +
             `#roofing #stormrepair #${zoneName.replace(/\s+/g, '')}`,
-      hashtags: ['roofing', 'stormrepair', 'insuranceclaim', 'Cincinnati'],
+      hashtags: ['roofing', 'stormrepair', 'Cincinnati'],
       imageRecommendation: 'wide-shot of storm damage or split before/after'
     };
 

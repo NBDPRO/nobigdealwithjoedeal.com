@@ -5797,8 +5797,9 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
 
   // Cache-bust: markup must load the upgraded palette.
   const dash = read(path.join(ROOT, 'docs/pro/dashboard.html'));
-  assert('dashboard loads command-palette v2+',
-    /js\/command-palette\.js\?v=([2-9]|\d{2,})/.test(dash));
+  assert('dashboard loads command-palette v2+ (through its starter, 2026-12-30)',
+    /js\/command-palette-boot\.js\?v=\d+/.test(dash)
+    && /\/pro\/js\/command-palette\.js\?v=([2-9]|\d{2,})/.test(read(path.join(ROOT, 'docs/pro/js/command-palette-boot.js'))));
 }
 
 section('Canonical estimate money reader ships with its consumers');

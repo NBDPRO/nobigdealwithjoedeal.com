@@ -875,6 +875,7 @@
       ${letterhead()}
       <h1 style="text-align:center;font-size:24px;color:${S};margin:24px 0 8px;">SUPPLEMENT REQUEST</h1>
       <p style="text-align:center;color:#666;font-size:13px;margin-bottom:28px;">Insurance Claim Supplemental Documentation</p>
+      <p style="font-size:14px;line-height:1.7;margin:0 0 24px;">This supplement documents the additional work and ${esc(C.name)}${/s$/i.test(C.name) ? "'" : "'s"} cost to perform it, including our overhead.</p>
 
       <div class="section">
         <div class="section-title">Claim Information</div>
@@ -2431,13 +2432,14 @@
     // and the "What to Expect" notes keep their prior hardcoded copy as fallback
     // so a blank field still yields a complete document.
     const insCarrier = esc(d.insCarrier);
+    const claimNumber = esc(d.claimNumber);
     const timeline = esc(d.timeline) || 'Timelines vary by insurer';
     const guideNotes = esc(d.guideNotes)
       || 'Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.';
 
     const steps = [
       { num:1, title:'Document the Damage', desc:'Take photos and video of all visible damage from multiple angles. Include wide shots and close-ups. Note the date and time of the storm.', icon:'📸' },
-      { num:2, title:'File Your Claim', desc:'Contact your insurance company to file a claim. Provide the date of loss, description of damage, and your policy number. Write down your claim number.', icon:'📞' },
+      { num:2, title:'Keep Your Claim Papers Together', desc:'Your insurer gave you a claim number when you submitted your claim. Keep it with your policy and every letter your insurer sends you.', icon:'📁' },
       { num:3, title:'Schedule Your Free Inspection', desc:'Call us to schedule a no-cost professional inspection. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
       { num:4, title:'The Adjuster’s Visit', desc:'Your insurance company will send an adjuster to assess the damage. If you ask us to, we can be at the home to point out the damage we documented.', icon:'🤝' },
       { num:5, title:'Review the Estimate', desc:'Once the insurance company issues its estimate, we compare it with our own repair estimate. If items are missing, we give you our estimate and supporting photos, and you decide what to send your insurer.', icon:'📋' },
@@ -2466,10 +2468,11 @@
         <h1 style="margin:0;color:#fff;font-size:28px;">YOUR INSURANCE CLAIM</h1>
         <h2 style="margin:8px 0 0;font-size:18px;color:${A};font-weight:400;">Step-by-Step Process Guide</h2>
         <p style="margin:16px 0 0;font-size:14px;opacity:0.9;max-width:500px;margin-left:auto;margin-right:auto;">
-          Filing an insurance claim can feel overwhelming. This guide walks you through every step
+          This guide is for after you have submitted a claim. It walks through what usually happens next,
           so you know what to expect. Your insurance company decides your claim; we are here to inspect, document and estimate the repair.</p>
         ${insCarrier ? `<div style="margin:16px 0 0;font-size:13px;color:#fff;opacity:0.92;">
-          Prepared for your claim with <strong>${insCarrier}</strong></div>` : ''}
+          Prepared for your claim with <strong>${insCarrier}</strong>${claimNumber ? ` &middot; Claim ${claimNumber}` : ''}</div>`
+          : (claimNumber ? `<div style="margin:16px 0 0;font-size:13px;color:#fff;opacity:0.92;">Claim ${claimNumber}</div>` : '')}
       </div>
 
       <div class="section">
@@ -2496,11 +2499,11 @@
         <div class="section-title">Common Questions</div>
         <div class="faq-item">
           <div class="faq-q">Will filing a claim raise my insurance rates?</div>
-          <div class="faq-a">Your insurance company and your policy decide that, and we cannot predict it. Your insurer or agent can tell you how a claim may affect your rates before you file.</div>
+          <div class="faq-a">Your insurance company and your policy decide that, and we cannot predict it. Your insurer or agent can tell you how a claim may affect your rates.</div>
         </div>
         <div class="faq-item">
           <div class="faq-q">What is my deductible?</div>
-          <div class="faq-a">Your deductible is the amount you pay out of pocket before insurance covers the rest. It is listed on your policy declarations page. We can help you locate it.</div>
+          <div class="faq-a">Your policy says what your deductible is and how it applies, and your insurer or agent can explain it. It is yours to pay, and we will never offer to pay, waive or rebate it.</div>
         </div>
         <div class="faq-item">
           <div class="faq-q">How long does the process take?</div>
@@ -2508,7 +2511,7 @@
         </div>
         <div class="faq-item">
           <div class="faq-q">What if the insurance estimate is too low?</div>
-          <div class="faq-a">We compare it line by line with our own estimate. If it does not cover the full scope of necessary repairs, we give you our estimate and supporting documentation. You manage your claim and decide what to send your insurer.</div>
+          <div class="faq-a">We can document and submit our scope and costs for the work. Any decision or dispute about the settlement of your claim is between you and your insurer. You decide what to send your insurer.</div>
         </div>
       </div>
 
