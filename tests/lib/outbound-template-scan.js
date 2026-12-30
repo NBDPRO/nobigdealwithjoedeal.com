@@ -48,6 +48,7 @@ const TEMPLATE_FILES = Object.freeze([
   'functions/review-ask-tenant-logic.js', // its fixed email words
   'functions/missed-call-reply-logic.js',
   'functions/missed-call-autotext.js',
+  'functions/missed-call-one-rule.js',
   'functions/storm-watch.js',
   'functions/storm-confirm.js',
   'functions/storm-report-email.js',
