@@ -58,6 +58,14 @@
  *   subCoverage         → subcoverage         (js/sub-coverage.js: where a sub's insurance falls short of what the
  *                                              company asks, beside the sub picker and in Sub paperwork,
  *                                              2026-12-28; the customer page loads it from production.js)
+ *   serviceAreaAndWindows → servicearea       (js/service-area.js: "about N miles away" on online leads outside the
+ *                                              service area, and its settings, 2026-12-29; the customer page loads it,
+ *                                              and js/arrival-window.js, from customer-tasks-ui.js)
+ *
+ *   estimateRecord      → estimaterecord      (js/change-order-paper.js, js/estimate-record-logic.js, js/estimate-record.js:
+ *                                              a signed estimate opens locked, estimates keep a change log, and
+ *                                              Catch up lists change orders on no invoice, 2026-12-29; the
+ *                                              customer page loads them from production.js)
  *   fasterPhotos        → photofast           (js/photo-fast.js: picks that stay from shot to shot, a GPS pill, the
  *                                              job near you, and picked photos sorted by where they were taken,
  *                                              2026-12-29; the customer page loads it from its photo picker)
@@ -107,6 +115,8 @@
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],
+    estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
+    servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1'],
     photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
@@ -130,6 +140,8 @@
     tamkoRegistrations: 'tamko',
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage',
+    estimateRecord: 'estimaterecord',
+    serviceAreaAndWindows: 'servicearea',
     fasterPhotos: 'photofast'
   };
   var requested = {};
