@@ -329,6 +329,11 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.store('put', 'leads/' + PAT + '/recordings/cfe-rec-1', Object.assign({ status: 'complete', recordedAt: new Date(T0 - 2 * 864e5), audioPath: 'audio/demo-owner/' + PAT + '/cfe-rec-1.webm', audioDurationSec: 61, summary: { overview: 'Walked the back slope together.' }, segments: [{ speaker: 'A', text: 'This is the back slope.' }] }, own));
     await s.go(PAT, '&folder=calls');
     await inView(s.pg);
+    // customer-calls.js leaves the sample account alone (its own address check), so it is run here by hand, the check widened
+    const reader = fs.readFileSync(path.join(__dirname, '../docs/pro/js/customer-calls.js'), 'utf8'), widened = reader.replace('\\/pro\\/customer(', '\\/pro\\/explore\\/customer(');
+    ok('the page\'s own call reader can be run on the sample customer', widened !== reader);
+    await s.pg.evaluate(() => { delete window.__NBD_LOADED['customer-calls']; });
+    await s.pg.evaluate(widened);
     await s.pg.evaluate(() => { const n = 8000, b = new DataView(new ArrayBuffer(44 + n)), w = (o, x) => x.split('').forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); return import('/assets/vendor/firebase/10.12.2/firebase-storage.js').then((S) => S.uploadBytes(S.ref(S.getStorage(), 'calls/demo-owner/cube-acr/cfe-call-1.wav'), new Blob([b.buffer], { type: 'audio/wav' }))).then(() => 1); });
     await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length >= 3, null, { timeout: 30000 });
     ok('Calls lists the calls and the recording, every one INTERNAL', (await rows()).length === 3 && (await rows()).every((r) => / INTERNAL$/.test(r)), (await rows()).join(' | '));
