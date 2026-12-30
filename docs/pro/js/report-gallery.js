@@ -8,6 +8,8 @@
   'use strict';
   var doc = root && root.document;
   if (!doc) return;
+  var link = doc.querySelector('meta[name="nbd-report-token"]');
+  if (link && root.NBDViewBeacon) root.NBDViewBeacon.page('report', link.getAttribute('content')); // time on screen (J-129)
   var tiles = Array.prototype.slice.call(doc.querySelectorAll('[data-rg]')), at = -1, big = null, opener = null, startX = null, startY = 0;
   if (!tiles.length) return;
 

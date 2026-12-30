@@ -65,6 +65,7 @@ const PortalPay = require('./portal-pay');
 const PRep = require('./portal-rep');
 const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const { reencodePhoto } = require('./photo-reencode');
 const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
@@ -1500,6 +1501,8 @@ exports.getHomeownerPortalView = onRequest(
     // response below — after it, Cloud Run throttles the CPU and these writes
     // (and the view alert) could be lost.
     const pendingWrites = [];
+    // Our own look (a Preview link, or any link opened where we are signed in to the CRM) is not the customer's.
+    const staffLook = VK.isStaffView(req, tok, lead);
     pendingWrites.push(tokRef.update(!countsAsOpen
       ? { lastSeenAt: FieldValue.serverTimestamp() }
       : { uses: FieldValue.increment(1), lastOpenAt: FieldValue.serverTimestamp(), lastSeenAt: FieldValue.serverTimestamp() }
@@ -1516,7 +1519,7 @@ exports.getHomeownerPortalView = onRequest(
     // the LEAD doc too, on a genuine open only, so those three consumers can
     // read it for free off the same lead object they already have loaded —
     // no new query, no new subscription.
-    if (!isPoll && tok.purpose !== 'preview') {
+    if (!isPoll && !staffLook) {
       pendingWrites.push(db.doc(`leads/${tok.leadId}`).update({ lastPortalOpenAt: FieldValue.serverTimestamp() }).catch(() => {}));
       // 2026-10-03: also stamp lead.lastViewedAt and — when Jo has sent this
       // homeowner something (lastSharedAt / sharedDocId) — the ONE
@@ -2793,7 +2796,7 @@ exports.getPortalMessages = onRequest(
 
       // Mark unread rep messages as read by the homeowner. Best-effort.
       // A rep's own Preview loads this same thread; the rep is not the homeowner, so a preview token stamps nothing.
-      if (repMessageRefs.length > 0 && tok.purpose !== 'preview') {
+      if (repMessageRefs.length > 0 && !VK.isStaffView(req, tok)) {
         try {
           const batch = db.batch();
           repMessageRefs.forEach(ref => batch.update(ref, { readByRecipient: true }));
@@ -2931,7 +2934,7 @@ exports.getEstimateForView = onRequest(
     // FIRST view so the W92 engagement tier doesn't churn, but
     // viewCount + lastViewedAt update on every view to power the
     // W57 almost-there-widget's "viewed 3x today" multi-view signal.
-    const isPreviewTok = tok.purpose === 'preview';
+    const isPreviewTok = VK.isStaffView(req, tok, tokLead);
     try {
       const update = {
         lastViewedAt: FieldValue.serverTimestamp(),

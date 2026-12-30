@@ -133,6 +133,7 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
   const dev = L.parseDevice(ua);
   const bot = L.isBot(ua);
   const viewId = newViewId();
+  const staffView = require('./viewer-kind').isStaffView(req, tok, lead);
   const writes = [
     db.doc('leads/' + tok.leadId + '/docViews/' + viewId).set({
       tokenRef: token.slice(0, 10),
@@ -145,14 +146,16 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
       pings: 0,
       device: dev.device, os: dev.os, browser: dev.browser,
       botSuspect: bot,
+      // Our own look: docLinkPing counts nothing on this row (viewer-kind.js).
+      ...(staffView ? { staffView: true } : {}),
       companyId: tok.companyId,
       ownerUid: tok.ownerUid,
       expireAt: Timestamp.fromMillis(now + L.VIEW_TTL_DAYS * L.DAY_MS),
     }).catch((e) => logger.warn('[docLink] view row failed', { msg: e && e.message })),
-    db.doc('report_share_tokens/' + token).update({
+    staffView ? null : db.doc('report_share_tokens/' + token).update({
       fetchCount: FieldValue.increment(1), lastFetchedAt: FieldValue.serverTimestamp(),
     }).catch(() => {}),
-  ];
+  ].filter(Boolean);
   await awaitBriefly(writes);
   const exp = L.ms(tok.expiresAt);
   html(res, 200, L.shellHtml({

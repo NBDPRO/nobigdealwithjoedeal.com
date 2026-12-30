@@ -223,6 +223,7 @@ function load(db, storage, extraStubs) {
     './deposit-plan-view': require(path.join(FN, 'deposit-plan-view.js')),
     './cancel-window': require(path.join(FN, 'cancel-window.js')),
     './cancel-notice-pdf': require(path.join(FN, 'cancel-notice-pdf.js')),
+    './viewer-kind': require(path.join(FN, 'viewer-kind.js')),
     './send-window': require('./lib/send-window-open'), // the customer window is tested in send-window-2026-11-22
     './integrations/heartbeat': { onSchedule: (o, h) => { const f = async () => h(); f.__options = o; return f; } },
   };
@@ -687,6 +688,7 @@ const tokenFor = (db, envelopeId, signerId) => {
       './cancel-window': require(path.join(FN, 'cancel-window.js')),
       './deal-packet-logic': require(path.join(FN, 'deal-packet-logic.js')),
       './photo-reencode': { reencodePhoto: async (x) => x },
+      './viewer-kind': require(path.join(FN, 'viewer-kind.js')),
       './await-briefly': require(path.join(FN, 'await-briefly.js')),
       './portal-after-signing': require(path.join(FN, 'portal-after-signing.js')),
       './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
