@@ -26,6 +26,9 @@ textarea.ab-input { resize: vertical; }
 .ab-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 14px; cursor: pointer; }
 .ab-switch input { width: 22px; height: 22px; accent-color: var(--orange, #BD5728); }
 .ab-tools { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; border: 1px solid var(--br); border-radius: 8px; padding: 6px; }
+/* A scrolling column list shrinks its rows before it scrolls. min-height: 44px let every row
+   go down to 44px, so the descriptions printed over each other (Joe, 2026-12-29). */
+.ab-tools > * { flex-shrink: 0; }
 .ab-tool { display: flex; gap: 10px; align-items: flex-start; padding: 8px 4px; min-height: 44px; cursor: pointer; font-size: 13px; }
 .ab-tool input { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 1px; accent-color: var(--orange, #BD5728); }
 .ab-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--orange, #BD5728); }

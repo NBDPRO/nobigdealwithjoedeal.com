@@ -226,6 +226,7 @@
     if (!engine() && root.ScriptLoader) await root.ScriptLoader.loadBundle('photos');
     if (!engine()) throw new Error('the photo uploader did not load');
     const p = await engine().uploadFromFile(lead, file, ['material_sample'], 'Shingle wrapper');
+    if (p && p.held) { S.said = 'No signal. The photo is saved on this phone. Once it uploads, choose it from this customer\'s photos.'; return; }
     if (!p || !p.id) throw new Error('the photo did not upload');
     // Someone opened another customer meanwhile: the photo is on the right job, the answer waits there.
     if (cp().leadId !== lead) return;
