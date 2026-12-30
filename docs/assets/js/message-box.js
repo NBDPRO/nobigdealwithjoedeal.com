@@ -67,7 +67,7 @@
           '<label class="nmb-field"><span>Address (optional)</span><input id="nmbAddr" type="text" name="street-address" autocomplete="street-address" maxlength="500"></label>' +
           // Honeypot, named nbd_hp like every other form (a field named "website" gets autofilled).
           '<input class="nmb-hp" id="nmbHp" type="text" name="nbd_hp" tabindex="-1" autocomplete="off" aria-hidden="true">' +
-          '<label class="sc-consent"><input type="checkbox" id="nmb-consent"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my request, including my results, appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>' +
+          '<label class="sc-consent"><input type="checkbox" id="nmb-consent" data-consent-version="tcpa-v4-2026-12-29"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my request, including my results, appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>' +
           '<button type="submit" class="nmb-send" id="nmbSend">Send message</button>' +
         '</form>' +
       '</div>';
@@ -154,6 +154,7 @@
       return;
     }
     // Consent is to "the number above": with no number there is nothing to agree to.
+    var consentEl = document.getElementById('nmb-consent');
     var consent = !!v.phone && document.getElementById('nmb-consent').checked === true;
     // The gateway keeps first and last name apart; a one-word name is a first name.
     var parts = v.name.split(/\s+/);
@@ -161,6 +162,8 @@
       firstName: parts[0], lastName: parts.slice(1).join(' '), email: v.email, address: v.address, message: v.message,
       nbd_hp: $('nmbHp').value,
       tcpaConsent: consent === true,
+      // Which wording this copy of the form showed (tcpa-consent.js consentVersionShown).
+      tcpaConsentShown: consentEl.getAttribute('data-consent-version'),
       source: 'message-box:' + (window.location.pathname || '/')
     };
     if (v.phone) fields.phone = v.phone;
