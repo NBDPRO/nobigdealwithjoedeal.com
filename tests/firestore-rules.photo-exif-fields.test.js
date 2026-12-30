@@ -96,8 +96,8 @@ async function run() {
 
   // Soft metal and test square on a photo (2026-12-29, flag photoSoftMetal): the browser may write only the
   // signed-in person's own uid and the server's time, and a whole number.
-  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'photos/M1'), { userId: 'rep1', companyId: 'co-a', leadId: 'LR', url: 'https://dl.example/x' }); });
-  const M1 = (db) => doc(db, 'photos/M1');
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'photos/SM1'), { userId: 'rep1', companyId: 'co-a', leadId: 'LR', url: 'https://dl.example/x' }); });
+  const M1 = (db) => doc(db, 'photos/SM1');
   const metal = (extra) => ({ softMetal: Object.assign({ part: 'gutter', seen: ['dents', 'scrapes'], by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
   const square = (extra) => ({ testSquare: Object.assign({ marks: 7, slope: 'Front', widthFt: 10, heightFt: 10, by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
   await check('soft metal: the photo\'s owner CAN save it', 'allow', updateDoc(M1(rep), metal()));
@@ -117,6 +117,20 @@ async function run() {
   await check('a viewer CANNOT save a count', 'deny', updateDoc(M1(vera), square({ by: 'vera' })));
   await check('clearing a count CAN save', 'allow', updateDoc(M1(rep), { testSquare: null, softMetal: null }));
   await check('a new photo CANNOT carry a count in somebody else\'s uid', 'deny', addDoc(collection(rep, 'photos'), Object.assign(customerDoc('rep1', 'LR'), square({ by: 'mike' }))));
+
+  // ── The first file under a marked-up photo (2026-12-29) ──
+  const seed = (id, extra) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'photos/' + id), Object.assign(engineDoc('co-a', 'L1'), extra || {})));
+  const markup = (n) => ({ url: 'https://dl.example/m' + n, storagePath: 'photos/co-a/L1/photo_' + n + '.jpg', isAnnotated: true });
+  const first = { originalUrl: 'https://dl.example/x', originalStoragePath: 'photos/co-a/L1/u_standard.jpg' };
+  await seed('M1', { originalSha256: 'a'.repeat(64), originalBytes: 10, jobId: 'j1' });
+  await check('first markup CAN name the clean original', 'allow', updateDoc(doc(solo, 'photos/M1'), Object.assign(markup(1), first)));
+  await check('a later markup CAN save when it leaves the original alone', 'allow', updateDoc(doc(solo, 'photos/M1'), markup(2)));
+  await check('a later markup CANNOT replace the original', 'deny',
+    updateDoc(doc(solo, 'photos/M1'), Object.assign(markup(3), { originalUrl: 'https://dl.example/m2', originalStoragePath: 'photos/co-a/L1/photo_2.jpg' })));
+  await check('the owner CANNOT change the fingerprint', 'deny', updateDoc(doc(solo, 'photos/M1'), { originalSha256: 'b'.repeat(64) }));
+  await check('the owner CAN move a photo to another of the customer\'s jobs', 'allow', updateDoc(doc(solo, 'photos/M1'), { jobId: 'j2' }));
+  await check('an ordinary edit on a photo with none of these fields still saves', 'allow', updateDoc(doc(solo, 'photos/P1'), { description: 'north slope' }));
+  await check('a new photo CANNOT arrive with its own fingerprint', 'deny', setDoc(doc(solo, 'photos/P9'), engineDoc('co-a', 'L1', { originalSha256: 'c'.repeat(64) })));
 
   await env.cleanup();
   const bad = results.filter((r) => !r.ok);

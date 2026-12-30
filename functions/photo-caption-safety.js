@@ -30,10 +30,15 @@
  * A count of hits is evidence an adjuster can challenge, so only a person who
  * counted them may write one (docs/pro/js/photo-soft-metal.js). Always on.
  *
- * Pure, no deps. Used by photo-vision.js on fresh AND cached suggestions, and
+ * Pure; its only dependency is claim-wording-filter.js (the shared rules). Used by photo-vision.js on fresh AND cached suggestions, and
  * the count filter by handlers/photo.js on the deep analysis.
  */
 'use strict';
+
+// Matching arguments (Joe: claims work never argues "matching") come from the
+// one shared rule set, so the caption gate and the papers cannot drift apart.
+const { scanText, PAPER_RULES } = require('./claim-wording-filter');
+const arguesMatching = (s) => scanText(s, PAPER_RULES).some((h) => /^matching-/.test(h.rule));
 
 // Any of these in a caption sentence means the sentence is about the claim,
 // not the photo.
@@ -61,14 +66,14 @@ function sentences(text) {
  */
 function safeCaption(text) {
   if (typeof text !== 'string') return '';
-  if (!CLAIM_VOCAB.test(text) && !REPRESENT.test(text)) return text;
-  const kept = sentences(text).filter((s) => !CLAIM_VOCAB.test(s) && !REPRESENT.test(s));
+  if (!CLAIM_VOCAB.test(text) && !REPRESENT.test(text) && !arguesMatching(text)) return text;
+  const kept = sentences(text).filter((s) => !CLAIM_VOCAB.test(s) && !REPRESENT.test(s) && !arguesMatching(s));
   return kept.join('').trim();
 }
 
 /** True when the text contains claim talk (for tests and audits). */
 function hasClaimTalk(text) {
-  return typeof text === 'string' && (CLAIM_VOCAB.test(text) || REPRESENT.test(text));
+  return typeof text === 'string' && (CLAIM_VOCAB.test(text) || REPRESENT.test(text) || arguesMatching(text));
 }
 
 // ── Counts of hits ─────────────────────────────────────────────────────

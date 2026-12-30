@@ -126,6 +126,14 @@ section('B. on-screen quote');
   ok('another company: its partner, not Acorn', /Financing is through Example Lending Co/.test(text(other)) && !/Acorn/.test(text(other)));
   ok('the switch on: nothing banned anywhere on the quote', !BANNED.test(text(onT)) && !BANNED.test(t1), (text(onT) + t1).match(BANNED));
   const fin = loadFin(Object.assign({}, base, { showMonthlyPaymentLine: true }));
+  // Joe, 2026-12-29 ("Keep it off"): never on an insurance quote, a Kentucky claim priced in Cash included.
+  const ins = Object.assign({}, est, { mode: 'insurance' });
+  const KY_EST = Object.assign({}, est, { mode: 'cash', depositPlan: { rule: 'insurance-ky', kyHold: true, totalCents: 1825000 } });
+  const fin0 = () => loadFin(Object.assign({}, base, { showMonthlyPaymentLine: true }));
+  const insT = fin0().formatRetailQuote(ins, fmT).html, ins1 = fin0().formatSingleQuote(ins, fm1).html;
+  ok('on, insurance: no line and no note, on either quote', ren(insT) && ren(ins1) && !/As low as|Not an offer of credit/.test(text(insT) + text(ins1)));
+  ok('on, a claim held for Kentucky but priced in Cash: nothing', fin0().financeFor(18250, KY_EST, fm1) === '');
+  ok('on, cash: still there when the estimate says so', fin0().financeFor(18250, Object.assign({}, est, { mode: 'cash' }), fm1) !== '');
   ok('financeFor / financeNote follow the switch', fin.financeFor(18250) === S.monthlyLine(onAcorn, 18250) && fin.financeNote() === S.monthlyNote(onAcorn)
     && loadFin(base).financeFor(18250) === '' && loadFin(base).financeNote() === '');
 }
@@ -152,6 +160,9 @@ section('C. server PDF payload + estimate.hbs');
   const onS = T.buildEstimatePayload('single-quote', e, m1), onT = T.buildEstimatePayload('retail-quote', e, mT);
   ok('on, single price: the line under the total and the note', onS.totalPayLine === S.monthlyLine(onAcorn, 18250) && onS.financeNote === S.monthlyNote(onAcorn), JSON.stringify([onS.totalPayLine, onS.financeNote]));
   ok('on, packages: each card its own line, no total line, the note once', onT.totalPayLine === null && onT.tierList.every((t) => /^As low as /.test(t.payLine)) && onT.financeNote === S.monthlyNote(onAcorn));
+  const eI = Object.assign({}, e, { mode: 'insurance' });
+  const iS = T.buildEstimatePayload('single-quote', eI, m1), iT = T.buildEstimatePayload('retail-quote', eI, mT);
+  ok('on, insurance: nothing in the payload', iS.totalPayLine === null && iS.financeNote === null && iT.financeNote === null && (iT.tierList || []).every((t) => !t.payLine), JSON.stringify([iS.totalPayLine, iT.financeNote]));
   win.EstimateFinalization = loadFin(Object.assign({}, onAcorn, { financePartner: '' }));
   const np = T.buildEstimatePayload('single-quote', e, m1);
   ok('on + no partner: nothing in the payload', np.totalPayLine === null && np.financeNote === null);

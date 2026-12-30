@@ -55,6 +55,8 @@ function loadEnv() {
     setTimeout, clearTimeout, Date, Math, JSON,
   };
   vm.runInNewContext(SRC_ESTCFG, sandbox, { filename: 'estimate-config.js' });
+  // The docgen bundle loads the claim-wording filter first (2026-12-29).
+  vm.runInNewContext(fs.readFileSync(path.join(DG_DIR, 'claim-wording-filter.js'), 'utf8'), sandbox, { filename: 'claim-wording-filter.js' });
   vm.runInNewContext(SRC_DOCGEN, sandbox, { filename: 'document-generator.js' });
   vm.runInNewContext(SRC_TEMPLATES, sandbox, { filename: 'document-generator-templates.js' });
   vm.runInNewContext(SRC_PREFLIGHT, sandbox, { filename: 'doc-preflight.js' });
