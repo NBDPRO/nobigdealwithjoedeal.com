@@ -2302,11 +2302,26 @@
   let _lastCreated = null;
   function lastCreated() { return _lastCreated; }
 
+  // Why a roof package price must not go out, or '' (Joe, 2026-12-29; the rule
+  // is EstimateBuilderV2.ratesStop). Templates priced line by line use no package rate.
+  function ratesStop(resolved, askAgain) {
+    const eng = perSqEngine();
+    if (!resolved || !(resolved.perSq || resolved.garageRetail != null) || !eng || typeof eng.ratesStop !== 'function') return '';
+    return eng.ratesStop({ retry: askAgain === true });
+  }
+
   async function createEstimate(selection, opts) {
     opts = opts || {};
     const resolved = resolveSelection(selection, opts);
     if (!resolved.totals) {
       throw new Error('[JobTemplates] resolve failed: ' + resolved.warnings.join('; '));
+    }
+    // The company's own package rates were not read: refused, never saved at the starters.
+    const ratesOff = ratesStop(resolved, true);
+    if (ratesOff) {
+      const err = new Error('[JobTemplates] company rates not read');
+      err.ratesOff = ratesOff;
+      throw err;
     }
     // A line with no cost-book entry and no typed $/unit resolves at $0
     // (costUnset). Saving it put "10 EA = $0" on a customer estimate (Dec 10
@@ -2572,6 +2587,7 @@
     upgradeOffers,
     applyUpgrades,
     createEstimate,
+    ratesStop,
     lastCreated,
     insertIntoV2,
     applyMemberDiscount,
