@@ -352,6 +352,27 @@ function calcEstimateTotalCents(sq, tier, addOns, opts) {
   return _applyJobMin(_roundNearest25(subtotalCents + taxCents));
 }
 
+// Why this older builder must not price a package, or '' (Joe, 2026-12-29).
+// It only knows the starter rates above and never reads the company's saved
+// ones, so reopening an old estimate re-priced it at them with no warning.
+// Stopped when the company's rates were not read, and when they were read and
+// this package's saved rate is not the one this builder would charge.
+const CLASSIC_RATES_STOP = 'This quote is stopped: this older builder does not use your saved roof prices. Start it again in the Estimate Builder.';
+function classicRatesStop(tier, askAgain) {
+  const B = window.EstimateBuilderV2;
+  const cp = (window._companyProfile && window._companyProfile.pricing) || {};
+  const t = TIER_RATES[tier] ? tier : 'better';
+  if (B && typeof B.ratesStop === 'function') {
+    const unread = B.ratesStop({ retry: askAgain === true });
+    if (unread) return unread;
+  } else if (typeof window._loadCompanyProfile === 'function' && window._companyProfileLoaded !== true && !(Number((cp.tierRates || {})[t]) > 0)) {
+    return CLASSIC_RATES_STOP;   // the Estimate Builder's engine did not load: the same test, asked here
+  }
+  const own = (B && typeof B.effectiveTierRates === 'function') ? B.effectiveTierRates() : (cp.tierRates || {});
+  return Number(own[t]) > 0 && Number(own[t]) !== Number(TIER_RATES[t]) ? CLASSIC_RATES_STOP : '';
+}
+window.classicRatesStop = classicRatesStop;
+
 /** @deprecated Use EstimateBuilderV2.calculateAllTiers — see docs/dev/estimate-engines-audit.md */
 function calcTierPrices() {
   _warnDeprecatedOnce('calcTierPrices', 'EstimateBuilderV2.calculateAllTiers');
@@ -400,9 +421,14 @@ function calcTierPrices() {
   const setPrice = (id, cents) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = '$' + _fromCents(cents).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    el.textContent = cents == null ? '—' : '$' + _fromCents(cents).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
   };
-  TIER_ORDER.forEach((t) => setPrice('price-' + t, tierCents[t]));
+  TIER_ORDER.forEach((t) => {
+    const off = !!classicRatesStop(t);
+    setPrice('price-' + t, off ? null : tierCents[t]);
+    const rateEl = document.getElementById('rate-' + t);
+    if (rateEl) rateEl.hidden = off;
+  });
 }
 
 // Step 3 package cards — one per tier in TIER_ORDER, built from
@@ -426,7 +452,9 @@ function renderTierCards() {
     const blurb = (_NBD_CFG && typeof _NBD_CFG.tierWarrantyBlurb === 'function') ? _NBD_CFG.tierWarrantyBlurb(t) : '';
     card.appendChild(div('tier-badge tier-' + t, t.charAt(0).toUpperCase() + t.slice(1)));
     card.appendChild(div('tier-name', tierLabel(t)));
-    card.appendChild(div('tier-items', '$' + TIER_RATES[t] + '/SQ' + (blurb ? ' · ' + blurb : '')));
+    const rate = div('tier-items', '$' + TIER_RATES[t] + '/SQ' + (blurb ? ' · ' + blurb : ''));
+    rate.id = 'rate-' + t;
+    card.appendChild(rate);
     const price = div('tier-price', '—');
     price.id = 'price-' + t;
     card.appendChild(price);
@@ -577,6 +605,13 @@ function buildReview() {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+  // The company's rates are not in this price: say so in place of the review.
+  const ratesOff = classicRatesStop(selectedTier);
+  if (ratesOff) {
+    reviewEl.innerHTML = `<div class="erx-w700-corange-mb8px" role="alert" data-rates-off>${esc(ratesOff)}</div>
+      <div class="erx-fs12px-cm">${esc(addr)} · ${esc(owner)}${window._editingEstimateId ? '. The price it was saved at is still in your estimates list.' : ''}</div>`;
+    return;
+  }
   // reviewEl resolved at top of buildReview (early-exit guard).
   // 2026-11-17: the Internal View margin is measured before sales tax, on the
   // price the customer pays, and banded against the COMPANY's floor and target
@@ -771,6 +806,8 @@ async function saveEstimate() {
   if(_savingEstimate) return;
   if (estData.readOnly || _refuseOldEdit()) return;
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
+  const ratesOff = classicRatesStop(selectedTier, true);
+  if (ratesOff) { showToast(ratesOff, 'error'); return; }
 
   // Which customer is this estimate for? From the link in the address bar, a
   // Quick Measure import or an estimate that already has one, it is known.
@@ -911,6 +948,8 @@ async function saveEstimate() {
 // data-action="call" data-fn="exportEstimate" and discard the return value.
 async function exportEstimate() {
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
+  const ratesOff=classicRatesStop(selectedTier,true);
+  if(ratesOff){showToast(ratesOff,'error');return;}
   const d=estData;
   // A row saved with no total (an old estimate, old-estimate-view.js) prints none.
   const fmt=n=>n==null?'':'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});

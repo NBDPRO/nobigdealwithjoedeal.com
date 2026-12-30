@@ -3647,8 +3647,17 @@
     paintModal();
   }
 
+  // Why the roof package on screen must not go out, or '' (the company's own
+  // rates were not read, 2026-12-29). Asked before the proposal is previewed,
+  // sent or saved.
+  function ratesOffNow() {
+    var JT = engine();
+    return JT && typeof JT.ratesStop === 'function' ? JT.ratesStop(resolveCurrent(), true) : '';
+  }
   function goPreview() {
     if (permitOpen()) return;
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { toast(ratesOff, 'error'); return; }
     state.step = 'preview';
     state.createErr = '';
     paintModal();
@@ -3767,6 +3776,8 @@
     }
     // A line nobody has priced cannot be saved (createEstimate refuses it), so say so
     // before the customer card asks who the estimate is for: no answer there can change it.
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { showCreateErr(ratesOff); return; }
     var unpricedNow = unpricedNames(resolveCurrent());
     if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
@@ -3856,6 +3867,7 @@
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
         if (!upErr && !noPrice && e && e.belowCrewFloor) { belowFloorRefused(e.belowCrewFloor); return; }
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
+          : e && e.ratesOff ? e.ratesOff
           : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
@@ -4091,6 +4103,8 @@
         warranty: warrantyNoYears(warrantySentence(res)),
         floorNote: floor && floor.on && floor.below && MF && typeof MF.canSeeCosts === 'function' && MF.canSeeCosts() ? belowFloorFacts(floor) : '',
         belowFloor: !!(floor && floor.on && floor.below),
+        // Why this price must not be shown to a customer, or '' (company rates not read).
+        ratesOff: JT && typeof JT.ratesStop === 'function' ? JT.ratesStop(res) : '',
         // The squares a house was billed at when the company's minimum applied, so the paper says so.
         minSq: res.perSq && res.perSq.minSqApplied ? Math.round(res.perSq.sq * 100) / 100 : 0,
         // A garage billed beside its house: the squares it was billed at and its own price.
@@ -4105,6 +4119,8 @@
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { showCreateErr(ratesOff); return; }
     var upgNow = upgModel(resolveCurrent());
     if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
     var paper = state.lastPaper;

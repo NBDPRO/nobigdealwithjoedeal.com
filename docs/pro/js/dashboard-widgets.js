@@ -739,6 +739,7 @@ function viewEstimate(id) {
   requestAnimationFrame(() => {
     buildReview();
     showEstStep(4);
+    if (window.classicRatesStop?.(selectedTier)) return;   // the review says why
     if (isLegacyClassic && savedGrandTotal > 0) {
       // estData.grandTotal is the recomputed value; if it shifted, warn.
       const recomputed = Number(estData.grandTotal || 0);
