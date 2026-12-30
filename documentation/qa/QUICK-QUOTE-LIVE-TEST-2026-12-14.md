@@ -280,10 +280,10 @@ actual cost, so the fee is now the lower of the two. Switched off: flag
   before the switch or a rate change stops working if its fee is no longer right.
 - **Unchanged.** No fee on debit or prepaid cards, no link on a Kentucky insurance job.
 
-**Still says a flat 3% elsewhere (not changed here):** the invoice sentence in
-`card-fee.js` `disclosureLine` ("Credit cards carry a 3% fee", behind `docCardFeeV1`)
-and the "(3%)" beside the fee on a receipt line (`receiptFeeLine`, and `quoteLine` in
-#3546), which would read 3% even when the cap made it less.
+**Invoices and receipts say the same (same day, its own draft).** With the switch on,
+the invoice sentence in `card-fee.js` `disclosureLine` gives the capped rule and the
+fee line on the invoice and receipt (`receiptFeeLine`) says "(up to 3%)". NBD's papers
+only. `quoteLine` in #3546 still prints 3% and needs the same change there.
 
 **Before it is switched on:** save the rate, have the attorney answer the card fee
 questions for Ohio and Kentucky (AQ12, AQ13), give the notice Stripe and the card
