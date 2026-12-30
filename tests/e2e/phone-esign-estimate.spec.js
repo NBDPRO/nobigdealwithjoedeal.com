@@ -164,6 +164,7 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
       expect((await sign.boundingBox()).height, 'thumb-sized').toBeGreaterThanOrEqual(44);
       await expect(page.locator('#v2cosign'), 'the optional co-owner fields are there').toBeVisible();
       await sign.tap();
+      await page.locator('dialog.stm-win .stm-go').tap();   // how long it is good for: as it stands
       // The emulator stubs the email, so the rep is told to text the link.
       await expect(page.locator('#v2signStatus')).toHaveText(/Link ready|Sent to/, { timeout: 60_000 });
       link = (await page.locator('#v2shareBox .v2-share-url').textContent() || '').trim();

@@ -143,6 +143,7 @@ function loadPage(opts) {
   console.log('\nFLOW — the lead is saved FIRST, then the AI note, then the result');
   p.el('rc-email').value = 'pat@example.com';
   p.el('rc-consent').checked = true;
+  p.el('rc-consent').dataset = { consentVersion: 'wording-on-this-page' };
   p.act('submit'); await settle();
   const iLead = p.log.findIndex((x) => x.what === 'lead'), iAi = p.log.findIndex((x) => x.what === 'ai');
   ok('submitPublicLead ran, then the AI call (never before)', iLead !== -1 && iAi > iLead, p.log.map((x) => x.what));
@@ -150,6 +151,7 @@ function loadPage(opts) {
   ok('kind "inspect", source "/roof-check"', p.log[iLead] && p.log[iLead].kind === 'inspect' && lead.source === '/roof-check', lead.source);
   ok('name, phone, typed email, consent and the storm point ride along',
     lead.name === 'Pat' && lead.phone === '(513) 555-0101' && lead.email === 'pat@example.com' && lead.tcpaConsent === true && lead.lat === LAT && lead.lon === LON, lead);
+  ok('...and the version of the wording this page showed (J-097, 2026-12-29)', lead.tcpaConsentShown === 'wording-on-this-page', lead.tcpaConsentShown);
   ok('the story carries the storm numbers in the email\'s shape plus the roof answers',
     lead.story === 'ROOF CHECK | 4 events/5yr (2 hail, 2 wind, 0 tornado, max 1.75″) | roof age: 20+ (asphalt) | signs: leak, dents', lead.story);
   ok('a follow-up grant is asked for (the optional details step)', lead.wantsFollowUp === true);

@@ -71,7 +71,7 @@ const TREE = {
           { value: 'Roof only (shingles, underlayment, basic items)', short: 'Roof only' },
           { value: 'Roof + partial gutters or flashing', short: 'Roof + partial' },
           { value: 'Full exterior (roof, gutters, siding, paint)', short: 'Full exterior' },
-          { value: 'Insurance denied — fighting for approval', short: 'Denied' },
+          { value: 'Insurance denied it; homeowner is deciding what to do next', short: 'Denied' },
           { value: 'Haven\'t received estimate yet', short: 'Pending' },
         ]
       },
@@ -376,7 +376,10 @@ async function runAI() {
     contextLines.push(`- ${q.label}: ${answers[q.id]}`);
   });
 
-  const systemPrompt = `You are Joe Deal's AI decision engine for roofing contractors operating in the Cincinnati/Northern Kentucky area. You give direct, actionable recommendations based on real industry experience. No fluff — speak like a seasoned contractor coach. Be specific with dollar amounts, percentages, and carrier-specific strategies when relevant.`;
+  const systemPrompt = `You are Joe Deal's AI decision engine for roofing contractors operating in the Cincinnati/Northern Kentucky area. You give direct, actionable recommendations based on real industry experience. No fluff — speak like a seasoned contractor coach. Be specific about documentation and next steps. Give a dollar amount or a percentage only when the scenario below supplies it.
+
+GROUND RULES (non-negotiable):
+${window.NBDAskJoeRules ? window.NBDAskJoeRules.text() : ''}`;
 
   const userPrompt = `Based on the following ${tree.label} scenario for a roofing job:
 
@@ -405,7 +408,7 @@ NEXT STEPS:
 3. [Third concrete action step]
 4. [Fourth step if needed]
 
-Be specific to the Cincinnati/Ohio/Kentucky market. Reference carrier-specific patterns, local code requirements, and real pricing ranges where relevant. Do not hedge — give a clear direction.`;
+Be specific to the Cincinnati/Ohio/Kentucky market. Reference local code requirements where relevant, and say so when you are not sure of one. Give a clear direction, inside the ground rules.`;
 
   // Show loading, hide flow
   document.getElementById('flowPanel').classList.remove('active');
@@ -416,6 +419,7 @@ Be specific to the Cincinnati/Ohio/Kentucky market. Reference carrier-specific p
     if (typeof window.callClaude !== 'function') {
       throw new Error('AI engine not available. Make sure you are logged in.');
     }
+    if (!window.NBDAskJoeRules) throw new Error('AI rules not loaded. Refresh and try again.');
 
     const response = await window.callClaude({
       model: 'claude-haiku-4-5-20251001',
