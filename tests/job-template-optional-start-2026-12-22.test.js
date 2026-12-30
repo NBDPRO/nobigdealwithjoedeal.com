@@ -89,6 +89,8 @@ function boot(extraWin, store) {
     setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: String } };
   vm.createContext(sandbox);
   FILES.forEach((f) => vm.runInContext(fs.readFileSync(path.join(PRO, f), 'utf8'), sandbox, { filename: f }));
+  // This browser holds the company's saved rates (the starters), so no roof quote stops (old-roof-rates-stop-2026-12-29).
+  win._companyProfile.pricing.tierRates = Object.assign({}, win.NBD_ESTIMATE_CONFIG.TIER_RATES);
   const env = { chips, win, byId, saved, data, JT: win.JobTemplates, UI: win.JobTemplatesUI };
   const tap = (action, id, idx) => listeners.click.forEach((fn) => fn({
     target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id, idx: idx === undefined ? undefined : String(idx) } }) },
