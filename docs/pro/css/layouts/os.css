@@ -21,8 +21,8 @@ html[data-layout="os"][data-os-surface="desk"] .content > .view { display: none 
   gap: var(--ui-space-2, 8px); align-content: start;
 }
 .os-icon {
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
-  width: 88px; height: 92px; padding: var(--ui-space-2, 8px) 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  width: 88px; height: 92px; padding: 4px;
   background: transparent; color: var(--t); border: 1px solid transparent; border-radius: var(--ui-radius-md, 8px);
   cursor: pointer; touch-action: none;
   transition: background-color var(--ui-dur-hover, 140ms) var(--ui-ease, ease), border-color var(--ui-dur-hover, 140ms) var(--ui-ease, ease);
@@ -36,6 +36,7 @@ html[data-layout="os"][data-os-surface="desk"] .content > .view { display: none 
   box-shadow: var(--ui-elev-1);
 }
 .os-icon-label {
+  flex-shrink: 0; padding-bottom: 2px; /* a two-line name (Real Deal Academy) shows both lines, tails included */
   font-size: var(--ui-fs-caption, 12px); line-height: 1.2; text-align: center; color: var(--t);
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
 }
@@ -66,6 +67,7 @@ html[data-layout="os"][data-os-surface="desk"] .content > .view { display: none 
   animation: os-win-in var(--ui-dur-enter, 220ms) var(--ui-ease-enter, ease-out);
 }
 @keyframes os-win-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+.os-win { padding: 0 !important; } /* nbd-mobile.css (the public site's sheet, loaded here too) pads every <section> 5% a side: each window lost a tenth of its width */
 .os-win.is-focus { box-shadow: var(--ui-elev-3); border-color: var(--ui-line-strong, var(--br)); }
 .os-win.is-min { display: none; }
 .os-win.is-max, .os-win.is-snapped { border-radius: 0; }
@@ -89,6 +91,9 @@ html[data-layout="os"][data-os-surface="desk"] .content > .view { display: none 
 .os-win-btn:focus-visible { outline: none; box-shadow: var(--ui-focus-ring, 0 0 0 2px var(--orange)); }
 .os-win-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .os-win-body > .view.os-in-win { display: flex !important; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+/* a window is narrower than the screen the @media rules measure: these rows fit the window instead */
+.os-in-win .sgrid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.os-in-win .stc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); overflow-x: visible; }
 .os-win-grip {
   position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
   border-right: 3px solid var(--br); border-bottom: 3px solid var(--br); border-bottom-right-radius: var(--ui-radius-lg, 12px);
