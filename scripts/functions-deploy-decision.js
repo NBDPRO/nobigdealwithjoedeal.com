@@ -57,14 +57,20 @@ const MAX_PAGES = 20; // 2000 runs; hitting this cap without reaching HISTORY_DA
  * The files that can change what is deployed as Cloud Functions, or how. Checked against `git diff --no-renames`
  * (a file moved OUT of functions/ shows as a deletion there).
  *   functions/**           every source file, package.json, package-lock.json, functions/.env.* params, data, assets
- *                          (firebase.json's functions.source is "functions"; nothing in it requires a file outside it)
+ *                          (firebase.json's functions.source is "functions"; the predeploy copy below is
+ *                          the one thing it takes from outside)
  *   firebase.json          only its non-hosting part: see firebaseJsonFunctionsChanged()
  *   .firebaserc            project aliases
  *   the deploy workflow    the strict step, the skip list, NODE_VERSION, the gates
  *   this script            the rule itself
+ *   the estimate engine    docs/pro/js files named in functions/estimate-engine-files.json, and the script that copies them
  */
 const FUNCTION_INPUT_PREFIXES = ['functions/'];
-const FUNCTION_INPUT_FILES = ['.firebaserc', '.github/workflows/firebase-deploy.yml', 'scripts/functions-deploy-decision.js'];
+// The Estimate Builder files the server runs for a draft estimate (2026-12-29): copied into functions/ by the predeploy
+// step, so a change to one of them changes the deployed functions.
+const ENGINE = require('../functions/estimate-engine-files.json');
+const FUNCTION_INPUT_FILES = ['.firebaserc', '.github/workflows/firebase-deploy.yml', 'scripts/functions-deploy-decision.js', 'scripts/copy-estimate-engine.js']
+  .concat(ENGINE.files.map((f) => ENGINE.from + '/' + f));
 const FIREBASE_JSON = 'firebase.json';
 
 function isFunctionInput(p) {
