@@ -28,6 +28,7 @@
 
 const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
+const TO = require('./two-option-logic');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
 const { flagForUid } = require('./doc-evidence');
@@ -176,7 +177,26 @@ function modelFor(ctx, photos) {
   input.cardFee = !input.depositConfig;
   input.feeCap = !!ctx.feeCap;
   input.photos = photos || [];
+  // Two whole choices and no pick yet: its own paper and email (two-option-logic.js).
+  if (TO.isOpen(ctx.quote)) return TO.buildModel({ ...input, two: ctx.quote.quickQuote.twoOptions, who: TO.whoFor(ctx.tenantKey, input.company) });
   return QQ.buildModel(input);
+}
+const wordsOf = (model) => (model.twoOptions ? TO : QQ).customerText(model);
+
+/**
+ * May this two-option quote be shown to anyone? The browser checks the same things; this is the check
+ * that counts. Only a quote with two options and no pick is looked at.
+ */
+async function checkTwoOptions(deps, decoded, ctx) {
+  if (!TO.isOpen(ctx.quote)) return;
+  let on = false;
+  try { on = await flagForUid(deps.db, decoded.uid, { strict: true, flag: TO.FLAG }); } catch (_) {
+    throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was sent. Try again in a moment.');
+  }
+  if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
+  if (TO.insuranceJob(ctx.lead, deps.KyLaw)) throw new QuoteError(422, 'insurance_job', TO.INSURANCE);
+  const errs = TO.validate(ctx.quote.quickQuote.twoOptions, { validThrough: ctx.quote.quickQuote.validThrough });
+  if (errs.length) throw new QuoteError(422, 'two_options_incomplete', errs.join(' '));
 }
 
 function checkWording(text) {
@@ -188,7 +208,7 @@ function checkWording(text) {
 }
 
 async function renderAndStore(deps, decoded, model) {
-  const html = QQ.renderHtml(model);
+  const html = (model.twoOptions ? TO : QQ).renderHtml(model);
   // page.pdf() answers a Uint8Array, and its toString('base64') is "37,80,68,...",
   // so the PDF on the email would not open. A Buffer encodes it properly.
   const pdf = Buffer.from(await deps.renderPdf(html, model));
@@ -213,10 +233,12 @@ function pdfName(model) {
 
 async function actionPreview(deps, decoded, body) {
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  await checkTwoOptions(deps, decoded, ctx);
   const photos = await loadPhotos(deps, ctx);
   const model = modelFor(ctx, photos);
-  checkWording(QQ.customerText(model));
+  checkWording(wordsOf(model));
   const rendered = await renderAndStore(deps, decoded, model);
+  if (model.twoOptions) return previewTwo(deps, ctx, model, rendered);
   const saved = (ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null;
   const link = saved && linkMatches(saved, model, ctx.kyInsurance, ctx.feeCap) ? saved : null;
   const email = QQ.buildEmail(model, link);
@@ -243,8 +265,22 @@ async function actionPreview(deps, decoded, body) {
   };
 }
 
+/** The send screen for two options: no total and no card link, because nothing has one price yet. */
+async function previewTwo(deps, ctx, model, rendered) {
+  const email = TO.buildEmail(model);
+  const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
+  return {
+    ok: true, from: sender.from, replyTo: sender.replyTo, to: model.customer.email || null,
+    subject: email.subject, text: email.text,
+    pdfUrl: rendered.url, pdfName: pdfName(model), pdfBytes: rendered.pdf.length,
+    twoOptions: { options: model.options.map((o) => ({ id: o.id, name: o.name, cents: o.cents, terms: o.terms })) },
+    linkChoices: [], linkMode: { allowed: false, livemode: false, reason: 'not_picked', message: null }, paymentLink: null, linkStale: false,
+  };
+}
+
 async function actionLink(deps, decoded, body) {
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  if (TO.isOpen(ctx.quote)) throw new QuoteError(409, 'not_picked', 'There is no price to pay until the customer picks an option. No link was made.');
   if (!deps.isPlatformTenant(decoded)) throw new QuoteError(403, 'platform_only', 'Card links from Quick Quote are only set up for the NBD account so far.');
   const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
   if (!mode.allowed) throw new QuoteError(409, mode.reason, LINK_REFUSAL[mode.reason]);
@@ -293,6 +329,7 @@ async function actionSend(deps, decoded, body) {
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your account role cannot send email.');
   if (decoded.email_verified !== true) throw new QuoteError(403, 'email_unverified', 'Verify your email address before sending email from NBD Pro.');
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  if (TO.isOpen(ctx.quote)) throw new QuoteError(409, 'two_options_no_page', 'Two options can’t be emailed yet: the customer has no page to pick on. Nothing was sent.');
   if (deps.SendGuard.leadIsDoNotContact(ctx.lead)) throw new QuoteError(403, 'do_not_contact', 'This customer is on your do-not-contact list. Nothing was sent.');
   const photos = await loadPhotos(deps, ctx);
   const model = modelFor(ctx, photos);

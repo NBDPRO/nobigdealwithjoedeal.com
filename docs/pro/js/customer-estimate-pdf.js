@@ -143,6 +143,9 @@
    */
   function quoteOf(est, o) {
     if (!est || est.type !== 'quick_quote' || !est.quickQuote) return null;
+    // Two options and no pick: this paper has one total to print, and there is none yet.
+    var two = est.quickQuote.twoOptions;
+    if (two && !two.picked) throw new Error('this quote has two options. Open it and use Preview PDF.');
     var w = root || {}, QQ = o.quickQuote || w.NBDQuickQuote, law = o.jurisdiction || w.NBDJurisdiction, tr = o.tenantRules, lead = o.lead || {};
     if (!QQ) throw new Error('the quote\u2019s note and payment terms did not load. Try again.');
     var input = Object.assign(QQ.inputFromRecord(est), { lead: lead,
