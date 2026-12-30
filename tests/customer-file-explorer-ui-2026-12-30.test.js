@@ -221,6 +221,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     }
     await shot(s.pg, 'desktop-8-own-folders');
     await s.pg.locator('#cfeTree .cfe-own', { hasText: 'Permits' }).locator('a').click();
+    await s.pg.waitForTimeout(400);
     await s.pg.reload();
     await inView(s.pg);
     await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1);
