@@ -84,8 +84,10 @@ console.log('\nLOGIC');
     const r = T.renderIssue(i.id);
     return r.subject && /<\/body>/.test(r.html) && r.text.includes(i.paras[0].slice(0, 20)) && (!i.link || i.link.href.indexOf(T.SITE + '/') === 0);
   }));
+  const storm = T.issueById('after-a-storm').paras.join(' ');
+  ok('the leak advice says to keep clear of electrical fixtures before the bucket (J-114, 2026-12-29)', storm.indexOf('stay away and call a licensed electrician') !== -1 && storm.indexOf('stay away and call a licensed electrician') < storm.indexOf('put a bucket under it'));
   const allCopy = T.ISSUES.map((i) => [i.subject, i.heading].concat(i.paras).join(' ')).join(' ');
-  ok('copy: no claim-handling or outcome promise words', !/we(?:'|’)?ll handle|we handle|get (?:your|the) (?:roof|claim) (?:paid|approved|covered)|insurance will pay|guarantee|lifetime|licensed/i.test(allCopy));
+  ok('copy: no claim-handling or outcome promise words', !/we(?:'|’)?ll handle|we handle|get (?:your|the) (?:roof|claim) (?:paid|approved|covered)|insurance will pay|guarantee|lifetime|licensed(?! electrician\b)/i.test(allCopy));
   ok('copy: the claim decision stays the homeowner\'s', /Whether to file a claim is your call/.test(allCopy));
 }
 

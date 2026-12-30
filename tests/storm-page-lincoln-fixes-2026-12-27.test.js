@@ -2,9 +2,10 @@
  * tests/storm-page-lincoln-fixes-2026-12-27.test.js - follow-up to Lincoln's
  * Dec 27 read of the storm pages (J-080).
  *
- *  1. Ten town pages keep their job cards but show no price range on them
- *     (Joe, 2026-12-27). The switch is prices="off" on the region's start
- *     marker, and a restamp has to keep it.
+ *  1. Every storm, service and area page keeps its job cards but shows no
+ *     price range on them (ten town pages 2026-12-27; the rest 2026-12-29,
+ *     J-114). The switch is prices="off" on the region's start marker, and a
+ *     restamp has to keep it. Our Work and the job pages keep their ranges.
  *  2. No job write-up sells how well a repair blends in or matches.
  *  3. The storm pages describe photos and a written estimate. They don't say
  *     what an insurer will pay or whether a claim is worth filing.
@@ -30,6 +31,12 @@ for (const rel of PRICE_OFF) {
   ok(`${rel}: job cards stay, with no price range`,
     !!m && /class="project project-link"/.test(m[2]) && !/project-price|data-price-context|price range/.test(m[2]));
 }
+const regions = ['areas', 'services'].flatMap((d) => fs.readdirSync(path.join(DOCS, d)).filter((f) => f.endsWith('.html')).map((f) => d + '/' + f))
+  .flatMap((rel) => [...read(rel).matchAll(/<!-- (OURWORK-(?:LOCAL|AREA|STRIP))-START([^>]*)-->([\s\S]*?)<!-- \1-END -->/g)].map((m) => ({ rel, attrs: m[2], body: m[3] })));
+ok('job-card regions were found on the service and area pages', regions.length > 150, String(regions.length));
+const priced = regions.filter((r) => !/prices="off"/.test(r.attrs) || /project-price|data-price-context|price range|hundred( and \w+)? dollars/.test(r.body));
+ok('no service or area page shows a price on a job card', priced.length === 0, priced.map((r) => r.rel).slice(0, 8).join(', '));
+ok('a newly stamped region starts with prices off', /const noPrice = !has \|\| src\.includes\(pricesOff\(start\)\);/.test(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-projects.mjs'), 'utf8')));
 ok('control: Our Work still shows price ranges', /class="project-price"/.test(read('our-work.html')));
 
 const jobs = JSON.stringify(JSON.parse(read('assets/data/projects.json')));

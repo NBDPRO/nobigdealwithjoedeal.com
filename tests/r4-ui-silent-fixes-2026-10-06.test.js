@@ -194,6 +194,7 @@ function fakeDocument(copied) {
         navigator, document: fakeDocument(execOk), console: { warn() {}, error() {} },
         _findDeal: () => ({ id: 'D1', status: 'draft' }),
         getDealAcceptLink: async () => URL,
+        _askLastDay: async () => ({ validThrough: '' }),
         updateDeal() {}, DEAL_STATUS: { DRAFT: 'draft', SENT: 'sent' },
       };
       const run = vm.runInNewContext('(' + 'function(){' + helpers + '\n' + fnSrc + '; return copyDealLink; }' + ')()', ctx);

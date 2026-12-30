@@ -113,6 +113,9 @@
  * @property {CarrierSlug=} carrier
  *   Insurance carrier — surfaces in the lead card badge.
  *
+ * @property {'yes'|'no'|''=} claimSubmitted      did the homeowner submit the claim ('' = not recorded)
+ * @property {string=} claimSubmittedDate         'YYYY-MM-DD' the homeowner submitted it
+ * @property {object[]=} supplementLog            append-only, see claim-checkpoint-logic.js
  * @property {string=} adjusterName
  * @property {string=} adjusterPhone
  * @property {string=} adjusterEmail
@@ -190,6 +193,16 @@
  * @property {string=} originalStoragePath
  *   Storage object name paired with `originalUrl` — same one-time,
  *   idempotent backup, set alongside it.
+ *
+ * @property {string=} originalSha256
+ * @property {number=} originalBytes
+ *   Fingerprint and size of the file as first stored, written once by the
+ *   image pipeline (functions/photo-original.js). No client may set them.
+ *
+ * @property {string=} jobId
+ *   The customer's job (leads/{leadId}/jobs/{jobId}) the photo was taken on.
+ *   Set by the customer page when it is open on another job, otherwise the
+ *   customer's current job, by the image pipeline. Missing on older photos.
  *
  * @property {string=} filename
  *   Original filename for display + report captions.

@@ -178,7 +178,7 @@ const DATA = {
     ok('mount lives inside the Access tab panel',
       html.indexOf('id="prodFlagsMount"') > html.indexOf('id="stab-panel-access"') && html.indexOf('id="prodFlagsMount"') < html.indexOf('<!-- /stab-panel-access -->'));
     ok('stylesheet is linked and the script loads with the Settings bundle',
-      /css\/prod-flags\.css\?v=1/.test(html) && /js\/prod-flags-panel\.js\?v=1/.test(read('docs/pro/js/script-loader.js')));
+      /css\/prod-flags\.css\?v=1/.test(html) && /js\/prod-flags-panel\.js\?v=2/.test(read('docs/pro/js/script-loader.js')));
     ok('the demo SDK has a flagStatus stub so the sample account cannot throw',
       /flagStatus:/.test(read('docs/pro/demo-sdk/firebase-functions.js')));
   }

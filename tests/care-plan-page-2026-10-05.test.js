@@ -44,7 +44,11 @@ console.log('\n1. the page markup ships dark');
   ok('the terms checkbox is required; honeypot nbd_hp present', /name="cp_terms" required/.test(PAGE) && /name="nbd_hp"/.test(PAGE));
   const shown = (PAGE.match(/<span data-cp-terms-text>([\s\S]*?)<\/span>/) || [])[1] || '';
   ok('the default terms shown are the yearly disclosure, word for word', shown.replace(/&mdash;/g, '—') === YEARLY, shown);
-  ok('the page still promises $199 a year or $19 a month, cancel anytime', /\$199 a year or \$19 a month/.test(PAGE) && /cancel anytime/.test(PAGE));
+  // 2026-12-29 (J-114, Lincoln S5): the plan's price is off the page copy, metadata and JSON-LD. It stays in the
+  // join form and its renewal terms, because someone paying online has to see the charge before they agree to it.
+  const [before, join] = [PAGE.split('id="careplan-join"')[0], PAGE.split('id="careplan-join"')[1] || ''];
+  ok('no plan price or repair discount outside the join form', !/\$199|\$19\b|"price":|10% off|member discount/i.test(before) && /cancel anytime/.test(before));
+  ok('the join form still shows both prices and the renewal terms', /\$199 a year<\/strong>/.test(join) && /\$19 a month<\/strong>/.test(join) && join.includes('$199 today, then $199 every year until you cancel'));
   // Jo, 2026-10-05: no refund on cancel — the plan runs to the end of the paid period.
   const NOREFUND = 'your plan stays active until the end of the period you have already paid for';
   ok('no-refund rule shown next to the renewal terms', PAGE.includes('<p class="cp-refund" data-cp-refund><strong>No refund on cancel:</strong> ' + NOREFUND + '.</p>'));

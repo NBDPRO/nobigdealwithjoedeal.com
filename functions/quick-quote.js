@@ -25,10 +25,12 @@
  */
 'use strict';
 
+const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
 
+const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
 const NBD_REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
@@ -217,42 +219,22 @@ async function actionLink(deps, decoded, body) {
   const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, body.choice, ctx.kyInsurance);
   if (!plan.ok) throw new QuoteError(422, 'bad_choice', 'That payment amount does not apply to this quote.');
   const quoteId = body.quoteId;
-  const meta = {
-    nbdProduct: 'quick_quote', quoteId, leadId: ctx.quote.leadId,
-    userId: decoded.uid, companyId: ctx.tenantKey || '', choice: plan.choice,
-    amountCents: String(plan.amountCents), feeCents: String(plan.feeCents),
-  };
-  const ref = model.number || quoteId;
-  const lineItems = [{
-    price_data: { currency: 'usd', product_data: { name: plan.label + ' (' + ref + ')' }, unit_amount: plan.amountCents },
-    quantity: 1,
-  }];
-  if (plan.feeCents > 0) {
-    lineItems.push({
-      price_data: { currency: 'usd', product_data: { name: 'Card processing fee (' + QQ.CARD_FEE_PCT + '%)' }, unit_amount: plan.feeCents },
-      quantity: 1,
-    });
-  }
-  const stripe = deps.stripe();
-  const created = await stripe.paymentLinks.create({
-    line_items: lineItems,
-    // Card only: the fee is a card fee, so a bank payment must never carry it.
-    payment_method_types: ['card'],
-    restrictions: { completed_sessions: { limit: 1 } },
-    metadata: meta,
-    payment_intent_data: { metadata: meta },
-  });
-  if (!mode.livemode && created && created.livemode === true) {
-    // Belt and braces: a key that claims test but made a live object.
-    try { await stripe.paymentLinks.update(created.id, { active: false }); } catch (_) { /* logged below */ }
-    deps.logger.error('quickQuote live_object_from_test_key', { quoteId });
-    throw new QuoteError(500, 'mode_mismatch', 'Stripe made a live link from a test key. It was switched off.');
-  }
+  // The link is our own page, not a Stripe Payment Link: a Payment Link has one
+  // price for every card, and a debit card pays no fee (Joe, 2026-12-29).
+  // quick-quote-pay.js asks for the card type and makes the Stripe page then.
+  const token = crypto.randomBytes(16).toString('hex');
   const saved = {
-    url: created.url, id: created.id, livemode: created.livemode === true,
+    v: 2, url: PAY_URL + quoteId + '/' + token, id: 'qql_' + crypto.randomBytes(8).toString('hex'), token, livemode: mode.livemode,
     choice: plan.choice, amountCents: plan.amountCents, feeCents: plan.feeCents, totalCents: plan.totalCents,
-    createdAtMs: deps.now(), createdBy: decoded.uid,
+    session: null, createdAtMs: deps.now(), createdBy: decoded.uid,
   };
+  // The old link stops working here. Close its open Stripe page too, so the old amount can't be paid.
+  const old = (ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null;
+  if (old && old.session && old.session.id) {
+    try { await deps.stripe().checkout.sessions.expire(old.session.id); } catch (e) {
+      deps.logger.warn('quickQuote old_session_not_closed', { quoteId, err: e && e.message });
+    }
+  }
   await deps.db.doc(`estimates/${quoteId}`).set({ quickQuote: { paymentLink: saved } }, { merge: true });
   deps.logger.info('quickQuote link_created', { quoteId, livemode: saved.livemode, amountCents: plan.amountCents, feeCents: plan.feeCents });
   return { ok: true, paymentLink: saved };
@@ -265,9 +247,9 @@ async function actionLink(deps, decoded, body) {
  */
 function linkMatches(link, model, kyInsurance) {
   if (!link || typeof link.url !== 'string') return false;
-  let host = '';
-  try { host = new URL(link.url).host; } catch (_) { return false; }
-  if (!/^https:/.test(link.url) || (host !== 'buy.stripe.com' && !/\.stripe\.com$/.test(host))) return false;
+  // Payment Links saved before 2026-12-29 (no v) charged the fee on debit cards too: a new link replaces them.
+  if (link.v !== 2 || !/^[a-f0-9]{32}$/.test(String(link.token || ''))) return false;
+  if (!link.url.startsWith(PAY_URL) || !link.url.endsWith('/' + link.token)) return false;
   const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, kyInsurance);
   return plan.ok && plan.amountCents === link.amountCents && plan.feeCents === link.feeCents;
 }
@@ -294,7 +276,7 @@ async function actionSend(deps, decoded, body) {
   const email = QQ.buildEmail(model, link);
   let text = typeof body.message === 'string' && body.message.trim() ? body.message.replace(/\r\n?/g, '\n').slice(0, 5000) : email.text;
   if (link && link.url && text.indexOf(link.url) === -1) {
-    text += '\n\nPay by card (' + QQ.CARD_FEE_PCT + '% card processing fee included): ' + link.url;
+    text += '\n\nPay by card (no fee on a debit card, ' + QQ.CARD_FEE_PCT + '% card processing fee on a credit card): ' + link.url;
   }
   checkWording(QQ.customerText(model) + '\n' + text + '\n' + email.subject);
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 200) : email.subject;
@@ -349,7 +331,7 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, modelFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.

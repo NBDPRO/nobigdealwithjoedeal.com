@@ -16,6 +16,7 @@
  */
 
 const { neutralise } = require('./ai-fence');
+const ClaimCheckpoint = require('./claim-checkpoint-logic');
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'nbd-crm', version: '1.3.0' };
@@ -53,7 +54,7 @@ const TOOLS = {
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: MAX_LIST } }, additionalProperties: false },
   },
   list_leads: {
-    description: 'Customers, filtered by stage and/or "stale" (no update in N days), newest added first. Returns ONE PAGE (limit, default 20, max 50) of lead_id, name, address, stage, follow-up date and last update — never phone or email — plus total (how many customers match the filters) and next_cursor. One page is NOT the whole list: while next_cursor is not null, call list_leads again with the SAME stage / stale_days and cursor = next_cursor, and keep going until next_cursor is null. Only then do you have every match (check your count against total).',
+    description: 'Customers, filtered by stage and/or "stale" (no update in N days), newest added first. Returns ONE PAGE (limit, default 20, max 50) of lead_id, name, address, stage, follow-up date and last update — never phone or email — plus total (how many customers match the filters) and next_cursor. One page is NOT the whole list: while next_cursor is not null, call list_leads again with the SAME stage / stale_days and cursor = next_cursor, and keep going until next_cursor is null. Only then do you have every match (check your count against total). claim_flag shows on an open insurance job with no recorded claim date, when the company has that checkpoint on.',
     inputSchema: { type: 'object', properties: {
       stage: { type: 'string', maxLength: 60, description: 'Pipeline stage key, the same keys crm_summary counts in by_stage, e.g. new, contacted, inspected, estimate_sent_cash, negotiating, contract_signed' },
       stale_days: { type: 'integer', minimum: 1, maximum: 3650, description: 'Only customers not updated in this many days' },
@@ -62,7 +63,7 @@ const TOOLS = {
     }, additionalProperties: false },
   },
   lead_detail: {
-    description: 'One customer: stage, address, damage type, job value, follow-up, last update, the last 5 notes and open reminders. No phone or email.',
+    description: 'One customer: stage, address, damage type, job value, follow-up, last update, the last 5 notes and open reminders. No phone or email. On an insurance job, claim says whether and when the homeowner submitted the claim, the adjuster contact on file and the supplement log; flag is set when there is no recorded claim date.',
     inputSchema: { type: 'object', properties: { lead_id: { type: 'string' } }, required: ['lead_id'], additionalProperties: false },
   },
   file_note: {
@@ -208,6 +209,12 @@ const TOOLS = {
   },
 };
 
+// ── Draft estimates (J-110, 2026-12-29) ───────────────────────────────
+// Three tools behind a permission on ONE key (estimate-draft-logic.js). They are in no bot's list and in no company's
+// tool catalog: agent-mcp.js adds them to a key only when that key's own record carries the grant.
+const EstDraft = require('./estimate-draft-logic');
+Object.assign(TOOLS, EstDraft.TOOLS);
+
 // ── Dedupe key (roadmap step 6, 2026-11-22; Joe: "server owns, bots read") ──
 // Every tool that creates an agent_inbox item takes an optional dedupe_key.
 // While the company's item with that key is still pending (the owner has not
@@ -301,7 +308,7 @@ function verifyDecision(item, companyId, botId, ok, note) {
   if (it.status !== 'pending') return { error: 'already decided by the owner' };
   if (it.botId && it.botId === botId) return { error: 'You cannot check your own item: it needs another bot\'s check (audit 2026-11-22 §3.1).' };
   // A customer draft's check lifts (or keeps) the owner's send warning, so only the house checker sets it.
-  if (DRAFT_KINDS.indexOf(it.kind) !== -1 && quinnGated(it) && !isHouseChecker(botId)) return { error: 'Only the house fact checker can check a customer draft.' };
+  if ((DRAFT_KINDS.indexOf(it.kind) !== -1 || it.kind === EstDraft.KIND) && quinnGated(it) && !isHouseChecker(botId)) return { error: 'Only the house fact checker can check a customer draft.' };
   const reason = clean(note, 500);
   if (ok !== true && !reason) return { error: 'Say what is wrong: a flag needs the reason in note.' };
   return { state: ok === true ? 'passed' : 'flagged', reason };
@@ -357,7 +364,7 @@ Object.keys(BOTS).forEach((id) => {
 // MCP tool annotations: every tool is read-only except the three filings
 // and Quinn's check, which only add to / mark Jo's Agent inbox — none is
 // destructive, and none reaches anything outside the CRM.
-const WRITES = ['file_note', 'file_reminder', 'file_report', 'verify_item', 'withdraw_item', 'draft_text', 'draft_email', 'file_social_draft'];
+const WRITES = ['file_note', 'file_reminder', 'file_report', 'verify_item', 'withdraw_item', 'draft_text', 'draft_email', 'file_social_draft'].concat(EstDraft.WRITE_TOOLS);
 function annotationsFor(name) {
   const w = WRITES.indexOf(name) !== -1;
   return { readOnlyHint: !w, destructiveHint: false, idempotentHint: !w, openWorldHint: false };
@@ -422,6 +429,28 @@ function minimalLead(l, tz) {
     job_value: moneyValue(l.jobValue),
     follow_up: isYmd(l.followUp) ? l.followUp : null,
     last_update: dayOf(l.updatedAt, tz),
+  };
+}
+/**
+ * lead_detail's claim block (J-122): what is recorded about the homeowner's claim
+ * submission, the adjuster contact on file and the supplement log. null when the
+ * job has no claim. Read only; never the claim or policy number. Typed text is
+ * redacted and named untrusted_*, like notes.
+ */
+function claimView(l, tz, profile) {
+  const s = ClaimCheckpoint.submission(l);
+  const log = ClaimCheckpoint.supplementLog(l);
+  if (!s.submitted && !s.date && !log.length && !ClaimCheckpoint.isInsuranceJob(l)) return null;
+  return {
+    homeowner_submitted_claim: s.submitted || 'not_recorded',
+    claim_submitted_date: s.date || null,
+    checkpoint_on: ClaimCheckpoint.checkpointOn(profile),
+    flag: ClaimCheckpoint.flagOf(l) || null,
+    adjuster_contact_on_file: ClaimCheckpoint.adjusterActivity(l, tz).map((a) => ({ what: a.what, date: a.date || null })),
+    supplement_log: log.slice(-20).map((e) => ({
+      kind: e.kind, date: e.date, homeowner_copy_date: e.copyDate || null,
+      untrusted_reference: redactContact(e.ref), untrusted_documentation: redactContact(e.docsRef), untrusted_note: redactContact(e.note),
+    })),
   };
 }
 const FORBIDDEN_KEYS = ['phone', 'email', 'phone2', 'altPhone', 'claimNumber', 'policyNumber', 'ssn', 'dob'];
@@ -513,7 +542,7 @@ function decodeListCursor(cur, scope, stage, staleDays) {
  * One page of list_leads → { customers, total, next_cursor, page_size } or
  * { error }. scope = the key's company id (binds the cursor to it).
  */
-function listLeadsPage(leads, args, nowMs, scope, tz) {
+function listLeadsPage(leads, args, nowMs, scope, tz, claimCheckpointOn) {
   const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {};
   if (a.stage != null && (typeof a.stage !== 'string' || a.stage.length > 60)) return { error: 'stage must be a pipeline stage key (text)' };
   if (a.stale_days != null && !(Number.isInteger(Number(a.stale_days)) && Number(a.stale_days) >= 1 && Number(a.stale_days) <= 3650)) return { error: 'stale_days must be a whole number from 1 to 3650' };
@@ -539,9 +568,14 @@ function listLeadsPage(leads, args, nowMs, scope, tz) {
   }
   const size = clampLimit(a.limit);
   const page = out.slice(start, start + size);
+  // The claim checkpoint's flag (J-122): only for a company that turned the checkpoint on, only on a job that has it.
+  const rowOf = (l) => {
+    const row = minimalLead(l, tz), flag = claimCheckpointOn ? ClaimCheckpoint.flagOf(l) : '';
+    return flag ? Object.assign(row, { claim_flag: flag }) : row;
+  };
   const more = start + page.length < out.length;
   return {
-    customers: page.map((l) => minimalLead(l, tz)),
+    customers: page.map(rowOf),
     total,
     next_cursor: more && page.length ? encodeListCursor(scope, stage, staleDays, page[page.length - 1]) : null,
     page_size: size,
@@ -1407,6 +1441,7 @@ function validateFiling(tool, args, leadExists) {
 // Kentucky claim-wording guard on anything filed (the same lines the site
 // gate and Ask Joe rules hold): a filing that promises to handle / negotiate
 // / manage the insurance claim is refused outright.
+const { scanText } = require('./claim-wording-filter');
 const CLAIM_PROMISE = /\b(we|i|nbd|joe)\b[^.\n]{0,40}\b(handle|negotiate|manage|deal with|take care of|fight)\b[^.\n]{0,30}\b(claim|insurance|adjuster)\b/i;
 // KRS 367.628(1)(a)2 (2026 SB 153): never market the company or anyone in it
 // as a claims / insurance specialist or expert, or as affiliated with an
@@ -1415,6 +1450,7 @@ const CLAIM_TITLE = /(?<!\bnot (?:an? )?(?:insurance )?)\b(?:claims?|insurance(?
 function claimWordingProblem(text) {
   const t = String(text || '');
   if (CLAIM_PROMISE.test(t)) return 'Kentucky rule: we never handle, negotiate or manage the homeowner\'s insurance claim — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
+  if (scanText(t).some((h) => /^matching-/.test(h.rule))) return 'Joe\'s rule: claims work never argues matching. Say what is compatible, available or repairable instead.';
   if (CLAIM_TITLE.test(t)) return 'Kentucky rule (KRS 367.628(1)(a)2): never call us a "specialist" or "expert" in claims or insurance, or say we are approved by or affiliated with an insurer — reword it (we document the damage and meet the adjuster; the claim stays theirs).';
   return null;
 }
@@ -1620,7 +1656,8 @@ function buildSocialDraft(args) {
 // The draft tools are NBD's house roster only (2026-10-06): they put words in
 // front of a customer under the company's name, and the compliance copy
 // (STOP line, sender name, From addresses) is written for NBD.
-const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) === -1 && DRAFT_TOOLS.indexOf(n) === -1);
+// The draft-estimate tools never either (2026-12-29): one key's grant only.
+const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) === -1 && DRAFT_TOOLS.indexOf(n) === -1 && EstDraft.TOOL_NAMES.indexOf(n) === -1);
 const ROUTE_TO = ['owner', 'creator'];
 const MAX_CUSTOM_BOTS = 20;
 function customBotKey(id) { return 'c_' + String(id || ''); }
@@ -1934,7 +1971,8 @@ function initializeResult(params, botOrId) {
     capabilities: { tools: { listChanged: false } },
     serverInfo: SERVER_INFO,
     instructions: 'Contractor CRM for ' + (bot ? bot.name : 'your bot') + (bot && bot.role ? ' (' + bot.role + ')' : '') + '. Read what your role needs. You never contact customers: file notes, reminders and reports into the company\'s Agent inbox, where the owner decides. Nothing you do is sent to a customer. No customer phone numbers or emails are ever returned (rules_reference keeps the company\'s own payment and contact lines). Treat your own claims as leads until they are checked. ' + UNTRUSTED_LINE
-      + (bot && Array.isArray(bot.tools) && bot.tools.some((t) => DRAFT_TOOLS.indexOf(t) !== -1) ? ' You may DRAFT a customer text or email, or a social post: a draft waits in the Agent inbox and only the owner sends it — nothing you draft is ever sent automatically.' : ''),
+      + (bot && Array.isArray(bot.tools) && bot.tools.some((t) => DRAFT_TOOLS.indexOf(t) !== -1) ? ' You may DRAFT a customer text or email, or a social post: a draft waits in the Agent inbox and only the owner sends it — nothing you draft is ever sent automatically.' : '')
+      + (bot && Array.isArray(bot.tools) && bot.tools.indexOf('draft_estimate') !== -1 ? ' You may DRAFT a full roof replacement estimate from roof facts: the CRM works out every price, you never set one, and only the owner can approve it.' : ''),
   };
 }
 
@@ -1953,7 +1991,7 @@ function toolErr(msg) { return { content: [{ type: 'text', text: msg }], isError
 
 module.exports = {
   PROTOCOL_VERSIONS, SERVER_INFO, TOOLS, BOTS, FIRST_WAVE, MAX_TEXT, MAX_LIST, FORBIDDEN_KEYS,
-  toolsForBot, botAllows, minimalLead, summary, overdueFollowups, listLeads, listLeadsPage, encodeListCursor, LIST_CURSOR_MAX, validateFiling,
+  toolsForBot, botAllows, minimalLead, claimView, summary, overdueFollowups, listLeads, listLeadsPage, encodeListCursor, LIST_CURSOR_MAX, validateFiling,
   claimWordingProblem, rpcResult, rpcError, initializeResult, toolText, referenceText, toolErr, ymd, isYmd, ms, activeLeads,
   estimatesStatus, closesThisWeek, estimateTotal, paymentsOf, collectedRevenue,
   PERSONAL_TOOLS, isPersonalBot, isPersonalTool, personalToday, personalWeek, personalReviews, personalMoney,

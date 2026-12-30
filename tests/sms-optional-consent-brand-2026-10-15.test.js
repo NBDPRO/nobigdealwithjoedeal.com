@@ -112,9 +112,9 @@ async function alert(exportName, lead, docs) {
     ok(kind + ': consent omitted → still saved, and no field is invented', n.res.code === 200 && !!n.row && !('tcpaConsent' in n.row), n.row);
   }
   {
-    const r = await submit('inspect', Object.assign({}, INSPECT, { tcpaConsent: true }));
+    const r = await submit('inspect', Object.assign({}, INSPECT, { tcpaConsent: true, tcpaConsentShown: 'tcpa-inspect-v4-2026-12-29' }));
     ok('control: tcpaConsent:true is stored with its server-stamped record', !!r.row && r.row.tcpaConsent === true
-      && r.row.tcpaConsentAt === '__server_ts__' && r.row.tcpaConsentText === 'tcpa-inspect-v3-2026-10-15', r.row);
+      && r.row.tcpaConsentAt === '__server_ts__' && r.row.tcpaConsentText === 'tcpa-inspect-v4-2026-12-29', r.row);
   }
 
   // ═══ 1b/1c. no automatic text; the owner is still alerted ══════════════
@@ -138,8 +138,8 @@ async function alert(exportName, lead, docs) {
   {
     const w = await alert('leadAlertEstimate', Object.assign({}, ESTIMATE_DOC, { tcpaConsent: true }));
     const body = (w.toHomeowner[0] || {}).body || '';
-    ok('the acknowledgement text is the registered sample 1, word for word',
-      body === 'Sam — got your estimate request. This is Joe with No Big Deal Home Solutions — I\'ll call you shortly. Urgent? Call/text me at (859) 420-7382. Reply STOP to opt out.', body);
+    ok('the acknowledgement text is the wording for the new campaign, word for word (J-097, 2026-12-29)',
+      body === 'Sam, we got your request. Urgent? Call or text me at (859) 420-7382. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.', body);
   }
   {
     // The homepage / quick form land in contact_leads: never acked by text.
@@ -194,7 +194,7 @@ async function alert(exportName, lead, docs) {
     const est = noComments(read('docs/estimate.html'));
     const sah = noComments(read('docs/storm-alerts.html'));
     ok('/inspect and /estimate boxes carry no required marker (attribute, aria or visible)',
-      /<input type="checkbox" id="ins-consent">/.test(ins) && /<input type="checkbox" id="tcpaConsent">/.test(est)
+      /<input type="checkbox" id="ins-consent" data-consent-version="[\w-]+">/.test(ins) && /<input type="checkbox" id="tcpaConsent" data-consent-version="[\w-]+">/.test(est)
       && !/sc-consent-req|tcpa-req|tcpaConsent-err/.test(ins + est));
     ok('/storm-alerts keeps its box marked required', /id="sa-consent" aria-required="true"/.test(sah) && /<p class="sc-consent-req" aria-hidden="true">\(required\)<\/p>/.test(sah));
     ok('/storm-alerts sample bubble shows the real storm text with the full brand', sah.includes('No Big Deal Home Solutions Storm Alert: 1.25" hail reported near Goshen.') && !/NBD Storm Alert/.test(sah));
@@ -212,7 +212,7 @@ async function alert(exportName, lead, docs) {
   ok('six door-knock templates found', bodies.length === 6, bodies.length);
   ok('every door-knock template names ' + BRAND + ' and never bare "NBD"', bodies.every((b) => b.includes(BRAND) && !/\bNBD\b/.test(b)), bodies);
   ok('NBD_D2D_COMPANY is the full brand', /const NBD_D2D_COMPANY = 'No Big Deal Home Solutions';/.test(SMSF));
-  ok('the storm cron text says "No Big Deal Home Solutions Storm Alert"', /`⛈️ No Big Deal Home Solutions Storm Alert: \$\{event\}/.test(SMSF) && !/NBD Storm Alert/.test(SMSF));
+  ok('the storm cron text says "No Big Deal Home Solutions Storm Alert"', /`No Big Deal Home Solutions Storm Alert: \$\{event\}/.test(SMSF) && !/NBD Storm Alert/.test(SMSF));
   ok('a non-NBD tenant\'s door-knock text swaps the full brand too', /body\.replace\(\/No Big Deal Home Solutions\/g, tenantName\)/.test(SMSF));
   {
     const KNOCK = { userId: 'joe', companyId: NBD, phone: PHONE, firstName: 'Samantha', repName: 'Jonathan', smsConsent: true, appointmentDate: 'Oct 21', appointmentTime: '10:30 AM' };

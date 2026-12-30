@@ -21,8 +21,10 @@
  *      2026-12-27: the six contract.* and two proposal.* hashes re-recorded for the payment terms Joe approved ("Yes to
  *      all four"): money due before work begins, not at signing, and the Ohio insurance schedule. The one changed
  *      paragraph is the printed payment-terms policy; the PDFs and work authorizations do not print it and are unchanged.
- *      2026-12-29: the two proposal.* hashes re-recorded: the footer names the LLC and the typed "Page 1" is gone.
- *      The six contract.* hashes did not move.
+ *      2026-12-29: the six contract.* and two proposal.* hashes re-recorded for the photo and page number change. The
+ *      contracts change only in the print CSS ("Page X of Y" counted by the printer, photo caption styles) and lose the
+ *      typed "Page 1"; no clause text moved. A proposal with no photos also loses its empty photo section.
+ *      2026-12-29: the two proposal.* hashes re-recorded again: the footer names the LLC. The contract.* hashes did not move.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)
