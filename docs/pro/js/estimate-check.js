@@ -117,7 +117,7 @@
     let found;
     try {
       if (!(window.NBDDocSendChecks && window.NBDDocSendChecks.estimateFindings) && window.ScriptLoader) {
-        await window.ScriptLoader.load('/pro/js/doc-send-checks.js?v=12');
+        await window.ScriptLoader.load('/pro/js/doc-send-checks.js?v=11');
       }
       found = window.NBDDocSendChecks.estimateFindings(factsOf(o));
     } catch (e) {

@@ -4043,7 +4043,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     const { jsPDF } = window.jspdf;
     // The drawing loads on first use: this page is at its script-size ceiling.
     if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
-      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=4');
+      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=3');
     }
     const pdf = new jsPDF('p', 'mm', 'letter');
     const lead = window._currentLead || {};
