@@ -3256,7 +3256,7 @@ section('Globals Tranches 0+1: converted names stay off window');
     'setupContactTab', 'loadCommunicationLog', 'logGeneratedDoc',
     // Tranche 3 T3-C (2026-09-18): two single-name edges outside the
     // dashboard shell — photo-report.js -> customer-photo-report-picker.js
-    // (rename-on-register: _reportOptions registered as _photoReportOptions)
+    // (rename-on-register: _optionsFor registered as _photoReportOptions)
     // and pro-analytics.js -> pro-analytics-gate.js (the first registry use
     // on analytics.html). See the T3-C assertion block below.
     '_photoReportOptions', 'bootAnalytics',
@@ -3297,7 +3297,7 @@ section('Globals Tranches 0+1: converted names stay off window');
     // _dragId implicit global is deliberately untouched.
     'partitionLeadsByColumn',
     // Tranche 3 T3-C (2026-09-18): the dashboard-widgets.js photo modal edge.
-    '_uploadPhoto', '_getPhotos',
+    '_uploadPhotos', '_getPhotos',
     // Tranche 3 T3-C (2026-09-18): the dashboard-actions.js -> dashboard-
     // widgets.js Messages/Voice-Intel teardown edge. Already a real
     // declaration (not an expression) inside dashboard-actions.js's
@@ -4588,8 +4588,8 @@ section('Globals Tranche 2c: __NBD_CALL_REGISTRY dispatch layer');
   {
     const photoReportSrc = read(path.join(PRO_JS, 'photo-report.js'));
     const prPickerSrc = read(path.join(PRO_JS, 'customer-photo-report-picker.js'));
-    assert('photo-report.js registers _reportOptions as __NBD_CALL_REGISTRY._photoReportOptions (T3-C)',
-      /window\.__NBD_CALL_REGISTRY = window\.__NBD_CALL_REGISTRY \|\| Object\.create\(null\);\r?\n\s*window\.__NBD_CALL_REGISTRY\._photoReportOptions = _reportOptions;/.test(photoReportSrc));
+    assert('photo-report.js registers _optionsFor (over _reportOptions) as __NBD_CALL_REGISTRY._photoReportOptions (T3-C)',
+      /window\.__NBD_CALL_REGISTRY = window\.__NBD_CALL_REGISTRY \|\| Object\.create\(null\);\r?\n\s*window\.__NBD_CALL_REGISTRY\._photoReportOptions = _optionsFor;/.test(photoReportSrc));
     // Anchors WHERE `reg` comes from, not just the second line: `var reg =
     // window;` would put the read back on window as `reg._photoReportOptions`,
     // which the T1_NAMES walk above cannot see. tests/photo-report-builder.test.js
@@ -4830,20 +4830,20 @@ section('Globals Tranche 2c: __NBD_CALL_REGISTRY dispatch layer');
   // ── Tranche 3 T3-C (2026-09-18): the dashboard-widgets.js photo modal
   // edge off dashboard-bootstrap.module.js ──
   const dashWidgetsSrc = read(path.join(PRO_JS, 'dashboard-widgets.js'));
-  for (const n of ['_uploadPhoto', '_getPhotos']) {
+  for (const n of ['_uploadPhotos', '_getPhotos']) {
     assert('dashboard-bootstrap.module.js registers ' + n + ' in __NBD_CALL_REGISTRY (T3-C)',
       new RegExp('\\b' + n + ':\\s*' + n + '\\b').test(bootReg));
     assert('dashboard-bootstrap.module.js no longer exposes window.' + n + ' (T3-C off window)',
       !new RegExp('window\\.' + n + '\\s*=').test(bootReg));
   }
-  assert('_uploadPhoto and _getPhotos are real declarations now',
-    /async function _uploadPhoto\(leadId, file\) \{/.test(bootReg) && /async function _getPhotos\(leadId\) \{/.test(bootReg));
+  assert('_uploadPhotos and _getPhotos are real declarations now',
+    /async function _uploadPhotos\(leadId, files\) \{/.test(bootReg) && /async function _getPhotos\(leadId\) \{/.test(bootReg));
   assert('dashboard-widgets.js\'s photo-badge opener reads _getPhotos off the registry, not bare window',
     /window\.__NBD_CALL_REGISTRY\._getPhotos\(leadId\)/.test(dashWidgetsSrc));
-  assert('dashboard-widgets.js\'s upload handler reads both _uploadPhoto and _getPhotos off the registry, not bare window',
-    /_nbdReg\._uploadPhoto\(currentPhotoLeadId,f\)/.test(dashWidgetsSrc)
+  assert('dashboard-widgets.js\'s upload handler reads both _uploadPhotos and _getPhotos off the registry, not bare window',
+    /_nbdReg\._uploadPhotos\(currentPhotoLeadId,valid\)/.test(dashWidgetsSrc)
     && /_nbdReg\._getPhotos\(currentPhotoLeadId\)/.test(dashWidgetsSrc)
-    && !/window\._uploadPhoto\(/.test(dashWidgetsSrc) && !/window\._getPhotos\(/.test(dashWidgetsSrc));
+    && !/window\._uploadPhotos\(/.test(dashWidgetsSrc) && !/window\._getPhotos\(/.test(dashWidgetsSrc));
 
   // ── Tranche 3 slice T3-0 (2026-08-31): the shim-blocked residual ──
   // The last open item of Tranche 2. The zone-draw cluster was deferred
@@ -5797,8 +5797,9 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
 
   // Cache-bust: markup must load the upgraded palette.
   const dash = read(path.join(ROOT, 'docs/pro/dashboard.html'));
-  assert('dashboard loads command-palette v2+',
-    /js\/command-palette\.js\?v=([2-9]|\d{2,})/.test(dash));
+  assert('dashboard loads command-palette v2+ (through its starter, 2026-12-30)',
+    /js\/command-palette-boot\.js\?v=\d+/.test(dash)
+    && /\/pro\/js\/command-palette\.js\?v=([2-9]|\d{2,})/.test(read(path.join(ROOT, 'docs/pro/js/command-palette-boot.js'))));
 }
 
 section('Canonical estimate money reader ships with its consumers');

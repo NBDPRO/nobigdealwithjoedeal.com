@@ -225,13 +225,23 @@ async function fileLeadTextDraft(request) {
       logger.warn('[fileLeadTextDraft] appointments read failed', { msg: e && e.message });
       throw new HttpsError('unavailable', 'Could not read that customer\'s appointments just now. Try again in a moment.');
     }
+    // Appointments made on the customer page with a two-hour arrival window (2026-12-29). Without
+    // this read the older appointments still draft as before.
+    let events = [];
+    try {
+      const es = await db().collection('leads/' + leadId + '/tasks').where('type', '==', 'event').limit(50).get();
+      es.forEach((d) => events.push(d.data() || {}));
+    } catch (e) {
+      events = [];
+      logger.warn('[fileLeadTextDraft] events read failed', { msg: e && e.message });
+    }
     const now = Date.now();
-    const start = ApptReminder.pickStart(template, ApptReminder.appointmentStarts(lead, bookings, tz, SW), now);
-    if (start == null) {
+    const appt = ApptReminder.pickAppointment(template, ApptReminder.appointmentStarts(lead, bookings, tz, SW), ApptReminder.eventWindows(events), now);
+    if (!appt) {
       logger.info('[fileLeadTextDraft] skipped', { template, why: 'no_appointment' });
       return notAllowed('no_appointment');
     }
-    merge = ApptReminder.whenWords(start, now, tz);
+    merge = ApptReminder.whenWords(appt.ms, now, tz, appt.windowMin);
   }
   const built = P.buildLeadTextDraft(template, lead, names, merge);
   if (built.error) {

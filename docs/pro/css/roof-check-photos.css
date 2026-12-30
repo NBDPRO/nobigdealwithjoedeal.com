@@ -1,5 +1,5 @@
 /* roof-check-photos.css: the guided roof check list and the part name over the camera (js/roof-check-photos.js,
-   2026-12-28, flag roofCheckPhotos). Theme tokens only, except over the live camera, which is always dark. */
+   2026-12-28, flag roofCheckPhotos), and the six job lists and their editor (flag jobPhotoLists). Theme tokens only, except over the live camera, which is always dark. */
 .rc-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); }
 .rc-card-t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 14px; }
 .rc-card-m { font-size: 13px; line-height: 1.4; color: var(--m); }
@@ -32,3 +32,45 @@
 .rc-cam-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .rc-cam-b button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 10px; background: transparent; color: #FFFFFF; font: 700 15px 'Barlow', -apple-system, sans-serif; cursor: pointer; }
 .rc-cam-b button.on { background: var(--orange); border-color: var(--orange); }
+
+/* The six lists (flag jobPhotoLists, 2026-12-29). */
+.rc-lists { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--br); border-radius: 22px; background: transparent; color: var(--t); font: 600 14px 'Barlow', -apple-system, sans-serif; cursor: pointer; }
+.rc-chip[aria-pressed="true"] { border-color: var(--orange); background: var(--orange); color: var(--accent-fg, #FFFFFF); }
+.rc-up { font-style: normal; color: var(--m); }
+.rc-row.is-extra .rc-stat { color: var(--m); }
+.rc-ex { flex: none; width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--br); border-radius: 8px; }
+.rc-cam-tip .rc-ex { float: left; margin: 2px 10px 4px 0; }
+.rc-cam-b, .rc-cam .rc-why { clear: both; }
+.rc-why { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 4px; font-size: 14px; }
+.rc-why-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-why-b button { min-height: 44px; padding: 0 14px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); font: 600 14px 'Barlow', -apple-system, sans-serif; cursor: pointer; }
+.rc-why label { display: flex; flex-direction: column; gap: 4px; }
+/* 16px, so an iPhone does not zoom in on the box. */
+.rc-why-in { min-height: 44px; padding: 0 12px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); color: var(--t); font-size: 16px; }
+.rc-cam .rc-why-b button { border-color: rgba(255, 255, 255, .55); background: transparent; color: #FFFFFF; }
+.rc-cam .rc-why-in { border-color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .12); color: #FFFFFF; }
+
+/* Settings > Company > Photo lists (js/photo-lists-settings.js). */
+.pl-panel { color: var(--t); }
+.pl-note { margin: 10px 0; font-size: 14px; line-height: 1.4; color: var(--m); }
+.pl-h { margin: 18px 0 4px; font-size: 14px; color: var(--m); }
+.pl-list { list-style: none; margin: 0; padding: 0; }
+.pl-shot { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--br); }
+.pl-shot-t { display: flex; gap: 12px; align-items: flex-start; }
+.pl-ex { flex: none; width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--br); border-radius: 8px; }
+.pl-words { flex: 1 1 0; min-width: 0; display: grid; gap: 8px; }
+.pl-panel label { font-size: 13px; color: var(--m); }
+.pl-panel input[type="text"], .pl-panel input[type="search"] { display: block; width: 100%; min-height: 44px; margin-top: 2px; padding: 0 12px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); color: var(--t); font-size: 16px; }
+.pl-panel :is(button, input):focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.pl-row-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-row-b .btn { min-height: 44px; }
+.pl-must { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-right: 8px; }
+.pl-must input { width: 20px; height: 20px; accent-color: var(--orange); }
+.pl-add { margin: 14px 0; align-items: flex-end; }
+.pl-add label { flex: 1 1 220px; }
+.pl-picker { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--br); border-radius: 10px; }
+.pl-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.pl-pic { padding: 0; border: 1px solid var(--br); border-radius: 8px; overflow: hidden; background: transparent; cursor: pointer; aspect-ratio: 1; }
+.pl-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 700px) { .pl-words { grid-template-columns: 1fr 2fr; } }
