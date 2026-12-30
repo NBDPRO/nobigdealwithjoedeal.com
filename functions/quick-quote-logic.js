@@ -36,6 +36,10 @@
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
+  // Joe, 2026-11-18 and 2026-12-30: never more than the card costs. The server works out the figure
+  // (functions/quick-quote.js linkPlan); this file only words it. Off until quickQuoteFeeCap is on.
+  var FEE_CAP_FLAG = 'quickQuoteFeeCap';
+  var FEE_CAP_RULE = CARD_FEE_PCT + '%, or what the card costs us to take if that is less';
   // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
   var DOC_ORANGE = '#BD5728';
   // Joe, 2026-12-29: no fee on debit cards. The pay page asks for the card type (functions/quick-quote-pay.js).
@@ -287,6 +291,13 @@
   }
 
   // ── Card fee on the payment link ────────────────────────────────────────
+  /** Is the fee capped? The server says so (input.feeCap); in the CRM the switch does. */
+  function feeCapOn(input) {
+    if (input && typeof input.feeCap === 'boolean') return input.feeCap;
+    var f = typeof window !== 'undefined' && window.NBDFlags;
+    return !!(f && typeof f.enabled === 'function' && f.enabled(FEE_CAP_FLAG) === true);
+  }
+
   /** 3% of the amount, to the cent. A Kentucky insurance job carries none. */
   function cardFeeCents(amountCents, kyInsurance) {
     var a = Math.round(Number(amountCents) || 0);
@@ -412,6 +423,7 @@
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
     var ky = q.kyInsurance === true;
+    var feeCap = feeCapOn(q);
     var customer = q.customer || customerFromLead(q.lead);
     var where = q.lead || {};
     var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
@@ -436,7 +448,9 @@
       brand: q.brand || brandFor(''),
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
+      feeCap: feeCap,
+      cardFeeNote: (ky || q.cardFee === false) ? '' : (feeCap ? 'Credit card payments include a card processing fee of ' + FEE_CAP_RULE + '.' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee.')
+        + ' Debit cards, check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -651,7 +665,8 @@
     if (link && link.url) {
       lines.push('');
       lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link: ' + link.url);
-      lines.push(DEBIT_NOTE + ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.');
+      lines.push(DEBIT_NOTE + (m.feeCap ? ' A credit card adds a card processing fee of ' + fmtCents(link.feeCents) + ' (' + FEE_CAP_RULE + ').'
+        : ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.'));
     }
     lines.push('');
     lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
@@ -765,6 +780,8 @@
     DEPOSIT_THRESHOLD_CENTS: DEPOSIT_THRESHOLD_CENTS,
     CARD_FEE_PCT: CARD_FEE_PCT,
     DEBIT_NOTE: DEBIT_NOTE,
+    FEE_CAP_FLAG: FEE_CAP_FLAG,
+    FEE_CAP_RULE: FEE_CAP_RULE,
     MAX_PHOTOS: MAX_PHOTOS,
     FORBIDDEN_IDS: FORBIDDEN.map(function (f) { return f[0]; }),
     scanForbidden: scanForbidden,
