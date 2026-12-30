@@ -239,6 +239,13 @@ IDS.forEach((id) => {
     IDS.forEach((id) => { const both = zero(save(W, [id, other])); if (JSON.stringify(own) !== JSON.stringify(both)) lost.push([id, other, own.length, both.length]); });
   });
   ok('beside any other template, its own included lines stay and the repair\'s parts do not show', !lost.length, [lost.length, lost.slice(0, 5)]);
+  // Overhead and profit are spread over the lines, to the cent. The repair still prints at its price, and the paper adds up.
+  const cents = [];
+  ALL.filter((id) => IDS.indexOf(id) === -1).forEach((other) => ['jt_rr_patch_1sq', 'jt_rr_pipe_boot_1', 'jt_gr_clean_1story'].forEach((id) => {
+    const doc = save(W, [id, other]), rows = paper(doc), l = rows.find((r) => r.code === slug(id, 9001));
+    if (l.total !== PRICE[id] || l.rate !== '$' + PRICE[id].toFixed(2) || Math.round(rows.reduce((s, r) => s + r.total, 0) * 100) !== Math.round(doc.grandTotal * 100)) cents.push([id, other, l.total, PRICE[id], doc.grandTotal]);
+  }));
+  ok('beside any other template, the repair prints at exactly its price and the paper adds up', !cents.length, [cents.length, cents.slice(0, 4)]);
   const two = paper(save(W, [PATCH, 'jt_rr_pipe_boot_1']));
   ok('two repairs: two lines', two.length === 2 && two.every((r) => r.total > 0), two);
 }

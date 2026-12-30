@@ -192,6 +192,7 @@
       return {
         // The whole-job repair line this row is a part of (repair-prices.js).
         _job: row.inRepair || null,
+        _whole: /^JT .*-9001$/.test(String(row.code || '')) && numFrom(row.qty) === 1 && row.fixedRetail > 0 ? round2(Number(row.fixedRetail)) : null,
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
         qty: qtyStr,
@@ -234,10 +235,23 @@
         }
       });
     }
+    // The spread can leave a whole-job price a cent or two off. It prints as saved, and the cents go on another line.
+    rows.forEach(function (r) {
+      const off = r._whole == null ? 0 : round2(r.total - r._whole);
+      if (!off || Math.abs(off) > 0.05) return;
+      const to = rows.find(function (x) { return x._whole == null && !x._face && x.total > 1; });
+      [[r, r._whole], to ? [to, round2(to.total + off)] : null].forEach(function (p) {
+        if (!p) return;
+        const q = numFrom(p[0].qty);
+        p[0].total = p[1];
+        p[0].rate = '$' + round2((Number.isFinite(q) && q !== 0) ? p[1] / q : p[1]).toFixed(2);
+      });
+    });
+    rows.forEach(function (r) { delete r._job; delete r._whole; });
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._job;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
