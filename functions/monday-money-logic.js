@@ -25,6 +25,9 @@
  *   - unpaid          invoice-owed.js owedDollarsOf + ky-insurance-law.js
  *                     invoiceOverdue (Money's A/R), a linked copy counted once.
  *
+ *   - Yelp           yelp-report-logic.js, a section of its own from January through
+ *                     March 2027 (the Boost period; J-100).
+ *
  * A read that failed is null and the email SAYS so. Never $0 for "could not read",
  * never a margin for a job with a cost missing.
  *
@@ -40,6 +43,7 @@ const Audit = require('./job-cost-audit-logic');
 const Owed = require('./invoice-owed');
 const KyLaw = require('./ky-insurance-law');
 const { moneyValue } = require('./customer-estimate-rows');
+const Yelp = require('./yelp-report-logic');
 
 // confirmedSource -> the key(s) its ad spend is typed under: a copy of
 // docs/pro/js/lead-source-fixer.js SPEND_KEY (pinned equal by tests/monday-money-2026-12-27.test.js).
@@ -180,7 +184,7 @@ function margins(inp, week, owedRows) {
     if (p.status === 'open') return;                              // not finished yet
     // Never updatedAt: an edit to an old job does not finish it again.
     const done = AM.ms(l.completedAt) || AM.ms(l.installCompletedAt) || AM.ms(l.stageStartedAt);
-    jobs.push(Object.assign(p, { name: nameOf(l), owedCents: owedBy.get(l.id) || 0, thisWeek: done >= week.startMs && done <= week.endMs }));
+    jobs.push(Object.assign(p, { name: nameOf(l), owedCents: owedBy.get(l.id) || 0, doneMs: done, thisWeek: done >= week.startMs && done <= week.endMs }));
   });
   const big = (a, b) => b.collectedCents - a.collectedCents || (a.name < b.name ? -1 : 1);
   const recent = jobs.filter((j) => j.thisWeek).sort(big), full = recent.filter((j) => j.status === 'ok');
@@ -188,20 +192,21 @@ function margins(inp, week, owedRows) {
   return {
     recent, counted: full.length, collectedCents: got, profitCents: profit,
     gmPct: got > 0 ? Math.round(profit / got * 1000) / 10 : null, band: full.length ? Audit.gmBand(profit, got) : null,
-    missing: jobs.filter((j) => j.status === 'costs_missing').sort(big),
+    missing: jobs.filter((j) => j.status === 'costs_missing').sort(big), all: jobs,
   };
 }
 
 /**
- * inp: { leads, jobsByLead|null, invoices|null, expenses|null, spendMonths|null, nowMs, tz }
+ * inp: { leads, jobsByLead|null, invoices|null, expenses|null, spendMonths|null, nowMs, tz,
+ *        spendDoc|null, deliveryAlerts|null (the Yelp section only) }
  *   null = that read failed (leads must be read: without them there is no email).
  */
 function build(inp) {
   const i = Object.assign({}, inp, { tz: AM.validTimeZone(inp.tz) ? inp.tz : WL.DEFAULT_TZ });
   const last = D.lastWeek(AM.dayInZone(i.nowMs, i.tz));
   const week = WL.weekBounds(last.from, i.tz);
-  const sources = bySource(i, week), owed = unpaid(i);
-  return { week, sources, owed, margins: margins(i, week, owed && owed.rows), jobsUnread: i.jobsByLead == null };
+  const sources = bySource(i, week), owed = unpaid(i), done = margins(i, week, owed && owed.rows);
+  return { week, sources, owed, margins: done, yelp: Yelp.build(i, week, done && done.all), jobsUnread: i.jobsByLead == null };
 }
 
 // ── the words ───────────────────────────────────────────────────────────
@@ -257,6 +262,8 @@ function view(d) {
     rows: s.rows.map((r) => [r.label, [r.key === 'unconfirmed' ? '' : spendText(r.spend), plural(r.leads, 'lead'), r.won ? plural(r.won, 'job') + ' won (' + money(r.wonCents) + ' signed)' : 'no jobs won'].filter(Boolean).join(' · ')]),
     note: 'Signed is the job\'s value, not money collected. Lead prices don\'t take off Thumbtack refunds.' + (d.jobsUnread ? ' Repeat customers\' extra jobs could not be read, so wins may be low.' : ''),
   });
+  const yelp = Yelp.section(d.yelp);
+  if (yelp) sections.push(yelp);
   if (!m) sections.push({ title: 'Margins on jobs finished last week', rows: [], note: 'Payments or job costs could not be read, so no margin is shown. This is not $0.' });
   else {
     sections.push({
