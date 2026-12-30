@@ -115,12 +115,13 @@ console.log('\n8. document uploads take raster images only (no SVG)');
   ok('isDocType lists the raster types and no longer image/.+', m && /image\/\(jpeg\|png\|webp\|heic\|heif\|avif\|gif\)/.test(m[0]) && !/image\/\.\+/.test(m[0]));
 }
 
-console.log('\n9. the homeowner-view token is cached for the session only');
+console.log('\n9. the homeowner-view token is not kept on the device');
 {
   const src = code('docs/pro/js/customer-bootstrap.module.js');
-  ok('read + write go to sessionStorage; the old localStorage copies are removed',
-    /const raw = sessionStorage\.getItem\(cacheKey\);/.test(src) && /sessionStorage\.setItem\(cacheKey, JSON\.stringify\(\{ token, expiresAt \}\)\)/.test(src)
-    && !/localStorage\.setItem\(cacheKey/.test(src) && /for \(const k of \[legacyKey, cacheKey\]\)/.test(src));
+  // 2026-12-30 (J-127 item 4): the server hands back the customer's one live link, so nothing is kept on the device;
+  // a kept copy would go on handing out a link that was turned off.
+  ok('no copy is written, and the old copies are removed',
+    !/(session|local)Storage\.setItem\([^)]*nbd_view_token|setItem\(cacheKey/.test(src) && /startsWith\('nbd_view_token_'\)\)\.forEach\(\(k\) => st\.removeItem\(k\)\)/.test(src));
 }
 
 console.log('\n10. review requests honour STOP and unsubscribe (found 2026-10-01 while mapping win-back)');

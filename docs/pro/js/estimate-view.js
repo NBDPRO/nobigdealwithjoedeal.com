@@ -9,10 +9,20 @@
   const FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
+  // Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+  function viewer() {
+    try { var m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+  }
   const params = new URLSearchParams(window.location.search);
   const token = (params.get('token') || '').trim();
   const estimateId = (params.get('estimateId') || params.get('id') || '').trim();
   const root = document.getElementById('evRoot');
+  // A photo with no safe copy, or taken off since, answers "not found" (functions/portal-files.js):
+  // leave it out of the page and the print. 'error' does not bubble, so it is caught on the way down.
+  document.addEventListener && document.addEventListener('error', function (ev) {
+    const img = ev.target;
+    if (img && img.tagName === 'IMG' && String(img.getAttribute('src') || '').indexOf('/portal-file/') === 0) img.remove();
+  }, true);
 
   // Customer-facing tier name (GBB audit, 2026-09-09). This page is a
   // minimal standalone homeowner viewer and does not load estimate-config.js
@@ -178,7 +188,7 @@
     fetch(FUNCTIONS_BASE + '/getEstimateForView', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: token, estimateId: estimateId }),
+      body: JSON.stringify(Object.assign({ token: token, estimateId: estimateId }, viewer())),
       signal: ctl ? ctl.signal : undefined,
     })
       .then(function (res) { done(); return res; }, function (e) { done(); throw e; })

@@ -383,6 +383,7 @@
         window.NBDDocViewer.open({
           html: html,
           title: modeTag + ' Photo Report — ' + name,
+          emailSubject: _insurerSubject(reportMode, lead),
           filename: _pdfName,
           onSave: async () => {
             if (typeof showToast === 'function') {
@@ -1613,6 +1614,11 @@
   // ═════════════════════════════════════════════════════════
   // D-4: Server-side photo-report render
   // ═════════════════════════════════════════════════════════
+  // Only the adjuster's copy goes to the insurer (claim-core.js emailSubject).
+  function _insurerSubject(mode, lead) {
+    return (mode === 'adjuster' && window.ClaimCore) ? window.ClaimCore.emailSubject(lead, 'photos') : '';
+  }
+
   async function _tryServerRenderPhotoReport(opts) {
     if (!window._functions || !window._httpsCallable) {
       const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
@@ -1891,6 +1897,7 @@
       window.NBDDocViewer.open({
         url: data.url,
         title: modeTag + ' Photo Report — ' + name,
+        emailSubject: _insurerSubject(mode, lead),
         filename: data.filename || filename,
       });
     } else {

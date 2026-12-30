@@ -37,7 +37,7 @@ const SITE = 'https://nobigdealwithjoedeal.com';
 const PHONE_DISPLAY = '(859) 420-7382';
 const PHONE_TEL = 'tel:+18594207382';
 const FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const CONSENT_VERSION = 'guide-storm-tips-2026-11-26';
 const SOURCE = 'storm-tips';
 

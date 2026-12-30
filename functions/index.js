@@ -429,6 +429,12 @@ Object.assign(exports, thursdayIntegration);
 // ═══════════════════════════════════════════════════════════════
 const portalFunctions = require('./portal');
 Object.assign(exports, portalFunctions);
+// What the customer can see right now, and show / hide (portal-share.js, 2026-12-30).
+const portalShare = require('./portal-share');
+exports.getPortalStatus = portalShare.getPortalStatus;
+exports.setPortalVisibility = portalShare.setPortalVisibility;
+// Every photo and file on the customer's page, checked on each load (portal-files.js, 2026-12-30).
+exports.getPortalFile = require('./portal-files').getPortalFile;
 
 // Signatures PR4/5: canvas remote signing (doc_sign_tokens + public
 // homeowner endpoints). Same token-auth model as portal.js.
@@ -761,6 +767,7 @@ exports.migrationsTick = _migrations.migrationsTick;
 const _imagePipeline = require('./image-pipeline');
 exports.onPhotoUploaded = _imagePipeline.onPhotoUploaded;
 exports.onKnockCreated = _imagePipeline.onKnockCreated;
+exports.onPhotoRecordCreated = _imagePipeline.onPhotoRecordCreated;
 
 // ═══════════════════════════════════════════════════════════════
 // SHARE SSR — server-rendered preview at /share/:token. Renders
@@ -1013,6 +1020,9 @@ exports.coachLine = require('./coach-line').coachLine;
 // Workout Coach's AI read (2026-12-02, coach-9): two or three sentences on the lifter's own counted history, on a tap;
 // server-built prompt, fenced lift names, number post-check, 5 a day per user (functions/workout-coach-read.js).
 exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
+// The supplement writer (2026-12-29): a first draft of the letter's own words, for the edit boxes; every sentence is
+// checked in code. Switch supplementWriter, off (functions/supplement-writer.js).
+exports.supplementDraft = require('./supplement-writer').supplementDraft;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill

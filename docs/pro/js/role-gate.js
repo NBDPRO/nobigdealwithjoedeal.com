@@ -456,8 +456,26 @@
     notify();
   }
 
+  // ── Whose look is it? (Joe, 2026-12-30) ──────────────────────────────────
+  // Opening a customer's portal, proposal or signing link from the browser you run the CRM on is your
+  // look, not the customer's. The browser says so with this marker, and functions/viewer-kind.js then
+  // records no view and sends no alert. It holds the company and user id (neither is secret) and opens
+  // nothing. Every sign-out lands on the login page, which takes it off (pages/login.js).
+  // The cookie has to be named __session: Hosting drops every other name on the way to a function.
+  function markViewer(c) {
+    try {
+      var co = c && (c.companyId || c.user_id || c.sub), u = c && (c.user_id || c.sub);
+      if (!co || !/^[\w-]{1,128}$/.test(co) || !/^[\w-]{0,128}$/.test(u || '')) return; // claims not read yet: leave what is there
+      var h = window.location.hostname;
+      document.cookie = '__session=staff.' + co + (u ? '.' + u : '') +
+        '; Path=/; Max-Age=' + 180 * 86400 + '; SameSite=Lax' +
+        (window.location.protocol === 'https:' ? '; Secure' : '') +
+        (/(^|\.)nobigdealwithjoedeal\.com$/.test(h) ? '; Domain=nobigdealwithjoedeal.com' : '');
+    } catch (_) { /* no cookies: the look counts, as it always has */ }
+  }
+
   function install() {
-    watchGlobal('_userClaims', null, sync);
+    watchGlobal('_userClaims', null, function () { sync(); markViewer(claims()); });
     ['addDoc', 'setDoc', 'updateDoc', 'deleteDoc', 'runTransaction', 'uploadBytes', 'uploadBytesResumable']
       .forEach(function (n) { watchGlobal(n, wrapWrite); });
     watchGlobal('writeBatch', wrapBatchFactory);

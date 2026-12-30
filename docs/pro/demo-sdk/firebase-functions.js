@@ -23,6 +23,8 @@ const CANNED = {
   integrationAvailability: () => ({ configured: {}, sample: true }),
   // Live feature flags are an owner/admin readout of the real deploy; the sample has none.
   flagStatus: () => ({ flags: [], groups: [], committedAvailable: false, sample: true }),
+  // What the customer can see (customer-share-panel.js): sample customers have no page, so the panel stays off.
+  getPortalStatus: () => ({ sample: true }),
   // The Home game card (game-card.js). The real callable scores the rep's own
   // tasks, calls, leads and payments (functions/game-logic.js); the sample
   // owner's week is fixed here, on the same ladder (50·L·(L+1) XP per level,
@@ -211,6 +213,7 @@ function agentDraftAction(p) {
 const WOULD = {
   stormTipsAdmin: 'send storm-season tips email to guide subscribers',
   workoutCoachRead: 'ask the AI coach for a read of your workout log',
+  supplementDraft: 'draft the words on this supplement',
   sendEstimateEnvelope: 'email the estimate to the homeowner',
   sendEsignEnvelope: 'send the contract for e-signature',
   createEsignEnvelope: 'create an e-signature envelope',
@@ -286,6 +289,7 @@ const WOULD = {
   resolveAddress: 'look up this address',
   revokeMySessions: 'sign you out everywhere',
   revokePortalToken: "turn off this customer's portal link",
+  setPortalVisibility: 'change what this customer can see',
   routeDrive: "plan the drive between today's stops",
   saveEsignFields: 'save the signature fields on this document',
   voidEsignEnvelope: 'void this signing request',

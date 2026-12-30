@@ -105,6 +105,8 @@ const EXPECTED = {
   'docs/roof-check.html#rc-consent': SHARED_WHAT,
   // 2026-11-17: the homepage's own #fieldConsent box left with the long form; #contact now renders the quick form's box (the line below).
   "docs/assets/js/quick-lead-form.js#' + uid + '-consent": SHARED_WHAT,
+  // The website's message box (2026-12-29): the same shared box, word for word.
+  'docs/assets/js/message-box.js#nmb-consent': SHARED_WHAT,
   'docs/storm-alerts.html#sa-consent': 'severe weather near my ZIP code (storm alerts, usually 2–4 per season) and related follow-up, such as inspection scheduling and replies to my questions',
   'docs/estimate.html#tcpaConsent': 'my estimate request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions',
 };

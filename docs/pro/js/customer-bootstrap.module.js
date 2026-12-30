@@ -829,6 +829,7 @@ async function loadCustomerData(id) {
 
     document.getElementById('customerAddress').textContent = lead.address || '—';
     window.ScriptLoader?.load?.('/pro/js/customer-record-flags.js?v=1')?.then(() => window.NBDRecordFlags?.paint());   // CRM-046/047
+    window.ScriptLoader?.load?.('/pro/js/customer-share-panel.js?v=1')?.then(() => window.NBDSharePanel?.refresh());   // what the customer can see (J-127)
     document.getElementById('customerPhone').textContent = lead.phone || '—';
     document.getElementById('customerEmail').textContent = lead.email || '—';
     // Email unsubscribe badge + rep "Mark unsubscribed" (2026-09-22). Advisory
@@ -2394,60 +2395,28 @@ window.shareEstimateViewLink = async function(estId) {
     const _go = await _ask('This estimate has not been sent yet. The link shows it to the homeowner, and their portal will list it as sent to them. Share it now?');
     if (_go !== true) return;
   }
-  // Check localStorage for a recently-minted token for this lead.
-  // Tokens last 30 days by default; we also stash the expiry so we
-  // skip stale ones without a round-trip to Firestore.
-  //
-  // Audit CA: partition the cache by uid. localStorage persists across
-  // signin/signout (Firebase doesn't clear app-owned keys), so without
-  // uid partitioning a token Rep A minted for Lead L would survive
-  // sign-out and be readable by Rep B signing in to the same device.
-  // Token grants homeowner-level access to the portal view — Rep B
-  // shouldn't get any data for a lead they don't own. Falling back to
-  // mint-fresh on cache miss is cheap (single callable round-trip).
-  const _uid = (window._user && window._user.uid) || 'anon';
-  const cacheKey = 'nbd_view_token_' + _uid + '_' + leadId;
+  // Always ask the server: it hands back the customer's one live link (functions/portal-link-life.js),
+  // so a link that was turned off, here or on another device, is never handed out again. Copies older
+  // versions kept in this browser are dropped.
   let token = null;
-  try {
-    // Also drop the legacy unpartitioned key if present, so the cache
-    // doesn't keep a stale entry tied to a previous device user.
-    // 2026-10-01 (security checklist): the cache lives in sessionStorage, not
-    // localStorage. The token is a 30-day bearer credential for the homeowner
-    // view; a persistent copy is readable by any script on the origin for a
-    // month. Old localStorage copies (both key shapes) are dropped on read.
-    const legacyKey = 'nbd_view_token_' + leadId;
-    for (const k of [legacyKey, cacheKey]) {
-      try { if (localStorage.getItem(k)) localStorage.removeItem(k); } catch (_) {}
-    }
-    const raw = sessionStorage.getItem(cacheKey);
-    if (raw) {
-      const cached = JSON.parse(raw);
-      if (cached.token && cached.expiresAt && cached.expiresAt > Date.now() + 60_000) {
-        token = cached.token;
-      }
-    }
-  } catch (_) { /* fall through to mint */ }
+  for (const st of [localStorage, sessionStorage]) {
+    try { Object.keys(st).filter((k) => k.startsWith('nbd_view_token_')).forEach((k) => st.removeItem(k)); } catch (_) { /* storage blocked */ }
+  }
 
-  if (!token) {
-    // Mint a new token via the existing createPortalToken callable
-    // (already used by W118 portal flow + W144 supplements).
-    try {
-      if (!window._functions || !window._httpsCallable) {
-        const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-        window._functions = mod.getFunctions();
-        window._httpsCallable = mod.httpsCallable;
-      }
-      const fn = window._httpsCallable(window._functions, 'createPortalToken');
-      const result = await fn({ leadId, ttlDays: 30 });
-      token = result?.data?.token;
-      const expiresAt = result?.data?.expiresAt;
-      if (token && expiresAt) {
-        try { sessionStorage.setItem(cacheKey, JSON.stringify({ token, expiresAt })); } catch (_) {}
-      }
-    } catch (e) {
-      if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
-      return;
+  // Mint a new token via the existing createPortalToken callable
+  // (already used by W118 portal flow + W144 supplements).
+  try {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = mod.getFunctions();
+      window._httpsCallable = mod.httpsCallable;
     }
+    const fn = window._httpsCallable(window._functions, 'createPortalToken');
+    const result = await fn({ leadId, ttlDays: 30 });
+    token = result?.data?.token;
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
+    return;
   }
   if (!token) {
     if (typeof showToast === 'function') showToast('Could not mint share link.', 'error');
