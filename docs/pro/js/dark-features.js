@@ -28,6 +28,9 @@
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   jobBoardMonth       → jobboard30          (js/job-board-30.js: the next 30 days of jobs in lanes on the
+ *                                              Schedule, and the deposit and delivery badges on the job card,
+ *                                              2026-12-29)
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
@@ -117,6 +120,7 @@
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
@@ -157,6 +161,7 @@
     callOutcomes: 'calloutcomes',
     jobCommissions: 'commissions',
     estimateFollowBoard: 'estimatefollowboard',
+    jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
