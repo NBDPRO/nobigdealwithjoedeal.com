@@ -650,7 +650,7 @@ function buildReview() {
         <tr><td class="code">TAX</td><td>Sales tax${d.county ? ' — ' + esc(d.county) + ' County' : ''} (${((d.taxRate||0)*100).toFixed(2)}%)</td><td></td><td></td><td><strong>${fmt(d.taxAmount)}</strong></td></tr>
         ` : ''}
         ${(d.mode === 'insurance') ? `
-        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance mode — tax covered by adjuster (ACV/RCV)</td><td></td></tr>
+        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance job: sales tax is not added as a separate line</td><td></td></tr>
         ` : ''}
         <tr class="total-row grand"><td colspan="4"><strong>ESTIMATE TOTAL</strong></td><td><strong>${fmt(grandTotal)}</strong></td></tr>
       </tbody>
@@ -921,7 +921,7 @@ async function saveEstimate() {
     cancelEstimate();
   } catch(e) {
     console.error('saveEstimate error:', e);
-    showToast('Failed to save estimate — check connection and try again', 'error');
+    showToast(e && (e.code === 'job-locked' || e.locked) ? e.message : 'Failed to save estimate — check connection and try again', 'error');
   } finally {
     _savingEstimate = false;
     saveBtns.forEach((b, i) => { b.disabled = false; if (saveBtnOrigText[i]) b.textContent = saveBtnOrigText[i]; });
@@ -1002,7 +1002,7 @@ async function exportEstimate() {
   .total-cell{font-weight:700;color:#111;}
   .grand-row td{font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;color:var(--orange);border-top:3px solid #111;background:#fff8f5;padding:12px 10px;}
   .footer{margin-top:32px;padding-top:14px;border-top:1px solid #eee;display:flex;justify-content:space-between;font-size:10px;color:#999;}
-  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}
+  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}
   </style></head><body>
   <div class="hdr">
     <div>${_tMark}<div class="badge">Insurance Restoration</div></div>

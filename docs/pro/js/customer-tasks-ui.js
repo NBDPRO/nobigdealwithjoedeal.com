@@ -215,6 +215,18 @@ const eventModalHTML = `
 </div>
 `;
 
+// Two-hour arrival windows, the daily limit and the service-area badge (flag serviceAreaAndWindows,
+// 2026-12-29): fetched only with the flag on. Each call below is a no-op until then.
+(function () {
+  function load() {
+    const F = window.NBDFlags, SL = window.ScriptLoader;
+    if (window.NBDArrivalWindow || !(F && F.enabled && F.enabled('serviceAreaAndWindows')) || !(SL && SL.load)) return;
+    ['/pro/css/service-area.css?v=1', '/pro/js/service-area.js?v=1', '/pro/js/arrival-window.js?v=1'].forEach((f) => SL.load(f));
+  }
+  window.addEventListener('nbd:flags-loaded', load);
+  load();
+})();
+
 // Inject task modal on page load
 window.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('taskModal')) {
@@ -276,7 +288,7 @@ function _evWire() {
 // separate event, so the event-only rows step aside while it is ticked.
 function _evScheduleRows() {
   const on = !!document.getElementById('eventIsSchedule').checked;
-  ['eventAssigneeRow', 'eventNotifyRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
+  ['eventAssigneeRow', 'eventNotifyRow', 'eventWindowRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
 }
 function _evLoadAssignees() {
   const sel = document.getElementById('eventAssignee');
@@ -305,6 +317,7 @@ window.openEventModal = function() {
   document.getElementById('eventNotes').value = '';
   const z = _evZone();
   document.getElementById('eventTz').textContent = z ? 'Times are ' + z.replace(/_/g, ' ') + ' time' : '';
+  if (window.NBDArrivalWindow) window.NBDArrivalWindow.open();
   _evWire();
   _evScheduleRows();
   _evLoadAssignees();
@@ -391,7 +404,8 @@ window.saveEvent = async function() {
     // Set" books through it too. Inline copy kept only for a stale cache.
     let sync;
     if (window.NBDLeadEvents && typeof window.NBDLeadEvents.add === 'function') {
-      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' }));
+      const ev = { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' };
+      sync = await _taskSettle(window.NBDArrivalWindow ? window.NBDArrivalWindow.add(window._customerId, ev) : window.NBDLeadEvents.add(window._customerId, ev));
     } else sync = await _taskSettle(window.addDoc(window.collection(window.db, 'leads', window._customerId, 'tasks'), {
       type: 'event',
       leadId: window._customerId,
@@ -558,7 +572,7 @@ window.saveTask = async function() {
       return '<div class="ot-row" data-ot-id="' + _esc(t.id) + '">' +
         (ev ? '' : '<button type="button" class="ot-btn ot-done" data-ot-action="done" aria-label="Mark done: ' + _esc(t.title || t.text || 'task') + '">✓</button>') +
         '<div class="ot-main"><div class="ot-title">' + _esc(t.title || t.text || (ev ? 'Event' : 'Task')) + '</div>' +
-        '<div class="ot-due ot-' + when.kind + '">' + _esc(when.text) + '</div></div>' +
+        '<div class="ot-due ot-' + when.kind + '">' + _esc(when.text) + '</div>' + (ev && window.NBDArrivalWindow ? window.NBDArrivalWindow.rowHtml(t) : '') + '</div>' +
         '<button type="button" class="ot-btn" data-ot-action="move">Reschedule</button>' +
         '<button type="button" class="ot-btn ot-del" data-ot-action="delete">Delete</button>' +
         '</div>';
@@ -626,6 +640,7 @@ window.saveTask = async function() {
     try { input.focus(); if (typeof input.showPicker === 'function') input.showPicker(); } catch (_) { /* picker is a nicety */ }
   }
 
+  document.addEventListener('nbd:arrival-window-ready', () => { if (_leadId) render(_leadId, _rows); });
   document.addEventListener('click', async (e) => {
     const btn = e.target && e.target.closest ? e.target.closest('#' + BLOCK_ID + ' [data-ot-action]') : null;
     if (!btn) return;
@@ -2673,7 +2688,7 @@ const DOC_PREREQUISITES = {
   company_intro:        { needs: [], label: 'Company Introduction' },
   referral_card:        { needs: [], label: 'Referral Card' },
   storm_checklist:      { needs: [], label: 'Storm Checklist' },
-  claim_guide:          { needs: [], label: 'Claim Guide' },
+  claim_guide:          { needs: ['claim'], label: 'Claim Guide', msg: 'Only for after the homeowner has submitted a claim. Add the insurance company and claim number.' },
   door_hanger:          { needs: [], label: 'Door Hanger' },
   neighborhood_mailer:  { needs: [], label: 'Neighborhood Mailer' },
   testimonial_sheet:    { needs: [], label: 'Testimonial Sheet' },
