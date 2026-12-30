@@ -20,6 +20,8 @@
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
  *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
  *                                              the customer page loads it from customer-calls.js)
+ *   jobCommissions      → commissions         (js/commissions.js: commissions on an approved job profit sheet, and each
+ *                                              person's own statement, on Settings > Profile, 2026-12-29)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
@@ -104,6 +106,7 @@
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
+    commissions: ['js/commissions.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
@@ -141,6 +144,7 @@
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
+    jobCommissions: 'commissions',
     estimateFollowBoard: 'estimatefollowboard',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
