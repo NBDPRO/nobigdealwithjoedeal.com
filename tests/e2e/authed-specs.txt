@@ -83,6 +83,7 @@ phone-customer-order.spec.js
 phone-offline-safety.spec.js
 inbox-layout.spec.js
 phone-inspect-no-clip.spec.js
+phone-sms-consent-shots.spec.js
 phone-quick-wins-part2.spec.js
 phone-catchup.spec.js
 phone-crm-header-compact-2026-10-13.spec.js

@@ -80,8 +80,8 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
-    leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
-    speedtolead: ['js/speed-to-lead.js?v=2'],
+    leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
+    speedtolead: ['js/speed-to-lead.js?v=3'],
     reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     followupboard: [
@@ -104,7 +104,7 @@
     roofcheck: ['js/photo-lists-data.js?v=1', 'js/roof-check-photos.js?v=1'],
     photolists: ['js/photo-lists-data.js?v=1', 'js/photo-lists-settings.js?v=1', 'js/roof-check-photos.js?v=1'],
     housewalk: ['js/photo-lists-data.js?v=1', 'js/house-walk.js?v=1', 'js/roof-check-photos.js?v=1'],
-    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
+    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2']

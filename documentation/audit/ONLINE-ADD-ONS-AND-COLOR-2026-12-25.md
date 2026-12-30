@@ -29,8 +29,8 @@ the real handlers and the real page script.
 
 ## Decisions
 
-- **Add-ons on cash, line-by-line estimates only.** Not on an insurance job, not on a per-square
-  price (its paper prints no lines), not on a package held at the job minimum (the minimum would
+- **Add-ons on cash estimates only** (line by line; per square too since 2026-12-29, below). Not on
+  an insurance job, not on a package held at the job minimum (the minimum would
   swallow the add-on and the price shown would be wrong). Colors work on every deal.
 - **Same math as the builder's upgrades.** The tax is rounded once on all upgrade rows, so opening
   the estimate later gives the same total. The test compares the two.
@@ -60,3 +60,27 @@ what the supplier really has. Economy names no shingle line: its three colors ar
 - While any add-on is ticked, the sentence above the signature ends "with the selected roof package and the add-ons you
   ticked." With none ticked, or on a page with no add-ons, it is unchanged.
 - A job with no deposit says "Due at signing: $0.00" in the total line, not "Due at signing: No deposit".
+
+## Update 2026-12-29: per-square packages
+
+New cash shingle roofs go out as per-square packages, which were refused, so add-ons were off for the jobs they were made
+for. They work there now.
+
+- **The price.** A package's price does not move. The add-ons and the tax on them go on top, on whichever package is taken,
+  and every price in `est.prices` goes up by the same amount, as a pass-through fee does.
+- **The marker.** The rows of a per-square estimate are internal cost lines. An accepted add-on's row carries
+  `pickedOnline: true`, and only such a row is ever a customer line (`packageAddOns` in `customer-estimate-rows.js`, both
+  copies). An upgrade row without it is not in a per-square price.
+- **The paper.** The package on one line at its own price, "(sales tax included)", each add-on, then "Sales tax on upgrades
+  (rate)". The invoice prints tax apart, so there the package line is before tax, as it was, and the tax line covers both.
+  An estimate with no accepted add-on prints what it did.
+- **The builder** puts the add-ons back after it sets the package price (`_applyPackageAddOns` in `estimate-v2-ui.js`), so
+  an edit moves the package and leaves them.
+- **Minimums.** The minimum squares and the small-roof minimum set the package's price alone, so neither swallows an
+  add-on. A package at the job minimum is still refused. Only the chosen package's flag is saved, so a cheaper package that
+  is at the company's default minimum is offered add-ons: the total still agrees everywhere, on top of that minimum.
+- **Still refused**: a classic per-square estimate (`prices` with no `priceMode`), because the classic builder would drop
+  the add-on on its next save, and upgrades the rep adds in the builder.
+- **A bundle** (gutters and guards for one price) is a typed add-on: one name, one description, one price.
+
+`tests/package-add-ons-2026-12-29.test.js` runs the real builder, handlers and papers.

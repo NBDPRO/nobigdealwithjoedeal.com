@@ -59,7 +59,9 @@ const offerBlock = pjs.slice(pjs.indexOf("data-care-plan=\"offer\""), pjs.indexO
 ok('the offer links out (new tab, metric) — no checkout in the portal', /data-metric="care_plan" href="' \+ esc\(safeUrl\(cpc\.url\)\) \+ '" target="_blank" rel="noopener"/.test(pjs)
   && !/care-plan-checkout|carePlanPublic|stripe/i.test(offerBlock));
 const page = read('docs/services/roof-care-plan.html');
-ok('every perk shown is on the public page', ['Priority scheduling after storms', '10% off repairs', 'up to 3 shingles', 'roof inspection every year'].every((p) => page.indexOf(p) !== -1 && pjs.indexOf(p) !== -1));
+ok('every perk shown is on the public page', ['Priority scheduling after storms', 'up to 3 shingles', 'roof inspection every year'].every((p) => page.indexOf(p) !== -1 && pjs.indexOf(p) !== -1));
+// 2026-12-29 (J-114): the discount is off the public page only. A member still gets it, so the portal still says so.
+ok('the portal still tells a member about 10% off repairs', pjs.indexOf('10% off repairs') !== -1);
 ok('no "warranty" or insurance wording on the card', !/warrant|insurance|claim/i.test(pjs.slice(pjs.indexOf('── Roof Care Plan (Phase 6'), pjs.indexOf('── Keep it on your phone'))));
 ok('care_plan metric allowlisted', /'care_plan'\]\);/.test(read('functions/customer-audit.js')));
 ok('portal.js cache-buster bumped (v>=24)', Number((read('docs/pro/portal.html').match(/js\/portal\.js\?v=(\d+)/) || [])[1]) >= 24);
