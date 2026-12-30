@@ -90,7 +90,7 @@ async function report(mode, flag, server) {
   const got = { payload: null, html: '', loads: [] };
   const w = { _user: { uid: 'u1', displayName: 'Rep' }, _leads: [{ id: 'L1', firstName: 'Pat', lastName: 'Example', address: '100 Example Lane' }], db: {}, document: { createElement() {}, documentElement: {} },
     where() {}, query() {}, collection() {}, getDocs: async () => ({ docs: [{ id: 'a', data: () => Object.assign({}, NOTED) }] }), NBDDocViewer: { open: (o) => { got.html = o.html || ''; } }, open() {},
-    NBDFlags: { enabled: () => flag }, _functions: {},
+    NBDFlags: { enabled: (n) => flag && n === 'photoSoftMetal' }, _functions: {},
     _httpsCallable: () => async (r) => { if (!server) throw new Error('down'); got.payload = r.payload; return { data: { ok: true, url: 'https://files.example/r.pdf', filename: 'r.pdf' } }; } };
   const ctx = { window: w, showToast() {}, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout };
   vm.createContext(ctx);
