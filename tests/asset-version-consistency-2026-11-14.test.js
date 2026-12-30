@@ -39,10 +39,8 @@ const slash = (p) => p.split(path.sep).join('/');
 // Disagreements already on origin/main when this suite landed (2026-11-14),
 // as asset → the exact set of versions seen. Fix one by bumping every
 // reference to the highest version, then delete its line here. Never add one.
-const KNOWN_DRIFT = {
-  'pro/js/claude-proxy.js': ['4', '5'],
-  'pro/css/landing.css': ['2', '4'],
-};
+// Empty since 2026-12-29: claude-proxy.js, google-calendar.css and landing.css were the last three.
+const KNOWN_DRIFT = {};
 
 /** Versioned references in one file's text: [{ url, v, line }]. */
 const REF = /["'`(=]\s*((?:\.{0,2}\/)?[\w@./-]+\.(?:m?js|css))\?v=([\w.-]+)/g;
