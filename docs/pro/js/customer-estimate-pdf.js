@@ -152,13 +152,16 @@
     return QQ.buildModel(input);
   }
   // A quote has one price for each line, so it prints once: no "1" under QTY
-  // and the same amount under PRICE and TOTAL.
+  // and the same amount under PRICE and TOTAL. A quantity the rep typed gets
+  // the QTY column (J-135 A7); its price for each foot is never printed.
+  function anyQty(lines) { return lines.some(function (l) { return l.qty > 0; }); }
+  function qtyCell(l) { return l.qty > 0 ? qtyText(l.qty) + (l.unit ? ' ' + l.unit : '') : '1 lot'; }
   function quoteLines(m) {
-    var t = m.totals, jobs = m.paper ? m.paper.jobs : [];
+    var t = m.totals, jobs = m.paper ? m.paper.jobs : [], qty = anyQty(t.lines);
     var list = t.lines.map(function (l, i) {
-      return { desc: l.text + (jobs[i] && jobs[i].text ? '\n' + jobs[i].text : ''), qty: '', rate: '', cents: l.cents };
+      return { desc: l.text + (jobs[i] && jobs[i].text ? '\n' + jobs[i].text : ''), qty: qty ? qtyCell(l) : '', rate: '', cents: l.cents };
     });
-    return { list: list.concat(taxLine(t.taxPct, t.baseTaxCents)), show: { qty: false, rate: false, total: true } };
+    return { list: list.concat(taxLine(t.taxPct, t.baseTaxCents)), show: { qty: qty, rate: false, total: true } };
   }
   function taxLine(pct, cents) { return cents > 0 ? [{ desc: 'Sales tax (' + pct + '%)', qty: '', rate: '', cents: cents }] : []; }
 
@@ -225,7 +228,7 @@
     // The lines, each description in full
     var printed = printedLines(est, o), list = printed.list, show = printed.show;
     function table(list, show) {
-      var COL = { qty: 139, rate: 168, desc: show.qty || show.rate ? 104 : 150 };
+      var COL = { qty: show.rate || !quote ? 139 : 165, rate: 168, desc: show.rate || (show.qty && !quote) ? 104 : show.qty ? 126 : 150 };
       var head = function () {
         type(9, GREY);
         pdf.text('DESCRIPTION', LEFT, y);
@@ -244,7 +247,7 @@
         var text = pdf.splitTextToSize(r.desc, COL.desc);
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
-        if (show.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
+        if (show.qty && r.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
         if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
         if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
@@ -294,7 +297,8 @@
         y += 2; room(24);
         type(11, P.primary, true); pdf.text('Optional add-ons', LEFT, y); y += 5;
         para('Not included in the total above.', 9, GREY, wide, LINE_H); y += 2;
-        table(qt.options.map(function (l) { return { desc: l.text, cents: l.cents }; }).concat(taxLine(qt.taxPct, qt.optionTaxCents)), { total: true });
+        var optQty = anyQty(qt.options);
+        table(qt.options.map(function (l) { return { desc: l.text, qty: optQty ? qtyCell(l) : '', cents: l.cents }; }).concat(taxLine(qt.taxPct, qt.optionTaxCents)), { qty: optQty, total: true });
         room(8);
         type(11, P.primary, true); pdf.text('Total with option' + (qt.options.length > 1 ? 's' : '') + ': ' + money(qt.totalWithOptionCents), right, y, { align: 'right' });
         y += 8;

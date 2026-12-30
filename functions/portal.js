@@ -3105,9 +3105,9 @@ exports.getEstimateForView = onRequest(
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
       }));
       const t = m.totals;
-      const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
+      const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';
-      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents))
+      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents, l))
         .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
       safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
       safeEstimate.number = m.number || safeEstimate.number;
@@ -3115,7 +3115,7 @@ exports.getEstimateForView = onRequest(
       safeEstimate.validThrough = m.validThrough;
       safeEstimate.quote = {
         intro: m.intro,
-        options: t.options.map(l => line(l.text, l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
+        options: t.options.map(l => line(QQ.lineWords(l), l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
         optionCount: t.options.length,
         totalWithOption: t.totalWithOptionCents / 100,
         terms: m.terms.text,
