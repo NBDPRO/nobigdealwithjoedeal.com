@@ -379,7 +379,7 @@
   // replaces the window.prompt below.
   async function openSignPanel() {
     const ctx = currentContext;
-    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=8');
+    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=9');
     if (!window.NBDSignLinkPanel) flashStatus('Could not open the signing panel');
     else if (currentContext === ctx) await window.NBDSignLinkPanel.openFor(ctx, currentOverlay);
   }
@@ -394,9 +394,14 @@
       if (window.showToast) window.showToast("That doesn't look like a valid email.", 'error');
       return;
     }
-    flashStatus('Sending signing link…');
+    const ctx = currentContext;
     try {
-      const r = await currentContext.onSendForSignature(email);
+      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm && window.ScriptLoader) throw new Error('Could not load the next step. Check your connection and try again.');
+      const term = window.NBDSendTerm ? await window.NBDSendTerm.askForDocument({ leadId: ctx.leadId, type: ctx.signPanelOpts.docType }) : { validThrough: '' };
+      if (!term) return;
+      flashStatus('Sending signing link…');
+      const r = await ctx.onSendForSignature(email, term);
       if (r && r.emailed) flashStatus('✓ Signing link emailed');
       else if (r && r.signLink) flashStatus('Link created — email is still sending');
       else flashStatus('Could not send — try again');

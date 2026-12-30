@@ -30,7 +30,7 @@ function ok(label, cond, detail) {
 
 const NBD = '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const INC = Symbol('inc');
-let docs = {}; const writes = []; const reads = [];
+let docs = {}; const writes = []; const reads = []; const warns = [];
 function mergeInto(base, patch) {
   const out = Object.assign({}, base || {});
   for (const [k, v] of Object.entries(patch || {})) out[k] = v && v[INC] !== undefined ? (Number(out[k]) || 0) + v[INC] : v;
@@ -59,7 +59,7 @@ const STUBS = {
   'firebase-functions/v2/https': { onCall: (o, h) => ({ __opts: o, __handler: h }), onRequest: (o, h) => ({ __opts: o, __handler: h }), HttpsError: class extends Error {} },
   'firebase-functions/v2/storage': { onObjectFinalized: (o, h) => ({ __opts: o, __handler: h }) },
   'firebase-functions/v2/scheduler': { onSchedule: (o, h) => ({ __opts: o, __handler: h }) },
-  'firebase-functions/v2': { logger: { info() {}, warn() {}, error() {}, debug() {} } },
+  'firebase-functions/v2': { logger: { info() {}, warn(m, d) { warns.push([m, d]); }, error() {}, debug() {} } },
   'firebase-functions/params': { defineSecret: (n) => ({ name: n, value: () => 'k' }) },
   'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { increment: (n) => ({ [INC]: n }), serverTimestamp: () => 'TS' }, Timestamp: { now: () => ({ toMillis: () => Date.now() }), fromMillis: (ms) => ({ toMillis: () => ms }) } },
   'firebase-admin/storage': { getStorage: () => ({ bucket: () => bucket }) },
@@ -170,6 +170,18 @@ const DAY = today.slice(0, 10), MONTH = today.slice(0, 7);
     const ctxFail = await VI._getCompanyContext(db, 'paidRep');
     db.doc = realDoc;
     ok('a failed plan read is flagged (not silently the free tier)', ctxOk.planReadFailed !== true && ctxFail.planReadFailed === true, ctxFail);
+
+    // 2026-12-29 (J-099): the reads that fall back on purpose used to fail without a trace.
+    const failing = (bad) => { db.doc = (p) => (bad(p) ? { get: async () => { throw new Error('read failed'); } } : realDoc(p)); warns.length = 0; };
+    failing((p) => p.startsWith('api_usage_'));
+    const bud = await VI._checkBudget(db, 'paidCo', 'starter');
+    ok('a failed counter read still counts as 0, and now leaves one warning per counter', bud.overBudget === false && warns.length === 2 && warns.every((w) => w[1].companyId === 'paidCo' && w[1].err === 'read failed'), warns);
+    failing((p) => p === 'users/paidRep' || p === 'companies/paidRep');
+    const c2 = await VI._getCompanyContext(db, 'paidRep');
+    ok('a failed user or company read keeps the safest consent mode, and is logged', c2.consentMode === 'two_party_attested' && warns.length === 2 && warns[0][1].uid === 'paidRep', warns);
+    db.doc = realDoc; warns.length = 0;
+    await VI._checkBudget(db, 'paidCo', 'starter'); await VI._getCompanyContext(db, 'paidRep');
+    ok('control: healthy reads log nothing', warns.length === 0, warns);
   }
 
   console.log('\n5. the upload trigger has an instance cap');
