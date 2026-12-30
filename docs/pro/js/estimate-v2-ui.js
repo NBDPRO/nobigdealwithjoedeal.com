@@ -4809,10 +4809,11 @@
   }
 
   // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
-  // given and nothing in the builder. Returns '' or what went wrong, in words.
-  async function openBuildScope(doc, lead) {
+  // given and nothing in the builder. Returns '' or what went wrong, in words. opts.fallback: job-pdfs.js opens it when
+  // the server can't make the crew sheet PDF, on that button's own switch.
+  async function openBuildScope(doc, lead, opts) {
     const page = SCOPE_PAGES['build-scope'], l = lead || {};
-    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    if (!(opts && opts.fallback) && !_scopePageOn(page)) return 'The build scope is switched off.';
     await _awaitBrandHydration();
     try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
     if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';

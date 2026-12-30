@@ -269,6 +269,8 @@
     }
     modal.innerHTML = _renderModalBody();
     _wireModalEvents(modal);
+    // The words on each line and the draft writer, with its flag on (supplement-writer.js).
+    if (window.NBDFlags?.enabled('supplementWriter')) window.ScriptLoader.load('/pro/js/supplement-writer.js?v=1').then(() => window.NBDSupplementWriter.attach(modal, _currentSupplement), () => {});
   }
 
   function _renderModalBody() {

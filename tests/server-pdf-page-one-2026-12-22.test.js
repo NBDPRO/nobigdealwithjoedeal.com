@@ -108,7 +108,9 @@ window.ready = true;
     const d = await R.buildDocHtml(key, Object.assign({}, DOCS[key], more), company);
     out[name] = { key, bytes: await R.htmlToPdf(css ? d.html.replace('</style>', css + '</style>') : d.html, d.company, d.tmplCfg, d.docNumber) };
   };
-  for (const key of Object.keys(R.TEMPLATES)) {
+  // The crew sheet and the supplement packet are working papers with no cover page (2026-12-30): nothing here applies to them.
+  const NO_COVER = ['crewSheet', 'supplement'], KEYS = Object.keys(R.TEMPLATES).filter((k) => !NO_COVER.includes(k));
+  for (const key of KEYS) {
     await print(key, key, NBD);
     await print(key + '-other', key, 'co');
     if (WITH_PHOTO.includes(key)) await print(key + '-photo', key, NBD, { coverPhoto: PHOTO(0), coverCaption: '123 Example Street' });
@@ -140,7 +142,7 @@ window.ready = true;
 
   section('Every document');
   ok('one browser printed all of them', launches === 1, String(launches));
-  ok('all nine are here', new Set(Object.keys(out).map((k) => out[k].key)).size === 9 && Object.keys(DOCS).length === Object.keys(R.TEMPLATES).length);
+  ok('all nine are here', new Set(Object.keys(out).map((k) => out[k].key)).size === 9 && Object.keys(DOCS).length === KEYS.length);
   for (const k of Object.keys(out)) {
     const ps = out[k].pages, name = /-other/.test(k) ? 'GreaterExample' : 'NoBigDeal', last = DOCS[out[k].key].projectMeta[2].value.replace(/\s+/g, '');
     console.log(`  · ${k}: ${ps.length} pages, lowest words on page one ${ps[0].low.toFixed(0)}pt up, ${ps[0].images} pictures there`);

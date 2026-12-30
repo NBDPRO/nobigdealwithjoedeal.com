@@ -404,6 +404,8 @@ const CASES = [
   { fn: 'submitInboxReceipt', file: 'receipt-inbox.js', kind: 'call', data: { storagePath: 'receipts/u-rep/inbox/r1.jpg' } },
   // 2026-12-27: the one-file cost import (assertNotViewer runs before the flag read and before any row is read).
   { fn: 'expenseImport', file: 'expense-import.js', kind: 'call', data: { action: 'list' } },
+  // 2026-12-29: drafts words for the supplement window; only someone who may write a supplement asks.
+  { fn: 'supplementDraft', file: 'supplement-writer.js', kind: 'call', data: { leadId: 'lead-1', lines: [{ name: 'Ridge cap' }] } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
@@ -462,6 +464,7 @@ const COMPLETE_CASES = [
 const VERDICTS = {
   // callables
   expenseImport: 'refused',
+  supplementDraft: 'refused',
   // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
   setJobLock: 'role-gated',
   yearEndPackage: 'refused',
