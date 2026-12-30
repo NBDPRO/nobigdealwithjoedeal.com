@@ -335,6 +335,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.locator('[data-cfe-drawer]').tap();
     await s.pg.waitForTimeout(400);
     ok('the drawer takes the focus and says what it is', await s.pg.evaluate(() => { const t = document.getElementById('cfeTree'); return t.contains(document.activeElement) && t.getAttribute('role') === 'dialog' && !!t.getAttribute('aria-label') && t.getBoundingClientRect().left === 0; }));
+    ok('the drawer ends at the bottom of the screen and scrolls to its last folder', await s.pg.evaluate(() => { const t = document.getElementById('cfeTree'), r = t.getBoundingClientRect(), a = t.querySelectorAll('.cfe-row'), last = a[a.length - 1]; t.scrollTop = 1e6; const b = last.getBoundingClientRect(), hit = document.elementFromPoint(b.left + 60, b.top + b.height / 2); const good = Math.abs(r.bottom - innerHeight) < 2 && b.bottom <= innerHeight && last.contains(hit); t.scrollTop = 0; return good; }));
     await shot(s.pg, 'phone-3-drawer');
     await s.pg.goBack();
     await s.pg.waitForFunction(() => !document.documentElement.classList.contains('cfe-drawer'));
