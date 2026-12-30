@@ -233,7 +233,7 @@
         await window.updateDoc(window.doc(window.db || window._db, 'leads', leadId), patch);
         Object.assign(lead, patch);
         saved = kind;
-        say('Saved. Their page offers this visit when there is one to book.', 'success');
+        say(kind === 'adjuster' ? 'Saved. Their page offers an adjuster meeting only on an insurance job.' : 'Saved. Their page offers this visit when there is one to book.', 'success');
       } catch (e) {
         console.warn('[booking] visit not saved', e && e.message);
         sel.value = saved;

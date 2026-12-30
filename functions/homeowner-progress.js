@@ -318,7 +318,8 @@ function resolveHomeownerProgress(lead, opts) {
   if (behind === 'day_passed') blurb = HOMEOWNER_PROGRESS_COPY.steps[IDX.scheduled].passed;
 
   // Billed early: whatever comes after the money is not next, the work is.
-  const next = behind === 'billed' ? null : (HOMEOWNER_PROGRESS_COPY.steps[ci + 1] || null);
+  // And a step this job leaves out is never named as next (Lincoln, 2026-12-30).
+  const next = behind === 'billed' ? null : (HOMEOWNER_PROGRESS_COPY.steps.find((s, i) => i > ci && steps[i].state !== 'skipped') || null);
   return {
     currentKey: current,
     currentIndex: ci,

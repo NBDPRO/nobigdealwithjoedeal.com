@@ -113,6 +113,13 @@ function picker(value) {
     ok('the upload card asks a neutral question from the first day (A19)', !/storm|damage|mid-job/i.test(JSON.stringify(ctx.up({ currentKey: 'inspection' }))));
   }
 
+  for (const [stage, docs] of [['new', {}], ['estimate_submitted', est('e1')]]) {
+    const own1 = { trades: ['gutters'], stage, bookingKind: 'adjuster', bookingKindStage: stage };
+    v = await view(own1, docs);
+    ok(stage + ': an adjuster meeting picked on a job that isn’t insurance is not the page’s calendar', v.bookingOffer.kind !== 'adjuster' && !/meet at your home/.test(said(v)), said(v));
+    ok('…and on an insurance job it is', (await view(Object.assign({}, own1, { jobType: 'insurance' }), docs)).bookingOffer.kind === 'adjuster');
+  }
+
   console.log('\n4. progress follows a shared quote (A6)');
   v = await view({ trades: ['gutters'] }, Object.assign(est('e1'), appt()));
   ok('visit been and gone, estimate shared, stage never moved: at Estimate', v.progress.currentKey === 'estimate' && /written quote/.test(v.progress.currentBlurb), said(v));
@@ -123,6 +130,11 @@ function picker(value) {
   ok('CONTROL: a whole roof still lists it', step(await view({ trades: ['roofing'] }, est('e1')), 'warranty') === 'upcoming');
   v = await view({ trades: ['gutters'] }, est('e1'));
   ok('no visit on record: the estimate counts, the visit is left out, not claimed', v.progress.currentKey === 'estimate' && step(v, 'inspection') === 'skipped' && v.progress.doneCount === 1);
+  const billed = { 'invoices/i1': Object.assign({ status: 'sent', total: 1000, balanceDue: 1000, amountPaid: 0, createdAt: ts(-1) }, own) };
+  v = await view({ trades: ['gutters'], stage: 'final_payment' }, billed);
+  ok('at the final payment with no warranty on file, “Next up” never names the step that is left out', step(v, 'warranty') === 'skipped' && !!v.progress.nextLabel && v.progress.nextLabel !== 'Warranty', [v.progress.currentKey, v.progress.nextLabel]);
+  v = await view({ trades: ['gutters'], stage: 'final_payment', warranty: { tier: 'x' } }, billed);
+  ok('CONTROL: with one on file it is next', v.progress.nextLabel === 'Warranty', v.progress.nextLabel);
   for (const [name, o] of [['cancelled', { status: 'cancelled' }], ['a no-show', { outcome: 'no_show' }], ['a phone call', { title: 'Estimate Walkthrough' }], ['still to come', { startTime: ts(2), endTime: ts(2.1) }], ['another company’s', { userId: 'x', companyId: 'other' }]]) {
     ok('an appointment that was ' + name + ' is not a visit', step(await view({}, Object.assign(est('e1'), appt(o))), 'inspection') === 'skipped');
   }

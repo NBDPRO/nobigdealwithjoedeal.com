@@ -977,7 +977,7 @@ exports.getHomeownerPortalView = onRequest(
       visited: PortalBooking.visitHappened(_appts, Date.now(), _jobStartMs),
     });
     // "Book a time" only while there is something to book (portal-booking.js).
-    const _bookingOffer = PortalBooking.bookingOffer(hp, latest ? !PAS.estimateIsSigned(latest) : _quoted, lead);
+    const _bookingOffer = PortalBooking.bookingOffer(hp, latest ? !PAS.estimateIsSigned(latest) : _quoted, lead, _insurance);
     // An adjuster visit is offered on an insurance job only (J-135 A20).
     if (_bookingOffer && _insurance) _bookingOffer.insurance = true;
     const progress = {

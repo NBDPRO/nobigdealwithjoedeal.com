@@ -85,10 +85,14 @@ const PICKED_TITLE = Object.freeze({
 });
 const TALK = Object.freeze({ question: 1, estimate: 1 });
 
-/** The visit the rep picked, or ''. After the first visit only a choice made at the job's present stage counts (booking-events.js picked). */
-function pickedKind(lead, firstVisitAhead) {
+/**
+ * The visit the rep picked, or ''. After the first visit only a choice made at the job's present stage counts
+ * (booking-events.js picked). An adjuster meeting is offered on an insurance job only (J-135 A20).
+ */
+function pickedKind(lead, firstVisitAhead, insurance) {
   const l = lead || {};
   if (typeof l.bookingKind !== 'string' || !Object.prototype.hasOwnProperty.call(PICKED_TITLE, l.bookingKind)) return '';
+  if (l.bookingKind === 'adjuster' && insurance !== true) return '';
   return firstVisitAhead || String(l.bookingKindStage || '') === String(l.stage || '') ? l.bookingKind : '';
 }
 
@@ -134,11 +138,11 @@ function visitHappened(appts, nowMs, jobStartMs) {
  *   'estimate' talk the estimate through before deciding
  *   'talk'     signed, the work has not started: a call, never a visit
  *   lead: for the visit the rep picked in the CRM, which wins while a visit or
- *   an estimate is what comes next (J-135 A14, 2026-12-30).
+ *   an estimate is what comes next (J-135 A14, 2026-12-30); insurance: is this an insurance job.
  */
-function bookingOffer(hp, estimateOut, lead) {
+function bookingOffer(hp, estimateOut, lead, insurance) {
   if (!hp) return null;
-  const pick = pickedKind(lead, hp.canBookVisit);
+  const pick = pickedKind(lead, hp.canBookVisit, insurance);
   if (hp.canBookVisit) return pick ? { mode: 'visit', kind: pick, title: PICKED_TITLE[pick] } : { mode: 'visit', kind: hp.work.bookingKind, title: hp.work.visit.book };
   const early = hp.currentKey === 'inspection' || hp.currentKey === 'estimate';
   if ((early || hp.unsigned) && hp.behind !== 'finished' && hp.behind !== 'billed') {
