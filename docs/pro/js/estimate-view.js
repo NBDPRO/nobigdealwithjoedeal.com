@@ -495,6 +495,7 @@
     html += '</div>';
 
     root.innerHTML = html;
+    if (window.NBDViewBeacon) window.NBDViewBeacon.page('estimate', token, estimateId); // time on screen (J-129)
 
     // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
     // above Print and Back. The same thread as the project page's messages.

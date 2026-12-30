@@ -566,12 +566,15 @@ function markTiers() {
   if (!token || !url || !navigator.sendBeacon) return;
   let visibleSince = document.visibilityState === 'visible' ? Date.now() : 0;
   let pending = 0;
+  // One id per page load, so the view log keeps each visit apart (J-129).
+  let visit = '';
+  try { visit = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (n) { return 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]; }).join(''); } catch (e) { /* counted in the total only */ }
   function flush() {
     if (visibleSince) { pending += (Date.now() - visibleSince) / 1000; visibleSince = 0; }
     const seconds = Math.floor(pending);
     if (seconds < 3) return;
     pending -= seconds;
-    try { navigator.sendBeacon(url, new Blob([JSON.stringify({ token: token, seconds: seconds })], { type: 'text/plain' })); } catch (e) { /* best effort */ }
+    try { navigator.sendBeacon(url, new Blob([JSON.stringify({ token: token, seconds: seconds, visit: visit })], { type: 'text/plain' })); } catch (e) { /* best effort */ }
   }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') flush();

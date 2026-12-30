@@ -1392,6 +1392,8 @@ exports.dealRoomReadPing = onRequest(
     if (!tok || !tok.dealId) { res.status(204).end(); return; }
     // update() never recreates a removed deal room (same rule as getDealRoom).
     await db.doc(`deal_rooms/${tok.dealId}`).update({ readSeconds: FieldValue.increment(seconds) }).catch(() => {});
+    // The same seconds, on the customer's own view log (J-129; off unless VIEW_LOG_ENABLED).
+    await require('./view-log').proposalTime(db, { token, tok, viewId: b.visit, seconds, ua: req.get('user-agent') });
     res.status(204).end();
   }
 );
