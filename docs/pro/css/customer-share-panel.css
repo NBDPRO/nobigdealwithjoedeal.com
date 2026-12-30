@@ -17,6 +17,8 @@
 .csp-chip { padding: 1px 8px; border: 1px solid var(--br); border-radius: var(--ui-radius-pill, 999px); color: var(--m); font-weight: 700; white-space: nowrap; }
 .csp-chip.is-on { border-color: var(--green); color: var(--ui-success-text, var(--green)); }
 .csp-where { color: var(--m); }
+/* On a phone it comes after Invoices & Payments (js place(); the order is customer-phone-order.css's). */
+@media (max-width: 900px) { .cpo-overview #custSharePanel { order: 8; margin: 0 0 16px; } }
 @media (max-width: 640px) {
   .csp-btn.csp-btn, .csp-est .cbx-mini.cbx-mini { min-height: 40px; }
   .csp-link .csp-btn { margin-left: 0; }
