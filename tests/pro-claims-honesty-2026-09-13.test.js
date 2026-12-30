@@ -341,7 +341,7 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   tie('06 the walking-route optimizer exists', /route optimizer/, 'docs/pro/js/d2d-tracker-2026b.js', 'calculateWalkingRoute');
   // 07 reports
   ok('07 four report templates, named as the engine names them',
-    has(/four templates: Full Roof Inspection, Storm Damage, Supplement and Completion/)
+    has(/four templates: Roof Condition, Storm Damage, Supplement and Completion/)
       && ["id: 'full-inspection'", "id: 'storm-damage'", "id: 'supplement'", "id: 'completion'"].every((k) => code('docs/pro/js/inspection-report-engine.js', k)));
   // 08 Ask Joe — actions wait for a tap; texting is not live
   tie('08 Ask Joe actions show a confirm card first', /nothing happens until you tap the button/, 'docs/pro/js/ask-joe-actions.js', "const ACTION_TOOLS = ['send_text', 'add_reminder', 'add_note', 'move_stage'];");

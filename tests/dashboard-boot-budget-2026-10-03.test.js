@@ -379,6 +379,12 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +3 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3824, the same rows plus their invoice lines in
+// invoice-pipeline.js. CI measured 2,474 B over. Own line.
+SHIPPED_CEILING.localBytes += 3 * 1024;
+// +4 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3833, invoices show only the line numbers their quote
+// showed (invoice-pipeline.js, the same rule the server uses). CI measured 3,459 B over. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024;
 // +0.75 KB shipped, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. The window itself
 // (send-term.js) loads with the builder, not at boot. CI measured 266 B over. Own line.
 SHIPPED_CEILING.localBytes += 768;
@@ -654,6 +660,13 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
+// +3 KB customer page, deliberate (2026-12-29, Joe's OK that day): #3824, add-ons on a package quote. customer-estimate-rows.js
+// carries their rows on every customer paper. CI measured 2,064 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
+// +4 KB shipped, deliberate (2026-12-29, #3807): the customer page's claim-wording filter now also catches
+// a matching argument (claim-wording-filter.js). CI measured 2,623 B
+// over for the first version; Lincoln's stricter word list adds the rest. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 // +1 KB customer page, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. 545 B over.
 // Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024;

@@ -271,7 +271,7 @@ async function briefCallable({ db, auth, data, nowMs, callModel, log = logger })
 async function generate({ db, g, auth, nowMs, callModel, log = logger, transcript, hash, cached, auto, input }) {
   const ps = await db.doc('companyProfile/' + g.companyId).get().catch(() => null);
   const profile = ps && ps.exists ? ps.data() : {};
-  const stages = L.tenantStages(profile.pipelines);
+  const stages = L.tenantStages(profile.pipelines, require('./zelle-contact').isNbdCompany(g.companyId));
   const callYmd = g.call.startedAtMs ? etYmd(Number(g.call.startedAtMs)) : etYmd(nowMs);
   const req = L.buildRequest({ tenant: tenantOf(profile), stages, transcript, callYmd, direction: g.call.direction, source: g.kind === 'visit' ? 'visit' : undefined });
   let resp;

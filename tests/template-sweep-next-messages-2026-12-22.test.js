@@ -162,7 +162,7 @@ test('no name set: portal texts, reminders, door knocks, on my way', async () =>
   ok('unnamed portal email: signed by the rep', /— Pat Sample\n\n\(513\) 555-0199$/.test(u.portalEmail), u.portalEmail);
   eq('unnamed door knock', u.knock, 'Pat from our team');
   const n = await run(NBD_CO);
-  ok('NBD portal text and email unchanged', / – No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
+  ok('NBD portal text signed Joe\'s way (J-097), email unchanged', / Joe Deal \/ No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
   eq('NBD door knock unchanged', n.knock, 'Pat from No Big Deal Home Solutions');
   const o = await run(OAKS);
   ok('named company, rep profile not loaded: its own name', /— Sample Oaks Roofing LLC\n/.test(o.portalEmail), o.portalEmail);

@@ -155,6 +155,7 @@ export const LEGACY_MAP = {
   'New':            S.NEW,
   'New Lead':       S.NEW,
   'Inspected':      S.INSPECTED,
+  'Roof Check Done': S.INSPECTED, // NBD's name for it since J-111
   'Estimate Sent':  S.ESTIMATE_SUBMITTED,    // insurance default
   'Approved':       S.CONTRACT_SIGNED,
   'In Progress':    S.INSTALL_IN_PROGRESS,
@@ -170,6 +171,12 @@ export const LEGACY_MAP = {
   'Scheduled':      S.CREW_SCHEDULED,
   'Sold/Scheduled': S.CREW_SCHEDULED,
 };
+
+// NBD calls its free visit a Roof Check (J-111, 2026-12-29). These are words on
+// the screen for NBD only: the stored stage stays 'inspected', other companies
+// keep the generic words, and a company's own pipeline label still wins.
+const NBD_INSPECTED = 'Roof Check Done';
+const _isNbd = () => globalThis.window?._isNbdPlatformTenant?.() === true;
 
 // Reverse: new stage key → closest legacy name (for backward compat)
 export const REVERSE_LEGACY = {};
@@ -210,6 +217,7 @@ export function normalizeStage(raw) {
  */
 export function stageLabel(stageKey) {
   const normalized = normalizeStage(stageKey);
+  if (normalized === S.INSPECTED && _isNbd()) return NBD_INSPECTED;
   return STAGE_META[normalized]?.label || stageKey || 'New Lead';
 }
 
@@ -1503,6 +1511,7 @@ export const DEFAULT_PIPELINE_CONFIG = { version: 1, stages: {}, views: {} };
 function _cloneDefaultStageMeta() {
   const out = {};
   for (const k of Object.keys(STAGE_META)) out[k] = Object.assign({}, STAGE_META[k]);
+  if (_isNbd()) out.inspected.label = NBD_INSPECTED;
   return out;
 }
 

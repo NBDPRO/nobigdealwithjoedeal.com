@@ -88,11 +88,27 @@
         '<p class="tr-muted">Packages to show (a priced package that is unticked is left off; the package you quoted always shows):</p>' +
         showRows +
       '</div>';
+    // What a new estimate starts with (flag quoteLineSwitches, 2026-12-29; estimate-line-view.js companyDefault).
+    var linesHtml = '';
+    if (lineSwitchesOn()) {
+      var saved = ((window._companyProfile || {}).businessRules || {}).estimateLines || null;
+      var lineBox = function (k, text) {
+        return '<label class="tr-check"><input type="checkbox" data-tr="line-' + k + '"' + ((k === 'pick' ? saved : saved && saved[k] === true) ? ' checked' : '') + '> ' + esc(text) + '</label>';
+      };
+      linesHtml = '<div class="tr-deposit" id="tenantRulesLines">' +
+        '<div class="tr-h">What the homeowner sees on each line</div>' +
+        '<p class="tr-muted">Where a new estimate starts. Each estimate can still be changed on its Review step. Package roofs show one price and no lines, and insurance scopes keep their own lines. The total and the deposit always show.</p>' +
+        lineBox('pick', 'Start new estimates with these') +
+        lineBox('qty', 'Quantity') + lineBox('unit', 'Unit price (prints only with quantity and line total)') +
+        lineBox('line', 'Line total') + lineBox('section', 'Section totals') +
+      '</div>';
+    }
     host.innerHTML =
       '<p class="tr-muted">Your company’s own rules. Every estimate, deal, contract and invoice reads them. ' +
       'Kentucky insurance jobs always follow Kentucky law (nothing due at signing), whatever is set here.</p>' +
       rows +
       proposalHtml +
+      linesHtml +
       '<div class="tr-deposit">' +
         '<div class="tr-h">Cash deposit rule</div>' +
         '<div class="tr-grid">' +
@@ -132,6 +148,11 @@
       var name = r && r.tiers && r.tiers[t] && r.tiers[t].label;
       if (lab && name) lab.textContent = name + ' Tier ($/SQ)';
     });
+  }
+
+  function lineSwitchesOn() {
+    var F = window.NBDFlags;
+    return !!(F && typeof F.enabled === 'function' && F.enabled('quoteLineSwitches'));
   }
 
   // Who may save business rules: owner, company_admin, platform admin; never a
@@ -176,8 +197,12 @@
     var under = num('depUnder'), pct = num('depPct'), round = num('depRound');
     if (pct != null && (pct < 0 || pct > 100)) return { error: 'Deposit percent must be 0–100.' };
     if (under != null && under < 0) return { error: 'The no-deposit threshold cannot be negative.' };
+    // Only when the boxes are on the panel: with the flag off the saved picks are left alone.
+    var ticked = function (k) { return q('input[data-tr="line-' + k + '"]').some(function (i) { return i.checked; }); };
+    var lines = q('input[data-tr="line-pick"]').length ? { estimateLines: ticked('pick')
+      ? { qty: ticked('qty'), unit: ticked('unit'), line: ticked('line'), section: ticked('section') } : null } : {};
     return {
-      rules: {
+      rules: Object.assign(lines, {
         tiers: { enabled: enabled, labels: labels, notes: notes, warranty: warranty, shingleLocks: shingleLocks,
           proposalOrder: topDown ? 'topDown' : 'standard', proposalTiers: proposalTiers },
         deposit: {
@@ -185,7 +210,7 @@
           depositPct: Math.round(pct || 0),
           roundToCents: Math.max(100, Math.round((round || 25) * 100))
         }
-      }
+      })
     };
   }
 

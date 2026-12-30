@@ -505,7 +505,7 @@ const WIDGETS = [
     render(el){
       el.innerHTML = `
         <div class="wg-mb6">
-          <label class="wg-cap-label">Sq Ft</label>
+          <label class="wg-cap-label">Roof sq ft, slope included</label>
           <input type="number" id="w-qe-sqft" placeholder="2000" class="wg-input-sm" data-w-input="quickEst">
         </div>
         <div class="wg-mb6">
