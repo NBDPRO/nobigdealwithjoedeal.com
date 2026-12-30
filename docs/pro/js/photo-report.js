@@ -259,6 +259,15 @@
         return;
       }
 
+      // An insurance report states findings, so the AI's guess at the damage never prints as one (2026-12-29).
+      if (reportMode === 'adjuster') {
+        const _guessed = photos.filter(_aiGuessOnly).length;
+        photos = photos.map(_withoutAiGuess);
+        if (_guessed && !auto && typeof showToast === 'function') {
+          showToast(_guessed + (_guessed === 1 ? ' photo has an AI guess' : ' photos have an AI guess') + ' at the damage that nobody accepted, so it was left off. Set the damage type on the photo to print it.', 'warning');
+        }
+      }
+
       // Split into before/after using phase, tag, type, or category fields
       const getPhase = p => (p.phase || p.tag || p.type || p.category || '').toLowerCase();
       const beforePhotos = photos.filter(p => getPhase(p).includes('before'));
@@ -423,6 +432,19 @@
   function _dmgLabel(v) {
     const D = window.NBD_PHOTO_DAMAGE;
     return D ? D.label(v) : String(v == null ? '' : v);
+  }
+  // The AI (functions/photo-vision.js) writes aiSuggestion by itself; a person accepts it by setting the photo's own
+  // damageType. Until then its damage type, its severity and a caption that names a cause are a guess.
+  const _AI_CAUSE = /\b(?:hail\w*|hits?|strikes?|struck|impacts?|wind\w*|storms?|caused)\b/i;
+  function _aiGuessOnly(p) {
+    const d = p && p.aiSuggestion && p.aiSuggestion.damageType;
+    return !!d && d !== 'none' && d !== 'other' && !p.damageType;
+  }
+  function _withoutAiGuess(p) {
+    if (!p || !p.aiSuggestion) return p;
+    const ai = Object.assign({}, p.aiSuggestion, { damageType: null, severity: null });
+    if (_AI_CAUSE.test(ai.caption || '')) ai.caption = '';
+    return Object.assign({}, p, { aiSuggestion: ai });
   }
   // Damage label — humanize the canonical snake_case enum.
   function _damageLabel(p) {
