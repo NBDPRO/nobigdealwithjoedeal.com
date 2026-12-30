@@ -700,8 +700,10 @@ async function alertJoe(collection, d, leadId, opts = {}) {
 // Twilio's campaign guide asks for an immediate confirmation of every opt-in,
 // with the program name, frequency, rates, help and STOP. One text per phone
 // number per wording version, only when the form's box was ticked (a stored,
-// registered, non-Storm Alerts wording). Storm Alerts has its own double
-// opt-in (storm-confirm.js). SHIPS DARK: nothing goes out until
+// registered, non-Storm Alerts wording). It goes at any hour (2026-12-30): it
+// answers the box they ticked a moment ago. A finished /estimate is an update,
+// so estimate-funnel-triggers.js asks for it (confirmFormOptIn). Storm Alerts
+// has its own double opt-in (storm-confirm.js). SHIPS DARK: nothing goes out until
 // messaging_controls/automations.optInConfirmText === true (absent = off), and
 // it must stay off until the campaign that lists this text is verified.
 const OPT_IN_CONFIRM_BODY = "No Big Deal Home Solutions: You're subscribed to the texts you requested. "
@@ -732,14 +734,13 @@ async function confirmOptInSms(collection, d, leadId, target) {
   if (digits.length !== 10 && !(digits.length === 11 && digits[0] === '1')) { held('no_us_phone'); return; }
   const to = '+1' + digits.slice(-10);
   try {
-    // Fail closed: STOP register + Do Not Text list, the texting switch, the
-    // homeowner's texting hours, then the once-only marker.
+    // Fail closed: STOP register + Do Not Text list, the texting switch, then
+    // the once-only marker.
     const db = getFirestore();
     const opt = await OptOut.isOptedOut(db, to, { companyId: TextingGate.NBD_OWNER_UID, timeoutMs: OptOut.READ_TIMEOUT_MS });
     if (opt.optedOut) { held('opted_out'); return; }
     const status = await TextingGate.textingStatus(db, TextingGate.NBD_OWNER_UID);
     if (!status.allowed) { held('texting_' + status.reason); return; }
-    if (!SendWindow.withinRecipientWindow(Outbox.nowMs(), d)) { held('quiet_hours'); return; }
     if (!(await MessagingControls.claimSendOnce(db, to, 'opt_in_confirm', d.tcpaConsentText))) { held('already_sent'); return; }
     const client = MessagingControls.guardTwilio(db, _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
     const msg = await client.messages.create({ to, from: TWILIO_PHONE_NUMBER.value(), body: OPT_IN_CONFIRM_BODY });
@@ -752,6 +753,11 @@ async function confirmOptInSms(collection, d, leadId, target) {
   } catch (e) {
     logger.error('optInConfirm: text not sent', { collection, leadId, err: e && e.message });
   }
+}
+
+/** The same confirmation for a form no homeowner ack runs on (a repeat form, a finished /estimate). */
+async function confirmFormOptIn(collection, d, leadId) {
+  await confirmOptInSms(collection, d, leadId, await resolveAlertTarget(d.companyId));
 }
 
 // ── Homeowner ack TEXT — gated, estimate funnel only ────────────────────
@@ -927,7 +933,7 @@ function onLeadAlert(collection) {
     await runPlan(alertPlan(collection, data, leadId), leadId);
     // A second form from the same phone within 24h alerts nobody, but its box may be the first one ticked.
     if (data.alertSuppressed === 'duplicate' && data.tcpaConsent === true) {
-      await confirmOptInSms(collection, data, leadId, await resolveAlertTarget(data.companyId));
+      await confirmFormOptIn(collection, data, leadId);
     }
   };
 }
@@ -1092,5 +1098,5 @@ exports.leadAlertCalcom   = onDocumentCreated({ ...TRIGGER_OPTS, document: 'lead
 // Functions belong on the deployed export surface.
 Object.defineProperty(exports, '_internal', {
   enumerable: false,
-  value: { alertPlan, alertJoe, resolveAlertTarget, TENANT_ALERT_DAILY_CAP, TENANT_ALERT_IP_DAILY_CAP, SECRETS, NBD_OWNER_UID, ALERT_COLLECTIONS: Object.keys(KIND_LABEL) },
+  value: { alertPlan, alertJoe, confirmFormOptIn, resolveAlertTarget, TENANT_ALERT_DAILY_CAP, TENANT_ALERT_IP_DAILY_CAP, SECRETS, NBD_OWNER_UID, ALERT_COLLECTIONS: Object.keys(KIND_LABEL) },
 });
