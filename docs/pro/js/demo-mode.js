@@ -414,6 +414,9 @@
       if (to === null) return;
       e.preventDefault();
       if (to === '') { stayNotice(); return; }
+      // The page tidying its own address (history.replaceState) is not a trip:
+      // loading it again closed whatever the link had just opened, like Build Estimate.
+      if (e.destination.sameDocument && e.navigationType === 'replace') { history.replaceState(history.state, '', to); return; }
       setTimeout(function () { location.assign(to); }, 0);
     });
   }
