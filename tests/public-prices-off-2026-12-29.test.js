@@ -12,7 +12,8 @@
  *  4. The Milford job write-up and the Class 4 test drawing don't name Owens
  *     Corning, which NBD doesn't sell (Joe, 2026-12-29). Comparison posts stay.
  *
- *  5. No finished gutter job shows both its total and its length (Joe, 2026-12-29).
+ *  5. No finished gutter job shows both its total and its length, and the Milford
+ *     commercial rubber roof keeps its total without its size (Joe, 2026-12-29).
  *
  * The roof package ranges Joe approved on Dec 26 stay: roof-price-ranges-2026-12-26.
  *
@@ -62,6 +63,9 @@ const LENGTH = /\b\d[\d,]*[ -]?(ft|feet|foot|linear|lf)\b/i;
 const both = gutterJobs.filter((p) => LENGTH.test([p.title, p.description, JSON.stringify(p.photos)].join(' ')));
 ok('no priced gutter job states its length (' + gutterJobs.length + ' jobs)', gutterJobs.length > 0 && both.length === 0, both.map((p) => p.slug).join(', '));
 none('no page gives that gutter job\'s length', /\b122 (ft|feet|linear)\b/i);
+const rubber = jobs.find((p) => p.slug === 'milford-oh-commercial-epdm-rebuild-2023');
+ok('the Milford rubber roof keeps its total and drops its size', rubber.priceLow > 0 && !/\bsquares?\b/i.test(rubber.title + ' ' + rubber.description));
+none('no page gives the Milford rubber roof\'s size', /\b32 squares\b/i);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
