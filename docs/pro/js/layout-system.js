@@ -279,7 +279,7 @@
     script: 'js/layouts/field.js', css: 'css/layouts/field.css',
     // qr-code.js + review-handoff.js: the "Job done" review QR (2026-10-16), loaded
     // only with this layout so the dashboard's boot budget does not grow.
-    needs: { script: ['js/layouts/kit.js', 'js/qr-code.js?v=1', 'js/review-handoff.js?v=4'], css: ['css/layouts/kit.css', 'css/review-handoff.css?v=2'] },
+    needs: { script: ['js/layouts/kit.js', 'js/qr-code.js?v=1', 'js/review-handoff.js?v=3'], css: ['css/layouts/kit.css', 'css/review-handoff.css?v=2'] },
     supports: { wallpaper: false, glass: false, sunlight: true },
   });
 
