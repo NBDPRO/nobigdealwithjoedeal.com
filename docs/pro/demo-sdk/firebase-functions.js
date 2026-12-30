@@ -222,6 +222,7 @@ const WOULD = {
   createSignRequest: 'send a signing request',
   cancelSignRequest: 'turn off a signing link',
   countersignDocument: 'sign your side of a document the homeowner signed',
+  signerStamp: 'save your own signature',
   createTeamInvite: 'email a team invite',
   createPortalToken: 'create a customer portal link',
   createReportShareToken: 'create a shareable report link',

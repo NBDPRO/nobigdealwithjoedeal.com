@@ -1675,7 +1675,8 @@ function signerLine(ctx, brand, blockHtml) {
 
 /**
  * The company signs its box on a document the homeowner has already signed. The signature is drawn for this one document,
- * goes into this one document, and is stored nowhere else. The homeowner's signed copy is kept beside the new one, with its
+ * goes into this one document, and is stored nowhere else; or (flag savedSignature, 2026-12-30) data.saved asks for the
+ * signer's own saved one, which signer-stamp.js hands over only after their passkey check for this very document. The homeowner's signed copy is kept beside the new one, with its
  * own digest, and everything in it outside the company's box is carried over byte for byte.
  */
 exports.countersignDocument = onCall(
@@ -1683,8 +1684,10 @@ exports.countersignDocument = onCall(
   async (request) => {
     const ctx = await repDocument(request, 'countersignDocument');
     const { db, uid, leadId, docId, lead, docRef, meta } = ctx;
-    const png = signaturePngIn(`<img src="${String((request.data || {}).png || '').replace(/"/g, '')}">`);
-    if (!png) throw new HttpsError('invalid-argument', 'Draw your signature first.');
+    const saved = (request.data || {}).saved === true;
+    const seen = saved ? String(request.data.seenSha256 || '') : '';
+    let png = saved ? '' : signaturePngIn(`<img src="${String((request.data || {}).png || '').replace(/"/g, '')}">`);
+    if (!png && !saved) throw new HttpsError('invalid-argument', 'Draw your signature first.');
     if (!(meta.signedAt || meta.status === 'signed') || meta.signedSaveFailed === true) {
       throw new HttpsError('failed-precondition', 'The homeowner has not signed this document yet.');
     }
@@ -1708,6 +1711,8 @@ exports.countersignDocument = onCall(
       throw new HttpsError('unavailable', 'Could not read the signed copy. Nothing was changed. Try again in a moment.');
     }
     const beforeSha = DE.sha256Hex(before);
+    // The saved signature goes only on the words the signer had on screen.
+    if (saved && seen !== beforeSha) throw new HttpsError('failed-precondition', 'This document changed after you opened it. Nothing was signed. Open it again.');
     const pending = meta.companySignaturePending;
     // A copy saved by an earlier try whose row write failed: finish that one, with that try's own record.
     const resumed = !!(pending && pending.signedSha256 === beforeSha);
@@ -1720,6 +1725,8 @@ exports.countersignDocument = onCall(
     if (!resumed) {
       const open = openCompanyBlocks(before);
       if (!open.length) throw new HttpsError('failed-precondition', 'This document has no place left for your company to sign.');
+      const stamp = saved ? await require('./signer-stamp').stampFor(db, uid, { leadId, docId, type: meta.type, seenSha256: seen, proof: request.data.proof }) : null;
+      if (stamp) png = stamp.png;
       const when = new Date();
       let brand = {};
       try { const cp = await db.doc(`companyProfile/${ctx.tenantKey}`).get(); brand = (cp.exists && (cp.data() || {}).brand) || {}; } catch (_) { brand = {}; }
@@ -1731,7 +1738,9 @@ exports.countersignDocument = onCall(
       after += before.slice(at);
       const keepPath = meta.htmlPath.replace(/\.html$/i, '') + `.homeowner-${when.getTime()}.html`;
       record = { byUid: uid, byName: String(ctx.token.name || '').slice(0, 120) || null, signedAtMs: when.getTime(), ...DE.requestFacts(request.rawRequest),
-        documentSha256: beforeSha, documentPath: keepPath, signedSha256: DE.sha256Hex(after) };
+        documentSha256: beforeSha, documentPath: keepPath, signedSha256: DE.sha256Hex(after),
+        // How it was signed, since when that key has been theirs (a swapped one shows), and who made the paper, so a prepared one and a stamped one can be told apart later.
+        ...(stamp ? { method: 'saved', check: 'passkey', stampSha256: stamp.sha256, keyMadeAtMs: stamp.keyMadeAtMs, preparedByUid: meta.userId || null } : {}) };
       try {
         await getStorage().bucket().file(keepPath).save(Buffer.from(before, 'utf8'), { contentType: 'text/html', resumable: false, metadata: SIGNED_LOCK });
         // Said before the file changes, so a row write lost after it can be finished by the next try.

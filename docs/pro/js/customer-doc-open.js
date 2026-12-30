@@ -79,6 +79,13 @@
             send: function (png) { return callFn('countersignDocument', { leadId: leadId, docId: docId, png: png }); },
             done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); }
           }) : { action: { label: '✍️ Sign your side', run: function () { viewGeneratedDoc(docId, null, true); } } };
+          // Your saved signature (flag savedSignature, saved-signature.js): one tap here instead of the pad, on the papers it may go on.
+          if (window.NBDFlags && window.NBDFlags.enabled('savedSignature')) {
+            if (!window.NBDSavedSignature && window.ScriptLoader && window.ScriptLoader.load) await window.ScriptLoader.load('js/saved-signature.js?v=1').catch(function () {});
+            var stamp = window.NBDSavedSignature && await window.NBDSavedSignature.actionFor({ leadId: leadId, docId: docId, type: _row.docType, html: data.html,
+              done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); } });
+            if (stamp) co.action = stamp;
+          }
         }
       }
       if (pads && (locked || !sign)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);

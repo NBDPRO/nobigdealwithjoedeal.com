@@ -329,6 +329,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
   { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
     meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
+  { name: 'savedSignature', default: false, dark: true, file: 'signer-stamp.js', doc: 'documentation/projects/SAVED-SIGNATURE-2026-12-30.md',
+    meaning: 'A person saves their own signature and initials in Settings and stamps one paper at a time, after their own face, fingerprint or PIN check. Off = drawn by hand each time. Per person.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

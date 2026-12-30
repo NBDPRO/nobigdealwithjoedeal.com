@@ -69,6 +69,7 @@ const {
   ERASURE_RETAINED_PREFIXES,
   ERASURE_STORAGE_PREFIXES,
   OWNER_KEYED_DOCS,
+  ERASE_ONLY_DOCS,
   COMPANY_KEYED_TREES,
   COMPANY_KEYED_STORAGE_PREFIXES,
   NESTED_LEADS_PATH,
@@ -911,6 +912,11 @@ exports.confirmAccountErasure = onRequest(
     // collection; on the flat owner docs (subscriptions/userSettings/…) with
     // no subcollections it's just a doc delete, so it's safe across the board.
     for (const coll of OWNER_KEYED_DOCS) {
+      try { await db.recursiveDelete(db.doc(coll + '/' + uid)); }
+      catch (e) { fail('ownerDoc', coll, e); }
+    }
+
+    for (const coll of ERASE_ONLY_DOCS) {
       try { await db.recursiveDelete(db.doc(coll + '/' + uid)); }
       catch (e) { fail('ownerDoc', coll, e); }
     }

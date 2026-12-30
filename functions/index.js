@@ -435,6 +435,10 @@ Object.assign(exports, portalFunctions);
 const remoteSigningFunctions = require('./remote-signing');
 Object.assign(exports, remoteSigningFunctions);
 
+// A person's own saved signature and initials (2026-12-30, flag savedSignature, OFF). By name only: signer-stamp.js also
+// exports what countersignDocument needs.
+exports.signerStamp = require('./signer-stamp').signerStamp;
+
 // In-person signing (2026-10-03): the rep's doc viewer saves the signed
 // contract from the browser, then calls this so the job spine moves the card
 // to Contract Signed (and #2131 drafts the deposit invoice) — the same
