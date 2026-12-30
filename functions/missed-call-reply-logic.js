@@ -138,6 +138,7 @@ function webFormConsent(lead) {
  * reason ∈ flag_disabled | not_missed | stale | no_number | no_lead | deleted |
  *          number_mismatch | no_consent | do_not_contact | quiet_hours |
  *          wrong_company | no_company_name | outside_call_hours | storm_alerts_only |
+ *          one_rule_required |
  *          wording_not_agreed
  *
  * tenant ({ companyId, name }, 2026-12-15): another company's text, from its
@@ -172,6 +173,9 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   if (!co && !oneRule && !C.namesMissedCallText(lead.tcpaConsentText)) return { send: false, reason: 'wording_not_agreed' };
   const body = co ? tenantAutoBody(co.name) : (oneRule ? ONE_RULE_BODY : AUTO_BODY);
   if (!body) return { send: false, reason: 'no_company_name' };
+  // NBD's own text goes out only under the one rule (2026-12-30): the older path
+  // lacks the Mon-Sat 8 to 6 and one-hour limits the texting registration states.
+  if (!co && !oneRule) return { send: false, reason: 'one_rule_required' };
   if (flagOn(lead.doNotContact) || flagOn(lead.dnc) || flagOn(lead.doNotText) || flagOn(lead.smsOptOut)) {
     return { send: false, reason: 'do_not_contact' };
   }

@@ -88,8 +88,10 @@ Code: `functions/missed-call-one-rule.js` (the two fast triggers) and
 
 - **Switch:** `MISSED_CALL_ONE_RULE_ENABLED`, not set, so off. It also needs
   `MISSED_CALL_AUTOTEXT_ENABLED`, and in `messaging_controls/automations` both
-  `missedCallAutotext` and `twilioInbound` exactly `true`. Off = the older
-  missed-call text (Call Center ingest, 8 AM to 8 PM) works as it did.
+  `missedCallAutotext` and `twilioInbound` exactly `true`. Off = no
+  missed-call text at all for NBD (2026-12-30): the older one lacked the hours and
+  the one-hour limit that the texting registration states, so it now refuses with
+  `one_rule_required`.
 - **Before turning it on:** Lincoln cleared the wording 2026-12-29. Joe checks in
   Twilio that the registered campaign covers missed-call texts (the packet does not
   list them) and that HELP still answers with the business name. Texting people who never
@@ -130,8 +132,10 @@ Every missed inbound call already carries a one-tap reply draft (an `sms:`
 link with the reply typed) on the Call Center card, the bell row and the
 callWatch push. Joe sends it from his own phone; nothing goes from Twilio.
 
-The A2P campaign is approved (Verified 2026-10-19). To turn it on, set `MISSED_CALL_AUTOTEXT_ENABLED=true` in
-`functions/.env.nobigdeal-pro` and deploy. Then the Call Center ingest
+The campaign approved 2026-10-19 does not name missed-call texts, so this waits for a new one
+(J-097). To turn it on after that, with Joe's OK, set both `MISSED_CALL_AUTOTEXT_ENABLED=true` and
+`MISSED_CALL_ONE_RULE_ENABLED=true` in `functions/.env.nobigdeal-pro` and deploy. The first alone
+sends nothing for NBD. Then the Call Center ingest
 (`functions/missed-call-autotext.js`) also texts the caller from the Twilio
 number, but only when ALL of these hold:
 
@@ -140,8 +144,8 @@ number, but only when ALL of these hold:
   with a form consent version id whose wording names the missed-call text,
   v4 on) — never a cold caller,
 - no STOP / Do Not Text entry and the company texting switch is on,
-- 8am to 9pm in the homeowner's local time,
-- the call is under 3 hours old, and no auto-text went to that number in the
+- Monday to Saturday, 8am to 6pm in the homeowner's local time,
+- the call is under 1 hour old, and no auto-text went to that number in the
   last 24 hours (`missed_call_autotext/{tenant}__{digits}`).
 
 The text ends with "Reply STOP to opt out." Turn it off again with `false`.

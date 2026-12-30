@@ -71,7 +71,7 @@ const ROWS = {
   THURSDAY_LABEL_PLAYBOOKS_ENABLED: { group: 'Calls & texts', doc: 'documentation/projects/THURSDAY-LABEL-PLAYBOOKS-2026-10-12.md',
     meaning: 'Thursday (the AI receptionist) gets per-label caller playbooks and away wording on a caller lookup.' },
   MISSED_CALL_AUTOTEXT_ENABLED: { group: 'Calls & texts', doc: 'documentation/runbooks/TWILIO-LINE-GO-LIVE.md',
-    meaning: 'Auto-texts a missed caller who gave texting consent on a web form (8am-8pm, once a day). Off = Jo gets the one-tap reply draft only. Also needs messaging_controls/automations.missedCallAutotext.' },
+    meaning: 'Auto-texts a missed caller who agreed to it on a web form. Off = Joe only gets the one-tap reply draft. For NBD it also needs MISSED_CALL_ONE_RULE_ENABLED, and the console switch missedCallAutotext.' },
   MISSED_CALL_ONE_RULE_ENABLED: { group: 'Calls & texts', dark: true, doc: 'documentation/runbooks/TWILIO-LINE-GO-LIVE.md',
     meaning: 'A customer who agreed to texts for that number and got nobody, or hung up on Thursday, gets one text, Mon-Sat 8am-6pm. Others: a draft. Also needs MISSED_CALL_AUTOTEXT_ENABLED and both console switches.' },
   LEAD_ACK_SMS_ENABLED: { group: 'Calls & texts', doc: ENV_DOC,

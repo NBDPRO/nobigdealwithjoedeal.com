@@ -157,14 +157,17 @@ function fakeDb(seed) {
   ok('the Twilio line\'s missed-call bell carries the link too', /smsHref: require\('\.\/missed-call-reply-logic'\)\.smsHref\(from\)/.test(read('functions/twilio-line.js')));
 
   console.log('F. the auto-text: OFF by default, consent-gated');
-  const ON = { MISSED_CALL_AUTOTEXT_ENABLED: 'true' };
+  // NBD's text needs both switches (2026-12-30, J-097).
+  const ON = { MISSED_CALL_AUTOTEXT_ENABLED: 'true', MISSED_CALL_ONE_RULE_ENABLED: 'true' };
   const consented = { userId: 'O', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', state: 'OH' };
-  const fresh = Object.assign({}, call, { startedAtMs: NOW - 20 * MIN });
+  const fresh = Object.assign({}, call, { startedAtMs: NOW - 20 * MIN, durationSec: 0 }); // any talk time can be Joe answering
   const plan = (env, lead, c, now) => R.planAutoText({ env, call: c || fresh, lead, nowMs: now || NOW });
   ok('flag unset → off', plan({}, consented).reason === 'flag_disabled');
   ok('flag "false" / "TRUE" / "1" → off (only the literal "true")', ['false', 'TRUE', '1', 'yes'].every((v) => plan({ MISSED_CALL_AUTOTEXT_ENABLED: v }, consented).reason === 'flag_disabled'));
   const envFile = fs.readFileSync(path.join(FN, '.env.nobigdeal-pro'), 'utf8');
   ok('.env.nobigdeal-pro ships it false (Joe turned it off 2026-12-29 until Twilio approves missed-call texts)', /^MISSED_CALL_AUTOTEXT_ENABLED=false\s*$/m.test(envFile) && !/^MISSED_CALL_AUTOTEXT_ENABLED=true/m.test(envFile));
+  ok('the first switch alone never texts for NBD, at any hour', [NOW, NOW + 5 * H].every((t) => plan({ MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, consented, Object.assign({}, fresh, { startedAtMs: t - 20 * MIN }), t).reason === 'one_rule_required'));
+  ok('...another company\'s own text does not need NBD\'s second switch', R.planAutoText({ env: { MISSED_CALL_AUTOTEXT_ENABLED: 'true' }, call: fresh, lead: Object.assign({}, consented, { companyId: 'co2', userId: 'co2' }), nowMs: NOW, tenant: { companyId: 'co2', name: 'Oak Roofing LLC' } }).reason !== 'one_rule_required');
   ok('consented customer, in hours, fresh call → send to +1 number with the STOP body', (() => { const p = plan(ON, consented); return p.send && p.to === '+15135550100' && p.body === R.AUTO_BODY; })());
   ok('cold caller (no customer on file) → refused', plan(ON, null, Object.assign({}, fresh, { leadId: null })).reason === 'no_lead');
   ok('customer without consent → refused', plan(ON, Object.assign({}, consented, { tcpaConsent: undefined })).reason === 'no_consent');
@@ -188,7 +191,8 @@ function fakeDb(seed) {
   const sent = [];
   const send = async (m) => { sent.push(m); return { sid: 'SM' + sent.length }; };
   const quiet = { info() {}, warn() {} };
-  const seed = () => ({ 'leads/L1': consented });
+  // The website request the card came from: the second switch asks it for the number.
+  const seed = () => ({ 'leads/L1': consented, 'contact_leads/r1': { attachedLeadId: 'L1', companyId: 'O', phone: '(513) 555-0100', tcpaConsent: true, tcpaConsentText: 'tcpa-v4-2026-12-29', tcpaConsentAt: 1 } });
   let db = fakeDb(seed());
   let r = await AT.maybeAutoTextMissedCall({ db, call: fresh, nowMs: NOW, env: {}, send, tenantKey: 'O', logger: quiet });
   ok('flag off → no send and not one read', r.sent === false && r.reason === 'flag_disabled' && sent.length === 0 && db.reads === 0);

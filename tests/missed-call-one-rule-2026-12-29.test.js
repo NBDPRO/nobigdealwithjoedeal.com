@@ -160,8 +160,10 @@ async function thursday(o) {
   ok('switch off: a hang-up on Thursday sends nothing and leaves no draft', t.doc.status === 'processed' && sent.length === 0 && !(t.row && t.row.replyDraft));
   const env0 = { MISSED_CALL_AUTOTEXT_ENABLED: 'true' };
   const cube = { id: 'cube_1', source: 'cube_acr', channel: 'call', direction: 'inbound', status: 'short', durationSec: 0, phoneDigits: D, leadId: 'A', startedAtMs: NOW - 20 * MIN };
-  ok('switch off: the old words and the old hours', (() => { const p = R.planAutoText({ env: env0, call: cube, lead: LEAD, nowMs: NOW }); return p.send && p.body === R.AUTO_BODY; })()
-    && R.planAutoText({ env: env0, call: Object.assign({}, cube, { startedAtMs: TUE + 5 * H - MIN }), lead: LEAD, nowMs: TUE + 5 * H }).send === true);
+  // 2026-12-30 (J-097): the older path lacks the registration's hours and one-hour limits, so it never texts.
+  ok('switch off: the older path sends nothing, in or out of hours', [TUE, TUE + 5 * H].every((t) => { const p = R.planAutoText({ env: env0, call: Object.assign({}, cube, { startedAtMs: t - 20 * MIN }), lead: LEAD, nowMs: t }); return p.send === false && p.reason === 'one_rule_required'; }));
+  world(); const oldRun = await AT.maybeAutoTextMissedCall({ db: DB, call: cube, nowMs: NOW, env: env0, send: async (m) => { sent.push(m); return { sid: 'SMx' }; }, tenantKey: 'OWNER', logger });
+  ok('...the whole send path agrees: nothing sent, no claim spent', oldRun.reason === 'one_rule_required' && sent.length === 0 && ![...store.keys()].some((k) => k.startsWith('missed_call_autotext/')), oldRun);
   ok('it is not switched on in the committed settings', !/^MISSED_CALL_ONE_RULE_ENABLED=/m.test(fs.readFileSync(path.join(FN, '.env.nobigdeal-pro'), 'utf8')));
 
   console.log('C. the Twilio line');
@@ -230,7 +232,7 @@ async function thursday(o) {
     const oldPath = R.planAutoText({ env: env0, call: cube, lead: both['leads/A'], nowMs: TUE });
     if (named.includes(v)) {
       world(both); await twilioMiss();
-      ok(v + ' names it: text, on both rules', sent.length === 1 && oldPath.send === true, oldPath.reason);
+      ok(v + ' names it: text, and only under the one rule', sent.length === 1 && oldPath.reason === 'one_rule_required', oldPath.reason);
     } else ok(v + ' never named it: a draft, and nothing on the old rule either', (await only(both)) && oldPath.send === false, oldPath);
   }
   ok('an unknown wording: a draft', await only({ 'contact_leads/r1': Object.assign({}, REQ, { tcpaConsentText: 'tcpa-v9-2030-01-01' }) }));
