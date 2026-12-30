@@ -44,7 +44,7 @@ We're a James Hardie Alliance member, and we install all three.
 
 ## What drives the price
 
-The size of the house, the material, how many windows and doors need trim, how many stories, and how much rotted wood turns up behind the old siding. On our site, most whole-house siding jobs fall between $20,000 and $40,000, and a typical home is around $30,000. Your written estimate is the real number for your house.
+The size of the house, the material, how many windows and doors need trim, how many stories, and how much rotted wood turns up behind the old siding. Your written estimate is the real number for your house.
 
 ## Repairs and matching
 

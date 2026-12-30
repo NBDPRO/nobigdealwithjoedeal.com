@@ -75,6 +75,7 @@ const OptOut = require('./sms-optout');
 const { NBD_OWNER_UID } = require('./tenant-ops-logic');
 const L = require('./twilio-line-logic');
 const MessagingControls = require('./messaging-controls');
+const OneRule = require('./missed-call-one-rule');
 
 // defineSecret is idempotent by name — the same secret sms-functions.js uses.
 const TWILIO_AUTH_TOKEN = defineSecret('TWILIO_AUTH_TOKEN');
@@ -90,6 +91,7 @@ const automationOn = async (deps) => {
   return a.flags.twilioInbound === true;
 };
 const MATCH_LIMIT = 10;
+const ONE_RULE_WAIT_MS = 6000;
 
 function sendXml(res, status, xml) {
   res.set('Content-Type', 'text/xml');
@@ -144,6 +146,9 @@ async function leadCandidates(db, from) {
 async function nbdCandidates(db, from) {
   return L.nbdLeads(await leadCandidates(db, from), NBD_OWNER_UID);
 }
+
+/** The one NBD customer this number belongs to ({ id, data }), or null. The missed-call rule asks the same way (integrations/thursday.js). */
+async function leadForNumber(db, from) { return routeOf(await nbdCandidates(db, from)); }
 
 function routeOf(all) {
   // Jo, 2026-12-20: a text or call never lands on an archived card (one no rep sees). Only the
@@ -384,15 +389,27 @@ async function handleVoiceDialStatus(req, res, deps) {
   }
   // A missed call has no Cube recording, so it also gets a Call Center row.
   // Same batch and the same CallSid claim as the note above: a retry writes nothing twice.
-  if (outcome === 'missed') {
-    batch.create(db.doc('phone_calls/twilio_' + callSid), L.missedCallRow({
-      ownerUid: NBD_OWNER_UID, digits10: phoneDigits10(from), callSid, leadId: lead ? lead.id : null, nowMs: Date.now(),
-    }));
-  }
+  const missedRow = outcome !== 'missed' ? null : L.missedCallRow({
+    ownerUid: NBD_OWNER_UID, digits10: phoneDigits10(from), callSid, leadId: lead ? lead.id : null, nowMs: Date.now(),
+  });
+  if (missedRow) batch.create(db.doc('phone_calls/twilio_' + callSid), missedRow);
+  let filed = true;
   try {
     await batch.commit();
   } catch (e) {
     if (!isAlreadyExists(e)) throw e;
+    filed = false;
+  }
+  // One missed-call rule for both numbers (2026-12-29): dark unless
+  // MISSED_CALL_ONE_RULE_ENABLED === 'true'. Only the delivery that filed the
+  // call, and never more than a few seconds: the caller may still be on the line.
+  if (missedRow && filed && OneRule.enabled()) {
+    let t;
+    await Promise.race([
+      OneRule.afterTwilio({ db, row: Object.assign({ id: 'twilio_' + callSid }, missedRow), lead, send: deps.sendText, logger }),
+      new Promise((resolve) => { t = setTimeout(resolve, ONE_RULE_WAIT_MS); }),
+    ]);
+    clearTimeout(t);
   }
   logger.info('[twilioLine] call filed', { callSid, matched: !!lead, outcome });
   sendXml(res, 200, L.afterDialTwiml(outcome));
@@ -417,7 +434,8 @@ const OPTS = { cors: false, secrets: [TWILIO_AUTH_TOKEN], maxInstances: 5, timeo
 exports.twilioSmsWebhook = onRequest(OPTS, wrap(handleSms, 'twilioSmsWebhook'));
 exports.twilioSmsStatus = onRequest(OPTS, wrap(handleSmsStatus, 'twilioSmsStatus'));
 exports.twilioVoiceWebhook = onRequest(OPTS, wrap(handleVoice, 'twilioVoiceWebhook', () => L.darkVoiceTwiml(process.env)));
-exports.twilioVoiceDialStatus = onRequest(OPTS, wrap(handleVoiceDialStatus, 'twilioVoiceDialStatus', () => L.afterDialTwiml('answered')));
+exports.twilioVoiceDialStatus = onRequest(Object.assign({}, OPTS, { secrets: OneRule.SECRETS }), wrap(handleVoiceDialStatus, 'twilioVoiceDialStatus', () => L.afterDialTwiml('answered')));
 
+exports.leadForNumber = leadForNumber;   // not re-exported by index.js either
 // Test seam (not re-exported by index.js).
 exports._internal = { handleSms, handleSmsStatus, handleVoice, handleVoiceDialStatus, wrap };
