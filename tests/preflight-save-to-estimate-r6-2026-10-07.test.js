@@ -118,7 +118,8 @@ function liftFooting() {
     const res = { status: (s) => ({ json: (j) => { refused = Object.assign({ status: s }, j); } }) };
     const ctx = { invoice, invoiceId: 'INV1', res, db: { doc: () => ({ get: async () => ({ exists: false }) }) }, decoded: { uid: 'u1' },
       logger: { error() {}, warn() {}, info() {} }, Math, Number, String, Object, Array, JSON, console, __out: null,
-      InvoiceCharge: require(path.join(ROOT, 'functions', 'invoice-charge.js')) };
+      InvoiceCharge: require(path.join(ROOT, 'functions', 'invoice-charge.js')),
+      require: (p) => require(path.join(ROOT, 'functions', p)) };
     vm.createContext(ctx);
     await vm.runInContext('(async () => {\n' + body + '\n__out = { chargeLineItems, linkTotalCents, expectedTotalCents };\n})()', ctx);
     if (refused) return { ok: false, error: refused.error };

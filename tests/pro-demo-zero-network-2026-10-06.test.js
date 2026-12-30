@@ -249,7 +249,7 @@ async function waitFor(page, fn, arg, ms) {
     ok('the estimate (proposal) renders with the sample photos as real images', /Sample Roofing Co\./.test(textOf(proposal.html)) && /\/pro\/demo-sdk\/media\/[\w-]+\.svg/.test(proposal.html) && !/object Object/.test(proposal.html));
     const report = await generateDoc('inspectionHomeowner');
     const rt = textOf(report.html);
-    ok('the inspection report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Inspection/i.test(rt));
+    ok('the roof condition report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Roof Condition Report/.test(rt));
     ok('no document promises a lifetime warranty', ![contract, proposal, report].some((d) => /lifetime workmanship/i.test(textOf(d.html))));
 
     console.log('9. e-sign from the viewer: a read-only preview, nothing sent');
@@ -258,6 +258,9 @@ async function waitFor(page, fn, arg, ms) {
     await page.locator('#nbdv-sign-btn').click(); // a real click: the strip must not cover the viewer's row
     await page.fill('#nbd-dialog-input', 'jordan.avery@example.com'); // the in-tab prompt (was a native prompt)
     await page.click('#nbd-dialog-confirm');
+    await page.waitForSelector('dialog.stm-win', { timeout: 15000 });   // how long it is good for (send-term.js)
+    ok('asks how long the link lasts, 30 days unless changed or the quote says its own day', /ends? \w+, \w+ \d+, \d{4}\./.test(await page.innerText('dialog.stm-win')));
+    await page.click('dialog.stm-win .stm-go');
     await page.waitForSelector('#nbd-send-preview[data-kind="sign-request"]', { timeout: 15000 });
     const sp1 = await page.evaluate(() => {
       const s = document.getElementById('nbd-send-preview');
@@ -315,6 +318,7 @@ async function waitFor(page, fn, arg, ms) {
     console.log('11. Send for Signature and Send to homeowner: previews, nothing sent');
     await page.locator('#estV2Modal [data-v3-act="more"]').first().click().catch(() => {});
     await page.locator('#v2signBtn').click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     await page.waitForSelector('#nbd-send-preview[data-kind="esign-envelope"]', { timeout: 15000 });
     const sp2 = await page.evaluate(() => document.getElementById('nbd-send-preview').innerText);
     ok('e-sign preview: to Caleb, the contract subject, the package, total and deposit', /Nothing was sent/.test(sp2) && /Caleb Ross <caleb\.ross@example\.com>/.test(sp2) && /Preferred/.test(sp2) && /50% deposit/.test(sp2), sp2.slice(0, 700));
@@ -322,6 +326,7 @@ async function waitFor(page, fn, arg, ms) {
     const signStatus = await page.evaluate(() => (document.getElementById('v2signStatus') || {}).textContent || '');
     ok('the builder\'s own status line says it was not sent', /In your real account this would/.test(signStatus), signStatus);
     await page.locator('#estV2Modal [data-action="send-to-homeowner"]').first().click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     await page.waitForSelector('#nbd-send-preview[data-kind="deal-link"]', { timeout: 20000 });
     const sp3 = await page.evaluate(() => { const s = document.getElementById('nbd-send-preview'); const f = s.querySelector('iframe'); return { text: s.innerText, sandbox: f && f.getAttribute('sandbox'), doc: f ? f.srcdoc : '' }; });
     ok('deal-link preview: the text Caleb would get and his deal page, read-only', /Hi Caleb!/.test(sp3.text) && sp3.sandbox === '' && /Sample Roofing Co\./.test(sp3.doc) && /Due at signing: <strong>\$[1-9]/.test(sp3.doc), sp3.text.slice(0, 400));
@@ -334,6 +339,7 @@ async function waitFor(page, fn, arg, ms) {
     ok('Kentucky insurance: "Due at signing $0", nothing is due at signing', /Due at signing\s*\$0\b/.test(ins.deposit || '') && /Nothing is due at signing/.test(ins.deposit || ''), ins.deposit);
     ok('e-mail e-sign is off for a Kentucky insurance job (the real KY gate)', await page.evaluate(() => document.getElementById('v2signBtn').classList.contains('v2-ky-off')));
     await page.locator('#estV2Modal [data-action="send-to-homeowner"]').first().click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     // "Use this new estimate's value instead?" used to be a native confirm that Playwright
     // auto-dismissed (= Cancel). It is an in-tab dialog now: answer Cancel, same as before.
     await page.click('#nbd-dialog-cancel', { timeout: 8000 });

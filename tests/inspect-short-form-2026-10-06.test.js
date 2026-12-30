@@ -50,7 +50,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     ok('name, address and phone stay required', ['f-name', 'f-address', 'f-phone'].every((id) => new RegExp('id="' + id + '"[^>]*required').test(FORM)));
     ok('the intake block on the form is the scheduling choice only', /<div data-nbd-intake="ins" data-extras="false" data-cal-hint="Pick your time on the next screen\."><\/div>/.test(FORM));
     ok('no email / story / referral / photo field on the form', !/f-email|f-story|f-referral|Photos/.test(FORM.replace(/<!--[\s\S]*?-->/g, '')));
-    ok('the consent sentence is byte-for-byte the live one (#2225 owns its change)', FORM.includes('<label class="sc-consent"><input type="checkbox" id="ins-consent"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>'));
+    ok('the consent sentence is byte-for-byte the live one (#2225 owns its change)', FORM.includes('<label class="sc-consent"><input type="checkbox" id="ins-consent" data-consent-version="tcpa-inspect-v4-2026-12-29"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my inspection request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>'));
     ok('the box is not pre-checked', !/id="ins-consent"[^>]*checked/.test(FORM));
     // 2026-10-15 (later the same day): the box is OPTIONAL, so no required marker of any kind.
     ok('the box is optional: no native required, no aria-required, no visible (required)', !/id="ins-consent"[^>]*\srequired\b/.test(FORM) && !/id="ins-consent"[^>]*aria-required="true"/.test(FORM) && !/sc-consent-req|\(required\)/.test(FORM.replace(/<!--[\s\S]*?-->/g, '')));
@@ -107,7 +107,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     };
     const form = mk('inspectForm', { fields: () => ({ name: 'Pat Example', address: '12 Elm St, Goshen OH', phone: '8595550100', nbd_hp: '' }) });
     mk('f-name', { value: 'Pat Example' }); mk('f-address', { value: '12 Elm St, Goshen OH' }); mk('f-phone', { value: '8595550100' });
-    mk('ins-consent', { checked: consent !== false }); mk('inspectSubmit'); mk('inspectSuccess');
+    mk('ins-consent', { checked: consent !== false, attrs: { 'data-consent-version': 'wording-on-this-page' } }); mk('inspectSubmit'); mk('inspectSuccess');
     mk('insThanksTitle', { textContent: 'Joe will reply within 24 hours, usually the same day' }); mk('insThanksText', { textContent: 'default' });
     mk('insPickTime', { hidden: true, attrs: { href: 'https://cal.com/nobigdeal/roof-inspection' } });
     mk('insDetails', { hidden: true }); mk('insDetailsSave'); mk('insDetailsStatus'); mk('insIntakeAfter');
@@ -141,6 +141,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     const d = (r.calls[0] || {}).data || {};
     ok('the submit posts the first-screen fields + the scheduling choice + consent', r.calls.length === 1 && d.name && d.address && d.phone && d.scheduling === 'calendar' && d.tcpaConsent === true && d.source === '/inspect', d);
     ok('...asks for the follow-up grant (wantsFollowUp)', d.wantsFollowUp === true);
+    ok('...and the version of the wording this page showed (J-097, 2026-12-29)', d.tcpaConsentShown === 'wording-on-this-page', d.tcpaConsentShown);
     const nr = runInspect({ scheduling: 'calendar', consent: false });
     await tick(); await tick();
     const nd = (nr.calls[0] || {}).data || {};
