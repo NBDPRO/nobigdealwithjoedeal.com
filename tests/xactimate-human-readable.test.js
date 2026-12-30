@@ -52,7 +52,7 @@ function visibleMarkup(html) {
 
 const PAGES = [
   { file: 'docs/index.html', why: 'the storm card that links to /services/storm-damage' },
-  { file: 'docs/services/storm-damage.html', why: 'the insurance-claim page itself' },
+  // 2026-12-29 (J-114, Joe): the storm page says "line-item estimate" and no longer explains insurers' software.
   { file: 'docs/about.html', why: 'the original source of the wording — must not regress' },
 ];
 

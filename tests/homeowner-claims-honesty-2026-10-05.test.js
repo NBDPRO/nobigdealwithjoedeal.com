@@ -159,7 +159,8 @@ console.log('\n3. no claim-outcome predictions');
   ok('/roof-check never says "claimable"', !/claimable/i.test(rc));
   ok('/roof-check middle verdict uses the neutral wording', rc.includes('Joe will get on the roof, document what he finds and tell you straight, so you can decide what to do next.'));
   const blog = read('docs/blog/my-roof-is-too-old-will-insurance-still-pay.html');
-  ok('the old-roof FAQ answer says "it depends on your policy", visible AND in JSON-LD', (blog.match(/It depends on your policy\. If a covered peril like hail or wind caused the damage/g) || []).length === 2);
+  // 2026-12-29 (J-114, Joe): the post is now "Repair or Replace an Older Roof?" and says nothing about coverage.
+  ok('the old-roof post makes no coverage statement', !/depends on your policy|covered peril|\bACV\b|\bRCV\b|deductible/i.test(blog));
 }
 
 // ── 4. Years: one phrase ("7+ years"), no founding year ────────────────
@@ -289,10 +290,11 @@ console.log('\n10. no carrier-pays / claim-approval promises');
   ok('no partial, town data or page generator carries one either', srcHits.length === 0, srcHits.join(', '));
   // 2026-11-26: the Mason hail page was merged into storm-damage-mason-oh (GSC content merge).
   const mason = stripComments(read('docs/services/storm-damage-mason-oh.html'), 'x.html');
-  ok('the Mason hail & storm page uses the neutral documentation line', /how to document every strike, so you have clear photos and an itemized estimate to share with your insurer\./.test(mason));
-  const neutral = FILES.filter((f) => /so you have clear photos and an itemized estimate( to share with your insurer)?\b/.test(f.text)).length;
+  ok('the Mason hail & storm page uses the neutral documentation line', /how to document every strike, so you have clear photos and an itemized estimate\./.test(mason));
+  // 2026-12-29 (J-114, Joe): "to share with your insurer" came off the storm pages, so both forms count. A few pages dropped the
+  // whole answer where the question was about coverage (15 files).
+  const neutral = FILES.filter((f) => /so you have clear photos and an itemized estimate/.test(f.text)).length;
   // 2026-11-26: 18 after the hail-damage-<town> pages were folded into their storm twins (one file per town now carries both).
-  // 2026-12-29 (J-114): town and service pages say the same line without the insurer part, and a few drop it where the FAQ was about coverage.
   ok('the neutral line replaced the promises across the hail/storm/area pages (>= 15 files)', neutral >= 15, String(neutral));
 }
 
