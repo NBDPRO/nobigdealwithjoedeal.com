@@ -5,6 +5,13 @@ built.** The line-cost importer (step 3 below) is built on branch
 `claude/line-cost-import-2026-11-17`. This note carries no cost, price or
 margin figure of the company's; the figures are in a private report on Jo's PC.
 
+**Update 2026-12-29:** the warning has been live in the builders since November. The
+server now checks the same floor, plus the small-roof minimum and the smallest
+house size, when a rep or a manager sends a quote for signature, by deal link or
+as a contract link (`functions/quote-floor.js`). The owner and a company admin are
+asked on the screen, as before, and never stopped by the server. A PDF link does
+not name its estimate, so it is not checked.
+
 - Lane: [LIVE-SUPPLIER-PRICING-2026-11-17](LIVE-SUPPLIER-PRICING-2026-11-17.md)
 - The catalog floor that prompted it:
   [SUPPLIER-PRICING-SWEEP-2026-11-09](SUPPLIER-PRICING-SWEEP-2026-11-09.md)

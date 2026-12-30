@@ -77,7 +77,7 @@ const IO = require('./esign-io');
 const CW = require('./cancel-window');
 const PO = require('./path-owner');
 
-const { RESEND_API_KEY, EMAIL_FROM, TTL_DAYS, sha256 } = IO;
+const { RESEND_API_KEY, EMAIL_FROM, sha256 } = IO;
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -231,10 +231,10 @@ async function dispatchToSigner(db, ref, envelopeId, env, signers, uid, opts) {
       throw new HttpsError('failed-precondition', ESL.SIGN_EMAIL_NOT_ON_RECORD);
     }
   }
-  const { link, token, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, envelopeId, env, signer);
+  const { link, token, expiresAtMs } = await IO.mintSignerLink(db, envelopeId, env, signer, { pick: o.pick });
   let mail = { emailed: false, stubbed: false, error: null };
   if (o.sendEmail !== false) {
-    mail = await IO.emailLink(env, signer, link, { ttlDays });
+    mail = await IO.emailLink(env, signer, link, { endsAtMs: expiresAtMs });
     if (mail.error && mail.error !== 'no email') {
       // Do NOT swallow this into a cheerful response. The old path told the
       // rep "still sending" on a hard failure and never showed the link, so
@@ -592,7 +592,7 @@ exports.sendEsignEnvelope = onCall(
       throw new HttpsError('invalid-argument', 'A valid signer email is required to send the link');
     }
 
-    return dispatchToSigner(db, ref, envelopeId, env, signers, uid, { sendEmail, reminders });
+    return dispatchToSigner(db, ref, envelopeId, env, signers, uid, { sendEmail, reminders, pick: (request.data || {}).validThrough });
   }
 );
 
@@ -619,7 +619,12 @@ const KY_REFUSAL = 'Kentucky insurance job: e-mail e-signature does not include 
 // estimate link shows (buildDisplayRows / buildDocLineItems — the retail
 // ladder, never cost). A catalog line left at quantity 0 and $0 is not part
 // of the job and is not printed on what the homeowner signs.
-function estimateLines(est) {
+// `picked`: what the rep chose to show on each line (estimate-line-view.js), or
+// null. A number that is off is not in it, so it never reaches the contract.
+function estimateLines(est, picked) {
+  if (picked) {
+    return picked.rows.map((r) => ({ name: r.desc + (r.rate ? '\nUnit price ' + r.rate : ''), quantity: r.qty || '', lineTotalCents: r.cents == null ? null : r.cents, bold: r.k !== 'line' }));
+  }
   const CER = require('./customer-estimate-rows');
   const rows = CER.buildDisplayRows(est);
   const toCents = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
@@ -635,6 +640,14 @@ function estimateLines(est) {
     })).filter(notEmpty);
   }
   return [];
+}
+
+// The sentence under the scope: the minimum-size note. A per-square package that
+// prints its add-ons as lines keeps the words its scope had without them
+// (estimate-esign-pdf.js), so the contract still points at the estimate.
+function scopeNoteOf(est, tierName) {
+  const CER = require('./customer-estimate-rows');
+  return [CER.packageAddOns(est) && tierName ? 'The ' + tierName + ' package, complete as described in your estimate.' : '', CER.minRoofNote(est)].filter(Boolean).join(' ');
 }
 
 exports.sendEstimateEnvelope = onCall(
@@ -719,8 +732,11 @@ exports.sendEstimateEnvelope = onCall(
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
     // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).
-    const lapsed = ESL.linkEnd({ nowMs: Date.now(), days: 1, est, timeZone }).refuse;
+    const lapsed = ESL.linkEnd({ nowMs: Date.now(), est, timeZone }).refuse;
     if (lapsed) throw new HttpsError('failed-precondition', lapsed);
+    // The company's own price floor and house minimum: a rep or manager cannot send under them (quote-floor.js).
+    const floorMsg = await require('./quote-floor').refusalAtSend(db, { est, sender: { uid, token: request.auth.token }, companyId: lead.companyId || lead.userId, profile });
+    if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     const address = est.addr || est.address || lead.address || '';
     const title = ('Roofing Contract — ' + (address || signers[0].name)).slice(0, 200);
 
@@ -753,6 +769,7 @@ exports.sendEstimateEnvelope = onCall(
       if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
     }
 
+    const pickedLines = est.lineView ? require('./estimate-line-view').customerLines(est) : null;
     let pdf;
     try {
       pdf = await require('./estimate-esign-pdf').buildEstimateContractPdf({
@@ -763,8 +780,9 @@ exports.sendEstimateEnvelope = onCall(
         estimateNumber: est.number || estimateId.slice(0, 8),
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
-        lines: estimateLines(est),
-        scopeNote: require('./customer-estimate-rows').minRoofNote(est),
+        lines: estimateLines(est, pickedLines),
+        lineCols: pickedLines ? { qty: pickedLines.show.qty, amount: pickedLines.amounts } : null,
+        scopeNote: scopeNoteOf(est, tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null),
         roofDetails: est.roofDetails || null, // valley, pipe boot and drip edge picks; the builder checks and words them
         tierName: tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null,
         totalCents: Math.round(price * 100),
@@ -1191,8 +1209,9 @@ exports.submitEsignEnvelope = onRequest(
     if (next) {
       let mail = { emailed: false };
       try {
-        const { link, expiresAtMs, ttlDays } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next);
-        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link, { ttlDays });
+        // The same last day as the first signer's link, never a fresh term.
+        const { link, expiresAtMs } = await IO.mintSignerLink(db, tok.envelopeId, envAfter, next, { endsAtMs: tok.expiresAt && tok.expiresAt.toMillis ? tok.expiresAt.toMillis() : 0 });
+        if (env.sendEmails !== false) mail = await IO.emailLink(envAfter, next, link, { endsAtMs: expiresAtMs });
         const remindersOn = !!(env.reminders && env.reminders.enabled) && !!next.email && env.sendEmails !== false;
         await envRef.set({
           status: 'sent',
