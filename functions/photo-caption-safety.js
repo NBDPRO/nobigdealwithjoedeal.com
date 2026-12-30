@@ -25,9 +25,14 @@
  * well (their `_claimSafe`), and this server-side filter stays as the first
  * line: a caption never reaches Firestore with claim talk in it.
  *
- * Pure, no deps. Used by photo-vision.js on fresh AND cached suggestions.
+ * Pure; its only dependency is claim-wording-filter.js (the shared rules). Used by photo-vision.js on fresh AND cached suggestions.
  */
 'use strict';
+
+// Matching arguments (Joe: claims work never argues "matching") come from the
+// one shared rule set, so the caption gate and the papers cannot drift apart.
+const { scanText, PAPER_RULES } = require('./claim-wording-filter');
+const arguesMatching = (s) => scanText(s, PAPER_RULES).some((h) => /^matching-/.test(h.rule));
 
 // Any of these in a caption sentence means the sentence is about the claim,
 // not the photo.
@@ -55,14 +60,14 @@ function sentences(text) {
  */
 function safeCaption(text) {
   if (typeof text !== 'string') return '';
-  if (!CLAIM_VOCAB.test(text) && !REPRESENT.test(text)) return text;
-  const kept = sentences(text).filter((s) => !CLAIM_VOCAB.test(s) && !REPRESENT.test(s));
+  if (!CLAIM_VOCAB.test(text) && !REPRESENT.test(text) && !arguesMatching(text)) return text;
+  const kept = sentences(text).filter((s) => !CLAIM_VOCAB.test(s) && !REPRESENT.test(s) && !arguesMatching(s));
   return kept.join('').trim();
 }
 
 /** True when the text contains claim talk (for tests and audits). */
 function hasClaimTalk(text) {
-  return typeof text === 'string' && (CLAIM_VOCAB.test(text) || REPRESENT.test(text));
+  return typeof text === 'string' && (CLAIM_VOCAB.test(text) || REPRESENT.test(text) || arguesMatching(text));
 }
 
 module.exports = { safeCaption, hasClaimTalk, CLAIM_VOCAB, REPRESENT };

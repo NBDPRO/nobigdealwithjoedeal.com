@@ -79,7 +79,7 @@ export function stormChecklist() {
     svg.top(`<g class="lst"><circle cx="${lx}" cy="${y}" r="15" fill="${C.orange}" stroke="#fff" stroke-width="2.5"/><text class="lstn" x="${lx}" y="${y + 6}" text-anchor="middle" fill="#fff">${i + 1}</text></g>`);
     svg.top(`<text class="lbl" x="${lx + 26}" y="${y + 1}">${esc(t)}</text><text class="sub" x="${lx + 26}" y="${y + 21}">${esc(sub)}</text>`);
   });
-  svg.top(svg.note(lx - 15, 735, ['Every finding gets photographed.', 'Free inspection; a written photo', 'report is $150 if you want one.']));
+  svg.top(svg.note(lx - 15, 735, ['Every finding gets photographed.', 'Free inspection; a written photo', 'report is available on request.']));
   return svg.render({
     eyebrow: 'How it works · After a storm', heading: 'What I check after a storm.',
     footnote: 'NBD storm inspection, 45–60 minutes',

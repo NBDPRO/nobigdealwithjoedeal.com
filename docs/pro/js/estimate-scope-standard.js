@@ -87,6 +87,18 @@
   // New NBD quotes (counting rules 5, 2026-12-28): the crews lay no underlayment under the ice and water at the eaves and
   // in the valleys, and the quote does not charge for it. A quote saved before keeps its sentence and its count.
   const ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves, valleys and other vulnerable areas, and underlayment covers the rest of the deck.';
+  // Economy (counting rules 6, Joe, 2026-12-28): its price covers the eaves and the valleys and nothing else, so its sentence stops there.
+  const ECONOMY_ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves and in the valleys, and underlayment covers the rest of the deck.';
+  // One quote that offers Economy beside other packages prints one "What Is Included" list, so the sentence says it package
+  // by package (Lincoln, 2026-12-29). `packages` is what the quote shows, in order: [{ key, label }].
+  const OPENINGS_ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves, valleys, pipes, chimneys and skylights, and underlayment covers the rest of the deck.';
+  const WHOLE_DECK_ICE_TEXT = 'Ice and water barrier and underlayment cover the whole deck.';
+  function packagesIceText(packages) {
+    const names = (keys) => (packages || []).filter((p) => p && keys.indexOf(p.key) !== -1).map((p) => p.label);
+    const list = (n) => n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0];
+    return [[['economy'], ECONOMY_ICE_ALONE_TEXT], [['good', 'better', 'best'], OPENINGS_ICE_ALONE_TEXT], [['beyond'], WHOLE_DECK_ICE_TEXT]]
+      .map(([keys, text]) => { const n = names(keys); return n.length ? list(n) + ': ' + text : ''; }).filter(Boolean).join(' ');
+  }
   const NON_SHINGLE_ICE_ALONE_TEXT = 'The underlayment or base layers your roof system calls for are installed on the deck before the new roofing goes on.';
 
   // ── roof details picked per estimate (2026-12-28) ──────────────────────
@@ -385,6 +397,8 @@
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
    *                          { iceAlone } true when no underlayment goes under the ice and water (see ICE_ALONE_TEXT)
+   *                          { eavesAndValleysOnly } true with iceAlone when the package prices no other ice and water (Economy)
+   *                          { packages } [{ key, label }] when one quote offers Economy beside others: said package by package
    *                          { roofDetails } the details picked on this estimate (roofDetailLines), after the flashings line
    *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
@@ -404,7 +418,8 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
-      if (def.key === 'underlayment' && ctx.iceAlone === true) template = ctx.covering === 'other' ? NON_SHINGLE_ICE_ALONE_TEXT : ICE_ALONE_TEXT;
+      if (def.key === 'underlayment' && ctx.iceAlone === true) template = ctx.covering === 'other' ? NON_SHINGLE_ICE_ALONE_TEXT : ctx.eavesAndValleysOnly === true ? ECONOMY_ICE_ALONE_TEXT : ICE_ALONE_TEXT;
+      if (def.key === 'underlayment' && Array.isArray(ctx.packages) && ctx.covering !== 'other') template = packagesIceText(ctx.packages);
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }

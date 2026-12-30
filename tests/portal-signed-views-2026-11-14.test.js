@@ -309,6 +309,18 @@ const sumLines = (lines) => Math.round((lines || []).reduce((s, l) => s + Number
     const sq = (await openEstimate('est-sq')).body.estimate;
     ok('per-SQ tier cards show the signed prices (better $14,500, not $16,200)', sq && sq.tiers && sq.tiers.better && sq.tiers.better.grandTotal === 14500 && sq.tiers.good.grandTotal === 12000, JSON.stringify(sq && sq.tiers));
 
+    // Add-ons accepted online with a per-square package (2026-12-29): the
+    // package, the add-on and its tax, as signed; never an internal row's figure.
+    const added = { code: 'UPG ONLINE-1', desc: 'Upgrade — New skylight', upgrade: true, pickedOnline: true, upgradeCents: 100000, retailTotal: 1000, quantity: 1, unit: 'EA' };
+    const inside = { code: 'LAB TO1', desc: 'Tear off', retailTotal: 777, total: 777 };
+    const sqSigned = { grandTotal: 15570, total: 15570, taxRate: 0.07, priceMode: 'per-sq', prices: { better: 15570, best: 18070 }, tier: 'better', rows: [inside, added] };
+    world({ 'estimates/est-add': signedRoof(Object.assign({}, sqSigned, { grandTotal: 17000, total: 17000, signedPrice: { fields: sqSigned, fingerprint: 'p1-z', totalCents: 1557000, source: 'deal_accepted', sourceId: 'c3', from: 'estimate', at: Date.now() } })) });
+    const add = (await openEstimate('est-add')).body.estimate;
+    ok('per-SQ with an accepted add-on: package $14,500, add-on $1,000, its tax $70, the signed total', add && add.priceLines && add.priceLines.map((l) => l.name + '=' + l.lineTotal).join('|')
+      === 'Roofing system — Preferred tier (sales tax included)=14500|Upgrade — New skylight=1000|Sales tax on upgrades (7%)=70' && add.grandTotal === 15570 && sumLines(add.priceLines) === 1557000, JSON.stringify(add && add.priceLines));
+    ok('…the work inside is named without a figure, and the add-on is not named twice', add.lines.length === 0 && add.included.join() === 'Tear off' && !/777|LAB TO1/.test(JSON.stringify(add)), JSON.stringify(add.included));
+    ok('…and a per-SQ estimate without one sends no such lines', !('priceLines' in sq));
+
     // A revision out for a NEW signature shows the revision (what they are
     // being asked to sign) — the same rule as the card (portalPriced).
     world({ 'estimates/est-roof': signedRoof({ signatureStatus: 'sent' }) });
