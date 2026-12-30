@@ -138,8 +138,8 @@ async function alert(exportName, lead, docs) {
   {
     const w = await alert('leadAlertEstimate', Object.assign({}, ESTIMATE_DOC, { tcpaConsent: true }));
     const body = (w.toHomeowner[0] || {}).body || '';
-    ok('the acknowledgement text is the registered sample 1, word for word',
-      body === 'Sam — got your estimate request. This is Joe with No Big Deal Home Solutions — I\'ll call you shortly. Urgent? Call/text me at (859) 420-7382. Reply STOP to opt out.', body);
+    ok('the acknowledgement text is the wording for the new campaign, word for word (J-097, 2026-12-29)',
+      body === 'Sam, we got your request. Urgent? Call or text me at (859) 420-7382. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.', body);
   }
   {
     // The homepage / quick form land in contact_leads: never acked by text.
@@ -213,7 +213,7 @@ async function alert(exportName, lead, docs) {
   ok('six door-knock templates found', bodies.length === 6, bodies.length);
   ok('every door-knock template names ' + BRAND + ' and never bare "NBD"', bodies.every((b) => b.includes(BRAND) && !/\bNBD\b/.test(b)), bodies);
   ok('NBD_D2D_COMPANY is the full brand', /const NBD_D2D_COMPANY = 'No Big Deal Home Solutions';/.test(SMSF));
-  ok('the storm cron text says "No Big Deal Home Solutions Storm Alert"', /`⛈️ No Big Deal Home Solutions Storm Alert: \$\{event\}/.test(SMSF) && !/NBD Storm Alert/.test(SMSF));
+  ok('the storm cron text says "No Big Deal Home Solutions Storm Alert"', /`No Big Deal Home Solutions Storm Alert: \$\{event\}/.test(SMSF) && !/NBD Storm Alert/.test(SMSF));
   ok('a non-NBD tenant\'s door-knock text swaps the full brand too', /body\.replace\(\/No Big Deal Home Solutions\/g, tenantName\)/.test(SMSF));
   {
     const KNOCK = { userId: 'joe', companyId: NBD, phone: PHONE, firstName: 'Samantha', repName: 'Jonathan', smsConsent: true, appointmentDate: 'Oct 21', appointmentTime: '10:30 AM' };
