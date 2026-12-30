@@ -696,12 +696,15 @@
   function openPrefilled(ch) {
     var C = cmd();
     if (!C || typeof C.open !== 'function') return;
-    C.open();
-    var i = doc.getElementById('nbd-cmd-input');
-    if (!i) return;
-    i.value = ch;
-    i.focus();
-    if (typeof i.dispatchEvent === 'function' && root.Event) i.dispatchEvent(new root.Event('input'));
+    var fill = function () {
+      var i = doc.getElementById('nbd-cmd-input');
+      if (!i) return;
+      i.value = ch;
+      i.focus();
+      if (typeof i.dispatchEvent === 'function' && root.Event) i.dispatchEvent(new root.Event('input'));
+    };
+    var p = C.open();   // a promise only while the palette itself is still coming in (command-palette-boot.js)
+    if (p && typeof p.then === 'function') p.then(fill); else fill();
   }
   /** Wire the desk; returns the detach function. Only a press on the desk's background arms typing. */
   function attachDesk(desk) {

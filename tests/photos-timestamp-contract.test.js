@@ -99,11 +99,15 @@ test('photo-engine.js upload stamps createdAt: serverTimestamp()', () => {
     'photo-engine photoData must include createdAt: serverTimestamp()');
 });
 
-test('dashboard-bootstrap _uploadPhoto stamps createdAt', () => {
-  const src = read('docs/pro/js/dashboard-bootstrap.module.js');
-  // The quick-upload addDoc to /photos.
-  assert(/collection\(db,\s*['"]photos['"]\)[^;]*createdAt:\s*serverTimestamp\(\)/.test(src),
-    '_uploadPhoto addDoc(photos, ...) must include createdAt: serverTimestamp()');
+test('the dashboard photo box and the customer page write no photo record of their own', () => {
+  // Since 2026-12-29 both hand their files to photo-engine.js (uploadFiles /
+  // sendPicked), whose one record is checked above. A second writer here would
+  // be a second place to forget createdAt, without which every
+  // orderBy(createdAt) reader drops the photo.
+  const dash = stripComments(read('docs/pro/js/dashboard-bootstrap.module.js'));
+  const cust = stripComments(read('docs/pro/js/customer-bootstrap.module.js'));
+  assert(!/addDoc\(\s*collection\(db,\s*['"]photos['"]\)/.test(dash), 'dashboard-bootstrap');
+  assert(!/addDoc\(\s*window\.collection\(window\.db,\s*['"]photos['"]\)/.test(cust), 'customer-bootstrap');
 });
 
 test('photo-editor.js annotated-copy create stamps createdAt', () => {
@@ -116,22 +120,6 @@ test('repos.js stampCreate stamps createdAt (covers photos.create)', () => {
   const src = read('docs/pro/js/repos.js');
   assert(/function stampCreate[\s\S]*?createdAt:\s*st/.test(src),
     'repos.stampCreate must set createdAt');
-});
-
-test('customer-bootstrap uploadSinglePhoto stamps createdAt', () => {
-  // The photoDoc literal only, read from `const photoDoc = {` to the addDoc
-  // that writes it — narrow enough that a createdAt elsewhere in this
-  // 3000-line module (leads, estimates and notes all have one) cannot satisfy
-  // the assertion.
-  const src = read('docs/pro/js/customer-bootstrap.module.js');
-  const from = src.indexOf('const photoDoc = {');
-  assert(from !== -1, 'uploadSinglePhoto photoDoc literal not found — did it get renamed?');
-  const to = src.indexOf('addDoc(window.collection(window.db, \'photos\')', from);
-  assert(to !== -1, 'addDoc(photos) not found after the photoDoc literal');
-  const block = stripComments(src.slice(from, to));
-  assert(/createdAt:\s*window\.serverTimestamp\(\)/.test(block),
-    'photoDoc must include createdAt: window.serverTimestamp() — without it the '
-    + 'photo is dropped outright by every orderBy(createdAt) reader');
 });
 
 test('portal.js uploadHomeownerPhoto stamps createdAt', () => {
