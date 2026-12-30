@@ -100,6 +100,14 @@ html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display
 .cfe-file-needs { margin: 0; font-size: 13px; font-weight: 600; color: var(--ui-warn-text, var(--t)); }
 .cfe-badge { flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-xs, 4px); font: 700 12px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: var(--t); }
 .cfe-badge.is-shared { border-color: transparent; background: color-mix(in srgb, var(--green) 24%, transparent); }
+.cfe-find { margin-bottom: 12px; }
+.cfe-ask { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 400 16px/1.2 'Barlow', sans-serif; }
+.cfe-ask::placeholder { color: var(--m); opacity: 1; }
+.cfe-told { display: block; margin-top: 6px; font-size: 13px; color: var(--m); }
+.cfe-told:empty { margin: 0; }
+.cfe-file-hit { font-size: 13px; color: var(--m); overflow-wrap: anywhere; }
+.cfe-file-hit mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--orange) 34%, transparent); color: var(--t); }
+.cfe-wide { min-height: 44px; }
 .cfe-cuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cfe-cut { flex: 0 1 auto; max-width: 180px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 600 14px/1.2 'Barlow', sans-serif; }
 .cfe-look { display: flex; gap: 8px; margin-left: auto; }
@@ -145,7 +153,7 @@ html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display
 .cfe-share-line { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--m); }
 .cfe-share-line:last-child { margin-bottom: 0; }
 html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
-:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary, .cfe-only .ui-chip, .cfe-look .ui-chip, .cfe-cut, .cfe-more, .cfe-act):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
+:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary, .cfe-only .ui-chip, .cfe-look .ui-chip, .cfe-cut, .cfe-ask, .cfe-more, .cfe-wide, .cfe-act):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
 .cfe-row:focus-visible, .cfe-file:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: -2px; }
 
 @media (max-width: 1180px) and (min-width: 821px) {

@@ -470,7 +470,7 @@
     Promise.resolve(w.NBDExplorerFiles || w.ScriptLoader.load(FILES)).then(function () {
       if (!on || ui !== mine) return;
       w.NBDExplorerFiles.mount(ui.files, {
-        changed: factsSoon, open: function (id) { open(id); }, back: function () { w.history.back(); },
+        changed: factsSoon, name: function () { return find(cur).label; }, open: function (id) { open(id); }, back: function () { w.history.back(); },
         push: function (key) { w.history.replaceState(state(cur), '', w.location.href); w.history.pushState(state(cur, { cfeFile: key }), '', w.location.href); }
       });
       paint();

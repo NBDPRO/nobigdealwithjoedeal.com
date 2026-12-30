@@ -64,7 +64,9 @@ works here too, and a panel added later turns up in Overview by itself.
    the same rows, narrowed. No call item has a share switch, whatever its record says, and there is no link to one. A
    recording held back over consent shows no words and no sound. The page's own cards (Handled, move, brief, texts) stay
    one tap away. The filtered timeline shows in Activity Timeline as well as in Tasks.
-6. Search, large jobs and the ten acceptance checks.
+6. **Search** in every list: names, captions, places, tags, notes, summaries, promises and transcripts, over the whole
+   folder and not only the rows drawn. Each match says where it was found. It does not read inside a PDF. The walk runs on
+   a 300-photo job and prints its timings.
 
 ## Checks
 

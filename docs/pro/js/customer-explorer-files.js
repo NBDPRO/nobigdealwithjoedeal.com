@@ -12,6 +12,9 @@
  *
  *   Calls                every call and recording: what was said, promised and written down, and the audio
  *
+ *   Search               one field over every list: names, captions, notes, call summaries and transcripts. It looks through
+ *                        the whole folder, not only the rows drawn, and each hit says where the words were found.
+ *
  * Calls, recordings and transcripts are for the team only. No list, preview or button here can share one: they carry no
  * switch at all, and neither does anything that reads them. The audio is fetched when Play is pressed, never before.
  *
@@ -177,9 +180,31 @@
     if (id === 'docs-reports') return x.report;
     return id === 'docs-internal' && !x.shared && !x.report;
   }
+  function low(t) { return String(t == null ? '' : t).replace(/[\u2018\u2019]/g, "'").toLowerCase(); }
+  /** What can be searched on one row: [where, the words]. What is inside a PDF is not read. */
+  function fields(x) {
+    var s = x.src || {}, out = [['name', x.kind === 'note' ? '' : x.name], ['kind', x.what]];
+    if (x.kind === 'note') out.push(['note', s.text]);
+    if (x.kind === 'photo') out.push(['caption', s.description], ['place', s.location], ['damage', s.damageType], ['tags', words(s, 'tags').join(', ')], ['category', s.category]);
+    if (x.said != null) out.push(['summary', x.said], ['promises', x.promises.map(function (p) { return p.text; }).join('. ')], ['transcript', x.text]);
+    if (x.needs) out.push(['status', x.needs]);
+    return out.filter(function (f) { return f[1]; }).map(function (f) { return [f[0], String(f[1])]; });
+  }
+  /** Every word has to be on the row somewhere. null, or where it was found and a piece of the text around it. */
+  function match(x, q) {
+    var want = low(q).split(/\s+/).filter(Boolean), f = x.seek || (x.seek = fields(x).map(function (y) { return [y[0], y[1], low(y[1])]; }));
+    if (!want.length) return null;
+    if (!want.every(function (t) { return f.some(function (y) { return y[2].indexOf(t) !== -1; }); })) return null;
+    var phrase = want.join(' '), best = f.filter(function (y) { return y[2].indexOf(phrase) !== -1; })[0]
+      || f.filter(function (y) { return want.every(function (t) { return y[2].indexOf(t) !== -1; }); })[0] || f.filter(function (y) { return y[2].indexOf(want[0]) !== -1; })[0];
+    var i = best[2].indexOf(phrase), len = phrase.length;
+    if (i === -1) { i = best[2].indexOf(want[0]); if (i === -1) i = 0; len = want[0].length; }
+    var from = Math.max(0, i - 40), to = Math.min(best[1].length, i + len + 60);
+    return { where: best[0], pre: (from ? '…' : '') + best[1].slice(from, i), hit: best[1].slice(i, i + len), post: best[1].slice(i + len, to) + (to < best[1].length ? '…' : '') };
+  }
   function newest(a, b) { return b.date - a.date; }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem, callItem: callItem, recItem: recItem, visitItem: visitItem, long: long, photoSorted: photoSorted, sortItem: sortItem, words: words, passes: passes };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { docItem: docItem, envItem: envItem, reportItem: reportItem, noteItem: noteItem, photoItem: photoItem, estimateItem: estimateItem, estimateOut: estimateOut, inList: inList, placeKey: placeKey, tidy: tidy, nameProblem: nameProblem, callItem: callItem, recItem: recItem, visitItem: visitItem, long: long, photoSorted: photoSorted, sortItem: sortItem, words: words, passes: passes, fields: fields, match: match };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDExplorerFiles) return;
 
   var w = window, d = document;
@@ -326,7 +351,7 @@
   }
 
   // ── the list ──────────────────────────────────────────────────────────
-  function state(id) { return view[id] || (view[id] = { only: 'all', many: PAGE, grid: /^photos/.test(id), cut: {} }); }
+  function state(id) { return view[id] || (view[id] = { q: '', only: 'all', many: PAGE, grid: /^photos/.test(id), cut: {} }); }
   function badge(x) { return make('span', 'cfe-badge' + (x.shared ? ' is-shared' : ''), x.shared ? 'SHARED' : 'INTERNAL'); }
   function thumb(x) {
     var u = x.kind === 'photo' && ((x.src.urls && (x.src.urls.thumb || x.src.urls.med)) || x.src.url), s = make('span', 'cfe-thumb');
@@ -337,12 +362,19 @@
     } else s.innerHTML = ico(ICON[x.kind] || 'docs');
     return s;
   }
-  function row(x, grid) {
+  var WHERE = { kind: 'file type', place: 'location', damage: 'damage type' };
+  function found(m) {
+    var el = make('span', 'cfe-file-hit', 'In the ' + (WHERE[m.where] || m.where) + ': ');
+    [['', m.pre], ['mark', m.hit], ['', m.post]].forEach(function (p) { el.appendChild(p[0] ? make(p[0], '', p[1]) : d.createTextNode(p[1].replace(/\s+/g, ' '))); });
+    return el;
+  }
+  function row(x, grid, m) {
     var li = make('li'), b = btn('cfe-file', '', { 'data-file': x.key }), mid = make('span', 'cfe-file-mid'), num = x.kind === 'photo' ? photoNumbers(x.src) : [];
     b.classList.toggle('is-on', x.key === picked);
     if (x.key === picked) b.setAttribute('aria-current', 'true');
     mid.appendChild(make('span', 'cfe-file-name', x.name));
     mid.appendChild(make('span', 'cfe-file-sub', num.concat(grid ? [] : [x.what, day(x.date)], x.secs ? [long(x.secs)] : [], x.signed ? ['Signed'] : []).join(' · ')));
+    if (m) mid.appendChild(found(m));
     if (x.needs) mid.appendChild(make('span', 'cfe-file-needs', x.needs));
     b.appendChild(thumb(x));
     b.appendChild(mid);
@@ -354,6 +386,8 @@
     var st = state(cur), hold = keep && d.activeElement && d.activeElement.getAttribute && box.contains(d.activeElement) ? d.activeElement.getAttribute('data-file') : null;
     var all = items.filter(function (x) { return inList(x, cur); });
     var pics = /^photos/.test(cur), hits = all.filter(function (x) { return (!pics || passes(x.src, st.cut)) && (st.only === 'all' || (st.only === 'shared') === x.shared); });
+    var hit = {}, ask = st.q.trim();
+    if (ask) hits = hits.filter(function (x) { return (hit[x.key] = match(x, ask)); });
     var mixed = all.some(function (x) { return x.shared; }) && all.some(function (x) { return !x.shared; });
     var bar = box.querySelector('.cfe-only'), ul = box.querySelector('.cfe-list'), more = box.querySelector('.cfe-more'), none = box.querySelector('.cfe-empty');
     bar.hidden = !mixed && st.only === 'all';
@@ -361,11 +395,17 @@
     cuts(all, st, pics);
     ul.classList.toggle('is-grid', pics && st.grid);
     ul.textContent = '';
-    hits.slice(0, st.many).forEach(function (x) { ul.appendChild(row(x, pics && st.grid)); });
+    hits.slice(0, st.many).forEach(function (x) { ul.appendChild(row(x, pics && st.grid, hit[x.key])); });
     more.hidden = hits.length <= st.many;
     more.textContent = 'Show more (' + (hits.length - Math.min(st.many, hits.length)) + ' left)';
     none.hidden = !!hits.length;
-    none.textContent = all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : viewer() && inList({ kind: 'call', audio: 1, text: 1 }, cur) && cur !== 'all' ? 'Calls and recordings are hidden for your role.' : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
+    none.textContent = all.length && ask ? 'Nothing in ' + ctx.name() + ' matches “' + ask + '”.' : all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : viewer() && inList({ kind: 'call', audio: 1, text: 1 }, cur) && cur !== 'all' ? 'Calls and recordings are hidden for your role.' : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
+    var find1 = box.querySelector('.cfe-find'), inp = find1.querySelector('input'), wide = box.querySelector('.cfe-wide');
+    find1.hidden = !all.length;
+    if (inp !== d.activeElement || !st.q) inp.value = st.q;
+    inp.setAttribute('aria-label', 'Search in ' + ctx.name());
+    box.querySelector('.cfe-told').textContent = ask ? hits.length + (hits.length === 1 ? ' match' : ' matches') : '';
+    wide.hidden = !ask || cur === 'all' || !!hits.length;
     if (hold) { var h = ul.querySelector('[data-file="' + hold + '"]'); if (h) h.focus({ preventScroll: true }); }
     var x = picked && find(picked);
     if (!x || !inList(x, cur)) { if (!sheet) { picked = ''; paintPreview(null); } else if (!x) ctx.back(); }
@@ -648,9 +688,10 @@
     });
   }
   function onClick(e) {
-    var t = e.target.closest && e.target.closest('[data-file], [data-only], [data-look], .cfe-more, [data-cfe-shut], [data-cfe-do]');
+    var t = e.target.closest && e.target.closest('[data-file], [data-only], .cfe-wide, [data-look], .cfe-more, [data-cfe-shut], [data-cfe-do]');
     if (!t || !box.contains(t)) return;
     if (t.hasAttribute('data-file')) { pick(t.getAttribute('data-file')); return; }
+    if (t.classList.contains('cfe-wide')) { var q = state(cur).q; state('all').q = q; state('all').only = 'all'; ctx.open('all'); draw(); box.querySelector('.cfe-find input').focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-only')) { state(cur).only = t.getAttribute('data-only'); state(cur).many = PAGE; draw(); return; }
     if (t.hasAttribute('data-look')) {
       state(cur).grid = t.getAttribute('data-look') === 'grid';
@@ -684,6 +725,14 @@
       if (tile) tile.scrollIntoView({ block: 'center' });
     } else if (how === 'photo' && w.openPhotoLightbox) { var a = w._allPhotos || []; w.openPhotoLightbox(x.src.url, x.src.description, a, a.indexOf(x.src)); }
   }
+  var typing = 0;
+  function onType(e) {
+    if (!e.target.closest('.cfe-find')) return;
+    var st = state(cur), id = cur;
+    st.q = e.target.value;
+    clearTimeout(typing);
+    typing = setTimeout(function () { if (ctx && cur === id) { st.many = PAGE; draw(true); } }, 120);
+  }
   function onKey(e) {
     var p = box.querySelector('.cfe-pre');
     if (sheet && p.contains(e.target)) {
@@ -714,11 +763,18 @@
     only.setAttribute('aria-label', 'Show');
     [['all', 'All'], ['internal', 'Internal'], ['shared', 'Shared']].forEach(function (o) { only.appendChild(btn('ui-chip', o[1], { 'data-only': o[0], 'aria-pressed': 'false' })); });
     pre.setAttribute('aria-label', 'Preview');
+    var find1 = make('div', 'cfe-find'), inp = make('input', 'ui-input cfe-ask'), told = make('span', 'cfe-told');
+    inp.type = 'search'; inp.placeholder = 'Search names, captions, notes and transcripts'; inp.autocomplete = 'off'; inp.enterKeyHint = 'search';
+    told.setAttribute('role', 'status');
+    find1.appendChild(inp);
+    find1.appendChild(told);
+    left.appendChild(find1);
     left.appendChild(make('div', 'cfe-cuts'));
     left.appendChild(only);
     left.appendChild(make('ul', 'cfe-list'));
     left.appendChild(btn('btn btn-ghost cfe-more', 'Show more'));
     left.appendChild(make('p', 'cfe-empty'));
+    left.appendChild(btn('btn btn-ghost cfe-wide', 'Search all files'));
     box.appendChild(left);
     box.appendChild(pre);
     paintPreview(null);
@@ -726,6 +782,7 @@
     on(d, 'click', askFirst, true);
     on(box, 'click', onClick);
     on(box, 'keydown', onKey);
+    on(box, 'input', onType);
     on(box, 'change', onMove);
     // The page redraws its own lists when something changed: that is the sign to look again.
     [['docList'], ['photosByPhase'], ['estimateList'], ['callsList'], ['voiceIntelRoot', 'recs', '[data-slot="list"]'], ['notesList', 'notes'], ['esignEnvelopeList', 'envs'], ['reportList', 'reports']].forEach(function (x) {
@@ -749,6 +806,7 @@
     off.forEach(function (f) { f(); });
     off = [];
     clearTimeout(timer);
+    clearTimeout(typing);
     Object.keys(tapes).forEach(function (k) { URL.revokeObjectURL(tapes[k]); });
     tapes = {};
     timer = 0; ctx = null; box = null; cur = ''; items = [];
