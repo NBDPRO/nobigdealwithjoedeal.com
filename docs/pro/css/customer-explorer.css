@@ -143,6 +143,9 @@ html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
     padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px)); box-shadow: var(--ui-elev-3, none);
   }
   html.cfe-sheet body { overflow: hidden; }
+  /* The sample account's strip drops into room kept for it, as under the folder drawer below. */
+  html.nbd-demo.cfe-sheet body .nbd-demo-strip { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  html.nbd-demo.cfe-sheet .cfe-pre { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   .cfe-pre-x { display: inline-flex; order: 3; margin: -8px -8px 0 0; }
   .cfe-pre-top { position: sticky; top: calc(-12px - env(safe-area-inset-top, 0px)); z-index: 1; margin: -12px -16px 0; padding: 12px 16px; background: var(--s); }
 }
@@ -185,6 +188,9 @@ html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
   html.cfe-sheet .cfe-pre { max-width: none; }
   html.cfe-drawer .cfe-shade { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay, 10000) - 1); background: color-mix(in srgb, var(--bg) 40%, rgba(0, 0, 0, .55)); }
   html.cfe-drawer body { overflow: hidden; }
+  /* The sample account's strip (demo-mode.css) floats over everything: it goes to the very bottom, in room kept for it. */
+  html.nbd-demo.cfe-drawer body .nbd-demo-strip { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  html.nbd-demo.cfe .container > .cfe-tree { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 @media (prefers-reduced-motion: reduce) { html.cfe .container > .cfe-tree { transition: none; } }
 html[data-motion="reduce"].cfe .container > .cfe-tree { transition: none; }
