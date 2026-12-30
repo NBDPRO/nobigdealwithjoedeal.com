@@ -190,6 +190,8 @@
 
       const qtyStr = row.qty == null ? '' : String(row.qty);
       return {
+        // The whole-job repair line this row is a part of (repair-prices.js).
+        _job: row.inRepair || null,
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
         qty: qtyStr,
@@ -203,9 +205,7 @@
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0),
-        // The whole-job repair line this row is a part of (repair-prices.js).
-        _job: row.inRepair || null
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
