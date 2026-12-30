@@ -169,5 +169,19 @@
     return askForEstimate(lead && lead.primaryEstimateId);
   }
 
-  root.NBDSendTerm = { field: field, ask: ask, askForEstimate: askForEstimate, askForDocument: askForDocument, quoteDay: quoteDay };
+  /**
+   * Send for signature. When the server says this customer already signed for this kind of work
+   * (functions/signed-work.js), ask whether this one is separate: Yes sends it and the estimate is
+   * remembered as separate work; No sends nothing and the caller shows the server's own words.
+   */
+  async function sending(fn, payload) {
+    try { return await fn(payload); } catch (e) {
+      if (!(e && e.details && e.details.overlap === true)) throw e;
+      var yesNo = typeof root.nbdConfirm === 'function' ? root.nbdConfirm : function (m) { return Promise.resolve(root.confirm(m)); };
+      if (await yesNo('This customer already signed for this kind of work. Is this separate work, to be done and paid for as well? If it replaces what they signed, press Cancel, change the signed estimate and send that one again.') !== true) throw e;
+      return fn(Object.assign({}, payload, { separateWork: true }));
+    }
+  }
+
+  root.NBDSendTerm = { sending: sending, field: field, ask: ask, askForEstimate: askForEstimate, askForDocument: askForDocument, quoteDay: quoteDay };
 })(typeof window !== 'undefined' ? window : null);

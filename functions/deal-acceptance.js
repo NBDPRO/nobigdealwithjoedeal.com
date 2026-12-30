@@ -54,6 +54,7 @@ const KyLaw = require('./ky-insurance-law');
 const CW = require('./cancel-window');
 const { awaitBriefly } = require('./await-briefly');
 const PAS = require('./portal-after-signing');
+const SWK = require('./signed-work');
 // The only link the refusal page may carry: our own homeowner portal.
 const PORTAL_LINK_RE = /^https:\/\/nobigdealwithjoedeal\.com\/pro\/portal\.html\?token=[A-Za-z0-9]{10,64}$/;
 
@@ -238,7 +239,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough, separateWork: d.separateWork });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -333,6 +334,12 @@ async function mintDealLink(db, o) {
   // try above, which logs and moves on); Send for Signature, which does bind to the estimate, is the path that works.
   if (teammateEstimate) {
     throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
+  }
+
+  // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
+  if (leadId && estimateId) {
+    const overlap = await SWK.refusalAtSend(db, { leadId, lead: leadDocData, ownerUid: deal.userId, estimateId, separateWork: o.separateWork, by: o.mintedBy || uid });
+    if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
   }
 
   // Only the packages the estimate can be REBUILT at are offered (review
@@ -516,6 +523,7 @@ async function mintDealLink(db, o) {
     timeZone,
   };
   const tokenRef = db.doc(`deal_accept_tokens/${token}`);
+  await SWK.showAgain(db, estimateId, dealEstimate);
   if (o.save) await o.save(tokenRef, tokenDoc, expiresAt);
   else await tokenRef.set(tokenDoc);
   return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {});
@@ -585,10 +593,11 @@ exports.getDealRoom = onRequest(
     // paid in full. Refused here, with the way to the homeowner's portal.
     let signedRefusal = null;
     try {
-      signedRefusal = await alreadySignedRefusal(db, (ref) => ref.get(), tok, dealRoomSnap.data() || {});
+      signedRefusal = await dealRefusal(db, (ref) => ref.get(), tok, dealRoomSnap.data() || {});
     } catch (e) { logger.warn('[getDealRoom] signed check failed', { msg: e && e.message }); }
     if (signedRefusal) {
       const portalUrl = await portalUrlForLead(db, tok);
+      if (signedRefusal.code === 'not_shared') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
       errPage(signedRefusal.status, signedRefusal.message + (portalUrl
         ? ' Your project page has your paperwork, your payments and what is due.'
         : ' Your rep can send you a link to your project page.'), portalUrl, 'Open your project page');
@@ -982,6 +991,7 @@ exports.submitDealAcceptance = onRequest(
     try {
       await require('./esign-io').retireOtherOffers(db, { leadId: info.leadId, estimateId: info.estimateId, before: baseEvidence.at, why: 'contract_signed', by: 'deal room acceptance', reason: 'accepted on deal ' + info.dealId });
     } catch (e) { logger.warn('[submitDealAcceptance] retire older contract links failed', { msg: e && e.message }); }
+    await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.ownerUid, by: 'deal room acceptance' });
 
     logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
@@ -1082,16 +1092,21 @@ async function alreadySignedRefusal(db, get, t, room) {
   return PAS.dealLinkRefusal({ estimate: est });
 }
 
+/** The same, then the customer's OTHER signatures: the same work signed on another estimate, or an estimate no longer shared. */
+async function dealRefusal(db, get, t, room) {
+  return (await alreadySignedRefusal(db, get, t, room)) || SWK.refusal(db, get, SWK.offerOf.deal(t, room));
+}
+
 /**
  * Inside submitDealAcceptance's transaction: the job was signed by another
  * path (e-sign, a sibling deal room) after this page loaded — the race the
  * getDealRoom check cannot close. Throws the 410 { code: 'already_signed' }.
  */
 async function refuseIfSigned(db, tx, t, room) {
-  const r = await alreadySignedRefusal(db, (ref) => tx.get(ref), t, room);
+  const r = await dealRefusal(db, (ref) => tx.get(ref), t, room);
   if (!r) return;
   const e = new Error('signed'); e._http = r.status;
-  e._msg = r.message + ' Your rep can send you a link to your project page.';
+  e._msg = r.message + (r.code === 'not_shared' ? '' : ' Your rep can send you a link to your project page.');
   e._json = { error: e._msg, code: r.code };
   throw e;
 }
