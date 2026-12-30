@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { parseTags } = require('./lib/src-kit');
 process.env.NBD_OWNER_UID = 'OWNER';
 delete process.env.CARE_PLAN_MODE;
 const ROOT = path.join(__dirname, '..');
@@ -132,8 +133,11 @@ const T0 = Date.UTC(2026, 9, 6, 15, 0, 0);
   console.log('\n1. the terms, exactly as the page promises');
   {
     ok('$199 a year and $19 a month, in cents', C.PRICES_CENTS.year === 19900 && C.PRICES_CENTS.month === 1900);
-    const page = fs.readFileSync(path.join(ROOT, 'docs', 'services', 'roof-care-plan.html'), 'utf8');
-    ok('…and the public page still says $199 a year or $19 a month', /\$199 a year or \$19 a month/.test(page));
+    // 2026-12-29 (J-114, Joe): the price came out of the page copy. The join form
+    // still shows it next to each choice, because that is what the member agrees to.
+    const form = parseTags(fs.readFileSync(path.join(ROOT, 'docs', 'services', 'roof-care-plan.html'), 'utf8')).$('[data-cp-form]');
+    const choices = form.$$('.cp-plan').map((el) => el.$('input').attr('value') + ': ' + el.$('strong').text);
+    ok('…and the join form still says $199 a year or $19 a month', choices.join(', ') === 'year: $199 a year, month: $19 a month', choices.join(', '));
     const y = C.disclosureText('year'), m = C.disclosureText('month');
     ok('the yearly disclosure says $199, every year, renews automatically, cancel anytime', /\$199 today, then \$199 every year/.test(y) && /renews automatically/.test(y) && /cancel anytime/.test(y));
     ok('the monthly disclosure says $19 every month', /\$19 today, then \$19 every month/.test(m) && !/\$199/.test(m));

@@ -329,7 +329,6 @@ function linkEmail(o) {
   // p.tenantKey: the envelope's companyId || ownerUid (see senderName).
   const brand = escHtml(senderName(p.brand, p.tenantKey));
   const title = escHtml(p.title || 'a document');
-  const days = Number(p.ttlDays) || 30;
   const lead = p.reminder
     ? (brand
       ? `A friendly reminder: <strong>${title}</strong> from ${brand} is still waiting for your signature.`
@@ -346,7 +345,7 @@ function linkEmail(o) {
             <p style="text-align:center;margin:28px 0;">
               <a href="${escHtml(p.link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
             </p>
-            <p style="font-size:12px;color:#666;">This secure link expires in ${days} day${days === 1 ? '' : 's'} and can only be used once.
+            <p style="font-size:12px;color:#666;">This secure link ${p.endsAtMs > 0 ? `ends on ${escHtml(linkDayLabel(p.endsAtMs, p.timeZone))} and ` : ''}can only be used once.
                If you'd rather not sign, the page has a Decline option. If you weren't expecting this, you can ignore this email.</p>
           </div>`,
   };
@@ -392,13 +391,15 @@ function recipientOnRecord(lead, email) {
 }
 
 // ── How long a signing link lasts (Joe, 2026-12-28) ──────────────────────
-// A link never outlives the quote it is for, even inside its own 30 days, so
-// nobody signs an expired price. The quote's last day is the date it prints: the
-// saved validThrough, or 30 days from the day it was made (estimate-view.js,
-// estimate-v2-ui.js _v2ValidThrough). It counts to the end of that day where the
-// company is. A quote already signed holds its price, so it sets no limit.
+// The rep picks the last day when something is sent, 30 days out unless they
+// change it, and the link ends that same day. With a quote behind it that is the
+// quote's own last day, the date it prints: the saved validThrough, or 30 days
+// from the day it was made (estimate-view.js, estimate-v2-ui.js _v2ValidThrough).
+// It counts to the end of that day where the company is. A quote already signed
+// holds its price, so its date sets no limit.
 const LINK_DAY_MS = 86_400_000;
 const QUOTE_DAYS = 30;
+const MAX_TERM_DAYS = 365;   // a year at most (Joe, 2026-12-29); docs/pro/js/send-term.js has the same
 
 function toMs(v) {
   if (v == null || v === '') return NaN;
@@ -415,47 +416,94 @@ function wallMs(ms, zone) {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 }
 
-/** → { endMs, label } or null when the quote sets no limit (none, no date, or signed). */
-function quoteLastDay(est, timeZone) {
-  if (!est || est.signatureStatus === 'signed' || require('./customer-estimate-rows').hasSignedPrice(est)) return null;
-  const zone = require('./ky-insurance-law').resolveTimeZone({ timeZone });
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(est.validThrough || ''));
-  let day = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
-  if (m && new Date(day).toISOString().slice(0, 10) !== m[0]) day = NaN;   // not a real calendar day
-  if (!Number.isFinite(day)) {
-    const made = toMs(est.createdAt);
-    if (!Number.isFinite(made)) return null;
-    const w = new Date(wallMs(made, zone));
-    day = Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate() + QUOTE_DAYS);
-  }
+const zoneOf = (timeZone) => require('./ky-insurance-law').resolveTimeZone({ timeZone });
+
+/** The calendar day an instant falls on in a zone, as UTC midnight, `add` days on. */
+function dayAt(ms, zone, add) {
+  const w = new Date(wallMs(ms, zone));
+  return Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate() + (add || 0));
+}
+
+/** 'YYYY-MM-DD' as UTC midnight; NaN when it is not a real calendar day. */
+function parseDay(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  const day = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+  return m && new Date(day).toISOString().slice(0, 10) === m[0] ? day : NaN;
+}
+
+const dayLabel = (day) => new Date(day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** The day a link ends, as the customer reads it: "January 28, 2027". */
+function linkDayLabel(endsAtMs, timeZone) { return dayLabel(dayAt(endsAtMs, zoneOf(timeZone))); }
+
+/** A picked day as the rep's last day → { day } or { why }: from tomorrow to a year out. */
+function pickedDay(pick, nowMs, zone) {
+  const day = parseDay(pick);
+  const n = Math.round((day - dayAt(nowMs, zone)) / LINK_DAY_MS);
+  return n >= 1 && n <= MAX_TERM_DAYS ? { day } : { why: 'Pick a last day from tomorrow up to a year from now. Nothing was sent.' };
+}
+
+/** Does a quote's date still count? Not once it is signed: its price is held. */
+function quoteOpen(est) {
+  return !!est && est.signatureStatus !== 'signed' && !require('./customer-estimate-rows').hasSignedPrice(est);
+}
+
+/** The quote's last day as UTC midnight, or null when it sets no limit (none, no date, or signed). */
+function quoteDay(est, zone) {
+  if (!quoteOpen(est)) return null;
+  const day = parseDay(est.validThrough);
+  if (Number.isFinite(day)) return day;
+  const made = toMs(est.createdAt);
+  return Number.isFinite(made) ? dayAt(made, zone, QUOTE_DAYS) : null;
+}
+
+/** The last second of a day on the company's clock. */
+function endOfDay(day, zone) {
   const midnight = day + LINK_DAY_MS;            // the start of the next day, on the company's clock
   let end = midnight;
   for (let i = 0; i < 2; i++) end = midnight - (wallMs(end, zone) - end);   // twice: the offset can change that week
-  return {
-    endMs: end - 1000,
-    label: new Date(day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
-  };
+  return end - 1000;
 }
 
 /**
- * When a link made now for `days` ends: that, or the quote's last day if it is
- * sooner. → { ms, days, refuse }: refuse is the words for the rep when the quote
- * has already run out ('' otherwise), and no link should be made.
+ * When a link made now ends.
+ *   o = { nowMs, timeZone, est?, pick?, days? }
+ *     pick  the last day the rep picked, 'YYYY-MM-DD'
+ *     days  for a link with no pick and no quote behind it (30 unless given)
+ * → { ms, days, refuse, setDay }
+ *     refuse  words for the rep when no link should be made: the quote has run
+ *             out, or the pick is no good ('' otherwise)
+ *     ended   the quote's last day, when that is why (run out, or `tooFar`: more than a year away)
+ *     setDay  the picked day, when the quote has to take it as its own date
  */
 function linkEnd(o) {
-  const last = quoteLastDay(o.est, o.timeZone);
-  const full = o.nowMs + (Number(o.days) || QUOTE_DAYS) * LINK_DAY_MS;
-  const ms = last ? Math.min(full, last.endMs) : full;
+  const zone = zoneOf(o.timeZone);
+  const no = (refuse) => ({ ms: NaN, days: 0, refuse, setDay: '' });
+  let day = quoteDay(o.est, zone);
+  let setDay = '';
+  if (o.pick) {
+    const p = pickedDay(o.pick, o.nowMs, zone);
+    if (p.why) return no(p.why);
+    if (quoteOpen(o.est) && o.est.validThrough !== o.pick) setDay = o.pick;
+    day = p.day;
+  } else if (day !== null && endOfDay(day, zone) <= o.nowMs) {
+    return Object.assign(no('This quote was good through ' + dayLabel(day) + '. Send an updated quote, or pick a new last day for this one. Nothing was sent.'),
+      { ended: new Date(day).toISOString().slice(0, 10) });
+  } else if (day !== null && day > dayAt(o.nowMs, zone, MAX_TERM_DAYS)) {
+    return Object.assign(no('Pick a last day no more than a year from now. Nothing was sent.'),
+      { ended: new Date(day).toISOString().slice(0, 10), tooFar: true });
+  }
+  if (day === null) day = dayAt(o.nowMs, zone, Number(o.days) || QUOTE_DAYS);
   return {
-    ms,
-    days: Math.max(1, Math.ceil((ms - o.nowMs) / LINK_DAY_MS)),
-    refuse: !last || last.endMs > o.nowMs ? '' : 'This quote was good through ' + last.label
-      + '. Open the estimate, pick a new "Estimate valid through" date and save it, then make the link again. Nothing was sent.',
+    ms: endOfDay(day, zone),
+    days: Math.max(1, Math.round((day - dayAt(o.nowMs, zone)) / LINK_DAY_MS)),
+    refuse: '',
+    setDay,
   };
 }
 
 module.exports = {
-  quoteLastDay, linkEnd,
+  linkEnd, linkDayLabel, MAX_TERM_DAYS,
   SIGN_EMAIL_DAILY_CAP, SIGN_LINK_ONLY_DAILY_CAP, SIGN_EMAIL_NOT_ON_RECORD, emailsOnRecord, recipientOnRecord,
   MAX_SIGNERS, DEFAULT_SIGNER_ID, CONSENT_TEXT, REMINDER_EVERY_MS, REMINDER_MAX, REQUIRED_EVIDENCE, EMAIL_RE,
   normalizeSigners, fieldsForSigner, nextPendingSigner, signerForToken, sanitizeSignerInput,

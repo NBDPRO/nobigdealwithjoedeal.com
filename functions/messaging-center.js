@@ -122,7 +122,7 @@ async function gather(db, opts) {
       safe('public_lead_stamps', async () => {
         const out = [];
         for (const c of LEAD_COLLECTIONS) {
-          for (const f of ['ackEmailSentAt', 'ackSmsSentAt', 'followUpEmailSentAt']) {
+          for (const f of ['ackEmailSentAt', 'ackSmsSentAt', 'followUpEmailSentAt', 'optInConfirmSentAt']) {
             const s = await db.collection(c).where(f, '>=', since).orderBy(f, 'desc').limit(LIMITS.public_lead_stamps).get();
             if (s.docs.length >= LIMITS.public_lead_stamps) truncated.public_lead_stamps = true;
             s.docs.forEach((d) => out.push({ collection: c, id: d.id, data: d.data() || {} }));

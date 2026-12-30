@@ -561,7 +561,7 @@
       const s = String(text == null ? '' : text);
       const out = CW.cleanText(s);
       if (out !== s) {
-        wordingRemoved.push({ field: field, text: s, rules: CW.scanText(s).map(h => h.rule) });
+        wordingRemoved.push({ field: field, text: s, rules: CW.scanText(s, CW.PAPER_RULES).map(h => h.rule) });
       }
       return out;
     };
