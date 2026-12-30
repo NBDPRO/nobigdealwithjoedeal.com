@@ -221,7 +221,8 @@
     var raw = (_rawRules().tiers || {}).warranty || {};
     var v = _str(raw[tier], 400);
     if (!v) return '';
-    if (isPlatformTenant() && (v === _builtin('tierWarrantyText', tier) || v === LEGACY_BUILTIN_WARRANTY[tier])) return '';
+    // The yearly visit read "courtesy inspection" until J-111 (2026-12-29); NBD's saved copy of that is still the built-in.
+    if (isPlatformTenant() && (v.replace('courtesy inspection', 'courtesy Roof Check') === _builtin('tierWarrantyText', tier) || v === LEGACY_BUILTIN_WARRANTY[tier])) return '';
     // NBD never prints a "lifetime" warranty term (Jo, 2026-10-06): a saved
     // copy of the old lifetime ladder is stale — the package's written years win.
     if (isPlatformTenant() && /lifetime/i.test(v)) return '';

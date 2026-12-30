@@ -166,7 +166,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     ok('a maker\'s system warranty is always "when the job meets" their requirements', gaf.length === 5 && /System Plus warranty included when the job meets GAF's requirements/.test(said) && /TAMKO Shield enhanced system warranty included when the job meets TAMKO's requirements/.test(said) && !/warranty included(?! when)/.test(said), said);
     ok('a yearly courtesy Roof Check, never an inspection', /annual courtesy Roof Check included/.test(said) && !/inspection/i.test(said));
     ok('HailGuard: what TAMKO says of it, not "the only shingle"', /TAMKO describes it as the only asphalt shingle system backed by a hail warranty/.test(said) && !/the only shingle/.test(said));
-    ok('the signing page keeps its own words', /annual courtesy inspection included/.test(w.CloseBoard.homeownerCards({ prices: { best: 1 }, jobType: {}, roofMaker: 'gaf' })[0].warranty));
+    ok('the signing page says Roof Check too (J-111)', /annual courtesy Roof Check included/.test(w.CloseBoard.homeownerCards({ prices: { best: 1 }, jobType: {}, roofMaker: 'gaf' })[0].warranty));
     const kp = await page({ mount: false }); vm.runInContext(read('docs/pro/js/ky-insurance-law.js'), kp.w); kp.w.ScriptLoader.loadBundle('closeboard');
     const ky = (o2, addr) => kp.w.NBDPresentLogic.homeownerView({ est: perSq(Object.assign({ addr }, o2)), lead: Object.assign({}, LEAD, { address: addr, deductible: 1000 }), brand: BRAND, now: NOW }, { CB: kp.w.CloseBoard, AT: kp.w.NBDAcceptedTier, CER: kp.w.NBDCustomerEstimateRows, DR: kp.w.NBDDepositRule, RS: kp.w.NBDRoofSystems }).cards[0].pay;
     const kpay = ky({ mode: 'insurance' }, '12 Sample Oak Ct, Covington, KY 41011');

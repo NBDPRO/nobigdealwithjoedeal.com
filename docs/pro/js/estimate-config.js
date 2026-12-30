@@ -350,7 +350,7 @@
       } else {
         parts.push('fully transferable — follows the property through all subsequent owners');
       }
-      if (w.inspection) parts.push('annual courtesy inspection included');
+      if (w.inspection) parts.push('annual courtesy Roof Check included');
       if (w.systemWarranty === false) parts.push('the shingle manufacturer\'s standard limited warranty applies; no system warranty');
       if (w.systemPlus) parts.push(CFG.SYSTEM_PLUS_TEXT);
       if (w.hailWarranty) parts.push('plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply)');
@@ -368,11 +368,11 @@
       var w = t.warranty;
       var yrs = w.workmanshipYears + '-year labor warranty';
       if (w.systemWarranty === false) return yrs + ' · no system warranty';
-      if (w.hailWarranty) return yrs + ' · fully transferable + annual inspection + hail warranty';
+      if (w.hailWarranty) return yrs + ' · fully transferable + annual Roof Check + hail warranty';
       var sp = w.systemPlus ? ' + GAF System Plus' : '';
       if (!w.transferable) return yrs + ' · non-transferable' + sp;
       if (w.transferWindowDays) return yrs + ' · transferable to 1 subsequent owner' + sp;
-      return yrs + (w.inspection ? ' · fully transferable + annual inspection' : ' · fully transferable') + sp;
+      return yrs + (w.inspection ? ' · fully transferable + annual Roof Check' : ' · fully transferable') + sp;
     },
 
     // ── Workmanship warranty by JOB TYPE (2026-09-25, Jo-confirmed) ──
