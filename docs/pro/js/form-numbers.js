@@ -42,7 +42,7 @@
     insurance_next_steps: [215, 'Insurance Job: Scope and Next Steps'],
     supplement_request: [216, 'Supplement Request'],
     inspectionHomeowner: [217, 'Roof Condition Report (Homeowner)'],
-    inspectionInsurance: [218, 'Roof Damage Report (Insurance)'],
+    inspectionInsurance: [218, 'Roof Condition Report (Insurance)'],
     customer_report: [219, 'Customer Report'],
     before_after_report: [220, 'Before and After Report'],
     material_delivery: [221, 'Material Delivery Receipt'],
