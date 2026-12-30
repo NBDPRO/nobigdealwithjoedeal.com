@@ -3579,7 +3579,7 @@
       if (before.some(s => one(s.code) === one(e.code))) { skipped++; return; }   // the same job under its other line
       if (hadDumpster && typedQty(e) && sizes.indexOf(e.code) !== -1) { skipped++; return; }   // one dumpster on the job
       existing[e.code] = true;
-      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
+      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}, e.savedCost ? { savedCost: e.savedCost } : {}));
       added++;
     });
     if (wasEmpty) {

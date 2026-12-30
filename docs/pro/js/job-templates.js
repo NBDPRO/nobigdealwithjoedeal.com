@@ -361,7 +361,15 @@
 
   function get(id) {
     if (!id) return null;
-    return list().find(t => t.id === id) || null;
+    const t = list().find(x => x.id === id) || null, R = window.NBDRepairPrices;
+    // A repair sold at one price for the whole job (repair-prices.js), while its switch is on.
+    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t)) : t;
+  }
+
+  // The company's own whole-job price for a repair, or null (repair-prices.js).
+  function jobPrice(tpl) {
+    const cc = window.NBDCatalogCosts;
+    return cc && typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, window.NBDRepairPrices.SLOT))) : null;
   }
 
   // This login's own saved copy, or null. For the owner it is the draft.
@@ -527,6 +535,7 @@
     delete clean.lastUsedAt;
     keepStarts(clean, clean);
     if (!clean.id) clean.id = genId(clean.name);
+    if (window.NBDRepairPrices) window.NBDRepairPrices.strip(clean);
     // COST DATA NEVER LANDS IN THE TEMPLATE DOC (2026-08-18). Templates are
     // uid-scoped (users/{uid}/jobTemplates); costs are company-scoped
     // (catalogCosts/{companyId}.jtCosts) because a buy price is tenant-wide
@@ -1520,10 +1529,34 @@
     line.costUnset = false;
   }
 
+  // Repairs sold at one price for the whole job (repair-prices.js), worked out over
+  // everything picked before any line is made. null with the switch off.
+  function repairPlan(picks, opts) {
+    const R = window.NBDRepairPrices, X = window.NBD_XACT_CATALOG;
+    if (!R || !R.on()) return null;
+    const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
+    return R.plan(picks, {
+      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: jobPrice, packaged: perSqPriced,
+      choice: (p, i) => itemChoice(p.itemChoices, i),
+      included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
+      starts: (t, i) => startsIncluded(t, t.items[i]),
+      qty: (t, i, ch) => {
+        const it = t.items[i];
+        if (ch && ch.qty != null) return Number(ch.qty);
+        const q = measuredQty(it, t.measurements, opts);
+        return q != null ? q : retailOrNull(it.custom ? it.custom.qty : it.qty);
+      },
+      code: (t, p, i, ch) => quotedCode(t, p, t.items[i], ch, opts),
+      name: code => ((X && X.find && X.find(code)) || {}).name || code,
+      once: code => !!SINGLETON_CODES[code]
+    });
+  }
+
   function resolveSelection(selection, opts) {
     opts = opts || {};
-    const sel = normalizeSelection(selection);
-    const warnings = [];
+    const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
+    const sel = repairs ? repairs.picks : picks;
+    const warnings = repairs ? repairs.warnings.slice() : [];
     // Custom items this tenant has no cost book entry for. Surfaced as ONE
     // warning at the end rather than N — job-templates-ui.js truncates the
     // warning list to ~3 lines, and "12 items need a cost" is the actionable
@@ -1726,6 +1759,10 @@
 
     // The shop's own repair minimum (quick proposal): raises the floor, never lowers it.
     if (Number(opts.minJobCharge) > 0) minJobCharge = Math.max(minJobCharge || 0, Number(opts.minJobCharge));
+    if (repairs) {
+      repairs.finish(lineItems, unpricedLines);
+      if (repairs.only) minJobCharge = null;   // the job price is the price: no minimum on top
+    }
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);
@@ -2403,8 +2440,19 @@
    */
   function insertIntoV2(selection, opts) {
     opts = opts || {};
-    const sel = normalizeSelection(selection);
-    const warnings = [];
+    const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
+    const sel = repairs ? repairs.picks : picks;
+    const warnings = repairs ? repairs.warnings.slice() : [];
+    // The builder prices a line by its code, so a whole-job repair goes in as its one
+    // priced line, carrying the cost of the lines inside it.
+    const wholeJobs = ((repairs && repairs.jobs) || []).map(j => {
+      const inside = (resolveSelection([picks[j.n]], Object.assign({}, opts, { jobMode: 'cash' })).lines || [])
+        .filter(l => (l.tags || []).indexOf('in-roof-package') !== -1);
+      const sum = f => Math.round(inside.reduce((s, l) => s + (Number(l[f]) || 0), 0) * 100) / 100;
+      return { code: j.code, overrides: { qty: 1 }, savedCost: { name: j.name, materialCost: sum('materialTotal'), laborCost: sum('laborTotal'),
+        costUnset: j.ask, fixedRetail: j.ask ? null : j.price } };
+    });
+    if (wholeJobs.length) warnings.push('The whole-job price goes in as one line. For another size, change it in Job Templates and insert it again.');
     const groups = {};        // code → [fixedQty|null, ...]
     const groupOrder = [];
     let measurements = null;
@@ -2438,6 +2486,7 @@
           if (item.optional) optionalLeftOff++;
           return;
         }
+        if (item.wholeJob || (choice && choice.flatPrice === 0)) return;   // in wholeJobs above, or inside its price
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
@@ -2482,7 +2531,7 @@
       }
       const auto = overrides.qty == null && autoCharge(code);
       return auto ? { code, overrides, auto: true } : { code, overrides };
-    });
+    }).concat(wholeJobs);
 
     if (anyPriceOverride) {
       warnings.push('price overrides do not carry into the builder — adjust there');

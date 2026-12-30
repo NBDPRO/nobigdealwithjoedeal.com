@@ -213,6 +213,8 @@
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
     // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
     rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
+    // A repair sold at one price for the whole job (repair-prices.js, line 9001) prints that line, never its parts at $0.00.
+    if (rows.some(function (r) { return /^JT .*-9001$/.test(r.code); })) rows = rows.filter(function (r) { return r.total !== 0; });
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.

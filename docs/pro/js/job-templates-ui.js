@@ -1001,6 +1001,7 @@
 
   function findLineForItem(it, choice, map, garage) {
     if (!it) return null;
+    if (it.wholeJob) return map[it.wholeJob] || null;   // its line says the size of this job (repair-prices.js)
     if (it.custom) {
       var nm = String(it.custom.name || '').trim().toLowerCase();
       return map['name:' + nm] || null;
