@@ -690,7 +690,9 @@
   // the eaves and in the valleys, so new quotes stop charging for it there. The 6 in
   // the two share along each edge stays (iceUnderSq). NBD's own rule: another company
   // on the CRM says how its crews work.
-  const QTY_RULES = 5;
+  // Version 6 (Joe, 2026-12-28) counts what 5 does. An Economy quote made from here on says ice &
+  // water goes at the eaves and in the valleys only, which is what it prices (estimate-finalization.js).
+  const QTY_RULES = 6;
   // The rules a saved estimate was counted by; anything else reads today's.
   function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
   // Square feet of membrane at one opening, as laid, from the makers' sheets:
