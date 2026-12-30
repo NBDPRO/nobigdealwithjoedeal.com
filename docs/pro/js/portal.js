@@ -316,6 +316,11 @@
   // no timer, visibility change or finally-block re-arms the poll after it.
   let _pollStopped = false;
 
+  // Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+  function _viewer() {
+    try { const m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+  }
+
   // isPoll=true marks a background live-poll so the server doesn't count it
   // against the token's replay budget (only genuine opens do). See portal.js
   // getHomeownerPortalView.
@@ -324,7 +329,7 @@
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, poll: !!isPoll })
+      body: JSON.stringify(Object.assign({ token, poll: !!isPoll }, _viewer()))
     });
     return res;
   }
@@ -741,7 +746,7 @@
         method: 'POST',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ token, type, resourceId: resourceId || null }, extra || {})),
+        body: JSON.stringify(Object.assign({ token, type, resourceId: resourceId || null }, _viewer(), extra || {})),
         keepalive: true,
       }).catch(() => {});
     } catch (_) { /* never fail the page */ }
@@ -1711,7 +1716,7 @@
       if (primary.kind === 'estimate') {
         label = 'Before You Sign';
         title = 'Questions about your estimate?';
-        subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty, what insurance covers. Nothing to sign on the call.';
+        subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty and price. Nothing to sign on the call.';
         borderCss = 'border-color:var(--orange);';
       // signedNow — 2026-11-04: this read "Book your inspection — pick a time
       // for our crew to inspect your roof" AFTER the homeowner had signed. A
@@ -2706,7 +2711,7 @@
         const res = await fetch(FUNCTIONS_BASE + '/getPortalMessages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: TOKEN }),
+          body: JSON.stringify(Object.assign({ token: TOKEN }, _viewer())),
         });
         if (!res.ok) {
           // Silent fail on poll — don't spam status messages.

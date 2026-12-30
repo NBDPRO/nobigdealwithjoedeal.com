@@ -34,7 +34,7 @@ html[data-layout="inbox"] .ib-tab {
 }
 html[data-layout="inbox"] .ib-tab.is-on { background: var(--og); color: var(--ui-accent-text, var(--orange)); border-color: var(--orange); }
 html[data-layout="inbox"] .ib-folder {
-  min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px;
+  flex-shrink: 0; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px;
   border: 0; border-radius: 8px; background: none; color: var(--t); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left;
 }
 html[data-layout="inbox"] .ib-folder:hover { background: var(--s3); }

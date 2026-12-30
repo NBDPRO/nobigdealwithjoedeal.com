@@ -81,6 +81,8 @@ const TEMPLATES = {
   changeOrder:{ file: 'changeOrder.hbs',docType: 'Change Order',         seal: 'Change Order' },
   receipt:    { file: 'receipt.hbs',    docType: 'Payment Receipt',      seal: 'Receipt' },
   packet:     { file: 'packet.hbs',     docType: 'Paid Job Packet',      seal: 'Paid in Full' }, // data.packet only (job-packet.js)
+  crewSheet:  { file: 'crewSheet.hbs',  docType: 'Crew Sheet',           seal: 'Crew Sheet' },   // data.job only (job-paper-pdf.js)
+  supplement: { file: 'supplement.hbs', docType: 'Supplement Request',   seal: 'Supplement' },   // data.job only (job-paper-pdf.js)
   // photoReport:{ file: 'photoReport.hbs',docType: 'Photo Report',     seal: 'Photo Report' },
 };
 
@@ -366,6 +368,7 @@ const NBD_DOC_COMPANY = {
   logoUrl: 'https://nobigdealwithjoedeal.com/assets/images/apple-touch-icon.png',
   nameHtml: 'No Big <span class="accent">Deal</span> Home Solutions',
   footerName: 'No Big Deal Home Solutions',
+  legalEntityName: 'No Big Deal Solutions LLC', // money paper's running footer (buildFooterTemplate)
   // Was 'Insurance Restoration Specialists' — KRS 367.628(1)(a)2 bars a
   // contractor holding itself out as an insurance/claims specialist (2026-09-27).
   brandTag: 'Roofing · Siding · Gutters · Greater Cincinnati',
@@ -422,6 +425,7 @@ const NEUTRAL_DOC_COMPANY = {
   logoUrl: '',
   nameHtml: '',
   footerName: '',
+  legalEntityName: '',
   brandTag: '',
   brandContact: '',
   footerContact: '',
@@ -453,9 +457,12 @@ function hbsEsc(s) {
 // else's document. Values are escaped — footerName is tenant-controlled input.
 // numbered false: the pages are put together afterwards (estimate-pages.js) and
 // numbered there; the space stays so the other two columns sit where they do.
+// Money paper (estimate, invoice, receipt) names the registered entity
+// (companyProfile brand.entityName); any other paper, or none set: footerName.
 function buildFooterTemplate(company, tmplCfg, docNumber, numbered) {
   const c = company || {};
-  const left = [c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
+  const money = !!tmplCfg && ['Project Estimate', 'Invoice', 'Payment Receipt'].includes(tmplCfg.docType);
+  const left = [(money && c.legalEntityName) || c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
   const doc = [tmplCfg && tmplCfg.docType, docNumber].filter(Boolean).map(hbsEsc).join(' &middot; ');
   // Barlow is loaded by _layout for the page body, but NOT inside this isolated
   // footer document — name a real system stack so the footer never falls back
@@ -546,6 +553,7 @@ async function resolveDocCompany(companyId) {
           logoUrl: b.logoUrl || '',
           nameHtml: hbsEsc(b.legalName),
           footerName: b.legalName,
+          legalEntityName: String(b.entityName || '').trim(),
           brandTag: b.tagline || '',
           brandContact: [c.phone, c.email].filter(Boolean).join(' · '),
           footerContact: [c.phone, c.email, c.address].filter(Boolean).join(' · '),
@@ -564,6 +572,9 @@ async function resolveDocCompany(companyId) {
           reviewUrl: (b.integrations && typeof b.integrations.reviewUrl === 'string') ? b.integrations.reviewUrl : '',
         };
       }
+      // NBD keeps its fixed chrome; only a legal name saved in its Company Profile replaces the one above.
+      const entity = isPlatform ? String(b.entityName || '').trim() : '';
+      if (entity) return Object.assign({}, NBD_DOC_COMPANY, { legalEntityName: entity });
     }
   } catch (e) {
     logger.error('[renderPdf] tenant resolve failed', { companyId, err: e && e.message });
@@ -680,6 +691,12 @@ async function reviewQrDataUri(url) {
 }
 
 // ─── Main callable ─────────────────────────────────────────────
+// What a finished document says, as text and table rows: the caller already holds every word of it.
+function printedOf(html) {
+  const C = require('./doc-send-checks');
+  return { text: C.printedText(html), rows: C.printedRows(html) };
+}
+
 // ─── Shared render helpers (2026-09-30) ─────────────────────────
 // Split out of renderPdf so functions/money-paper.js can render and FILE an
 // invoice / receipt from a trigger (no callable, no client). renderPdf calls
@@ -694,6 +711,8 @@ async function buildDocHtml(templateKey, payload, companyId, extraCss) {
   registerHelpersOnce();
   const bodyCompiled = loadTemplate(tmplCfg.file);
   const layoutCompiled = loadLayout();
+  // Location, direction and date and time the rep switched off are not in the page at all (2026-12-29).
+  if (templateKey === 'photoReport') payload = require('./photo-report-gallery').applyDetails(payload);
 
   const company = await resolveDocCompany(companyId);
   const brandVars = buildBrandVars(company.colors);
@@ -822,6 +841,18 @@ async function preparePacket(ask, request, companyId) {
   });
 }
 
+/** The crew sheet or the supplement packet: who may make it, and everything on it (job-paper-pdf.js prepare). */
+async function prepareJobPaper(kind, ask, request, companyId) {
+  const db = getFirestore(), { uid, token } = request.auth, claims = token || {};
+  const guard = require('./tenant-guard');
+  if (await guard.isGhost(uid, claims, db)) throw new HttpsError('permission-denied', guard.GHOST_MESSAGE);
+  return require('./job-paper-pdf').prepare(kind, ask, {
+    db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucket: getStorage().bucket(), HttpsError,
+    mayOpen: require('./document-view')._isAuthorized, reencode: require('./photo-reencode').reencodePhoto,
+    flagOn: (flag) => require('./doc-evidence').flagForUid(db, uid, { flag }),
+  });
+}
+
 exports.renderPdf = onCall(
   {
     region: 'us-central1',
@@ -896,6 +927,9 @@ exports.renderPdf = onCall(
     const packet = templateKey === 'packet' ? await preparePacket(data.packet, request, companyId) : null;
     if (packet && !packet.parts) return { ok: true, packet: packet.facts };
     if (packet) payload = packet.cover;
+    // The crew sheet and the supplement packet read the job themselves: what the caller sent to print is thrown away.
+    const jobPaper = templateKey === 'crewSheet' || templateKey === 'supplement' ? await prepareJobPaper(templateKey, data.job, request, companyId) : null;
+    if (jobPaper) payload = jobPaper.payload;
     // The company's own photo page already holds the photos picked: print them once.
     if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
     const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
@@ -1040,6 +1074,13 @@ exports.renderPdf = onCall(
       });
     }
 
+    // Kept on the job. A miss here doesn't lose the PDF the rep is waiting for; they are told to make it again to file it.
+    let filedId = null;
+    if (jobPaper) {
+      try { filedId = await require('./job-paper-pdf').file(jobPaper, pdfBuffer, { db: getFirestore(), bucket, uid, FieldValue }); }
+      catch (e) { logger.error('[renderPdf] could not file on the job', { template: templateKey, uid, err: e && e.message }); }
+    }
+
     const totalMs = Date.now() - t0;
     logger.info('[renderPdf] ok', { template: templateKey, uid, urlMode, buildMs, renderMs, totalMs, bytes: pdfBuffer.length });
     await recordRenderOutcome(true, { template: templateKey });
@@ -1052,6 +1093,9 @@ exports.renderPdf = onCall(
       bytes: pdfBuffer.length,
       timing: { buildMs, renderMs, totalMs },
       ownPages: own ? own.plan.before.length + own.plan.after.length : 0,
+      ...(jobPaper ? { filedId, notes: jobPaper.notes } : {}),
+      // The words and lines the estimate printed, for the builder's estimate check (docs/pro/js/estimate-check.js).
+      ...(templateKey === 'estimate' ? { printed: printedOf(html) } : {}),
     };
   })
 );
@@ -1062,6 +1106,7 @@ exports.renderPdf = onCall(
 // be asserted on the real function instead of grepped for in the source.
 exports._buildFooterTemplate = buildFooterTemplate;
 exports.buildDocHtml = buildDocHtml;
+exports.printedOf = printedOf;
 exports.htmlToPdf = htmlToPdf;
 exports.TEMPLATES = TEMPLATES;
 // For tests: the statutory contract blocks (KY SB 153 / FTC 16 CFR 429).

@@ -65,6 +65,7 @@ const PortalPay = require('./portal-pay');
 const PRep = require('./portal-rep');
 const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const { reencodePhoto } = require('./photo-reencode');
 const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
 const jobClipsCore = require('./job-clips-core');
@@ -117,6 +118,7 @@ function scheduleWindowFor(lead) {
 const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
+const LinkLife = require('./portal-link-life');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 // getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
@@ -263,6 +265,13 @@ exports.createPortalToken = onCall(
     // admin needs mint too — revoke→re-mint is one workflow in the dashboard.
     if (!canManageLead(request.auth.token, uid, lead)) {
       throw new HttpsError('permission-denied', 'Not your lead');
+    }
+
+    // One link per customer (flag PORTAL_LINK_JOB_LIFE_ENABLED, portal-link-life.js): the live one they
+    // already hold, not another. The rep's own preview is still a link of its own.
+    if (LinkLife.on() && request.data?.purpose !== 'preview') {
+      const one = await LinkLife.linkFor(db, leadId, lead, uid, request.data?.ttlDays);
+      return { token: one.token, expiresAt: one.expiresAt.toMillis() };
     }
 
     // 30-day default TTL (1-90) — rep can force re-mint anytime. The write is
@@ -799,6 +808,15 @@ exports.getHomeownerPortalView = onRequest(
     const linkRefusal = portalLinkRefusal(tok, lead, Date.now());
     if (linkRefusal) {
       res.status(linkRefusal.status).json({ error: linkRefusal.error, code: linkRefusal.code });
+      return;
+    }
+    // How long the link lasts moves with the job (portal-link-life.js). A lost customer's longer date is taken
+    // back here too, in case the stage change did not get to it.
+    const life = LinkLife.nextLife(tok, lead, Date.now(), LinkLife.on());
+    const over = life && portalTokenRefusal(Object.assign({}, tok, { expiresAt: Timestamp.fromMillis(life.expiresAtMs) }), Date.now());
+    if (over) {
+      await LinkLife.touch(db, token, lead, Date.now()).catch(() => {});
+      res.status(over.status).json({ error: over.error, code: over.code });
       return;
     }
     const tenant = portalTenant(tok, lead);
@@ -1489,6 +1507,8 @@ exports.getHomeownerPortalView = onRequest(
     // response below — after it, Cloud Run throttles the CPU and these writes
     // (and the view alert) could be lost.
     const pendingWrites = [];
+    // Our own look (a Preview link, or any link opened where we are signed in to the CRM) is not the customer's.
+    const staffLook = VK.isStaffView(req, tok, lead);
     pendingWrites.push(tokRef.update(!countsAsOpen
       ? { lastSeenAt: FieldValue.serverTimestamp() }
       : { uses: FieldValue.increment(1), lastOpenAt: FieldValue.serverTimestamp(), lastSeenAt: FieldValue.serverTimestamp() }
@@ -1505,7 +1525,7 @@ exports.getHomeownerPortalView = onRequest(
     // the LEAD doc too, on a genuine open only, so those three consumers can
     // read it for free off the same lead object they already have loaded —
     // no new query, no new subscription.
-    if (!isPoll && tok.purpose !== 'preview') {
+    if (!isPoll && !staffLook) {
       pendingWrites.push(db.doc(`leads/${tok.leadId}`).update({ lastPortalOpenAt: FieldValue.serverTimestamp() }).catch(() => {}));
       // 2026-10-03: also stamp lead.lastViewedAt and — when Jo has sent this
       // homeowner something (lastSharedAt / sharedDocId) — the ONE
@@ -1516,6 +1536,7 @@ exports.getHomeownerPortalView = onRequest(
         alert: !!(lead.sharedDocId || lead.lastSharedAt),
       }).catch(() => {}));
     }
+    if (life) pendingWrites.push(LinkLife.touch(db, token, lead, Date.now()).catch(() => {}));
 
     await awaitBriefly(pendingWrites);
     res.status(200).json(view);
@@ -2767,7 +2788,7 @@ exports.getPortalMessages = onRequest(
 
       // Mark unread rep messages as read by the homeowner. Best-effort.
       // A rep's own Preview loads this same thread; the rep is not the homeowner, so a preview token stamps nothing.
-      if (repMessageRefs.length > 0 && tok.purpose !== 'preview') {
+      if (repMessageRefs.length > 0 && !VK.isStaffView(req, tok)) {
         try {
           const batch = db.batch();
           repMessageRefs.forEach(ref => batch.update(ref, { readByRecipient: true }));
@@ -2905,7 +2926,7 @@ exports.getEstimateForView = onRequest(
     // FIRST view so the W92 engagement tier doesn't churn, but
     // viewCount + lastViewedAt update on every view to power the
     // W57 almost-there-widget's "viewed 3x today" multi-view signal.
-    const isPreviewTok = tok.purpose === 'preview';
+    const isPreviewTok = VK.isStaffView(req, tok, tokLead);
     try {
       const update = {
         lastViewedAt: FieldValue.serverTimestamp(),

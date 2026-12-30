@@ -106,7 +106,7 @@ function fresh(file) {
       'firebase-functions/params': { defineSecret: (n) => ({ name: n, value: () => 'k-' + n }) },
       'firebase-functions/v2': { logger },
       './integrations/heartbeat': { onSchedule: (o, h) => ({ __handler: h }) },
-      './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false },
+      './lead-bridge-logic': { isFollowUpEvent: () => false, isStartedEstimate: () => false, isMessageBox: () => false },
       './email-suppression': {
         READ_TIMEOUT_MS: 1000,
         gateCommercialEmail: async () => ({ suppressed: false, headers: {}, tags: [] }),
