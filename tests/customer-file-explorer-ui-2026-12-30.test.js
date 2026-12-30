@@ -46,6 +46,29 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   const srv = await start(), browser = await chromium.launch(), O = srv.origin;
 
+  /** A wait or a press that never comes is one miss that says where the page was, not the end of the walk: a run of this
+   *  job is slow to come by. After ten the rest is not worth reading, and the walk stops. */
+  let missed = 0;
+  function soften(pg) {
+    pg.setDefaultTimeout(15000);
+    const soft = (what, run, give) => async (...a) => {
+      try { return await run(...a); } catch (e) {
+        if (++missed > 10) throw e;
+        const at = await pg.evaluate(() => [location.pathname + location.search, (document.querySelector('.cfe-title') || {}).textContent, document.querySelectorAll('.cfe-file').length + ' files', (document.querySelector('.cfe-empty:not([hidden])') || {}).textContent, (document.getElementById('nbd-dialog') || {}).innerText].filter(Boolean).join(' / ')).catch(() => '');
+        ok(what(a), false, String((e && e.message) || e).split('\n')[0] + ' at ' + at);
+        return give;
+      }
+    };
+    pg.waitForFunction = soft((a) => 'waited for ' + String(a[0]).replace(/\s+/g, ' ').slice(0, 140), pg.waitForFunction.bind(pg));
+    const L = Object.getPrototypeOf(pg.locator('body'));
+    if (L.softened) return;
+    L.softened = true;
+    for (const m of ['click', 'tap', 'fill', 'focus', 'waitFor', 'selectOption', 'innerText', 'inputValue', 'getAttribute']) {
+      const real = L[m];
+      L[m] = function (...a) { return soft(() => m + ' on ' + this, real.bind(this), '')(...a); };
+    }
+  }
+
   async function account(size, mobile) {
     const cx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'allow', reducedMotion: 'reduce', timezoneId: 'America/New_York' });
     await cx.route('**/*', (r) => {
@@ -55,6 +78,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
       return r.abort('blockedbyclient');
     });
     const pg = await cx.newPage(), errors = [], got = [];
+    soften(pg);
     pg.on('pageerror', (e) => errors.push(String((e && e.message) || e).slice(0, 200)));
     pg.on('request', (r) => got.push(new URL(r.url()).pathname));
     await pg.goto(O + '/pro/explore');
@@ -66,6 +90,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
       return JSON.stringify(['leads', 'photos', 'notes', 'estimates', 'invoices', 'communications', 'customerAuditEvents', 'appointments'].map((c) => S.rawList(c)).concat([S.rawListGroup('documents'), S.rawListGroup('tasks')]));
     })), [op, p || '', data || null]);
     const go = async (id, extra) => {
+      await pg.waitForTimeout(400);                // the sample store saves itself 150 ms after a change
       await pg.goto(O + '/pro/explore/customer?id=' + id + (extra || ''));
       await pg.waitForFunction(() => window._customerId && window._currentLead && document.getElementById('customerName').textContent.trim() !== 'Loading...', null, { timeout: 40000 });
     };
@@ -198,6 +223,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     }
     await shot(s.pg, 'desktop-8-own-folders');
     await s.pg.locator('#cfeTree .cfe-own', { hasText: 'Permits' }).locator('a').click();
+    await s.pg.waitForTimeout(400);
     await s.pg.reload();
     await inView(s.pg);
     await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1);
@@ -247,9 +273,10 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     ok('and Classic holds after a reload', (await mode(s.pg)) === 'classic');
 
     section('6c. Photos');
+    // with the two photos the sample customer already has: 300
     const PICS = ['roof-front.svg', 'hail-hits.svg', 'gutter-dent.svg', 'ridge-cap.svg', 'vent-boot.svg', 'test-square.svg', 'roof-after.svg'];
     await s.store('put', 'photos/cfe-pic-sorted', { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/roof-after.svg', phase: 'After', location: 'Ridge', description: 'Finished ridge', tags: ['Ridge'], filename: 'IMG_9001.svg', uploadedAt: '2026-12-29T15:00:00Z', date: '2026-12-29T15:00:00Z', sharedWithHomeowner: true });
-    for (let i = 0; i < 299; i++) await s.store('put', 'photos/cfe-pic-' + i, { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/' + PICS[i % PICS.length], phase: i % 9 ? ['Before', 'During'][i % 2] : '', location: ['North slope', 'South slope', 'Ridge', 'Front gutter'][i % 4], description: 'Sample photo ' + (i + 1), damageType: i % 3 ? '' : 'Hail', tags: i % 5 ? [] : ['Chalk'], filename: 'IMG_' + i + '.svg', uploadedAt: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString(), date: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString() });
+    for (let i = 0; i < 297; i++) await s.store('put', 'photos/cfe-pic-' + i, { leadId: PAT, userId: 'demo-owner', companyId: 'demo-owner', url: O + '/pro/demo-sdk/media/' + PICS[i % PICS.length], phase: i % 9 ? ['Before', 'During'][i % 2] : '', location: ['North slope', 'South slope', 'Ridge', 'Front gutter'][i % 4], description: 'Sample photo ' + (i + 1), damageType: i % 3 ? '' : 'Hail', tags: i % 5 ? [] : ['Chalk'], filename: 'IMG_' + i + '.svg', uploadedAt: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString(), date: new Date(Date.UTC(2026, 11, 1) + i * 6e4).toISOString() });
     await s.pg.locator('[data-cvs="explorer"]').click();
     await inView(s.pg);
     await s.pg.waitForTimeout(700);
@@ -275,15 +302,15 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await list('photos-shared');
     ok('the shared set holds the shared one', (await rows()).join() === 'Finished ridge SHARED');
     await list('photos');
-    await s.pg.locator('.cfe-file', { hasText: 'Sample photo 299' }).click();
+    await s.pg.locator('.cfe-file', { hasText: 'Sample photo 297' }).click();
     await s.pg.locator('.cfe-pre [data-action="toggleHomeownerShare"]').click();
     await s.pg.locator('#nbd-dialog-cancel').click();
     await s.pg.waitForTimeout(300);
-    ok('a photo asks first too, and Cancel changes nothing', !(await s.store('get', 'photos/cfe-pic-298')).sharedWithHomeowner);
+    ok('a photo asks first too, and Cancel changes nothing', !(await s.store('get', 'photos/cfe-pic-296')).sharedWithHomeowner);
     await s.pg.locator('.cfe-pre [data-action="toggleHomeownerShare"]').click();
     await s.pg.locator('#nbd-dialog-confirm').click();
     await s.pg.waitForTimeout(600);
-    ok('yes shares that one photo only', (await s.store('get', 'photos/cfe-pic-298')).sharedWithHomeowner === true && !(await s.store('get', 'photos/cfe-pic-297')).sharedWithHomeowner);
+    ok('yes shares that one photo only', (await s.store('get', 'photos/cfe-pic-296')).sharedWithHomeowner === true && !(await s.store('get', 'photos/cfe-pic-295')).sharedWithHomeowner);
     await list('photos-tools');
     await s.pg.waitForTimeout(500);
     const pill = s.pg.locator('#photosByPhase [data-action="toggleHomeownerShare"]').first();
@@ -292,7 +319,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     ok('and so does the Share pill in the page\'s own grid', await s.pg.locator('#nbd-dialog').isVisible());
     await s.pg.locator('#nbd-dialog-cancel').click();
     await list('action');
-    ok('photos nobody sorted are one line in Needs Action', (await s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-file-name')).map((e) => e.textContent).filter((t) => /to sort/.test(t)).join())) === '34 photos to sort');
+    ok('photos nobody sorted are one line in Needs Action', (await s.pg.evaluate(() => Array.from(document.querySelectorAll('.cfe-file-name')).map((e) => e.textContent).filter((t) => /to sort/.test(t)).join())) === '33 photos to sort');
 
     section('6e. Search');
     const type = async (q, n) => { await s.pg.locator('.cfe-ask').fill(q); await s.pg.waitForFunction((x) => document.querySelector('.cfe-told').textContent === x, n + (n === 1 ? ' match' : ' matches')); };
@@ -317,6 +344,11 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.store('put', 'leads/' + PAT + '/recordings/cfe-rec-1', Object.assign({ status: 'complete', recordedAt: new Date(T0 - 2 * 864e5), audioPath: 'audio/demo-owner/' + PAT + '/cfe-rec-1.webm', audioDurationSec: 61, summary: { overview: 'Walked the back slope together.' }, segments: [{ speaker: 'A', text: 'This is the back slope.' }] }, own));
     await s.go(PAT, '&folder=calls');
     await inView(s.pg);
+    // customer-calls.js leaves the sample account alone (its own address check), so it is run here by hand, the check widened
+    const reader = fs.readFileSync(path.join(__dirname, '../docs/pro/js/customer-calls.js'), 'utf8'), widened = reader.replace('\\/pro\\/customer(', '\\/pro\\/explore\\/customer(');
+    ok('the page\'s own call reader can be run on the sample customer', widened !== reader);
+    await s.pg.evaluate(() => { delete window.__NBD_LOADED['customer-calls']; });
+    await s.pg.evaluate(widened);
     await s.pg.evaluate(() => { const n = 8000, b = new DataView(new ArrayBuffer(44 + n)), w = (o, x) => x.split('').forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); return import('/assets/vendor/firebase/10.12.2/firebase-storage.js').then((S) => S.uploadBytes(S.ref(S.getStorage(), 'calls/demo-owner/cube-acr/cfe-call-1.wav'), new Blob([b.buffer], { type: 'audio/wav' }))).then(() => 1); });
     await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length >= 3, null, { timeout: 30000 });
     ok('Calls lists the calls and the recording, every one INTERNAL', (await rows()).length === 3 && (await rows()).every((r) => / INTERNAL$/.test(r)), (await rows()).join(' | '));
