@@ -130,6 +130,7 @@ function build(d) {
   const foundText = !found ? '' : found === all.length
     ? ` ${found === 1 ? 'It was' : 'They were'} found during the work and could not be seen at the first inspection.`
     : ` ${found} of the ${all.length} ${found === 1 ? 'was' : 'were'} found during the work and could not be seen at the first inspection.`;
+  const co = flat(d.company, 120) || 'the contractor', owner = co + (/s$/i.test(co) ? "'" : "'s");
   const photos = [...numbers.entries()].map(([id, n]) => ({ n, src: d.photos.get(id), lines: [...new Set(usedBy.get(n) || [])].join('; ') }));
   const made = sup.createdAt && typeof sup.createdAt.toMillis === 'function' ? sup.createdAt.toMillis() : Date.parse(str(sup.createdAt));
   const date = fmtDate(Number.isFinite(made) ? made : d.nowMs);
@@ -140,12 +141,12 @@ function build(d) {
       docNumber: 'Supplement #' + (Math.round(num(sup.version)) || 1), date, facts, total: money(total),
       letter: [
         `Dear ${adjuster || 'Adjuster'},`,
-        `This supplement asks for the lines below for the repair of the above property. Each line says why it is requested.${foundText} Pricing follows the same method as the original scope.`,
-        'We respectfully request approval of the itemized supplement below.' + (photos.length ? ' Each line names the photos that support it by number. The photos follow the lines.' : ''),
+        `This supplement documents the additional work and ${owner} cost to perform it, including our overhead. The lines below are for the repair of the above property. Each line says why it is needed.${foundText} Pricing follows the same method as the original scope.`,
+        'The itemized supplement is below.' + (photos.length ? ' Each line names the photos that support it by number. The photos follow the lines.' : ''),
       ],
       added, adjusted, summary, photos, delta: origC > 0 ? `Delta from original: ${(total / origC * 100).toFixed(1)}% increase` : '',
       sign: { contractor: flat(d.preparedBy, 100), company: flat(d.company, 120), date, adjuster, carrier },
-      terms: 'This supplement is submitted in good faith. Pricing is consistent with the original estimate methodology and reflects current market rates. Thank you for your timely review.',
+      terms: 'This supplement is submitted in good faith. Pricing is consistent with the original estimate methodology and reflects current market rates.',
     },
   };
 }
