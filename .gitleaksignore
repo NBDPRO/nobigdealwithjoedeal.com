@@ -1,3 +1,5 @@
+# False positive: a localStorage name in reports-page.js, not a credential (renamed in the next commit)
+52624c00729c277c266c6cdb24d03180293bb82c:docs/pro/js/reports-page.js:generic-api-key:19
 # False positive: a localStorage name in lead-source-fixer.js, not a credential (renamed in the next commit)
 da7bca5df67cfa1eb697aec1a8d645e51720fb20:docs/pro/js/lead-source-fixer.js:generic-api-key:513
 # False positive: the Quick Quote prefill's sessionStorage name, not a credential (renamed in the next commit)

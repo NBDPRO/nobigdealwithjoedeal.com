@@ -16,7 +16,7 @@
 (function (w) {
   'use strict';
   if (!w || !w.document || w.NBDReportsPage) return;
-  var FLAG = 'reportsPage', KEY = 'nbd_reports_tab_v1', doc = w.document;
+  var FLAG = 'reportsPage', STORE = 'nbd_reports_tab_v1', doc = w.document;
   var VIEW_FILES = ['js/report-views-logic.js?v=1', 'js/report-views.js?v=1'];
   var TABS = [['money', 'Money'], ['sales', 'Sales'], ['production', 'Production'], ['claims', 'Claims'], ['photo', 'Photo and rep reports'], ['views', 'My views']];
   // Where each panel already on the page belongs, by the id inside it. One that is not listed stays under Sales.
@@ -50,7 +50,7 @@
   ];
 
   var tab = 'money', seen = null, scroller = null;
-  try { var kept = w.localStorage.getItem(KEY); if (TABS.some(function (t) { return t[0] === kept; })) tab = kept; } catch (_) { /* first tab */ }
+  try { var kept = w.localStorage.getItem(STORE); if (TABS.some(function (t) { return t[0] === kept; })) tab = kept; } catch (_) { /* first tab */ }
 
   function tabOf(el) {
     if (PANELS[el.id]) return PANELS[el.id];
@@ -103,7 +103,7 @@
   }
   function show(next) {
     tab = next;
-    try { w.localStorage.setItem(KEY, tab); } catch (_) { /* this visit only */ }
+    try { w.localStorage.setItem(STORE, tab); } catch (_) { /* this visit only */ }
     render();
   }
   // Switched off while the page is open: back to the one long page.
