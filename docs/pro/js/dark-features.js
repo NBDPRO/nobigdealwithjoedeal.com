@@ -18,6 +18,8 @@
  *                                              them, 2026-12-29; the customer page's Conversation section is
  *                                              loaded by customer-calls.js)
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
+ *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
+ *                                              the customer page loads it from customer-calls.js)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
@@ -101,6 +103,7 @@
     speedtolead: ['js/speed-to-lead.js?v=3'],
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
+    calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
@@ -137,6 +140,7 @@
     speedToLead: 'speedtolead',
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
+    callOutcomes: 'calloutcomes',
     estimateFollowBoard: 'estimatefollowboard',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
