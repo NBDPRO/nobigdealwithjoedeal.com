@@ -28,6 +28,10 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getSecret, hasSecret, SECRETS } = require('./_shared');
 const Y = require('./yelp-logic');
+// Zapier may have stopped waiting by the time a delivery fails (YELP-LEADS-SETUP.md), so the owner is told
+// from here. Loaded only then: a normal delivery has to answer inside the Zap's 0.8 seconds.
+const tellOwner = (reason, key) => require('../marketplace-alert-logic').reportDeliveryFailure(reason, key);
+const bodyOf = (req) => { let b = req.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (_) { b = null; } } return b; };
 
 const MAX_BODY_BYTES = 64 * 1024;
 const sha256 = (v) => crypto.createHash('sha256').update(String(v == null ? '' : v)).digest();
@@ -45,16 +49,22 @@ exports.yelpLeadWebhook = onRequest(
     // Hashed first: equal-length digests, so no length leak.
     if (!token || !crypto.timingSafeEqual(sha256(token), sha256(getSecret('YELP_WEBHOOK_SECRET')))) {
       logger.warn('yelpLeadWebhook: bad or missing token');
+      const b = bodyOf(req);
+      if (b && b.lead_id) await tellOwner('refused'); // shaped like a lead, so not a stray scan; once a day
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
     if (Buffer.isBuffer(req.rawBody) && req.rawBody.length > MAX_BODY_BYTES) { res.status(413).json({ error: 'Payload too large' }); return; }
 
-    let body = req.body;
-    if (typeof body === 'string') { try { body = JSON.parse(body); } catch (_) { body = null; } }
+    const body = bodyOf(req);
     const lead = Y.normalizeLead(body);
     // 400, not a blank card: the Zap's own history then shows the field that was left unmapped.
-    if (lead.error) { logger.warn('yelpLeadWebhook: rejected', { reason: lead.error }); res.status(400).json({ error: lead.error }); return; }
+    if (lead.error) {
+      logger.warn('yelpLeadWebhook: rejected', { reason: lead.error });
+      await tellOwner('unreadable', body && typeof body.lead_id === 'string' ? body.lead_id : '');
+      res.status(400).json({ error: lead.error });
+      return;
+    }
     if (lead.isTest) { logger.info('yelpLeadWebhook: test delivery, not stored'); res.status(200).json({ ok: true, test: true }); return; }
 
     const docId = 'lead_' + lead.leadId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 200);
@@ -67,6 +77,7 @@ exports.yelpLeadWebhook = onRequest(
         return;
       }
       logger.error('yelpLeadWebhook: write failed', { docId, err: e && e.message });
+      await tellOwner('not_saved', docId);
       res.status(500).json({ error: 'Store failed' });
       return;
     }
