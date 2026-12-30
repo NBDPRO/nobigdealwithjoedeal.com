@@ -1200,6 +1200,14 @@
             { key: 'docThirdParty', label: 'Third-party assessment', type: 'checkbox', checkboxLabel: 'Attached',
               source: 'literal:', persist: PERSIST.DOCUMENT }
           ]
+        },
+        {
+          id: 'photos', title: 'Photo Evidence', collapsed: false,
+          fields: [
+            { key: 'photos', label: 'Photos to include', type: 'photo-selector',
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              help: 'Optional: pick photos of the additional damage. With none picked, the section is left out.' }
+          ]
         }
       ]
     },
@@ -1688,7 +1696,7 @@
             { key: 'serviceArea', label: 'Service Area', type: 'text',
               source: 'literal:Greater Cincinnati & Northern Kentucky', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services Offered', type: 'textarea', rows: 2,
-              source: 'literal:Roofing, Siding, Gutters, Windows, Insurance Claim Assistance', persist: PERSIST.DOCUMENT }
+              source: 'literal:Roofing, Siding, Gutters, Windows, Roof Checks', persist: PERSIST.DOCUMENT }
           ])
         },
         {
@@ -1721,10 +1729,11 @@
           fields: [
             { key: 'referralCode', label: 'Referral Code', type: 'text', required: true,
               source: 'lead.referralCode', persist: PERSIST.LEAD, placeholder: 'Auto-generated or custom' },
-            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: true,
-              source: 'literal:100', persist: PERSIST.DOCUMENT },
+            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency',
+              help: 'Leave blank to print no reward.',
+              source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'terms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Bonus paid after the referred job is paid in full. One bonus per referred job.',
+              source: 'literal:',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -1779,9 +1788,9 @@
                 { value: 'Other', label: 'Other' }
               ] },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
-              source: 'literal:30-60 days from claim filing', persist: PERSIST.DOCUMENT },
+              source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
-              source: 'literal:Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.',
+              source: 'literal:Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.',
               persist: PERSIST.DOCUMENT }
           ]
         }

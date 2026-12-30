@@ -1002,7 +1002,7 @@ async function exportEstimate() {
   .total-cell{font-weight:700;color:#111;}
   .grand-row td{font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;color:var(--orange);border-top:3px solid #111;background:#fff8f5;padding:12px 10px;}
   .footer{margin-top:32px;padding-top:14px;border-top:1px solid #eee;display:flex;justify-content:space-between;font-size:10px;color:#999;}
-  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}
+  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}
   </style></head><body>
   <div class="hdr">
     <div>${_tMark}<div class="badge">Insurance Restoration</div></div>
