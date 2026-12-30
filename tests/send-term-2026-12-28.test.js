@@ -40,7 +40,7 @@ function page(docs) {
     getDoc: async (ref) => { if (docs === 'offline') throw new Error('offline'); return { exists: () => ref in docs, data: () => docs[ref] }; } };
   vm.runInNewContext(read('docs/pro/js/send-term.js'), { window });
   const all = (n, tag, out = []) => { if (n.tag === tag) out.push(n); n.kids.forEach((k) => all(k, tag, out)); return out; };
-  return { T: window.NBDSendTerm, body, all, win: () => body.kids[0] };
+  return { T: window.NBDSendTerm, body, head: window.document.head, all, win: () => body.kids[0] };
 }
 const type = (box, v) => { box.value = v; box.fire('input'); };
 const words = (p, n) => p.all(n, 'p').map((x) => x.textContent).join(' ');
@@ -93,6 +93,7 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
     const tick = () => new Promise((r) => setTimeout(r, 5));
     let got = p.T.askForEstimate('E1', { send: 'Make the link' }); await tick();
     ok('opens on the quote\'s own day', p.win().open && p.all(p.win(), 'input')[0].value === '7');
+    ok('opens in the middle of the screen: every page zeroes the margin that centers a dialog', /\.stm-win\{[^}]*margin:auto/.test(p.head.kids.map((k) => k.textContent).join('')));
     type(p.all(p.win(), 'input')[0], '0');
     ok('cannot send a bad day', btn(p, p.win(), 'Make the link').disabled === true);
     type(p.all(p.win(), 'input')[0], '60'); btn(p, p.win(), 'Make the link').fire('click');

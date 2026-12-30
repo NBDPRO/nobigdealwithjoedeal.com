@@ -1769,7 +1769,7 @@
     // ── 17. CLAIM GUIDE ─────────────────────────────────────────
     claim_guide: {
       title: 'Insurance Claim Guide',
-      subtitle: 'Carrier-specific instructions.',
+      subtitle: 'Only for a homeowner who has already submitted a claim.',
       sections: [
         {
           id: 'carrier', title: 'Carrier', collapsed: false,
@@ -1785,6 +1785,9 @@
                 { value: 'Farmers', label: 'Farmers' },
                 { value: 'Other', label: 'Other' }
               ] },
+            { key: 'claimNumber', label: 'Homeowner’s claim number', type: 'text', required: true,
+              source: 'lead.claimNumber', persist: PERSIST.LEAD,
+              help: 'No claim number yet? Give them the estimate and photos only.' },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
               source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
