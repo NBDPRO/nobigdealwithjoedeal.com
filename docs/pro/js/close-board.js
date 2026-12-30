@@ -1525,7 +1525,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       // page was tenant-branded (dead fallback chain on dashboard). Use the
       // same resolver as the generated page.
       const brand = _dealBrand().name;
-      const msg = `Hi ${deal.customerName || 'there'}! Here's your roof estimate from ${brand}. View your options, compare packages, and sign digitally: ${shareUrl}`;
+      const msg = `Hi ${deal.customerName || 'there'}! Here's your roof estimate from ${brand}. View your options, compare packages, and sign digitally: ${shareUrl}`
+        // NBD's own texts are signed Joe's way (2026-12-29); another company's never carry it.
+        + (_dealBrand().isPlatform ? ' Joe Deal / No Big Deal Home Solutions.' : '');
       // 2026-10-03: while the server's Twilio number is not A2P-registered
       // (integrations/sms.a2pApproved, default false) a server text is
       // "accepted" and never delivered — 0 of 23 in 45 days, all stamped
