@@ -249,26 +249,12 @@
   // An estimate beside the one on the main card (portal-after-signing.js
   // estimatesBeside): its total, its status, its scope page, and the signing
   // link while it waits on the homeowner.
-  // What to do with this estimate, in the server's words (functions/estimate-next-step.js).
-  // The button here is only for the package page; an e-sign link has its own card.
-  function nextStepHtml(ns, signShown) {
-    if (!ns || !ns.text) return '';
-    const url = !signShown && ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
-    return '<div class="est-next" data-next="' + esc(ns.kind) + '">' +
-        '<div class="kv-key">What to do next</div>' +
-        '<div class="kv-val"><strong>' + esc(ns.title) + '</strong></div>' +
-        '<p class="portal-pay-note">' + esc(ns.text) + '</p>' +
-        (url ? '<a class="btn" data-metric="sign" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(ns.button || 'Review and sign') + '</a>' : '') +
-      '</div>';
-  }
-
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
     const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
-        '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
-        nextStepHtml(o.nextStep, sign) +
+        '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
         '<div class="progress-actions">' +
           (sign ? '<a class="btn" href="' + esc(sign) + '" target="_blank" rel="noopener">Review &amp; sign →</a>' : '') +
           '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener">See what\'s included →</a>' +
@@ -1420,9 +1406,7 @@
     // primary CTA. When it's AWAITING signature, the embedded signer
     // goes first. When neither, only the booking card shows.
     const estStatus = (view.estimate && view.estimate.signatureStatus) || 'none';
-    // Not once the same work is signed on another estimate: there is nothing left to sign on this one.
-    const _next = (view.estimate && view.estimate.nextStep) || {};
-    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired';
+    const awaitingSign = estStatus === 'sent' || estStatus === 'viewed';
     const signedNow = estStatus === 'signed';
 
     // ── Estimate summary ──
@@ -1503,7 +1487,6 @@
               signedPdf +
             '</div>' +
           '</div>' +
-          nextStepHtml(e.nextStep, signLink(e.signUrl)) +
         '</div>'
       );
     }

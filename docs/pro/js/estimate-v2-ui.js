@@ -8948,8 +8948,7 @@
       let data = null;
       try {
         const fn = window._httpsCallable(window._functions, 'sendEstimateEnvelope');
-        const ask = { estimateId, signers, sendEmail: !inPerson };
-        const r = window.NBDSendTerm ? await window.NBDSendTerm.sending(fn, ask) : await fn(ask);
+        const r = await fn({ estimateId, signers, sendEmail: !inPerson });
         data = (r && r.data) || null;
       } catch (e) {
         closeTab(w);

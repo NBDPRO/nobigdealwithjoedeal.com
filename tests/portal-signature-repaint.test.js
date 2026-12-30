@@ -28,7 +28,6 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\
 
 const PORTAL = read('docs/pro/js/portal.js');
 const SERVER = read('functions/portal.js');
-const LINKS = read('functions/estimate-next-step.js');   // the signing link's lookup lives here since 2026-12-30
 
 let passed = 0, failed = 0;
 function assert(label, cond, detail) {
@@ -79,10 +78,10 @@ group('2. The signing link is ours or nothing (lifted and run)', () => {
 group('3. Server: first signer only, never BoldSign', () => {
   assert('getHomeownerPortalView no longer calls BoldSign', !/api\.boldsign\.com/.test(SERVER) && !/BOLDSIGN/.test(SERVER));
   assert('the link is looked up only for an in-house envelope on THIS lead',
-    /est\.signatureProvider !== 'nbd-esign'/.test(LINKS) && /!mine\(e\)\) return none/.test(LINKS) && /const _isMyEnvelope = \(e\) => e\.leadId === tok\.leadId/.test(SERVER));
+    /est\.signatureProvider === 'nbd-esign'/.test(SERVER) && /e\.leadId === tok\.leadId/.test(SERVER));
   assert('only while it is the FIRST signer\'s turn, and only that signer\'s token',
-    /\(e\.currentSignerId \|\| first\) !== first\) return \{ signUrl: null/.test(LINKS) && /\(t\.signerId \|\| 'signer'\) === first/.test(LINKS));
-  assert('an expired token is never handed out', /ms\(t\.expiresAt\) > nowMs/.test(LINKS));
+    /\(e\.currentSignerId \|\| firstId\) === firstId/.test(SERVER) && /\(t\.signerId \|\| 'signer'\) === firstId/.test(SERVER));
+  assert('an expired token is never handed out', /exp > now/.test(SERVER));
   assert('historical BoldSign signedDocumentUrl stays readable',
     /signedDocumentUrl: latest\.signedDocumentUrl \|\| signedEnvelopeUrl \|\| null/.test(SERVER));
 });

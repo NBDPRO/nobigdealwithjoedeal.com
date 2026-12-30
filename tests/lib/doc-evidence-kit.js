@@ -129,7 +129,7 @@ function loadHandler(rel, db, storage, extraStubs, real) {
     resend: { Resend: class { constructor() { this.emails = { send: async () => ({ data: { id: 'm1' } }) }; } } },
   }, extraStubs || {});
   // The attic modules (phase 3) are pure and have no npm requires: always the real ones.
-  const realIds = (real || []).concat(['./attic-ack', './attic-gate', './path-owner', './quote-floor', './viewer-kind', './signed-work']);
+  const realIds = (real || []).concat(['./attic-ack', './attic-gate', './path-owner', './quote-floor', './viewer-kind']);
   const proc = { env: { FUNCTIONS_EMULATOR: 'true' } };
   const dir = path.join(FN, path.dirname(rel));
   const req = (id) => {
