@@ -282,7 +282,7 @@ actual cost, so the fee is now the lower of the two. Switched off: flag
 
 **Invoices and receipts say the same (same day, its own draft).** With the switch on,
 the invoice sentence in `card-fee.js` `disclosureLine` gives the capped rule and the
-fee line on the invoice and receipt (`receiptFeeLine`) says "(up to 3%)". NBD's papers
+fee line on the invoice and receipt (`receiptFeeLine`) gives the amount alone. NBD's papers
 only. `quoteLine` in #3546 still prints 3% and needs the same change there.
 
 **Before it is switched on** (Lincoln's check, same day):
