@@ -1994,7 +1994,7 @@
   // referral with no dollar amount), lives in next-step-actions.js, shared with
   // Home's opened Today card. This view keeps only its own parts: "file this
   // call first", the date box, and what a saved appointment does to the call.
-  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=3';
+  var NEXT_ACTIONS_JS = '/pro/js/next-step-actions.js?v=4';
   function nextActions() {
     if (window.NBDNextStepActions) return Promise.resolve(window.NBDNextStepActions);
     if (!window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return Promise.resolve(null);

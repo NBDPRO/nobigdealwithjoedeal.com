@@ -155,6 +155,7 @@ export const LEGACY_MAP = {
   'New':            S.NEW,
   'New Lead':       S.NEW,
   'Inspected':      S.INSPECTED,
+  'Roof Check Done': S.INSPECTED, // NBD's name for it since J-111
   'Estimate Sent':  S.ESTIMATE_SUBMITTED,    // insurance default
   'Approved':       S.CONTRACT_SIGNED,
   'In Progress':    S.INSTALL_IN_PROGRESS,
@@ -170,6 +171,12 @@ export const LEGACY_MAP = {
   'Scheduled':      S.CREW_SCHEDULED,
   'Sold/Scheduled': S.CREW_SCHEDULED,
 };
+
+// NBD calls its free visit a Roof Check (J-111, 2026-12-29). These are words on
+// the screen for NBD only: the stored stage stays 'inspected', other companies
+// keep the generic words, and a company's own pipeline label still wins.
+const NBD_INSPECTED = 'Roof Check Done';
+const _isNbd = () => globalThis.window?._isNbdPlatformTenant?.() === true;
 
 // Reverse: new stage key → closest legacy name (for backward compat)
 export const REVERSE_LEGACY = {};
@@ -210,6 +217,7 @@ export function normalizeStage(raw) {
  */
 export function stageLabel(stageKey) {
   const normalized = normalizeStage(stageKey);
+  if (normalized === S.INSPECTED && _isNbd()) return NBD_INSPECTED;
   return STAGE_META[normalized]?.label || stageKey || 'New Lead';
 }
 
@@ -1260,7 +1268,8 @@ export const REQUIRED_FIELD_LABELS = {
   jobValue: 'Job Value', financeCompany: 'Lender', loanAmount: 'Loan $',
   scheduledDate: 'Schedule Date', contractFiledAt: 'Contract Filed',
   permitFiledAt: 'Permit Filed', warrantyCertFiledAt: 'Warranty Cert Filed',
-  cocFiledAt: 'COC Filed', fundingType: 'Funding', workType: 'Work Type', trades: 'Trades',
+  cocFiledAt: 'COC Filed', claimSubmitted: 'Homeowner submitted the claim',
+  claimSubmittedDate: 'Date the homeowner submitted it', fundingType: 'Funding', workType: 'Work Type', trades: 'Trades',
 };
 export function requiredFieldLabel(f) {
   return REQUIRED_FIELD_LABELS[f] || f;
@@ -1273,6 +1282,43 @@ export function requiredFieldsFor(jobType, stage) {
   const normalized = normalizeStage(stage);
   return REQUIRED_FIELDS_BY_TYPE[jobType]?.[normalized] || [];
 }
+
+// ─────────────────────────────────────────────
+// CLAIM CHECKPOINT (J-122, 2026-12-29)
+// With the company's own switch on (companyProfile.claimCheckpoint === true,
+// off unless an owner turns it on), a NEW adjuster entry waits until the job
+// records that the homeowner submitted the claim and the date they did:
+// claimSubmitted 'yes' + claimSubmittedDate 'YYYY-MM-DD'. Nothing is assumed:
+// blank stays blank, and a job already on an adjuster stage keeps its history.
+// Every surface that logs adjuster contact asks window.NBDClaimGate; the
+// server's copy of the rule is functions/claim-checkpoint-logic.js.
+// ─────────────────────────────────────────────
+const ADJUSTER_STAGES = [S.ADJUSTER_SCHEDULED, S.ADJUSTER_DONE];
+const CLAIM_HOLD_TEXT = 'Adjuster contact is on hold. First record that the homeowner submitted the claim, and the date they submitted it.';
+
+function claimSubmissionMissing(lead) {
+  const p = _wcGlobal()._companyProfile;
+  if (!p || p.claimCheckpoint !== true) return [];
+  const l = lead || {}, out = [];
+  if (l.claimSubmitted !== 'yes') out.push('claimSubmitted');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(l.claimSubmittedDate || ''))) out.push('claimSubmittedDate');
+  return out;
+}
+/** Why adjuster contact can't be logged on this job yet, or ''. */
+export function claimHold(lead) {
+  return claimSubmissionMissing(lead).length ? CLAIM_HOLD_TEXT : '';
+}
+/** claimHold, but only when writing `patch` over `prev` logs NEW adjuster contact. */
+export function claimHoldFor(prev, patch) {
+  const a = prev || {}, b = patch || {};
+  const fresh = (k) => !!b[k] && b[k] !== a[k];
+  const entry = fresh('adjusterMeetingDate')
+    || (fresh('claimStatus') && b.claimStatus === 'Adjuster Scheduled')
+    || (fresh('claimStage') && /^adjuster_/.test(b.claimStage))
+    || (fresh('stage') && ADJUSTER_STAGES.includes(normalizeStage(b.stage)) && normalizeStage(b.stage) !== normalizeStage(a.stage || ''));
+  return entry ? claimHold(Object.assign({}, a, b)) : '';
+}
+if (typeof window !== 'undefined' && window) window.NBDClaimGate = { hold: claimHold, holdFor: claimHoldFor };
 
 /**
  * Returns the list of required fields a lead is missing for its current stage.
@@ -1288,6 +1334,11 @@ export function requiredFieldsFor(jobType, stage) {
  */
 export function missingRequiredFields(lead, ctx) {
   if (!lead) return [];
+  const missing = _missingStageFields(lead, ctx);
+  return ADJUSTER_STAGES.includes(normalizeStage(lead.stage)) ? missing.concat(claimSubmissionMissing(lead)) : missing;
+}
+
+function _missingStageFields(lead, ctx) {
   const jobType = lead.jobType || inferJobType(lead);
   if (!jobType) {
     const normalized = normalizeStage(lead.stage);
@@ -1503,6 +1554,7 @@ export const DEFAULT_PIPELINE_CONFIG = { version: 1, stages: {}, views: {} };
 function _cloneDefaultStageMeta() {
   const out = {};
   for (const k of Object.keys(STAGE_META)) out[k] = Object.assign({}, STAGE_META[k]);
+  if (_isNbd()) out.inspected.label = NBD_INSPECTED;
   return out;
 }
 
