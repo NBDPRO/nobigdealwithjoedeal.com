@@ -34,6 +34,7 @@ function ok(name, cond, detail) {
 
 const SRC = read('docs/pro/js/dark-features.js');
 const FEATURES = {
+  photoSoftMetal: ['softmetal', 'docs/pro/js/photo-soft-metal.js'], // 2026-12-29: soft metal and a hand-counted test square on a photo
   bulkCloseStaleLeads: ['staleleads', 'docs/pro/js/stale-leads-cleanup.js'],
   leadSourceFixer: ['leadsourcefixer', 'docs/pro/js/lead-source-fixer.js'],
   speedToLead: ['speedtolead', 'docs/pro/js/speed-to-lead.js'],
