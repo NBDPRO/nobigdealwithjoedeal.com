@@ -269,7 +269,7 @@
         bullets: [
           'Most homes have damage they can\'t see from the ground',
           'We photograph the damage we find and give you a written repair estimate',
-          'You file and own your claim; we can meet your adjuster after you file'
+          'You file and own your claim. If you ask us to, we can be at the home to point out the damage we documented.'
         ],
         cta: `${company.phone}`,
         company: company.name,

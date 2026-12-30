@@ -58,7 +58,7 @@ section('1. Another company\'s quote does not promise NBD\'s labor years');
     const el = () => ({ classList: { add() {} }, set innerHTML(v) { shown = v; } });
     vm.runInNewContext(sliceFn(js('estimate-v2-ui.js'), 'openPresentation') + ';openPresentation()', {
       window: w, document: { getElementById: (id) => (id === 'estV2Modal' ? { appendChild() {} } : null), createElement: el },
-      effectiveEstimate: () => est, triTierTotals: () => ({ economy: 1, good: 2, better: 3, best: 4, beyond: 5 }), _v2Tiers: () => TIERS, _v2TierLabel: (t) => t, state: { tier: 'better', customer: {} } });
+      effectiveEstimate: () => est, _ratesStop: () => '', triTierTotals: () => ({ economy: 1, good: 2, better: 3, best: 4, beyond: 5 }), _v2Tiers: () => TIERS, _v2TierLabel: (t) => t, state: { tier: 'better', customer: {} } });
     return text(shown);
   };
   ok('present view: another company\'s Economy card has no year count, NBD\'s does', /A new roof for less\./.test(present(O)) && !YEARS.test(present(O)) && /1-year labor warranty/.test(present(N)), present(O));

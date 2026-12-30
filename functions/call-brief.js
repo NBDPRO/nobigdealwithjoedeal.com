@@ -56,6 +56,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { secretValue } = require('./integrations/_shared');
 const L = require('./call-brief-logic');
 const MG = require('./call-merge-logic');
+const ClaimCheckpoint = require('./claim-checkpoint-logic');
 const AiSpend = require('./ai-spend');
 const { ANTHROPIC_API_KEY, aiAllowed } = require('./lead-brief');
 
@@ -381,6 +382,12 @@ async function decideCallable({ db, auth, data, nowMs, log = logger }) {
     const insurance = fieldKey === 'insCarrier' || fieldKey === 'claimNumber' || (fieldKey === 'jobType' && finalValue === 'insurance');
     if (insurance && data.confirmedInsurance !== true) throw new HttpsError('failed-precondition', INSURANCE_ACK);
     if (fieldKey === 'adjusterMeetingYmd' && data.confirmedCalendar !== true) throw new HttpsError('failed-precondition', CALENDAR_ACK);
+    // Adjuster contact waits for the homeowner's claim date when the company's checkpoint is on (J-122).
+    if (fieldKey === 'adjusterMeetingYmd') {
+      const cp = await db.doc('companyProfile/' + g.companyId).get();
+      const hold = ClaimCheckpoint.hold(g.lead, cp.exists ? cp.data() : null);
+      if (hold) throw new HttpsError('failed-precondition', hold);
+    }
     const leadRef = db.doc('leads/' + g.leadId);
     written = await db.runTransaction(async (tx) => {
       const s = await tx.get(leadRef);

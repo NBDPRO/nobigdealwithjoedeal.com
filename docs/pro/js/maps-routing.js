@@ -3000,7 +3000,7 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;text
 .meas-lbl{font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.05em;margin-top:3px;}
 .sig{margin-top:40px;display:grid;grid-template-columns:1fr 1fr;gap:40px;}.sig-line{border-top:1px solid #333;padding-top:6px;font-size:11px;color:#666;margin-top:50px;}
 .foot{margin-top:30px;font-size:10px;color:#999;display:flex;justify-content:space-between;}
-@media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}</style></head><body>
+@media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}</style></head><body>
 <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Scope of Work</div></div>
 <div style="text-align:right;"><div style="font-size:14px;font-weight:600;">${addr}</div><div style="font-size:11px;color:#666;">${date}</div></div></div>
 
@@ -4665,7 +4665,7 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 .sig{margin-top:40px;border-top:1px solid #eee;padding-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:40px;}
 .sig-line{border-top:1px solid #333;padding-top:6px;font-size:11px;color:#666;margin-top:50px;}
 .foot{margin-top:30px;font-size:10px;color:#999;display:flex;justify-content:space-between;}
-@media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}</style></head><body>
+@media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}</style></head><body>
 <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Supplement Request</div></div>
 <div style="text-align:right;"><div style="font-size:14px;font-weight:600;">${addr}</div><div style="font-size:11px;color:#666;">${date}</div></div></div>
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">To Whom It May Concern,</p>
