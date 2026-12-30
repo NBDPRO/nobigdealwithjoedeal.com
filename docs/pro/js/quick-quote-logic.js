@@ -229,6 +229,11 @@
   // 50% before work begins over $2,000 and the balance when the work is
   // complete, with Ohio's 10% over $25,000. Another company has no such
   // schedule on file, so its quote asks for nothing and points to its contract.
+  //
+  // Typed terms (2026-12-30): on an Ohio property whose price, with or without
+  // the option, is over $25,000, no more than 10% may be taken before work
+  // begins (ORC 4722.04). "Half to order the shingles" has no number to check,
+  // so typed terms are not printed on such a quote at all: terms.locked.
   var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
   function _depositRule() {
     if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
@@ -249,7 +254,7 @@
     var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
       config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
     var capped = !!(p.ohio && p.ohio.reduced);
-    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '', limited: !!(p.ohio && p.ohio.applies) };
   }
   function _depositText(total, d, optionPct) {
     var bal = total - d.depositCents - d.laterCents;
@@ -285,11 +290,11 @@
       return { kind: s.kind, depositCents: s.depositCents, dueNowCents: s.depositCents, warning: s.warning || '',
         text: s.text + (more && more.kind === 'schedule' ? ' If you add the option, the payment before work begins is ' + more.pct + '% of the new total.' : '') };
     }
-    var d = _depositFor(total, o);
-    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
+    var d = _depositFor(total, o), opt = o.hasOption ? _depositFor(withOpt, o) : null, locked = d.limited || !!(opt && opt.limited);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total), locked: locked };
     return {
       kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
-      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
+      text: _depositText(total, d, opt ? opt.pct : 0), warning: d.warning, locked: locked
     };
   }
   function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
@@ -483,8 +488,9 @@
     ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
     // An insurance job keeps its own wording whatever was typed: the statute's
-    // in Kentucky, the agreement's schedule anywhere else.
-    if (ins) termsText = terms.text;
+    // in Kentucky, the agreement's schedule anywhere else. So does an Ohio job
+    // over $25,000, which may ask for no more than 10% before work begins.
+    if (ins || terms.locked) termsText = terms.text;
     var photos = (Array.isArray(q.photos) ? q.photos : []).slice(0, MAX_PHOTOS).map(function (p) {
       return { src: String((p && p.src) || ''), caption: _text(p && p.caption, 160) };
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
@@ -499,7 +505,7 @@
       totals: totals,
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '', locked: ins || terms.locked === true },
       kyInsurance: ky,
       insurance: ins,
       cardFeeNote: (ky || q.cardFee === false) ? '' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',

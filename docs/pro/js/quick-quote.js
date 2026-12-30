@@ -248,10 +248,14 @@
 
     var terms = el('textarea', 'ui-input qq-text');
     terms.id = 'qqTerms'; terms.rows = 3; terms.maxLength = 2000;
-    terms.readOnly = s.ins;
     terms.addEventListener('input', function () { s.termsText = terms.value; s.termsEdited = true; refresh(); });
     var termsWrap = field('Payment terms', terms);
-    if (!s.ins) termsWrap.appendChild(button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); }));
+    var useDefault = button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); });
+    useDefault.id = 'qqTermsDefault';
+    termsWrap.appendChild(useDefault);
+    var limit = el('div', 'ui-hint', 'Ohio job over $25,000: no more than 10% may be taken before work begins, so the payment terms stay on that schedule.');
+    limit.id = 'qqTermsLimit';
+    termsWrap.appendChild(limit);
     body.appendChild(termsWrap);
 
     // Photos (optional page)
@@ -307,7 +311,15 @@
     var model = QQ.buildModel(inputForModel());
     var t = model.totals;
     var terms = $('qqTerms');
-    if (terms && (!s.termsEdited || s.ins) && document.activeElement !== terms) { terms.value = model.terms.text; s.termsText = model.terms.text; }
+    var locked = model.terms.locked;
+    if (terms) {
+      terms.readOnly = locked;
+      // Typed terms are kept while they are locked, and come back if the price drops.
+      if (!s.termsEdited) s.termsText = model.terms.text;
+      if (locked || document.activeElement !== terms) terms.value = locked ? model.terms.text : s.termsText;
+      $('qqTermsDefault').hidden = locked;
+      $('qqTermsLimit').hidden = !locked || s.ins;
+    }
     var tot = $('qqTotals');
     if (tot) {
       tot.textContent = '';

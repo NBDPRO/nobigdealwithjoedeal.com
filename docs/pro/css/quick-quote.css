@@ -3,6 +3,8 @@
  * card itself is the shared .modal-bg > .modal (a bottom sheet on phones).
  */
 .qq-modal { max-width: 760px; }
+/* a class that sets display beats the browser's own [hidden] rule */
+.qq-modal [hidden] { display: none !important; }
 .qq-body { display: flex; flex-direction: column; gap: 12px; }
 .qq-h { margin-top: 8px; }
 
