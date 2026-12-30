@@ -51,7 +51,7 @@ const projTown = (city) => {
   return slugOf(ALIAS[lower] || lower, m[2]);
 };
 
-const REGION = /<!-- OURWORK-(?:AREA|LOCAL)-START -->([\s\S]*?)<!-- OURWORK-(?:AREA|LOCAL)-END -->/;
+const REGION = /<!-- OURWORK-(?:AREA|LOCAL)-START(?: prices="off")? -->([\s\S]*?)<!-- OURWORK-(?:AREA|LOCAL)-END -->/;
 const CARD = /<span class="project-loc">[\s\S]*?<\/svg> Nearby: ([^<·]+?) · (\d+) mi away<\/span>/g;
 const pages = [];
 for (const f of fs.readdirSync(path.join(ROOT, 'docs', 'areas'))) {
