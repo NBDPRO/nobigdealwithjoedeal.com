@@ -122,7 +122,7 @@ function navOn(src, pathname, robots, optOut) {
     const p = b.posts[0] || { fields: {} };
     ok('it posts kind contact, the one path every public form uses', b.posts.length === 1 && p.kind === 'contact');
     ok('its own source, with the page', p.fields.source === 'message-box:/services/roof-repair', p.fields);
-    ok('name split, message as typed, consent as ticked', p.fields.firstName === 'Pat' && p.fields.lastName === 'Q Smith' && p.fields.message === '<b>Water</b> is coming in' && p.fields.tcpaConsent === true && p.fields.address === '1 Test St' && p.fields.nbd_hp === '');
+    ok('name split, message as typed, consent as ticked', p.fields.firstName === 'Pat' && p.fields.lastName === 'Q Smith' && p.fields.message === '<b>Water</b> is coming in' && p.fields.tcpaConsent === true && p.fields.tcpaConsentShown === 'tcpa-v4-2026-12-29' && p.fields.address === '1 Test St' && p.fields.nbd_hp === '');
     ok('the thank-you promises no time', b.$('nmbOk').textContent === 'Got your message. Joe will get back to you.' && b.$('nmbPanel').cls.has('is-sent'));
     ok('analytics gets no typed value', !/Pat|555|Water|Test St/.test(JSON.stringify(b.events)), b.events);
   }
