@@ -2382,7 +2382,9 @@ async function runCheckStormAlerts(event) {
           const phone = formatPhoneNumber(sub.phone);
           if (!phone) continue;
 
-          const body = `⛈️ No Big Deal Home Solutions Storm Alert: ${event} reported near ${zip}. ${String(headline).substring(0, 120)} — Free roof inspection: nobigdealwithjoedeal.com or call Joe (859) 420-7382. Reply STOP to opt out.`;
+          // One sentence end after the weather service's headline, and none when it sent no headline.
+          const headlineBit = String(headline).substring(0, 120).trim().replace(/[.\s]+$/, '');
+          const body = `No Big Deal Home Solutions Storm Alert: ${event} reported near ${zip}. ${headlineBit ? headlineBit + '. ' : ''}If you want to talk about your roof, you can reply here. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`;
 
           const result = await StormGuard.sendGuardedStormText({
             db,

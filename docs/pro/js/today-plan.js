@@ -294,6 +294,7 @@
     'fundingType', 'workType', 'lossCause', 'propertyClass', 'lenderKind', 'legacyJobType', 'warrantyAppliesManual',
     'primaryEstimateId', 'openWarrantyClaimId',
     'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
+    'claimSubmitted', 'claimSubmittedDate', 'supplementLog',
     'carrierDecisionAt', 'estimateAmount', 'deductibleOrOwedByHO', 'supplementStatus',
     'financeCompany', 'loanAmount', 'loanStatus', 'preQualLink',
     'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
