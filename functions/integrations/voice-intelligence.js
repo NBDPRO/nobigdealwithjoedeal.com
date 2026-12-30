@@ -167,6 +167,12 @@ function uploaderMayRecordOn(lead, uid, companyId) {
 
 // getCompanyContext: resolve the caller's companyId + plan tier +
 // consent mode. Used by the pipeline to gate processing.
+// A swallowed read or write leaves one line in the log: which step, which ids, and
+// the error. The caller still falls back exactly as before.
+function warnSwallowed(step, ids, e) {
+  logger.warn('voice: ' + step + ' failed, using the fallback', Object.assign({ err: String((e && e.message) || e).slice(0, 200) }, ids));
+}
+
 async function getCompanyContext(db, uid) {
   const out = {
     companyId: uid,           // solo-op default: own uid == own company
@@ -179,7 +185,7 @@ async function getCompanyContext(db, uid) {
       const u = userSnap.data();
       if (u.companyId) out.companyId = u.companyId;
     }
-  } catch (_) {}
+  } catch (e) { warnSwallowed('user read', { uid }, e); }
   try {
     // The COMPANY's plan (2026-11-14, AI audit F1): keyed on the uid, a
     // paying tenant's reps got the free tier's budget.
@@ -200,7 +206,7 @@ async function getCompanyContext(db, uid) {
         out.consentMode = c.recordingConsentMode;
       }
     }
-  } catch (_) {}
+  } catch (e) { warnSwallowed('company read', { companyId: out.companyId }, e); }
   return out;
 }
 
@@ -216,11 +222,11 @@ async function checkBudget(db, companyId, plan, nowMs) {
   try {
     const snap = await db.doc('api_usage_monthly/' + iso.slice(0, 7) + '__co__' + companyId).get();
     if (snap.exists) consumed = Number(snap.data().voice_audioSec) || 0;
-  } catch (_) {}
+  } catch (e) { warnSwallowed('monthly audio counter read', { companyId }, e); }
   try {
     const snap = await db.doc('api_usage_daily/' + iso.slice(0, 10) + '__co__' + companyId).get();
     if (snap.exists) claudeCalls = Number(snap.data().voice_claudeCalls) || 0;
-  } catch (_) {}
+  } catch (e) { warnSwallowed('daily call counter read', { companyId }, e); }
   const cap = Object.prototype.hasOwnProperty.call(VOICE_COMPANY_BUDGET_SEC, plan) ? VOICE_COMPANY_BUDGET_SEC[plan] : VOICE_COMPANY_BUDGET_DEFAULT;
   const claudeCap = voiceClaudeDailyCap();
   const audioOver = consumed >= cap;
@@ -653,7 +659,7 @@ async function processRecording({
   try {
     const leadSnap = await db.doc('leads/' + leadId).get();
     if (leadSnap.exists) leadForTenancy = leadSnap.data();
-  } catch (_) {}
+  } catch (e) { warnSwallowed('lead read', { leadId, recordingId }, e); }
   if (!uploaderMayRecordOn(leadForTenancy, uid, ctx.companyId)) {
     logger.warn('voice: uploader cannot record on this lead — ignoring', {
       uid, leadId, recordingId, leadExists: !!leadForTenancy
@@ -874,7 +880,7 @@ async function processRecording({
                  || l.name || '';
         leadCarrier = String(l.insCarrier || l.insuranceCarrier || l.carrier || '').slice(0, 80);
       }
-    } catch (_) {}
+    } catch (e) { warnSwallowed('lead name read', { leadId, recordingId }, e); }
 
     claudeCalls++;
     analysis = await analyzeTranscript({
@@ -938,7 +944,7 @@ async function processRecording({
         statusError: '[' + code + '] ' + msg.slice(0, 400),
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
-    } catch (_) {}
+    } catch (e2) { warnSwallowed('failed-status write', { leadId, recordingId }, e2); }
     return { ok: false, code, error: msg };
   }
 }
@@ -1062,7 +1068,7 @@ exports.recordingRetentionCron = onSchedule(
           const d = Number(snap.data().recordingRetentionDays);
           if (Number.isFinite(d) && d >= 7 && d <= 3650) days = d;
         }
-      } catch (_) {}
+      } catch (e) { warnSwallowed('retention days read', { companyId }, e); }
       retentionByCompany.set(companyId, days);
       return days;
     }

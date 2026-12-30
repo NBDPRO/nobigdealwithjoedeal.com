@@ -85,12 +85,14 @@ async function call(body, headers = { 'x-nbd-webhook-token': TOKEN }, method = '
   ok('no name and no phone → 400', (await call({ lead_id: 'x' })).status === 400);
   ok('a body that is not JSON → 400, no throw', (await call('not json')).status === 400);
   ok('test:true → 200, nothing stored', (await call({ test: 'true' })).body.test === true);
-  ok('nothing was stored by any of those', Object.keys(store).length === 0, Object.keys(store));
+  // alert_outbox rows are the owner being told a delivery failed (marketplace-attached-alert-2026-12-29).
+  const saved = () => Object.keys(store).filter((k) => !k.startsWith('alert_outbox/'));
+  ok('nothing was stored by any of those', saved().length === 0, saved());
   const first = await call(LEAD);
   const key = 'yelp_leads/lead_yl_Abc-1';
   ok('a real lead → 200, stored under its Yelp id', first.status === 200 && !!store[key], Object.keys(store));
   const again = await call(JSON.stringify(LEAD));
-  ok('the same lead again → 200, not a second one', again.body.duplicate === true && Object.keys(store).length === 1);
+  ok('the same lead again → 200, not a second one', again.body.duplicate === true && saved().length === 1);
   failWrite = true;
   ok('a failed write → 500, so the sender sees it failed', (await call(Object.assign({}, LEAD, { lead_id: 'other' }))).status === 500);
   failWrite = false;

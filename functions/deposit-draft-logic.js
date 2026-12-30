@@ -300,6 +300,7 @@ function decideDepositDraft(ctx) {
     ohioHold: !!(plan.ohio && plan.ohio.reduced === true),
     milestoneAmount: (plan.ohio && plan.ohio.reduced === true && plan.ohio.milestoneCents > 0) ? plan.ohio.milestoneCents / 100 : 0,
     milestoneReleased: false,
+    ...(t.lineView ? { lineView: t.lineView } : {}),   // the quote's line picks, for the homeowner's copies
     amountPaid: 0,
     balanceDue: t.total,
     stripeInvoiceId: null,
@@ -488,6 +489,7 @@ function decideFinalDraft(ctx) {
     taxRate: t.taxRate,
     total: billed.total,
     supplementTotal: 0,
+    ...(t.lineView ? { lineView: t.lineView } : {}),
     // The deposit was billed on the earlier invoice(s): credited above.
     depositAmount: 0,
     depositPaid: false,
