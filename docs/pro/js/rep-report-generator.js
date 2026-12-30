@@ -384,7 +384,7 @@
     const canonicalOrder = [
       { key: 'new',                  label: 'New Leads' },
       { key: 'contacted',            label: 'Contacted' },
-      { key: 'inspected',            label: (typeof window.stageLabel === 'function' && window.stageLabel('inspected')) || 'Inspected' },
+      { key: 'inspected',            label: 'Inspected' },
       { key: 'claim_filed',          label: 'Claim Filed' },
       { key: 'estimate_submitted',   label: 'Estimate Sent' },
       { key: 'contract_signed',      label: 'Contract Signed' },

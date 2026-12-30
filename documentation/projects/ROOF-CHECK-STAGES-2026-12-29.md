@@ -5,7 +5,7 @@ Ohio attorney and let the job stage name go in without it. This change is the st
 
 | Where | Was | Now |
 |---|---|---|
-| NBD's job stage: board, stage picker, reports, call brief, automatic timeline notes | Inspected | Roof Check Done |
+| NBD's job stage: board, stage picker, reports page, call brief, automatic timeline notes | Inspected | Roof Check Done |
 
 ## How it stays safe
 
@@ -16,7 +16,7 @@ Ohio attorney and let the job stage name go in without it. This change is the st
 ## Not in this change
 
 - Contracts, estimates and warranties: their own draft, held for the attorney.
-- The "Schedule Inspection" step, the customer's page ("Inspection", "Pick your inspection time"), the
+- The rep report, the "Schedule Inspection" step, the customer's page ("Inspection", "Pick your inspection time"), the
   website and messages: with the website and message rename.
 
 ## Guard
