@@ -35,7 +35,7 @@ import { requiredFieldsFor, CLASSIFICATION_REQUIRED, normalizeStage, inferJobTyp
   const w = window;
   if (w.NBDStageOutbox) return;
 
-  const KEY = 'nbd_stage_moves_v1';
+  const STORE = 'nbd_stage_moves_v1';
   const LOCK = 'nbd-stage-moves';
   const SLOW_MS = 8000;                    // no answer to a live move by then: keep it here
   const SEND_MS = 20000;                   // one waiting move's turn
@@ -58,27 +58,27 @@ import { requiredFieldsFor, CLASSIFICATION_REQUIRED, normalizeStage, inferJobTyp
   // ── storage ─────────────────────────────────────────────────────────
   function read() {
     let v = null;
-    try { v = JSON.parse(w.localStorage.getItem(KEY) || 'null'); } catch (_) { v = null; }
+    try { v = JSON.parse(w.localStorage.getItem(STORE) || 'null'); } catch (_) { v = null; }
     const arr = (a) => (Array.isArray(a) ? a.filter((x) => x && x.id && x.leadId && x.uid) : []);
     return { moves: arr(v && v.moves), kept: arr(v && v.kept) };
   }
   function write(st) {
     try {
-      if (!st.moves.length && !st.kept.length) w.localStorage.removeItem(KEY);
-      else w.localStorage.setItem(KEY, JSON.stringify(st));
+      if (!st.moves.length && !st.kept.length) w.localStorage.removeItem(STORE);
+      else w.localStorage.setItem(STORE, JSON.stringify(st));
       return true;
     } catch (_) { return false; }
   }
   function usable() {
     if (!uid()) return false;
-    try { w.localStorage.setItem(KEY + '_t', '1'); w.localStorage.removeItem(KEY + '_t'); return true; } catch (_) { return false; }
+    try { w.localStorage.setItem(STORE + '_t', '1'); w.localStorage.removeItem(STORE + '_t'); return true; } catch (_) { return false; }
   }
   const byTime = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   let _memo = { raw: 0, me: '', list: [] };   // a board asks once per card
   function mine() {
     const me = uid();
     let raw = null;
-    try { raw = w.localStorage.getItem(KEY); } catch (_) { raw = null; }
+    try { raw = w.localStorage.getItem(STORE); } catch (_) { raw = null; }
     if (!me || !raw) return [];
     if (_memo.raw !== raw || _memo.me !== me) _memo = { raw, me, list: read().moves.filter((m) => m.uid === me).sort(byTime) };
     return _memo.list;
@@ -291,7 +291,7 @@ import { requiredFieldsFor, CLASSIFICATION_REQUIRED, normalizeStage, inferJobTyp
 
   _known = new Set(read().kept.map((k) => k.id));
   w.addEventListener('online', flush);
-  w.addEventListener('storage', (e) => { if (!e || e.key === KEY) { _tell(); changed(); } });
+  w.addEventListener('storage', (e) => { if (!e || e.key === STORE) { _tell(); changed(); } });
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
   }
