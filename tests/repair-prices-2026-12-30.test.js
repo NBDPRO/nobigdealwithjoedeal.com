@@ -170,6 +170,16 @@ IDS.forEach((id) => {
     const item = Object.assign({}, W.NBD_XACT_CATALOG.find(e[0].code), e[0].savedCost, { qtyOverride: 1 });
     ok(id + ': and prices there at the same total', W.EstimateLogic.resolveEstimate([item], {}, { countyTax: {}, fallbackTaxRate: 0 }).total === PRICE[id]);
   });
+  // Reopened in the builder with the switch off and the price gone, and edited there: the price it was saved at.
+  const later = boot({ on: false, prices: {} }), T = later.EstimateV2UI._test;
+  const moved = IDS.filter((id) => {
+    later._estimates = [Object.assign({ id: 'zz-' + id }, JSON.parse(JSON.stringify(W.JobTemplates.buildEstimatePayload(res(W, id), { name: 'ZZ Test' }))))];
+    T.rehydrateFromSaved('zz-' + id);
+    const first = T.effectiveEstimate().total;
+    later.EstimateV2UI.updateMeasurement('ridgeLf', 77);
+    return first !== PRICE[id] || T.effectiveEstimate().subtotal !== PRICE[id];
+  });
+  ok('a saved estimate reopened and edited in the builder keeps its price', !moved.length, moved);
   ok('builder off: the same lines as before', ALL.every((id) => JSON.stringify(into(OFF, id)) === JSON.stringify(into(GONE, id))));
   const mix = into(W, ['jt_rr_pipe_boot_1', 'jt_lf_step_flashing_20lf']).map((e) => e.code);
   ok('builder: the trip inside the job price is not added again', mix.indexOf('LAB MOB') === -1 && mix.indexOf('LAB CLN-M') === -1 && mix.indexOf(slug('jt_rr_pipe_boot_1', 9001)) !== -1, mix);
