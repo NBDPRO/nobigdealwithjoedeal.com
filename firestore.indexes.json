@@ -1352,6 +1352,12 @@
   ],
   "fieldOverrides": [
     {
+      "_comment": "Photo numbers (2026-12-30, functions/photo-numbers.js): leads/{id}/photoSets/{id}.photos is one map holding every photo on a customer. It is only ever read whole, so it needs no index, and indexing each entry would hit the per-document index limit on a very large job.",
+      "collectionGroup": "photoSets",
+      "fieldPath": "photos",
+      "indexes": []
+    },
+    {
       "_comment": "Recordings Bin (2026-11-20): binSweep reads collectionGroup('visit_captures').where('hardDeleteAtMs','<=',now).orderBy('hardDeleteAtMs') to find Bin items past their 30 days (a Held one is skipped in code). A range plus order on one field across every user's visit docs: a single-field COLLECTION_GROUP index (the emulator never enforces it).",
       "collectionGroup": "visit_captures",
       "fieldPath": "hardDeleteAtMs",

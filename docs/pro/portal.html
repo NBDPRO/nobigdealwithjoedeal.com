@@ -325,6 +325,10 @@
   .ph-more[hidden] { display: none; }
   .ph-tile:hover { transform: translateY(-1px); box-shadow: var(--nbd-shadow-md); }
   .ph-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  /* the shared number, the same on every copy (flag photoNumbers) */
+  .ph-tile[data-n] { position: relative; }
+  .ph-n { position: absolute; left: 6px; bottom: 6px; min-width: 24px; padding: 3px 7px; border-radius: 6px; background: rgba(16,26,46,.86); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+  .ph-say { margin: 4px 0 0; font-size: 14px; color: var(--nbd-ink-muted); }
 
   /* Phase 5: Phase tabs + location filter chips above the gallery */
   .ph-tabs {

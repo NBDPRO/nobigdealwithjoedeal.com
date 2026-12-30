@@ -693,7 +693,7 @@ function printedOf(html) {
 //
 // buildDocHtml → { html, company, tmplCfg, docNumber }. Throws the same
 // HttpsError as before for a Kentucky contract with no contractor address.
-async function buildDocHtml(templateKey, payload, companyId, extraCss) {
+async function buildDocHtml(templateKey, payload, companyId, extraCss, ownUrls) {
   const tmplCfg = TEMPLATES[templateKey];
   if (!tmplCfg) throw new HttpsError('invalid-argument', 'Unknown template');
   registerPartialsOnce();
@@ -701,7 +701,7 @@ async function buildDocHtml(templateKey, payload, companyId, extraCss) {
   const bodyCompiled = loadTemplate(tmplCfg.file);
   const layoutCompiled = loadLayout();
   // Location, direction and date and time the rep switched off are not in the page at all (2026-12-29).
-  if (templateKey === 'photoReport') payload = require('./photo-report-gallery').applyDetails(payload);
+  if (templateKey === 'photoReport') payload = require('./photo-report-gallery').applyDetails(payload, ownUrls);
 
   const company = await resolveDocCompany(companyId);
   const brandVars = buildBrandVars(company.colors);
@@ -827,7 +827,31 @@ async function preparePacket(ask, request, companyId) {
   return require('./job-packet').prepare(ask, {
     db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucketName: getStorage().bucket().name,
     mayOpen: require('./document-view')._isAuthorized, HttpsError,
+    // The one shared set of photos (photo-set.js); null while its switch is off.
+    shelf: (leadId, lead) => require('./photo-set').shelf({ db }, leadId, lead),
+    held: (p, sh) => require('./photo-set').held(p, sh),
   });
+}
+
+/**
+ * null while the photoNumbers switch is off: the report prints as it was sent. On, it prints the shared photos with
+ * their shared numbers, read here and never taken from the browser. → { payload, nums, left, leadId, shelf }
+ */
+async function holdToSharedSet(data, payload, request, companyId) {
+  const db = getFirestore(), { uid, token } = request.auth, claims = token || {}, PN = require('./photo-set');
+  if (!(await PN.isOn({ db }, { companyId }))) return null;
+  const leadId = String((data.photoSet && data.photoSet.leadId) || '');
+  // An older page still open in a browser names no customer, so what it sent can't be checked.
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(leadId)) throw new HttpsError('failed-precondition', 'Reload the page, then make the report again.', { photoSet: true });
+  const snap = await db.doc(`leads/${leadId}`).get(), lead = snap.exists ? (snap.data() || {}) : null;
+  if (!lead || !(await require('./document-view')._isAuthorized(db, claims, uid, lead)) || (lead.companyId && lead.companyId !== companyId)) {
+    throw new HttpsError('permission-denied', 'Not your customer');
+  }
+  const shelf = await PN.shelf({ db }, leadId, lead);
+  if (!shelf) return null;
+  const out = PN.stampReport(payload, shelf);
+  if (!out.nums.length) throw new HttpsError('failed-precondition', shelf.total ? 'None of those photos can go on a report yet. Share the ones to print. A photo added in the last minute or two may still need its print copy.' : 'No photos are shared on this customer yet. Share the ones to print first.', { photoSet: true });
+  return Object.assign(out, { leadId, shelf });
 }
 
 exports.renderPdf = onCall(
@@ -904,9 +928,12 @@ exports.renderPdf = onCall(
     const packet = templateKey === 'packet' ? await preparePacket(data.packet, request, companyId) : null;
     if (packet && !packet.parts) return { ok: true, packet: packet.facts };
     if (packet) payload = packet.cover;
+    // A photo report shows only the one shared set, with its shared numbers (photo-set.js, flag photoNumbers).
+    const shared = templateKey === 'photoReport' ? await holdToSharedSet(data, payload, request, companyId) : null;
+    if (shared) payload = shared.payload;
     // The company's own photo page already holds the photos picked: print them once.
     if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
-    const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
+    const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId, undefined, shared ? shared.shelf.signed : undefined);
     const buildMs = Date.now() - t0;
 
     // ── render the PDF via Chromium ──
@@ -1052,8 +1079,15 @@ exports.renderPdf = onCall(
     logger.info('[renderPdf] ok', { template: templateKey, uid, urlMode, buildMs, renderMs, totalMs, bytes: pdfBuffer.length });
     await recordRenderOutcome(true, { template: templateKey });
 
+    // Which shared photos this paper showed, so the customer page can say it is out of date later.
+    const paper = shared ? { leadId: shared.leadId, shelf: shared.shelf, nums: shared.nums, kind: payload.mode === 'adjuster' ? 'insurance_report' : 'homeowner_report' }
+      : (packet && packet.photoSet ? Object.assign({ kind: 'paid_packet' }, packet.photoSet) : null);
+    if (paper) await require('./photo-set').recordPaper({ db: getFirestore() }, Object.assign({ path: objectPath, uid }, paper))
+      .catch((e) => logger.warn('[renderPdf] could not record which photos the paper shows', { err: e && e.message }));
+
     return {
       ok: true,
+      ...(shared ? { photoSet: { nums: shared.nums, total: shared.shelf.total, left: shared.left } } : {}),
       url: url,
       path: objectPath,
       filename,
@@ -1084,6 +1118,7 @@ exports._registerHelpersOnce = registerHelpersOnce;
 exports._registerPartialsOnce = registerPartialsOnce;
 exports._loadTemplateCss = loadTemplateCss;
 exports._normalizeDensity = normalizeDensity;
+exports._holdToSharedSet = holdToSharedSet;
 // For tests: the @sparticuz/chromium CJS/ESM unwrap. Pure and dependency-free,
 // so a harness can feed it both real packaging shapes (v148's direct-property
 // CJS object and v149's ESM namespace) and assert on behaviour instead of

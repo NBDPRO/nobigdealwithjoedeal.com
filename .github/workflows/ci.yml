@@ -758,6 +758,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only storage --project nbd-joblockst-test 'node storage-rules.job-lock.test.js'
+      # Photo numbers and the one shared set (2026-12-30, flag photoNumbers): no client hands out, changes or reuses a number. Own file.
+      - name: Run photo-numbers rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-photonum-test 'node firestore-rules.photo-numbers.test.js'
       # Project-page consent tick (2026-11-09): leads/{id}.projectConsent, owner side only, {on, by, at}. Own file.
       - name: Run project-consent rules tests under emulator
         run: |

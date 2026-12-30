@@ -1,0 +1,18 @@
+/* photo-numbers.css: photo numbers and the shared set in the Photos tab (js/photo-numbers.js, flag photoNumbers, 2026-12-30). */
+.pn { margin: 0 0 14px; display: grid; gap: 8px; }
+.pn p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--t, #e8eaf0); }
+.pn-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 600; color: var(--t, #e8eaf0); }
+.pn-find input { flex: 1 1 220px; max-width: 360px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--br, #2a2f35); border-radius: 8px; background: var(--s2, #181c22); color: var(--t, #e8eaf0); font-family: inherit; font-size: 16px; font-weight: 400; }
+.pn-m { font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--m, #8b8e96); overflow-wrap: anywhere; }
+.pn-old { border: 1px solid var(--orange, #BD5728); border-radius: 10px; padding: 0 12px; font-size: 14px; line-height: 1.45; color: var(--t, #e8eaf0); }
+.pn-old summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.pn-old ul { margin: 0; padding: 0 0 6px; list-style: none; }
+.pn-old li { padding: 10px 0; border-top: 1px solid var(--br, #2a2f35); overflow-wrap: anywhere; }
+.pn-link { min-height: 44px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+/* the numbers on a photo, over the tile's dark strip */
+.nbd-photo-badge.pn-in { padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nbd-photo-badge.pn-in + .nbd-share-toggle.nbd-share-toggle { font-size: 11px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+.nbd-photo-badge.pn-in + .ct-badge-shared.ct-badge-shared { background: #15803d; }
+/* over the full-size view */
+.pn-big { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 92vw; padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, .78); color: #fff; font-size: 14px; font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.pn-big:empty { display: none; }

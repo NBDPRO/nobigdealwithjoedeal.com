@@ -203,22 +203,28 @@ function warranty(w, who, certNumber, nowMs, HttpsError) {
   });
 }
 
+const { paperLine } = require('./photo-numbers-logic');
 const PHASES = { before: ['Before', 'The property at the start of the project.'], during: ['During', 'The crew at work on your property.'],
   after: ['After', 'The finished work.'], other: ['Project photos', ''] };
-/** The photoReport.hbs payload, or null with no photo to print. Captions keep nothing about a claim. */
-function photos(list, lead, bucketName) {
-  const ok = photoAllowed(bucketName), claim = [lead.claimNumber, lead.claimNo].map((c) => text(c, 60).toLowerCase()).filter((c) => c.length > 3)
+/**
+ * The photoReport.hbs payload, or null with no photo to print. Captions keep nothing about a claim.
+ * shelf: the one shared set (photo-set.js), and then every photo in list carries its shared number n. null = switched off.
+ */
+function photos(list, lead, bucketName, shelf) {
+  const ok = shelf ? () => true : photoAllowed(bucketName), claim = [lead.claimNumber, lead.claimNo].map((c) => text(c, 60).toLowerCase()).filter((c) => c.length > 3)
     .concat([lead.insCarrier, lead.insuranceCarrier, lead.insuranceCompany, lead.carrier].map((c) => text(c, 100).toLowerCase().replace(/\b(insurance|ins|company|co)\b\.?/g, '').trim()).filter((c) => c.length > 1));
   const say = (v, max) => { const t = cleanText(text(v, max)); return /\b(claims?|insur\w*|adjuster|deductible|carrier)\b/i.test(t) || claim.some((c) => t.toLowerCase().includes(c)) ? '' : t; };
   const by = { before: [], during: [], after: [], other: [] };
   (Array.isArray(list) ? list : []).filter((p) => p && ok(String(p.url || ''))).slice(0, MAX_PHOTOS).forEach((p) => {
-    (by[p.phase] || by.other).push({ url: String(p.url), caption: say(p.caption, 160), location: say(p.location, 40), dateLabel: text(p.date, 30), scaleNote: '' });
+    (by[p.phase] || by.other).push({ url: String(p.url), caption: say(p.caption, 160), location: say(p.location, 40), dateLabel: text(p.date, 30), scaleNote: '', ...(shelf ? { n: p.n } : {}) });
   });
+  if (shelf) Object.values(by).forEach((a) => a.sort((x, y) => x.n - y.n));
   const sections = Object.keys(by).filter((k) => by[k].length).map((k) => ({ id: k, title: PHASES[k][0], blurb: PHASES[k][1], photos: by[k] }));
   if (!sections.length) return null;
   const count = sections.reduce((n, s) => n + s.photos.length, 0);
-  return { count, mode: 'homeowner', summary: { headline: 'Your project in pictures', body: '' }, sections, pairs: [], toc: [], meta: [], notes: {},
-    opts: { cover: 'none', density: 'comfortable', columns: 0, fit: 'cover', numbering: 'none', showToc: false, showStats: false, showPairs: false, showDate: true, showLocation: true, showDamage: false, showSeverity: false, signature: 'none' } };
+  const nums = shelf ? [].concat(...sections.map((s) => s.photos.map((p) => p.n))) : [];
+  return { count, ...(shelf ? { nums, sharedSet: paperLine(nums, shelf.all) } : {}), mode: 'homeowner', summary: { headline: shelf ? 'Selected project photos' : 'Your project in pictures', body: '' }, sections, pairs: [], toc: [], meta: [], notes: {},
+    opts: { cover: 'none', density: 'comfortable', columns: 0, fit: 'cover', numbering: shelf ? 'continuous' : 'none', ...(shelf ? { numberLabel: 'Photo' } : {}), showToc: false, showStats: false, showPairs: false, showDate: true, showLocation: true, showDamage: false, showSeverity: false, signature: 'none' } };
 }
 
 /** ctx: { db, uid, token, companyId, company, bucketName, mayOpen, HttpsError, nowMs }. ask: data.packet. */
@@ -262,7 +268,9 @@ async function prepare(ask, ctx) {
   }
   if (w) w.unfiled = !filed; // "Recorded on file" only when it is
   if (w) parts.push({ key: 'warranty', payload: w });
-  const ph = photos(ask.photos, lead, ctx.bucketName);
+  // Only photos in the shared set go on a paper that leaves here, each with its shared number.
+  const shelf = ctx.shelf ? await ctx.shelf(leadId, lead) : null;
+  const ph = photos(shelf ? (Array.isArray(ask.photos) ? ask.photos : []).map((p) => ctx.held(p, shelf)).filter(Boolean) : ask.photos, lead, ctx.bucketName, shelf);
   if (ph) parts.push({ key: 'photoReport', payload: ph });
   const inside = ['your receipt', w && 'your warranty certificate', ph && 'photos of the job'].filter(Boolean);
   const number = mint('PKT');
@@ -272,7 +280,7 @@ async function prepare(ask, ctx) {
     coverSub: `Inside: ${inside.length > 1 ? inside.slice(0, -1).join(', ') + ' and ' + inside[inside.length - 1] : inside[0]}. Keep this with your home records.`,
     projectMeta: [{ label: 'Job total', value: dollars(m.totalCents) }].concat(last.at ? [{ label: 'Paid in full', value: fmtDate(last.at) }] : [], [{ label: 'Packet No.', value: number }]),
   };
-  return { facts, number, cover, parts };
+  return { facts, number, cover, parts, ...(shelf && ph ? { photoSet: { leadId, shelf, nums: ph.nums } } : {}) };
 }
 
 // Each part keeps its own letterhead and starts on a fresh page; its own cover is

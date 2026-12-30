@@ -329,6 +329,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
   { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
     meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
+  { name: 'photoNumbers', default: false, dark: true, file: 'photo-set.js', doc: 'documentation/projects/PHOTO-NUMBERS-2026-12-30.md',
+    meaning: 'Photo numbers and one shared set per customer: the customer page, photo reports and paid-job packets show only shared photos, by shared number. Off = nothing is numbered. Run scripts/backfill-photo-numbers.js before turning it on.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

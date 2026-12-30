@@ -244,7 +244,17 @@
       // rep has curated ANY photo on this lead, treat that as intent and honour
       // it; if nobody ever touched the flag, there is no curation to respect
       // and behaviour is unchanged. `true` and `false` force either way.
-      const _sharedMode = _reportOptions(reportMode, build.options).sharedOnly;
+      //
+      // With photo numbers on (flag photoNumbers) there is one shared set for everyone outside, and both kinds of
+      // report print from it. The server holds the report to it again (functions/render-pdf.js holdToSharedSet).
+      const PN = await _photoNumbers();
+      if (PN) {
+        const picked = Array.isArray(build.photoIds) && build.photoIds.length ? photos : null;
+        photos = await PN.forReport(photos, picked, auto);
+        if (!photos) return;                  // the rep said no to sharing them
+        if (auto && !photos.length) return 'needs-share';
+      }
+      const _sharedMode = PN ? false : _reportOptions(reportMode, build.options).sharedOnly;
       const _anyShared = photos.some((p) => p.sharedWithHomeowner === true);
       if (_sharedMode === true || (_sharedMode === 'auto' && reportMode === 'homeowner' && _anyShared)) {
         const shared = photos.filter((p) => p.sharedWithHomeowner === true);
@@ -254,7 +264,9 @@
       // Photo report gaps (2026-12-17): a photo whose only image is an
       // original that may carry EXIF (GPS) is held back until the pipeline has
       // made its metadata-free copies, and the rep is told how many.
-      const _printable = photos.filter((p) => (RB ? RB.strippedUrl(p) : _reportImageUrl(p)));
+      // A photo the homeowner sent has no print copy; with photo numbers on, the server makes its printable link.
+      const _sent = (p) => !!PN && p.source === 'homeowner' && /^https:/.test(String(p.url || ''));
+      const _printable = photos.filter((p) => _sent(p) || (RB ? RB.strippedUrl(p) : _reportImageUrl(p)));
       const _held = photos.length - _printable.length;
       photos = _printable;
       if (_held && !auto && typeof showToast === 'function') {
@@ -288,7 +300,7 @@
           [notes.coverLetter, notes.summaryBody, notes.closing], (build.pairPicks || []).map((x) => x.caption));
         const cut = RB.leftOut(said, reportMode);
         if (cut.length && !auto && typeof showToast === 'function') showToast('Some of your words can’t go on this report and were left out: “' + cut[0].slice(0, 80) + '”', 'warning');
-        photos = photos.map((p) => RB.only(p, O, { label: _dateLabel, ms: _photoTimestampMs }));
+        photos = photos.map((p) => Object.assign(RB.only(p, O, { label: _dateLabel, ms: _photoTimestampMs }), _sent(p) ? { url: p.url, urls: null, filename: '', name: '' } : {}));
         extra = { RB, O, pairs, title: RB.words(build.title, reportMode) };
         notTaken = notTaken.map((r) => ({ shot: RB.words(r.shot, reportMode), why: RB.words(r.why, reportMode) })).filter((r) => r.shot && r.why);
       }
@@ -343,6 +355,12 @@
         if (ok) return auto ? 'filed' : undefined;
       } catch (e) {
         console.warn('[photo-report] server render failed, falling back:', e && e.message || e);
+        // The page below numbers photos from 1 on its own, so with photo numbers on it never stands in.
+        // A refusal that names the shared set stops here too, when the switch is on for the company and not in this browser.
+        if ((PN || (e && e.details && e.details.photoSet)) && !auto) {
+          if (typeof showToast === 'function') showToast(/failed-precondition|permission-denied/.test(String(e && e.code)) && e.message ? e.message : 'The report couldn’t be made just now. Check your connection and try again.', 'error');
+          return;
+        }
       }
       // The client fallback only opens a viewer — nothing to file — so the
       // automatic report stops here rather than popping a window unasked.
@@ -405,6 +423,16 @@
     if (!window.NBDReportBuilder && window.ScriptLoader) await window.ScriptLoader.load('js/photo-report-builder.js?v=1');
     if (!window.NBDReportBuilder) throw new Error('part of it did not load. Check your signal and try again');
     return window.NBDReportBuilder;
+  }
+
+  /** photo-numbers.js while its flag is on, else null. On but not loaded stops the report, because it decides what may print. */
+  async function _photoNumbers() {
+    if (!(window.NBDFlags && window.NBDFlags.enabled('photoNumbers'))) return null;
+    if (!window.NBDPhotoNumbers && window.ScriptLoader) {
+      for (const s of ['/pro/js/photo-numbers-logic.js?v=1', '/pro/js/photo-numbers.js?v=1']) await window.ScriptLoader.load(s);
+    }
+    if (!window.NBDPhotoNumbers) throw new Error('part of it did not load. Check your signal and try again');
+    return window.NBDPhotoNumbers;
   }
 
   // Tiny inline HTML escaper for interpolation safety. Captions and
@@ -1638,6 +1666,7 @@
         // report that called every frame unmodified was making a false
         // statement to a carrier.
         annotated: !!p.isAnnotated,
+        ...(window.NBDPhotoNumbers ? { id: p.id } : {}),
         ...(p._told ? { id: p.id, direction: p._told.direction || '', location: _locationLabel(p), scaleNote: say(_scaleNote(p)) } : {}),
       };
     };
@@ -1820,9 +1849,13 @@
     const _base = modeTag + 'Photos-' + slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_base) : _base;
 
-    const r = await fn({ template: 'photoReport', payload, filename });
+    const r = await fn({ template: 'photoReport', payload, filename, photoSet: { leadId: lead.id } });
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
+    if (data.photoSet) {
+      if (data.photoSet.left && opts.auto !== true && typeof showToast === 'function') showToast(data.photoSet.left + (data.photoSet.left === 1 ? ' photo was' : ' photos were') + ' left off. Only shared photos with a print copy go on a report.', 'warning');
+      if (window.NBDPhotoNumbers) window.NBDPhotoNumbers.refreshPapers();
+    }
 
     // File it on the lead. This module contained ZERO Firestore writes: a photo
     // report existed only as a browser tab and a file in the rep's Downloads
@@ -1922,10 +1955,11 @@
         const r = await generatePhotoReport(leadId, 'homeowner', { auto: true });
         if (r === 'filed') {
           await _patchLead(leadId, { beforeAfterReportAt: true, beforeAfterReportPending: false });
-        } else if (r === 'needs-after' || r === 'needs-before') {
+        } else if (r === 'needs-after' || r === 'needs-before' || r === 'needs-share') {
           await _patchLead(leadId, { beforeAfterReportPending: true });
           if (typeof showToast === 'function') {
-            showToast('Install complete — shoot the finished roof and the Before & After report builds itself.', 'ok');
+            showToast(window.NBDPhotoNumbers ? 'Install complete. Share a before photo and an after photo, and the Before & After report builds itself.'
+              : 'Install complete — shoot the finished roof and the Before & After report builds itself.', 'ok');
           }
         }
         return r;

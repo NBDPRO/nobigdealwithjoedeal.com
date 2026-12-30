@@ -121,7 +121,7 @@
     img.src = t.getAttribute('href');
     img.alt = t.getAttribute('aria-label') || 'Project photo';
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
-    dlg.querySelector('.ph-viewer-count').textContent = (_photoIdx + 1) + ' of ' + tiles.length;
+    dlg.querySelector('.ph-viewer-count').textContent = t.dataset.n ? 'Photo ' + t.dataset.n : (_photoIdx + 1) + ' of ' + tiles.length;
     const many = tiles.length > 1;
     dlg.querySelector('.ph-viewer-prev').hidden = !many;
     dlg.querySelector('.ph-viewer-next').hidden = !many;
@@ -1744,7 +1744,9 @@
     const photos = Array.isArray(view.photos) ? view.photos : [];
     if (photos.length) {
       const phaseOrder = { 'Before': 0, 'During': 1, 'After': 2 };
-      const sorted = photos.slice().sort(function (a, b) {
+      // Shared numbers (flag photoNumbers): the server sends the photos in number order, and that order stays.
+      const numbered = photos.some(function (p) { return p.n; });
+      const sorted = numbered ? photos : photos.slice().sort(function (a, b) {
         const pa = phaseOrder[a.phase] != null ? phaseOrder[a.phase] : 1;
         const pb = phaseOrder[b.phase] != null ? phaseOrder[b.phase] : 1;
         return pa - pb;
@@ -1778,8 +1780,9 @@
 
       parts.push(
         '<div class="card" id="portalPhotoCard" data-jump="photos">' +
-          '<div class="card-label">Project Photos</div>' +
-          '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' from your project</div>' +
+          '<div class="card-label">' + (numbered ? 'Selected project photos' : 'Project Photos') + '</div>' +
+          '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + (numbered ? '' : ' from your project') + '</div>' +
+          (numbered ? '<p class="ph-say">Ask us about any photo by its number.</p>' : '') +
           (phaseTabs ? '<div class="ph-tabs" role="tablist" id="portalPhaseTabs">' + phaseTabs + '</div>' : '') +
           '<div class="ph-grid" id="portalPhotoGrid"></div>' +
           '<button type="button" class="btn btn-ghost ph-more" id="portalPhotoMore" hidden></button>' +
@@ -2452,8 +2455,10 @@
       // Audit batch 7: data-photo-id powers the photo_view event emission
       // via the delegated grid click handler below. Server validates token
       // → leadId binding, so a tampered photoId can't leak across leads.
-      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
-               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(p.caption || p.phase || '') + '">' +
+      const what = (p.n ? 'Photo ' + p.n + (p.caption ? ': ' + p.caption : '') : p.caption || p.phase || '');
+      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '"' + (p.n ? ' data-n="' + esc(p.n) + '"' : '') + ' aria-label="' + esc(what || 'Project photo') + '">' +
+               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(what) + '">' +
+               (p.n ? '<span class="ph-n" aria-hidden="true">' + esc(p.n) + '</span>' : '') +
              '</a>';
     }
 

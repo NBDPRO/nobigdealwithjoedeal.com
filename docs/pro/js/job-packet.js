@@ -51,11 +51,14 @@
       work: /damage|hail|wind|storm|claim|insur/i.test(filed.work || '') ? '' : String(filed.work || '') };
   }
 
-  /** The page's photos as packet photos, in the rep's own order, best ones picked first. */
+  /**
+   * The page's photos as packet photos, in the rep's own order, best ones picked first. sharedOnly (flag photoNumbers):
+   * only the one shared set, which is all the server will print (functions/job-packet.js).
+   */
   function pickPhotos(list, opts) {
     var o = opts || {}, url = o.imageUrl || function () { return ''; }, caption = o.caption || function () { return ''; }, dated = o.dateLabel || function () { return ''; };
     var rows = (Array.isArray(list) ? list : []).filter(function (p) {
-      return p && p.deleted !== true && !p.deletedAt && !(o.jobId && p.jobId && p.jobId !== o.jobId);
+      return p && p.deleted !== true && !p.deletedAt && !(o.sharedOnly && !(p.sharedWithHomeowner === true && (p.source !== 'homeowner' || p.sharedSet === true))) && !(o.jobId && p.jobId && p.jobId !== o.jobId);
     });
     if (o.compare) rows = rows.slice().sort(o.compare);
     var out = rows.map(function (p) {
@@ -63,7 +66,7 @@
       // The rep's own words only: an AI caption describes damage, and so does a caption that is only the damage type.
       var c = caption(Object.assign({}, p, { aiSuggestion: null, aiCaption: '', inferredLocation: null })) || '';
       if (c === p.location || c.toLowerCase() === String(p.damageType || '').replace(/[_-]/g, ' ').toLowerCase()) c = '';
-      return { url: url(p), thumb: (p.urls && (p.urls.thumb || p.urls.med)) || '', phase: ['before', 'during', 'after'].filter(function (k) { return ph.indexOf(k) !== -1; })[0] || 'other',
+      return { id: p.id, url: url(p), thumb: (p.urls && (p.urls.thumb || p.urls.med)) || '', phase: ['before', 'during', 'after'].filter(function (k) { return ph.indexOf(k) !== -1; })[0] || 'other',
         caption: c, location: p.location || '', date: /^Uploaded/.test(d) ? '' : d, shared: p.sharedWithHomeowner === true };
     }).filter(function (p) { return p.url; });
     var curated = out.some(function (p) { return p.shared; }), left = o.max || 24;
@@ -120,7 +123,7 @@
         '<div><label class="cj-label" for="jpkWork">Work done</label><input class="cj-field" type="text" id="jpkWork" maxlength="120" value="' + esc(w.work) + '"></div></div></div>') +
       '<h3>Photos</h3>' + (s.photos.length ? '<p class="jpk-m"><span id="jpkN">' + on + '</span> of ' + s.photos.length + ' picked, up to ' + f.maxPhotos + '. Tap one to leave it out or put it in.</p><div class="jpk-pics">' +
         s.photos.map(function (p, i) { return '<button type="button" class="jpk-pic" data-i="' + i + '" aria-pressed="' + !!p.on + '" aria-label="' + esc([LABEL[p.phase], p.caption || p.location || 'Photo ' + (i + 1)].filter(Boolean).join(': ')) + '"><img loading="lazy" src="' + esc(p.thumb || p.url) + '" alt="">' + (LABEL[p.phase] ? '<span>' + LABEL[p.phase] + '</span>' : '') + '</button>'; }).join('') + '</div>'
-        : '<p class="jpk-m">No photos on this job are ready to print, so there’s no photo page.</p>') +
+        : '<p class="jpk-m">' + (s.sharedOnly ? 'No shared photo on this job is ready to print, so there’s no photo page. Share photos in the Photos tab to put them in.' : 'No photos on this job are ready to print, so there’s no photo page.') + '</p>') +
       '<p class="jpk-err" role="alert" id="jpkErr"></p>';
   }
 
@@ -170,7 +173,7 @@
         var file = 'Paid-job-packet-' + who.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40) + '.pdf';
         if (typeof root._tenantFileName === 'function') file = await root._tenantFileName(file);
         var out = await call({ leadId: lead.id, jobId: jobId, prefix: typeof root._tenantIdPrefix === 'function' ? await root._tenantIdPrefix() : '', repName: (root._user && root._user.displayName) || '', warranty: w,
-          photos: s.photos.filter(function (p) { return p.on; }).map(function (p) { return { url: p.url, phase: p.phase, caption: p.caption, location: p.location, date: p.date }; }) }, file);
+          photos: s.photos.filter(function (p) { return p.on; }).map(function (p) { return { id: p.id, url: p.url, phase: p.phase, caption: p.caption, location: p.location, date: p.date }; }) }, file);
         if (!out.url) throw new Error('no url');
         dlg.close();
         if (root.NBDDocViewer && typeof root.NBDDocViewer.open === 'function') root.NBDDocViewer.open({ url: out.url, title: 'Paid-job packet: ' + who, filename: out.filename || file });
@@ -189,8 +192,8 @@
       if (!facts) throw new Error('no answer');
       await bundles;
       if (!dlg.isConnected) return;
-      var REG = root.__NBD_CALL_REGISTRY || {};
-      s = { facts: facts, warranty: warrantyPart(lead, job, facts), photos: pickPhotos(root._customerPhotos, { max: facts.maxPhotos, jobId: facts.jobId,
+      var REG = root.__NBD_CALL_REGISTRY || {}, sharedOnly = !!(root.NBDFlags && root.NBDFlags.enabled('photoNumbers'));
+      s = { facts: facts, sharedOnly: sharedOnly, warranty: warrantyPart(lead, job, facts), photos: pickPhotos(root._customerPhotos, { max: facts.maxPhotos, sharedOnly: sharedOnly, jobId: facts.jobId,
         imageUrl: REG._photoReportImageUrl, caption: function (p) { return root._photoReportCaption ? root._photoReportCaption(p, 'homeowner') : ''; }, dateLabel: root._photoReportDateLabel, compare: root._comparePhotoReportOrder }) };
       draw(dlg, s);
       dlg.querySelector('.jpk-foot').hidden = false;

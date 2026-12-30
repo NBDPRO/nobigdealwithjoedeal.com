@@ -67,6 +67,7 @@ const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const { reencodePhoto } = require('./photo-reencode');
 const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
+const PhotoNumbers = require('./photo-set');
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
 // of docs/pro/js/customer-estimate-rows.js (Functions deploys only functions/;
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
@@ -626,7 +627,7 @@ const _createdMs = (d) => {
 // A photo's userId is always its uploader and companyId is frozen at create
 // (firestore.rules), so: the record says this company; or it is the link
 // owner's; or it carries no companyId and its uploader is on this team.
-async function _companyPhotos(db, docs, tok, lead, tenant) {
+async function _companyPhotos(db, docs, tok, lead, tenant, cap) {
   const onTeam = new Map();
   const keep = [];
   for (const d of docs) {
@@ -638,7 +639,7 @@ async function _companyPhotos(db, docs, tok, lead, tenant) {
     }
     if (ok) keep.push(d);
   }
-  return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, PORTAL_PHOTO_CAP);
+  return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, cap || PORTAL_PHOTO_CAP);
 }
 
 // 2026-10-08 (review R3 item 3): the homeowner action endpoints below used to
@@ -1059,7 +1060,11 @@ exports.getHomeownerPortalView = onRequest(
     // URLs in `urls` and are untouched.
     // A homeowner upload sits under the rep who held the lead that day; only
     // the server writes those rows, so each row's own userId names its folder.
-    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant);
+    // The shared numbers (photo-set.js); null while that switch is off. With them the page shows the whole shared
+    // set, lowest number first, because every paper that leaves here points at it by number.
+    const _numberOf = await PhotoNumbers.forPortal({ db }, tok.leadId, lead, photoSnap.docs.map((d) => ({ ...d.data(), id: d.id })));
+    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant, _numberOf && 500);
+    if (_numberOf) photoDocs.sort((a, b) => (_numberOf(a.id) || Infinity) - (_numberOf(b.id) || Infinity) || 0);
     const _freshUrls = new Map();
     for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
       const fresh = await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
@@ -1418,6 +1423,7 @@ exports.getHomeownerPortalView = onRequest(
         const p = d.data();
         return {
           id: d.id,
+          ...(_numberOf && _numberOf(d.id) ? { n: _numberOf(d.id) } : {}),
           urls: p.urls || null,
           // Never the original file when a stripped copy exists: it can carry the
           // house's GPS position (customer-photo-url.js, 2026-12-29).

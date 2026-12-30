@@ -29,7 +29,7 @@ const REPOINT_COLLECTIONS = Object.freeze([
 const SUB_COLLECTIONS = Object.freeze([
   'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
   'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
-  'ai_drafts', 'signatures',
+  'ai_drafts', 'signatures', 'photoSets', 'photoPapers',
 ]);
 
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,

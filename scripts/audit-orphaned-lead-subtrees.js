@@ -108,7 +108,7 @@ const PAGE = 1000;
 // firestore.rules declares at run time, so a new rule block is picked up.
 const KNOWN_SUBCOLLECTIONS = [
   'activity', 'ai_drafts', 'documents', 'drawings', 'notes', 'portal_messages',
-  'recordings', 'signatures', 'storm_proofs', 'tasks', 'warrantyClaims',
+  'photoPapers', 'photoSets', 'recordings', 'signatures', 'storm_proofs', 'tasks', 'warrantyClaims',
 ];
 
 // Top-level collections whose docs name a lead by `leadId` (2026-09-25).
