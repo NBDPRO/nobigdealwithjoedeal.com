@@ -3193,10 +3193,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // NBD platform tenant only: ACH is requested only on its links.
         const achBit = _platformTenant() ? ' (card or bank/ACH — bank has lower fees)' : '';
         const zelleBit = zelle ? ` Zelle: ${zelle}.` : '';
-        const message = link
+        // NBD's own texts are signed Joe's way (2026-12-29); another company's never carry it.
+        const message = (link
           ? `${opener} Payment link: ${link}${achBit}.${zelleBit}`
           : (zelle ? `${opener} Zelle: ${zelle}. Reply here with any questions.`
-            : `${opener.replace(/\.$/, '')} — reply here with any questions.`);
+            : `${opener.replace(/\.$/, '')} — reply here with any questions.`))
+          + (_platformTenant() ? ' Joe Deal / No Big Deal Home Solutions.' : '');
 
         if (window.NBDComms?.sendSMS) {
           const smsResult = await window.NBDComms.sendSMS({
