@@ -28,7 +28,7 @@
   'use strict';
   const W = window, D = document;
   if (W.NBDCarrierCompare) return;
-  const LOGIC = '/pro/js/carrier-compare-logic.js?v=2', CSS = '/pro/css/carrier-compare.css?v=2';
+  const LOGIC = '/pro/js/carrier-compare-logic.js?v=1', CSS = '/pro/css/carrier-compare.css?v=1';
   const MAX_MB = 25, MAX_PAGES = 80;
   const SLOTS = ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'];       // later papers kept (firestore.rules allows no others)
   const AI_PAGES = 12, AI_EDGE = 1568, AI_CHARS = 2600000;              // pages, longest side in pixels, one page's data URL
