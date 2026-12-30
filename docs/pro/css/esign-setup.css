@@ -92,6 +92,9 @@
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
 .su-signer { display: flex; gap: 8px; flex: 1 1 320px; min-width: 200px; }
+/* The same boxes as the send window (send-term.js), on this page's light footer. */
+.su-term { --br: #C9CFD8; --s: #fff; flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.su-term legend { padding: 0 0 6px; font-size: 14px; font-weight: 700; }
 .su-signer .es-input { min-height: 40px; font-size: 14px; padding: 9px 10px; }
 .su-foot .es-apply { flex: 0 0 auto; }
 .su-void { flex: 0 0 auto; color: var(--es-bad); border-color: #fda29b; }

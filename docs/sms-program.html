@@ -6,7 +6,7 @@
 <script defer src="/assets/js/inline/2a90205f1b.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Text Message Program | No Big Deal Home Solutions</title>
-<meta name="description" content="No Big Deal Home Solutions (No Big Deal Solutions LLC) text messages: what we send, how often, the three website forms where you opt in, and STOP and HELP.">
+<meta name="description" content="No Big Deal Home Solutions (No Big Deal Solutions LLC) text messages: what we send, how often, the website forms where you opt in, and STOP and HELP.">
 <link rel="canonical" href="https://nobigdealwithjoedeal.com/sms-program">
 <script type="application/ld+json">
 {
@@ -285,16 +285,17 @@
 <!-- /sms-program (2026-10-15): the public proof page for the Twilio A2P 10DLC
      message flow. Twilio rejected the campaign twice for the call to action
      (30909, MESSAGE_FLOW). The consent text quoted below must stay
-     word-for-word the live label on each form (functions/tcpa-consent.js v3;
+     word-for-word the live label on each form (functions/tcpa-consent.js;
      tests/sms-program-page-2026-10-15.test.js pins both). Screenshots:
      docs/assets/images/sms/, re-take them whenever a form's consent area
-     changes. -->
+     changes: tests/e2e/phone-sms-consent-shots.spec.js fails then and leaves
+     the new pictures in its failure artifact. -->
 <div class="terms-page">
   <div class="terms-content">
     <div class="terms-header">
       <h1>Text Message Program</h1>
       <p>Who texts you, what about, how often, how you sign up on our website, and how to stop.</p>
-      <p class="terms-meta">Last updated: October 15, 2026</p>
+      <p class="terms-meta">Last updated: December 29, 2026</p>
     </div>
 
     <div class="terms-section" id="program">
@@ -318,6 +319,7 @@
         <li>Estimate and project updates</li>
         <li>Invoice and payment notices</li>
         <li>Replies to questions you send us</li>
+        <li>An automatic text if we miss a call from the number you gave us, when the box you checked says so (not for Storm Alerts-only sign-ups)</li>
         <li>Storm-damage inspection reminders, to customers who have opted in</li>
         <li>Storm alerts, if you signed up on our <a href="/storm-alerts">Storm Alerts</a> page, when severe weather is reported near your ZIP code</li>
       </ul>
@@ -329,41 +331,52 @@
 
     <div class="terms-section" id="opt-in">
       <h2>How you opt in</h2>
-      <p>You opt in on our website, by checking the text-message consent box on one of the three forms below and sending the form. The box is never pre-checked. Each form shows the mobile phone field, the box and its full wording, and links to our <a href="/privacy#sms-terms">Privacy Policy</a> and <a href="/terms">Terms</a> right beside the box.</p>
-      <p><strong>Consent is optional on /roof-health-report and /estimate</strong>: you can send either form with the box unchecked. We still get your request and reach you by phone or email instead, and we do not send you automatic texts. <strong>Consent is required on /storm-alerts</strong>, because that service is sent by text. Consent is never a condition of purchase.</p>
+      <p>You opt in on our website, by checking the text-message consent box on one of the four forms below and sending the form. The box is never pre-checked. Each form shows the mobile phone field, the box and its full wording, and links to our <a href="/privacy#sms-terms">Privacy Policy</a> and <a href="/terms">Terms</a> right beside the box. A phone call to us is not an opt-in.</p>
+      <p><strong>Consent is optional on /roof-health-report and /estimate, and on the short request form</strong>: you can send any of them with the box unchecked. We still get your request and reach you by phone or email instead, and we do not send you automatic texts. <strong>Consent is required on /storm-alerts</strong>, because that service is sent by text. Consent is never a condition of purchase.</p>
 
       <div class="sms-form" id="form-inspect">
-        <h3>1. Free inspection request: <a href="/roof-health-report">nobigdealwithjoedeal.com/roof-health-report</a></h3>
+        <h3>1. Free Roof Check request: <a href="/roof-health-report">nobigdealwithjoedeal.com/roof-health-report</a></h3>
         <p>Fields: your name, property address, mobile phone, a scheduling choice, the consent box, and the &ldquo;Request Free Roof Check&rdquo; button.</p>
         <p class="sms-rule">The consent box is optional.</p>
         <figure class="sms-shot">
-          <img src="/assets/images/sms/inspect-consent.webp" width="390" height="609" loading="lazy" decoding="async" alt="The free inspection form on a phone: the Mobile phone field, the scheduling choice, the unchecked text-message consent box with its full wording and Privacy Policy and Terms links, and the Request Free Inspection button.">
-          <figcaption>Screenshot of /roof-health-report on a phone (390px wide), taken October 15, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
+          <img src="/assets/images/sms/inspect-consent.webp" width="390" height="633" loading="lazy" decoding="async" alt="The Free Roof Check form on a phone: the Mobile phone field, the scheduling choice, the unchecked text-message consent box with its full wording and Privacy Policy and Terms links, and the Request Free Roof Check button.">
+          <figcaption>Screenshot of /roof-health-report on a phone (390px wide), taken December 29, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
         </figure>
         <p class="sms-quote-label">Exact wording beside the box:</p>
-        <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my inspection request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
+        <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my inspection request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
       </div>
       <div class="sms-form" id="form-estimate">
         <h3>2. Instant estimate request: <a href="/estimate">nobigdealwithjoedeal.com/estimate</a></h3>
         <p>Fields on the first screen: first name, phone number, the consent box, and the &ldquo;Continue&rdquo; button. The address and the rest of the estimate come on the next screens.</p>
         <p class="sms-rule">The consent box is optional.</p>
         <figure class="sms-shot">
-          <img src="/assets/images/sms/estimate-consent.webp" width="390" height="433" loading="lazy" decoding="async" alt="The instant estimate form on a phone: the Phone Number field, the unchecked text-message consent box with its full wording and Privacy Policy and Terms links, and the Continue button.">
-          <figcaption>Screenshot of /estimate on a phone (390px wide), taken October 15, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
+          <img src="/assets/images/sms/estimate-consent.webp" width="390" height="541" loading="lazy" decoding="async" alt="The instant estimate form on a phone: the Phone Number field, the unchecked text-message consent box with its full wording and Privacy Policy and Terms links, and the Continue button.">
+          <figcaption>Screenshot of /estimate on a phone (390px wide), taken December 29, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
         </figure>
         <p class="sms-quote-label">Exact wording beside the box:</p>
-        <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my estimate request, including appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
+        <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my estimate request, including appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
       </div>
       <div class="sms-form" id="form-storm-alerts">
         <h3>3. Storm Alerts signup: <a href="/storm-alerts">nobigdealwithjoedeal.com/storm-alerts</a></h3>
         <p>Fields: first name, phone number, ZIP code, storm concern, the consent box marked &ldquo;(required)&rdquo;, and the &ldquo;Sign Me Up&rdquo; button.</p>
         <p class="sms-rule">The consent box is required: the form cannot be sent until it is checked.</p>
         <figure class="sms-shot">
-          <img src="/assets/images/sms/storm-alerts-consent.webp" width="390" height="624" loading="lazy" decoding="async" alt="The Storm Alerts signup form on a phone: the Phone Number, ZIP code and concern fields, the unchecked text-message consent box marked required with its full wording and Privacy Policy and Terms links, and the Sign Me Up button.">
-          <figcaption>Screenshot of /storm-alerts on a phone (390px wide), taken October 15, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
+          <img src="/assets/images/sms/storm-alerts-consent.webp" width="390" height="607" loading="lazy" decoding="async" alt="The Storm Alerts signup form on a phone: the Phone Number, ZIP code and concern fields, the unchecked text-message consent box marked required with its full wording and Privacy Policy and Terms links, and the Sign Me Up button.">
+          <figcaption>Screenshot of /storm-alerts on a phone (390px wide), taken December 29, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
         </figure>
         <p class="sms-quote-label">Exact wording beside the box:</p>
         <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about severe weather near my ZIP code (storm alerts, usually 2&ndash;4 per season) and related follow-up, such as inspection scheduling and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
+      </div>
+      <div class="sms-form" id="form-request">
+        <h3>4. Short request form: <a href="/#contact">our homepage</a>, our service and city pages, and <a href="/roof-check">/roof-check</a></h3>
+        <p>Fields: first name, phone number, street address, a scheduling choice, the consent box, and the send button. /roof-check asks a few questions about the roof first, then shows the same box with the same wording.</p>
+        <p class="sms-rule">The consent box is optional.</p>
+        <figure class="sms-shot">
+          <img src="/assets/images/sms/request-consent.webp" width="390" height="800" loading="lazy" decoding="async" alt="The short request form on a phone: the phone and address fields, the scheduling choice, the unchecked text-message consent box with its full wording and Privacy Policy and Terms links, and the send button.">
+          <figcaption>Screenshot of the form on our homepage on a phone (390px wide), taken December 29, 2026. The box is shown unchecked, as every visitor first sees it.</figcaption>
+        </figure>
+        <p class="sms-quote-label">Exact wording beside the box:</p>
+        <blockquote class="sms-quote">I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my request, including my results, appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <span class="sms-quote-links">Privacy Policy &middot; Terms</span></blockquote>
       </div>
       <p>&ldquo;Privacy Policy&rdquo; links to <a href="/privacy#sms-terms">nobigdealwithjoedeal.com/privacy#sms-terms</a> and &ldquo;Terms&rdquo; links to <a href="/terms">nobigdealwithjoedeal.com/terms</a>. When you check the box, we record the time, the wording you saw and the page you were on.</p>
     </div>
