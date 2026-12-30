@@ -97,6 +97,8 @@
 
   /** o.phone: the phone card's classes. Every value is escaped here. */
   function html(rows, events, o) {
+    // Until the log has written a row of its own, the older list is the whole story.
+    if (!(rows || []).some(function (r) { return r.surface; })) return '';
     var all = visits(rows, events), phone = !!(o && o.phone);
     if (!all.length) return '';
     var esc = root.nbdEsc || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };

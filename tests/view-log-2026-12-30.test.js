@@ -212,7 +212,6 @@ async function openReport(token, ua, cookie) {
     framed.NBDViewBeacon.page('portal', PORTAL);
     ok('inside a frame (the CRM\'s own preview) it never starts', tick === null);
   }
-  ok('the CRM keeps its older list until the log has a row of its own', [['docs/pro/js/customer-bootstrap.module.js', /if \(!rows\.some\(r => r\.surface\)\) return null;/], ['docs/pro/js/dashboard-actions.js', /const visits = logged && window\.NBDViewLog/]].every(([f, re]) => re.test(read(f))));
   for (const [page, js] of [['portal', 'portal.js'], ['sign', 'sign-page.js'], ['esign', 'esign-sign.js'], ['estimate-view', 'estimate-view.js']]) {
     const h = read('docs/pro/' + page + '.html');
     ok(page + '.html loads it before ' + js + ', which starts it', h.indexOf('js/view-beacon.js') > 0 && h.indexOf('js/view-beacon.js') < h.indexOf('js/' + js) && /NBDViewBeacon\.page\(/.test(read('docs/pro/js/' + js)));
@@ -246,6 +245,7 @@ async function openReport(token, ua, cookie) {
     const evil = UI.html([Object.assign({}, rows[0], { docLabel: '<img src=x onerror=1>' })], [], { phone: true });
     ok('a document\'s name is escaped, on the phone and the desktop', !/<img/.test(evil) && !/<img/.test(UI.html([Object.assign({}, rows[0], { docLabel: '<img src=x>' })], [])));
     ok('time in words', UI.timeText(45) === '45 sec' && UI.timeText(200) === '3 min' && UI.timeText(3900) === '1 hr 5 min');
+    ok('only rows from before the log (the secure link\'s own): the older list shows', UI.html([{ tokenRef: 'S', docLabel: 'Quote', openedAt: at(0), readSeconds: 90 }], events) === '');
     ok('no rows, nothing drawn: the older list shows', UI.html([], events.slice(0, 0)) === '');
   }
   OFF();
