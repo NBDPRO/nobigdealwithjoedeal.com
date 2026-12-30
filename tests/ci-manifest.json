@@ -1370,6 +1370,7 @@
     "nav-logo-size-2026-09-14.test.js",
     "security-docs-and-hosts-2026-09-14.test.js",
     "storm-page-lincoln-fixes-2026-12-27.test.js",
+    "safe-claim-wording-2026-12-29.test.js",
     "sentry-release-stamp-step.test.js",
     "sentry-sourcemap-upload-step-2026-11-06.test.js",
     "deploy-firestore-steps-strip-rules-2026-11-05.test.js",

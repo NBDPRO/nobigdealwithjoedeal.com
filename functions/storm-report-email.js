@@ -95,7 +95,7 @@ function summaryLine(story) {
 }
 
 // The lookup worked and found nothing (2026-12-22: an address with no storms
-// still got "Storms like these are exactly what...").
+// still got the storm paragraph).
 function noStorms(story) {
   const m = STORY_RE.exec(String(story || '')) || ROOF_CHECK_STORY_RE.exec(String(story || ''));
   return !!m && Number(m[1]) === 0;
@@ -131,7 +131,7 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet })
   // (docs/assets/js/roof-check.js renderTeaser) and the free look.
   const stormCopy = quiet ? `
       <p>That doesn't rule out damage. If you want to be sure, it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate. No obligation.</p>` : `
-      <p>Storms like these are exactly what homeowners insurance is meant to cover. The catch: hail and wind damage usually isn't visible from the ground &mdash; but it's the first thing an adjuster looks for.</p>
+      <p>Hail and wind damage usually isn't visible from the ground, so a storm like these can leave damage you would never notice.</p>
       <p>The next step is simple, and it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate you can share with your insurer if you decide to file a claim.</p>`;
   return `<!DOCTYPE html>
 <html>
