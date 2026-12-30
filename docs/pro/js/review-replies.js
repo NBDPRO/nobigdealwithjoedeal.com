@@ -152,7 +152,7 @@
     try {
       if (typeof w.callClaude !== 'function') throw new Error('AI is not ready on this page. Reload and try again.');
       var res = await w.callClaude({
-        promptId: 'review-reply', variables: { stars: r.rating || 'none', review: r.text || '(stars only, no words)', author: r.author.split(/\s+/)[0] },
+        promptId: 'review-reply', variables: { stars: r.rating || 'none', review: r.text || '(stars only, no words)' },
         messages: [{ role: 'user', content: 'Write the reply.' }], max_tokens: 300, feature: 'review-reply'
       });
       var text = ((res && res.content) || []).map(function (c) { return (c && c.text) || ''; }).join('').trim().replace(/^"([\s\S]*)"$/, '$1');
