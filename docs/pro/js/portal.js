@@ -761,6 +761,24 @@
       + '&estimateId=' + encodeURIComponent(estimateId);
   }
 
+  // What the booking card may offer. An answer from a server older than this
+  // page has no bookingOffer: the old rule, minus the inspection after signing.
+  function _bookingOffer(view, awaitingSign, signedNow) {
+    if (view.bookingOffer !== undefined) return view.bookingOffer;
+    if (awaitingSign) return { mode: 'estimate', kind: 'estimate' };
+    return signedNow ? { mode: 'talk', kind: 'question' } : { mode: 'visit', kind: 'inspection' };
+  }
+
+  // The upload card. Once the job is finished or billed, "Spotted storm
+  // damage?" is the wrong question to put to a paying customer (J-128 C3).
+  function _uploadCardWords(progress) {
+    const p = progress || {};
+    const late = ['walkthrough', 'payment', 'warranty', 'review'].indexOf(p.currentKey) !== -1;
+    return late
+      ? { label: '📸 Send Us a Photo', title: 'Send us a photo', text: 'Anything you want us to see? Add a photo here and your rep gets it.' }
+      : { label: '📸 Show Us What You See', title: 'Upload a photo', text: 'Spotted damage? Mid-job concern? Snap a photo — your rep gets it in seconds.' };
+  }
+
   // ─── The install date ───────────────────────────────────────────
   // "When is the crew coming?" is the one question a homeowner opens this
   // page to answer, and the portal could not answer it — lead.scheduledDate
@@ -1210,7 +1228,7 @@
         : tc.headingSoon;
       const p0 = view.progress || {};
       const sched0 = _scheduleLine(p0.scheduledDate, _localToday());
-      const schedText = sched0 ? sched0.text + _scheduleWindowSuffix(p0.scheduledDate, p0.scheduleWindow, sched0.when) : '';
+      const schedText = sched0 && !p0.datePassed ? sched0.text + _scheduleWindowSuffix(p0.scheduledDate, p0.scheduleWindow, sched0.when) : '';
       const wx = Array.isArray(tdy.weather) ? tdy.weather : [];
       const worst = wx.some((d) => d.level === 'warn') ? 'warn' : (wx.some((d) => d.level === 'watch') ? 'watch' : 'ok');
       const wxRows = wx.map((d) =>
@@ -1281,10 +1299,10 @@
       // counts (_emitMetric).
       const _sigSt = (view.estimate && view.estimate.signatureStatus) || 'none';
       const _signUrlP = (_sigSt === 'sent' || _sigSt === 'viewed') ? signLink(view.estimate && view.estimate.signUrl) : '';
-      const _inspDone = Array.isArray(p.milestones) && p.milestones[0] && p.milestones[0].state === 'done';
+      const _offer = view.bookingOffer || null;
       if (_signUrlP && copy.signLink) {
         actions.push('<a class="btn progress-action" data-metric="sign" href="' + esc(_signUrlP) + '" target="_blank" rel="noopener">' + esc(copy.signLink) + '</a>');
-      } else if (p.currentKey === 'inspection' && !_inspDone && view.bookingUrl && !view.booking && copy.bookLink) {
+      } else if (_offer && _offer.mode === 'visit' && view.bookingUrl && !view.booking && copy.bookLink) {
         actions.push('<a class="btn progress-action" data-metric="book" href="#book-card">' + esc(copy.bookLink) + '</a>');
       } else if (p.currentKey === 'estimate' && view.estimate && copy.estimateLink) {
         actions.push('<a class="btn progress-action" data-metric="estimate" href="#est-card">' + esc(copy.estimateLink) + '</a>');
@@ -1334,7 +1352,8 @@
       // Sits above "Next up" because it is the more specific fact: a date
       // beats a milestone name. Rendered from the raw YYYY-MM-DD the server
       // sent, compared against the READER's local today.
-      const sched = _scheduleLine(p.scheduledDate, _localToday());
+      // datePassed: the job is finished or ran past its day, so its date is not a plan (J-128 C4).
+      const sched = p.datePassed ? null : _scheduleLine(p.scheduledDate, _localToday());
       const schedWin = sched ? _scheduleWindowSuffix(p.scheduledDate, p.scheduleWindow, sched.when) : '';
       // No exact date yet but a planned week → the week line (never both).
       const week = sched ? null : _weekLine(p.scheduledWeek, _localToday());
@@ -1666,54 +1685,56 @@
     // ── Booking embed ──
     // The rep's calendar can carry more than one visit type (see
     // booking-events.js). Which one belongs here depends on where the job
-    // is: a homeowner sitting on an unsigned estimate wants to talk about
-    // the estimate, not book another roof inspection. The other available
-    // types are listed underneath rather than hidden.
+    // is, and the server says (view.bookingOffer, functions/portal-booking.js):
+    // the first visit, a talk about the estimate, a call once signed, or no
+    // card at all once the work is scheduled, done or billed (J-128 C2).
     //
     // Tenancy: options() reads view.rep + the company name off the
     // server-rendered view, so a tenant with nothing configured gets an
     // empty list and this whole card is skipped — same as the old
     // `if (view.bookingUrl)` guard, which is kept as the fallback path.
-    if (view.bookingUrl && !view.booking) {
+    const offer = _bookingOffer(view, awaitingSign, signedNow);
+    if (view.bookingUrl && !view.booking && offer) {
       const bookCtx = {
         rep: view.rep || {},
         companyName: (view.company && view.company.name) || ''
       };
-      const bookOpts = (window.NBDBooking && window.NBDBooking.options(bookCtx)) || [];
-      const wantKind = awaitingSign ? 'estimate' : 'inspection';
+      // A visit offer may use any visit the rep has. A question about the
+      // estimate, or a call once signed, never falls back to an inspection.
+      const isTalk = offer.mode !== 'visit';
+      const bookOpts = ((window.NBDBooking && window.NBDBooking.options(bookCtx)) || [])
+        .filter((o) => !isTalk || o.kind === 'question' || o.kind === 'estimate');
       const primary =
-        bookOpts.find((o) => o.kind === wantKind) ||
-        bookOpts.find((o) => o.kind === 'inspection') ||
+        bookOpts.find((o) => o.kind === offer.kind) ||
+        (isTalk ? null : bookOpts.find((o) => o.kind === 'inspection')) ||
         bookOpts[0] ||
         // No catalog (script blocked, or an older cached portal.js): fall
         // back to exactly what the server already resolved.
-        { kind: 'inspection', label: 'Book a Time', url: view.bookingUrl };
-
-      const embedSrc = primary.url + (primary.url.indexOf('?') === -1 ? '?' : '&') + 'embed=true&theme=light';
+        (isTalk ? null : { kind: 'inspection', label: 'Book a Time', url: view.bookingUrl });
 
       let label, title, subtitle, borderCss;
-      if (primary.kind === 'estimate') {
-        label = 'Before You Sign';
+      if (offer.mode === 'estimate') {
+        label = awaitingSign ? 'Before You Sign' : 'Talk It Through';
         title = 'Questions about your estimate?';
         subtitle = 'Grab a slot and we will go through it line by line — materials, timeline, warranty and price. Nothing to sign on the call.';
         borderCss = 'border-color:var(--orange);';
-      // signedNow — 2026-11-04: this read "Book your inspection — pick a time
-      // for our crew to inspect your roof" AFTER the homeowner had signed. A
-      // signed job is past its inspection; the slot is a call about the build.
-      } else if (signedNow) {
+      // 2026-11-04: this read "Book your inspection — pick a time for our crew
+      // to inspect your roof" AFTER the homeowner had signed. A signed job is
+      // past its first visit; the slot is a call about the work.
+      } else if (offer.mode === 'talk') {
         borderCss = 'border-color:var(--green);';
-        label = 'Questions Before Your Build?';
+        label = 'Questions Before We Start?';
         title = 'Talk with ' + (repName || 'your rep');
         subtitle = 'Colors, materials, timing — pick a time and ' + (repName || 'your rep') + ' will go through it with you.';
       } else {
         label = 'Book a Time';
-        title = 'Book a Time';
+        title = offer.title || 'Book a Time';
         subtitle = 'Your rep will confirm within the hour. Reschedule anytime from the confirmation email.';
         borderCss = '';
       }
 
       // Anything else this rep offers, as plain links under the embed.
-      const others = bookOpts.filter((o) => o.url !== primary.url);
+      const others = primary ? bookOpts.filter((o) => o.url !== primary.url) : [];
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
@@ -1722,10 +1743,8 @@
           '</details>'
         : '';
 
-      // A signed job's slot is a call about the build ("Questions before your
-      // build?"), so it goes once the build has started (2026-12-22).
-      const buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
-      if (!signedNow || !buildStep || buildStep.state === 'upcoming') parts.push(
+      const embedSrc = primary ? primary.url + (primary.url.indexOf('?') === -1 ? '?' : '&') + 'embed=true&theme=light' : '';
+      if (primary) parts.push(
         '<div class="card" id="book-card" style="' + borderCss + '">' +
           '<div class="card-label">' + esc(label) + '</div>' +
           '<div class="card-title">' + esc(title) + '</div>' +
@@ -1798,11 +1817,12 @@
     // homeowner upload photos of damage/concerns without waiting
     // for an inspection. Single drag-drop or tap-to-upload, with
     // a caption + immediate confirmation.
+    const up = _uploadCardWords(view.progress);
     parts.push(
       '<div class="card" id="cuh-card" style="border:1px dashed var(--accent, #A14A22);background:rgba(189,87,40,0.04);">' +
-        '<div class="card-label">📸 Show Us What You See</div>' +
-        '<div class="card-title">Upload a photo</div>' +
-        '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Spotted storm damage? Mid-job concern? Want to show us the finished work? Snap a photo — your rep gets it in seconds.</p>' +
+        '<div class="card-label">' + esc(up.label) + '</div>' +
+        '<div class="card-title">' + esc(up.title) + '</div>' +
+        '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">' + esc(up.text) + '</p>' +
         '<input id="cuh-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">' +
         '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
         '<div id="cuh-preview" style="display:none;margin-top:12px;"></div>' +

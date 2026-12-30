@@ -118,6 +118,7 @@ const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
 const LinkLife = require('./portal-link-life');
+const ProductionFlow = require('./production-flow-logic');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 // getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
@@ -500,7 +501,7 @@ exports.revokePortalToken = onCall(
 // (via paidInFullFor) and nothing else, and 2026-10-03 moved the gate itself
 // from "final photos taken" to "paid in full".
 const {
-  HOMEOWNER_PROGRESS_COPY, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
+  HOMEOWNER_PROGRESS_COPY, STEP_KEYS, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
 } = require('./homeowner-progress');
 // What the portal says once the job is signed (status line, payments) —
 // homeowner money audit 2026-10-07 M1/M3. Pure; see the module header.
@@ -519,7 +520,7 @@ function _tenantInvoices(invDocs, tenant) {
 // getPortalDocumentHtml to re-check a specific docId before returning bytes —
 // the exact "two gates for one invariant" drift the progress-milestone comment
 // above describes, avoided by having one function.
-const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle } = require('./portal-doc-policy');
+const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle, signedTitle } = require('./portal-doc-policy');
 
 // A filed PDF (money-paper.js invoice / receipt) stores a path and no URL. The
 // row is client-writable and the signature is the admin SDK's, so the path
@@ -996,7 +997,12 @@ exports.getHomeownerPortalView = onRequest(
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
       repName,
+      signed: PAS.jobIsSigned({ lead, estimates, deals: _deals, envelopes: envSnap.docs.map((d) => d.data() || {}).filter((e) => recordInPortalTenant(e, ['ownerUid'], tenant)), documents: docSnap.docs.map((d) => d.data() || {}) }),
+      today: ProductionFlow.nyDate(Date.now()),
+      estimate: latest,
     });
+    // "Book a time" only while there is something to book (portal-booking.js).
+    const _bookingOffer = PortalBooking.bookingOffer(hp, !!latest && !PAS.estimateIsSigned(latest));
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
       // from HOMEOWNER_PROGRESS_COPY; the client renders, it never words.
@@ -1016,7 +1022,10 @@ exports.getHomeownerPortalView = onRequest(
       // Set below, once the balance is known: the existing rep-sent Stripe
       // link, and ONLY while the current step is an unpaid Final payment.
       payLink:       null,
-      copy:          HOMEOWNER_PROGRESS_COPY.ui,
+      copy:          Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: hp.work.visit.book }),
+      // The job ran past its day, or is finished: the date is history, not a plan
+      // ("Scheduled for ..." on a finished job, J-128 C4).
+      datePassed:    hp.behind === 'finished' || hp.behind === 'day_passed' || (hp.currentIndex > STEP_KEYS.indexOf('build') && !hp.laterDay),
       // The install date. crm-stages.js requires scheduledDate on EVERY track
       // to reach CREW_SCHEDULED (tests/crm-required-fields.test.js guards it),
       // so from that stage on this is a real commitment a rep typed, not a
@@ -1121,7 +1130,7 @@ exports.getHomeownerPortalView = onRequest(
         });
         return {
           id: d.id,
-          name: e.title || 'Signed document',
+          name: signedTitle(e),
           date: e.signedAt?.toDate?.()?.toISOString() || null,
           url,
           viaHtml: false,
@@ -1281,7 +1290,7 @@ exports.getHomeownerPortalView = onRequest(
 
     const view = {
       // The words travel with the data (portal-today.js TODAY_COPY is the one copy).
-      today: _today ? Object.assign({ copy: PortalToday.TODAY_COPY }, _today) : null,
+      today: _today ? Object.assign({ copy: PortalToday.copyFor(hp.work) }, _today) : null,
       homeowner: {
         firstName: lead.firstName || '',
         lastName:  lead.lastName || '',
@@ -1402,7 +1411,9 @@ exports.getHomeownerPortalView = onRequest(
         createdAt: latest.createdAt?.toDate?.()?.toISOString() || null
       } : null,
       otherEstimates: _otherEstimates,
-      bookingUrl: rep.calcomUsername
+      // What the booking card offers: { mode: visit|estimate|talk, kind, title } or null = no card.
+      bookingOffer: _bookingOffer,
+      bookingUrl: rep.calcomUsername && _bookingOffer
         ? ('https://cal.com/' + rep.calcomUsername + '/' + (rep.calcomEventSlug || 'roof-inspection'))
         : null,
       // Project photos the rep flipped to sharedWithHomeowner.
@@ -2827,10 +2838,15 @@ async function estimatePricePending(db, tok, lead, est) {
     const mine = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => recordInPortalTenant(r, ['userId'], tenant));
     const byLead = (name) => db.collection(name).where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
     const deals = mine(await byLead('deal_rooms'));
-    const progress = resolveHomeownerProgress(lead || {}, {});
-    if (progress.currentIndex < 2 && !deals.some(PAS.dealIsAccepted)) return false;
     const all = mine(await byLead('estimates')).filter((e) => e.deleted !== true)
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const envs = await db.collection('esign_envelopes').where('leadId', '==', tok.leadId).where('status', '==', 'completed').limit(PORTAL_READ_LIMIT).get();
+    const docs = await db.doc(`leads/${tok.leadId}`).collection('documents').get();
+    const progress = resolveHomeownerProgress(lead || {}, {
+      today: ProductionFlow.nyDate(Date.now()),
+      signed: PAS.jobIsSigned({ lead, estimates: all, deals, envelopes: envs.docs.map((d) => d.data() || {}).filter((e) => recordInPortalTenant(e, ['ownerUid'], tenant)), documents: docs.docs.map((d) => d.data() || {}) }),
+    });
+    if ((progress.currentIndex < 2 || progress.unsigned) && !deals.some(PAS.dealIsAccepted)) return false;
     // One beside the card keeps its amount there, so it does here.
     const card = PAS.pickPortalEstimate(all, isSharedEstimate, deals);
     if (!card || card.id !== est.id) return false;
