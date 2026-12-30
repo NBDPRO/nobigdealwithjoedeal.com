@@ -269,7 +269,7 @@
         bullets: [
           'Most homes have damage they can\'t see from the ground',
           'We document everything for your insurance claim',
-          'You file and own your claim; we can meet your adjuster after you file'
+          'You file and own your claim. If you ask us to, we can be at the home to point out the damage we documented.'
         ],
         cta: `${company.phone}`,
         company: company.name,
@@ -282,7 +282,7 @@
       platform: 'facebook',
       text: `🏠 Homeowners in ${zoneName} — did you get hit by the ${eventType} on ${when}?\n\n` +
             `We're doing free roof inspections for everyone in the affected area. ` +
-            `We document everything for your insurance claim and can meet your adjuster after you file.\n\n` +
+            `We document the damage with photos. If you ask us to, we can be at the home to point out the damage we documented.\n\n` +
             `Local, fully insured, no out-of-state storm chasers.\n\n` +
             `📞 ${company.phone}\n` +
             `🌐 ${company.website}\n\n` +

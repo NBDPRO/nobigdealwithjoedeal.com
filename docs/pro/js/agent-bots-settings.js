@@ -27,13 +27,15 @@
   const TZS = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'];
   const TOOL_LABELS = {
     crm_summary: 'Pipeline at a glance', schedule: 'Day schedule', overdue_followups: 'Overdue follow-ups',
-    list_leads: 'Customer list', lead_detail: 'One customer (notes, open reminders)', file_note: 'File a note',
+    list_leads: 'Customer list', lead_detail: 'One customer', file_note: 'File a note',
     file_reminder: 'File a reminder', file_report: 'File a report', inbox_pending: 'Read the Agent inbox',
-    verify_item: 'Fact-check inbox items', estimates_status: 'Estimates + proposal status', closes_this_week: 'What closes this week', rules_reference: 'Your rules',
-    post_job: 'Finished jobs', lead_sources: 'Lead sources + spend', job_profit: 'Job profit (internal)',
-    storm_near_customers: 'Storms near customers', match_photo_location: 'Match photos to customers', team_activity: 'What your bots did', collected_revenue: 'Collected revenue',
+    verify_item: 'Fact-check inbox items', withdraw_item: 'Take back a waiting item', estimates_status: 'Estimates + proposal status', closes_this_week: 'What closes this week', rules_reference: 'Your rules',
+    post_job: 'Finished jobs', job_profit: 'Job profit (internal)',
+    storm_near_customers: 'Storms near customers', match_photo_location: 'Match photos to customers', team_activity: 'What your bots did',
     review_sprint: 'Review sprint (paid in 2026, never asked)',
   };
+  // A tool with no label reads as its own name in words: collected_revenue -> Collected revenue.
+  const plainName = (n) => TOOL_LABELS[n] || (n[0].toUpperCase() + n.slice(1)).replace(/_/g, ' ');
   const STARTER = ['crm_summary', 'schedule', 'overdue_followups', 'list_leads', 'lead_detail', 'file_note', 'file_reminder', 'file_report', 'rules_reference'];
 
   let _data = null;
@@ -102,7 +104,7 @@
 
   function botCard(b, keysByBot, d) {
     const ks = keysByBot[b.botId] || [];
-    const tools = (b.tools || []).map((t) => '<span class="ab-chip">' + esc(TOOL_LABELS[t] || t) + '</span>').join('');
+    const tools = (b.tools || []).map((t) => '<span class="ab-chip">' + esc(plainName(t)) + '</span>').join('');
     return '<div class="ab-bot" data-ab-bot="' + esc(b.botId) + '">' +
       '<div class="ab-bot-top"><div><div class="ab-h3">' + esc(b.name) + '</div>' + (b.role ? '<div class="ab-meta">' + esc(b.role) + '</div>' : '') + '</div></div>' +
       '<div class="ab-chips">' + tools + '</div>' +
@@ -116,7 +118,7 @@
 
   function newBotForm(d) {
     const tools = (d.toolCatalog || []).map((t) => '<label class="ab-tool"><input type="checkbox" name="abTool" value="' + esc(t.name) + '"' + (STARTER.indexOf(t.name) !== -1 ? ' checked' : '') + '>' +
-      '<span><b>' + esc(TOOL_LABELS[t.name] || t.name) + '</b>' + (t.files ? ' <span class="ab-tag">files to inbox</span>' : '') + '<span class="ab-meta ab-block">' + esc(t.description) + '</span></span></label>').join('');
+      '<span><b>' + esc(plainName(t.name)) + '</b>' + (t.files ? ' <span class="ab-tag">files to inbox</span>' : '') + '<span class="ab-meta ab-block">' + esc(t.description) + '</span></span></label>').join('');
     return '<div class="ab-card" id="abNewBot"><div class="ab-h3">Make a bot</div>' +
       '<label class="ab-label" for="abBotName">Name</label><input class="ab-input" id="abBotName" maxlength="60" placeholder="e.g. Follow-up helper" autocomplete="off">' +
       '<label class="ab-label" for="abBotRole">What it does</label><textarea class="ab-input" id="abBotRole" maxlength="300" rows="2" placeholder="e.g. Each morning, finds customers who went quiet and files a reminder"></textarea>' +
