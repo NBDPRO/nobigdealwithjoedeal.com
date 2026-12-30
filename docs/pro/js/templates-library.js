@@ -146,7 +146,7 @@ Bookmark it; the link stays live as we work through the project.
   }
   function save(template) {
     if (!template || typeof template !== 'object') throw new Error('template object required');
-    if (!template.channel || (template.channel !== 'sms' && template.channel !== 'email')) {
+    if (template.channel !== 'sms' && template.channel !== 'email') {
       throw new Error('channel must be "sms" or "email"');
     }
     if (!template.name || typeof template.name !== 'string') throw new Error('name required');
@@ -165,9 +165,7 @@ Bookmark it; the link stays live as we work through the project.
       all.push({ ...template, id: newId(), createdAt: now, updatedAt: now });
     }
     _write(all);
-    return all[all.findIndex(t => t.id === template.id) >= 0
-      ? all.findIndex(t => t.id === template.id)
-      : all.length - 1];
+    return all.find(t => t.id === template.id) || all[all.length - 1];
   }
   function remove(id) {
     const all = _read();
@@ -209,16 +207,14 @@ Bookmark it; the link stays live as we work through the project.
   // ─── Apply (placeholder substitution) ────────────────────────────
   function apply(template, ctx) {
     if (!template) return '';
-    const lead = (ctx && ctx.lead) || {};
-    const url  = (ctx && ctx.url)  || '';
-    const repName  = (ctx && ctx.repName)
-      || (window._currentRep && (window._currentRep.displayName || window._currentRep.name))
+    const lead = ctx?.lead || {};
+    const url  = ctx?.url  || '';
+    const repName  = ctx?.repName
+      || window._currentRep?.displayName || window._currentRep?.name
       // No rep profile loaded: the company's name, else the signed-in person's
       // (2026-12-22: every company's email was signed "No Big Deal Home Solutions").
-      || _co().name || (window._user && (window._user.displayName || window._user.email)) || '';
-    const repPhone = (ctx && ctx.repPhone)
-      || (window._currentRep && window._currentRep.phone)
-      || '';
+      || _co().name || window._user?.displayName || window._user?.email || '';
+    const repPhone = ctx?.repPhone || window._currentRep?.phone || '';
 
     const firstName = String(lead.firstName || '').trim();
     const lastName  = String(lead.lastName  || '').trim();
@@ -236,15 +232,8 @@ Bookmark it; the link stays live as we work through the project.
       '{repName}':   repName,
       '{repPhone}':  repPhone,
     };
-    let body = template.body || '';
-    for (const [k, v] of Object.entries(tokens)) {
-      body = body.split(k).join(v);
-    }
-    let subject = template.subject || '';
-    for (const [k, v] of Object.entries(tokens)) {
-      subject = subject.split(k).join(v);
-    }
-    return { body, subject };
+    const fill = (s) => Object.entries(tokens).reduce((r, [k, v]) => r.split(k).join(v), s || '');
+    return { body: fill(template.body), subject: fill(template.subject) };
   }
 
   // ─── Send-time footers (Grok QA 2026-12-20, 4B) ─────────────────────
@@ -264,7 +253,7 @@ Bookmark it; the link stays live as we work through the project.
     const n = _co().name;
     // NBD's own texts are signed Joe's way (2026-12-29); another company's keep its own name.
     const sign = window._isNbdPlatformTenant?.() === true ? ' Joe Deal / ' : ' – ';
-    return t + (n && t.toLowerCase().indexOf(n.toLowerCase()) === -1 ? sign + n + '.' : '') + ' Reply STOP to opt out.';
+    return t + (n && !t.toLowerCase().includes(n.toLowerCase()) ? sign + n + '.' : '') + ' Reply STOP to opt out.';
   }
   function emailFooter(body) {
     const t = String(body || '').replace(/\s+$/, '');
