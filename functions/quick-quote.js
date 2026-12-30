@@ -29,6 +29,7 @@
 const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const TO = require('./two-option-logic');
+const { lapsed } = require('./two-option-gate');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
 const { flagForUid } = require('./doc-evidence');
@@ -189,14 +190,18 @@ const wordsOf = (model) => (model.twoOptions ? TO : QQ).customerText(model);
  */
 async function checkTwoOptions(deps, decoded, ctx) {
   if (!TO.isOpen(ctx.quote)) return;
-  let on = false;
-  try { on = await flagForUid(deps.db, decoded.uid, { strict: true, flag: TO.FLAG }); } catch (_) {
-    throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was sent. Try again in a moment.');
+  // On for the person sending it and for whoever the customer belongs to: the customer's page goes by the second one.
+  for (const uid of new Set([decoded.uid, ctx.lead.userId].filter(Boolean))) {
+    let on = false;
+    try { on = await flagForUid(deps.db, uid, { strict: true, flag: TO.FLAG }); } catch (_) {
+      throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was sent. Try again in a moment.');
+    }
+    if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
   }
-  if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
   if (TO.insuranceJob(ctx.lead, deps.KyLaw)) throw new QuoteError(422, 'insurance_job', TO.INSURANCE);
   const errs = TO.validate(ctx.quote.quickQuote.twoOptions, { validThrough: ctx.quote.quickQuote.validThrough });
   if (errs.length) throw new QuoteError(422, 'two_options_incomplete', errs.join(' '));
+  if (lapsed(ctx.quote, ctx.profile, deps.now())) throw new QuoteError(422, 'two_options_expired', 'The valid through date has passed, so the customer could not pick. Set a new one and save. Nothing was sent.');
 }
 
 function checkWording(text) {
@@ -329,7 +334,7 @@ async function actionSend(deps, decoded, body) {
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your account role cannot send email.');
   if (decoded.email_verified !== true) throw new QuoteError(403, 'email_unverified', 'Verify your email address before sending email from NBD Pro.');
   const ctx = await loadContext(deps, decoded, body.quoteId);
-  if (TO.isOpen(ctx.quote)) throw new QuoteError(409, 'two_options_no_page', 'Two options can’t be emailed yet: the customer has no page to pick on. Nothing was sent.');
+  await checkTwoOptions(deps, decoded, ctx);
   if (deps.SendGuard.leadIsDoNotContact(ctx.lead)) throw new QuoteError(403, 'do_not_contact', 'This customer is on your do-not-contact list. Nothing was sent.');
   const photos = await loadPhotos(deps, ctx);
   const model = modelFor(ctx, photos);
@@ -339,17 +344,18 @@ async function actionSend(deps, decoded, body) {
   if (body.to && String(body.to).trim().toLowerCase() !== to.toLowerCase()) {
     throw new QuoteError(409, 'recipient_changed', 'The customer email changed since the send screen opened. Open it again. Nothing was sent.');
   }
-  const link = body.includeLink === true ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
-  if (body.includeLink === true && !link) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
+  const two = model.twoOptions === true;
+  const link = body.includeLink === true && !two ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
+  if (body.includeLink === true && !link && !two) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
   if (link && !linkMatches(link, model, ctx.kyInsurance, ctx.feeCap)) {
     throw new QuoteError(409, 'link_stale', 'The quote changed after the payment link was made. Make a new link. Nothing was sent.');
   }
-  const email = QQ.buildEmail(model, link);
+  const email = two ? TO.buildEmail(model) : QQ.buildEmail(model, link);
   let text = typeof body.message === 'string' && body.message.trim() ? body.message.replace(/\r\n?/g, '\n').slice(0, 5000) : email.text;
   if (link && link.url && text.indexOf(link.url) === -1) {
     text += '\n\nPay by card (no fee on a debit card, ' + (model.feeCap ? 'a card processing fee of ' + QQ.fmtCents(link.feeCents) : QQ.CARD_FEE_PCT + '% card processing fee') + ' on a credit card): ' + link.url;
   }
-  checkWording(QQ.customerText(model) + '\n' + text + '\n' + email.subject);
+  checkWording(wordsOf(model) + '\n' + text + '\n' + email.subject);
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 200) : email.subject;
   checkWording(subject);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
@@ -358,6 +364,12 @@ async function actionSend(deps, decoded, body) {
     throw new QuoteError(409, 'sender_changed', 'The From address changed since the send screen opened. Open it again. Nothing was sent.');
   }
   await deps.rateLimit(decoded.uid);
+  // The customer's own page, where they pick. It is their one project link (portal-link-life.js), good at least to the quote's last day.
+  if (two) {
+    const page = await deps.customerPage({ leadId: ctx.quote.leadId, lead: ctx.lead, estimateId: body.quoteId, uid: decoded.uid, validThrough: model.validThrough });
+    if (!page) throw new QuoteError(503, 'no_page', 'Could not make the customer\u2019s link just now. Nothing was sent. Try again in a moment.');
+    text = TO.withLink(text, page);
+  }
   const rendered = await renderAndStore(deps, decoded, model);
   const message = {
     from: sender.from,
@@ -383,6 +395,7 @@ async function actionSend(deps, decoded, body) {
   await deps.db.doc(`estimates/${body.quoteId}`).set({
     status: 'Sent',
     sentAt: deps.serverTimestamp(),
+    ...(two ? { sharedWithHomeowner: true, customerHidden: false, sharedAt: deps.serverTimestamp() } : {}),
     quickQuote: { sentFrom: sender.from, sentTo, sentAtMs: deps.now(), sentWithLink: !!link, emailId: (resp && resp.data && resp.data.id) || null },
   }, { merge: true });
   await deps.logEmail(to, subject, decoded.uid, 'sent', ctx.quote.leadId, ctx.tenantKey);
@@ -469,6 +482,13 @@ exports.quickQuote = onRequest({
       if (!tenantKey || tenantKey === NBD_OWNER) return null;
       const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
       try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
+    },
+    customerPage: async ({ leadId, lead, estimateId, uid, validThrough }) => {
+      try {
+        const days = Math.ceil((Date.parse(validThrough + 'T12:00:00Z') - Date.now()) / 86400000) + 7;
+        const t = await require('./portal-link-life').linkFor(db, leadId, lead, uid, Math.max(30, days || 30));
+        return t && t.token ? `https://nobigdealwithjoedeal.com/pro/estimate-view.html?token=${encodeURIComponent(t.token)}&estimateId=${encodeURIComponent(estimateId)}` : null;
+      } catch (e) { logger.warn('quickQuote customer_page_failed', { err: e && e.message }); return null; }
     },
     renderPdf: async (html, model) => {
       const R = require('./render-pdf');

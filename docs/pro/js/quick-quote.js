@@ -580,6 +580,18 @@
     att.appendChild(a);
     body.appendChild(att);
 
+    // Two options: nothing to pay yet, and the customer's own page goes in as it sends.
+    if (p.twoOptions) {
+      var both = el('div', 'ui-panel');
+      p.twoOptions.options.forEach(function (o) {
+        var line = el('div', 'qq-kv');
+        line.appendChild(el('span', 'qq-k', o.name)); line.appendChild(el('span', 'qq-v ui-money', QQ.fmtCents(o.cents)));
+        both.appendChild(line);
+      });
+      both.appendChild(el('div', 'ui-hint', 'The link to the customer\u2019s page, where they pick, is added to this email when it sends. A card link can be made after they pick.'));
+      body.appendChild(both);
+    }
+
     // Card payment link
     var link = p.paymentLink;
     var payBox = el('div', 'qq-pay ui-panel');
@@ -616,7 +628,7 @@
     incLbl.setAttribute('for', 'qqIncludeLink');
     var incRow = el('div', 'qq-tax'); incRow.appendChild(include); incRow.appendChild(incLbl);
     payBox.appendChild(incRow);
-    body.appendChild(payBox);
+    if (!p.twoOptions) body.appendChild(payBox);
 
     var err = el('div', 'qq-alert'); err.setAttribute('role', 'status');
     body.appendChild(err);

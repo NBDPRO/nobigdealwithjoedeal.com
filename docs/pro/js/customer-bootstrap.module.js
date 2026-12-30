@@ -2404,7 +2404,9 @@ window.shareEstimateViewLink = async function(estId) {
   // not-yet-sent estimate asks first, and one with no price is refused.
   const _shEst = (window._customerEstimates || []).find((e) => e && String(e.id) === String(estId)) || null;
   if (_shEst && !_estimateAlreadyOut(_shEst)) {
-    if (!(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
+    // A quote with two options has no total until the customer picks one, on this very page (two-option-logic.js).
+    const _shTwo = _shEst.quickQuote && _shEst.quickQuote.twoOptions;
+    if (!(_shTwo && !_shTwo.picked) && !(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
       if (typeof showToast === 'function') showToast('This estimate has no price yet. Finish it before sharing it with the customer.', 'error');
       return;
     }

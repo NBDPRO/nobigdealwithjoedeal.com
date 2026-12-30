@@ -19,8 +19,12 @@ every total, the house payment terms for that price, and what is included on the
 |---|---|
 | `docs/pro/js/two-option-logic.js` = `functions/two-option-logic.js` | the rules, the paper, the email, the record; pinned the same by the test |
 | `docs/pro/js/two-option-editor.js` | the "Two options" side of the Quick Quote sheet; loaded only with the switch on, or for a quote that has two options |
-| `functions/quick-quote.js` | preview, and the checks that count: switch, insurance, prices, wording |
+| `functions/quick-quote.js` | preview and send, and the checks that count: switch, insurance, prices, last day, wording |
+| `functions/two-option-pick.js` | the pick: one transaction, for the customer (`submitPick`) or a phone call (`staffPick`), and what the customer's page draws (`pageView`) |
+| `functions/two-option-gate.js` | no contract while a quote is unpicked; asked by `remote-signing.js`, `esign-envelope.js` and `deal-acceptance.js` |
+| `docs/pro/js/two-option-page.js` | the two options on the customer's quote page (`estimate-view.html`) |
 | `tests/two-option-quotes-2026-12-30.test.js` | setup, paper and price checks |
+| `tests/two-option-pick-2026-12-30.test.js` | the pick, the contract block, the page, the email |
 
 ```
 quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, name, cents, atMs, by, uid },
@@ -28,6 +32,21 @@ quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, 
 ```
 
 `quickQuote.options` is something else: the add-ons on top of one base price. The two never mix.
+
+## The pick
+
+1. The email carries the customer's own project link (`portal-link-life.js`), pointed at their quote page. No link, no email.
+2. A tap on "Pick this one" records nothing. It asks, and says a pick is not signing or paying. "Yes, this is my pick" sends it.
+3. The server checks the link, the switch, the customer, insurance, the last day, and that the page was the current version.
+   An older page is told the quote changed.
+4. In one transaction: the quote becomes that option at its whole price, `jobValue` and `primaryEstimateId` follow, and the
+   timeline and the bell say so. The same pick twice is recorded once. A different one afterwards is refused: they call.
+5. A job already running on other work that is signed, or out to be signed, keeps its job value. The timeline says it was left.
+6. Once a contract is out, signed or paid on, the pick can't change here.
+
+The project page shows "$X or $Y" until then. With the switch off, a quote already sent still shows both options and says to call.
+
+**Before switching it on:** the link is the customer portal's, so the portal has to be live, retested and OK'd by Joe first.
 
 ## Choices made
 
@@ -51,4 +70,10 @@ quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, 
 - "This tells Joe your choice. You aren't signing or paying anything yet."
 - "Picking one tells Joe your choice. It isn't a signature or a payment."
 - "Work will begin only after the homeowner and the contractor sign the final contract." (as on every quote)
+- "Is this the one you want?" / "Yes, this is my pick" / "Go back"
+- "You picked X. What happens next: 1. Joe sees your pick and calls you to go over the details. 2. You get the final contract
+  for this option to read and sign." then the payment terms, "You haven't signed or paid anything." and the contract sentence.
+- "These prices have run out. For an updated quote, call Joe at ..." and "To tell us which one you want, call Joe at ..."
+- Project page: "Open it to see what each one includes and pick the one you want. Picking isn't signing or paying." and, after
+  the pick, "Nothing is signed yet. Go over the details with Joe, then you get the contract to read and sign."
 - Payment terms and the card fee line come from Quick Quote unchanged.

@@ -114,6 +114,8 @@ const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
 const LinkLife = require('./portal-link-life');
+const TwoOptions = require('./two-option-logic');
+const twoPrices = (e) => (TwoOptions.isOpen(e) ? TwoOptions.priceWords(TwoOptions.read(e)) : null);
 const ProductionFlow = require('./production-flow-logic');
 const SWK = require('./signed-work');
 const NextStep = require('./estimate-next-step');
@@ -1234,6 +1236,7 @@ exports.getHomeownerPortalView = onRequest(
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
         grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
+        priceText: twoPrices(e),
         signatureStatus: e.signatureStatus || 'none',
         signUrl: links.signUrl,
         nextStep: links.next,
@@ -1326,6 +1329,8 @@ exports.getHomeownerPortalView = onRequest(
         builder:         latest.builder || 'classic',
         grandTotal:      _pricePending ? null : (latestPriced.grandTotal ?? latestPriced.total ?? null),
         pricePending:    _pricePending,
+        // "$9,000 or $1,200" while a two-option quote waits for a pick; it has no total yet.
+        priceText:       twoPrices(latest),
         // V2 estimate builder persists only the tier KEY (good/better/best),
         // not tierName, so the portal's tier-label line was dropped for all V2
         // estimates. Derive the label from the key when tierName is absent.
@@ -2479,6 +2484,12 @@ exports.sendPortalMessage = onRequest(
 
     // "Ask a question" / "Request a change" on a quote page (2026-12-22): the
     // same thread, with its own link checks. quote-question.js has the rules.
+    // A pick on a quote with two options comes the same way (two-option-pick.js).
+    if (req.body && req.body.kind === 'pick_option') {
+      const out = await require('./two-option-pick').submitPick(getFirestore(), req.body, { isSharedEstimate, isStaff: (tok, lead) => VK.isStaffView(req, tok, lead), logger });
+      res.status(out.status).json(out.body);
+      return;
+    }
     if (req.body && req.body.kind != null) {
       const out = await require('./quote-question').submitQuoteQuestion(getFirestore(), req.body, { isSharedEstimate, logger });
       res.status(out.status).json(out.body);
@@ -3118,6 +3129,16 @@ exports.getEstimateForView = onRequest(
         terms: m.terms.text,
         cardFeeNote: m.cardFeeNote,
       };
+      // Two whole options (two-option-pick.js): both of them and no total until one is picked.
+      if (est.quickQuote.twoOptions) {
+        const Pick = require('./two-option-pick');
+        const two = Pick.pageView(est, {
+          lead: tokLead || {}, tenantKey: qKey, profile: qProfile, feeCap: m.feeCap, preview: tok.purpose === 'preview', nowMs: Date.now(),
+          on: await Pick.switchOn(db, [tokLead && tokLead.userId, tok.ownerUid]).catch(() => false),
+        });
+        if (two) safeEstimate.twoOptions = two;
+        if (two && two.open) Object.assign(safeEstimate, { lines: [], quote: null, grandTotal: null, total: null });
+      }
     }
 
     // Full white-label (2026-07-19): the renderer hardcoded "NBD · No Big
@@ -3191,6 +3212,8 @@ exports.getEstimateForView = onRequest(
     company.phone = _evStr(_evCt.phone, 40) || (_evIsNbd ? '(859) 420-7382' : '');
     company.email = (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(_evMail) ? _evMail : '') || (_evIsNbd ? 'info@nobigdealwithjoedeal.com' : '');
     safeEstimate.nextStep = await estimatePageNextStep(db, { tok, lead: tokLead, est: { ...est, id: estSnap.id }, pricePending: safeEstimate.pricePending, profile: _evProfile });
+    // "You picked it, nothing is signed" is only for as long as that is so. Out to be signed, signed or run out: the next step says it.
+    if (safeEstimate.twoOptions && !safeEstimate.twoOptions.open && !(safeEstimate.nextStep && safeEstimate.nextStep.kind === 'picked')) delete safeEstimate.twoOptions;
     res.status(200).json({ estimate: safeEstimate, company });
   }
 );

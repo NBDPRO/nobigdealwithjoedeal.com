@@ -741,6 +741,7 @@
     "lead-buckets-cadence-2026-12-17.test.js",
     "inbound-stamp-2026-11-03.test.js",
     "opp-shortlist-2026-11-04.test.js",
+    "two-option-pick-2026-12-30.test.js",
     "opp-shortlist-callable-2026-11-04.test.js",
     "opp-draft-2026-11-04.test.js",
     "opp-draft-callable-2026-11-04.test.js",

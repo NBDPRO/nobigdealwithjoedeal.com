@@ -707,6 +707,8 @@ exports.sendEstimateEnvelope = onCall(
     if (!j || j.kyInsurance === true) throw new HttpsError('failed-precondition', KY_REFUSAL);
 
     const price = Number(est.grandTotal != null ? est.grandTotal : est.total);
+    const twoGate = require('./two-option-gate');
+    if (twoGate.isOpen(est)) throw new HttpsError('failed-precondition', twoGate.NOT_PICKED);
     if (!Number.isFinite(price) || !(price > 0)) {
       throw new HttpsError('failed-precondition', 'Price the estimate first — it has no total to sign for.');
     }
