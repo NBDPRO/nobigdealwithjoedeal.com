@@ -303,8 +303,31 @@
   // customer page's card (editable) gets their buttons; the dashboard's
   // mobile copy shows the same record read-only.
   window.ClaimEvidence = Object.assign({
-    blocks: function (lead, editable) { return evidenceBlock(lead || {}, editable) + carrierBlock(lead || {}, editable); }
+    blocks: function (lead, editable) { return checkpointBlocks(lead || {}, editable) + evidenceBlock(lead || {}, editable) + carrierBlock(lead || {}, editable); }
   }, API);
+
+  // The claim checkpoint and the supplement log (J-122, 2026-12-29) are their own two files, loaded here so they
+  // stay off the boot path. Until they are in, the card holds a slot that fills itself.
+  var ckLoad = null, ckSeq = 0;
+  function loadCheckpoint() {
+    var SL = window.ScriptLoader;
+    if (window.NBDClaimCheckpoint || !SL || typeof SL.load !== 'function') return Promise.resolve();
+    if (!ckLoad) {
+      ckLoad = Promise.resolve(SL.load('/pro/js/claim-checkpoint-logic.js?v=1'))
+        .then(function () { return SL.load('/pro/js/claim-checkpoint.js?v=1'); })
+        .catch(function () {}).then(function () { if (!window.NBDClaimCheckpoint) ckLoad = null; });
+    }
+    return ckLoad;
+  }
+  function checkpointBlocks(lead, editable) {
+    if (window.NBDClaimCheckpoint) return window.NBDClaimCheckpoint.blocks(lead, editable);
+    var id = 'claimCkpt' + (++ckSeq);
+    loadCheckpoint().then(function () {
+      var el = document.getElementById(id);
+      if (el && window.NBDClaimCheckpoint) el.innerHTML = window.NBDClaimCheckpoint.blocks(lead, editable);
+    });
+    return '<div id="' + id + '"></div>';
+  }
 
   /* ── Claim evidence + carrier log editors (2026-12-17) ──────────────
      Same nbdModal .modal-bg pattern and data-action delegate as the claim
@@ -448,7 +471,10 @@
     after.parentNode.insertBefore(panel, after.nextSibling);
   }
   function renderOutcomes(containerId) {
-    if (!containerId || containerId === 'claimOutcomesPanel') ensureOutcomesPanel();
+    if (!containerId || containerId === 'claimOutcomesPanel') {
+      ensureOutcomesPanel();
+      loadCheckpoint().then(function () { if (window.NBDClaimCheckpoint) window.NBDClaimCheckpoint.renderReport(); });
+    }
     var el = document.getElementById(containerId || 'claimOutcomesPanel');
     if (!el) return;
     var s = summarizeOutcomes(window._leads || []);
