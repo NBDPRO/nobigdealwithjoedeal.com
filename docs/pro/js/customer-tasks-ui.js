@@ -375,6 +375,10 @@ window.saveEvent = async function() {
   if (endV && new Date(endV).getTime() <= new Date(when).getTime()) { _taskNotify('The end has to be after the start', 'warning'); return; }
   if (!window._customerId) { _taskNotify('Customer ID not found', 'error'); return; }
   const sEl = document.getElementById('eventIsSchedule');
+  // An adjuster meeting waits for the homeowner's claim date (J-122, crm-stages.js claimHold).
+  const hold = window.NBDClaimGate && /\badjuster\b/i.test(title) && /\b(meet|meeting|mtg|visit|call|walk|appointment)\b/i.test(title)
+    ? window.NBDClaimGate.hold(window._currentLead) : '';
+  if (hold) { _taskNotify(hold, 'warning'); return; }
   _taskBusy('event', true);
   try {
     // NBD-0308 (2026-12-15): "This is the job's schedule" writes the lead's
@@ -974,7 +978,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -1092,7 +1096,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1145,7 +1149,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
