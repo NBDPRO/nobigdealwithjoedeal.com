@@ -34,7 +34,14 @@
   var VISIT = /^(LAB MOB|LAB CLN-M|DSP HAUL)$/;
   // The numbers new lines are filed under. Never reuse or renumber one: a saved row carries it.
   var SLOT = { elbows: 9101, count: 9102, tall: 9103, trex: 9104, doublePro: 9105, adapter: 9106 };
-  var GUARD = { trex: { line: 'trexLf', name: 'Alu-Rex T-Rex gutter guard' }, doublePro: { line: 'doubleProLf', name: 'Alu-Rex Double Pro gutter guard' } };
+  // warranty: Lincoln's words, 2026-12-30, from Alu-Rex's own sheets (2024/10). Change them only with a new check.
+  // Never call the T-Rex lifetime clog-free, and never use one guard's line for the other.
+  var GUARD = {
+    trex: { line: 'trexLf', name: 'Alu-Rex T-Rex gutter guard',
+      warranty: 'Alu-Rex T-Rex guard: Alu-Rex\'s limited warranty to the owner at the time it is installed. Lifetime on manufacturing and sturdiness. 25 years against clogging, prorated: 100% through year 10, 50% after year 10 through year 20, and 10% after year 20 through year 25. Clogging caused by conifers, such as pine needles, and the gutter itself are not covered. It can be transferred once with the property. Alu-Rex\'s full terms apply.' },
+    doublePro: { line: 'doubleProLf', name: 'Alu-Rex Double Pro gutter guard',
+      warranty: 'Alu-Rex Double Pro guard: Alu-Rex\'s limited lifetime warranty to the owner at the time it is installed, on manufacturing, sturdiness and clogging, including in coniferous areas. The gutter itself is not covered. It can be transferred once with the property. Alu-Rex\'s full terms apply.' }
+  };
   var RULES = { lfPerDrop1: 12, lfPerDrop2: 20, elbowsPerDrop: 3 };
   // No approved rate for these: a person prices the job.
   var ASK_FIRST = { jt_gi_half_round: 1, jt_gi_copper_accent: 1 };
@@ -111,6 +118,7 @@
       'PRICE: feet of gutter, feet of downspout and elbows, from your full gutter job prices. Removal, haul-away, corners and a second story are inside those prices.',
       'Downspouts start at ' + c.drops + ' for every ' + c.per + ' ft of gutter. Count them on site.' +
         (said && Number(said[1]) !== Number(c.drops) ? ' The note above says ' + said[1] + ', and the price has always counted ' + c.drops + '.' : ''),
+      'Alu-Rex guards go in to Alu-Rex\'s own instructions, with a screw into the fascia every 24 inches. Its warranty depends on it, so tell the installer.',
       'Your gutter crew\'s smallest charge for one visit is not on file, so check it before you quote a very small job.'];
     var added = ' ' + notes.join(' ');
     return Object.assign({}, tpl, { items: items, scopeNotes: String(tpl.scopeNotes || '') + added, gspNotes: added });
@@ -217,7 +225,7 @@
         if (guard) {
           if (!(p.included(i) || pick.guard === it.gsp)) { act[i] = { skip: true }; return; }
           var gf = typed(i) != null ? typed(i) : feet;
-          job.guards.push({ i: i, feet: gf, name: guard.name });
+          job.guards.push({ i: i, feet: gf, name: guard.name, warranty: gf > 0 ? guard.warranty : '' });
           charge(i, guard.line, gf, null, plain(gf) + ' ft of ' + guard.name);
         } else if (it.gsp === 'elbows') {
           if (!p.included(i) || !p.included(d)) act[i] = { skip: true };
@@ -285,7 +293,7 @@
         if (/^gutters_/.test(p.tpl.category || '') && VISIT.test(it.code || '')) act[i] = { skip: true };
         if (/^GTR GG-/.test(it.code || '')) guardFeet += (p.choice(i) && num(p.choice(i).qty) != null) ? num(p.choice(i).qty) : Number(it.qty) || 0;
         if (/^GTR DSP/.test(it.code || '') && /^gutters_/.test(p.tpl.category || '') && id !== EXTENSIONS && !ASK_FIRST[id]) {
-          ask('Downspouts picked twice (the new gutter job has them: take the downspout template off, and raise the count on the gutter job if there are extra ones)');
+          ask('Downspouts picked twice (the new gutter job has them: take the other downspouts off, and raise the count on the gutter job if there are extra ones)');
         }
         if (/^GTR [56]K-/.test(it.code || '') && !handles(p.tpl) && !ASK_FIRST[id]) warnings.push('Two gutter runs are picked. Make sure they are not the same gutter.');
         if (/^RFG (GAPR|DRPE)/.test(it.code || '')) jobs.forEach(function (j) {
@@ -303,16 +311,18 @@
       if (j.asked || !(j.cents > 0)) return;
       // Only what this price charges: a line with its own typed price prints itself.
       var name = (j.gutterIn ? 'New ' + j.run.size + '-inch seamless aluminum gutters: ' + [plain(j.feet) + ' ft of gutter'].concat(j.words).join(', ')
-        : 'With the new gutters: ' + j.words.join(', ')) + '. Included: ' + (j.haul ? 'removal and haul-away of the old gutters, ' : '') + (j.corners ? 'corners, ' : '') + 'end caps, hangers, splash blocks and cleanup.';
+        : 'With the new gutters: ' + j.words.join(', ')) + '. Included: ' + (j.haul ? 'removal and haul-away of the old gutters, ' : '') + (j.corners ? 'corners, ' : '') + 'end caps, hangers, splash blocks and cleanup.' +
+        j.guards.map(function (x) { return x.warranty ? ' ' + x.warranty : ''; }).join('');
       lines.push({ code: JOB_CODE + (k ? '-' + (k + 1) : ''), name: name, desc: name, description: name, category: 'gutters', unit: 'JOB', qtyOverride: 1,
         materialCost: NONE, laborCost: NONE, costUnset: j.noCost, fixedRetail: j.cents / 100, tier: 'any', source: 'job-template-gutters', tags: ['gutter-job'], forPick: j.n });
       j.name = name;
     });
     pushAsks();
     if (jobs.some(function (j) { return j.noCost; })) warnings.push('The gutter crew\'s rate is not on file for part of this job, so its margin cannot be checked.');
+    var hung = picks.filter(function (p, n) { return at[n].alone || jobs.some(function (j) { return j.n === n; }); });
     return { at: at, lines: lines, warnings: warnings, jobs: jobs, rows: rows, asks: asks,
       // Templates hung by the hired crew: the company sends no crew of its own.
-      templates: jobs.map(function (j) { return j.tpl.id; }).concat(picks.filter(function (p, n) { return at[n].alone; }).map(function (p) { return p.tpl.id; })),
+      templates: hung.map(function (p) { return p.tpl.id; }),
       costCents: rows.reduce(function (s, r) { return s + (r.costCents || 0); }, 0) };
   }
 

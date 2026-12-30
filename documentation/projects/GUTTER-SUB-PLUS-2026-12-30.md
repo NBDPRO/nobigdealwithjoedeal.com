@@ -6,7 +6,7 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
 ## What it does when it is on
 
 - **Which templates:** the ones carrying `gutterSubPlus` in `docs/pro/js/job-templates-data.js`: full K5, K6,
-  gutters with guards, new construction, partial run. Repairs, downspout-only, the plan visit and the
+  gutters with guards, new construction. Repairs, partial runs, downspout-only, the plan visit and the
   screens the company hangs itself are untouched. Half-round and copper stop and ask.
 - **The price:** feet of gutter + feet of downspout + elbows + a guard, each at the company's own price for the
   size the rep picks. Removal, haul-away, corners, end caps, hangers, splash blocks, the trip and the cleanup are
@@ -19,6 +19,12 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
 - **Two templates picked together**, in either order: a tear-off adds nothing to a new-gutter job; no second trip,
   cleanup or haul-away from another gutter template; two guards, repeated downspouts, or two runs without typed
   feet stop and ask. An unrelated repair keeps its own trip charge.
+- **The total is the sum of its lines, to the cent.** A quote with nothing but gutter work priced on it isn't rounded up
+  to the next $25 (`onlyGutterJob` in `estimate-logic-engine.js`, so a reopened estimate agrees). With other work on
+  the quote it rounds as every quote does.
+- **The guard's own warranty** follows it onto the paper, in words checked against the maker's sheets
+  (`GUARD.*.warranty`). One guard's line never stands in for the other's, and the older wording in
+  `upgrade-library.js` is not used for either.
 - Insurance scopes, steel, copper and a price typed on one estimate work as they did.
 
 ## Where things are
@@ -34,6 +40,9 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
 
 ## Before it goes on
 
+- **Partial runs** stay on the company's own prices until Joe says whether the gutter crew hangs them. To add them,
+  put `gutterSubPlus` back on `jt_gi_partial_run_60`.
+- Tell the gutter crew: the guard maker's warranty needs its own install instructions, a screw into the fascia every 24 inches.
 - **The build screen's boxes.** Typing feet on the gutter line or a downspout count changes the price at once, but the
   boxes for downspout feet, elbows and guard feet keep their starting numbers; the figure beside the box is the priced
   one. The fix is in `job-templates-ui.js`, which #3906 is editing, so it comes after that. Feet typed in Measurements

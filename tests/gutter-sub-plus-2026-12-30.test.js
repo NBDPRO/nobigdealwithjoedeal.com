@@ -36,7 +36,7 @@ function boot(on, book, over) {
   return w;
 }
 const K5 = 'jt_gi_k5_seamless_full', K6 = 'jt_gi_k6_oversize', PACK = 'jt_gi_gutters_guards_package', PART = 'jt_gi_partial_run_60', NEW = 'jt_gi_new_construction';
-const FULL = [K5, K6, PACK, PART, NEW];
+const FULL = [K5, K6, PACK, NEW];
 // What the build screen sends: a line that follows a measurement sends a quantity only when it was typed.
 function entry(w, id, set) {
   const JT = w.JobTemplates, t = JT.get(id);
@@ -85,7 +85,14 @@ const w = boot(true);
   const r = go(w, entry(w, K5, SIX), at(150, 1));
   ok('3 the paper says 6-inch, not 5-inch', /6-inch/.test(r.printed[K5].description) && !/5-inch/.test(r.printed[K5].description) && /New 6-inch/.test(job(r)[0].name), r.printed);
   ok('3 one size of gutter and the other of downspout: each at its own', sub(go(w, entry(w, K5, { 'GTR DSP23-AL': SIX['GTR DSP23-AL'] }), at(150, 1))) === 150 * 11 + 75 * 13);
-  ok('4 partial run', sub(go(w, entry(w, PART), { measurements: { stories: 1 } })) === (60 + 24 + 6) * 11);
+  // Nobody has said yet that the hired crew hangs partial runs: they stay on the company's own prices.
+  { const x = boot(false); ok('4 a partial run is what it was', go(w, entry(w, PART), { measurements: { stories: 1 } }).totals.total === go(x, entry(x, PART), { measurements: { stories: 1 } }).totals.total && !w.JobTemplates.get(PART).items.some((i) => i.gsp)); }
+  // The approved prices, to the cent: no step up to the next $25, unless other work is on the quote.
+  { const t = (sel, o) => go(w, sel, Object.assign({ taxOn: false }, o)).totals, big = entry(w, K6, { count: { qty: 4 }, 'GTR DSP34-AL': { qty: 120 }, elbows: { qty: 12 } });
+    ok('4 a full gutter job is the sum of its lines, not rounded up', t(big, at(180, 1)).total === (180 + 120 + 12) * 13 && t([entry(w, K5), entry(w, 'jt_gr_tearoff_only')], at(61, 1)).total === (61 + 36 + 9) * 11, [t(big, at(180, 1)).total, t([entry(w, K5), entry(w, 'jt_gr_tearoff_only')], at(61, 1)).total]);
+    const e = w.JobTemplates.buildEstimatePayload(go(w, big, Object.assign({ taxOn: false }, at(180, 1))), { name: 'ZZ Test' });
+    ok('4 and its paper has no Rounding line', !/Rounding/.test(JSON.stringify(w.NBDCustomerEstimateRows.buildDisplayRows(e))) && e.grandTotal === 4056);
+    ok('4 with other work on the quote it rounds as every quote does', t([big, entry(w, 'jt_rr_pipe_boot_1')], at(180, 1)).total % 25 === 0); }
   ok('4 new construction, two stories, no old gutters to remove', sub(go(w, entry(w, NEW, { 'DSP HAUL': { include: false } }))) === (160 + 120 + 18) * 11 && !/removal/.test(job(go(w, entry(w, NEW, { 'DSP HAUL': { include: false } })))[0].name));
   ok('steel and copper keep their own lines', ['GTR 5K-ST', 'GTR 5K-CU'].every((c) => {
     const pick = { 'GTR 5K-AL': { brandCode: c } }, off = boot(false);
@@ -125,9 +132,9 @@ const w = boot(true);
   const pack = go(w, entry(w, PACK), o), packT = go(w, entry(w, PACK, { trex: { include: true } }), o);
   ok('6 the guards package keeps the company\'s own mesh price, and a T-Rex takes its place', sub(pack) === (150 + 60 + 15) * 11 + 150 * 5 && sub(packT) === (150 + 60 + 15) * 11 + 150 * 6 && !unset(packT).length, [sub(pack), sub(packT)]);
   ['jt_gi_downspout_only', 'jt_gr_downspout_replace_2ea'].forEach((id) => { t = both(entry(w, K5), entry(w, id), o); ok('6 downspouts twice stops: ' + id, t.same && /Downspouts picked twice/.test(unset(t.r).join()), unset(t.r)); });
-  t = both(entry(w, K5), entry(w, PART), o);
+  t = both(entry(w, K5), entry(w, NEW), o);
   ok('6 two gutter runs stop until the feet are typed on both', t.same && /each run/.test(unset(t.r).join()));
-  t = both(entry(w, K5, { 'GTR 5K-AL': { qty: 100 } }), entry(w, PART, { 'GTR 5K-AL': { qty: 40 } }), o);
+  t = both(entry(w, K5, { 'GTR 5K-AL': { qty: 100 } }), entry(w, NEW, { 'GTR 5K-AL': { qty: 40 } }), o);
   ok('6 typed on both: two lines, both charged', t.same && !unset(t.r).length && job(t.r).length === 2 && sub(t.r) === (100 + 48 + 12 + 40 + 24 + 6) * 11, [sub(t.r), unset(t.r)]);
   t = both(entry(w, K5, { 'RFG GAPR': { include: true } }), entry(w, 'jt_lf_drip_edge_eave_40lf'), o);
   ok('6 metal at the roof edge is billed once', t.same && !t.r.lines.some((l) => l.code === 'RFG GAPR') && t.r.warnings.some((x) => /apron is left off/.test(x)));
@@ -144,12 +151,18 @@ const w = boot(true);
   const est = JT.buildEstimatePayload(r, { name: 'ZZ Test' }), rows = w.NBDCustomerEstimateRows.buildDisplayRows(est);
   ok('7 the saved paper is one gutter line that adds up', rows.filter((x) => x.code !== 'ADJ').length === 1 && Math.round(rows.reduce((s, x) => s + x.total * 100, 0)) === Math.round(est.grandTotal * 100), rows);
   ok('7 it says what is included', /Included: removal and haul-away of the old gutters, corners, end caps, hangers, splash blocks and cleanup\./.test(rows[0].desc), rows[0].desc);
+  // The maker's warranty, in the words Lincoln cleared, only for the guard on the job.
+  ok('7 a T-Rex carries its own warranty, never the other one', /25 years against clogging, prorated: 100% through year 10, 50% after year 10 through year 20, and 10% after year 20 through year 25\. Clogging caused by conifers, such as pine needles, and the gutter itself are not covered\./.test(rows[0].desc) && !/Double Pro|limited lifetime/.test(rows[0].desc), rows[0].desc);
+  { const n = (set) => job(go(w, entry(w, K5, set), at(150, 1)))[0].name;
+    ok('7 a Double Pro carries its own', /limited lifetime warranty to the owner at the time it is installed, on manufacturing, sturdiness and clogging, including in coniferous areas/.test(n({ doublePro: { include: true } })) && !/T-Rex|prorated/.test(n({ doublePro: { include: true } })));
+    ok('7 no guard or the company\'s own mesh: no Alu-Rex warranty', !/Alu-Rex|warranty/i.test(n({}) + job(go(w, entry(w, PACK), at(150, 1)))[0].name)); }
+  ok('the guards package makes no maintenance-free promise', /so the new gutters need less cleaning\./.test(w.JobTemplates.get(PACK).description) && !/maintenance-free/i.test(w.JobTemplates.get(PACK).description));
   ok('7 nothing prints at $0', !rows.some((x) => x.total === 0));
   ok('14 no price per foot on it', rows.every((x) => !/LF/.test(x.qty) && ['$11.00', '$6.00', '$4.00', '$2.00'].indexOf(x.rate) === -1), rows);
   ok('7 the parts say Included on the build screen', r.lines.filter((l) => !/^JT GUTTER-JOB/.test(l.code)).every((l) => l.retailTotal === 0 && l.tags.indexOf('in-roof-package') !== -1));
   ok('7 the crew\'s rate is the only cost, with no materials on it', r.totals.materialCost === 0 && r.totals.laborCost === (150 + 60 + 15) * 4 + 150 * 2, [r.totals.materialCost, r.totals.laborCost]);
   ok('7 the one thing not known, for the rep only', /smallest charge for one visit is not on file/.test(JT.get(K5).scopeNotes) && !/smallest charge/.test(JSON.stringify(est)));
-  ok('7 a small job still meets the template\'s own minimum', go(w, entry(w, PART, { 'GTR 5K-AL': { qty: 5 }, count: { qty: 1 } }), at(5, 1)).totals.total === 500);
+  ok('7 a small job still meets the template\'s own minimum', go(w, entry(w, K5, { 'GTR 5K-AL': { qty: 5 }, count: { qty: 1 } }), at(5, 1)).totals.total === w.JobTemplates.get(K5).minJobCharge);
   const server = require(path.join(ROOT, 'functions', 'customer-estimate-rows.js'));
   ok('14 the server prints the same rows', JSON.stringify(server.buildDisplayRows(est)) === JSON.stringify(rows));
   ok('9 the company sends no crew of its own on it', JT.dayRateFloor(r).on === false);
@@ -206,7 +219,7 @@ const w = boot(true);
     ok('2 6-inch agrees, ' + ft, quick(K5, { ft, stories: st, size: 6 }).p.totalCents === cents(entry(w, K6), at(ft, st)) && quick(K6, { ft, stories: st }).p.totalCents === cents(entry(w, K6), at(ft, st)));
     ok('2 T-Rex agrees, ' + ft, quick(K5, { ft, stories: st, size: 6, guards: 'trex' }).p.totalCents === cents(entry(w, K6, { trex: { include: true } }), at(ft, st)));
     ok('2 mesh on 6-inch agrees, ' + ft, quick(K5, { ft, stories: st, size: 6, guards: 1 }).p.totalCents === cents(entry(w, PACK, SIX), at(ft, st)));
-    ok('2 partial run and new construction agree, ' + ft, quick(NEW, { ft, stories: st }).p.totalCents === cents(entry(w, NEW), at(ft, st)) && quick(PART, { ft, stories: st }).p.totalCents === cents(entry(w, PART, { 'GTR 5K-AL': { qty: ft } }), at(ft, st)));
+    ok('2 new construction agrees, ' + ft, quick(NEW, { ft, stories: st }).p.totalCents === cents(entry(w, NEW), at(ft, st)));
   });
   ok('2 its own count of downspouts and elbows', quick(K5, { ft: 150, stories: 1, drops: 8, elb: 2 }).p.totalCents === cents(entry(w, K5, { count: { qty: 8 }, elbows: { qty: 16 } }), at(150, 1)));
   const sx = quick(K5, { ft: 150, stories: 1, size: 6, guards: 1 }).s.words[PACK];
@@ -218,7 +231,7 @@ const w = boot(true);
 
   // ── reopened, and the screens around it ──────────────────────────────────
   // Reopened after the switch went off and the prices changed, then edited: still the price it was quoted at.
-  const before = go(w, entry(w, K5, { trex: { include: true } }), at(150, 1));
+  const before = go(w, entry(w, K5, { trex: { include: true } }), Object.assign({ taxOn: false }, at(151, 1)));
   const doc = Object.assign(w.JobTemplates.buildEstimatePayload(before, { name: 'ZZ Test' }), { id: 'est_zz' });
   const w2 = boot(false, { sell: {}, cost: {} }), T = w2.EstimateV2UI._test;
   w2._estimates = [doc];
@@ -294,7 +307,7 @@ const w = boot(true);
   ok('a rep sees no figure on it', !/data-gsp=/.test(SET.bodyHtml()) && !/\$/.test(SET.bodyHtml()));
 
   // ── no figure of the company's in the public files ───────────────────────
-  const files = ['gutter-sub-plus.js', 'gutter-sub-plus-settings.js'].map(read).join('\n');
+  const files = ['gutter-sub-plus.js', 'gutter-sub-plus-settings.js'].map(read).join('\n').replace('prorated: 100% through year 10', 'prorated through year 10');
   ok('14 no price or rate in the files', !/\$\s?[1-9]|(sell|cost|price|rate)\w*['"]?\s*[:=]\s*\d*[1-9]/i.test(files), (files.match(/\$\s?[1-9].{0,30}|(sell|cost|price|rate)\w*['"]?\s*[:=]\s*\d*[1-9].{0,20}/i) || [])[0]);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -159,7 +159,7 @@
   var DROPS = { k: 'drops', label: 'Downspouts', d: 0, options: [[0, 'Work it out'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10']] };
   var ELBOWS = { k: 'elb', label: 'Elbows on each downspout', d: 3, options: [[2, '2'], [3, '3'], [4, '4']] };
   var GUARDS = { k: 'guards', label: 'Guards on top', d: 0, options: [[0, 'No'], ['trex', 'T-Rex'], ['doublePro', 'Double Pro'], [1, 'Micro mesh']] };
-  var FULL_GUTTERS = /^jt_gi_(k5_seamless_full|k6_oversize|gutters_guards_package|new_construction|partial_run_60)$/;
+  var FULL_GUTTERS = /^jt_gi_(k5_seamless_full|k6_oversize|gutters_guards_package|new_construction)$/;
   var WHOLE_JOB = 'jt_gi_k5_seamless_full', SIX_INCH = 'jt_gi_k6_oversize', WITH_MESH = 'jt_gi_gutters_guards_package';
   // The gutter question list while the switch is on, or null.
   function gutterJob(id) {
@@ -358,7 +358,7 @@
         out.gutters = out.gutters || {};
         out.gutters[tid] = { size: six ? 6 : 5, guard: a.guards };
         w.name = GSP.sizeWords(tpl.name, six ? 6 : 5);
-        w.text = GSP.sizeWords(tpl.description, six ? 6 : 5) + (GSP.GUARD[a.guards] ? ' With ' + GSP.GUARD[a.guards].name + 's.' : '');
+        w.text = GSP.sizeWords(tpl.description, six ? 6 : 5) + (GSP.GUARD[a.guards] ? ' With ' + GSP.GUARD[a.guards].name + 's. ' + GSP.GUARD[a.guards].warranty : '');
       } else if (/^jt_gi_(k5|gutters)/.test(tid)) {
         // Feet of gutter: every run and part of it grows with the feet, the visit does not.
         (tpl.items || []).forEach(function (it, i) {

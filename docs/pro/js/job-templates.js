@@ -1881,7 +1881,7 @@
       permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
-      roundTo: settings.roundTo,
+      roundTo: totals.roundTo || settings.roundTo,
       ratesNote,
       // The full gutter jobs behind the gutter line, for the company's eyes, or absent.
       ...(subPlus && subPlus.jobs.length ? { gutterSubPlus: { templates: subPlus.templates, costCents: subPlus.costCents || 0, rows: subPlus.rows } } : {}),
