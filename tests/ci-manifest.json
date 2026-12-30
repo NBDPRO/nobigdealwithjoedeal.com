@@ -757,6 +757,7 @@
     "tracker-readiness-checkin-2026-10-23.test.js",
     "tracker-sunday-targets-2026-10-23.test.js",
     "tracker-exercise-notes-2026-10-23.test.js",
+    "portal-gutter-jobs-2026-12-30.test.js",
     "tracker-queue-purge-2026-10-23.test.js",
     "tracker-eod-review-2026-10-22.test.js",
     "tracker-business-tile-2026-10-23.test.js",

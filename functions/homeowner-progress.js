@@ -183,6 +183,8 @@ function _proven(key, c) {
   if (c.behind === 'finished' || c.behind === 'day_passed') return true;
   // On the calendar with nothing signed: there may have been no visit or quote either.
   if (c.behind === 'scheduled') return false;
+  // A quote is on the page and the stage never moved: a quote can go out before a visit, so the visit needs its own proof.
+  if (c.behind === 'quoted') return key !== 'inspection' || c.visited;
   return key === 'inspection' || key === 'estimate';
 }
 
@@ -211,6 +213,8 @@ function _lastDay(L) {
  * the CRM stage is never changed from here, and `behind` lets the CRM warn:
  * @param {boolean}  [opts.signed]    a contract, an estimate or a deal on this job is signed
  * @param {string}   [opts.today]     YYYY-MM-DD in the company's zone; without it no date counts as passed
+ * @param {boolean}  [opts.quoted]    an estimate or proposal is on the customer's page (portal-booking.js quoteOnPage)
+ * @param {boolean}  [opts.visited]   an at-home appointment on this job has been and gone
  * @param {object}   [opts.estimate]  the estimate on the card, for the kind of work
  * @param {object}   [opts.work]      job-words.js workFor(), when the caller has it
  * @returns {{currentKey, currentIndex, currentLabel, currentBlurb, pending,
@@ -265,6 +269,7 @@ function resolveHomeownerProgress(lead, opts) {
     else if (early && dayAhead) { behind = o.signed === true ? 'signed' : 'scheduled'; base = 'scheduled'; }
     else if (early && billed) { behind = 'billed'; base = 'payment'; }
     else if (early && o.signed === true) { behind = 'signed'; base = 'signed'; }
+    else if (base === 'inspection' && o.quoted === true) { behind = 'quoted'; base = 'estimate'; }
     else if (!early && base !== 'build' && dayPassed) behind = 'day_passed';
     current = base;
   }
@@ -295,9 +300,10 @@ function resolveHomeownerProgress(lead, opts) {
     let state = i < ci ? 'done' : (i === ci ? 'current' : 'upcoming');
     // Warranty paperwork is not issued on every job (repairs, gutters). Once
     // the job is past it, a missing cert is skipped, not shown as done.
-    if (s.key === 'warranty' && state === 'done' && !warrantyOnFile) state = 'skipped';
+    // On those jobs it is not promised ahead either: it joins the list once one is on file (J-135 A6).
+    if (s.key === 'warranty' && state !== 'current' && !warrantyOnFile && (state === 'done' || !work.build)) state = 'skipped';
     // The stage was not kept up: tick off only what the records show happened.
-    if (behind && state === 'done' && !_proven(s.key, { behind, unsigned })) state = 'skipped';
+    if (behind && state === 'done' && !_proven(s.key, { behind, unsigned, visited: o.visited === true || !notInspected })) state = 'skipped';
     return { key: s.key, label: behind === 'billed' && s.key === 'payment' ? s.any : _label(s, work), state };
   });
   const total = steps.filter((s) => s.state !== 'skipped').length;

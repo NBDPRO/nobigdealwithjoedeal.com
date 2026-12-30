@@ -132,8 +132,7 @@
   }
   /* A pale emoji (💬 📄 📨) at 10px was nearly invisible on a white card. */
   .card-label .ci { font-size: 15px; letter-spacing: 0; vertical-align: -1px; filter: drop-shadow(0 0 .5px rgba(26,48,87,.95)) drop-shadow(0 0 .5px rgba(26,48,87,.6)); }
-  #livePill { transition: opacity .5s; }
-  @media (max-width: 767px) { #livePill.live-quiet { opacity: 0; } }
+  #livePill { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 500; letter-spacing: .04em; pointer-events: none; }
   .card-title {
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-xl);
@@ -209,7 +208,7 @@
   .btn-ghost:hover { background: var(--nbd-orange-soft); }
   .cal-embed {
     width: 100%;
-    height: 680px;
+    height: 980px;   /* until Cal.com says how tall it is (portal.js _fitCalendar) */
     border: 1px solid var(--nbd-line);
     border-radius: var(--nbd-radius-lg);
     background: #fff;
@@ -501,6 +500,9 @@
   .ph-viewer-full{ color:#fff; font-size:14px; text-decoration:underline; min-height:44px; display:inline-flex; align-items:center; }
   .ph-viewer-close, .ph-viewer-nav button{ background:rgba(255,255,255,.12); color:#fff; border:0; border-radius:999px; min-width:44px; min-height:44px; font-size:22px; cursor:pointer; }
   .ph-viewer-stage{ flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; padding:0 8px; }
+  .ph-viewer-wait, .ph-viewer-bad{ display:none; margin:0; font-size:15px; }
+  .ph-viewer-stage[data-photo="loading"] .ph-viewer-wait, .ph-viewer-stage[data-photo="failed"] .ph-viewer-bad{ display:block; }
+  .ph-viewer-stage:not([data-photo="shown"]) .ph-viewer-img{ display:none; }
   .ph-viewer-img{ display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; touch-action:pan-y; -webkit-user-select:none;user-select:none; }
   .ph-viewer-nav{ display:flex; justify-content:space-between; padding:10px 14px 18px; }
   .care-plan-list{ margin: var(--nbd-space-2) 0 var(--nbd-space-3); padding-left: 1.2em; line-height:1.5; }

@@ -415,47 +415,26 @@ test.describe('phone portal: the project page @shard3 @phoneportal', () => {
     }
   });
 
-  // homeowner#13 — the Live pill took taps meant for the controls under it
-  // and drew on top of the document viewer.
-  test('the Live pill lets taps through and sits under the document viewer', async ({ page }) => {
+  // homeowner#13, then J-135 A21 — the Live pill floated in the corner: it took taps meant for the controls under
+  // it, drew on top of the document viewer, and covered the words of whatever scrolled past. It sits in the header now.
+  test('the Live label is in the header and covers nothing, wherever the page is scrolled', async ({ page }) => {
     await openPortal(page, 'complete');
     await page.waitForSelector('#livePill');
-    for (const width of [412, 360]) {
+    for (const width of [412, 360, 320]) {
       await page.setViewportSize({ width, height: 860 });
-      // Put "Choose a photo" right under the pill, then tap the pill where
-      // it overlaps the button (the pill hangs past the button's right end,
-      // so its own centre is on the card edge).
-      const at = await safeEvaluate(page, () => {
-        const btn = document.getElementById('cuh-pick');
-        const pill = document.getElementById('livePill').getBoundingClientRect();
-        const b = btn.getBoundingClientRect();
-        window.scrollBy(0, (b.top + b.height / 2) - (pill.top + pill.height / 2));
-        window.__pickTaps = 0;
-        if (!window.__pickCounted) {
-          btn.addEventListener('click', () => { window.__pickTaps++; });
-          window.__pickCounted = true;
-        }
-        const p = document.getElementById('livePill').getBoundingClientRect();
-        const r = btn.getBoundingClientRect();
-        return { x: (p.left + Math.min(p.right, r.right)) / 2, y: p.top + p.height / 2 };
+      const m = await safeEvaluate(page, () => {
+        const pill = document.getElementById('livePill');
+        window.scrollTo(0, 0);
+        const p = pill.getBoundingClientRect(), n = document.getElementById('heroCompany').getBoundingClientRect();
+        const top = { inHead: !!pill.closest('.hero-mark'), fixed: getComputedStyle(pill).position, clear: p.left >= n.right - 0.5 || p.top >= n.bottom, right: p.right, over: document.documentElement.scrollWidth - innerWidth };
+        window.scrollTo(0, 1e6);
+        top.gone = pill.getBoundingClientRect().bottom < 0;
+        return top;
       });
-      await page.waitForTimeout(200);
-      const top = await safeEvaluate(page, ([x, y]) => { const h = document.elementFromPoint(x, y); return h && (h.closest('#cuh-pick') ? 'cuh-pick' : h.id || h.tagName); }, [at.x, at.y]);
-      expect(top, `${width}px: under the pill, the button is what a tap hits`).toBe('cuh-pick');
-      await page.touchscreen.tap(at.x, at.y);
-      expect(await page.evaluate(() => window.__pickTaps), `${width}px: a tap on the pill reaches "Choose a photo"`).toBe(1);
+      expect(m, `${width}px`).toMatchObject({ inHead: true, fixed: 'static', clear: true, gone: true });
+      expect(m.right, `${width}px: on screen`).toBeLessThanOrEqual(width);
+      expect(m.over, `${width}px: nothing wider than the page`).toBeLessThanOrEqual(0);
     }
-    await page.locator('.portal-doc-view').first().tap();
-    await page.waitForSelector('.doc-modal-overlay.open', { timeout: 10_000 });
-    const onTop = await safeEvaluate(page, () => {
-      const p = document.getElementById('livePill').getBoundingClientRect();
-      const pill = document.getElementById('livePill');
-      pill.style.pointerEvents = 'auto'; // measure stacking, not hit-transparency
-      const hit = document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2);
-      pill.style.pointerEvents = '';
-      return hit && hit.closest('#livePill') ? 'pill' : 'viewer';
-    });
-    expect(onTop, 'the open document viewer covers the pill').toBe('viewer');
   });
 
   // homeowner#7's sibling on this page: the document viewer printed the
