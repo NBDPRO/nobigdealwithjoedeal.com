@@ -43,3 +43,24 @@ Tests: `tests/layout-profit-2026-12-27.test.js`, painted in `tests/layouts-visua
 ## 2026-12-27, first live check
 
 On the live site it once sat on "Still loading" with a good connection. It asked for payments a single time, and that answer can be dropped: a cold connection, or the company landing on the login while the read is out (collected-revenue.js holds rows per login, company and role). It now asks again every 3 seconds until the payments are held, and reads the costs again when the login's company or role changes. A read that failed still says so and offers Retry.
+
+## 2026-12-29, one job as a stack (flag `jobProfitStack`, off)
+
+With the flag on for the owner's login, a job opened on this screen reads top to bottom instead of planned and spent bars.
+Every row opens to the records behind it. Files: `layouts/job-stack-logic.js` (rules), `layouts/job-stack.js` (screen),
+fetched the first time a job is opened. Flag off: no new file, no new read, the same screen.
+
+- **Money in**: signed estimate + change orders approved in writing + approved supplements = the approved total, by the
+  rules that bill it (`changeOrderPlan`, `supplementApprovalOk`, the server's `planSupplementInvoice`; the suite checks both
+  give the same cents). If the invoices bill more, they win, on their own line. What isn't approved is listed, not counted.
+  Collected is `collectedByLead`, as on Money and Reports.
+- **Money out**: the logged costs by kind, with the missing ones marked on their row. Card fees are `stripeLedger.feeCents`, the
+  fee on Stripe's own balance transaction, which `stripe-ledger.js` already saves. No fee on record reads "Not recorded".
+  A fee also logged as a Stripe cost comes off once.
+- **What's left**: so far (collected minus spent), and when all of it is in (approved total minus planned costs, whatever ran
+  over at what it cost). Both in dollars and as a percent of the approved total. Unknown says why.
+- **Crew days on the job**: `companies/{id}/crewDays`: date, crew or sub name, people, full or half day. A count beside the
+  estimate's planned days; at the company's own crew day rates when set, as a check that is in no total. No hours, no
+  location, no clock: the crews are subcontractors. Rules: the solo owner, company_admin and manager, like `subJobs`.
+
+Tests: `tests/job-profit-stack-2026-12-29.test.js`; the rule in `tests/firestore-rules.sub-jobs.test.js`.

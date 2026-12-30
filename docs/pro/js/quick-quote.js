@@ -363,7 +363,9 @@
       var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
       rec.leadId = window._customerId || null;
       rec.updatedAt = window.serverTimestamp();
+      var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
+        if (ER) prev = await ER.beforeSave(s.estId);
         await window.updateDoc(ref, QQ.updatePatch(rec, s.savedMoney));
       } else {
         rec.userId = u.uid;
@@ -373,6 +375,7 @@
         await window.setDoc(ref, rec);
         s.estId = ref.id;
       }
+      if (ER) ER.afterSave({ id: ref.id, prev: prev, next: rec });
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
       toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents)

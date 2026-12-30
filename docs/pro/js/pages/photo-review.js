@@ -426,6 +426,13 @@ async function handleChipTap(photoId, field) {
   }
 }
 
+// A finished job's photos are locked (functions/job-lock.js): say that, not "insufficient permissions".
+function whyNot(ids, e) {
+  return ids.some((id) => (state.photosById.get(id) || {}).jobLock)
+    ? 'This job is closed and paid, so its photos are locked. An owner or manager can unlock it on the customer page. New photos can still be added.'
+    : ((e && e.message) || 'try again');
+}
+
 async function updatePhotoField(photoId, field, value) {
   try {
     const patch = {};
@@ -439,7 +446,7 @@ async function updatePhotoField(photoId, field, value) {
     await updateDoc(doc(db, 'photos', photoId), patch);
   } catch (e) {
     console.warn('updatePhotoField failed:', e.message);
-    showToast('Save failed — ' + e.message);
+    showToast('Save failed — ' + whyNot([photoId], e));
   }
 }
 
@@ -481,7 +488,7 @@ document.getElementById('prBulkDelete').addEventListener('click', async () => {
     clearSelection();
     showToast('Deleted ' + ids.length + ' photos');
   } catch (e) {
-    showToast('Delete failed: ' + e.message);
+    showToast('Delete failed: ' + whyNot(ids, e));
   }
 });
 // NEW-D31 (2026-09-02): PortalLinkHelpers.copyForLead resolves its URL
@@ -595,7 +602,7 @@ async function applyPickerChoice(value) {
       showToast('Saved ' + FIELD_TITLE[field]);
     }
   } catch (e) {
-    showToast('Save failed: ' + e.message);
+    showToast('Save failed: ' + whyNot(ids, e));
   }
 }
 
