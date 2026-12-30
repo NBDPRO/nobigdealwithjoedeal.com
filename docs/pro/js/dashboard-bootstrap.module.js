@@ -908,7 +908,8 @@
     const id = leadId;
     const estimates = (window._estimates || []).filter(e => e && (e.leadId === leadId || e.customerId === leadId));
     const photoBag = (window._photoCache && window._photoCache[leadId]) || [];
-    const est = estimates.length > 0 ? estimates[0] : null;
+    // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js): the next one is used.
+    const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.pickState?.(e)?.open) || null;
     // Job Template estimates (2026-09-25) carry a job-type warranty and no
     // tier; null for every other estimate, which keeps its tier wording.
     const _rowsApi = window.NBDCustomerEstimateRows;

@@ -402,6 +402,27 @@ async function actionSend(deps, decoded, body) {
   return { ok: true, from: sender.from, to: sentTo, canary: sentTo.toLowerCase() !== to.toLowerCase() };
 }
 
+/**
+ * The customer said which option they want, by phone or in person, or changed it before signing. The
+ * price on the button comes along, so a quote someone changed meanwhile is refused. Nothing is sent.
+ */
+async function actionPick(deps, decoded, body) {
+  const ctx = await loadContext(deps, decoded, body.quoteId);
+  if (!TO.read(ctx.quote) || TO.IDS.indexOf(body.optionId) === -1 || !Number.isInteger(body.cents)) throw new QuoteError(400, 'bad_request', 'That option is not on this quote. Close it and open it again.');
+  let on = false;
+  try { on = await flagForUid(deps.db, decoded.uid, { strict: true, flag: TO.FLAG }); } catch (_) {
+    throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was saved. Try again in a moment.');
+  }
+  if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
+  try {
+    const r = await deps.staffPick(deps.db, { estimateId: body.quoteId, leadId: ctx.quote.leadId, optionId: body.optionId, cents: body.cents, uid: decoded.uid, profile: ctx.profile, nowMs: deps.now() });
+    return { ok: true, picked: { id: body.optionId, name: r.option.name, cents: r.option.cents }, jobValueSet: r.jobValueSet === true, held: r.held || '', repeat: r.repeat === true };
+  } catch (e) {
+    if (e && e.answer) throw new QuoteError(e.answer.status, e.answer.body.code, e.answer.body.error);
+    throw e;
+  }
+}
+
 async function handle(deps, decoded, body) {
   if (!decoded) throw new QuoteError(401, 'unauthorized', 'Sign in again.');
   // A view-only account changes nothing here: preview stores a PDF, link
@@ -412,6 +433,7 @@ async function handle(deps, decoded, body) {
   if (b.action === 'preview') return actionPreview(deps, decoded, b);
   if (b.action === 'link') return actionLink(deps, decoded, b);
   if (b.action === 'send') return actionSend(deps, decoded, b);
+  if (b.action === 'pick') return actionPick(deps, decoded, b);
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
@@ -483,6 +505,7 @@ exports.quickQuote = onRequest({
       const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
       try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
     },
+    staffPick: (...a) => require('./two-option-pick').staffPick(...a),
     customerPage: async ({ leadId, lead, estimateId, uid, validThrough }) => {
       try {
         const days = Math.ceil((Date.parse(validThrough + 'T12:00:00Z') - Date.now()) / 86400000) + 7;

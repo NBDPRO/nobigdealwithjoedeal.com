@@ -461,6 +461,20 @@
     return isFinite(n) ? n : 0;
   }
 
+  /**
+   * A quote with two options (two-option-logic.js, which holds the rules; J-135, 2026-12-30), for the lists.
+   * Not picked yet it has no price of its own, so a list says "$9,000 or $1,200" where the total goes.
+   * -> { open, prices, note } or null for every other estimate.
+   */
+  function pickState(est) {
+    const t = est && est.type === 'quick_quote' && est.quickQuote && est.quickQuote.twoOptions;
+    if (!t || !Array.isArray(t.options) || t.options.length !== 2) return null;
+    const p = t.picked;
+    if (p && (p.id === 'a' || p.id === 'b')) return { open: false, prices: '', note: 'Picked: ' + String(p.name || '') };
+    const usd = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', c % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
+    return { open: true, prices: t.options.map((o) => usd(o && o.cents)).join(' or '), note: 'Waiting on their pick' };
+  }
+
   function estimateName(est) {
     if (!est) return 'Estimate';
     return est.title || est.name || est.addr || 'Estimate';
@@ -1093,6 +1107,7 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    pickState: pickState,
     isJunkEstimate: isJunkEstimate,
     partitionEstimates: partitionEstimates,
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,

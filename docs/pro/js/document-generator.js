@@ -208,6 +208,32 @@ window.NBDDocGen = {
   },
 
   /**
+   * No contract while a quote has two options and no pick (J-135, 2026-12-30; the server refuses too, functions/two-option-gate.js).
+   * Its price would be the job value from before the quote, or none. A quote with a price on file, the primary one, is fine.
+   * -> the words to refuse it with, or ''.
+   */
+  async _pickGate(type, data) {
+    if ((data && data._isBlankPreview) || ['contract', 'proposal', 'work_authorization'].indexOf(type) === -1) return '';
+    const R = window.NBDCustomerEstimateRows;
+    const leadId = (data && (data.leadId || (data.customer && data.customer.id))) || window._customerId || null;
+    if (!leadId || !R || typeof R.pickState !== 'function') return '';
+    const all = {};
+    [window._estimates, window._customerEstimates].forEach((list) => (list || []).forEach((e) => { if (e && e.id && e.leadId === leadId && !e.deleted) all[e.id] = e; }));
+    const rows = Object.keys(all).map((k) => all[k]);
+    const open = rows.filter((e) => (R.pickState(e) || {}).open);
+    if (!open.length) return '';
+    const lead = [window._currentLead, window._leadDoc].concat(window._leads || []).find((l) => l && l.id === leadId) || {};
+    const primary = lead.primaryEstimateId ? all[lead.primaryEstimateId] : null;
+    if (primary && R.estimateValue(primary) > 0) return '';
+    // They may have picked since this page loaded. The price in hand is then still the old one.
+    try {
+      const s = await window.getDoc(window.doc(window.db, 'estimates', open[0].id));
+      if (s && s.exists() && (R.pickState(s.data()) || {}).open === false) return 'The customer just picked an option on this quote. Reload the page, so the contract carries that price.';
+    } catch (_) { /* unreadable: still not picked, as far as this page knows */ }
+    return 'This quote still has two options, and no one has picked. Record the pick on the quote first, so the contract carries the right price.';
+  },
+
+  /**
    * Client side of the re-roof gate (UX only: functions/attic-gate.js decide() is the gate). A re-roof contract is
    * not generated for signing until the signed attic form, the signed not-inspected page or an owner override exists.
    * What the browser cannot read (an override it may not list) counts as "unknown", never as a refusal: the server decides.
@@ -1025,6 +1051,8 @@ window.NBDDocGen = {
 
     // Phase 3 (flag docAtticAckV1, default OFF): a re-roof contract is not generated for signing until the attic form is
     // signed (the server is the gate); the warranty certificate reads the signed result for its WAR-2 attic line.
+    const _unpicked = await this._pickGate(type, data);
+    if (_unpicked) { if (typeof showToast === 'function') showToast(_unpicked, 'error'); return; }
     if (!(await this._atticGate(type, data))) return;
     if (type === 'warranty_certificate') await this._atticWarrantyLine(data);
 

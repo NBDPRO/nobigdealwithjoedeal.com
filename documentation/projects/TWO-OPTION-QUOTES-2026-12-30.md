@@ -25,6 +25,7 @@ every total, the house payment terms for that price, and what is included on the
 | `docs/pro/js/two-option-page.js` | the two options on the customer's quote page (`estimate-view.html`) |
 | `tests/two-option-quotes-2026-12-30.test.js` | setup, paper and price checks |
 | `tests/two-option-pick-2026-12-30.test.js` | the pick, the contract block, the page, the email |
+| `tests/two-option-crm-2026-12-30.test.js` | the lists, a pick told by phone, the contract stop in the browser, the timeline |
 
 ```
 quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, name, cents, atMs, by, uid },
@@ -47,6 +48,15 @@ quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, 
 The project page shows "$X or $Y" until then. With the switch off, a quote already sent still shows both options and says to call.
 
 **Before switching it on:** the link is the customer portal's, so the portal has to be live, retested and OK'd by Joe first.
+
+## In the CRM
+
+- **Lists** say "$9,000 or $1,200" where the total goes, and "Waiting on their pick" or "Picked: ..." (`pickState` in
+  `customer-estimate-rows.js`). It can't be made the primary estimate until it is picked. The pick does that itself.
+- **Told by phone:** the Quick Quote sheet has a button for each option on a sent quote. It asks first, and the server records it
+  (`quickQuote` action `pick`) at the price on the button. Before signing, "Switch to ..." changes it.
+- **Papers:** the contract, proposal and work authorization stop with the reason while nothing is picked. A page opened before the
+  pick is told to reload, because it still holds the old price. Other papers use the customer's next estimate.
 
 ## Choices made
 

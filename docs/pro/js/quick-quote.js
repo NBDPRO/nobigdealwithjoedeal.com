@@ -257,6 +257,8 @@
     body.appendChild(cust);
 
     var TOE = window.NBDTwoOptionEditor;
+    // Saved with two options: who picked what, or the buttons to record a pick told by phone.
+    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, record: recordPick }));
     if (TOE && !s.picked && (s.two || twoFlag()) && !(s.paidCents > 0)) {
       body.appendChild(TOE.kindSwitch(!!s.two, function (two) {
         if (two && window.NBDTwoOptions.insuranceJob(s.lead, window.NBDJurisdiction)) { toast(window.NBDTwoOptions.INSURANCE, 'warn'); return; }
@@ -495,6 +497,8 @@
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
       s.hadTwo = !!s.two || !!s.picked;
+      if (!s.picked) s.savedTwo = s.two ? TO.read(rec) : null;
+      s.opened = snap();
       toast('Quote saved: ' + (s.two ? TO.priceWords(model) : QQ.fmtCents(model.totals.baseTotalCents))
         + (repriced ? '. The customer already paid ' + QQ.fmtCents(s.paidCents) + ' on the earlier price.' : ''), repriced ? 'warn' : 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
@@ -517,6 +521,28 @@
       if (now && window.NBDTwoOptions.isPicked(now)) throw new Error('the customer picked an option while this was open. Close it and open the quote again to see their pick.');
       tx.update(ref, patch);
     });
+  }
+
+  // What was typed in this sheet: a pick goes on the saved quote, so unsaved changes are saved first.
+  function snap() { var s = state; return JSON.stringify([s.two || s.lines, s.options, s.quoteDate, s.validThrough, s.intro, s.photos, s.color, s.scope, s.taxOn, s.taxPct]); }
+  async function recordPick(o, words) {
+    if (window.NBDRole && !window.NBDRole.guard()) return;
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    if (snap() !== state.opened) { toast('Save your changes first, then record the pick.', 'warn'); return; }
+    if (state.picking || (await ask(words)) !== true) return;
+    state.picking = true;
+    var leadId = window._customerId, r = await call({ action: 'pick', quoteId: state.estId, optionId: o.id, cents: o.cents });
+    state.picking = false;
+    if (!r.ok) { toast(r.status ? r.error : 'No connection, so this may not have saved. Open the quote again to check.', 'error'); return; }
+    if (r.data.jobValueSet) {
+      var v = { jobValue: o.cents / 100, primaryEstimateId: state.estId }, jv = document.getElementById('infoJobValue');
+      [window._currentLead, window._leadDoc].forEach(function (l) { if (l) Object.assign(l, v); });
+      if (jv) jv.textContent = '$' + v.jobValue.toLocaleString();
+    }
+    close();
+    toast('Pick recorded: ' + o.name + ', ' + QQ.fmtCents(o.cents) + (r.data.held ? '. The job value stayed as it was, because other work on this job is signed or out to be signed.' : ''), 'success');
+    if (typeof window.loadEstimates === 'function') { try { await window.loadEstimates(leadId); } catch (_) { /* list refresh is best-effort */ } }
+    if (typeof window.loadTimeline === 'function') { try { await window.loadTimeline(leadId, window._leadDoc); } catch (_) { /* same */ } }
   }
 
   // ── server calls ───────────────────────────────────────────────────────
@@ -686,13 +712,14 @@
     var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
     if (twoSaved(rec)) {
       var was = window.NBDTwoOptions.read(rec);
-      Object.assign(from, { two: window.NBDTwoOptionEditor.fromRecord(rec), picked: was && was.picked, hadTwo: true });
+      Object.assign(from, { two: window.NBDTwoOptionEditor.fromRecord(rec), picked: was && was.picked, hadTwo: true, savedTwo: was, wasSent: !!(rec.sentAt || rec.sharedWithHomeowner), signed: rec.signatureStatus === 'signed' });
       if (from.two) from.lines = blankRows(3);
     }
     state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
       paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, ky: kyFor(lead) });
     if (!state.quoteDate) state.quoteDate = d.quoteDate;
     if (!state.validThrough) state.validThrough = d.validThrough;
+    state.opened = snap();
     shell();
     renderEditor();
     window.nbdModal.open('qqModal', { static: true });

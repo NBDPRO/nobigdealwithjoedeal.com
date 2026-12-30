@@ -2094,6 +2094,10 @@ async function setPrimaryEstimate(estId) {
   // deal. customer-estimate-rows.js is loaded on customer.html; the inline
   // fallback mirrors its ladder so a missing script can't resurrect the $0 write.
   const _rowsApi = window.NBDCustomerEstimateRows || {};
+  if (_rowsApi.pickState?.(est)?.open) {   // no price to make the job value until they pick
+    if (typeof showToast === 'function') showToast('This quote is waiting on the customer\u2019s pick. It becomes the primary estimate when they pick.', 'info');
+    return;
+  }
   const newVal = typeof _rowsApi.estimateValue === 'function'
     ? _rowsApi.estimateValue(est)
     : Number(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount) || 0;
@@ -2283,6 +2287,7 @@ async function loadEstimates(leadId) {
       const dateStr = _ed ? new Date(_ed[0], _ed[1] - 1, _ed[2]).toLocaleDateString()
         : (est.createdAt?.toDate ? est.createdAt.toDate().toLocaleDateString() : '—');
       const isPrimary = primaryId && String(est.id) === String(primaryId);
+      const pickInfo = window.NBDCustomerEstimateRows?.pickState?.(est) || null;   // a quote with two options
       const primaryControl = isPrimary
         ? '<span class="nbd-est-primary-badge cbx-primary-badge">★ Primary</span>'
         : `<button class="nbd-est-primary cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Make this the lead&#39;s primary estimate">☆ Make primary</button>`;
@@ -2290,7 +2295,7 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.note) : ''}</div>
             ${(() => {
               // The valid-through date prints once (J-006 SWP-018): the record
               // flags line under the date shows it, with "(expired)" when past,
@@ -2301,7 +2306,7 @@ async function loadEstimates(leadId) {
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
-            <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
+            <div class="estimate-amount cbx-amount">${pickInfo && pickInfo.open ? esc(pickInfo.prices) : est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
             <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
             <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
@@ -4351,6 +4356,8 @@ function _reportEstimatePrice(e) {
   const rows = window.NBDCustomerEstimateRows || {};
   const v = typeof rows.estimateValue === 'function' ? rows.estimateValue(e)
     : Number(e.grandTotal != null ? e.grandTotal : e.total != null ? e.total : e.amount) || 0;
+  const pick = typeof rows.pickState === 'function' ? rows.pickState(e) : null;
+  if (pick && pick.open) return pick.prices;
   if (!(v > 0)) return 'Draft';
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 }

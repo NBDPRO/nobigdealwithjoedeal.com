@@ -135,7 +135,7 @@
     deal_accepted: '🎉', remote_signature: '✍️', homeowner_upload: '📎',
     callback_request: '📞', homeowner_callback: '📞', customer_rating: '⭐',
     portal_message_in: '💬', portal_message: '💬', portal_message_out: '💬',
-    agent_inbox: '🤖', call_watch: '📞',
+    agent_inbox: '🤖', call_watch: '📞', quote_option_picked: '☑️',
   };
   function serverIcon(type) { return SERVER_NOTIF_ICONS[type] || '🔔'; }
   const SMS_HREF_RE = /^sms:\+1[0-9]{10}\?&?body=[A-Za-z0-9%._~!*'()-]{1,600}$/;
@@ -398,7 +398,7 @@
         icon:    '📄',
         title:   est.viewedAt ? 'Estimate viewed, no response' : 'Estimate awaiting reply',
         // grandTotal first — estimates store it there, so this read "$0 estimate".
-        text:    `$${Number(est.grandTotal || est.total || est.amount || 0).toLocaleString()} estimate`,
+        text:    ((window.NBDCustomerEstimateRows?.pickState?.(est) || {}).prices || `$${Number(est.grandTotal || est.total || est.amount || 0).toLocaleString()}`) + ' estimate',
         sub:     leadName(lead) + ' · sent ' + relativeTime(sentAt),
         ts:      sentAt,
         href:    `/pro/dashboard.html?tab=estimates&est=${encodeURIComponent(est.id)}`,
