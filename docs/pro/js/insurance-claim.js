@@ -133,7 +133,8 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
    * Advance to next claim stage with optional notes
    * @param {string} leadId - Lead document ID
    * @param {string} notes - Stage transition notes
-   * @returns {Promise} Resolves when Firestore update completes
+   * @returns {Promise<boolean|{hold: string}>} true once written, false when it could not be,
+   *   { hold } when an adjuster step waits for the homeowner's claim date (nothing written)
    */
   async function advanceClaimStage(leadId, notes = '') {
     try {
@@ -156,6 +157,9 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       }
 
       const nextStageId = CLAIM_STAGES[currentIndex + 1].id;
+      // Adjuster steps wait for the homeowner's claim date (J-122, crm-stages.js claimHoldFor).
+      const hold = window.NBDClaimGate ? window.NBDClaimGate.holdFor(lead, { claimStage: nextStageId }) : '';
+      if (hold) return { hold };
       const historyEntry = {
         stage: nextStageId,
         timestamp: new Date().toISOString(),
@@ -540,4 +544,4 @@ ${status.claimNumber ? `<div class="icx-cm">Claim #${_icEsc(status.claimNumber)}
   });
 })();
 
-(function(){if(_NBD_IC_DELEGATE)return;_NBD_IC_DELEGATE=true;document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ic-action]');if(!t)return;if(t.dataset.icAction==='advance'&&window.InsuranceClaim&&window.InsuranceClaim.advanceClaimStage){if(t.disabled)return;t.disabled=true;var leadId=t.dataset.icId;var next=t.dataset.icNext||'';var notesEl=document.getElementById('claim-notes-'+leadId);var notes=notesEl?notesEl.value.trim():'';window.InsuranceClaim.advanceClaimStage(leadId,notes).then(function(ok){t.disabled=false;if(ok&&window.InsuranceClaim&&window.InsuranceClaim.renderClaimWorkflow)window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow',leadId);if(ok&&window.ClaimPanel&&window.ClaimPanel.refresh)window.ClaimPanel.refresh();if(typeof window.showToast==='function'){if(ok)window.showToast('Claim moved to '+(next||'the next stage'),'success');else window.showToast('Could not advance the claim','error');}});}});document.addEventListener('change',function(ev){var c=ev.target.closest&&ev.target.closest('[data-ic-check]');if(!c)return;if(window.InsuranceClaim&&window.InsuranceClaim.updateChecklistItem){window.InsuranceClaim.updateChecklistItem(c.dataset.icLead,c.dataset.icStage,c.dataset.icItem,c.checked);}});})();
+(function(){if(_NBD_IC_DELEGATE)return;_NBD_IC_DELEGATE=true;document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ic-action]');if(!t)return;if(t.dataset.icAction==='advance'&&window.InsuranceClaim&&window.InsuranceClaim.advanceClaimStage){if(t.disabled)return;t.disabled=true;var leadId=t.dataset.icId;var next=t.dataset.icNext||'';var notesEl=document.getElementById('claim-notes-'+leadId);var notes=notesEl?notesEl.value.trim():'';window.InsuranceClaim.advanceClaimStage(leadId,notes).then(function(res){t.disabled=false;var ok=res===true;if(res&&res.hold){if(typeof window.showToast==='function')window.showToast(res.hold,'warning');return;}if(ok&&window.InsuranceClaim&&window.InsuranceClaim.renderClaimWorkflow)window.InsuranceClaim.renderClaimWorkflow('insuranceClaimWorkflow',leadId);if(ok&&window.ClaimPanel&&window.ClaimPanel.refresh)window.ClaimPanel.refresh();if(typeof window.showToast==='function'){if(ok)window.showToast('Claim moved to '+(next||'the next stage'),'success');else window.showToast('Could not advance the claim','error');}});}});document.addEventListener('change',function(ev){var c=ev.target.closest&&ev.target.closest('[data-ic-check]');if(!c)return;if(window.InsuranceClaim&&window.InsuranceClaim.updateChecklistItem){window.InsuranceClaim.updateChecklistItem(c.dataset.icLead,c.dataset.icStage,c.dataset.icItem,c.checked);}});})();
