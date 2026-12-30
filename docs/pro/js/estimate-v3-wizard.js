@@ -556,7 +556,12 @@
     let rates = null;
     try { rates = (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.effectiveTierRates === 'function') ? window.EstimateBuilderV2.effectiveTierRates() : null; } catch (_) { rates = null; }
     rates = rates || cfg.TIER_RATES || {};
-    const rate = (t) => (rates[t]) ? ('$' + rates[t] + '/SQ') : '';
+    // The company's rates were not read: no rate and no price on a card, and why.
+    const B2 = window.EstimateBuilderV2;
+    const ratesUnread = !!(B2 && typeof B2.ratesStop === 'function' && B2.ratesStop());
+    const stop = (a && typeof a.ratesStop === 'function') ? a.ratesStop() : '';
+    if (stop) totals = {};
+    const rate = (t) => (rates[t] && !ratesUnread) ? ('$' + rates[t] + '/SQ') : '';
     const TR = window.NBDTenantRules;
     // GAF or TAMKO (2026-12-22): the V2 builder owns the pick; this only shows it.
     const RS = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
@@ -577,11 +582,11 @@
     // "—", which looks broken. Say what is true instead: tap a package and
     // its total shows (the real tier change re-prices the scope).
     const priced = tiers.filter((t) => typeof totals[t] === 'number').length;
-    const oneAtATime = !empty && priced < 2;
+    const oneAtATime = !empty && !stop && priced < 2;
     const price = (t) => (typeof totals[t] === 'number' || !oneAtATime)
       ? '<span class="v3-tier-price">' + esc(fmtMoney(totals[t])) + '</span>'
       : '<span class="v3-tier-price v3-tier-pending">Tap to price</span>';
-    box.innerHTML = (empty
+    box.innerHTML = (stop ? '<div class="v3-review-hint v3-pkg-one" role="alert" data-v3-rates-off>' + esc(stop) + '</div>' : '') + (empty
       ? '<div class="v3-pkg-empty"><div>Load the roof system to price the packages:</div>' +
           '<div class="v3-kind-row">' +
             '<button type="button" class="v3-big" data-v3-act="preset" data-v3-val="standard-reroof">Standard Reroof</button>' +
