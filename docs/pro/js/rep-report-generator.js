@@ -577,7 +577,7 @@
           </div>
         </div>
         <div class="panel-body">
-          <div style="display:grid;grid-template-columns:1fr;gap:14px;">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px;">
             <!-- Template picker -->
             <div>
               <label style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--m);display:block;margin-bottom:8px;">Template</label>

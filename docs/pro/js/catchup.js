@@ -101,7 +101,46 @@
       D().loadSpend({ force: true }),
       loadProgress(),
     ]);
-    _data = { invs: res[0] || [], expenses: res[1] || [], spend: res[2] || { months: {} } };
+    _data = { invs: res[0] || [], expenses: res[1] || [], spend: res[2] || { months: {} }, papers: await loadPapers(res[0] || []) };
+  }
+  // Change orders on no invoice (flag estimateRecord, estimate-record-logic.js openChangeOrders).
+  const ER = () => (window.NBDEstimateRecord && window.NBDEstimateRecordLogic) || null;
+  const invoicesOf = (id, invs) => invs.filter((i) => i && i.leadId === id);
+  function dueLeads(invs) {
+    const E = ER();
+    return E ? (window._leads || []).filter((l) => l && l.id && !l.deleted && !l.isProspect && N().isSale(l) && E.dueForCheck(l, invoicesOf(l.id, invs))) : [];
+  }
+  async function loadPapers(invs) {
+    const out = {};
+    if (ER() && isOwner()) await Promise.all(dueLeads(invs).map(async (l) => { out[l.id] = await window.NBDEstimateRecord.papers(l.id); }));
+    return out;
+  }
+  function openChangeOrders() {
+    const E = ER(), J = window.NBDJobs;
+    return dueLeads(_data.invs).reduce((all, l) => all.concat(E.openChangeOrders({
+      lead: l, est: (window._estimates || []).find((e) => e && e.id === l.primaryEstimateId) || null, invoices: invoicesOf(l.id, _data.invs),
+      jobs: (J && J.forLead(l.id)) || [{ id: 'j1' }], papers: (_data.papers || {})[l.id],
+    }).map((x) => Object.assign(x, { leadId: l.id, who: leadName(l) }))), []);
+  }
+  function renderOpenChangeOrders() {
+    const list = openChangeOrders();
+    if (!list.length) return '';
+    return '<section class="cu-card" data-cu-open-co><div class="cu-sec-t">Change orders on no invoice (' + list.length + ')</div><ul class="cu-list">' + list.map((x) =>
+      '<li><a class="cu-link" href="/pro/customer.html?id=' + encodeURIComponent(x.leadId) + '">' + esc(x.who) + '</a>: ' + esc(x.label) + (x.cents != null ? ', ' + exact(x.cents) : '') +
+      '<div class="cu-dim cu-small">' + esc(x.why) + '.</div>' + window.NBDEstimateRecord.settleButtons(x) + '</li>').join('') + '</ul>' +
+      '<div class="cu-dim cu-small">Approved work that no bill carries yet. Open the job to make or change its invoice.</div></section>';
+  }
+  /** "Add it to the job": the same write and the same Undo as a change order typed here. */
+  async function settlePaper(b) {
+    const id = b.dataset.lead;
+    const r = await window.NBDEstimateRecord.settle(id, b.dataset.doc, b.dataset.erSettle, async (patch, fresh, label) => {
+      const l = leadById(id); if (!l) return false;
+      CO_FIELDS.forEach((k) => { if (fresh[k] !== undefined) l[k] = fresh[k]; else delete l[k]; });
+      const now = Object.assign({}, fresh, patch), co = now.changeOrders;
+      const wrote = { jobValue: now.jobValue, originalJobValue: now.originalJobValue, count: co.length, lastAt: co[co.length - 1].at, signed: L().signedCount(co) };
+      return writeLead(id, patch, 'Change order ' + label + ' — ' + leadName(l), { kind: 'co', wrote });
+    });
+    toast(r.text, r.patch ? 'success' : 'warning');
   }
   function collectedByLead() {
     const R = window.NBDRevenue;
@@ -531,10 +570,11 @@
     const cos = Ln.changeOrdersOf(l);
     secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
       (cos.length ? '<ul class="cu-list">' + cos.map((c, i) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + (c.signed === true ? ' <span class="cu-dim cu-small">Approved in writing</span>'
-        : ' <button type="button" class="cu-btn" data-cu="co-signed" data-i="' + i + '" data-at="' + esc(c.at) + '" data-cents="' + esc(c.cents) + '" data-id="' + esc(l.id) + '">Mark approved in writing</button>') + '</li>').join('') + '</ul>' : '') +
+        : (ER() ? [['signature', 'Signed'], ['email', 'By email'], ['text', 'By text']] : [['', 'Mark approved in writing']]).map((h) => ' <button type="button" class="cu-btn" data-cu="co-signed"' + (h[0] ? ' data-how="' + h[0] + '"' : '') + ' data-i="' + i + '" data-at="' + esc(c.at) + '" data-cents="' + esc(c.cents) + '" data-id="' + esc(l.id) + '">' + h[1] + '</button>').join('')) + '</li>').join('') + '</ul>' : '') +
       '<div class="cu-row"><input type="text" class="cu-date" data-cu="co-label" maxlength="80" placeholder="What changed" aria-label="Change order description">' +
       '<input type="number" inputmode="decimal" step="0.01" class="cu-date" data-cu="co-amt" placeholder="$ amount (− for a credit)" aria-label="Change order amount in dollars">' +
-      '<label class="cu-small"><input type="checkbox" data-cu="co-both"> Approved in writing</label>' +
+      (ER() ? '<select class="cu-date" data-cu="co-how" aria-label="How it was approved"><option value="">Not approved yet</option><option value="signature">Signed</option><option value="email">Approved by email</option><option value="text">Approved by text</option></select>'
+        : '<label class="cu-small"><input type="checkbox" data-cu="co-both"> Approved in writing</label>') +
       '<button type="button" class="cu-btn" data-cu="add-co" data-id="' + esc(l.id) + '">Add</button></div>' +
       '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record. New invoices and the statement include a change order once it is marked approved in writing (signed by both, or the customer\'s email or text approval that you keep).</div></section>';
     return '<article class="cu-card" data-cu-card="job" data-id="' + esc(l.id) + '">' +
@@ -644,6 +684,7 @@
         tabBtn('spend', 'Thumbtack', sp.covered + '/' + sp.total) +
       '</div>' +
       (last ? '<div class="cu-undo"><span class="cu-undo-t">Last: ' + esc(last.label) + '</span><button type="button" class="cu-btn cu-btn-ghost" data-cu="undo">↶ Undo</button></div>' : '') +
+      (ER() && _tab === 'jobs' ? renderOpenChangeOrders() : '') +
       body +
     '</div>';
   }
@@ -734,6 +775,13 @@
 
   // ── Actions ────────────────────────────────────────────────────────────
   async function onClick(e) {
+    const co = e.target && e.target.closest ? e.target.closest('[data-er-settle]') : null;
+    if (co && co.closest(SCROLL_SEL) && !_busy) {
+      _busy = true;
+      try { await settlePaper(co); } catch (x) { toast('Could not save: ' + ((x && (x.code || x.message)) || 'error'), 'error'); } finally { _busy = false; }
+      render();
+      return;
+    }
     const b = e.target && e.target.closest ? e.target.closest('[data-cu]') : null;
     if (!b || !b.closest(SCROLL_SEL)) return;
     const a = b.dataset.cu;
@@ -861,13 +909,13 @@
         const row = b.parentNode;
         const lab = row.querySelector('[data-cu="co-label"]');
         const amt = row.querySelector('[data-cu="co-amt"]');
-        const both = row.querySelector('[data-cu="co-both"]');
+        const both = row.querySelector('[data-cu="co-both"]'), how = (row.querySelector('[data-cu="co-how"]') || {}).value || '';
         const lead = leadById(id);
         if (!lead || !canWrite()) return;
         // Build on the job as saved now: its price or change orders may have been edited on another page or phone.
         try { await refreshLead(lead, CO_FIELDS); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
-        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now(), !!(both && both.checked));
+        const r = L().addChangeOrder(lead, lab && lab.value, amt && amt.value, Date.now(), !!((both && both.checked) || how), how);
         if (!r.ok) { toast(CO_REFUSED[r.reason] || 'Type the dollar amount', 'error'); return; }
         const co = r.patch.changeOrders;
         const wrote = { jobValue: r.patch.jobValue, originalJobValue: r.patch.originalJobValue, count: co.length, lastAt: co[co.length - 1].at, signed: L().signedCount(co) };
@@ -879,7 +927,7 @@
         if (!lead || !canWrite()) return;
         try { await refreshLead(lead, CO_FIELDS); }
         catch (err) { toast('Could not save: ' + ((err && (err.code || err.message)) || 'error'), 'error'); return; }
-        const r = L().markChangeOrderSigned(lead, Number(b.dataset.i), b.dataset.at, b.dataset.cents, Date.now());
+        const r = L().markChangeOrderSigned(lead, Number(b.dataset.i), b.dataset.at, b.dataset.cents, Date.now(), b.dataset.how);
         if (!r.ok) { toast('The change orders on this job changed. Check the list and tap again.', 'info'); render(); return; }
         const co = r.patch.changeOrders;
         const wrote = { jobValue: lead.jobValue, originalJobValue: lead.originalJobValue, count: co.length, lastAt: co[co.length - 1].at, signed: L().signedCount(co) };

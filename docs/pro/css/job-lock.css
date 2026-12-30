@@ -1,0 +1,11 @@
+/* Finished-job lock (js/job-lock.js). Loaded only when a job has been locked. */
+.jlk { padding: 2px 0 10px; font-size: 12px; color: var(--m, #9ca3af); }
+.jlk-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.jlk-chip { display: inline-block; padding: 3px 9px; border-radius: 10px; border: 1px solid var(--m, #9ca3af); color: var(--t); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.jlk-locked .jlk-chip, .jlk-chip-top { border-color: var(--orange, #BD5728); }
+.jlk-chip-top { margin-left: 8px; vertical-align: middle; }
+.jlk-btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--orange, #BD5728); border-radius: 8px; background: transparent; color: var(--t); font: inherit; font-size: 13px; cursor: pointer; }
+.jlk-btn:disabled { opacity: .6; cursor: default; }
+.jlk-text { margin-top: 4px; }
+.jlk-help { margin-top: 4px; }
+.jlk-help summary { cursor: pointer; }

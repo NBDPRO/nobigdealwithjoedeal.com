@@ -19,6 +19,9 @@
  * (window.NBDDocSendChecks) and functions/doc-send-checks.js, pinned
  * byte-identical after EOL normalisation by tests/clause-evidence-foundation-2026-11-18.test.js.
  * Edit this one, then copy it over.
+ *
+ * The estimate check at the end (J-104) reads a finished ESTIMATE instead of a contract, and only lists
+ * what it finds.
  */
 (function (root, factory) {
   var api = factory();
@@ -214,6 +217,175 @@
     return 'This document cannot be sent or signed yet. ' + gaps.map(function (g) { return g.message; }).join(' ');
   }
 
+  // ═══ The estimate check (J-104, 2026-12-29) ═══
+  // What an ESTIMATE document is read for before the rep opens it: the printed rows and words of the finished
+  // paper, held against the facts the caller passes. Same shape as contractGaps (facts in, a list out), but it
+  // never refuses anything: docs/pro/js/estimate-check.js shows the list and the rep decides. No rate or price
+  // lives here: the company's own saved rates arrive with the facts. Not behind the contract flags.
+
+  // The two locked sentences, exactly as the wording reference has them. Not read from estimate-config.js on
+  // purpose: an edit there that changes the sentence is one of the things this looks for.
+  var LOCKED = {
+    pledge: 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.',
+    finalContract: 'Work will begin only after the homeowner and the contractor sign the final contract.'
+  };
+
+  // Visible text with every numeric entity read too (Handlebars writes ' as &#x27;).
+  function printedText(html) {
+    return visibleText(measured(html)).replace(/&#(x[0-9a-f]+|\d+);/gi, function (m, code) {
+      var n = /^x/i.test(code) ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+      return n > 0 && n <= 0xffff ? String.fromCharCode(n) : m;
+    }).replace(/&mdash;/g, '\u2014').replace(/&ndash;/g, '\u2013').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/[\s\u00a0]+/g, ' ').trim();
+  }
+
+  // "$1,234.50" -> 123450, "\u2212$25.00" -> -2500; null when the cell is not an amount.
+  function amountCents(s) {
+    var m = /^([\u2212-]?)\s*\$\s*([\d,]+(?:\.\d{1,2})?)$/.exec(String(s == null ? '' : s).trim());
+    return m ? (m[1] ? -1 : 1) * Math.round(parseFloat(m[2].replace(/,/g, '')) * 100) : null;
+  }
+
+  /** The table rows of a printed document -> [{ desc, qty, total, cells }]. qty null = no quantity printed. */
+  function printedRows(html) {
+    var body = measured(html);
+    if (body.length > MAX_TEXT) return [];
+    return strip(body, true).split(/<tr\b/i).slice(1).map(function (tr) {
+      var cells = tr.split(/<\/tr>/i)[0].split(/<td\b/i).slice(1).map(function (td) {
+        var inner = td.slice(td.indexOf('>') + 1).split(/<\/td>/i)[0];
+        // A line's name is the bold text at the head of its cell; reasons, notes and flags follow it.
+        var bold = /^\s*<strong>([\s\S]*?)<\/strong>/i.exec(inner);
+        return { text: printedText(inner), name: printedText(bold ? bold[1] : inner) };
+      });
+      var at = -1;
+      cells.forEach(function (c, i) {
+        if (amountCents(c.text) != null || !/[a-z]/i.test(c.name)) return;
+        if (at < 0 || c.name.length > cells[at].name.length) at = i;
+      });
+      if (at < 0) return null;
+      var after = cells.slice(at + 1), qm = after.length ? /^-?[\d,]*\.?\d+/.exec(after[0].text) : null;
+      return { desc: cells[at].name, qty: qm ? parseFloat(qm[0].replace(/,/g, '')) : null,
+        total: after.length ? after[after.length - 1].text : '', cells: cells.length };
+    }).filter(Boolean);
+  }
+
+  // Left at $0 on purpose: the row says so, or it is a size the job does not use ("0 EA").
+  var FREE_RE = /\b(?:included|optional|no charge|no cost|free(?!-?standing))\b/i;
+  function zeroRow(r) {
+    var cents = amountCents(r.total);
+    // The Itemized copy prints a zero price as a dash. A shorter row (a subtotal, a label) is not a line.
+    if (cents !== 0 && !(cents == null && r.total === '\u2014' && r.cells >= 5 && r.qty > 0)) return false;
+    return r.qty !== 0 && !FREE_RE.test(r.desc) && !FREE_RE.test(r.total);
+  }
+
+  var DANGLING = /(?:[,\/&:;\u2014\u2013-]|\b(?:and|or|with|the|of|to|for|a|an|at|by|from|per|including|includes))$/i;
+  // The end of a description is missing: a saved name goes on past it, or it stops mid-thought.
+  function cutOff(desc, names) {
+    var d = String(desc || '').replace(/\s+/g, ' ').trim();
+    if (!d) return false;
+    if (/(?:\u2026|\.\.\.)$/.test(d)) return true;
+    if ((d.match(/\(/g) || []).length > (d.match(/\)/g) || []).length) return true;
+    if (DANGLING.test(d)) return true;
+    var all = (names || []).map(function (n) { return String(n || '').replace(/\s+/g, ' ').trim(); });
+    if (all.indexOf(d) !== -1) return false;
+    // A bracketed catalog note ("(Class 4, ...)") is dropped on purpose, so that is not a cut.
+    return all.some(function (n) { return n.length > d.length && n.indexOf(d) === 0 && !/^\s*[(\[]/.test(n.slice(d.length)); });
+  }
+
+  // Words that only belong on the company's own copies. "Unit price", the Itemized copy's Labor column,
+  // "Overhead", "Profit" and "Replacement Cost Value" are printed for customers on purpose and are not here.
+  var COST_RE = new RegExp('\\b(?:(?:our|my|crew|labou?r|materials?|unit|buy|hard|sub|subcontractor|contractor) costs?'
+    + '|cost (?:basis|to us|price)|(?:supplier|dealer|distributor|wholesale|contractor)(?:\'s)? (?:costs?|prices?|pricing|rates?)'
+    + '|(?:crew|sub|subcontractor) (?:pay|rate)|gross (?:profit|margin)|mark-?ups?|(?:profit|net|our|job) margin|margin (?:floor|percent|%))(?![a-z])', 'i');
+
+  // The words around a hit, cut at whole words.
+  function around(text, m) {
+    var s = m.index > 30 ? text.indexOf(' ', m.index - 30) + 1 : 0, end = m.index + m[0].length;
+    var e = end + 30 < text.length ? Math.max(end, text.lastIndexOf(' ', end + 30)) : text.length;
+    return (s ? '\u2026 ' : '') + text.slice(Math.min(s, m.index), e).trim() + (e < text.length ? ' \u2026' : '');
+  }
+  function perSq(n) { return '$' + (Math.round(Number(n) * 100) / 100).toLocaleString('en-US'); }
+  function short(s) { s = String(s); return s.length > 60 ? s.slice(0, 57).trim() + '...' : s; }
+  function has(text, sentence) { return text.toLowerCase().indexOf(String(sentence).replace(/\s+/g, ' ').trim().toLowerCase()) !== -1; }
+
+  /**
+   * What to look at on one estimate document. f = {
+   *   html | text        the finished paper; rows = its lines when it has no HTML table (the jsPDF export)
+   *   lines              [{ name, costCents, priceCents }] the estimate's own lines
+   *   needs              { pledge, finalContract, entity, email }: what this paper must carry (the last two are the
+   *                      company's own name and address to look for); a blank or missing one is not looked for
+   *   rates              { loaded, rows: [{ label, used, saved }] } per-square rates; null = not a per-square price
+   *   permitNeeded       true | false | null (not answered)
+   *   roofMin            { sq, sqft } when the job was billed at the company's minimum
+   *   known              codes this paper's own template cannot pass yet (nothing the rep can fix)
+   * } -> [{ code, message, note }]   note = tell, don't ask
+   */
+  function estimateFindings(f) {
+    var x = f || {}, out = [], known = x.known || [], needs = x.needs || {};
+    function add(code, message) { out.push({ code: code, message: message, note: known.indexOf(code) !== -1 }); }
+    var source = x.text != null ? x.text : x.html;
+    if (tooLarge(source)) { add('tooLarge', 'This estimate is too large to check. Read it through before it goes out.'); return out; }
+    var text = printedText(source), rows = x.rows || printedRows(x.html);
+    var lines = Array.isArray(x.lines) ? x.lines : [];
+    var names = lines.map(function (l) { return l.name; });
+
+    // 1. a line at $0.00
+    rows.filter(zeroRow).forEach(function (r) {
+      add('zeroLine', '"' + short(r.desc) + '" shows $0.00. Add its price, or put "Included" or "Optional" in its name if that is right.');
+    });
+    // 2. a description with its end missing
+    rows.filter(function (r) { return cutOff(r.desc, names); }).forEach(function (r) {
+      add('cutOff', '"' + short(r.desc) + '" looks cut off. Check the full description.');
+    });
+    // 3. the two locked sentences
+    if (needs.pledge && !has(text, LOCKED.pledge)) add('pledge', 'The warranty sentence is missing or changed. It should read: "' + LOCKED.pledge + '"');
+    if (needs.finalContract && !has(text, LOCKED.finalContract)) add('finalContract', 'The final contract sentence is missing or changed. It should read: "' + LOCKED.finalContract + '"');
+    // 4. the word "matching"
+    var mm = /\bmatching\b/i.exec(text);
+    if (mm) add('matching', 'The word "matching" is on this estimate: "' + around(text, mm) + '" Take it out.');
+    // 5. the price per square against the company's own saved rates
+    if (x.rates) {
+      if (!x.rates.loaded) add('ratesNotLoaded', 'Your saved prices have not loaded, so the price per square could not be checked. Reload the page and open the estimate again.');
+      else (x.rates.rows || []).forEach(function (r) {
+        var used = Number(r.used), saved = Number(r.saved);
+        if (r.used == null || r.saved == null || r.saved === '' || !isFinite(used) || !isFinite(saved)) return;
+        if (Math.round(used * 100) !== Math.round(saved * 100)) {
+          add('tierRate', r.label + ' is priced at ' + perSq(used) + ' a square. Your saved price is ' + perSq(saved) + '. Nothing was changed.');
+        }
+      });
+    }
+    // 6. a permit on a job marked "no permit"
+    if (x.permitNeeded === false) {
+      // Once: the Itemized copy lists the same permit again with its subtotal and its reason.
+      var permit = rows.filter(function (r) { return /\bpermits?\b/i.test(r.desc) && r.qty !== 0; })[0];
+      if (permit) add('permitLine', '"' + short(permit.desc) + '" is on this estimate, but the job is marked as needing no permit. Take the line off, or change the permit answer.');
+      if (/\bwe pull the roofing permit\b|\bpermits included where required\b/i.test(text)) {
+        add('permitWording', 'The standard permit sentence prints, but the job is marked as needing no permit.');
+      }
+    }
+    // 7. who the estimate is from
+    if (needs.entity && !has(text, needs.entity)) add('entity', 'The company legal name (' + needs.entity + ') is not on this estimate.');
+    if (needs.email && !has(text, needs.email)) add('email', 'The company email (' + needs.email + ') is not on this estimate.');
+    // 8. our cost: the words for it, or a line printed at it
+    var cm = COST_RE.exec(text);
+    if (cm) add('costWord', 'This may show a cost or margin the customer should not see: "' + around(text, cm) + '"');
+    rows.forEach(function (r) {
+      var cents = amountCents(r.total);
+      if (!(cents > 0)) return;
+      var same = lines.filter(function (l) { return String(l.name || '').trim() === r.desc; });
+      if (same.length && same.some(function (l) { return l.costCents === cents && l.priceCents !== cents; })
+        && !same.some(function (l) { return l.priceCents === cents; })) {
+        add('costShown', '"' + short(r.desc) + '" is printed at our cost, not at its price.');
+      }
+    });
+    // 9. the minimum, with the roof size it stands on
+    if ((x.roofMin && x.roofMin.sq) || /\bminimum pricing applies\b/i.test(text)) {
+      if (!/\broof size used for this estimate: [\d,.]+ square feet\b/i.test(text)) {
+        add('roofSize', 'Minimum pricing applies, but the roof size used is not on the estimate.');
+      }
+    }
+    return out;
+  }
+
   return {
     CONTRACT_CLASS: CONTRACT_CLASS.slice(),
     isContractClass: isContractClass,
@@ -225,6 +397,11 @@
     visibleText: visibleText,
     placeholdersIn: placeholdersIn,
     contractGaps: contractGaps,
-    describeGaps: describeGaps
+    describeGaps: describeGaps,
+    LOCKED: LOCKED,
+    printedText: printedText,
+    printedRows: printedRows,
+    cutOff: cutOff,
+    estimateFindings: estimateFindings
   };
 });

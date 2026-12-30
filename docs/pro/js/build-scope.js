@@ -18,10 +18,12 @@
  * Kentucky residential codes. The maker's wrapper wins, and the page says so.
  *
  * Fetched only where flag buildScope is on (estimate-v2-ui.js). Exposes window.NBDBuildScope.
+ *
+ * describe() is what the page says; format() draws it. The crew sheet PDF (functions/crew-sheet-pdf.js) prints the same
+ * describe() on the server, from a byte-identical copy of this file: there `window` is the module's own exports.
  */
-(function () {
+(function (window) {
   'use strict';
-  if (typeof window === 'undefined') return;
 
   const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
   const noMoney = (v) => str(v).replace(/ ?\$\s?\d[\d,]*(\.\d+)?/g, '').trim();
@@ -199,15 +201,15 @@
   }
 
   /**
+   * What the page says, with nothing drawn yet.
    * meta: the builder's meta plus build: { estimateId, signedAt, changed, crewSheet, color, access, notes, roofDetails, garage }.
    */
-  function format(estimate, meta) {
+  function describe(estimate, meta) {
     meta = meta || {};
     const EF = window.EstimateFinalization, P = EF && EF.docParts;
     if (!P || !window.NBDPlainScope) throw new Error('The document engine is still loading. Try again in a moment.');
     if (!estimate || !(estimate.lines || []).length) throw new Error('This estimate has no lines yet.');
-    const esc = EF.escapeHtml, b = P.resolveBrand(), acc = b.accent;
-    const customer = meta.customer || {}, est = meta.estimate || {}, src = meta.build || {};
+    const customer = meta.customer || {}, src = meta.build || {};
     const J = window.NBDJurisdiction, S = window.NBDEstimateScope;
     const state = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
     const d = (S && S.cleanRoofDetails && S.cleanRoofDetails(src.roofDetails)) || {};
@@ -217,7 +219,6 @@
     const crew = rows.filter((r) => !r.office), office = rows.filter((r) => r.office);
     const insurance = P.isInsuranceJob(estimate, meta);
     const m = meta.measurements || {}, sq = S && S.squaresFromMeasurements ? S.squaresFromMeasurements(meta.measurements) : null;
-    const qty = (r) => EF.fmtQty(r.quantity, r.unit) + ' ' + (r.unit || '');
     const open = 'Not picked yet';
     const shingle = crew.find((r) => /^(Laminated|Designer)|3-Tab/.test(r.name));
 
@@ -236,18 +237,28 @@
     if (NO_METAL[d.valley] && crew.some((r) => VALLEY_METAL.test(r.code))) warn.push('Valley metal is on this estimate, but the valleys are picked as ' + NO_METAL[d.valley] + '. Settle which one is right before the crew starts.');
     (diffs || []).forEach((x) => warn.push(x));
 
+    return { rows: rows, facts: facts, warnings: warn, agrees: !!diffs && !diffs.length, insurance: insurance, signedAt: src.signedAt || null,
+      quantityNote: 'Quantities are order quantities, waste included where the line is measured in roof area.' + (insurance && S && S.laborOnMeasured && S.laborOnMeasured(estimate.lines, meta.measurements) ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste.' : '') + ' Follow the maker\'s instructions on the wrapper. If they differ from this page, the wrapper wins.',
+      stages: STAGES.map((name, i) => ({ name: name, rows: crew.filter((r) => r.stage === i).sort((x, y) => x.order - y.order) })).filter((s) => s.rows.length),
+      office: office, garage: noMoney(src.garage), notes: noMoney(src.notes) };
+  }
+
+  function format(estimate, meta) {
+    meta = meta || {};
+    const D = describe(estimate, meta), EF = window.EstimateFinalization, P = EF.docParts;
+    const esc = EF.escapeHtml, b = P.resolveBrand(), acc = b.accent, est = meta.estimate || {}, customer = meta.customer || {};
+    const warn = D.warnings;
+    const qty = (r) => EF.fmtQty(r.quantity, r.unit) + ' ' + (r.unit || '');
+
     const li = (x) => `<li>${esc(x)}</li>`;
-    const stages = STAGES.map((name, i) => {
-      const own = crew.filter((r) => r.stage === i).sort((x, y) => x.order - y.order);
-      return !own.length ? '' : `
-<div class="cat-hdr">${esc(name)}</div>
-<table class="bs"><thead><tr><th>Line</th><th>Product, place and how</th><th>Photos</th></tr></thead><tbody>${own.map((r) => `
+    const stages = D.stages.map((s) => `
+<div class="cat-hdr">${esc(s.name)}</div>
+<table class="bs"><thead><tr><th>Line</th><th>Product, place and how</th><th>Photos</th></tr></thead><tbody>${s.rows.map((r) => `
   <tr>
-    <td class="bs-line"><strong>${esc(r.name)}</strong><div class="bs-qty">${esc(qty(r))}</div>${r.codeRef ? `<div class="code-refs">${esc(r.codeRef)}</div>` : ''}${r.upgrade && insurance ? '<div class="bs-up">Owner\'s upgrade, not on the insurance scope</div>' : ''}</td>
+    <td class="bs-line"><strong>${esc(r.name)}</strong><div class="bs-qty">${esc(qty(r))}</div>${r.codeRef ? `<div class="code-refs">${esc(r.codeRef)}</div>` : ''}${r.upgrade && D.insurance ? '<div class="bs-up">Owner\'s upgrade, not on the insurance scope</div>' : ''}</td>
     <td><strong>${esc(r.product)}</strong>${r.where ? `<div>${esc(r.where)}</div>` : ''}${r.how.length ? `<ul>${r.how.map(li).join('')}</ul>` : ''}${r.note ? `<div class="reason">${esc(r.note)}</div>` : ''}</td>
     <td class="bs-ph">${r.photos.map((x) => `<div>☐ ${esc(x)}</div>`).join('') || '—'}</td>
-  </tr>`).join('')}</tbody></table>`;
-    }).join('');
+  </tr>`).join('')}</tbody></table>`).join('');
 
     const html = `<!DOCTYPE html>
 <html class="nbd-est-doc"><head><meta charset="UTF-8">
@@ -281,24 +292,24 @@
   <div class="doc-hdr">
     <div class="doc-title">Build Scope</div>
     <div class="doc-date">${EF.fmtDate(est.date)}</div>
-    <div class="doc-date">Estimate #${esc(est.number || '')}</div>${src.signedAt ? `
-    <div class="doc-date">Signed ${EF.fmtDate(new Date(Number(src.signedAt)))}</div>` : ''}
+    <div class="doc-date">Estimate #${esc(est.number || '')}</div>${D.signedAt ? `
+    <div class="doc-date">Signed ${EF.fmtDate(new Date(Number(D.signedAt)))}</div>` : ''}
   </div>
 </div>
-${warn.length ? `<div class="bs-warn"><strong>Check before the crew starts</strong><ul>${warn.map(li).join('')}</ul></div>` : ''}${diffs && !diffs.length ? `
+${warn.length ? `<div class="bs-warn"><strong>Check before the crew starts</strong><ul>${warn.map(li).join('')}</ul></div>` : ''}${D.agrees ? `
 <p class="scope-note" style="margin-bottom:14px;">Every line agrees with the crew sheet saved on this job.</p>` : ''}
-<div class="field-grid">${facts.map((x) => `<div class="field"><label>${esc(x[0])}</label><div class="v">${esc(x[1])}</div></div>`).join('')}</div>
+<div class="field-grid">${D.facts.map((x) => `<div class="field"><label>${esc(x[0])}</label><div class="v">${esc(x[1])}</div></div>`).join('')}</div>
 <h2>The build, in order</h2>
-<p class="scope-note">Quantities are order quantities, waste included where the line is measured in roof area.${insurance && S && S.laborOnMeasured && S.laborOnMeasured(estimate.lines, meta.measurements) ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste.' : ''} Follow the maker's instructions on the wrapper. If they differ from this page, the wrapper wins.</p>
+<p class="scope-note">${D.quantityNote}</p>
 ${stages}
-${office.length ? `<h2>For the office</h2>
-<p class="scope-note">${office.map((r) => esc(r.product + ', ' + qty(r))).join('<br>')}</p>` : ''}
-${src.garage ? `<p class="scope-note">${esc(noMoney(src.garage))}</p>` : ''}${src.notes ? `<h2>Notes for the crew</h2>
-<p class="scope-note">${esc(noMoney(src.notes))}</p>` : ''}
+${D.office.length ? `<h2>For the office</h2>
+<p class="scope-note">${D.office.map((r) => esc(r.product + ', ' + qty(r))).join('<br>')}</p>` : ''}
+${D.garage ? `<p class="scope-note">${esc(D.garage)}</p>` : ''}${D.notes ? `<h2>Notes for the crew</h2>
+<p class="scope-note">${esc(D.notes)}</p>` : ''}
 </body></html>`;
 
-    return { format: 'build-scope', title: 'Build Scope', html: html, rows: rows, warnings: warn, lineCount: rows.length, total: estimate.total };
+    return { format: 'build-scope', title: 'Build Scope', html: html, rows: D.rows, warnings: warn, lineCount: D.rows.length, total: estimate.total };
   }
 
-  window.NBDBuildScope = { format: format, packageOf: packageOf, buildRows: buildRows, crewSheetDiffs: crewSheetDiffs, workLine: workLine, OFFICE: OFFICE, STAGES: STAGES };
-})();
+  window.NBDBuildScope = { format: format, describe: describe, packageOf: packageOf, buildRows: buildRows, crewSheetDiffs: crewSheetDiffs, workLine: workLine, OFFICE: OFFICE, STAGES: STAGES };
+})(typeof window !== 'undefined' ? window : module.exports);

@@ -903,6 +903,15 @@ exports.voidEsignEnvelope = onCall(
   }
 );
 
+/** What the signing page needs: the PDF, the signer's fields and the consent words. */
+function signerPage(env, signer, buf) {
+  return Object.assign(publicEnvelope(env, signer), {
+    pdf: buf.toString('base64'),
+    readable: readableBlocks(env),
+    consentText: ESL.CONSENT_TEXT,
+  });
+}
+
 // ═══════════════════════════════════════════════════════════════
 // getEsignEnvelope — homeowner POSTs token → the PDF + THEIR field layout.
 // ═══════════════════════════════════════════════════════════════
@@ -987,6 +996,14 @@ exports.getEsignEnvelope = onRequest(
     // a nested map key, so it merges without touching anyone's evidence.
     const now = Date.now();
     const ip = clientIp(req) || null;
+    // Our own look, on a browser signed in to this company's CRM (viewer-kind.js): the audit trail says
+    // who it was, and it is never the signer's first view, a "viewed" status or an alert.
+    if (require('./viewer-kind').isStaffView(req, env, tok)) {
+      db.doc(`esign_envelopes/${tok.envelopeId}`).set({
+        audit: FieldValue.arrayUnion({ event: 'opened_by_company', at: now, ip, signerId: signer.id }),
+      }, { merge: true }).catch(() => {});
+      res.status(200).json(signerPage(env, signer, buf)); return;
+    }
     const patch = { audit: FieldValue.arrayUnion({ event: 'viewed', at: now, ip, signerId: signer.id }) };
     if (!env.viewedAt) patch.viewedAt = FieldValue.serverTimestamp();
     if (!(env.viewedBy && env.viewedBy[signer.id])) patch.viewedBy = { [signer.id]: now };
@@ -1000,11 +1017,7 @@ exports.getEsignEnvelope = onRequest(
       })]);
     } catch (_) { /* the page is served either way */ }
 
-    res.status(200).json(Object.assign(publicEnvelope(env, signer), {
-      pdf: buf.toString('base64'),
-      readable: readableBlocks(env),
-      consentText: ESL.CONSENT_TEXT,
-    }));
+    res.status(200).json(signerPage(env, signer, buf));
   }
 );
 
