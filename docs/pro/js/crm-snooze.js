@@ -431,7 +431,8 @@ async function checkAndCreateNeedsFieldNotifications(leads) {
     financeCompany: 'lender', loanAmount: 'loan amount',
     scheduledDate: 'install date', jobType: 'job type',
     contractFiledAt: 'contract filed', permitFiledAt: 'permit filed',
-    warrantyCertFiledAt: 'warranty cert filed', cocFiledAt: 'COC filed'
+    warrantyCertFiledAt: 'warranty cert filed', cocFiledAt: 'COC filed',
+    claimSubmitted: 'whether the homeowner submitted the claim', claimSubmittedDate: 'the date they submitted it'
   };
 
   const toCreate = [];
