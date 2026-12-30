@@ -15,9 +15,10 @@
  *   2. all versioned references to one asset carry the same version
  *      (KNOWN_DRIFT below lists the disagreements already on main; it may
  *      only shrink, and an entry whose drift is gone must be removed)
- *   3. bump-on-change, where git history is available (local runs, not the
- *      shallow CI checkout): an asset whose bytes changed since the merge base
- *      with origin/main has a new version in every reference to it
+ * A changed file no longer needs a new number here (check 3, "bump on change",
+ * ran in local checkouts only and went 2026-12-30): the deploy works out every
+ * version from the file's content. tests/stamp-asset-versions-2026-12-30.test.js
+ * proves that a changed file, and every file that loads it, gets a new one.
  * Paths in a page resolve from the page; a path in a JS file resolves from
  * the file's folder, else from the nearest parent folder where it exists
  * (loaders write page-relative paths: 'js/x.js' in docs/pro/js/ means
@@ -28,7 +29,6 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const K = require('./lib/src-kit');
 const T = K.suite('ASSET ?v= CONSISTENCY — one asset, one version, everywhere it is loaded');
 const { ok, section } = T;
@@ -121,42 +121,11 @@ section('every shipped reference');
   }
   for (const a of Object.keys(KNOWN_DRIFT)) if (!byAsset[a]) fixed.push(a + ' (no longer referenced)');
   ok('2. every asset is loaded with one version everywhere', drift.length === 0,
-    drift.slice(0, 15).join('\n      ') + '\n      fix: bump EVERY reference to the asset to the same, higher version (pages and script-loader.js bundles alike).');
+    drift.slice(0, 15).join('\n      ') + '\n      fix: write the same version in every reference to the asset (pages and script-loader.js bundles alike).');
   ok('2b. KNOWN_DRIFT only shrinks: no entry is already fixed', fixed.length === 0,
     fixed.join(', ') + '\n      fix: delete those lines from KNOWN_DRIFT in this file.');
   ok('2c. a known drift did not grow a new version', changed.length === 0,
     changed.join('\n      ') + '\n      fix: bump every reference to one version (then delete the KNOWN_DRIFT line).');
-}
-
-section('3. a changed asset carries a new version (needs git history)');
-{
-  let base = null;
-  try { base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: K.ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (_) { /* shallow or no remote */ }
-  if (!base) console.log('    skipped: no merge base with origin/main here (shallow CI checkout); run locally before pushing');
-  else {
-    const diff = execFileSync('git', ['diff', '--name-only', base, '--', 'docs'], { cwd: K.ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
-    const stale = [];
-    for (const f of diff) {
-      const a = slash(path.relative(DOCS, path.join(K.ROOT, f)));
-      const refs = byAsset[a];
-      if (!refs) continue;
-      let old = '';
-      try { old = execFileSync('git', ['show', base + ':' + f], { cwd: K.ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }); } catch (_) { continue; } // a new file
-      if (K.lf(old) === K.lf(fs.readFileSync(path.join(K.ROOT, f), 'utf8'))) continue;
-      // the versions this asset had at the merge base, from the same referencing files
-      const oldV = new Set();
-      for (const r of refs) {
-        const rf = r.where.replace(/:\d+$/, '');
-        let txt = '';
-        try { txt = execFileSync('git', ['show', base + ':' + rf], { cwd: K.ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }); } catch (_) { continue; }
-        for (const o of refsIn(txt, /\.m?js$/.test(rf))) if (resolve(path.join(K.ROOT, rf), o.url) === a) oldV.add(o.v);
-      }
-      const same = refs.filter((r) => oldV.has(r.v));
-      if (same.length) stale.push(a + ' changed but still v=' + same[0].v + ' at ' + same.map((r) => r.where).join(', '));
-    }
-    ok(diff.length + ' file(s) changed under docs/ since ' + base.slice(0, 8) + ': every changed, versioned asset was re-versioned', stale.length === 0,
-      stale.join('\n      ') + '\n      fix: raise ?v= in every reference to that file.');
-  }
 }
 
 T.done();
