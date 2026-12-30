@@ -3999,6 +3999,26 @@
       && !!state.measurements && Number(state.measurements.rawSqft) > 0;
   }
 
+  // Why this estimate's per-square price must not go out, or '' (Joe, 2026-12-29;
+  // the rule is EstimateBuilderV2.ratesStop). Only a price worked out now counts:
+  // a reopened, unchanged estimate replays its saved numbers and has no
+  // perSqTiers, and a line-item or insurance price uses no package rate.
+  function _ratesStop(estimate, retry) {
+    const B = window.EstimateBuilderV2;
+    if (!estimate || !estimate.perSqTiers || !B || typeof B.ratesStop !== 'function') return '';
+    return B.ratesStop({ retry: retry === true });
+  }
+  // The company's settings landed while the builder is open: price the screen
+  // again, and say so when a stopped quote can go on.
+  function _onRatesLanded() {
+    const modal = document.getElementById('estV2Modal');
+    if (!modal || !modal.classList || !modal.classList.contains('open')) return;
+    const was = _ratesWereOff;
+    render();
+    if (was && !_ratesWereOff) _toast('Your saved roof prices loaded. Check the price, then go on.', 'success');
+  }
+  let _ratesWereOff = false;   // the last paint showed a stopped quote
+
   // Why this estimate's upgrade rows are NOT in the price right now, or null
   // when they are (review of #1763, 2026-09-25). They stay in state.upgrades
   // either way, so undoing the cause brings them back; while a reason holds,
@@ -5081,6 +5101,8 @@
       if (window.showToast) window.showToast('Add line items to the scope first', 'info');
       return;
     }
+    const ratesOff = _ratesStop(estimate, true);
+    if (ratesOff) { _toast(ratesOff, 'error'); return; }
     const escP = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = (n) => (n == null || !isFinite(Number(n)))
@@ -5493,7 +5515,14 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    // Rates not read: no price on screen, and why. A reopened, unchanged
+    // estimate still shows (and saves, and prints) the price it was saved at.
+    const rateStop = _ratesStop(estimate);
+    const replay = rateStop && state._reopenedClean ? effectiveEstimate() : null;
+    const ratesOff = replay && !replay.perSqTiers ? '' : rateStop;
+    _ratesWereOff = !!ratesOff;
+
+    listDiv.innerHTML = (ratesOff ? '<div class="v2-upg-off" role="alert" data-rates-off>⚠ ' + escLocal(ratesOff) + '</div>' : '') + _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
       const key = lineKeys[estimate.lines.indexOf(line)];
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
@@ -5547,10 +5576,18 @@
       }
     }
 
-    totalEl.textContent = _fmtTotal(estimate.total);
+    const totalText = ratesOff ? '—' : _fmtTotal((rateStop ? replay : estimate).total);
+    totalEl.textContent = totalText;
     // Phase 1b: mirror into the mobile step bar's always-visible total.
     const mT = document.getElementById('v2mTotal');
-    if (mT) mT.textContent = _fmtTotal(estimate.total);
+    if (mT) mT.textContent = totalText;
+    if (ratesOff) {
+      rollupEl.innerHTML = '';
+      renderDepositLine({});
+      renderDiscountImpact(null);
+      _renderCrew(null);
+      return;
+    }
     renderDepositLine(estimate);
     renderDiscountImpact(estimate);
 
@@ -8217,6 +8254,11 @@
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
     }
+    // The build scope carries no price. A clean reopen saved without its
+    // package prices builds the retail quote's cards live, so that stops too.
+    const liveCards = format === 'retail-quote' && state.mode === 'per-sq' && state.jobMode !== 'insurance' && !estimate.prices;
+    const ratesOff = format === 'build-scope' ? '' : _ratesStop(liveCards ? { perSqTiers: true } : estimate, true);
+    if (ratesOff) { toast(ratesOff, 'error'); return; }
     if (!window.EstimateFinalization) {
       toast('Preview engine still loading — try again in a moment.', 'error');
       return;
@@ -8444,6 +8486,9 @@
   // Signature and the two deal-room buttons ask it before the customer card, so
   // a send that cannot be saved makes no customer and writes nothing to one.
   function _unpricedRefusal(estimate) {
+    // The same three buttons stop when the company's rates were not read (2026-12-29).
+    const ratesOff = _ratesStop(estimate, true);
+    if (ratesOff) return ratesOff;
     const noPrice = ((estimate && estimate.lines) || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
     if (!noPrice.length) return '';
     return 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: '
@@ -10323,6 +10368,8 @@
     }
   }
 
+  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:company-profile-loaded', () => { try { _onRatesLanded(); } catch (e) { console.warn('[EstimateV2UI] repaint after settings loaded:', e); } });
+
   window.EstimateV2UI = {
     open,
     openBuildScope,
@@ -10372,6 +10419,8 @@
     // Per-tier totals for the V3 Package cards — the same numbers the
     // homeowner presentation compares (an absent tier reads null).
     tierTotals: () => triTierTotals(effectiveEstimate()),
+    // Why this estimate's price is stopped, or '' (the Package cards read it).
+    ratesStop: () => _ratesStop(effectiveEstimate()),
     // V3 Photos step: photos taken from inside the estimate (PhotoEngine
     // upload to the linked customer) refresh the pick grid and ride the
     // estimate — a photo shot here is one the rep wants on the quote.
