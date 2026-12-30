@@ -155,6 +155,7 @@ const quiet = { info() {}, warn() {}, error() {} };
     await w.InvoicePipeline.sendInvoice(ID, 'sms');
     const t = (w.out.texts[0] || {}).message || '';
     ok('released: so does the text', /Your No Big Deal Home Solutions invoice has a payment of \$12,800\.00 due now\./.test(t) && !/28,800/.test(t), t);
+    ok('NBD\'s invoice text is signed Joe\'s way (J-097, 2026-12-29)', / Joe Deal \/ No Big Deal Home Solutions\.$/.test(t), t);
     w = pipeline('nbd', docsFor(base({ status: 'partial', amountPaid: 4000, balanceDue: 6000, stripePaymentLink: 'https://pay.example/old' })));
     await w.InvoicePipeline.sendInvoice(ID, 'sms');
     ok('an ordinary balance still reads "remaining balance of $6,000.00"', /has a remaining balance of \$6,000\.00\./.test((w.out.texts[0] || {}).message || ''), (w.out.texts[0] || {}).message);
