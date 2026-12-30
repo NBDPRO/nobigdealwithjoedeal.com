@@ -1328,6 +1328,7 @@ window.NBDDocGen = {
         title: typeName + (customerName ? ' — ' + customerName : ''),
         filename: _filename,
         savedSigs: _savedSigs,
+        emailSubject: (window.ClaimCore && !data._isBlankPreview) ? window.ClaimCore.paperSubject(type, { claimNumber: data.claimNumber, address: data.address || (data.customer && data.customer.address), jobType: data.jobType }) : '',
         ...(_consent ? { consent: _consent } : {}),
         // Signatures PR4: remote signing. Only for signable docs tied to a
         // lead. Awaits the doc's persist (so it has a real docId/htmlPath),
