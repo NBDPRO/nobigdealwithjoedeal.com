@@ -224,7 +224,9 @@ function footedInvoice(inv) {
 /** Payload for print/templates/invoice.hbs. */
 function invoicePayload(inv, lead, id, nowMs, plate) {
   const footed = footedInvoice(inv);
-  const lines = footed ? footed.lines : linesOf(inv);
+  // The quote's line picks (2026-12-29): the PDF gets the picked rows and no other line, so nothing left out is in it.
+  const picked = footed ? require('./invoice-from-estimate').invoicePickedLines(inv) : null;
+  const lines = picked ? [] : (footed ? footed.lines : linesOf(inv));
   const subtotal = footed ? footed.subtotal : lines.reduce((s, l) => s + l.lineTotal, 0);
   const total = footed ? footed.total : (Number(inv.total) || subtotal);
   const tax = footed ? footed.tax
@@ -251,7 +253,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
     // The button is named only when the page prints one.
-    coverSub: 'Itemized invoice with payment detail and remaining balance.' + (payUrl ? ' Pay online with the button, by Zelle, or by check.' : ''),
+    coverSub: (picked && !picked.show.line ? 'Your invoice, with' : 'Itemized invoice with') + ' payment detail and remaining balance.' + (payUrl ? ' Pay online with the button, by Zelle, or by check.' : ''),
     preparedFor: preparedFor(inv, lead),
     preparedBy: PREPARED_BY,
     projectMeta: [
@@ -260,7 +262,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     ].concat(noDate ? [] : [{ label: 'Due', value: due }]),
     summary: { headline: 'Invoice for your project.', body: inv.notes || null },
     invoice: { number, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
-    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue,
+    lines, picked, subtotal, tax, paymentsReceived: paid, total, balanceDue,
     // What the pay button charges, printed only when it is less than the balance (a deposit, Ohio's second payment).
     dueNow: payUrl && asked > 0 && asked < toCents(balanceDue) ? asked / 100 : null,
     // Rounding row + deposit credits (invoice.hbs prints them between Tax

@@ -144,7 +144,7 @@
       'js/price-logic.js?v=13',
       'js/price-ledger.js?v=14',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
-      'css/receipt-review.css?v=3', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
+      'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
       // Receipt sorter queue (2026-10-18): inert until the receiptSorterQueue flag is on.
       'css/receipt-sorter.css?v=1', 'js/receipt-sorter-logic.js?v=1', 'js/receipt-sorter.js?v=1',
       // Receipt inbox (2026-11-04): inert until the receiptInbox flag is on. Loads after the sorter (it ranks jobs with it).
@@ -210,7 +210,7 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=9',
+      'js/rep-report-generator.js?v=8',
       // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
       'js/seven-basics-logic.js?v=1',
       'js/reports-basics.js?v=1'
@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=24'
+      'js/analytics-kpi.js?v=25'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -235,6 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
+      'js/claim-wording-filter.js?v=1', // before the generator: claim papers use it
       'js/document-generator.js?v=84',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
@@ -327,7 +328,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
-      'js/estimate-catalog-xactimate.js?v=16',
+      'js/estimate-catalog-xactimate.js?v=17',
       'js/estimate-logic-engine.js?v=20',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -352,6 +353,8 @@
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
+      // What the homeowner sees on each line (2026-12-29), before the finalizer and the builder.
+      'js/estimate-line-view.js?v=1',
       'js/estimate-finalization.js?v=49',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
@@ -370,11 +373,14 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=29',
+      'js/job-templates-data.js?v=30',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=61',
+      // Flat footprint or roof surface? (2026-12-29): both builders above ask it when they paint.
+      // The slope factor is the Draw tool's own file (also in drawtool), kept last of this run so it splits nothing.
+      'js/roof-area-basis.js?v=1',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -387,6 +393,7 @@
       // panel repaints on its tenant's landing and checks its save's key —
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
+      'js/draw-geom.js?v=2',
       'css/upgrade-price-settings.css?v=1',
       'js/upgrade-library.js?v=3',
       'js/upgrade-pricing.js?v=3',
@@ -574,7 +581,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=7',
-      'js/tenant-account-ui.js?v=38',
+      'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=2'
@@ -843,8 +850,11 @@
     const bundle = BUNDLES[name];
     if (!bundle) return Promise.resolve();
     const joined = joinedSteps(name);
+    // Theme and order below are the same either way; only the steps and how one is run differ.
+    const steps = joined ? joined.steps : bundle;
+    steps.forEach(warm);
+    let run = load;
     if (joined) {
-      joined.steps.forEach(warm);
       // While a joined file is on its way, its parts count as pending, so a direct load(part) waits for it instead of
       // injecting the part a second time.
       const gates = {};
@@ -854,7 +864,7 @@
         gates[file] = open;
         joined.parts[file].forEach((s) => pending.set(cacheKey(s), gate));
       });
-      const runStep = (src) => {
+      run = (src) => {
         const parts = joined.parts[src];
         if (!parts) return load(src);
         return load(src).then(() => {
@@ -868,17 +878,9 @@
           return parts.reduce((prev, s) => prev.then(() => load(s)), Promise.resolve()).then(() => gates[src]());
         });
       };
-      const pj = joined.steps.reduce((prev, src) => prev.then(() => runStep(src)), Promise.resolve());
-      if (name === 'theme') {
-        return pj.then(() => {
-          try { if (window._nbdInitThemeStack) window._nbdInitThemeStack(); } catch (e) {}
-        });
-      }
-      return pj;
     }
-    bundle.forEach(warm);
     // Sequential load to preserve dependency order (engine before UI).
-    const p = bundle.reduce((prev, src) => prev.then(() => load(src)), Promise.resolve());
+    const p = steps.reduce((prev, src) => prev.then(() => run(src)), Promise.resolve());
     // Theme cluster needs a one-shot init after arrival, whichever path
     // loaded it (boot kick, Settings view, picker). dashboard-ui.js owns
     // the sequence and the hook is idempotent.

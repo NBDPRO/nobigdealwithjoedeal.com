@@ -678,6 +678,8 @@ const VERDICTS = {
   // Quick Quote (2026-12-14, J-021, functions/quick-quote.js): handle() refuses a
   // viewer / member before any action (preview stores a PDF, link saves a Stripe link).
   quickQuote: 'role-gated',
+  // The customer's pay page (2026-12-29, functions/quick-quote-pay.js): token-authed, no login.
+  quickQuotePay: 'public',
 };
 const VERDICT_KINDS = new Set(['refused', 'role-gated', 'already', 'read', 'read-paid', 'self', 'public']);
 

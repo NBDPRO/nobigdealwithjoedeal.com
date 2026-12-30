@@ -64,6 +64,7 @@ const SMS_RULES = {
   'functions/storm-poller.js': ['MC.guardTwilio('],
   'functions/review-ask-auto.js': ['MessagingControls.guardTwilio('],
   'functions/call-center.js': ['MessagingControls.guardTwilio('],
+  'functions/missed-call-one-rule.js': ['MessagingControls.guardTwilio(', 'MessagingControls.automationStatus('],
   'functions/verify-functions.js': ['MessagingControls.internalAlertStatus('],
   // The one owner system-alert text (roadmap step 13): internal, never a customer.
   'functions/owner-notify.js': ['MessagingControls.internalAlertStatus('],
