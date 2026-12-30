@@ -44,26 +44,36 @@ async function jobsByLead(db, companyId) {
   const snaps = await Promise.all(['companyId', 'userId'].map((f) => db.collectionGroup('jobs').where(f, '==', companyId).get()));
   return require('./jobs-logic').jobsByLeadFromDocs(snaps.reduce((all, s) => all.concat(s.docs), []));
 }
-/** The owner's monthly ad spend: {} = none typed yet, a throw = could not read (never "none"). */
-async function spendMonths(db, companyId) {
+/** The owner's monthly ad spend, credits and platform lead counts: {} = none typed yet, a throw = could not read (never "none"). */
+async function spendDoc(db, companyId) {
   const s = await db.doc('companies/' + companyId + '/owner_numbers/lead_spend').get();
-  const m = s.exists ? (s.data() || {}).months : null;
-  return m && typeof m === 'object' ? m : {};
+  const d = (s.exists && s.data()) || {}, map = (m) => (m && typeof m === 'object' ? m : {});
+  return { months: map(d.months), credits: map(d.credits), leadCounts: map(d.leadCounts) };
+}
+/**
+ * The rows written when a marketplace lead did not get through (marketplace-alert-logic.js, lead-alert-watchdog.js).
+ * No companyId on one means it is the platform owner's own, the rule both writers follow; another company's is never read.
+ */
+async function deliveryAlerts(db, companyId) {
+  const kinds = ['delivery-failure', 'lead-alert-watchdog'];
+  const snaps = await Promise.all([companyId, null].flatMap((c) => kinds.map((k) => db.collection('alert_outbox').where('companyId', '==', c).where('kind', '==', k).get())));
+  return snaps.reduce((all, s) => all.concat(s.docs.map((d) => d.data() || {})), []);
 }
 
 async function gather(db, companyId, nowMs, log) {
   const soft = (what, p) => p.catch((e) => { log.warn('monday_money_read_failed', { what, err: e && e.message }); return null; });
   const leads = await docsOf(db, 'leads', companyId, ['companyId', 'userId']);
-  const [jobs, invoices, expenses, spend, profile] = await Promise.all([
+  const [jobs, invoices, expenses, spend, alerts, profile] = await Promise.all([
     soft('jobs', jobsByLead(db, companyId)),
     soft('invoices', docsOf(db, 'invoices', companyId, ['companyId', 'createdBy'])),
     soft('expenses', docsOf(db, 'expenses', companyId, ['companyId', 'userId'])),
-    soft('spend', spendMonths(db, companyId)),
+    soft('spend', spendDoc(db, companyId)),
+    soft('deliveryAlerts', deliveryAlerts(db, companyId)),
     soft('profile', db.doc('companyProfile/' + companyId).get().then((s) => (s.exists ? s.data() || {} : {}))),
   ]);
   const p = profile || {};
   const tz = [p.timezone, p.timeZone].find((z) => typeof z === 'string' && z && z.length <= 64 && AM.validTimeZone(z)) || 'America/New_York';
-  return { leads, jobsByLead: jobs, invoices, expenses, spendMonths: spend, nowMs, tz };
+  return { leads, jobsByLead: jobs, invoices, expenses, spendMonths: spend && spend.months, spendDoc: spend, deliveryAlerts: alerts, nowMs, tz };
 }
 
 /** One run. Every dependency is injected so the test drives it with fakes. */

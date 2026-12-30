@@ -59,7 +59,7 @@ const REQUIRED = {
     "It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract.",
     'UL 2218 Class 4',
     'Are you fully insured?',
-    "I'll write a full report for $150",
+    "I'll write a full report on request and give you its price beforehand", // 2026-12-29 (J-114)
     'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     "In Kentucky, a contractor can't require payment until the cancellation window after that decision has passed.",
   ],

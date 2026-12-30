@@ -101,7 +101,7 @@ Each term is written on your contract and warranty certificate, and they're the 
 
 - [ ] Your contract and warranty certificate
 - [ ] Your install date and package
-- [ ] The shingle line and color (for matching repairs later)
+- [ ] The shingle line and color (to help find compatible shingles for later repairs)
 - [ ] Your GAF System Plus registration, if you have one
 - [ ] Before-and-after photos of the job
 

@@ -47,9 +47,9 @@
 - Gutter replacement (5" and 6" seamless K-Style, custom-cut on site)
 - Gutter cleaning (debris removed by hand, every downspout flush-tested, before/after photos)
 - Emergency roof tarping (active leaks jump the line; anchored tarp and before-and-after photos, then the real repair)
-- The NBD Roof Care Plan (annual roof maintenance membership, $199/year or $19/month: yearly inspection + written report, sealant touch-ups and up to 3 shingles, priority after storms, 10% off repairs)
+- The NBD Roof Care Plan (annual roof maintenance membership, a yearly inspection + written report, sealant touch-ups and up to 3 shingles, priority after storms)
 - Shed, detached garage, barn and outbuilding roofing (tear-off and re-roof, rot and leak repair)
-- Roof inspection (verbal assessment free; written multi-page report $150 (commercial roofs are quoted before I go up))
+- Roof inspection (verbal assessment free; written multi-page report available on request (commercial roofs are quoted before I go up))
 - Roof cleaning / soft wash
 - Interior drywall and ceiling repair (cracks and separated joints, plus replacing drywall and ceilings damaged by a roof leak once the roof is fixed — one contact for both)
 - Fire, water, and smoke damage: large-scale mitigation (water extraction and dry-out, mold remediation, fire and smoke cleanup) through a qualified mitigation company Joe brings in; the drywall, ceiling, and exterior rebuild is done by Joe's interior and exterior crews
@@ -129,10 +129,10 @@ Every service and product page not already linked above. Membership and order ar
 - [Services](https://nobigdealwithjoedeal.com/services): Every roofing, storm, siding, gutter and interior repair service from Joe Deal, owner of No Big Deal, for Greater Cincinnati, NKY and the Lexington area.
 - [Interior Repair Cincinnati OH](https://nobigdealwithjoedeal.com/services/interior-repair): Drywall and ceiling repair in Greater Cincinnati: leak-damaged ceilings replaced after the roof is fixed, cracks and joints prepped for paint. Free estimate.
 - [Metal & Flat Roofing for Homes Cincinnati & NKY](https://nobigdealwithjoedeal.com/services/metal-and-low-slope-roofing): Metal and low-slope (flat) roofs for porches, additions, dormers and garages: why shingles fail there, modified bitumen, TPO, EPDM and standing seam, metal pros and cons.
-- [Roof Inspection for Home Buyers & Sellers](https://nobigdealwithjoedeal.com/services/real-estate-roof-inspection): Buying or selling in Greater Cincinnati or Northern Kentucky? I get on the roof myself and photograph every concern. Free; same-day written report $150.
-- [Roof Care Plan Cincinnati OH](https://nobigdealwithjoedeal.com/services/roof-care-plan): The NBD Roof Care Plan: $199 a year or $19 a month. Yearly inspection + written report, sealant touch-ups and up to 3 shingles, priority after storms, 10% off repairs.
+- [Roof Inspection for Home Buyers & Sellers](https://nobigdealwithjoedeal.com/services/real-estate-roof-inspection): Buying or selling in Greater Cincinnati or Northern Kentucky? I get on the roof myself and photograph every concern. Free; same-day written report available on request.
+- [Roof Care Plan Cincinnati OH](https://nobigdealwithjoedeal.com/services/roof-care-plan): The NBD Roof Care Plan: a yearly inspection and written report, sealant touch-ups and up to 3 shingles, and priority after storms.
 - [Roof Cleaning & Soft Wash Cincinnati OH](https://nobigdealwithjoedeal.com/services/roof-cleaning-soft-wash): Roof cleaning & soft wash in Cincinnati. Remove algae, moss & black streaks safely — no pressure…
-- [Roof Inspection Cincinnati OH](https://nobigdealwithjoedeal.com/services/roof-inspection): Free roof inspection in Cincinnati: Joe inspects personally and gives an honest verbal assessment; a written photo report is $150.
+- [Roof Inspection Cincinnati OH](https://nobigdealwithjoedeal.com/services/roof-inspection): Free roof inspection in Cincinnati: Joe inspects personally and gives an honest verbal assessment; a written photo report is available on request.
 - [Roof Install Day: What to Expect](https://nobigdealwithjoedeal.com/services/roof-install-day): What happens on roof replacement day with Joe Deal: delivery, the dumpster, tear-off, the deck check, underlayment, magnet sweep, walk-through and warranty.
 - [Roof Leak Repair Cincinnati & NKY](https://nobigdealwithjoedeal.com/services/roof-leak-repair): Roof leaking? What to do in the first hour, the usual causes (flashing, pipe boots, valleys, nail pops, ice dams) and how Joe finds the source. Free inspection.
 - [Roof Leaking Around Chimney?](https://nobigdealwithjoedeal.com/services/roof-leaking-around-chimney): Water by the chimney? What to do now, the usual causes (flashing, missing cricket, crown, brick) and how Joe tells a roofing fix from a masonry one. Free inspection.
@@ -202,7 +202,7 @@ Every service and product page not already linked above. Membership and order ar
 
 <!-- LLMS:GUIDES:START -->
 <!-- generated by scripts/build-llms.mjs from docs/guides/*.html, A–Z — membership is generated; existing entry wording is kept -->
-- [How to Compare Roofing Quotes: Homeowner Checklist](https://nobigdealwithjoedeal.com/guides/compare-roofing-quotes-checklist): Compare roof quotes line by line: what every quote should include, written warranties explained, questions to ask any roofer, and what a $150 report covers.
+- [How to Compare Roofing Quotes: Homeowner Checklist](https://nobigdealwithjoedeal.com/guides/compare-roofing-quotes-checklist): Compare roof quotes line by line: what every quote should include, written warranties explained, questions to ask any roofer, and what a written report covers.
 - [Pre-Storm Photo Baseline Checklist for Your Home](https://nobigdealwithjoedeal.com/guides/hail-photo-baseline-sheet): A one-page checklist for photographing your home from the ground before hail season, with date boxes, so you can show what changed after a storm.
 - [Home Care & Warranty Card: Roof, Gutter, Siding Checklist](https://nobigdealwithjoedeal.com/guides/home-care-warranty-card): A seasonal roof, gutter and siding checklist from No Big Deal Home Solutions, plus what your written labor warranty covers and how referrals work.
 - [How a Roof Works: Technical Drawings of Every Layer](https://nobigdealwithjoedeal.com/guides/how-a-roof-works): See how a shingle roof is built, layer by layer: drip edge, ice and water shield, flashing, valleys, ventilation and gutters, drawn to maker and code specs.
