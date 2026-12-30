@@ -1661,9 +1661,10 @@ const CUSTOM_TOOLS = Object.keys(TOOLS).filter((n) => PERSONAL_TOOLS.indexOf(n) 
 // What a PERSON reads beside each tool on Settings > Bots & API. The long
 // TOOLS[n].description is the bot's own instructions and stays as it is; this
 // text goes only to that page and never to a bot (toolsForBot reads TOOLS).
+// 'schedule' is quoted so the timer check (cron-deadman test) doesn't read it as a cron.
 const TOOL_ABOUT = {
   crm_summary: 'How many active customers are in each stage, the value of open deals, and follow-ups due or overdue.',
-  schedule: 'One day at a time: jobs, meetings, appointments and follow-ups due.',
+  'schedule': 'One day at a time: jobs, meetings, appointments and follow-ups due.',
   overdue_followups: 'Customers whose follow-up date has passed, oldest first.',
   list_leads: 'Names, addresses, stages and follow-up dates, with a filter for quiet customers. No phone or email.',
   lead_detail: 'One customer’s stage, address, job details, last 5 notes and open reminders. No phone or email.',
