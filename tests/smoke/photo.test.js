@@ -732,7 +732,7 @@ section('Photos §3.1: three-tier before/after pairing heuristic');
   assert('_buildPairs is exposed on window for testing',
     /window\._buildPhotoReportPairs\s*=\s*_buildPairs/.test(pr));
   assert('_tryServerRenderPhotoReport now calls _buildPairs (no inline IIFE)',
-    /const pairs\s*=\s*_buildPairs\(allPhotos\)/.test(pr));
+    /const pairs\s*=\s*extra \? extra\.pairs : _buildPairs\(allPhotos\)/.test(pr));
   // The old inline byLoc map is gone — make sure we didn't leave both
   // implementations in the file.
   assert('inline IIFE pairing block was removed',
