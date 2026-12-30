@@ -39,7 +39,7 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
   one. The fix is in `job-templates-ui.js`, which #3906 is editing, so it comes after that. Feet typed in Measurements
   move every box today.
 - The gutter crew's smallest charge for one visit is not known.
-- K5's notes say 6 downspouts and its price has always counted 5. It starts at 5 and says so.
+- Settled by Joe, 2026-12-30: the 5-inch template starts at 5 downspouts. Its older notes say 6; the screen says it counts 5.
 
 ## Known limits
 
