@@ -24,6 +24,8 @@
  *  4. Not reached → claims alert_outbox/watchdog__<collection>__<leadId>
  *     (create(): once per lead, ever) and re-sends by EMAIL + PUSH only, with
  *     a "missed alert" notice. Never texts, never contacts the homeowner.
+ *     A stored Yelp / Thumbtack request (2026-12-29) is held to the same test when
+ *     it has no card of its own: marketplace-alert-logic.js rawPlan().
  *  5. If a re-send ALSO reached nobody, the run throws, so the heartbeat
  *     reports /fail — the last line of defence is Healthchecks.io emailing Jo.
  *
@@ -36,6 +38,8 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const LA = require('./lead-alert')._internal;
 const W = require('./call-watch-logic');
 const { isErased } = require('./lead-request-erase');
+const MA = require('./marketplace-alert-logic');
+const L = require('./lead-bridge-logic');
 
 const GRACE_MS = 10 * 60 * 1000;          // give the trigger (and its retries) time first
 const LOOKBACK_MS = 6 * 60 * 60 * 1000;   // older leads were judged by earlier runs
@@ -49,6 +53,9 @@ const MAX_ATTEMPTS = 3;
 const RETRY_GAP_MS = 30 * 60 * 1000;
 // Every collection a lead-alert trigger listens on (lead-alert.js exports).
 const COLLECTIONS = ['contact_leads', 'estimate_leads', 'inspect_leads', 'free_roof_entries', 'storm_alert_subscribers', 'leads'];
+// ...and the requests as they arrived. Their webhooks stamp receivedAt, not createdAt.
+const SOURCES = COLLECTIONS.map((collection) => ({ collection, field: 'createdAt' }))
+  .concat(MA.COLLECTIONS.map((collection) => ({ collection, field: 'receivedAt', raw: true })));
 
 const NOTICE = {
   email: 'This lead did not reach you when it came in: no email, push or text was confirmed delivered. Sent again by the missed-alert check.',
@@ -93,16 +100,18 @@ async function runWatchdog(deps) {
   const ownerUid = deps.ownerUid || LA.NBD_OWNER_UID;
   const out = { checked: 0, reached: 0, missed: 0, resent: 0, resendReached: 0, unresolved: 0, stamped: 0, alreadyHandled: 0, capped: 0 };
 
-  for (const collection of COLLECTIONS) {
+  for (const { collection, field, raw } of SOURCES) {
     const snap = await db.collection(collection)
-      .where('createdAt', '>=', toDate(nowMs - LOOKBACK_MS))
-      .where('createdAt', '<=', toDate(nowMs - GRACE_MS))
+      .where(field, '>=', toDate(nowMs - LOOKBACK_MS))
+      .where(field, '<=', toDate(nowMs - GRACE_MS))
       .get();
     for (const doc of snap.docs) {
       const data = doc.data() || {};
       if (!isNbdLead(data, ownerUid)) continue;
       if (isErased(data)) continue; // the customer was deleted; nobody to alert about
-      const plan = LA.alertPlan(collection, data, doc.id);
+      const plan = raw
+        ? MA.rawPlan(collection, data, (await db.collection('leads').doc(L.bridgeDocId(collection, doc.id)).get()).exists)
+        : LA.alertPlan(collection, data, doc.id);
       if (!plan.alert) continue;
       out.checked++;
 

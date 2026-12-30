@@ -180,7 +180,7 @@ async function resolveRepName(uid) {
       const d = snap.data();
       return d.displayName || d.email || uid;
     }
-  } catch (e) {}
+  } catch (e) { logger.warn('slack: rep name read failed, using the id', { uid, err: String((e && e.message) || e).slice(0, 200) }); }
   return uid;
 }
 
