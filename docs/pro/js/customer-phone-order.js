@@ -37,6 +37,9 @@
  * columns become display:contents inside a flex column, so panels from both
  * columns interleave by `order` without moving any markup.
  *
+ * It also fetches the page's other look, File Explorer (js/customer-view-switch.js),
+ * when flag customerFileExplorer is on or this device was last using it (J-132).
+ *
  * CSP: no inline handlers, nothing put on window.
  */
 (function () {
@@ -223,8 +226,17 @@
     catch (e) { /* optimisation */ }
   }
 
+  // ── 4. The other look (J-132, off) ─────────────────────────────────
+  function otherLook() {
+    var F = window.NBDFlags, last = null;
+    try { last = localStorage.getItem('nbd_customer_view'); } catch (e) { /* blocked */ }
+    if ((last || (F && F.enabled('customerFileExplorer'))) && window.ScriptLoader) window.ScriptLoader.load('/pro/js/customer-view-switch.js?v=1').catch(function () {});
+  }
+
   // ── boot ───────────────────────────────────────────────────────────
   function boot() {
+    otherLook();
+    window.addEventListener('nbd:flags-loaded', otherLook);
     var r = $('roofActionRow');
     if (r) r.addEventListener('click', onRowClick);
     document.addEventListener('click', onAnyClick, true);

@@ -156,16 +156,20 @@
   // that switch is on: quick-proposal.js says when. Same rules and prices as Job Templates.
   var subPlus = function () { return null; };
   var SIZE = { k: 'size', label: 'Gutter size', d: 5, options: [[5, '5-inch'], [6, '6-inch']] };
+  // Who hangs it is asked on every new gutter job and never guessed (J-138).
+  var WHO = { k: 'who', label: 'Who hangs the gutters', d: '', options: [['own', 'Our crew'], ['hired', 'Gutter crew']] };
   var DROPS = { k: 'drops', label: 'Downspouts', d: 0, options: [[0, 'Work it out'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10']] };
   var ELBOWS = { k: 'elb', label: 'Elbows on each downspout', d: 3, options: [[2, '2'], [3, '3'], [4, '4']] };
   var GUARDS = { k: 'guards', label: 'Guards on top', d: 0, options: [[0, 'No'], ['trex', 'T-Rex'], ['doublePro', 'Double Pro'], [1, 'Micro mesh']] };
-  var FULL_GUTTERS = /^jt_gi_(k5_seamless_full|k6_oversize|gutters_guards_package|new_construction)$/;
-  var WHOLE_JOB = 'jt_gi_k5_seamless_full', SIX_INCH = 'jt_gi_k6_oversize', WITH_MESH = 'jt_gi_gutters_guards_package';
-  // The gutter question list while the switch is on, or null.
-  function gutterJob(id) {
+  var FULL_GUTTERS = /^jt_gi_(k5_seamless_full|k6_oversize|gutters_guards_package|new_construction|partial_run_60)$/;
+  var WHOLE_JOB = 'jt_gi_k5_seamless_full', SIX_INCH = 'jt_gi_k6_oversize', WITH_MESH = 'jt_gi_gutters_guards_package', PARTIAL = 'jt_gi_partial_run_60';
+  // The gutter question list while the switch is on, or null. a: the answers so far.
+  function gutterJob(id, a) {
     if (!FULL_GUTTERS.test(id) || !subPlus()) return null;
+    var base = Object.assign({ words: [], resized: '', swap: [] }, BY_ID[id]);
+    if (!a || a.who !== 'hired') return Object.assign(base, { q: [WHO].concat(id === PARTIAL ? [] : BY_ID[id] ? BY_ID[id].q : [gutterFeet(''), STORIES]) });
     var six = id === SIX_INCH, mesh = id === WITH_MESH;
-    return Object.assign({ words: [], resized: '', swap: [] }, BY_ID[id], { q: [gutterFeet('')].concat(six ? [] : [SIZE], [STORIES, DROPS, ELBOWS],
+    return Object.assign(base, { q: [WHO, gutterFeet('')].concat(six ? [] : [SIZE], [STORIES, DROPS, ELBOWS],
       [id === WHOLE_JOB ? GUARDS : Object.assign({}, GUARDS, mesh ? { d: 1, options: GUARDS.options.slice(1) } : { options: GUARDS.options.slice(0, 3) })]) });
   }
   // Any template with no roof size of its own needs one (specialty roofs, Joe's own).
@@ -260,8 +264,8 @@
   }
 
   /** tpl is needed only for a template outside JOBS (one with no roof size of its own). */
-  function jobFor(id, tpl) {
-    var full = gutterJob(id);
+  function jobFor(id, tpl, a) {
+    var full = gutterJob(id, a);
     if (full) return full;
     if (BY_ID[id]) return BY_ID[id];
     var m = tpl && tpl.measurements;
@@ -270,11 +274,11 @@
   function questionsFor(id, tpl, a) {
     var pkg = a && a.pkg;
     // HailGuard is TAMKO only, and Economy names no shingle line.
-    return jobFor(id, tpl).q.filter(function (q) { return !(q.k === 'brand' && (pkg === 'beyond' || pkg === 'economy')); });
+    return jobFor(id, tpl, a).q.filter(function (q) { return !(q.k === 'brand' && (pkg === 'beyond' || pkg === 'economy')); });
   }
   function answersFor(id, given, tpl) {
     var a = {};
-    jobFor(id, tpl).q.forEach(function (q) { a[q.k] = q.d; });
+    jobFor(id, tpl, given).q.forEach(function (q) { a[q.k] = q.d; });
     return Object.assign(a, given || {});
   }
   /** Questions Joe still has to answer (they open blank). */
@@ -333,10 +337,16 @@
       var tid = isRoof ? (Number(a.layers) === 2 && a.pkg !== 'beyond' ? 'jt_fr_two_layer_tearoff' : ROOF_TEMPLATE[a.pkg]) : id;
       if (id === 'jt_gr_clean_1story' && Number(a.stories) === 2) tid = 'jt_gr_clean_2story';
       if (id === 'jt_gi_k5_seamless_full' && Number(a.guards) === 1) tid = 'jt_gi_gutters_guards_package';
-      else if (id === WHOLE_JOB && gutterJob(id) && Number(a.size) === 6) tid = SIX_INCH;
+      var gutters = gutterJob(id, a), hired = !!gutters && a.who === 'hired';
+      if (id === WHOLE_JOB && tid === id && hired && Number(a.size) === 6) tid = SIX_INCH;
       var tpl = o.template(tid);
       if (!tpl) return;
-      var job = jobFor(id, tpl), pick = { id: tid, from: id, qty: {} }, w = {};
+      if (gutters) {
+        out.gutters = out.gutters || {};
+        out.gutters[tid] = { who: a.who };
+        if (!hired) tpl = subPlus().bare(tpl);
+      }
+      var job = jobFor(id, tpl, a), pick = { id: tid, from: id, qty: {} }, w = {};
       questionsFor(id, tpl, a).forEach(function (q) { if (q.guess && !a.typed && a[q.k] !== '') out.estimated = true; });
       if (id === GARAGE) {
         garage = Number(a.sq) || 0;
@@ -352,11 +362,10 @@
           // Economy and Standard share one template; only Economy is the lowest price.
           if (a.pkg === 'good') w.text = (tpl.description || '').replace(' at our most budget-friendly price', '');
         }
-      } else if (gutterJob(id)) {
+      } else if (hired) {
         var six = id === SIX_INCH || Number(a.size) === 6, GSP = subPlus();
         pick.qty = GSP.quickQty(tpl, a);
-        out.gutters = out.gutters || {};
-        out.gutters[tid] = { size: six ? 6 : 5, guard: a.guards };
+        out.gutters[tid] = { who: 'hired', size: six ? 6 : 5, guard: a.guards };
         w.name = GSP.sizeWords(tpl.name, six ? 6 : 5);
         w.text = GSP.sizeWords(tpl.description, six ? 6 : 5) + (GSP.GUARD[a.guards] ? ' With ' + GSP.GUARD[a.guards].name + 's. ' + GSP.GUARD[a.guards].warranty : '');
       } else if (/^jt_gi_(k5|gutters)/.test(tid)) {

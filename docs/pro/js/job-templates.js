@@ -1562,7 +1562,8 @@
     if (item.optional) return;                                   // an extra keeps its own price
     if (line.code === PLAIN_GUTTER) line.fixedRetail = rates.foot;
     // Sold by the downspout, listed by the foot: `drops` is how many the line's own footage makes.
-    else if (Number(item.drops) > 0 && Number(item.qty) > 0) line.fixedRetail = rates.drop * Number(item.drops) / Number(item.qty);
+    // While the gutter switch is on the build screen shows other feet: the template's own are in gspWas.
+    else if (Number(item.drops) > 0 && Number(item.qty) > 0) line.fixedRetail = rates.drop * Number(item.drops) / Number(item.gspWas ? item.gspWas.qty : item.qty);
     else if (/^GTR GG-/.test(line.code)) { if (line.code === 'GTR GG-MIC' && rates.mesh != null) line.fixedRetail = rates.mesh; else return; }
     else { line.fixedRetail = 0; line.inGutterPrice = true; line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package'); }
     line.costUnset = false;
@@ -1663,6 +1664,7 @@
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
+      const from = lineItems.length;   // where this template's lines start
       if (subPlus) lineItems.push(...subPlus.lines.filter(l => l.forPick === pickNo));
 
       const gutters = perSqOn && !(subPlus && subPlus.jobs.some(j => j.n === pickNo)) ? gutterRates(tpl, entry.itemChoices,
@@ -1802,6 +1804,7 @@
         }
         lineItems.push(line);
       });
+      if (subPlus && subPlus.jobs.some(j => j.n === pickNo)) lineItems.slice(from).forEach(l => { l.hiredGutter = true; });
       if (resized && resized.now > 0 && resized.now !== resized.was) {
         printed[tpl.id] = { name: sizedText(tpl.name, resized.was, resized.now), description: sizedText(tpl.description, resized.was, resized.now) };
         usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
@@ -1908,7 +1911,14 @@
     if (opts.taxOn === false) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
     const ratesNote = settingsRatesNote(settings);
 
-    const totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
+    let totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
+    // A small job for the hired gutter crew: one line brings it up to its smallest price (gutter-sub-plus.js, J-138).
+    if (subPlus && subPlus.smallest) {
+      const least = Math.max(subPlus.smallest, ...subPlus.jobs.map(j => templateMin(j.tpl)).filter(Number.isFinite));
+      const have = window.EstimateLogic.resolveEstimate(lineItems.filter(l => l.hiredGutter), measurements, settings).subtotal;
+      const up = window.NBDGutterSubPlus.minimumLine(have, least);
+      if (up) totals = window.EstimateLogic.resolveEstimate(lineItems.concat(up), measurements, settings);
+    }
     return {
       lines: totals.lines,
       totals,
@@ -2537,8 +2547,8 @@
       const tpl = get(entry.templateId);
       if (!tpl) return;
       // The builder has no all-in gutter price, so it would sell this job at starter prices.
-      if (subPlusOn && GSP.handles(tpl)) {
-        warnings.push(tpl.name + ' was not added: its price only works in Job Templates. Quote it there.');
+      if (subPlusOn && GSP.handles(tpl) && !GSP.forBuilder(tpl, i => itemChoice(entry.itemChoices, i))) {
+        warnings.push(tpl.name + ' was not added: say who hangs it and price it in Job Templates. Quote it there.');
         return;
       }
       usedIds.push(tpl.id);

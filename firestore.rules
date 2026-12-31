@@ -120,9 +120,18 @@ service cloud.firestore {
     // reads training_sessions to coach (it records the viewer's own practice,
     // not tenant business). The table is in
     // documentation/audit/ROLE-TIGHTENING-2026-09-25.md.
+    // 2026-12-29 (crew login, plan 4.3a): 'crew' is refused here too. A crew
+    // login { role: 'crew', crewCompanyId } carries no companyId claim, so no
+    // same-company branch in this file can ever match it; this and notCrew()
+    // also close what any signed-in stranger may do for themselves. It reads
+    // and writes NOTHING here: its jobs come from functions/crew-login.js.
+    // tests/crew-login-rules-2026-12-29.test.js reads every allow line for it.
+    // (Not in isAuth(): the lead and invoice update rules call that many times
+    // over and sit near Firestore's 1,000-expression limit.)
     function notViewer() {
-      return isAuth() && request.auth.token.get('role', '') != 'viewer';
+      return isAuth() && !(request.auth.token.get('role', '') in ['viewer', 'crew']);
     }
+    function notCrew() { return request.auth.token.get('role', '') != 'crew'; }
 
     // Field-diff helper used by users/<uid> to block privilege escalation.
     function didNotChange(fields) {
@@ -1780,7 +1789,8 @@ service cloud.firestore {
       // keys, so normal edits pass `didNotChange`. Mirrors the /expenses guard.
       // Finished-job lock (2026-12-29): the platform admin's branch is held to it too.
       allow update: if ((isOwner(resource.data.userId) && notViewer() || estimateStaffEdit())
-            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'signedPrice'])
+            && didNotChange(['userId', 'companyId', 'createdBy', 'createdAt', 'viewedAt', 'viewCount', 'lastViewedAt', 'lastViewedVia', 'coverNoteSentId', 'signedPrice'])
+            && coverNoteOk()
         || isAdmin())
         && didNotChange(['jobLock'])
         && (recordUnlocked() || lockedRecordTouchOk());
@@ -1800,6 +1810,22 @@ service cloud.firestore {
       // stamps it when a signature lands (functions/signed-price.js): frozen
       // on update above (an edit re-prices the estimate, never what was
       // signed) and refused on create.
+
+      // The cover note (2026-12-29, estimate-cover-note.js): { text, key, who, v }, at most 900 characters. Once the
+      // estimate is signed or has gone out (coverNoteSentId is the server's, set when a deal link carries the note; it
+      // holds the estimate's own id, so a duplicate starts unlocked) the note stays as it went. No note and a null one
+      // are the same, so every save from before passes.
+      function coverNoteOk() {
+        let was = resource.data.get('coverNote', null);
+        let now = request.resource.data.get('coverNote', null);
+        return now == was
+          || ((now == null || (now is map && now.keys().hasOnly(['text', 'key', 'who', 'v']) && now.get('text', '') is string && now.get('text', '').size() <= 900))
+              && resource.data.get('signedPrice', null) == null
+              && resource.data.get('sentAt', null) == null
+              && resource.data.get('sharedWithHomeowner', false) != true
+              && resource.data.get('coverNoteSentId', '') != estimateId
+              && !(resource.data.get('signatureStatus', '') in ['sent', 'viewed', 'signed', 'declined', 'expired']));
+      }
 
       // Team access (owner's decision, 2026-12-10: "Owner and managers can"): a
       // company_admin or manager edits, assigns, renames, shares and archives
@@ -1856,11 +1882,11 @@ service cloud.firestore {
       // lead timeline by supplement id, and a denied read of a deleted doc
       // looked like "forbidden" and blocked the invoice for good. It reveals
       // only that no supplement has that random id.
-      allow read: if (resource == null && isAuth())
+      allow read: if notCrew() && ((resource == null && isAuth())
         || isOwner(resource.data.userId) || isAdmin()
         || (isCompanyStaff()
             && resource.data.companyId != null
-            && resource.data.companyId == myCompanyId());
+            && resource.data.companyId == myCompanyId()));
       // Soft delete only (M-B): the owner sets deleted: true (the owner update
       // branch), which staff can still read and the invoice never bills. A hard
       // delete is the platform admin's.
@@ -2615,6 +2641,8 @@ service cloud.firestore {
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
         && request.resource.data.get('source', '') != 'homeowner'
         && request.resource.data.get('source', '') != 'crew_link'
+        // A crew login's photo carries the name of who took it: only the server files one (crew-login.js).
+        && request.resource.data.get('source', '') != 'crew_login'
         && request.resource.data.get('originalSha256', null) == null
         && request.resource.data.get('originalBytes', null) == null
         && !('jobLock' in request.resource.data)
@@ -2654,7 +2682,7 @@ service cloud.firestore {
       // /reports. sameCompanyAsResource() requires BOTH companyIds non-null, so
       // a solo user (no companyId claim) or a LEGACY pin (no companyId field)
       // falls back to owner-only via isOwner — no cross-tenant leak.
-      allow read: if isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource();
+      allow read: if notCrew() && (isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource());
       // Owner or same-company company_admin may edit/remove a pin (an admin
       // curates shared territory); legacy pins (no companyId) stay owner-only
       // because sameCompanyAsResource() denies on the absent field.
@@ -2686,7 +2714,7 @@ service cloud.firestore {
     // teammate sees the same map. Identical shape to /pins: same-company read;
     // owner or same-company admin edits/removes; companyId pinned on create.
     match /zones/{zoneId} {
-      allow read: if isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource();
+      allow read: if notCrew() && (isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource());
       // UPDATE freezes provenance so a zone's companyId can't be repointed to a
       // victim tenant's shared map (same fix as /pins — audit 2026-07-08).
       // notViewer() on the owner branch (decision B, 2026-09-25).
@@ -2764,7 +2792,7 @@ service cloud.firestore {
               .hasAny(['userId', 'type', 'leadId', 'dateKey', 'createdAt']));
       // Creation is server-side (admin SDK). Allow self-create too for client-initiated flows
       // but only if the userId matches the caller, to prevent cross-tenant spam.
-      allow create: if isAuth() && request.resource.data.userId == request.auth.uid;
+      allow create: if notCrew() && (isAuth() && request.resource.data.userId == request.auth.uid);
     }
 
     // ── EMAILS (sent log) ─────────────────────────────
@@ -2775,7 +2803,7 @@ service cloud.firestore {
       // The sentBy-email branch requires a VERIFIED email claim (security
       // batch 2026-10-03): sign-up is open, so an account registered with
       // someone else's address — unverified — read every row that address sent.
-      allow read: if isAuth() && (
+      allow read: if isAuth() && notCrew() && (
         resource.data.get('sentByUid', '') == request.auth.uid ||
         (request.auth.token.get('email_verified', false) == true
           && resource.data.sentBy == request.auth.token.email)
@@ -2850,13 +2878,13 @@ service cloud.firestore {
     // deletes Storage objects with the admin SDK; it was client-settable
     // until 2026-10-06 (review R3-2).
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
+      allow read: if notCrew() && (isOwner(uid) || isAdmin());
+      allow create: if notCrew() && (isOwner(uid)
         && !request.resource.data.keys().hasAny(['role','plan','accessCode','isAdmin','companyId',
-                                                 'e2eTestAccount','provisionedBy','provisionedAt','provisionAction']);
-      allow update: if isOwner(uid)
+                                                 'e2eTestAccount','provisionedBy','provisionedAt','provisionAction']));
+      allow update: if notCrew() && (isOwner(uid)
         && didNotChange(['role','plan','accessCode','isAdmin','companyId',
-                         'e2eTestAccount','provisionedBy','provisionedAt','provisionAction']);
+                         'e2eTestAccount','provisionedBy','provisionedAt','provisionAction']));
       allow delete: if isAdmin();
 
       // ── Template sync subcollections (feat/template-sync) ──
@@ -2870,10 +2898,10 @@ service cloud.firestore {
       // an allowlist that does not repeat these two names, so these matches
       // are now the only write grant template sync has.
       match /jobTemplates/{tplId} {
-        allow read, write: if isOwner(uid) || isAdmin();
+        allow read, write: if notCrew() && (isOwner(uid) || isAdmin());
       }
       match /templates/{tplId} {
-        allow read, write: if isOwner(uid) || isAdmin();
+        allow read, write: if notCrew() && (isOwner(uid) || isAdmin());
       }
 
       // ── In-person visit recordings (feat/visit-recorder-local-first) ──
@@ -2977,7 +3005,7 @@ service cloud.firestore {
           return d.get('leadId', null) == null
             || (d.leadId is string && !d.leadId.matches('.*[/].*') && leadReachable(d.leadId));
         }
-        allow read: if isOwner(uid) || isAdmin();
+        allow read: if notCrew() && (isOwner(uid) || isAdmin());
         allow create: if isOwner(uid) && notViewer()
           && vcShapeOk(request.resource.data)
           && vcLeadOk(request.resource.data);
@@ -3019,8 +3047,8 @@ service cloud.firestore {
         return name in ['captures', 'ds_meta', 'ds_pages', 'ds_workouts', 'fcmTokens', 'preferences', 'settings'];
       }
       match /{subcol}/{docId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow write: if (isOwner(uid) || isAdmin()) && userWritableSubcollection(subcol);
+        allow read: if notCrew() && (isOwner(uid) || isAdmin());
+        allow write: if notCrew() && ((isOwner(uid) || isAdmin()) && userWritableSubcollection(subcol));
       }
     }
 
@@ -3035,9 +3063,9 @@ service cloud.firestore {
         || d.mySkin.themes.size() <= 220;
     }
     match /userSettings/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if (isOwner(uid) || isAdmin()) && mySkinThemesBounded(request.resource.data);
-      allow delete: if isOwner(uid) || isAdmin();
+      allow read: if notCrew() && (isOwner(uid) || isAdmin());
+      allow create, update: if notCrew() && ((isOwner(uid) || isAdmin()) && mySkinThemesBounded(request.resource.data));
+      allow delete: if notCrew() && (isOwner(uid) || isAdmin());
     }
 
     // ── COMPANY PROFILE ──────────────────────────────────
@@ -3079,7 +3107,7 @@ service cloud.firestore {
           || (ownsTenantByUid(companyId) && notViewer())
           || (isCompanyAdmin() && companyId == myCompanyId());
       }
-      allow read: if cpScoped();
+      allow read: if notCrew() && cpScoped();
       // coachAiEnabled (NBD OS P2, 2026-11-09): the company's opt-in to the Coach's
       // AI focus line (functions/coach-line.js reads it). A boolean or absent; off
       // unless an owner / company_admin sets it true (the writers above).
@@ -3185,7 +3213,7 @@ service cloud.firestore {
       // get only (2026-11-14): a list returned every tenant's prefix with its
       // companyId (the owner's uid). No client lists it; onboarding reserves
       // through reserveCompanyPrefix.
-      allow get: if isAuth();
+      allow get: if notCrew() && isAuth();
       allow list: if false;
       allow write: if false;
     }
@@ -3199,8 +3227,8 @@ service cloud.firestore {
       // may READ their company's plan — billing-gate and the dashboard
       // resolve limits from subscriptions/{companyId || uid}. Cross-tenant
       // stays denied (myCompanyId() never equals another owner's uid).
-      allow read: if isOwner(uid) || isAdmin()
-        || (isAuth() && myCompanyId() == uid);
+      allow read: if notCrew() && (isOwner(uid) || isAdmin()
+        || (isAuth() && myCompanyId() == uid));
       allow write: if false;
     }
 
@@ -3218,8 +3246,8 @@ service cloud.firestore {
     // the client capability check has to resolve for a rep too. Reading is
     // safe; writing is the hazard.
     match /connectAccounts/{companyId} {
-      allow read: if isAdmin()
-        || (isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId)));
+      allow read: if notCrew() && (isAdmin()
+        || (isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId))));
       allow write: if false;
     }
     // Reverse index acct_… → companyId, used only by the webhook to resolve a
@@ -3251,9 +3279,9 @@ service cloud.firestore {
     // prevents trivial inflation of closedDeals/revenue from the rep's
     // own session.
     match /leaderboard/{uid} {
-      allow read: if isAdmin()
+      allow read: if notCrew() && (isAdmin()
         || isOwner(uid)
-        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId());
+        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId()));
       allow write: if false;
     }
 
@@ -3264,17 +3292,17 @@ service cloud.firestore {
     // only their own row, stamped with their own companyId (null when the
     // token carries none), and only the board's fields.
     match /roofRep/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read, write: if notCrew() && isOwner(uid);
     }
     match /roofRepScores/{uid} {
-      allow read: if isOwner(uid)
+      allow read: if notCrew() && (isOwner(uid)
         || (isAuth() && request.auth.token.get('companyId', null) != null
-            && resource.data.companyId == request.auth.token.get('companyId', null));
-      allow create, update: if isOwner(uid)
+            && resource.data.companyId == request.auth.token.get('companyId', null)));
+      allow create, update: if notCrew() && (isOwner(uid)
         && request.resource.data.companyId == request.auth.token.get('companyId', null)
         && request.resource.data.keys().hasOnly(['xp', 'level', 'title', 'weekKey', 'weekXp', 'bestDay', 'days', 'cleanDays', 'collected', 'badges', 'avatar', 'name', 'companyId', 'at'])
-        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
-      allow delete: if isOwner(uid);
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40);
+      allow delete: if notCrew() && isOwner(uid);
     }
 
     // ── COUNTERS (atomic ID sequences) ────────────────
@@ -3310,7 +3338,7 @@ service cloud.firestore {
             || isAdmin());
     }
     match /counters/{counterId} {
-      allow read:   if counterIsMine(counterId);
+      allow read:   if notCrew() && counterIsMine(counterId);
       // notViewer() (decision B, 2026-09-25): the mint only runs to stamp a
       // customer id on a lead, which a viewer can neither create nor update.
       allow create: if counterIsMine(counterId) && notViewer() && request.resource.data.next == 1;
@@ -3337,6 +3365,13 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // ── SAVED SIGNATURES (2026-12-30, flag savedSignature) ──
+    // signer_stamps/{uid}: one person's own signature and initials and the public half of their passkey. No client, not
+    // even its owner's or a platform admin's browser, reads or writes it: a script on a signed-in page could then copy the
+    // signature or swap the key. Only functions/signer-stamp.js, which asks for the person's face, fingerprint or device
+    // PIN on every use. Covered by the default deny too; named here so nobody opens it by accident.
+    match /signer_stamps/{uid}      { allow read, write: if false; }
 
     // ── RATE LIMITS (admin-SDK only) ──────────────────
     match /rate_limits/{uid}        { allow read, write: if false; }
@@ -3415,7 +3450,7 @@ service cloud.firestore {
     // buy price for "Masonry water repellent" — and it is a behaviour change
     // from the per-device drift that preceded it.
     match /catalogCosts/{companyId} {
-      allow read: if isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId));
+      allow read: if notCrew() && (isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId)));
       // notViewer() on the uid branch: same orphan-doc reason as cpCanWrite().
       allow write: if isAdmin()
         || (ownsTenantByUid(companyId) && notViewer())
@@ -3435,7 +3470,7 @@ service cloud.firestore {
     // NOTHING here since 2026-11-18 (Jo: reps never read a supplier price; the
     // supplier price ledger's offers went owner / admin / manager the same day).
     match /priceBook/{companyId} {
-      allow read: if isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId))
+      allow read: if notCrew() && (isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId)))
         && request.auth.token.get('role', '') != 'sales_rep';
       allow write: if isAdmin()
         || (ownsTenantByUid(companyId) && notViewer())
@@ -3782,9 +3817,9 @@ service cloud.firestore {
     //                             no read here: they are served a minimal packet
     //                             by manageAway backupList.
     match /away_mode/{companyId} {
-      allow read: if isAdmin()
+      allow read: if notCrew() && (isAdmin()
         || ownsTenantByUid(companyId)
-        || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        || (isAuth() && request.auth.token.get('companyId', '') == companyId));
       allow write: if false;
     }
     match /away_private/{companyId} {
@@ -3798,7 +3833,7 @@ service cloud.firestore {
     }
 
     match /productLibrary/{companyId} {
-      allow read: if isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId));
+      allow read: if notCrew() && (isAuth() && (companyId == myCompanyId() || ownsTenantByUid(companyId)));
       allow write: if isAdmin()
         || (ownsTenantByUid(companyId) && notViewer())
         || (isCompanyAdmin() && companyId == myCompanyId());
@@ -3822,7 +3857,7 @@ service cloud.firestore {
       // Receipt inbox spend, "{companyId}__{YYYY-MM}" (security review 2026-11-04: the cap is per
       // company, not per seat). Members of that company can read it for the "$x of $10" line;
       // only submitInboxReceipt (admin SDK) writes it.
-      allow read: if isAuth() && (resource.data.companyId == myCompanyId() || ownsTenantByUid(resource.data.companyId));
+      allow read: if notCrew() && (isAuth() && (resource.data.companyId == myCompanyId() || ownsTenantByUid(resource.data.companyId)));
       allow write: if false;
     }
 
@@ -3858,14 +3893,14 @@ service cloud.firestore {
 
     // ── DAILY SUCCESS ─────────────────────────────────
     match /daily_entries/{uid}/entries/{entryId} {
-      allow read, write: if isOwner(uid) || isAdmin();
+      allow read, write: if notCrew() && (isOwner(uid) || isAdmin());
     }
 
     // ── DAILY TRACKER ────────────────────────────────
     match /dailyTracker/{docId} {
       allow read, delete: if isOwner(resource.data.userId) || isAdmin();
       allow update: if (isOwner(resource.data.userId) || isAdmin()) && ownershipWriteOnce();
-      allow create: if isAuth() && request.resource.data.userId == request.auth.uid;
+      allow create: if notCrew() && (isAuth() && request.resource.data.userId == request.auth.uid);
     }
 
     // ── D2D KNOCKS ────────────────────────────────────
@@ -3899,26 +3934,26 @@ service cloud.firestore {
     // ── REPS (team member profiles) ──────────────────
     // Reads scoped to same company or admin. Never globally enumerable.
     match /reps/{repId} {
-      allow read: if isAdmin()
+      allow read: if notCrew() && (isAdmin()
         || isOwner(repId)
-        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId());
-      allow create: if isOwner(repId)
+        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId()));
+      allow create: if notCrew() && (isOwner(repId)
         && !request.resource.data.keys().hasAny(['role','isAdmin'])
         // Phase-1.5: companyId, if present, must be the caller's own tenant.
         && (!('companyId' in request.resource.data)
             || request.resource.data.companyId == myCompanyId()
             || (request.auth.token.get('companyId', '') == ''
-                && ownsTenantByUid(request.resource.data.companyId)));
-      allow update: if (isOwner(repId) && didNotChange(['role','isAdmin','companyId']))
-        || isAdmin();
+                && ownsTenantByUid(request.resource.data.companyId))));
+      allow update: if notCrew() && ((isOwner(repId) && didNotChange(['role','isAdmin','companyId']))
+        || isAdmin());
       allow delete: if isAdmin();
     }
 
     // ── TERRITORIES ──────────────────────────────────
     match /territories/{territoryId} {
-      allow read: if isAdmin()
+      allow read: if notCrew() && (isAdmin()
         || isOwner(resource.data.userId)
-        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId());
+        || (isAuth() && myCompanyId() != null && resource.data.companyId == myCompanyId()));
       // Phase-1.5: companyId, if present, must be the caller's own tenant.
       // notViewer() on every write (decision B, 2026-09-25).
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
@@ -3995,7 +4030,7 @@ service cloud.firestore {
         || (isAuth() && resource.data.uid == request.auth.uid)
         || (isCompanyStaff() && sameCompanyAsResource())
         || canvasserOwner(resource.data.companyId);
-      allow create: if canvasserOwner(request.resource.data.companyId) && canvasserShapeOk(request.resource.data, docId);
+      allow create: if notCrew() && (canvasserOwner(request.resource.data.companyId) && canvasserShapeOk(request.resource.data, docId));
       allow update: if canvasserOwner(resource.data.companyId)
         && didNotChange(['companyId', 'uid'])
         && canvasserShapeOk(request.resource.data, docId);
@@ -4071,9 +4106,9 @@ service cloud.firestore {
     // ── COMPANIES ─────────────────────────────────────
     match /companies/{companyId} {
       // Readable by members of that company, the owner, or admin.
-      allow read: if isAdmin()
+      allow read: if notCrew() && (isAdmin()
         || (isAuth() && resource.data.ownerId == request.auth.uid)
-        || (isAuth() && myCompanyId() == companyId);
+        || (isAuth() && myCompanyId() == companyId));
       // Pin the doc id to the caller's uid: no legitimate client path creates
       // company docs (registration provisions via the createCompany callable /
       // admin SDK), and an unpinned create let anyone squat companies/{ANY-uid}
@@ -4135,7 +4170,7 @@ service cloud.firestore {
       // client write may not touch them. The per-theme map is bounded like a
       // member's own (220). A viewer never writes.
       match /skin/{docId} {
-        allow read: if isAdmin() || (isAuth() && (myCompanyId() == companyId || ownsTenantByUid(companyId)));
+        allow read: if notCrew() && (isAdmin() || (isAuth() && (myCompanyId() == companyId || ownsTenantByUid(companyId))));
         allow create, update: if docId == 'config' && notViewer()
           && (isAdmin()
               || (isCompanyAdmin() && myCompanyId() == companyId)
@@ -4153,10 +4188,10 @@ service cloud.firestore {
         // (gauntlet gap). Note the old `request.auth.uid == memberId`
         // grant was DEAD CODE — member docs are keyed by EMAIL, so a uid
         // never matches; the claim grant also covers reading your own row.
-        allow read: if isAdmin()
-          || ownsTenantByUid(companyId)
+        allow read: if isAdmin() || (notCrew() && (
+          ownsTenantByUid(companyId)
           || (isAuth() && get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid)
-          || (isAuth() && request.auth.token.companyId == companyId);
+          || (isAuth() && request.auth.token.companyId == companyId)));
         // CREATE/UPDATE/DELETE are all server-mediated now — clients never
         // write member docs:
         //   - create → createTeamInvite (Pillar 4: enforces plan seat limits)
@@ -4179,9 +4214,9 @@ service cloud.firestore {
       // the uid the company doc names as ownerId. referral_clicks_* is
       // server-written; a client can never create or edit one.
       match /owner_numbers/{docId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+          || (isAuth() && get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid));
         allow create, update: if isAdmin()
           || (isAuth() && notViewer() && !docId.matches('referral_clicks_.*')
               && (ownsTenantByUid(companyId)
@@ -4199,17 +4234,63 @@ service cloud.firestore {
             && (ownsTenantByUid(companyId)
                 || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
         }
-        function ccDocOk() {
-          let d = request.resource.data;
-          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'updatedAt', 'updatedBy'])
-            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
-            && d.leadId == leadId && leadId.size() <= 200
+        // One paper: its lines and its own totals, and who saved it when. Rules cannot walk a list, so a single
+        // line is not checked; the count is.
+        function ccPaperOk(d) {
+          return d.leadId == leadId && leadId.size() <= 200
             && d.lines is list && d.lines.size() <= 400
-            && d.totals is map && d.moves is list && d.moves.size() <= 200
+            && d.totals is map && d.totals.keys().hasOnly(['lines', 'lineFigures', 'overhead', 'profit', 'tax', 'rcv', 'depreciation', 'acv', 'deductible', 'net'])
+            && d.get('skipped', 0) is number && d.get('how', 'pdf') in ['pdf', 'paste', 'hand', 'ai']
             && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
         }
+        // The document itself is the FIRST SCOPE (2026-12-29), with how the owner sorted the lines beside it.
+        function ccDocOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'sorts', 'how', 'readAt', 'firstRev', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
+            && ccPaperOk(d)
+            && d.moves is list && d.moves.size() <= 200
+            && d.get('sorts', []) is list && d.get('sorts', []).size() <= 200
+            && d.get('firstRev', 0) is int;
+        }
+        // The day it was read stays. A record from before 2026-12-29 has none: the day it was last saved becomes it.
+        function ccReadAtKept() {
+          let d = request.resource.data; let was = resource.data;
+          return ('readAt' in was) ? d.get('readAt', null) == was.readAt : d.get('readAt', was.updatedAt) == was.updatedAt;
+        }
+        // A write that is only sorting leaves the first scope exactly as it was.
+        function ccFirstKept() {
+          let d = request.resource.data; let was = resource.data;
+          return d.lines == was.lines && d.totals == was.totals && d.get('skipped', 0) == was.get('skipped', 0)
+            && d.get('how', '') == was.get('how', '') && d.get('firstRev', 0) == was.get('firstRev', 0) && ccReadAtKept();
+        }
+        // Changing it has to say so: firstRev goes up by exactly one. An old screen, or a second device that has not
+        // seen the last change, cannot write over it. It is a guard against accidents, not against the owner, who
+        // may delete the record.
+        function ccFirstCorrected() {
+          return request.resource.data.get('firstRev', 0) == resource.data.get('firstRev', 0) + 1
+            && (ccReadAtKept() || request.resource.data.get('readAt', null) == request.time);
+        }
         allow read, delete: if ccOwner();
-        allow create, update: if ccDocOk() && ccOwner();
+        allow create: if ccDocOk() && ccOwner()
+          && request.resource.data.get('readAt', request.time) == request.time && request.resource.data.get('firstRev', 0) == 0;
+        allow update: if ccDocOk() && ccOwner() && (ccFirstKept() || ccFirstCorrected());
+
+        // Papers read after the first, eight at most: the slot names are the cap. One never exists without a first
+        // scope, and a correction keeps the day it was read.
+        match /revisions/{slot} {
+          function ccRevOk() {
+            let d = request.resource.data;
+            return slot.matches('r[0-7]')
+              && d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'how', 'readAt', 'updatedAt', 'updatedBy'])
+              && d.keys().hasAll(['leadId', 'lines', 'totals', 'how', 'readAt', 'updatedAt', 'updatedBy'])
+              && ccPaperOk(d)
+              && (d.readAt == request.time || (resource != null && d.readAt == resource.data.readAt))
+              && exists(/databases/$(database)/documents/companies/$(companyId)/carrierScopes/$(leadId));
+          }
+          allow read, delete: if ccOwner();
+          allow create, update: if ccRevOk() && ccOwner();
+        }
       }
 
       // ── PROOF OF TEXT CONSENT (2026-12-27, J-058) ──
@@ -4248,8 +4329,8 @@ service cloud.firestore {
             && d.updatedAt == request.time
             && d.updatedBy == request.auth.uid;
         }
-        allow read: if ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow read: if notCrew() && (ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create: if jtDocOk(0) && jtOwner();
         allow update: if jtDocOk(resource.data.version) && jtOwner();
         allow delete: if false;
@@ -4363,9 +4444,9 @@ service cloud.firestore {
           && (!('updatedBy' in d) || d.updatedBy == request.auth.uid);
       }
       match /settings/layout {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if isAuth() && notViewer() && layoutDocOk()
           && (ownsTenantByUid(companyId)
               || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId));
@@ -4396,9 +4477,9 @@ service cloud.firestore {
               || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId));
       }
       match /settings/goals {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if goalsWriter() && goalsDocOk();
         allow delete: if goalsWriter();
       }
@@ -4425,9 +4506,9 @@ service cloud.firestore {
               || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId));
       }
       match /settings/callBrief {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if callBriefSettingsWriter() && callBriefSettingsOk();
         allow delete: if callBriefSettingsWriter();
       }
@@ -4459,9 +4540,9 @@ service cloud.firestore {
           && layoutUsageStep('bento') && layoutUsageStep('crew') && layoutUsageStep('island') && layoutUsageStep('inbox');
       }
       match /layoutUsage/{day} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId);
+          || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if layoutUsageMember()
           && day.matches('^20[0-9]{2}-[0-1][0-9]-[0-3][0-9]$')
           && layoutUsageOk();
@@ -4495,9 +4576,9 @@ service cloud.firestore {
             && d.get('waiver', false) is bool && d.get('workersComp', false) is bool
             && d.get('tell', '') is string && d.get('tell', '').size() <= 80;
         }
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if subPaperworkWriter() && subAskOk();
         allow delete: if subPaperworkWriter();
       }
@@ -4516,9 +4597,9 @@ service cloud.firestore {
       // still edits the roster itself, but a write that sets or changes one of those
       // fields is refused (subPaperworkWriter).
       match /subs/{subId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
@@ -4660,10 +4741,10 @@ service cloud.firestore {
               || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId));
       }
       match /companyDocs/{docId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
           || (isAuth() && request.auth.token.get('companyId', '') == companyId
-              && request.auth.token.get('role', '') in ['company_admin', 'manager', 'viewer']);
+              && request.auth.token.get('role', '') in ['company_admin', 'manager', 'viewer']));
         allow create, update: if companyDocWriter() && companyDocOk();
         allow delete: if companyDocWriter();
       }
@@ -4698,9 +4779,9 @@ service cloud.firestore {
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId));
       }
       match /docFormats/{formatId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create: if docFormatWriter() && docFormatOk()
           && request.resource.data.get('createdBy', '') == request.auth.uid;
         allow update: if docFormatWriter() && docFormatOk()
@@ -4725,9 +4806,9 @@ service cloud.firestore {
       // promise sheet is everyone's); the owner or a company_admin writes it.
       // Shape only: the client checks each value against its own lists.
       match /call_settings/{docId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId) || (isCompanyAdmin() && request.auth.token.get('companyId', '') == companyId))
           && docId == 'main'
@@ -4735,9 +4816,9 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /contact_suggestions/{digits} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId);
+          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
@@ -4748,9 +4829,9 @@ service cloud.firestore {
       }
 
       match /contact_labels/{digits} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId);
+          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId));
         allow create: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
@@ -4771,9 +4852,9 @@ service cloud.firestore {
       // teammates' calls). The doc only changes what Thursday is TOLD and what
       // Today shows; it never sends and never touches carrier forwarding.
       match /thursday_handled/{digits} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId);
+          || (isCompanyReader() && request.auth.token.get('companyId', '') == companyId));
         allow create: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
@@ -4796,11 +4877,11 @@ service cloud.firestore {
         || isOwner(resource.data.userId)
         || (isCompanyStaff() && sameCompanyAsResource());
       // Phase-1.5: companyId, if present, must be the caller's own tenant.
-      allow create: if isAuth() && request.resource.data.userId == request.auth.uid
+      allow create: if notCrew() && (isAuth() && request.resource.data.userId == request.auth.uid
         && (!('companyId' in request.resource.data)
             || request.resource.data.companyId == myCompanyId()
             || (request.auth.token.get('companyId', '') == ''
-                && ownsTenantByUid(request.resource.data.companyId)));
+                && ownsTenantByUid(request.resource.data.companyId))));
       // Provenance frozen on update — see /photos above.
       allow update: if (isOwner(resource.data.userId) || isAdmin())
         && didNotChange(['userId', 'companyId']);
@@ -4814,7 +4895,7 @@ service cloud.firestore {
     // PERMISSION_DENIED and the Academy silently fell back to localStorage
     // (progress never synced server-side / cross-device). QA 2026-06-21 #2.
     match /academy_progress/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if notCrew() && isOwner(userId);
     }
 
     // ── ETERNAL VAULT / PROJECT CODEX ────────────────
@@ -4851,6 +4932,11 @@ service cloud.firestore {
       allow create, update, delete: if false;
       allow read: if isAdmin();
     }
+
+    // Crew logins (2026-12-29, flag crewLogin): who has one, and which job each may open. Server-only: the
+    // office and the crew both go through functions/crew-login.js.
+    match /crew_logins/{loginId} { allow read, write: if false; }
+    match /crew_job_access/{jobKey} { allow read, write: if false; }
 
     // Storm-tips email state (2026-11-26): server-only (stormTipsAdmin / stormTipsSweep).
     match /storm_tips_state/{id} { allow read, write: if false; }
@@ -4984,7 +5070,9 @@ service cloud.firestore {
       // account leaves a trail on money; a payment is fixed through reversePayment).
       allow update: if invoiceRecordLockOk() && ((
           (
-            (isOwner(resource.data.createdBy) && notViewer())
+            // notViewer() without its second sign-in test (isOwner has made it): this rule has no room to spare, and
+            // notViewer() grew by the crew role on 2026-12-29. A crew login made no invoice, so isOwner refuses it.
+            (isOwner(resource.data.createdBy) && request.auth.token.get('role', '') != 'viewer')
             || (isCompanyStaff()
                 && resource.data.companyId != null
                 && resource.data.companyId == myCompanyId())
@@ -5115,7 +5203,7 @@ service cloud.firestore {
       // sameCompanyAsResource() requires BOTH companyIds non-null, so a solo
       // user (no companyId claim) or a legacy report (no companyId field) still
       // falls back to owner-only via isOwner — no cross-tenant leak.
-      allow read: if isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource();
+      allow read: if notCrew() && (isOwner(resource.data.userId) || isAdmin() || sameCompanyAsResource());
       // Pin companyId on create (mirrors /leads, /expenses, /invoices). Without
       // this a crafted write could set ANY companyId and inject a report into
       // another tenant's team-visible feed (sameCompanyAsResource read) — and
@@ -5335,7 +5423,7 @@ service cloud.firestore {
     // non-null, so a legacy doc with no companyId field falls back to
     // owner-only — no cross-tenant leak (mirrors /pins, /zones).
     match /measurements/{jobId} {
-      allow read: if isOwner(resource.data.ownerId) || sameCompanyAsResource() || isAdmin();
+      allow read: if notCrew() && (isOwner(resource.data.ownerId) || sameCompanyAsResource() || isAdmin());
       allow write: if false;
     }
 
@@ -5384,11 +5472,11 @@ service cloud.firestore {
     // F9: _default holds the platform defaults. {uid} is an
     // optional per-user override. Platform admin only writes.
     match /feature_flags/_default {
-      allow read: if isAuth();
+      allow read: if notCrew() && isAuth();
       allow write: if isAdmin();
     }
     match /feature_flags/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if notCrew() && (isOwner(uid) || isAdmin());
       allow write: if isAdmin();
     }
 
@@ -5398,7 +5486,7 @@ service cloud.firestore {
     // because drafts are ephemeral + the finalized estimate survives
     // in `estimates/`.
     match /estimate_drafts/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read, write: if notCrew() && isOwner(uid);
     }
 
     // ── SMS OPT-OUT LIST (admin-SDK only) ──────────────
@@ -5488,8 +5576,8 @@ service cloud.firestore {
           && (supTenant() == request.auth.token.get('companyId', '')
               || ownsTenantByUid(supTenant()));
       }
-      allow get: if supMember()
-        && (resource == null || resource.data.companyId == supTenant());
+      allow get: if notCrew() && (supMember()
+        && (resource == null || resource.data.companyId == supTenant()));
       allow list: if false;
       allow write: if false;
     }
@@ -5534,7 +5622,7 @@ service cloud.firestore {
     // user may read it for the storm maps. Written only by meshHailCron via
     // the admin SDK; no client can write, overwrite or delete a day.
     match /hail_mesh/{ymd} {
-      allow read: if isAuth();
+      allow read: if notCrew() && isAuth();
       allow write: if false;
     }
 
@@ -5697,9 +5785,9 @@ service cloud.firestore {
     // Written only by scripts/thursday-config.js; the CRM reads it to decide
     // whether to show the Thursday inbox widget.
     match /thursday_config/{companyId} {
-      allow read: if isAuth() && (ownsTenantByUid(companyId)
+      allow read: if notCrew() && (isAuth() && (ownsTenantByUid(companyId)
         || isAdmin()
-        || (isCompanyReader() && myCompanyId() == companyId));
+        || (isCompanyReader() && myCompanyId() == companyId)));
       allow write: if false;
     }
 

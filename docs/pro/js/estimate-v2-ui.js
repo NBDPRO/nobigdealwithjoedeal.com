@@ -468,6 +468,8 @@
     // and the drip edge color. '' = not picked: no line on the quote, and a
     // reminder on this screen (estimate-scope-standard.js). They price nothing.
     roofDetails: { valley: '', boot: '', drip: '' },
+    // The note to the homeowner a person approved (2026-12-29): { text, key, who }, or null. _coverNoteText says when it prints.
+    coverNote: null,
     // What the homeowner sees on each line (2026-12-29, estimate-line-view.js): { qty, unit, line, section }, false =
     // the papers as they always print, null = nobody has picked (a new estimate then starts from the company's own picks).
     lineView: null,
@@ -579,6 +581,7 @@
     validThrough: state.validThrough,
     roofDetails: state.roofDetails,
     lineView: state.lineView,
+    coverNote: null,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
@@ -1042,6 +1045,9 @@
       .v2-rd-title { font-size:13px; font-weight:700; color:var(--m,#888); margin:4px 0 8px; }
       .v2-rd-row { display:flex; gap:8px; margin-top:8px; }
       .v2-rd-row > div { flex:1; min-width:0; }
+      .v2-cn-text { margin:0; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+      .v2-cn-box { width:100%; box-sizing:border-box; min-height:120px; padding:10px; font:inherit; font-size:16px; line-height:1.5; resize:vertical; background:var(--s2,#fff); color:var(--t,#111); border:1px solid var(--br,#ccc); border-radius:8px; }
+      .v2-cn-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
       .v2-rd-note { margin-top:6px; font-size:12px; line-height:1.5; color:var(--m,#888); overflow-wrap:anywhere; }
       .v2-opt-use {
         background:none; border:1px solid var(--br,#2a2f35); color:inherit; border-radius:4px;
@@ -1817,6 +1823,9 @@
             </label>
           </div>
 
+          <!-- Cover note (2026-12-29, switch estimateCoverNote): estimate-cover-note.js draws it. -->
+          <div class="v2-field" id="v2coverNote" hidden></div>
+
           <!-- CRM-046 (2026-12-14): one structured valid-through date, shown on
                the customer record and printed on the PDF from the same value. -->
           <div class="v2-field" id="v2validThroughField">
@@ -2589,6 +2598,78 @@
     // The rep can add the metal back by hand and keep the pick: then it is not off.
     if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
     note.textContent = gaps.join(' ');
+  }
+  // ── Cover note (2026-12-29, switch estimateCoverNote) ─────────────
+  // The drafting and the words' rules are on the server; this keeps the note a
+  // person approved. It prints only on the estimate it was approved for: `key`
+  // is what it was written from (package names, scope, first name), never a price.
+  function _coverNoteFacts(estimate) {
+    const EF = window.EstimateFinalization, TR = window.NBDTenantRules, keys = Object.keys(_dealPricesFor(estimate) || {});
+    // Only the packages this estimate prints side by side: a line-item estimate prints one price.
+    let packs = String(estimate.priceMode || state.mode) === 'per-sq' ? keys : [];
+    if (packs.length > 1 && TR && typeof TR.presentTiers === 'function') packs = TR.presentTiers(packs, { keep: estimate.tier || state.tier });
+    const D = (EF && EF.scopeData) ? EF.scopeData(estimate, { customer: {}, measurements: state.measurements }) : null;
+    return {
+      firstName: _coverNoteWho(), company: _brandName(), oneLine: (D && D.oneLine) || '',
+      packages: packs.length > 1 ? packs.map(_v2TierLabel) : [], lines: _scopeNames(estimate, keys.length > 1),
+    };
+  }
+  function _coverNoteWho() { return String((state.customer || {}).name || '').trim().split(/\s+/)[0]; }
+  function _coverNoteKey(estimate) {
+    const f = _coverNoteFacts(estimate), s = JSON.stringify([f.firstName, f.oneLine, f.packages, f.lines]);
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return s.length + '-' + h.toString(36);
+  }
+  // An insurance job has none: its own mode, or a linked customer with a claim on file.
+  function _coverNoteBlocked() {
+    if (state.jobMode === 'insurance') return true;
+    const j = _kyClassification();
+    return !!(j && j.insurance);
+  }
+  // The note this estimate prints, or ''. An untouched reopen prints it as saved.
+  function _coverNoteText(estimate) {
+    const n = state.coverNote;
+    if (!n || !n.text || !estimate || _coverNoteBlocked()) return '';
+    return (state._reopenedClean && n.who === _coverNoteWho()) || n.key === _coverNoteKey(estimate) ? n.text : '';
+  }
+  // Has the saved estimate gone out or been signed? Then its note is locked (firestore.rules coverNoteOk says the same).
+  function _coverNoteSentOn(est) {
+    return !!est && (!!est.signedPrice || !!est.sentAt || est.sharedWithHomeowner === true || (!!est.coverNoteSentId && est.coverNoteSentId === est.id)
+      || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(est.signatureStatus) !== -1);
+  }
+  // What the saved estimate says about its note: read at a reopen, and fresh around every save.
+  function _coverNoteFromSaved(est) {
+    state._coverSent = _coverNoteSentOn(est);
+    state._coverSaved = !!(est && est.coverNote);
+    if (state._coverSent) state.coverNote = _cleanCoverNote(est.coverNote);
+  }
+  function _cleanCoverNote(n) {
+    return n && typeof n === 'object' && typeof n.text === 'string' && n.text.trim() ? { text: n.text.trim().slice(0, 900), key: String(n.key || ''), who: String(n.who || '') } : null;
+  }
+  let _coverNoteLoad = null;
+  function _paintCoverNote() {
+    const box = document.getElementById('v2coverNote');
+    if (!box) return;
+    const on = !!(window.NBDFlags && window.NBDFlags.enabled('estimateCoverNote'));
+    if ((!on && !state.coverNote) || !(state.scope || []).length || _coverNoteBlocked()) { box.hidden = true; return; }
+    const M = window.NBDEstimateCoverNote;
+    if (!M) {
+      if (!_coverNoteLoad && window.ScriptLoader && window.ScriptLoader.load) {
+        _coverNoteLoad = window.ScriptLoader.load('/pro/js/estimate-cover-note.js?v=1').then(() => { if (window.NBDEstimateCoverNote) _paintCoverNote(); }, () => { _coverNoteLoad = null; });
+      }
+      return;
+    }
+    M.paint(box, {
+      on, mode: state.jobMode, session: _openGen, sent: state._coverSent === true,
+      note: (state.coverNote && state.coverNote.text) || '', stale: !!state.coverNote && !_coverNoteText(effectiveEstimate()),
+      facts: () => _coverNoteFacts(effectiveEstimate() || { lines: [] }),
+      set: (text) => {
+        state.coverNote = text ? { text, key: _coverNoteKey(effectiveEstimate()), who: _coverNoteWho() } : null;
+        saveDraftDebounced();
+        _paintCoverNote();
+      },
+    });
   }
   function _paintModeHint() {
     const el = document.getElementById('v2modeHint');
@@ -5931,6 +6012,7 @@
     saveDraftDebounced();
     _v2PaintRoofBrand();
     _paintRoofDetails();
+    _paintCoverNote();
     _paintAreaNote();
     _paintScopePages();
     _paintLineView();
@@ -5977,6 +6059,7 @@
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
       roofDetails: state.roofDetails,
+      coverNote: state.coverNote || null,
       lineView: state.lineView,
       _valleyMetalOff: state._valleyMetalOff || null,
       ohpInPrices: state.ohpInPrices === true,
@@ -6130,7 +6213,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -7415,6 +7498,7 @@
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,
+      ...(meta.coverNote ? { coverNote: meta.coverNote } : {}),   // the approved cover note; no note, no key
     };
   }
 
@@ -7571,7 +7655,7 @@
       || (state.customer.name ? state.customer.name.trim() + ' estimate' : '')
       || 'V2 Estimate ' + new Date().toLocaleDateString();
     const num = (v) => (v != null && isFinite(Number(v)) ? Number(v) : null);
-    return Object.assign({
+    const out = Object.assign({
       // Identity
       name:             existingName || fallbackName,
       builder:          'v2',
@@ -7787,6 +7871,14 @@
       optionalCents: Number.isSafeInteger(estimate.optionalCents) ? estimate.optionalCents : 0,
       ohpOn: state.ohpOn === true ? true : (state.ohpOn === false ? false : null),
     });
+    // The approved cover note, tied to this price and scope (`v`, so the shared estimate page shows it on no other).
+    // The key is written only for a note, or to take a saved one off; one that went out is left as it went.
+    if (_isLiveState(state) && !state._coverSent) {
+      const text = _coverNoteText(estimate), R = window.NBDCustomerEstimateRows;
+      if (text) out.coverNote = Object.assign({}, state.coverNote, { v: (R && R.pricedFingerprint) ? R.pricedFingerprint(out) : '' });
+      else if (state._coverSaved) out.coverNote = null;
+    }
+    return out;
   }
 
   // The estimate-level upgrade fields a re-save must carry (stage 2,
@@ -8030,6 +8122,8 @@
     // An estimate saved before roof details reopens with none picked.
     state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
     state._valleyMetalOff = null;
+    state.coverNote = _cleanCoverNote(doc.coverNote);
+    _coverNoteFromSaved(doc);
     // Saved without picks: its papers stay as they are, whatever the company starts new estimates with.
     state.lineView = (window.NBDEstimateLineView && window.NBDEstimateLineView.clean(doc.lineView)) || false;
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
@@ -8296,6 +8390,9 @@
       toast('Preview engine still loading — try again in a moment.', 'error');
       return;
     }
+    // A Single Quote prints one price, so a note that names the packages would not fit it.
+    const _noteOff = format === 'single-quote' && !!_coverNoteText(estimate) && _coverNoteFacts(estimate).packages.length > 1;
+    if (_noteOff) toast('The cover note names your packages, so it is left off the Single Quote.', 'info');
     const meta = {
       customer: state.customer,
       claim: state.claim,
@@ -8305,6 +8402,8 @@
       measurements: state.measurements,
       // Roof details picked on this estimate (null = none, no lines).
       roofDetails: _roofDetailsOf(state),
+      // The note a person approved for this estimate, or nothing at all (the customer copies print it).
+      ...(_noteOff ? {} : _coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -8596,6 +8695,7 @@
   async function _rememberSaved(id) {
     const r = await _readSavedEstimate(id);
     const est = (r.ok && r.est) || null;
+    if (est) _coverNoteFromSaved(est);
     // Unread: ms null, so the next Save again asks rather than assume unchanged
     // (and leadId undefined: the moved-customer check has nothing to compare).
     _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est), leadId: est ? (est.leadId || null) : undefined };
@@ -8640,6 +8740,7 @@
       }
       return null;
     }
+    _coverNoteFromSaved(est);
     // Signed / sent for signature SINCE this builder saved it. An estimate that
     // already was when it was saved here came through a reopen, whose re-price
     // of a signed estimate is allowed (bills keep the signed price, R6-2-2) —
@@ -8690,8 +8791,11 @@
     window._v2SavedEstimateId = null;
     _savedIdOut = null;
     _saveAsCopyOn = true;
+    // A copy never went out: its note is its own.
+    const sentNote = state._coverSent, savedNote = state._coverSaved;
+    state._coverSent = state._coverSaved = false;
     try { await _saveInner(); }
-    finally { _saveAsCopyOn = false; }
+    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; } }
     if (!_savedIdOut) {
       // Nothing saved: Save still means the estimate it meant before.
       window._editingEstimateId = prevEdit;
@@ -9340,6 +9444,7 @@
     _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
     state._valleyMetalOff = null;
+    state._coverSent = state._coverSaved = false;
     state.estimateName = '';
     state.leadId = null;
     state._leadPhotos = null;
@@ -10218,6 +10323,7 @@
       priceMode: estimate.priceMode || state.mode || null,
     });
     const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+      ...(_coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -10242,6 +10348,7 @@
       else say('Could not create the link — see the message and try again.', 'error');
       return null;
     }
+    if (state.coverNote) { state._coverSent = true; _paintCoverNote(); }   // the server locked it with the link
     return { deal, url };
   }
 
@@ -10488,6 +10595,7 @@
       presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
+      coverNoteFacts: _coverNoteFacts, coverNoteKey: _coverNoteKey, coverNoteText: _coverNoteText, coverNoteFromSaved: _coverNoteFromSaved,   // tests/estimate-cover-note-2026-12-29.test.js
       typedDay: _v2TypedDay, termProblem: _v2TermProblem,   // tests/send-term-2026-12-28.test.js
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
