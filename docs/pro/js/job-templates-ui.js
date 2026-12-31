@@ -163,6 +163,7 @@
     collapsed: {},           // templateId -> bool (preconfirm sections)
     tier: 'better',          // used only when a selected template is tierPriced (see tiersApply)
     permit: null,            // "Does this job's town need a permit?" true / false / null = not answered
+    ownPrice: null,          // { key, amount }: the price typed for a roof NBD Pro does not price (job-templates.js ownPriceFor)
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
@@ -221,7 +222,7 @@
   // an unsaved one is set aside under its customer and comes back only when that
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
-    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
+    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null, ownPrice: null,
       measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, areaBasis: { rawSqft: {}, garageSqft: {} }, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
@@ -741,6 +742,7 @@
       permit: state.permit,
       taxOn: state.taxOn === true,
       minJobCharge: state.minJob || null,
+      ownPrice: state.ownPrice,
       measurements: Object.assign({}, state.measurements),
       measTyped: Object.assign({}, state.measTyped)
     };
@@ -1846,6 +1848,7 @@
       '<div class="jt-topctl">' + tierSeg + brandSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
       (state.measOpen ? renderMeasPanel() : '') +
       '<div id="jtGarage" role="status"></div>' +
+      '<div id="jtOwnPrice" role="status"></div>' +
       '<div id="jtPermit" class="jt-topctl"></div>' +
       '<div id="jtUpgCard"></div>';
 
@@ -2096,6 +2099,7 @@
     state.lastResolved = res;
     paintPermit(res);
     paintGarage(res);
+    paintOwnPrice(res);
     // Offers and their footage follow the scope (a gutter-run qty edit moves
     // the guard's feet), so the card re-reads the same resolve as the total.
     var model = upgModel(res);
@@ -2150,6 +2154,18 @@
     if (!host) return;
     var html = res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
     if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  // A roof Joe prices himself (Joe, 2026-12-31): why it stopped, and the box for his price.
+  // Drawn again only when the roof or its size changes, so the box keeps what is being typed.
+  function paintOwnPrice(res) {
+    var host = document.getElementById('jtOwnPrice'), own = res && res.ownPrice, key = own ? own.key : '';
+    if (!host || host.dataset.key === key) return;
+    var F = window.NBDMarginFloor, may = !!F && F.canFinalizeUnder(F.callerRole()), words = own && own.kind === 'low' ? 'the low-slope roof' : 'the main roof';
+    host.dataset.key = key;
+    host.innerHTML = !own ? '' : '<div class="jt-unpriced-note">⚠ ' + (own.kind === 'low'
+      ? 'This low-slope roof is on its own and under your small-roof minimum.' : 'This roof is under your small-roof minimum, on a job over 25 squares.') + ' '
+      + (may ? 'Type your own price for ' + words + ', before tax. Until then the quote cannot be saved or sent.' : 'An owner or admin has to price it before the quote can be saved or sent.') + '</div>'
+      + (may ? '<label class="jt-mini-lbl" for="jtOwnPriceBox">Your price for ' + words + ' ($)</label><input type="number" id="jtOwnPriceBox" class="jt-in" min="0" step="any" inputmode="decimal" data-jt-action="own-price" data-id="' + esc(key) + '" value="' + esc(own.amount == null ? '' : own.amount) + '">' : '');
   }
   function garageOpen() {
     var res = houseAndGarage() ? resolveCurrent() : null;
@@ -4516,6 +4532,12 @@
           state.upg.stars[sid] = String(el.value == null ? '' : el.value).slice(0, 140);
           upgPatchStarBadge(sid);
         }
+        return;
+      }
+
+      if (action === 'own-price') {
+        state.ownPrice = { key: el.dataset.id || '', amount: num(el.value) };
+        scheduleResolve();
         return;
       }
 

@@ -3150,6 +3150,8 @@
     delete state.measurements.stateTax;
     delete state.measurements.flashEach;
     delete state.measurements.deckRule;
+    delete state.measurements.jtKey;
+    delete state.measurements.ownPriced;
     state._valleyMetalOff = null;
     state.presetExtras = null;
     state._reopenedClean = false;   // 3B
@@ -4062,12 +4064,39 @@
       && !!state.measurements && Number(state.measurements.rawSqft) > 0;
   }
 
+  // A roof priced in Job Templates (Joe, 2026-12-31). Its package, dumpster and minimum
+  // are worked out there, so here a changed size, or a low-slope roof under the
+  // small-roof minimum, stops the quote instead of keeping a price for another roof.
+  // The size is kept off the saved rows (jtKey). '' = nothing to hold it to: not one of
+  // these estimates, or one saved before whole squares, which edits as it always did.
+  const LOW_SLOPE = 'RFG MOD-BIT', PRICE_IN_JT = 'Price it in Job Templates.';
+  function _jtKey(rows, m) {
+    const low = (rows || []).filter((r) => r && r.wholeSq === true), pkg = (rows || []).some((r) => r && /^JT PKG-/.test(String(r.code)));
+    if (!low.length && !(pkg && m.minSqRule === 2)) return '';
+    return [low.reduce((n, r) => n + (Number(r.quantity) || 0), 0), Number(m.tearOffLayers) || 1].concat(pkg ? [Math.round(Number(m.rawSqft) || 0), Number(m.pitch) || 6, m.cutUpRoof === true] : []).join('|');
+  }
+  function _roofStop(estimate) {
+    const m = state.measurements || {}, lines = estimate && estimate.lines, B = window.EstimateBuilderV2;
+    if (!lines || state.jobMode === 'insurance' || state._reopenedClean) return '';
+    const now = m.jtKey ? _jtKey(lines, m) : '';
+    if (now && now !== m.jtKey) return 'This quote is stopped: the roof size changed, and its price was worked out for another size. ' + PRICE_IN_JT;
+    const pr = (window._companyProfile && window._companyProfile.pricing) || {}, T = window.NBDTenantRules;
+    const min = B && B.smallRoofMinimumOf && !(T && T.isPlatformTenant && T.isPlatformTenant() === false) ? B.smallRoofMinimumOf(pr.smallRoofMinimum) : null;
+    if (min && m.jtKey && !m.ownPriced && Number(estimate.subtotal) < min.amount && lines.some((l) => l.wholeSq === true) && !lines.some((l) => /^JT PKG-/.test(String(l.code)))) {
+      return 'This quote is stopped: a low-slope roof on its own, under your small-roof minimum, gets your own price. ' + PRICE_IN_JT;
+    }
+    if (pr.lowSlopeAllIn === true && state.workKind !== 'repair' && (state.scope || []).some((s) => s && s.code === LOW_SLOPE && !s.savedCost)) {
+      return 'This quote is stopped: a two-ply low-slope roof has its own price and warranty. ' + PRICE_IN_JT;
+    }
+    return '';
+  }
   // Why this estimate's per-square price must not go out, or '' (Joe, 2026-12-29;
   // the rule is EstimateBuilderV2.ratesStop). Only a price worked out now counts:
   // a reopened, unchanged estimate replays its saved numbers and has no
   // perSqTiers, and a line-item or insurance price uses no package rate.
   function _ratesStop(estimate, retry) {
-    const B = window.EstimateBuilderV2;
+    const B = window.EstimateBuilderV2, own = _roofStop(estimate);
+    if (own) return own;
     if (!estimate || !estimate.perSqTiers || !B || typeof B.ratesStop !== 'function') return '';
     return B.ratesStop({ retry: retry === true });
   }
@@ -7789,6 +7818,7 @@
       minSqRule:        _sqRule(state),
       bigHaul:          _bigHaul(state),
       flashEach:        _flashEach(state),
+      ...(state.measurements.ownPriced === true ? { ownPriced: true } : {}),   // Job Templates: the owner priced this roof
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
@@ -8203,6 +8233,8 @@
     // a PREVIOUS reopen/session set (stories, accessLevel, chimney flags, …)
     // that this doc doesn't carry can't bleed into the reopened estimate.
     state.measurements = _measurementsOf(doc);
+    state.measurements.jtKey = _jtKey(doc.rows, state.measurements);
+    state.measurements.ownPriced = doc.ownPriced === true;
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
     //
