@@ -22,14 +22,16 @@
 
   /** Every photo on a homeowner's payment or on a cost, first one first. */
   const photosOf = (x) => uniq([x && x.proofStoragePath, x && x.receiptStoragePath].concat((x && Array.isArray(x.proofPaths) && x.proofPaths) || []));
+  // A note nobody touched here stays as it is now, so adding a photo never puts back an older one.
+  const noteOf = (what, x) => (what.note == null ? str(x.note) : str(what.note).slice(0, NOTE_MAX));
   const label = (x) => { const n = photosOf(x).length; return 'Note and photos' + (n ? ' (' + n + ')' : ''); };
 
-  /** payments[] with a note and more photos on one of them. what = { note, files: [{ path, name }] }, who = { uid, now } */
+  /** payments[] with a note and more photos on one of them. what = { note (left out when it wasn't touched), files: [{ path, name }] }, who = { uid, now } */
   function paymentsWith(payments, i, what, who) {
     const p = (payments || [])[i];
     if (!p) return { error: 'That payment changed somewhere else. Close this and open it again.' };
     if (p.method === 'stripe') return { error: 'A card payment made online keeps its own receipt.' };
-    const have = photosOf(p), add = (what.files || []).filter((f) => have.indexOf(f.path) === -1), next = Object.assign({}, p), note = str(what.note).slice(0, NOTE_MAX);
+    const have = photosOf(p), add = (what.files || []).filter((f) => have.indexOf(f.path) === -1), next = Object.assign({}, p), note = noteOf(what, p);
     if (have.length + add.length > MAX) return { error: 'One payment holds ' + MAX + ' photos.' };
     if (add.length) {
       const all = have.concat(add.map((f) => f.path));
@@ -47,7 +49,7 @@
 
   /** The change to one /expenses row: the note, and photos after the ones it has. The first photo of a supplier cost is its receipt. */
   function costPatch(row, what, who) {
-    const have = photosOf(row), add = (what.files || []).map((f) => f.path).filter((p) => have.indexOf(p) === -1), note = str(what.note).slice(0, NOTE_MAX), out = {};
+    const have = photosOf(row), add = (what.files || []).map((f) => f.path).filter((p) => have.indexOf(p) === -1), note = noteOf(what, row), out = {};
     let log = row.editLog;
     if (have.length + add.length > MAX) return { error: 'One payment holds ' + MAX + ' photos.' };
     if (note !== str(row.note)) { out.note = note; log = SP().appendLog(log, SP().logEntry(who.uid, 'note', str(row.note) ? 'Note was: ' + str(row.note) : 'Note added', who.now)); }
@@ -107,18 +109,18 @@
 
   /**
    * On a "record a payment" form (invoice-pipeline.js): a note where the form has none, and several photos in place of one.
-   * -> an async (invoiceId) => the extra fields for the payment. A photo that won't upload never holds the payment back.
+   * -> an async (invoiceId, had) => the extra fields for the payment; had = a photo the form's own button already sent up.
+   * A photo that won't upload never holds the payment back. A form that was closed meanwhile records nothing.
    */
   async function mount(overlay) {
     await ready();
     const cam = overlay.querySelector('#nbd-mp-proof-cam'), before = overlay.querySelector('[data-rp-receipt-note]') || overlay.querySelector('#nbd-mp-save');
     if (!before || !overlay.isConnected) return null;
     if (cam) {
-      // This form's own single photo: the tray takes its place, unless a photo was already picked there.
-      const old = overlay.querySelector('#nbd-mp-proof-status'), grid = cam.parentNode;
-      if (/attached$/.test(old.textContent)) return null;
-      old.hidden = true; grid.hidden = true; if (grid.previousElementSibling) grid.previousElementSibling.hidden = true;
-      [old, grid].forEach((x) => { x.style.display = 'none'; });
+      // This form's own single photo: the tray takes its place. One picked there while this was loading still counts and still shows.
+      const old = overlay.querySelector('#nbd-mp-proof-status'), grid = cam.parentNode, show = () => { old.style.display = /attached$/.test(old.textContent) ? '' : 'none'; };
+      grid.style.display = 'none'; if (grid.previousElementSibling) grid.previousElementSibling.style.display = 'none';
+      show(); if (root.MutationObserver) new root.MutationObserver(show).observe(old, { childList: true, characterData: true, subtree: true });
     }
     const box = doc.createElement('div'), id = 'payMoreNote';
     box.innerHTML = (cam ? '' : '<label for="' + id + '" class="ipx-label">Note (optional)</label><input id="' + id + '" type="text" class="fi ipx-field ipx-rp-input" maxlength="' + NOTE_MAX + '" autocomplete="off">')
@@ -126,18 +128,20 @@
     before.parentNode.insertBefore(box, before);
     const t = tray(box.querySelector('[data-pay-tray]'), MAX);
     let sent = null;
-    return async (invoiceId) => {
+    return async (invoiceId, had) => {
       const out = {}, note = box.querySelector('#' + id), files = t.files(), key = invoiceId + '|' + files.map((f) => f.name + f.size).join('|');
       if (note && str(note.value)) out.note = str(note.value);
       if (!files.length) return out;
       try {
         // A second try at the same save uses what already went up.
         if (!sent || sent.key !== key) sent = { key: key, got: await send(files, invoiceFolder(invoiceId)) };
-        Object.assign(out, { proofStoragePath: sent.got[0].path, proofName: sent.got[0].name, proofPaths: sent.got.slice(1).map((x) => x.path) });
+        const all = (had && had.proofStoragePath ? [{ path: had.proofStoragePath, name: had.proofName }] : []).concat(sent.got).slice(0, MAX);
+        Object.assign(out, { proofStoragePath: all[0].path, proofName: all[0].name, proofPaths: all.slice(1).map((x) => x.path) });
       } catch (e) {
         console.warn('[pay-photos] not uploaded:', e && (e.code || e.message));
-        toast('The photo didn’t upload, so the payment was saved without it. Add it from Note and photos on that payment.', 'warning');
+        if (overlay.isConnected) toast('The photo didn’t upload, so the payment was saved without it. Add it from Note and photos on that payment.', 'warning');
       }
+      if (!overlay.isConnected) { toast('You closed the form before it saved, so the payment wasn’t recorded.', 'warning'); return new Promise(() => {}); } // the save stops here
       return out;
     };
   }
@@ -145,7 +149,7 @@
   // ── "Note and photos" on something already saved ──
   let open = null;
   function shut() { if (!open) return; const o = open; open = null; root.removeEventListener('keydown', o.onKey, true); o.ov.remove(); if (o.back && o.back.isConnected && o.back.focus) o.back.focus(); }
-  /** o: { title, note, photos[], locked (why nothing can be added), save: async ({ note, files }) => error text or '' } */
+  /** o: { title, note, photos[], folder, locked (why nothing can be added), save: async ({ note, files: [{ path, name }] }) => error text or '' } */
   function sheet(o) {
     shut();
     const ov = doc.createElement('div'), room = MAX - o.photos.length;
@@ -156,7 +160,7 @@
         : '<label class="pr-field">Note<textarea id="payMoreText" maxlength="' + NOTE_MAX + '">' + esc(o.note) + '</textarea></label><div data-pay-tray></div>'
           + '<div class="jcp-end"><div class="pr-msg" role="alert"></div><div class="pr-row"><button type="button" class="btn btn-orange pr-small" data-pay="save">Save</button></div><div class="pr-muted">Only the login that adds a photo can open it. The customer never sees these.</div></div>') + '</div>';
     doc.body.appendChild(ov);
-    let busy = false, t = null;
+    let busy = false, t = null, sent = null;
     const say = (m) => { const e = ov.querySelector('[role="alert"]'); if (e) e.textContent = m; };
     if (!o.locked) t = tray(ov.querySelector('[data-pay-tray]'), room);
     const note = () => (ov.querySelector('#payMoreText') || { value: '' }).value, touched = () => !!t && (str(note()) !== str(o.note) || t.files().length > 0);
@@ -170,9 +174,14 @@
       if (root.navigator && root.navigator.onLine === false) { say('There’s no signal right now, so nothing was saved. Try again when you have one.'); return; }
       busy = true; b.disabled = true; b.textContent = 'Saving…'; say('');
       let bad = '';
-      try { bad = await o.save({ note: note(), files: t.files() }); } catch (e) {
+      const files = t.files(), key = files.map((f) => f.name + f.size).join('|');
+      try {
+        // A second try uses what already went up, so a save whose answer got lost doesn't put a photo on twice.
+        if (!sent || sent.key !== key) try { sent = { key: key, got: await send(files, o.folder) }; } catch (e) { sent = null; bad = 'The photo didn’t upload. Nothing was saved. Use a photo, screenshot or PDF under 25 MB, or try again with a better signal.'; }
+        if (!bad) bad = await o.save({ note: str(note()) === str(o.note) ? undefined : note(), files: sent.got });
+      } catch (e) {
         console.warn('[pay-photos] not saved:', e && (e.code || e.message));
-        bad = /permission/i.test(String((e && (e.code || e.message)) || '')) ? 'Only the person who recorded this payment can change it.' : 'That didn’t save. Nothing was changed. Check your signal and try again.';
+        bad = /permission/i.test(String((e && (e.code || e.message)) || '')) ? 'That was refused, so nothing was changed. Open it again and try once more. It may have changed somewhere else, or belong to a teammate.' : 'That didn’t save. Nothing was changed. Check your signal and try again.';
       }
       busy = false; b.disabled = false; b.textContent = 'Save';
       if (bad) { say(bad); return; }
@@ -204,16 +213,14 @@
       if (!p || (Number.isFinite(recMs) && key.recordedAtMs !== recMs)) { toast('That payment changed. Open the invoice again.', 'error'); return; }
       const back = IP.paymentHistoryRows(inv).find((r) => r.index === index);
       sheet({
-        title: money(p.amount) + ' ' + IP.paymentMethodLabel(p.method).toLowerCase() + ', ' + day(p.at || p.date), note: str(p.note), photos: photosOf(p),
+        folder: invoiceFolder(invoiceId), title: money(p.amount) + ' ' + IP.paymentMethodLabel(p.method).toLowerCase() + ', ' + day(p.at || p.date), note: str(p.note), photos: photosOf(p),
         locked: p.method === 'stripe' ? 'A card payment made online keeps its own receipt.' : back && back.reversed ? 'This payment was reversed, so nothing can be added.' : '',
         save: async (what) => {
-          let files;
-          try { files = await send(what.files, invoiceFolder(invoiceId)); } catch (e) { return 'The photo didn’t upload. Nothing was saved. Use a photo, screenshot or PDF under 25 MB, or try again with a better signal.'; }
           let bad = '';
           await root.runTransaction(db(), async (tx) => {
             const now = await tx.get(ref);
             if (!now.exists()) { bad = 'That invoice isn’t there any more.'; return; }
-            const list = now.data().payments || [], got = paymentsWith(list, IP.findPaymentIndex(list, index, key), { note: what.note, files: files }, { uid: uid(), now: Date.now() });
+            const list = now.data().payments || [], got = paymentsWith(list, IP.findPaymentIndex(list, index, key), what, { uid: uid(), now: Date.now() });
             bad = got.error || '';
             if (!bad) tx.update(ref, { payments: got.payments, updatedAt: new Date() });
           });
@@ -234,16 +241,14 @@
       const d = await root.getDoc(ref), e = d.exists() ? d.data() : null;
       if (!e) { toast('That payment isn’t there any more.', 'error'); return; }
       sheet({
-        title: money(SP().centsOf(e) / 100) + ' to ' + (e.supplier || 'no name') + ', ' + day(e.date), note: str(e.note), photos: photosOf(e),
+        folder: costFolder(), title: money(SP().centsOf(e) / 100) + ' to ' + (e.supplier || 'no name') + ', ' + day(e.date), note: str(e.note), photos: photosOf(e),
         locked: e.deleted === true ? 'This payment was crossed out, so nothing can be added.' : e.userId !== uid() ? 'A teammate logged this one, so only they can add to it.' : '',
         save: async (what) => {
-          let files;
-          try { files = await send(what.files, costFolder()); } catch (x) { return 'The photo didn’t upload. Nothing was saved. Use a photo, screenshot or PDF under 25 MB, or try again with a better signal.'; }
           let got = {};
           // As it stands now: another screen may have changed it while this was open.
           await root.runTransaction(db(), async (tx) => {
             const s = await tx.get(ref), row = s.exists() ? s.data() : null;
-            got = !row || row.deleted === true ? { error: 'That payment was changed somewhere else. Close this and open it again.' } : costPatch(row, { note: what.note, files: files }, { uid: uid(), now: Date.now() });
+            got = !row || row.deleted === true ? { error: 'That payment was changed somewhere else. Close this and open it again.' } : costPatch(row, what, { uid: uid(), now: Date.now() });
             if (got.patch) tx.update(ref, Object.assign({}, got.patch, { updatedAt: root.serverTimestamp() }));
           });
           if (!got.error && done) done(got.patch || {});

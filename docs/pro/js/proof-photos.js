@@ -34,8 +34,8 @@
   var PATH_RE = /^(?:receipts\/[A-Za-z0-9_-]{1,128}\/sub-proofs|payment-proofs\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,80}|sub-papers\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128})\/[A-Za-z0-9._-]{1,160}$/;
 
   function pathOk(p) { return typeof p === 'string' && PATH_RE.test(p) && p.indexOf('..') === -1; }
-  // A receipt logged with a cost (receipts/{uid}/{file}, expenses.js): shown the same way, never a place to put a proof.
-  function receiptOk(p) { return typeof p === 'string' && /^receipts\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9._-]{1,160}$/.test(p) && p.indexOf('..') === -1; }
+  // A receipt logged with a cost (receipts/{uid}/{file} or receipts/{uid}/inbox/{file}, expenses.js and the receipt inbox): shown the same way, never a place to put a proof.
+  function receiptOk(p) { return typeof p === 'string' && /^receipts\/[A-Za-z0-9_-]{1,128}\/(?:inbox\/)?[A-Za-z0-9._-]{1,160}$/.test(p) && p.indexOf('..') === -1; }
   function isPdfPath(p) { return /\.pdf$/i.test(String(p || '')); }
   function typeOk(file) {
     var t = String((file && file.type) || '');

@@ -30,6 +30,7 @@ ok('a new note keeps the old one', r.note === 'Half down' && r.noteLog.length ==
 r = P.paymentsWith(pays, 0, { note: '', files: [] }, who).payments[0];
 ok('a note taken off is gone, and kept', !('note' in r) && r.noteLog[0].was === 'Deposit');
 r = P.paymentsWith(pays, 2, { note: '', files: [file('3')] }, who).payments[2];
+ok('a photo added from a screen with an older note leaves the newer note alone', P.paymentsWith(pays, 0, { files: [file('1')] }, who).payments[0].note === 'Deposit' && !('note' in P.costPatch({ category: 'materials', note: 'Newer' }, { files: [file('1')] }, who).patch));
 ok('one more photo joins the ones that are there', P.photosOf(r).length === 3 && r.proofStoragePath === pays[2].proofStoragePath && r.proofName === 'a.jpg');
 ok('six is the most', !!P.paymentsWith(pays, 2, { note: '', files: [1, 2, 3, 4, 5].map((n) => file('f' + n)) }, who).error && !P.paymentsWith(pays, 2, { note: '', files: [1, 2, 3, 4].map((n) => file('f' + n)) }, who).error);
 ok('an online card payment and one that is gone are refused', !!P.paymentsWith(pays, 1, { note: 'x', files: [] }, who).error && !!P.paymentsWith(pays, 9, { note: 'x', files: [] }, who).error);
@@ -42,6 +43,7 @@ c = P.costPatch(cost({ category: 'subcontractor', note: 'Old', proofPaths: ['rec
 ok('a sub’s photos stay in their own list, and the old note is in the history', !('receiptStoragePath' in c) && c.proofPaths.length === 2 && c.editLog.some((x) => /Note was: Old/.test(x.note)));
 ok('nothing changed: nothing to save', P.costPatch(cost({ note: 'Same' }), { note: 'Same', files: [] }, who).patch === null);
 ok('six is the most here too', !!P.costPatch(cost({ receiptStoragePath: 'receipts/u1/r.jpg' }), { note: '', files: [1, 2, 3, 4, 5, 6].map((n) => file(n)) }, who).error);
+ok('receipts are shown, the inbox’s too; job photos and links are not', (() => { const w = { document: { addEventListener() {} } }; w.window = w; vm.createContext(w); vm.runInContext(fs.readFileSync(path.join(JS, 'proof-photos.js'), 'utf8'), w); const t = w.NBDProofPhotos.thumbsHtml; return !!t(['receipts/u1/1_r.pdf']) && !!t(['receipts/u1/inbox/2_r.jpg']) && !t(['photos/u1/a.jpg', 'receipts/u1/../x.jpg', 'https://x.test/receipts/u1/a.jpg']); })());
 ok('a receipt can be shown, but is still no place to put a proof', !PP.pathOk('receipts/u1/1_r.pdf') && P.photosOf(cost({ receiptStoragePath: 'receipts/u1/1_r.pdf' })).length === 1);
 
 console.log('C. the payments on this job');
@@ -56,6 +58,10 @@ ok('totals: a reversed payment doesn’t count, a return comes off, tax is in', 
 ok('no button on an online card payment or on a teammate’s cost', (html.match(/data-jp="in-more"/g) || []).length === 1 && (html.match(/data-jp="out-more"/g) || []).length === 1);
 ok('names and notes are escaped, no inline handler or style', !/<img src=x>|<b>x|style=|\son\w+=/i.test(html));
 
+const odd = J.moneyIn([{ id: 'a', status: 'paid', payments: [{ amount: 5000, at: 5, method: 'stripe' }], refunds: [{ amount: 1000, at: '2026-12-01' }, { amount: 7, at: '2026-12-01', status: 'failed' }] }, { id: 'b', status: 'paid', total: 800, paidAt: '2026-11-01' }, { id: 'c', status: 'sent', total: 300, balanceDue: 300 }], null, [], rowsOf);
+ok('money sent back comes off, and a paid invoice with no list of payments still counts', odd.reduce((n, x) => n + x.amount, 0) === 4800 && odd.length === 3, odd);
+ok('with another of their jobs on the page there is no button that would record on the wrong one', !/data-jp="in"/.test(J.cardHtml({ state: 'ready', ins: [], costs: [], uid: 'u1', current: false })) && /current job/.test(J.cardHtml({ state: 'ready', ins: [], costs: [], uid: 'u1', current: false })));
+
 console.log('D. a supplier payment');
 const f = { who: 'Sample Supply', amount: '106.50', date: '2026-12-11', kind: 'materials', how: 'check', card: '', checkNo: '#118', note: 'Shingles' }, o = { leadId: 'b', jobId: 'j1', today: '2026-12-31', paths: ['receipts/u1/sub-proofs/1.jpg', 'receipts/u1/sub-proofs/2.jpg'] };
 const got = J.costFields(f, o).fields;
@@ -68,6 +74,7 @@ ok('another name on another customer is not it; on this one it may be', !J.alrea
 
 /** The form on a page: a button counts only when it is on the screen and enabled. */
 function page(st) {
+  let go = null;
   const byId = {}, on = {}, store = st.store || {}, log = { added: [], toasts: [], sent: 0, reloads: 0 };
   const el = () => { const e = { id: '', className: '', innerHTML: '', hidden: false, scrollTop: 0, classList: { add() {}, remove() {} }, focus() {}, contains: () => false, replaceWith() {}, querySelector: () => null, querySelectorAll: () => [], remove() { delete byId[e.id]; }, appendChild(x) { byId[x.id] = x; }, insertBefore(x) { byId[x.id] = x; } }; return e; };
   const after = el(); after.parentNode = el(); byId.jpTray = el();
@@ -75,11 +82,11 @@ function page(st) {
     console: { log() {}, warn() {} }, setTimeout, clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, parseInt, parseFloat, isNaN, isFinite, navigator: { onLine: st.offline ? false : true }, db: 'db',
     document: { body: el(), activeElement: null, getElementById: (id) => byId[id] || null, createElement: el, querySelector: () => null, addEventListener: (t, fn) => { (on[t] = on[t] || []).push(fn); } },
     showToast: (m) => log.toasts.push(m), nbdConfirm: async () => true, CustomEvent: function () {}, dispatchEvent() {}, addEventListener() {},
-    collection: (d, n) => n, query: (n) => n, where: () => null, serverTimestamp: () => 'NOW', addDoc: async (n, d) => { if (st.saveFails) throw new Error('x'); log.added.push(d); },
+    collection: (d, n) => n, query: (n) => n, where: () => null, orderBy: () => null, serverTimestamp: () => 'NOW', addDoc: async (n, d) => { if (st.saveFails) throw new Error('x'); log.added.push(d); },
   };
   w.window = w; vm.createContext(w);
   ['sub-payments-logic.js', 'job-crew-pay-logic.js', 'pay-photos.js', 'job-payments.js'].forEach((n) => vm.runInContext(fs.readFileSync(path.join(JS, n), 'utf8'), w, { filename: n }));
-  Object.assign(w.NBDPayPhotos, { tray: () => ({ files: () => st.files || [] }), send: async (l) => { log.sent++; if (st.photoFails) throw new Error('x'); return l.map((x, i) => ({ path: 'receipts/u1/sub-proofs/' + i + '.jpg' })); } });
+  Object.assign(w.NBDPayPhotos, { tray: () => ({ files: () => st.files || [] }), send: async (l) => { log.sent++; if (st.hold) await new Promise((x) => { go = x; }); if (st.photoFails) throw new Error('x'); return l.map((x, i) => ({ path: 'receipts/u1/sub-proofs/' + i + '.jpg' })); } });
   const html2 = () => (byId.jobPayments && !byId.jobPayments.hidden ? byId.jobPayments.innerHTML : '') + (byId.jpOverlay ? byId.jpOverlay.innerHTML : '');
   const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((x) => setImmediate(x)); };
   const attrs = (tag) => { const a = {}; tag.replace(/([\w-]+)="([^"]*)"/g, (m, k, v) => { a[k] = v; }); return a; };
@@ -90,7 +97,7 @@ function page(st) {
   };
   const type = (k, v) => on.input.forEach((fn) => fn({ target: { value: v, getAttribute: (x) => (x === 'data-jp-in' ? k : null) } }));
   const ctx = (x) => Object.assign({ after, quiet: false, leadId: 'b', jobId: 'j1', jobs: ['j1'], rows: [], uid: 'u1', companyId: '', today: '2026-12-31', mine: () => null, reload: () => { log.reloads++; }, fresh: async (n) => { if (st.weak && n === 'expenses') throw new Error('x'); return store[n] || []; } }, x);
-  return { w, log, tap, type, text: () => html2().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), html: html2, settle, show: async (x) => { w.NBDJobPayments.render(ctx(x)); await settle(); } };
+  return { w, log, go: () => go(), tap, type, text: () => html2().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), html: html2, settle, show: async (x) => { w.NBDJobPayments.render(ctx(x)); await settle(); } };
 }
 const fill = async (p) => { await p.tap({ 'data-jp': 'out' }); p.type('who', 'Sample Supply'); p.type('amount', '106.50'); await p.tap({ 'data-v': 'cash' }); };
 
@@ -104,10 +111,15 @@ const fill = async (p) => { await p.tap({ 'data-jp': 'out' }); p.type('who', 'Sa
   ok('an empty form saves nothing and says what is missing', /Who did you pay\?/.test(p.text()) && !p.log.added.length);
   p = page({ files: [{ name: 'a' }, { name: 'b' }] }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' });
   ok('saved once, with both photos, on this job, and the panel reads again', p.log.added.length === 1 && p.log.added[0].receiptStoragePath && p.log.added[0].proofPaths.length === 1 && p.log.added[0].companyId === 'u1' && p.log.added[0].userId === 'u1' && p.log.reloads === 1 && !/Payment to a supplier Close/.test(p.text()), p.log);
-  p = page({ store: { expenses: [cost({ amountCents: 10650, taxCents: 0, date: '2026-12-30', leadId: 'z' })] } }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' });
+  p = page({ store: { expenses: [cost({ date: '2026-12-30', leadId: 'z' })] } }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' });
   ok('one that may be there already is asked about first', /may already have this one/.test(p.text()) && !p.log.added.length);
   await p.tap({ 'data-jp': 'dup-new' });
   ok('"another one": added', p.log.added.length === 1);
+  p = page({ files: [{ name: 'a' }], hold: true }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' });
+  p.type('amount', '1065.0'); await p.show({ jobId: 'j2', jobs: ['j1', 'j2'] }); p.go(); await p.settle();
+  ok('typing or changing jobs while it saves changes nothing: the amount and job from when Save was tapped', p.log.added.length === 1 && p.log.added[0].amountCents === 10650 && p.log.added[0].jobId === 'j1' && !/wasn’t saved/.test(p.log.toasts.join()), p.log);
+  p = page({}); await p.show(); await fill(p); p.w.NBDJobPayments.hide();
+  ok('the panel failing to read again leaves an open form alone', /Paid to/.test(p.text()));
   p = page({ files: [{ name: 'a' }], photoFails: true }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' });
   ok('a photo that won’t upload: nothing saved, and it says so', !p.log.added.length && /didn’t upload/.test(p.text()));
   p = page({ files: [{ name: 'a' }], saveFails: true }); await p.show(); await fill(p); await p.tap({ 'data-jp': 'save' }); await p.tap({ 'data-jp': 'save' });

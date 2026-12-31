@@ -20,11 +20,18 @@
   const KINDS = [['materials', 'Materials'], ['equipment_dumpster', 'Dumpster or equipment'], ['permits_fees', 'Permit or fee'], ['disposal', 'Dump fee'], ['other_direct', 'Something else for the job']];
   const DUP_DAYS = 5;
 
+  const cents = (v) => Math.round((parseFloat(v) || 0) * 100), when = (v) => { const d = v == null || v === '' ? null : typeof v.toDate === 'function' ? v.toDate() : new Date(v); return d && !isNaN(d.getTime()) ? d.getTime() : NaN; };
+  /** What an invoice says beside its list of payments, by the job statement's rule: money sent back, and a paid invoice that has no list. */
+  function besides(inv) {
+    const out = (Array.isArray(inv.refunds) ? inv.refunds : []).filter((r) => r && cents(r.amount) > 0 && ['failed', 'canceled', 'won'].indexOf(r.status) === -1).map((r) => ({ amount: -cents(r.amount) / 100, atMs: when(r.at || r.createdAt), methodLabel: 'Sent back to them' }));
+    const total = cents(inv.total != null ? inv.total : inv.amount), paid = (inv.payments || []).length ? 0 : cents(inv.amountPaid) || Math.max(0, total - (inv.balanceDue != null ? cents(inv.balanceDue) : str(inv.status).toLowerCase() === 'paid' ? 0 : total));
+    return (paid > 0 ? [{ amount: paid / 100, atMs: when(inv.paidAt || inv.lastPaymentAt), methodLabel: 'Payment, no details saved' }] : []).concat(out).map((r) => Object.assign({ plain: true, note: '', reference: '' }, r));
+  }
   /** The homeowner's payments on this job, newest first. rowsOf = invoice-pipeline.js paymentHistoryRows. */
   function moneyIn(invoices, jobId, jobs, rowsOf) {
     const out = [];
     L().rowsForJob(invoices, jobId, jobs).filter((i) => i && i.deleted !== true && !/^(void|voided|cancell?ed)$/.test(str(i.status).toLowerCase()))
-      .forEach((inv) => rowsOf(inv).forEach((r) => out.push(Object.assign({ invoiceId: inv.id, entry: (inv.payments || [])[r.index] || {} }, r))));
+      .forEach((inv) => ((inv.payments || []).length ? rowsOf(inv) : []).concat(besides(inv)).forEach((r) => out.push(Object.assign({ invoiceId: inv.id, entry: (inv.payments || [])[r.index] || {} }, r))));
     return out.sort((a, b) => (b.atMs || 0) - (a.atMs || 0));
   }
   /** What this job paid to anyone who isn't crew or a sub, newest first. An estimate is not a payment. */
@@ -69,14 +76,14 @@
   const card = (left, amount, note, photos, btn, off) => '<div class="jcp-pay"><div class="jcp-row"><span>' + left + '</span><b>' + (off ? '<s>' + amount + '</s>' : amount) + '</b></div>' + (note ? '<div class="pr-muted">' + esc(note) + '</div>' : '') + photos + btn + '</div>';
   const more = (x) => '📎 ' + (PH().photosOf(x).length || x.note ? PH().label(x) : 'Add a note or photo');
 
-  /** v: { state, ins, costs, uid, busy } */
+  /** v: { state, ins, costs, uid, busy, current (false: another of their jobs is on the page) } */
   function cardHtml(v) {
     const G = L(), dis = v.busy ? ' disabled' : '';
     if (v.state === 'error') return '<div class="pr-warn">The payments didn’t load.</div>' + act('retry', 'Try again');
     const inSum = v.ins.reduce((n, r) => n + (r.reversed ? 0 : Math.round(r.amount * 100)), 0), outSum = v.costs.reduce((n, e) => n + SP().centsOf(e), 0);
     const sec = (title, sum, body, none, btn) => '<div class="jcp-person"><div class="jcp-row"><b>' + title + '</b><b>' + (body ? G.usd(sum) : '') + '</b></div>' + (body || '<div class="pr-muted">' + none + '</div>') + '<div class="pr-row">' + btn + '</div></div>';
     return sec('Homeowner paid you', inSum, v.ins.map((r) => card(esc(day(r.atMs)) + ', ' + esc(r.methodLabel) + (r.reference ? ' ' + esc(r.reference) : '') + (r.reversed ? ', reversed' : ''), G.usd(Math.round(r.amount * 100)), r.note, thumbs(r.entry),
-      r.isStripe || (r.reversed && !PH().photosOf(r.entry).length) ? '' : '<div class="pr-row">' + act('in-more', more(r.entry), '', ' data-id="' + esc(r.invoiceId) + '" data-n="' + r.index + '" data-rec="' + (Number.isFinite(r.keyRecordedAtMs) ? r.keyRecordedAtMs : '') + '"' + dis) + '</div>', r.reversed)).join(''), 'Nothing yet.', act('in', '+ Payment from the homeowner', '', dis))
+      r.plain || r.isStripe || (r.reversed && !PH().photosOf(r.entry).length) ? '' : '<div class="pr-row">' + act('in-more', more(r.entry), '', ' data-id="' + esc(r.invoiceId) + '" data-n="' + r.index + '" data-rec="' + (Number.isFinite(r.keyRecordedAtMs) ? r.keyRecordedAtMs : '') + '"' + dis) + '</div>', r.reversed)).join(''), 'Nothing yet.', v.current === false ? '<div class="pr-muted">Record payment goes on their current job. For this one, use Mark paid on its own invoice.</div>' : act('in', '+ Payment from the homeowner', '', dis))
       + sec('You paid suppliers and others', outSum, v.costs.map((e) => card(esc(day(e.date)) + ', ' + esc(e.supplier || 'No name') + (e.checkNumber ? ', check ' + esc(e.checkNumber) : ''), G.usd(SP().centsOf(e)), e.note, thumbs(e),
         e.userId === v.uid ? '<div class="pr-row">' + act('out-more', more(e), '', ' data-id="' + esc(e.id) + '"' + dis) + '</div>' : '')).join(''), 'Nothing yet.', act('out', '+ Payment to a supplier', '', dis))
       + '<div class="pr-muted">Fix an amount or take one off in Expenses. Only the login that added a photo can open it, and the customer never sees them.</div>';
@@ -85,8 +92,8 @@
   /** The supplier form. f: { who, amount, date, kind, how, card, checkNo, note }, sh: { today, err, wait, dup, busy } */
   function formHtml(f, sh) {
     const G = L(), dis = sh.busy ? ' disabled' : '';
-    const field = (k, name, more2, wide) => '<label class="pr-field' + (wide ? ' pr-field-wide' : '') + '">' + name + '<input id="jp-' + k + '" data-jp-in="' + k + '" autocomplete="off" ' + (more2 || 'type="text"') + ' value="' + esc(f[k]) + '"></label>';
-    const pick = (k, name, pairs) => '<label class="pr-field">' + name + '<select id="jp-' + k + '" data-jp-in="' + k + '">' + pairs.map((p) => '<option value="' + p[0] + '"' + (f[k] === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select></label>';
+    const field = (k, name, more2, wide) => '<label class="pr-field' + (wide ? ' pr-field-wide' : '') + '">' + name + '<input id="jp-' + k + '" data-jp-in="' + k + '" autocomplete="off" ' + (more2 || 'type="text"') + ' value="' + esc(f[k]) + '"' + dis + '></label>';
+    const pick = (k, name, pairs) => '<label class="pr-field">' + name + '<select id="jp-' + k + '" data-jp-in="' + k + '"' + dis + '>' + pairs.map((p) => '<option value="' + p[0] + '"' + (f[k] === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select></label>';
     return '<div class="jcp-sheet" role="dialog" aria-modal="true" aria-labelledby="jpTitle"><div class="jcp-top"><h2 id="jpTitle" tabindex="-1">Payment to a supplier</h2>' + act('close', 'Close', '', dis) + '</div>'
       + '<div class="pr-edit">' + field('who', 'Paid to', 'type="text" maxlength="120"', true) + field('amount', 'Total, with tax', 'type="text" inputmode="decimal"') + field('date', 'Day paid', 'type="date" max="' + sh.today + '"') + pick('kind', 'What for?', KINDS) + '</div>'
       + '<div class="jcp-lab">How did you pay?</div><div class="jcp-chips" role="group" aria-label="How did you pay?">' + G.HOW.map((h) => '<button type="button" class="jcp-chip" data-jp="how" data-v="' + h[0] + '" aria-pressed="' + (f.how === h[0]) + '"' + dis + '>' + h[1] + '</button>').join('') + '</div>'
@@ -105,26 +112,30 @@
   const S = { ctx: null, key: '', seen: null, state: '', invoices: [], sheet: null, form: null, tray: null, busy: false };
 
   /**
-   * ctx: { after (the element to sit under), leadId, jobId, jobs[], rows[] (this customer's costs), quiet, uid, companyId,
-   *        solo, today, fresh(query), mine(), reload() }. The caller has already checked who is asking.
+   * ctx: { after (the element to sit under), leadId, jobId, current (is that their current job), jobs[], rows[] (this customer's costs), quiet, uid, companyId,
+   *        today, fresh(query), mine(), reload() }. The caller has already checked who is asking.
    */
   function render(ctx) {
     S.ctx = ctx;
     const key = ctx ? ctx.leadId : '';
     if (S.key !== key) { Object.assign(S, { key: key, state: 'loading', invoices: [] }); shut(); if (ctx) load(); }
-    if (S.sheet && S.sheet.job !== (ctx && ctx.jobId)) { shut(); toast('The page moved to another job, so that payment wasn’t saved.', 'warn'); }
+    // One that is already saving finishes on the job it was opened for, and says so itself.
+    if (S.sheet && !S.sheet.busy && S.sheet.job !== (ctx && ctx.jobId)) { shut(); toast('The page moved to another job, so that payment wasn’t saved.', 'warn'); }
     draw();
   }
-  function hide() { S.ctx = null; S.key = ''; shut(); const el = $('jobPayments'); if (el) el.remove(); }
+  function hide() {
+    if (S.sheet) return; // a form is open: what is typed in it stays
+    S.ctx = null; S.key = ''; const el = $('jobPayments'); if (el) el.remove();
+  }
   function draw() {
     const c = S.ctx; let el = $('jobPayments');
     if (!c) return;
-    const IP = root.InvoicePipeline, ins = IP && S.invoices.length ? moneyIn(S.invoices, c.jobId, c.jobs, IP.paymentHistoryRows) : [], costs = costsOf(L().rowsForJob(c.rows, c.jobId, c.jobs));
+    const IP = root.InvoicePipeline, ins = moneyIn(S.invoices, c.jobId, c.jobs, IP ? IP.paymentHistoryRows : () => []), costs = costsOf(L().rowsForJob(c.rows, c.jobId, c.jobs));
     if (S.state === 'loading' || (c.quiet && !ins.length && !costs.length)) { if (el) el.hidden = true; return; }
     if (!el) { el = doc.createElement('div'); el.className = 'panel'; el.id = 'jobPayments'; }
     if (c.after.nextSibling !== el) c.after.parentNode.insertBefore(el, c.after.nextSibling);
     el.hidden = false;
-    el.innerHTML = '<div class="panel-head pr-head"><div class="panel-title">Payments on this job</div></div>' + cardHtml({ state: S.state, ins: ins, costs: costs, uid: c.uid, busy: S.busy });
+    el.innerHTML = '<div class="panel-head pr-head"><div class="panel-title">Payments on this job</div></div>' + cardHtml({ state: S.state, ins: ins, costs: costs, uid: c.uid, busy: S.busy, current: c.current });
     if (root.NBDProofPhotos) root.NBDProofPhotos.hydrate(el);
   }
   async function load() {
@@ -164,7 +175,8 @@
     const b = $('jobPayments') && $('jobPayments').querySelector('[data-jp="out"]'); if (b) b.focus();
   }
   async function save() {
-    const c = S.ctx, sh = S.sheet, f = S.form, me = c.uid, o = { leadId: c.leadId, jobId: c.jobId, today: sh.today };
+    // As it was when Save was tapped: typing meanwhile changes nothing.
+    const c = S.ctx, sh = S.sheet, f = Object.assign({}, S.form), me = c.uid, o = { leadId: c.leadId, jobId: c.jobId, today: sh.today };
     const got = costFields(f, o);
     if (got.error) { sh.err = got.error; paint(); return; }
     if (root.navigator && root.navigator.onLine === false) { sh.err = 'There’s no signal right now, so nothing was saved. Try again when you have one.'; paint(); return; }
@@ -173,8 +185,9 @@
     let step = 'look';
     try {
       if (!sh.sure) {
-        // The same total anywhere in the books, then this job's own rows (a receipt can carry its tax apart from its amount).
-        const same = await c.fresh(root.query(root.collection(root.db, 'expenses'), c.mine(), root.where('amountCents', '==', got.fields.amountCents)));
+        // By date, not by amount: a scanned or imported receipt keeps its tax apart from its amount.
+        const d = got.fields.date, by = (n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+        const same = await c.fresh(root.query(root.collection(root.db, 'expenses'), c.mine(), root.where('date', '>=', by(-DUP_DAYS)), root.where('date', '<', by(DUP_DAYS + 1)), root.orderBy('date', 'desc')));
         const hit = alreadyThere(same.concat(c.rows), f, got.fields.amountCents, c.leadId);
         if (hit) { sh.dup = Object.assign({}, hit, { where: hit.leadId === c.leadId ? 'on this customer' : hit.leadId ? 'on another job' : 'with no job on it yet' }); return; }
       }
@@ -193,6 +206,7 @@
       clearTimeout(t); sh.busy = false; sh.wait = '';
       if (S.sheet === sh && step) paint();
     }
+    if (step && S.sheet !== sh) toast(sh.err || 'That payment wasn’t saved.', 'error');
     if (step) return;
     if (S.sheet === sh) shut();
     toast('Payment saved.', 'success');
@@ -218,7 +232,7 @@
   }
   function onInput(ev) {
     const k = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-jp-in');
-    if (!k || !S.sheet) return;
+    if (!k || !S.sheet || S.sheet.busy) return;
     S.form[k] = ev.target.value; S.sheet.touched = true;
     if (k === 'who' || k === 'amount' || k === 'date') S.sheet.sure = false;
   }

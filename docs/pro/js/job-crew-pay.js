@@ -209,7 +209,7 @@
     // Still reading this job: don't leave the last one's payments under its name.
     if (!JP || S.state === 'loading') { const x = $('jobPayments'); if (x) x.hidden = true; return; }
     if (!allowed() || S.state !== 'ready') { JP.hide(); return; }
-    JP.render({ after: after, quiet: quiet, leadId: cp().leadId, jobId: jobNow().jobId, jobs: S.jobs, rows: S.rows, uid: uid(), companyId: claims().companyId || '', today: now().today, fresh: fresh, mine: mine, reload: load });
+    JP.render({ after: after, quiet: quiet, leadId: cp().leadId, jobId: jobNow().jobId, current: jobNow().current, jobs: S.jobs, rows: S.rows, uid: uid(), companyId: claims().companyId || '', today: now().today, fresh: fresh, mine: mine, reload: load });
   }
   /** Bring the panel up and open the question, unless it has been answered since. */
   function askNow(mode) {

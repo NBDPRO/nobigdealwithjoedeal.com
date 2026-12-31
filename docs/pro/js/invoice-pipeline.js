@@ -4646,7 +4646,7 @@ td:first-child { word-break: break-word; }
 
   async function attachProofUI(invoiceId, index, recordedAtMs) {
     if (!invoiceId) return false;
-    if (_payMoreOn()) return _payMore((P) => P.openPayment(invoiceId, index, recordedAtMs));
+    if (_payMoreOn()) return _payMore((P) => P.openPayment(invoiceId, index, recordedAtMs) || true).then((r) => r || _toast('That did not load. Try again.', 'error'));
     const db = getDb();
     const invRef = window.doc(db, 'invoices', invoiceId);
     let key;
@@ -4934,8 +4934,8 @@ td:first-child { word-break: break-word; }
             _toast('Proof upload failed — saving the payment without it. Attach it from Payment History.', 'warning');
           }
         }
-        if (more) Object.assign(details, await more(invoiceId));
         try {
+          if (more) Object.assign(details, await more(invoiceId, details));
           _toast('Recording payment...', 'info');
           await markPaid(invoiceId, amount, method, details);
           _toast('Payment recorded', 'success');
