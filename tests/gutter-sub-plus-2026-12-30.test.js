@@ -24,7 +24,7 @@ let passed = 0, failed = 0;
 function ok(name, cond, detail) { if (cond) passed++; else { failed++; console.log('  FAIL ' + name + (detail !== undefined ? ' - ' + JSON.stringify(detail) : '')); } }
 
 // Invented: 5-inch things 11, 6-inch things 13, guards 6 and 9; the crew takes 4, 5, 2 and 3.
-const SELL = { gutter5Lf: 11, downspout23Lf: 11, elbow23Each: 11, gutter6Lf: 13, downspout34Lf: 13, elbow34Each: 13, trexLf: 6, doubleProLf: 9 };
+const SELL = { gutter5Lf: 11, downspout23Lf: 11, elbow23Each: 11, gutter6Lf: 13, downspout34Lf: 13, elbow34Each: 13, trexLf: 6, doubleProLf: 9, jobMin: 1 };
 const COST = { gutter5Lf: 4, downspout23Lf: 4, elbow23Each: 4, gutter6Lf: 5, downspout34Lf: 5, elbow34Each: 5, trexLf: 2, doubleProLf: 3 };
 const OLD = { addonPrices: { guttersLf: 7, guttersTwoStoryLf: 9, downspoutEach: 111 }, upgradePrices: { leafblaster_pro_micromesh: { cents: 500, enabled: true } } };
 const BOOK = () => ({ sell: Object.assign({}, SELL), cost: Object.assign({}, COST), rules: {} });
@@ -37,11 +37,13 @@ function boot(on, book, over) {
 }
 const K5 = 'jt_gi_k5_seamless_full', K6 = 'jt_gi_k6_oversize', PACK = 'jt_gi_gutters_guards_package', PART = 'jt_gi_partial_run_60', NEW = 'jt_gi_new_construction';
 const FULL = [K5, K6, PACK, NEW];
+// The hired crew hangs every job here unless a test says otherwise ({ who: OWN } or { who: NOBODY }).
+const HIRED = { brandCode: 'JT GUTTER-HIRED' }, OWN = { brandCode: 'JT GUTTER-OWN' }, NOBODY = { brandCode: null };
 // What the build screen sends: a line that follows a measurement sends a quantity only when it was typed.
 function entry(w, id, set) {
   const JT = w.JobTemplates, t = JT.get(id);
   return { templateId: id, itemChoices: t.items.map((it, i) => Object.assign({ index: i, include: JT.startsIncluded(t, it), qty: it.follows ? null : (it.custom ? it.custom.qty : it.qty),
-    brandCode: it.code || null, unitPriceOverride: null }, (set && (set[it.gsp] || set[it.code])) || {})) };
+    brandCode: it.code || null, unitPriceOverride: null }, it.gsp === 'who' ? HIRED : {}, (set && (set[it.gsp] || set[it.code])) || {})) };
 }
 const at = (feet, stories) => ({ measurements: { eaveLf: feet, stories }, measTyped: { eaveLf: feet, stories } });
 const go = (w, sel, o) => w.JobTemplates.resolveSelection(Array.isArray(sel) ? sel : [sel], Object.assign({ taxOn: false }, o || {}));
@@ -76,8 +78,8 @@ const w = boot(true);
   [[60, 1, 2, 24, 6], [60, 2, 2, 40, 6], [150, 1, 5, 60, 15], [150, 2, 5, 100, 15], [200, 1, 7, 84, 21], [200, 2, 7, 140, 21]].forEach(([ft, st, d, lf, el]) => {
     const five = (ft + lf + el) * 11, six = (ft + lf + el) * 13;
     const r = go(w, entry(w, K5), at(ft, st)), s = go(w, entry(w, K6), at(ft, st));
-    ok('5-inch ' + ft + ' ft, ' + st + ' story', sub(r) === five && !unset(r).length, [sub(r), five]);
-    ok('6-inch ' + ft + ' ft, ' + st + ' story', sub(s) === six && !unset(s).length, [sub(s), six]);
+    ok('5-inch ' + ft + ' ft, ' + st + ' story', sub(r) === Math.max(five, 1000) && !unset(r).length, [sub(r), five]);   // the template's own minimum is a line
+    ok('6-inch ' + ft + ' ft, ' + st + ' story', sub(s) === Math.max(six, 1200) && !unset(s).length, [sub(s), six]);
     ok('T-Rex on ' + ft + ' ft, ' + st + ' story', sub(go(w, entry(w, K5, { trex: { include: true } }), at(ft, st))) === five + ft * 6);
     ok('Double Pro on ' + ft + ' ft, ' + st + ' story', sub(go(w, entry(w, K6, { doublePro: { include: true } }), at(ft, st))) === six + ft * 9);
     ok('3 K5 switched to 6-inch prices every part at 6-inch, ' + ft + ' ft ' + st, sub(go(w, entry(w, K5, SIX), at(ft, st))) === six);
@@ -85,8 +87,6 @@ const w = boot(true);
   const r = go(w, entry(w, K5, SIX), at(150, 1));
   ok('3 the paper says 6-inch, not 5-inch', /6-inch/.test(r.printed[K5].description) && !/5-inch/.test(r.printed[K5].description) && /New 6-inch/.test(job(r)[0].name), r.printed);
   ok('3 one size of gutter and the other of downspout: each at its own', sub(go(w, entry(w, K5, { 'GTR DSP23-AL': SIX['GTR DSP23-AL'] }), at(150, 1))) === 150 * 11 + 75 * 13);
-  // Nobody has said yet that the hired crew hangs partial runs: they stay on the company's own prices.
-  { const x = boot(false); ok('4 a partial run is what it was', go(w, entry(w, PART), { measurements: { stories: 1 } }).totals.total === go(x, entry(x, PART), { measurements: { stories: 1 } }).totals.total && !w.JobTemplates.get(PART).items.some((i) => i.gsp)); }
   // The approved prices, to the cent: no step up to the next $25, unless other work is on the quote.
   { const t = (sel, o) => go(w, sel, Object.assign({ taxOn: false }, o)).totals, big = entry(w, K6, { count: { qty: 4 }, 'GTR DSP34-AL': { qty: 120 }, elbows: { qty: 12 } });
     ok('4 a full gutter job is the sum of its lines, not rounded up', t(big, at(180, 1)).total === (180 + 120 + 12) * 13 && t([entry(w, K5), entry(w, 'jt_gr_tearoff_only')], at(61, 1)).total === (61 + 36 + 9) * 11, [t(big, at(180, 1)).total, t([entry(w, K5), entry(w, 'jt_gr_tearoff_only')], at(61, 1)).total]);
@@ -94,8 +94,8 @@ const w = boot(true);
     ok('4 and its paper has no Rounding line', !/Rounding/.test(JSON.stringify(w.NBDCustomerEstimateRows.buildDisplayRows(e))) && e.grandTotal === 4056);
     ok('4 with other work on the quote it rounds as every quote does', t([big, entry(w, 'jt_rr_pipe_boot_1')], at(180, 1)).total % 25 === 0); }
   ok('4 new construction, two stories, no old gutters to remove', sub(go(w, entry(w, NEW, { 'DSP HAUL': { include: false } }))) === (160 + 120 + 18) * 11 && !/removal/.test(job(go(w, entry(w, NEW, { 'DSP HAUL': { include: false } })))[0].name));
-  ok('steel and copper keep their own lines', ['GTR 5K-ST', 'GTR 5K-CU'].every((c) => {
-    const pick = { 'GTR 5K-AL': { brandCode: c } }, off = boot(false);
+  ok('steel and copper by the own crew keep their own lines', ['GTR 5K-ST', 'GTR 5K-CU'].every((c) => {
+    const pick = { 'GTR 5K-AL': { brandCode: c }, who: OWN }, off = boot(false);
     return go(w, entry(w, K5, pick), at(150, 1)).totals.total === go(off, entry(off, K5, pick), at(150, 1)).totals.total;
   }));
   const ins = Object.assign({ jobMode: 'insurance' }, at(150, 1)), off = boot(false);
@@ -161,7 +161,7 @@ const w = boot(true);
   ok('14 no price per foot on it', rows.every((x) => !/LF/.test(x.qty) && ['$11.00', '$6.00', '$4.00', '$2.00'].indexOf(x.rate) === -1), rows);
   ok('7 the parts say Included on the build screen', r.lines.filter((l) => !/^JT GUTTER-JOB/.test(l.code)).every((l) => l.retailTotal === 0 && l.tags.indexOf('in-roof-package') !== -1));
   ok('7 the crew\'s rate is the only cost, with no materials on it', r.totals.materialCost === 0 && r.totals.laborCost === (150 + 60 + 15) * 4 + 150 * 2, [r.totals.materialCost, r.totals.laborCost]);
-  ok('7 the one thing not known, for the rep only', /smallest charge for one visit is not on file/.test(JT.get(K5).scopeNotes) && !/smallest charge/.test(JSON.stringify(est)));
+  ok('7 the notes on who hangs it are for the rep only', /WHO HANGS IT/.test(JT.get(K5).scopeNotes) && !/hired|own crew|who hangs/i.test(JSON.stringify([rows, est.rows, est.name, est.scopeNotes])));
   ok('7 a small job still meets the template\'s own minimum', go(w, entry(w, K5, { 'GTR 5K-AL': { qty: 5 }, count: { qty: 1 } }), at(5, 1)).totals.total === w.JobTemplates.get(K5).minJobCharge);
   const server = require(path.join(ROOT, 'functions', 'customer-estimate-rows.js'));
   ok('14 the server prints the same rows', JSON.stringify(server.buildDisplayRows(est)) === JSON.stringify(rows));
@@ -212,7 +212,7 @@ const w = boot(true);
   // ── 2. Quick Proposal and Job Templates agree ────────────────────────────
   const G = w.NBDGutterSubPlus, tplOf = (id) => w.JobTemplates.get(id);
   QP.useSubPlus(() => G);
-  const quick = (id, a) => { const s = QP.selection({ on: [id], answers: { [id]: a }, template: tplOf }); return { s, p: G.withPicks(s.gutters, () => w.JobTemplatesUI.quickPaper({ picks: s.picks, measurements: s.measurements, jobMode: 'cash' })) }; };
+  const quick = (id, a) => { const s = QP.selection({ on: [id], answers: { [id]: Object.assign({ who: 'hired' }, a) }, template: tplOf }); return { s, p: G.withPicks(s.gutters, () => w.JobTemplatesUI.quickPaper({ picks: s.picks, measurements: s.measurements, jobMode: 'cash' })) }; };
   const cents = (e, o) => Math.round(go(w, e, o).totals.total * 100);
   [[60, 1], [150, 2], [200, 1]].forEach(([ft, st]) => {
     ok('2 5-inch agrees, ' + ft, quick(K5, { ft, stories: st }).p.totalCents === cents(entry(w, K5), at(ft, st)), [quick(K5, { ft, stories: st }).p.totalCents, cents(entry(w, K5), at(ft, st))]);
@@ -224,7 +224,7 @@ const w = boot(true);
   ok('2 its own count of downspouts and elbows', quick(K5, { ft: 150, stories: 1, drops: 8, elb: 2 }).p.totalCents === cents(entry(w, K5, { count: { qty: 8 }, elbows: { qty: 16 } }), at(150, 1)));
   const sx = quick(K5, { ft: 150, stories: 1, size: 6, guards: 1 }).s.words[PACK];
   ok('2 its words follow the size', /6-inch|K6/.test(sx.name + sx.text) && !/5-inch/.test(sx.text) || !/inch/.test(sx.name + sx.text), sx);
-  const qn = QP.selection({ on: [K5], answers: { [K5]: { ft: 150, stories: 1 } }, template: (id) => tplOf(id) });
+  const qn = QP.selection({ on: [K5], answers: { [K5]: { who: 'hired', ft: 150, stories: 1 } }, template: (id) => tplOf(id) });
   const bareP = (() => { const g2 = bare.NBDGutterSubPlus; QP.useSubPlus(() => g2); return g2.withPicks(qn.gutters, () => bare.JobTemplatesUI.quickPaper({ picks: qn.picks, jobMode: 'cash' })); })();
   ok('8 Quick Proposal: no price, no quote', bareP.rows.some((x) => x.unset) && QP.quoteFrom(bareP, qn.words, {}, false, {}) === null);
   QP.useSubPlus(() => null);
@@ -244,7 +244,7 @@ const w = boot(true);
   ok('an insurance scope goes to the builder as before', insIn(boot(true)) === insIn(boot(false)), [insIn(boot(true)), insIn(boot(false))]);
 
   const res = w.JobTemplates.insertIntoV2([entry(w, K5), entry(w, 'jt_rr_pipe_boot_1')], {});
-  ok('the line-item builder will not take it at starter prices', res.warnings.some((x) => /only works in Job Templates/.test(x)) && !JSON.stringify(res.entries || []).match(/GTR/));
+  ok('the line-item builder will not take it at starter prices', res.warnings.some((x) => /say who hangs it and price it in Job Templates/.test(x)) && !JSON.stringify(res.entries || []).match(/GTR/));
   const offers = w.JobTemplates.upgradeOffers(go(w, entry(w, K5), at(150, 1)), {}).map((x) => x.id);
   ok('the old one-price Alu-Rex upgrade is not offered beside the two guards', offers.indexOf('alurex') === -1);
   vm.runInNewContext(read('company-prices.js'), { window: w, document: w.document, console });
@@ -285,11 +285,83 @@ const w = boot(true);
     // Work the rep asked for is never dropped in silence.
     const carp = (x) => go(w, [entry(w, K5), entry(w, 'jt_gr_tearoff_only', { 'LAB CARP': { include: true, qty: 4, unitPriceOverride: x } })], o);
     ok('carpentry ticked on the tear-off still counts', sub(carp(null)) > 225 * 11 && Math.abs(sub(carp(50)) - 225 * 11 - 4 * 50 * 1.2) < 0.02 && carp(50).lines.filter((l) => l.costUnset).length === 0, sub(carp(50)));
-    ['GTR 5K-ST', 'GTR 5K-CU'].forEach((c2) => ok('a guard ticked on ' + c2 + ' stops', /T-Rex/.test(unset(go(w, entry(w, K5, { 'GTR 5K-AL': { brandCode: c2 }, trex: { include: true } }), o)).join())));
+    ['GTR 5K-ST', 'GTR 5K-CU'].forEach((c2) => ok('a guard ticked on ' + c2 + ' stops', /T-Rex/.test(unset(go(w, entry(w, K5, { 'GTR 5K-AL': { brandCode: c2 }, trex: { include: true }, who: OWN }), o)).join())));
     ok('a guard ticked on an insurance scope stops', /T-Rex/.test(unset(go(w, entry(w, K5, { trex: { include: true } }), Object.assign({ jobMode: 'insurance' }, o))).join()));
     QP.useSubPlus(() => G);
     ok('2 Quick Proposal: gutters and guards with a T-Rex', quick(PACK, { ft: 150, stories: 1, guards: 'trex' }).p.totalCents === cents(entry(w, PACK, { trex: { include: true } }), o));
     QP.useSubPlus(() => null);
+  }
+
+  // ── J-138: your own crew or the hired gutter crew, on every job ──────────
+  {
+    const ALL = FULL.concat(PART), A = (x) => at(x, 1), min = (r) => r.lines.filter((l) => l.code === 'JT GUTTER-MIN');
+    const off2 = boot(false), tot = (win, e, o) => go(win, e, o).totals.total;
+    for (const id of ALL) {
+      const none = go(w, entry(w, id, { who: NOBODY }), A(150)), names = unset(none);
+      ok('16 nobody picked: ' + id + ' stops and prices nothing', names.length === 1 && /^Who hangs the gutters/.test(names[0]) && !(none.totals.total > 0), [names, none.totals.total]);
+      ok('16 and will not save: ' + id, Array.isArray(await save(w, [entry(w, id, { who: NOBODY })], A(150))));
+      ok('16 a pick that is not on the list is no pick: ' + id, /^Who hangs/.test(unset(go(w, entry(w, id, { who: { brandCode: 'ZZ' } }), A(150))).join()));
+    }
+    ok('16 the pick is one list on the build screen, opening on nothing', ALL.every((id) => { const t = w.JobTemplates.get(id).items, r = t[t.length - 1]; return r.gsp === 'who' && r.slot === 9107 && r.brandOptions[0].code === '' && r.brandOptions.length === 3; }));
+    // The own crew: today's price to the cent, wherever the company has one.
+    [K5, PACK, PART].forEach((id) => [[60, 1], [150, 1], [150, 2], [220, 2]].forEach(([ft, st]) => {
+      const a = go(w, entry(w, id, { who: OWN }), at(ft, st)), b = go(off2, entry(off2, id), at(ft, st));
+      ok('17 own crew = today: ' + id + ' ' + ft + ' ft ' + st, a.totals.total === b.totals.total && JSON.stringify(a.lines) === JSON.stringify(b.lines) && !unset(a).length, [a.totals.total, b.totals.total]);
+    }));
+    [K6, NEW].forEach((id) => ok('17 own crew, no price of the company\'s: ' + id + ' stops', unset(go(w, entry(w, id, { who: OWN }), A(150))).length === 2));
+    ok('17 own crew on a size the template never sold stops', unset(go(w, entry(w, K5, Object.assign({ who: OWN }, SIX)), A(150))).length === 2);
+    ok('17 a price typed on those lines clears it', !unset(go(w, entry(w, K6, { who: OWN, 'GTR 6K-AL': { unitPriceOverride: 20 }, 'GTR DSP34-AL': { unitPriceOverride: 20 } }), A(150))).length);
+    ok('17 own crew is a crew of the company\'s', !go(w, entry(w, K5, { who: OWN }), A(150)).gutterSubPlus);
+    ok('17 own crew goes to the line-item builder as today', JSON.stringify(w.JobTemplates.insertIntoV2([entry(w, PART, { who: OWN })], {}).entries) === JSON.stringify(off2.JobTemplates.insertIntoV2([entry(off2, PART)], {}).entries)
+      && [NOBODY, HIRED].every((who) => !(w.JobTemplates.insertIntoV2([entry(w, PART, { who })], {}).entries || []).length) && !(w.JobTemplates.insertIntoV2([entry(w, K6, { who: OWN })], {}).entries || []).length);
+
+    // The hired crew's smallest price. Invented: 1,700 to the customer, 640 to the crew.
+    const b = BOOK(); b.sell.jobMin = 1700; b.cost.jobMin = 640;
+    const m = boot(true, b), big = (150 + 60 + 15) * 11;
+    ok('18 a partial run by the hired crew sells at the all-in prices', sub(go(w, entry(w, PART, { 'GTR 5K-AL': { qty: 60 } }), {})) === (60 + 24 + 6) * 11, sub(go(w, entry(w, PART), {})));
+    ALL.forEach((id) => {
+      const r = go(m, entry(m, id, { 'GTR 5K-AL': { qty: 20 }, 'GTR 6K-AL': { qty: 20 } }), {}), e = m.JobTemplates.buildEstimatePayload(r, { name: 'ZZ Test' }), rows = m.NBDCustomerEstimateRows.buildDisplayRows(e);
+      ok('18 a small job is exactly the smallest price: ' + id, r.totals.total === (id === PACK ? r.totals.total : 1700) && r.totals.total >= 1700 && min(r).length === (sub(r) > 1700 ? 0 : 1), [r.totals.total, min(r)]);
+      ok('18 and its paper adds up line by line: ' + id, Math.round(rows.reduce((s, x) => s + x.total * 100, 0)) === Math.round(e.grandTotal * 100) && !rows.some((x) => x.code === 'ADJ' || x.total === 0) && !/hired|sub.?contract|own crew/i.test(JSON.stringify(rows)), rows);
+    });
+    ok('18 at or over it nothing is added', !min(go(m, entry(m, K5), A(150))).length && sub(go(m, entry(m, K5), A(150))) === big);
+    { const t = boot(true, Object.assign(BOOK(), { sell: Object.assign({}, SELL, { jobMin: big }) })); ok('18 exactly at it: no line', !min(go(t, entry(t, K5), A(150))).length && sub(go(t, entry(t, K5), A(150))) === big); }
+    { const lo = boot(true, Object.assign(BOOK(), { sell: Object.assign({}, SELL, { jobMin: 1070.5 }) })), g = (id, c) => sub(go(lo, entry(lo, id, { [c]: { qty: 10 } }), {}));
+      ok('18 a template with a higher minimum keeps it', g(K6, 'GTR 6K-AL') === 1200 && g(K5, 'GTR 5K-AL') === 1070.5, [g(K6, 'GTR 6K-AL'), g(K5, 'GTR 5K-AL')]); }
+    { const small = entry(m, PART, { 'GTR 5K-AL': { qty: 20 } }), boot1 = entry(m, 'jt_rr_pipe_boot_1'), x = go(m, [small, boot1], {}), y = go(m, [boot1, small], {});
+      ok('18 other work on the quote does not count toward it, in either order', min(x).length === 1 && min(y).length === 1 && Math.abs(min(x)[0].fixedRetail - (1700 - (20 + 12 + 3) * 11)) < 0.01 && x.totals.total === y.totals.total && x.totals.total > 1700, [min(x), x.totals.total, y.totals.total]);
+      const two = go(m, [small, entry(m, K5, { 'GTR 5K-AL': { qty: 30 } })], {});
+      ok('18 two hired jobs on one quote: one visit, one smallest price', min(two).length === 1 && sub(two) === 1700, [sub(two), min(two)]);
+      const ap = go(m, entry(m, K5, { 'GTR 5K-AL': { qty: 20 }, 'RFG GAPR': { include: true } }), {});
+      ok('18 an extra on the same job counts toward it', Math.abs(sub(ap) - 1700) < 0.02, sub(ap)); }
+    { const none = Object.assign(BOOK(), { sell: Object.assign({}, SELL) }); delete none.sell.jobMin; const t = boot(true, none);
+      ok('18 no smallest price on file stops', /Smallest price for a job/.test(unset(go(t, entry(t, K5), A(150))).join()) && Array.isArray(await save(t, [entry(t, K5)], A(150)))); }
+    ok('19 the crew\'s own smallest charge is the cost of a small job', go(m, entry(m, PART, { 'GTR 5K-AL': { qty: 20 } }), {}).totals.laborCost === 640 && go(m, entry(m, K5), A(150)).totals.laborCost === (150 + 60 + 15) * 4, go(m, entry(m, PART, { 'GTR 5K-AL': { qty: 20 } }), {}).totals.laborCost);
+    ok('20 steel or copper by the hired crew stops', ['GTR 5K-ST', 'GTR 5K-CU'].every((c) => unset(go(w, entry(w, K5, { 'GTR 5K-AL': { brandCode: c } }), A(150))).length));
+
+    // An estimate with the line on it, reopened with the switch off and edited, keeps it.
+    const small = go(m, entry(m, PART, { 'GTR 5K-AL': { qty: 20 } }), {}), d = Object.assign(m.JobTemplates.buildEstimatePayload(small, { name: 'ZZ Test' }), { id: 'est_min' }), off3 = boot(false, { sell: {}, cost: {} });
+    off3._estimates = [d]; off3.EstimateV2UI._test.rehydrateFromSaved('est_min'); off3.EstimateV2UI._test.getState()._reopenedClean = false;
+    ok('21 a saved small job keeps its price when the switch goes off', off3.EstimateV2UI._test.effectiveEstimate().total === 1700, off3.EstimateV2UI._test.effectiveEstimate().total);
+
+    // Quick Proposal asks first, guesses nothing, and agrees with Job Templates.
+    QP.useSubPlus(() => G);
+    ok('22 Quick Proposal asks who hangs it first and waits', ALL.every((id) => QP.questionsFor(id, tplOf(id), {})[0].k === 'who' && QP.openQuestions(id, { ft: 150, stories: 1 }, tplOf(id)).map((q) => q.k).join() === 'who'));
+    ok('22 feet heard before the pick are kept', QP.heard('new gutters 150 ft two story', [K5])[K5].ft === 150);
+    ok('22 an unanswered one is never priced', quick(K5, { who: '', ft: 150, stories: 1 }).p.rows.some((x) => x.unset));
+    [[60, 1], [150, 2]].forEach(([ft, st]) => [0, 1].forEach((guards) => {
+      QP.useSubPlus(() => null);
+      const p = { on: [K5], answers: { [K5]: { ft, stories: st, guards } }, gutterPerFoot: 7, gutterTwoStoryPerFoot: 9, downspoutEach: 111, guardPerFoot: 5 };
+      const s0 = QP.selection(Object.assign({ template: (id) => off2.JobTemplates.get(id) }, p)), c0 = off2.JobTemplatesUI.quickPaper({ picks: s0.picks, jobMode: 'cash' }).totalCents;
+      QP.useSubPlus(() => G);
+      const s1 = QP.selection(Object.assign({ template: tplOf }, p, { answers: { [K5]: { who: 'own', ft, stories: st, guards, size: 6, drops: 9 } } })), c1 = G.withPicks(s1.gutters, () => w.JobTemplatesUI.quickPaper({ picks: s1.picks, jobMode: 'cash' })).totalCents;
+      ok('22 own crew in Quick Proposal = today, ' + ft + ' ' + guards, c0 > 0 && c0 === c1, [c0, c1]);
+    }));
+    ok('22 a partial run by the own crew = today', quick(PART, { who: 'own' }).p.totalCents === Math.round(tot(off2, entry(off2, PART), {}) * 100), [quick(PART, { who: 'own' }).p.totalCents, tot(off2, entry(off2, PART), {})]);
+    ok('22 a partial run by the hired crew agrees', quick(PART, { ft: 60, stories: 1 }).p.totalCents === cents(entry(w, PART), at(60, 1)), [quick(PART, { ft: 60, stories: 1 }).p.totalCents, cents(entry(w, PART), at(60, 1))]);
+    ok('22 six-inch or new construction by the own crew: no price', [K6, NEW].every((id) => quick(id, { who: 'own', ft: 150, stories: 1 }).p.rows.some((x) => x.unset)));
+    QP.useSubPlus(() => null);
+    ok('22 with the switch off a partial run asks what it asked', JSON.stringify(QP.questionsFor(PART, off2.JobTemplates.get(PART))) === JSON.stringify(QP.questionsFor(PART, off2.JobTemplates.get(PART), {})) && !QP.questionsFor(PART, off2.JobTemplates.get(PART)).some((q) => q.k === 'who'));
   }
 
   // ── the private price list ────────────────────────────────────────────────
