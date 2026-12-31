@@ -74,6 +74,7 @@ const { stampPdf, readPdfGeometry, validateFields, appendAuditCertificate } = re
 const { spineAfterEsign } = require('./job-spine');
 const ESL = require('./esign-logic');
 const IO = require('./esign-io');
+const SWK = require('./signed-work');
 const CW = require('./cancel-window');
 const PO = require('./path-owner');
 
@@ -709,6 +710,9 @@ exports.sendEstimateEnvelope = onCall(
     if (!Number.isFinite(price) || !(price > 0)) {
       throw new HttpsError('failed-precondition', 'Price the estimate first — it has no total to sign for.');
     }
+    // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
+    const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: est.userId, estimateId, separateWork: d.separateWork, by: uid });
+    if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
 
     let signers;
     try {
@@ -976,6 +980,11 @@ exports.getEsignEnvelope = onRequest(
       res.status(500).json({ error: 'This document could not be loaded.' }); return;
     }
 
+    // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
+    const offer = SWK.offerOf.envelope(env, tok.envelopeId);
+    const closed = offer && await SWK.refusalOnLoad(db, offer);
+    if (closed) { res.status(closed.status).json({ error: closed.message, reason: closed.reason }); return; }
+
     let buf;
     try {
       [buf] = await getStorage().bucket().file(env.sourcePath).download();
@@ -1198,6 +1207,10 @@ exports.submitEsignEnvelope = onRequest(
         if (fresh.status === 'voided' || fresh.status === 'declined' || fresh.status === 'completed') {
           const e = new Error('inactive'); e._http = 410; e._msg = 'This document is no longer open for signing.'; throw e;
         }
+        // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
+        const offer = SWK.offerOf.envelope(fresh, tok.envelopeId);
+        const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
+        if (refused) throw SWK.refusalError(refused);
         const list = ESL.normalizeSigners(fresh).map((s) => (s.id === signer.id ? Object.assign({}, s, evidence) : s));
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp() });
         tx.set(envRef, {
@@ -1404,6 +1417,7 @@ exports.submitEsignEnvelope = onRequest(
     if (env.kind === 'estimate') {
       await IO.retireOtherOffers(db, { leadId: env.leadId, estimateId: env.estimateId, before: when, why: 'contract_signed', by: 'e-sign envelope', reason: 'signed on ' + tok.envelopeId, keepEnvelopeId: tok.envelopeId });
     }
+    if (SWK.isOfferEnvelope(env)) await SWK.closeReplaced(db, { leadId: env.leadId, ownerUid: env.ownerUid, by: 'e-sign envelope' });
 
     // Switch signedCopyEmail (default off): a signer whose copy did not go out above gets it as a DRAFT for the rep, once.
     let draftNote = '';

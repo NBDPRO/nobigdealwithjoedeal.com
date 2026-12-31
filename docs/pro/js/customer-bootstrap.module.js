@@ -2392,6 +2392,7 @@ function _estShareTitle() {
 }
 function _estimateAlreadyOut(est) {
   const e = est || {};
+  if (e.customerHidden === true) return false;   // "Stop sharing" (customer-share-panel.js): ask before it goes out again
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
   return /^(sent|viewed|signed|accepted|approved|won)$/i.test(String(e.status || ''));
 }
@@ -2463,6 +2464,7 @@ window.shareEstimateViewLink = async function(estId) {
   try {
     await updateDoc(doc(db, 'estimates', estId), {
       sharedWithHomeowner: true,
+      customerHidden: false,
       sharedAt: serverTimestamp()
     });
   } catch (e) {
