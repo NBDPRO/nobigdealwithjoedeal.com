@@ -98,8 +98,8 @@ ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText
 ok('nothing instead of a zero or a word', ['', '0', 'Photos', null].every((t) => X.countText(t) === '') && X.countText('Notes', true) === '' && X.countText('Files (0)', true) === '');
 ok('a date reads the way people say it, and other words are left alone', X.dayText('2020-03-05') === 'Mar 5, 2020' && X.dayText(new Date().getFullYear() + '-12-31') === 'Dec 31' && X.dayText('Tomorrow') === 'Tomorrow' && X.dayText('') === '');
 
-const cutShort = F.match(F.noteItem({ id: 'n', text: 'The crew lead asked twice whether the gutter guards are part of the job' }), 'gutter');
-ok('the text around a match starts on a whole word', /^…(\S+ )*$/.test(cutShort.pre) && 'The crew lead asked twice whether the '.split(' ').includes(cutShort.pre.slice(1).split(' ')[0]), cutShort.pre);
+const cutShort = F.match(F.noteItem({ id: 'n', text: 'On Tuesday the crew lead asked twice whether the gutter guards are part of the job' }), 'gutter');
+ok('the text around a match starts on a whole word', /^…(\S+ )*$/.test(cutShort.pre) && 'On Tuesday the crew lead asked twice whether the '.split(' ').includes(cutShort.pre.slice(1).split(' ')[0]), cutShort.pre);
 
 section('It shows the page and changes no record');
 const code = ['customer-explorer', 'customer-explorer-files', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');
