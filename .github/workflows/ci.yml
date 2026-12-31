@@ -838,6 +838,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-scope-test 'node firestore-rules.estimate-scope-2026-12-09.test.js'
+      # Visit outcomes (2026-12-29): the person an appointment belongs to records how it went, and nothing else on it. Own file (positive controls inside).
+      - name: Run visit outcome rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-apptoutcome-test 'node firestore-rules.appt-outcome-2026-12-29.test.js'
       # Daily log on a job (2026-12-29): leads/{id}/dailyLogs, office only, bounded shape, one author for good. Own file (positive controls inside).
       - name: Run daily log rules tests under emulator
         run: |

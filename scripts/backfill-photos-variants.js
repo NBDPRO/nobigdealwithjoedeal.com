@@ -179,6 +179,7 @@ function skipReasonForSource(objectPath, opts) {
   if (!objectPath.startsWith('photos/')) return 'not-photos';
   if (objectPath.includes('/_variants/')) return 'variants-output';
   if (objectPath.includes('/thumbs/')) return 'client-thumb';
+  if (/^photos\/[^/]+\/[^/]+\/clips\//.test(objectPath)) return 'video-clip'; // job-clips-logic.js isClipFile
   if (objectPath.includes('/d2d/')) return 'd2d';
   const parts = objectPath.split('/');
   if (parts.length < 3) {
