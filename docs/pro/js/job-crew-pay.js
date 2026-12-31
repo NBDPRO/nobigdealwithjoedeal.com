@@ -321,11 +321,12 @@
     let out = [];
     try {
       const at = (x) => (x.updatedAt && x.updatedAt.toMillis ? x.updatedAt.toMillis() : +new Date(x.updatedAt || 0) || 0);
-      const recs = (await fresh(col('companies', tenant(), 'jobCrewPay'))).filter((r) => r.id !== S.recId && (r.plan || []).concat(r.did || []).some((l) => l.subId === f.subId)).sort((a, b) => at(b) - at(a)).slice(0, 20);
+      const recs = (await fresh(col('companies', tenant(), 'jobCrewPay'))).filter((r) => r.id !== S.recId && (r.plan || []).concat(r.did || [])
+        .some((l) => l.subId === f.subId || L().whoIs({ supplier: l.name, subId: l.subId }, roster()) === f.subId)).sort((a, b) => at(b) - at(a)).slice(0, 20);
       out = (await Promise.all(recs.map((r) => root.getDoc(root.doc(root.db, 'leads', r.leadId)).then((d) => {
         const l = d.exists() ? d.data() : null, date = r.updatedAt ? ', ' + nice(r.updatedAt) : '';
         return !l || l.deleted === true ? null : { key: r.id, leadId: r.leadId, jobId: r.jobId || null, name: (root.NBDSubPaymentsLogic.leadName(l) || 'No name') + (r.leadId === cp().leadId ? ', another job' : '') + date };
-      }, () => null)))).filter(Boolean);
+      }, (e) => { if (/permission-denied/.test(String(e && e.code))) return null; throw e; })))).filter(Boolean);
     } catch (e) { console.warn('[job-crew-pay] other jobs:', e && e.code); if (S.sheet === sh) { f.others = []; err('Their other jobs didn’t load. Check your signal and try again.'); } return; }
     if (S.sheet !== sh || sh.lines[0] !== f) return;
     sh.jobs = out; paint(true);
@@ -399,7 +400,10 @@
       if (f.sure || f.same) return;
       const s = people0.find((p) => p.subId === L().whoIs({ supplier: f.name, subId: f.subId }, roster()));
       if (s) { f.paidCents = s.paidCents; f.backCents = s.backCents; f.owedCents = s.owedCents; }
-      const hit = L().alreadyThere({ rows: rows, roster: roster(), subId: f.subId, name: f.name, cents: L().cents(f.now), date: f.date, owedCents: owes(f) });
+      const same = (list, cents, owed) => L().alreadyThere({ rows: list, roster: roster(), subId: f.subId, name: f.name, cents: cents, date: f.date, owedCents: owed });
+      const cut = (f.others || []).length ? L().splitOf(f.now, f.others) : null;
+      // A payment over several jobs: the whole amount anywhere, then each job's own part on that job.
+      const hit = same(rows, L().cents(f.now), cut ? 0 : owes(f)) || (cut && [{ leadId: lead0, cents: cut.here }].concat(cut.parts).map((p) => same(rows.filter((e) => e.leadId === p.leadId), p.cents, 0)).find(Boolean));
       if (!hit) return;
       const lead = hit.leadId && hit.leadId !== cp().leadId ? (root._leads || []).find((x) => x && x.id === hit.leadId) : null;
       f.dup = Object.assign({}, hit, { theirs: hit.userId !== uid(), where: hit.leadId === cp().leadId ? 'this job' : lead ? root.NBDSubPaymentsLogic.leadName(lead) : hit.leadId ? 'another job' : '' }); any = true;
@@ -421,6 +425,7 @@
     for (const f of pays) { const m = make(f); if (m.error) { err(m.error); return; } }
     const cut = sh.mode === 'pay' && pays[0] && (pays[0].others || []).length ? G.splitOf(pays[0].now, pays[0].others) : null;
     if (cut && cut.error) { err(cut.error); return; }
+    const whole = cut && G.cents(pays[0].now);
     await run(async () => {
       if (pays.length && await findRepeats(pays)) { sh.err = 'Check the payment marked below. Nothing is saved yet.'; return; }
       for (const f of pays) {
@@ -428,7 +433,7 @@
         try { f.paths = (await slow(root.NBDProofPhotos.upload(f.files, (i, base, ext) => 'receipts/' + me + '/sub-proofs/' + Date.now() + '_' + i + '_' + base + '.' + ext), WAIT)).map((x) => x.path); } catch (e) { sh.err = 'A photo for ' + f.name + ' could not be uploaded. Use a photo, screenshot or PDF under 25 MB, or take it off. Nothing is saved yet.'; return; }
       }
       // One payment over several jobs: a row on each for its part, tied together, all saved in the same step or not at all.
-      const whole = cut && G.cents(pays[0].now), tie = cut && 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const tie = cut && 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const rows = cut ? [{ leadId: c.leadId, jobId: j.jobId, cents: cut.here }].concat(cut.parts).map((p) => () => Object.assign(make(pays[0]).fields, { leadId: p.leadId, jobId: p.jobId || null, amountCents: p.cents, splitId: tie, splitCents: whole })) : pays.map((f) => () => make(f).fields);
       const extras = rows.map((fields) => (b) => b.set(root.doc(col('expenses')), Object.assign(fields(), {
         userId: me, companyId: claims().companyId || me, source: 'job_crew_pay', needsReview: false, editLog: [SP.logEntry(me, 'create', 'Logged from crew and pay on the job', Date.now())],
@@ -499,7 +504,13 @@
     else if (a === 'unsplit') sh.lines[0].others = [];
     else if (a === 'unfile') { f.files.splice(+t.getAttribute('data-n'), 1); f.paths = null; }
     else if (a === 'file') { root.NBDProofPhotos.choose((files) => { if (S.sheet !== sh) return; const bad = files.map((x) => root.NBDProofPhotos.check(x)).find((x) => !x.ok); f.files = f.files.concat(files.filter((x) => root.NBDProofPhotos.check(x).ok)).slice(0, 6); f.paths = null; sh.err = bad ? bad.reason + '.' : ''; paint(true); }); return; }
-    else if (a === 'dup-same' && (f.others || []).length && !f.dup.leadId && !f.dup.theirs) sh.err = 'That one has no job on it yet, so it can’t be split from here. Tap “Only this job” first to put all of it on this job.';
+    else if (a === 'dup-same' && (f.others || []).length && f.dup.splitCents !== L().cents(f.now)) {
+      // What is saved isn't this same payment over the same jobs, so closing here would leave a job without its part.
+      const whole = (parseInt(f.dup.amountCents, 10) || 0) + (parseInt(f.dup.taxCents, 10) || 0) === L().cents(f.now);
+      sh.err = !whole ? 'Then that part is already in. Take that job off here, or make the amount only what isn’t saved yet.'
+        : f.dup.leadId ? 'That one is saved whole on one job, so it can’t be split from here. Cross it out there first, then put it in again over the jobs it covers.'
+          : 'That one has no job on it yet, so it can’t be split from here. Tap “Only this job” first to put all of it on this job.';
+    }
     else if (a === 'dup-same') { if (sh.mode === 'pay' && (f.dup.leadId || f.dup.theirs)) { S.sheet = null; paint(); toast('Nothing added. It’s the one you already have.', 'info'); return; } f.same = f.dup; f.dup = null; f.how = ''; save(); return; }
     else if (a === 'dup-new') { f.dup = null; f.sure = true; save(); return; }
     if (f && f.how && !f.typed) f.now = L().money(owes(f));
@@ -516,7 +527,7 @@
       if (of.key !== job.key) { Object.assign(of, { key: job.key, leadId: job.leadId, jobId: job.jobId, name: job.name }); paint(true); }
       return;
     }
-    if (!k || !sh) return;
+    if (!k || !sh || S.busy) return;
     const i = +el.getAttribute('data-i'), f = sh.lines[i];
     sh.touched = true;
     if (k === 'newName') { sh.newName = el.value; return; }

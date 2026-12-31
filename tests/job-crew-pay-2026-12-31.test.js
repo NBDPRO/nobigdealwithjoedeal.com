@@ -134,6 +134,10 @@ ok('one payment over jobs: the parts add up to it', cutOf('500', [oak]).here ===
 ok('no job picked, no amount, or nothing left here: refused', [[{ name: 'x', amount: '5' }], [Object.assign({}, oak, { amount: '' })], [Object.assign({}, oak, { amount: '500' })], [Object.assign({}, oak, { amount: '600' })]].every((o) => !!cutOf('500', o).error));
 ok('the whole amount is what a repeat is checked against', !!G.alreadyThere({ rows: [pay({ amountCents: 20000, splitCents: 50000, leadId: 'oak' })], roster: [{ id: 'marco', name: 'Marco' }], subId: 'marco', name: 'Marco', cents: 50000, date: '2026-12-10', owedCents: 0 }));
 
+const EI = require('../docs/pro/js/expense-import-logic.js'), halves = [30000, 20000].map((c, i) => pay({ id: 's' + i, amountCents: c, splitId: 'sp_1', splitCents: 50000, date: '2026-12-10', leadId: 'l' + i }));
+const look = (rows) => EI.classify([{ line: 2, date: '2026-12-10', vendor: 'Marco', entryType: 'cost', amountCents: 50000, taxCents: 0, category: 'subcontractor', paidFrom: 'other', receiptUrl: '', supplier: '', note: '', job: '', errors: [] }], { ledger: rows.map((e) => EI.ledgerRow(e.id, e, (d) => d)), leads: [] })[0];
+ok('a bank line for the whole payment finds its parts, instead of adding it again', look(halves).matched === true && !look(halves.map((e) => Object.assign({}, e, { splitCents: 0 }))).matched, look(halves));
+
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));

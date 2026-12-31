@@ -562,6 +562,7 @@
 
   // Void one of the user's own rows: deleted:true AND deletedAt, the row kept with its note.
   async function voidRow(row, note) {
+    if (row.splitId) { toast('This is part of one payment over several jobs. Cross it out from Crew and pay on the job, so every part goes together.', 'error'); return false; }
     try {
       await w.updateDoc(w.doc(w.db, 'expenses', row.id), {
         deleted: true, deletedAt: w.serverTimestamp(),

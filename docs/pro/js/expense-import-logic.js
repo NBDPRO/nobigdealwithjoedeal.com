@@ -181,6 +181,7 @@
   function ledgerRow(id, e, ymdOf) {
     var f = e.firstSaved && typeof e.firstSaved === 'object' ? e.firstSaved : null, type = e.entryType === 'credit' || e.entryType === 'adjustment' ? e.entryType : 'cost';
     return { id: id, vendor: vendorKey(e.supplier), date: ymdOf(e.date) || '', cents: parseInt(e.amountCents, 10) || 0, taxCents: parseInt(e.taxCents, 10) || 0,
+      whole: parseInt(e.splitCents, 10) || 0, // one payment over several jobs: the bank shows the whole amount
       entryType: type, paidFrom: e.paidFrom || '', category: e.category || '',
       was: f ? { vendor: vendorKey(f.supplier), date: str(f.date), cents: parseInt(f.amountCents, 10) || 0, taxCents: parseInt(f.taxCents, 10) || 0, entryType: type, paidFrom: str(f.paidFrom) } : null,
       ref: e.source === 'import' && e.externalRef ? refKey(e.externalRef) : '', imported: e.source === 'import' && !!e.importBatchId,
@@ -292,7 +293,7 @@
       // A row that still needs an answer keeps asking for it; the warning is shown with it.
       if (o.status === 'ready') o.status = status;
     };
-    var sameMoney = function (r, l) { return l.entryType === r.entryType && (l.cents === total(r) || l.cents + l.taxCents === total(r)); };
+    var sameMoney = function (r, l) { return l.entryType === r.entryType && (l.cents === total(r) || l.cents + l.taxCents === total(r) || (l.whole > 0 && l.whole === total(r))); };
     // The saved cost as it reads now, or as it read before somebody corrected it. null = neither is this row.
     var asSaved = function (r, x, v, near) {
       return [x, x.was].filter(function (s) { return s && s.date && s.vendor === v && sameMoney(r, s) && (near ? Math.abs(dayNo(s.date) - dayNo(r.date)) <= NEAR_DAYS : s.date === r.date); })[0] || null;

@@ -232,7 +232,8 @@
       if (id !== mine && !close) return false;
       const x = dayNum(e.date);
       if (x == null || d == null || Math.abs(x - d) > DUP_DAYS) return false;
-      return SP().needsJob(e) || close || o.owedCents < o.cents;
+      // The whole of a payment over several jobs, again: pay still owed on this one job doesn't explain that.
+      return SP().needsJob(e) || close || e.splitCents === o.cents || o.owedCents < o.cents;
     }) || null;
   }
 

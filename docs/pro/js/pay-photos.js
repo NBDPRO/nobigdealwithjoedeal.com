@@ -246,7 +246,10 @@
         save: async (what) => {
           let got = {}, ids = [id];
           // One payment over several jobs has a row on each: the note and the photos go on all of them.
-          if (e.splitId) (await root.getDocs(root.query(root.collection(db(), 'expenses'), root.where('userId', '==', uid()), root.where('splitId', '==', e.splitId)))).forEach((x) => { if (x.id !== id && x.data().deleted !== true) ids.push(x.id); });
+          const parts = e.splitId ? await root.getDocs(root.query(root.collection(db(), 'expenses'), root.where('userId', '==', uid()), root.where('splitId', '==', e.splitId))) : null;
+          // A weak signal can answer with only the parts this phone has seen.
+          if (parts && parts.metadata && parts.metadata.fromCache) throw new Error('no answer from the server');
+          if (parts) parts.forEach((x) => { if (x.id !== id && x.data().deleted !== true) ids.push(x.id); });
           let first = null;
           // As it stands now: another screen may have changed it while this was open.
           await root.runTransaction(db(), async (tx) => {

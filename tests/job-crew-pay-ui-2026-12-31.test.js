@@ -157,6 +157,16 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   p.byId.jcpWhy = { value: 'Bounced', id: 'jcpWhy', getAttribute: () => null, focus() {} }; await p.tap('void-yes', { 'data-id': here }); delete p.byId.jcpWhy;
   ok('crossed out on both', p.costs().length === 2 && p.costs().every((x) => x.deleted === true));
 
+  p = await open({ store: Object.assign({ 'expenses/there': cost({ leadId: 'oak', jobId: 'k1' }) }, oakToo) });
+  const split = async (o) => { await p.tap('pay'); await p.tap('who', { 'data-id': 'marco' }); await p.set('how', 0, 'zelle'); await p.type('now', 0, o.now); await p.tap('split'); await part('job', 0, 'oak__k1'); await part('amount', 0, o.oak); await p.tap('save'); };
+  await split({ now: '500', oak: '200' });
+  ok('the other job already has that part: asked', /You may already have this one/.test(p.text()) && p.costs().length === 1);
+  await p.tap('dup-same', { 'data-i': 0 });
+  ok('and "same payment" says what to do instead of dropping this job’s part', /that part is already in/.test(p.text()) && !!p.byId.jcpOverlay);
+  const earned = { 'companies/co-a/jobCrewPay/birch__j1': { leadId: 'birch', jobId: 'j1', rev: 1, didState: 'people', did: [{ subId: 'marco', name: 'Marco', basis: 'job', full: 0, half: 0, fullCents: 0, halfCents: 0, qty: 0, rateCents: 80000, adjKind: '', adjCents: 0, payCents: 80000, note: '' }], plan: [], log: [] } };
+  p = await open({ store: Object.assign({}, earned, oakToo) }); await split({ now: '500', oak: '400' }); const n1 = p.costs().length; await split({ now: '500', oak: '400' });
+  ok('the same split twice is asked about, though this job still owes him more', n1 === 2 && p.costs().length === 2 && /You may already have this one/.test(p.text()), p.costs().length);
+
   console.log('F. nothing half saved');
   p = await open({ uploadFails: true, store: {} });
   await p.tap('did'); await p.tap('who', { 'data-id': 'dee' }); await p.type('fullRate', 0, '200'); await p.set('how', 0, 'cash'); await p.tap('file', { 'data-i': 0 }); await p.tap('save');

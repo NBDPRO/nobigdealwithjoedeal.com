@@ -40,6 +40,8 @@ section('A. What an edit writes');
   const r = row({ externalRef: 'T-1', source: 'import', importBatchId: 'b1', receiptStoragePath: 'receipts/x' }), p = edit(r, { amount: '$1,234.50', tax: '' });
   ok('a mistyped amount is refused, not guessed', !!edit(r, { amount: '12o' }).error && !!edit(r, { amount: '1.005' }).error && !p.error && p.patch.amountCents === 123450);
   const q = edit(r, { amount: '120.00', tax: '8.40', why: 'Receipt says 128.40' });
+  const cut = row({ splitId: 'sp_1', splitCents: 50000 });
+  ok('one part of a payment over several jobs: its amount, day and name stay, its note can change', !!edit(cut, { amount: '5' }).error && !!edit(cut, { date: '2026-03-11' }).error && !!edit(cut, { supplier: 'Other' }).error && !!edit(cut, { note: 'x' }).patch);
   ok('amount and tax are corrected in cents', q.patch.amountCents === 12000 && q.patch.taxCents === 840);
   const h = q.patch.editLog;
   ok('one history entry: who, when, why, and every old and new value', h.length === 1 && h[0].by === 'owner-1' && h[0].at === 1000 && h[0].what === 'edit' && h[0].note === 'Receipt says 128.40' &&

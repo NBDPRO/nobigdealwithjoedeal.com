@@ -421,7 +421,8 @@
       // A $100 credit on the same day as a $100 cost is a refund, not a duplicate.
       if (((EC() && EC().entryTypeOf) ? EC().entryTypeOf(e) : 'cost') !== wantType) return false;
       var ed = toDate(e.date);
-      if ((parseInt(e.amountCents, 10) || 0) === amountCents && nv(e.supplier) === sup && ed && ymdLocal(ed) === dateStr) return true;
+      // One payment over several jobs (job-crew-pay.js) is a row per job; the receipt says the whole amount.
+      if (((parseInt(e.amountCents, 10) || 0) === amountCents || e.splitCents === amountCents) && nv(e.supplier) === sup && ed && ymdLocal(ed) === dateStr) return true;
       // As it was first saved, before an edit (expense-edit.js): the same receipt or file still says that.
       var f = e.firstSaved;
       return !!f && (parseInt(f.amountCents, 10) || 0) === amountCents && nv(f.supplier) === sup && f.date === dateStr;
@@ -582,6 +583,7 @@
 
   async function removeExpense(id) {
     if (!id || !window.db || !window.deleteDoc) return false;
+    if (_expenses.some(function (e) { return e.id === id && e.splitId; })) { toast('This is part of one payment over several jobs. Cross it out from Crew and pay on the job, so every part goes together.', 'error'); return false; }
     try {
       await window.deleteDoc(window.doc(window.db, 'expenses', id));
       toast('Expense deleted', 'ok');
