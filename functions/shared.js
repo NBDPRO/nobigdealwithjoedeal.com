@@ -37,6 +37,8 @@
 // ─── Rate-limit adapter (Upstash → Firestore fallback) ──────
 // R-01 adapter; no-op when Upstash isn't configured.
 const { enforceRateLimit } = require('./integrations/upstash-ratelimit');
+// A crew login is refused by every helper here (crew-guard.js, 2026-12-29).
+const { assertNotCrew, crewRefusal } = require('./crew-guard');
 
 // firebase-admin Auth is lazy-loaded for the same reason HttpsError is:
 // the smoke-test harness doesn't have firebase-admin on its require
@@ -87,6 +89,7 @@ async function callableRateLimit(request, name, limit, windowMs) {
   if (isAnonymousToken(request.auth.token)) {
     throw new (HttpsError())('permission-denied', ANONYMOUS_MESSAGE);
   }
+  assertNotCrew(request.auth.token);
   // Owner hand-off (2026-10-12): a claim-less token whose uid is another
   // owner's company id must not fall back to the uid key (tenant-guard.js).
   await require('./tenant-guard').assertNotGhost(request);
@@ -203,6 +206,8 @@ async function requireAuth(req, { adminOnly = false } = {}) {
   if (isAnonymousToken(decoded)) {
     return { error: { status: 403, body: { error: ANONYMOUS_MESSAGE } } };
   }
+  const crew = crewRefusal(decoded);
+  if (crew) return { error: crew };
   if (adminOnly && decoded.role !== 'admin') {
     return { error: { status: 403, body: { error: 'Admin access required' } } };
   }
@@ -255,6 +260,7 @@ function assertNotViewer(claims) {
   if (isAnonymousToken(claims)) {
     throw new (HttpsError())('permission-denied', ANONYMOUS_MESSAGE);
   }
+  assertNotCrew(claims);
   if (isViewOnlyRole(claims)) {
     throw new (HttpsError())('permission-denied', VIEW_ONLY_MESSAGE);
   }
@@ -267,6 +273,8 @@ function viewOnlyRefusal(decoded) {
   if (isAnonymousToken(decoded)) {
     return { status: 403, body: { error: ANONYMOUS_MESSAGE, code: 'anonymous' } };
   }
+  const crew = crewRefusal(decoded);
+  if (crew) return crew;
   if (!isViewOnlyRole(decoded)) return null;
   return { status: 403, body: { error: VIEW_ONLY_MESSAGE, code: 'view-only' } };
 }

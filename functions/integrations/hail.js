@@ -109,6 +109,7 @@ exports.getHailHistory = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     // Per-uid cap: the upstream feeds are free but shared, so one runaway
     // client must not exhaust them for everyone.
