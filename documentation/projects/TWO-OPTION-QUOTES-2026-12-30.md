@@ -60,7 +60,12 @@ The project page shows "$X or $Y" until then. With the switch off, a quote alrea
 - **Papers:** the contract, proposal and work authorization stop with the reason while nothing is picked. A page opened before the
   pick is told to reload, because it still holds the old price. Other papers use the customer's next estimate.
 - **Paper from before the pick**, or with no date on it, is refused when it is sent, resent or signed in person. An uploaded PDF counts
-  as the contract by its title, the same test that moves the job to Contract Signed (`envelopeIsContract`).
+  as the contract when its title says contract, agreement, proposal, estimate, quote or work authorization, or when it carries the
+  cancellation forms (`envelopeCheck`). Any other title, on a customer whose contract would be stopped: staff confirm it isn't one,
+  and the envelope keeps who said so. What moves a job to Contract Signed (`envelopeIsContract`) is unchanged.
+- **Signing in person:** a saved contract opened again is checked before the signature pads open (`_signGate`), so nobody signs a
+  paper that is then thrown away. The server still refuses on its own.
+- **A switched pick:** a page still holding the other option's price is told to reload before it makes a contract.
 - **Prices past their last day:** the customer can't pick. Staff still can, on purpose, and the sheet says the prices ran out first.
 
 ## Choices made

@@ -62,10 +62,10 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
 
   // ── no contract before the pick, in the browser ──────────────────────────
   {
-    const src = K.read('docs/pro/js/document-generator.js'), i = src.indexOf('  async _pickGate('), body = src.slice(i, src.indexOf('\n  },', i) + 4);
+    const src = K.read('docs/pro/js/document-generator.js'), i = src.indexOf('  async _pickGate('), body = src.slice(i, src.indexOf('\n  },', src.indexOf('  async _signGate(', i)) + 4);
     const gate = async (type, o) => {
       const w = Object.assign({ NBDCustomerEstimateRows: CER, _customerId: 'L1', _currentLead: { id: 'L1' }, _customerEstimates: [open()], doc: (_d, _c, id) => id, getDoc: async () => ({ exists: () => true, data: () => (o && o.now) || open() }) }, o && o.w);
-      return vm.runInNewContext('({' + body + '})', { window: w })._pickGate(type, (o && o.data) || {});
+      return vm.runInNewContext('({' + body + '})', { window: w, setTimeout: (f) => { if (o && o.hang) f(); } })[(o && o.fn) || '_pickGate'](type, ...((o && o.args) || [(o && o.data) || {}]));
     };
     ok('contract, proposal and work authorization are stopped, with what to do', (await Promise.all(['contract', 'proposal', 'work_authorization'].map((x) => gate(x)))).every((m) => m === TO.NOT_PICKED));
     ok('a bill and a payment agreement too, in their own words', /so the bill carries the right price/.test(await gate('invoice')) && (await gate('payment_agreement')) !== '');
@@ -77,7 +77,37 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     ok('picked a moment ago: reload first, so it is not the old price', /just picked.*Reload the page/.test(await gate('contract', { now: picked('b') })));
     ok('…even when this page still holds an older priced estimate as the primary', /just picked/.test(await gate('contract', { now: picked('b'), w: { _customerEstimates: [open(), other], _currentLead: { id: 'L1', primaryEstimateId: 'e2' } } })));
     ok('after the pick it goes ahead', (await gate('contract', { w: { _customerEstimates: [picked('b')], _currentLead: { id: 'L1', primaryEstimateId: 'q1' } } })) === '');
+    const one = { _customerEstimates: [picked('b')], _currentLead: { id: 'L1', primaryEstimateId: 'q1' } };
+    ok('switched to the other option since this page loaded: reload first', /The pick on this quote changed\. Reload the page/.test(await gate('contract', { w: one, now: picked('a') })) && (await gate('contract', { w: one, now: picked('b') })) === '');
+    ok('no signal: this page\'s own copy answers, and it does not hang', (await gate('contract', { w: Object.assign({ getDoc: () => new Promise(() => {}) }, one), hang: true })) === '');
+
+    // A saved contract, opened again to sign on the phone.
+    const at = Number(picked('b').quickQuote.twoOptions.picked.atMs), sign = (made, w, type, now) => gate(type || 'contract', { fn: '_signGate', args: ['L1', made], w: Object.assign({}, one, w), now: now || picked('b') });
+    ok('no pick yet: the pads stay shut', (await sign(new Date(at + 9), { _customerEstimates: [open()] }, null, open())) === TO.NOT_PICKED);
+    ok('made after the pick: it can be signed', (await sign(new Date(at + 9))) === '');
+    ok('made before it, or with no date: it can\'t, and it says to generate it again', (await Promise.all([new Date(at - 9), null].map((d) => sign(d)))).every((m) => /This contract was made before the customer.s pick.*Generate it again, then sign that one/.test(m)));
+    ok('…also when the picked quote is not the main one', /made before the customer/.test(await sign(new Date(at - 9), { _currentLead: { id: 'L1' } })));
+    ok('a contract for other priced work, another paper, and a customer with no such quote are signed as always', (await sign(new Date(1), { _customerEstimates: [picked('b'), other], _currentLead: { id: 'L1', primaryEstimateId: 'e2' } })) === '' && (await sign(null, {}, 'photo_report')) === '' && (await sign(null, { _customerEstimates: [other] })) === '');
+    const opener = K.read('docs/pro/js/customer-doc-open.js');
+    ok('the opener says why and shows the paper with its pads closed', /if \(sign && sign\.refused\) \{[^\n]*showToast\(sign\.refused, 'error'\); sign = null; \}/.test(opener) && opener.indexOf('sign.refused') < opener.indexOf('closePads(viewHtml') && /const refused = await this\._signGate\(type, leadId, row\.date\);\s*if \(refused\) return \{ refused \};/.test(src));
     ok('generate() asks it before anything is drawn', /const _unpicked = await this\._pickGate\(type, data\);\s*if \(_unpicked\)[^\n]*return; \}/.test(src));
+  }
+
+  // ── an uploaded PDF whose title doesn't say what it is ───────────────────
+  {
+    const src = K.read('docs/pro/js/esign-setup.js'), i = src.indexOf('async function sendEnvelope('), body = src.slice(i, src.indexOf('\n}\n', i) + 2);
+    const run = async (yes, details) => {
+      const calls = [], asked = [], w = { nbdConfirm: async (o) => { asked.push(o); return yes; } };
+      const go = async (d) => { calls.push(d); if (!d.notContract) throw Object.assign(new Error('Send this PDF only if it isn\u2019t a contract.'), { details }); return { data: { ok: true } }; };
+      let why = '';
+      try { await vm.runInNewContext('(' + body + ')', { window: w, fns: {}, httpsCallable: () => go, Error })({ envelopeId: 'E1' }); } catch (e) { why = e.message; }
+      return { calls, asked, why };
+    };
+    const yes = await run(true, { askNotContract: true }), no = await run(false, { askNotContract: true }), other = await run(true);
+    ok('staff are asked in the server\'s words, and a yes sends the same envelope', yes.asked.length === 1 && /isn.t a contract/.test(yes.asked[0].message) && yes.calls.length === 2 && yes.calls[1].notContract === true && yes.calls[1].envelopeId === 'E1' && yes.why === '', yes);
+    ok('a no sends nothing', no.calls.length === 1 && no.why === 'Not sent.', no);
+    ok('any other refusal is shown, never asked away', other.asked.length === 0 && other.calls.length === 1 && other.why !== '', other);
+    ok('the templates page asks the same way', /askNotContract/.test(K.read('docs/pro/js/pdf-templates.js')));
   }
 
   // ── signed on the phone, on the wrong paper ──────────────────────────────

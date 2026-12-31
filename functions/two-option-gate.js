@@ -55,6 +55,28 @@ async function paperRefusal(db, { leadId, lead, estimateId, made }) {
 }
 
 /**
+ * An e-sign envelope: mostly a PDF someone uploaded, known only by a title that starts as the file's name.
+ * -> { refuse } the words to stop it with, { ask } what staff must confirm first, or {}.
+ * It is the contract when its title says so (contract, agreement, proposal, estimate, quote, work authorization,
+ * with _ and - read as spaces) or when it carries the cancellation forms. envelopeIsContract stays the judge of what
+ * moves a job and what is a side paper (a change order, a warranty). Any other title is asked about, only when this
+ * customer's two-option quote would have stopped a contract.
+ */
+const ASK_OPEN = 'This customer\u2019s quote still has two options, and no one has picked. Send this PDF only if it isn\u2019t a contract and shows no price for the job.';
+const ASK_OLD = 'This PDF was added before the customer\u2019s pick. Send it only if it isn\u2019t a contract and shows no price for the job.';
+function envelopeIsPriced(env) {
+  if (!env) return false;
+  const title = String(env.title || '').replace(/[_-]+/g, ' ').replace(/\b(proposal|estimate|quote|work auth(ori[sz]ation)?)\b/gi, 'contract');
+  return env.cancelFormsIncluded === true || require('./job-spine-logic').envelopeIsContract({ title });
+}
+async function envelopeCheck(db, env) {
+  const leadSnap = await db.doc('leads/' + env.leadId).get();
+  const refuse = await paperRefusal(db, { leadId: env.leadId, lead: leadSnap.exists ? leadSnap.data() : null, estimateId: env.estimateId, made: env.createdAt });
+  if (!refuse || envelopeIsPriced(env)) return { refuse };
+  return { ask: refuse === OLD_PAPER ? ASK_OLD : ASK_OPEN };
+}
+
+/**
  * The last day has passed? Midnight where the company is, the rule every signing link uses.
  * Not being able to tell is not a reason to turn a customer away: they are choosing, not signing.
  */
@@ -65,4 +87,4 @@ function lapsed(est, profile, nowMs) {
   } catch (_) { return false; }
 }
 
-module.exports = { contractRefusal, paperRefusal, olderThanPick, OLD_PAPER, lapsed, isOpen: TO.isOpen, NOT_PICKED: TO.NOT_PICKED };
+module.exports = { contractRefusal, paperRefusal, envelopeCheck, olderThanPick, OLD_PAPER, lapsed, isOpen: TO.isOpen, NOT_PICKED: TO.NOT_PICKED };

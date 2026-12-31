@@ -394,15 +394,16 @@ async function callAndCatch(fn, request) {
     const two = { options: [{ name: 'Full roof', price: '9000', items: 'New shingles' }, { name: 'Repair', price: '1200', items: 'New flashing' }] };
     const open = Object.assign({ leadId: 'LEAD1' }, TO.toEstimateRecord(TO.buildModel({ two, lead, who: 'Joe', number: 'Q-1', quoteDate: '2026-12-30', validThrough: '2027-01-29', company: QQ.companyFor(null) })));
     const picked = Object.assign({ leadId: 'LEAD1' }, TO.pickedRecord(open, 'b', { lead, company: QQ.companyFor(null) }, { atMs: 5000, by: 'customer' }).record);
-    const send = async (est, env, leadOver) => {
+    const send = async (est, env, leadOver, more) => {
       const db = makeFirestore({
         'leads/LEAD1': Object.assign({}, lead, leadOver), 'estimates/Q1': est,
         'esign_envelopes/ENVTWO01': Object.assign({ ownerUid: 'UID1', leadId: 'LEAD1', status: 'draft', title: 'Roofing contract', cancelFormsIncluded: true, createdAt: { toMillis: () => 9000 },
           signerName: 'Pat', signerEmail: 'pat@example.com', fields: [{ id: 'sig', type: 'signature', page: 0, required: true }] }, env),
       });
       const { exports: fns } = loadEsignHandlers(db);
-      const { value, error } = await callAndCatch(fns.sendEsignEnvelope, { auth: { uid: 'UID1' }, data: { envelopeId: 'ENVTWO01', sendEmail: false } });
-      return { sent: !!(value && value.ok), why: (error && error.message) || '', status: db._store.get('esign_envelopes/ENVTWO01').status };
+      const { value, error } = await callAndCatch(fns.sendEsignEnvelope, { auth: { uid: 'UID1' }, data: Object.assign({ envelopeId: 'ENVTWO01', sendEmail: false }, more) });
+      const now = db._store.get('esign_envelopes/ENVTWO01');
+      return { sent: !!(value && value.ok), why: (error && error.message) || '', asks: !!(error && error.details && error.details.askNotContract), status: now.status, audit: (now.audit || []).map((a) => a.event + ':' + a.by).join() };
     };
     const main = { primaryEstimateId: 'Q1' };
     const r1 = await send(open, {}, main), r2 = await send(open, {});
@@ -414,8 +415,19 @@ async function callAndCatch(fn, request) {
     ok('from before the pick, or with no date on it: refused', !r4.sent && /made before the customer/.test(r4.why) && !r5.sent && /made before the customer/.test(r5.why), JSON.stringify([r4, r5]));
     const r6 = await send(picked, { createdAt: { toMillis: () => 4000 }, estimateId: 'Q1', status: 'sent' });
     ok('a resend of a contract built from the quote before the pick: refused', !r6.sent && /made before the customer/.test(r6.why), JSON.stringify(r6));
-    const r7 = await send(open, { title: 'Warranty registration' }, main);
-    ok('a paper that is not the contract still goes', r7.sent, JSON.stringify(r7));
+    const plain = { cancelFormsIncluded: false };
+    const named = await Promise.all(['Roof Proposal', 'Estimate - signed', 'Work authorization', 'Roofing_Contract', 'roof-quote', 'Smith agreement'].map((title) => send(open, { title, ...plain }, main, { notContract: true })));
+    ok('a proposal, estimate, quote or work authorization counts as the contract, underscores and all, whatever staff say', named.every((r) => !r.sent && !r.asks && /no one has picked/.test(r.why)), JSON.stringify(named));
+    const forms = await send(open, { title: 'Document' }, main, { notContract: true });
+    ok('so does any PDF that carries the cancellation forms', !forms.sent && !forms.asks, JSON.stringify(forms));
+    const other = await Promise.all(['Document', '', 'Warranty registration', 'Contract change order'].map((title) => send(open, { title, ...plain }, main)));
+    ok('any other title: nothing goes until staff say it is not a contract', other.every((r) => !r.sent && r.asks && r.status === 'draft' && /only if it isn/.test(r.why)), JSON.stringify(other));
+    const said = await send(open, { title: 'Document', ...plain }, main, { notContract: true });
+    ok('...then it goes, and the envelope keeps who said so', said.sent && /said_not_a_contract:UID1/.test(said.audit), JSON.stringify(said));
+    const late = await send(picked, { title: 'Document', ...plain, createdAt: { toMillis: () => 4000 } }, main), fresh = await send(picked, { title: 'Document', ...plain }, main);
+    ok('from before the pick it asks too; after the pick nothing is asked', late.asks && /before the customer.s pick/.test(late.why) && fresh.sent, JSON.stringify([late, fresh]));
+    const none = await send({ leadId: 'LEAD1', grandTotal: 800 }, { title: 'Document', ...plain }, main);
+    ok('a customer with an ordinary quote is never asked', none.sent && !/said_not/.test(none.audit), JSON.stringify(none));
   }
 
   console.log(`\n  ${passed} passed, ${failed} failed`);
