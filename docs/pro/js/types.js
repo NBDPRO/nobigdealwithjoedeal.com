@@ -204,6 +204,11 @@
  *   Set by the customer page when it is open on another job, otherwise the
  *   customer's current job, by the image pipeline. Missing on older photos.
  *
+ * @property {string=} source
+ *   Set by the server only, and only on a photo no signed-in person took:
+ *   'homeowner' (their project page) or 'crew_link' (a crew photo link,
+ *   functions/crew-photo-link.js, with `crewName` and `crewLinkId`).
+ *
  * @property {string=} filename
  *   Original filename for display + report captions.
  *
