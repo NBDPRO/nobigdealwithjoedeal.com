@@ -168,7 +168,8 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   ok('Kentucky $30,000: unchanged, 50%', quote(30000, { lead: { address: '88 River Rd, Covington, KY 41011' } }).terms.depositCents === 1500000);
   const opt = quote(24500, { options: [{ text: 'New gutters', price: '1850' }] });
   ok('an option that takes an Ohio job over $25,000 drops its deposit to 10%', /^50% deposit \(\$12,250\.00\)/.test(opt.terms.text) && /the deposit is 10% of the new total\.$/.test(opt.terms.text), opt.terms.text);
-  ok('no state on a $30,000 job: the rep is told the limit was not checked', /Property state not readable/.test(quote(30000, { lead: { address: '1420 Birch Ridge Rd' } }).terms.warning));
+  // Joe, 2026-12-30: no payment terms print until the state is filled in (it printed 50% with a warning).
+  ok('no state on a $30,000 job: no terms print, and the rep is told why', ((x) => x.terms.text === '' && /has no state/.test(x.terms.warning))(quote(30000, { lead: { address: '1420 Birch Ridge Rd' } })));
 
   // A saved quote's default terms follow its price; the rep's own words stay.
   const old = { lines: [{ text: 'Roof', cents: 3000000 }], options: [], baseTotalCents: 3000000, termsText: '50% deposit ($15,000.00) to schedule the work. The balance ($15,000.00) is due at completion.' };

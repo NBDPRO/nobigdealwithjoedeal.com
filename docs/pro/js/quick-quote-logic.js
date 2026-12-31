@@ -258,20 +258,24 @@
   // over $25,000, the quote prints no payment terms until it is corrected
   // (Joe, 2026-12-30). null = the law file is not here to ask.
   var MIXED_ADDRESS = 'This job is over $25,000 and its address, state and ZIP don\u2019t agree on the state, so the quote prints no payment terms. Correct them on the customer\u2019s record.';
+  // The same when no state can be read at all (Joe, 2026-12-30: "no payment terms print until the state is filled in").
+  var NO_STATE = 'This job is over $25,000 and its address has no state, so the quote prints no payment terms. Add the state, like OH or KY, to the address on the customer\u2019s record.';
   function _stateWord(v) { var m = /^\s*(oh|ohio|ky|kentucky|in|indiana)\s*$/i.exec(v || ''); return m ? { o: 'OH', k: 'KY', i: 'IN' }[m[1].charAt(0).toLowerCase()] : ''; }
-  function _ohioMixed(o) {
+  // -> 'mixed', 'none' or '' (the state is clear); null = not checked.
+  function _stateProblem(o) {
     var J = typeof window !== 'undefined' && window.NBDJurisdiction;
     if (!J && typeof require === 'function') { try { J = require('./ky-insurance-law'); } catch (_) { /* browser / sandbox */ } }
     if (!J || typeof J.classify !== 'function') return null;
     var c = J.classify({ address: o.address || '', zip: o.zip || '', state: o.state || '' });
     var signs = [c.state, c.addressState, c.zipState, _stateWord(o.state)].filter(Boolean);
-    return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; });
+    if (!signs.length) return 'none';
+    return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
   }
   // The two together. The option is not chosen yet, so the lower limit holds.
   function _linkLimit(base, withOption, o) {
     if (!base || withOption === undefined) return null;
     var caps = [base.capCents, withOption && withOption.capCents].filter(function (c) { return typeof c === 'number'; });
-    return { capCents: caps.length ? Math.min.apply(null, caps) : null, unknown: base.unknown || !!(withOption && withOption.unknown) || _ohioMixed(o) !== false,
+    return { capCents: caps.length ? Math.min.apply(null, caps) : null, unknown: base.unknown || !!(withOption && withOption.unknown) || _stateProblem(o) !== '',
       byOption: base.capCents === null && !base.unknown };
   }
   // -> { depositCents, pct, laterCents, warning, limit } for one total.
@@ -313,12 +317,14 @@
   }
   function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
-    o = o || {};
+    o = Object.assign({}, o);
+    o.state = _stateWord(o.state) || o.state;   // "Ohio" typed out in full is still Ohio
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
-    if ((o.hasOption ? withOpt : total) > LINK_CHECK_OVER_CENTS && _ohioMixed(o) === true) {
-      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
+    var problem = (o.hasOption ? withOpt : total) > LINK_CHECK_OVER_CENTS ? _stateProblem(o) : '';
+    if (problem) {
+      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: problem === 'none' ? NO_STATE : MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
     }
     if (o.insurance === true) {
       var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
