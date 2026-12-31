@@ -7601,7 +7601,7 @@
       qtyOverride:         (own?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                (own?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line), line.wholeSq ? { wholeSq: true } : {});
+      }, _upgradeTagsOf(line), line.wholeSq ? { wholeSq: true } : {}, _memberDiscountTagOf(line), _fixedRetailTagOf(line));
     });
   }
 
