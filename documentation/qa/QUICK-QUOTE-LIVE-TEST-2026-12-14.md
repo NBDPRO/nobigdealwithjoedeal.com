@@ -295,3 +295,19 @@ only. `quoteLine` in #3546 still prints 3% and needs the same change there.
   days, per Lincoln; no record that it was given), and ask Stripe which field the fee
   belongs in: this sends it as an ordinary line item.
 - Run the test-card steps above, then Apple Pay, Google Pay and a card of unknown type.
+
+## Card links on Ohio jobs over $25,000 (Joe 2026-12-30)
+
+- **The rule.** On an Ohio job over $25,000 a card link carries no more than 10% of the
+  price (ORC 4722.04, `paymentLinkPlan` in both copies of `quick-quote-logic.js`). So the
+  deposit link works and the full-price links are refused, cash or insurance.
+- **An open option counts.** At $24,000 with a $1,000.01 option the job could be over
+  $25,000, so its $12,000.00 deposit link is refused too. To make a link, put the option
+  in the price or take it off the quote.
+- **No clear state, no link.** Over $25,000, a job with no readable state gets no link. The
+  same goes for one whose address, state and ZIP disagree about Ohio.
+- **Where it holds.** Listing the choices, making a link, sending it, and paying through
+  a link made earlier. A Stripe page opened before the change can stay open for an hour.
+- **Unchanged.** The printed terms, other states, and every job at $25,000.00 or less.
+- **For the attorney.** Whether the card fee counts toward the 10%, and whether an Ohio
+  insurance job may take a card payment before work at all. The fee is on top today.
