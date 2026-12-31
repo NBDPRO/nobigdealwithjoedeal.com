@@ -92,14 +92,14 @@ for (const nbd of [true, false]) {
   const w = boot(true), old = boot(), sel = (x, ids, m, over) => x.JobTemplates.resolveSelection(ids.map((templateId) => ({ templateId })), Object.assign({ taxOn: false, permit: false, tier: 'good', measurements: m }, over || {}));
   const r = sel(w, ['jt_fr_compact_home'], { rawSqft: 1300 }), pay = w.JobTemplates.buildEstimatePayload(r, {});
   ok('a roof template bills whole squares and saves the rule', r.perSq.sq === 15 && r.totals.total === 15 * RATE + FEES && pay.minSqRule === 2, [r.perSq.sq, r.totals.total, pay.minSqRule]);
-  ok('its line says it was rounded up', r.lines[0].name === 'Standard roof system (15 SQ, rounded up from 14.95)', r.lines[0].name);
+  ok('its line says it was rounded up', r.lines[0].name === 'Standard roof system (15 SQ, rounded up from 14.95 including waste)', r.lines[0].name);
   const even = sel(w, ['jt_fr_compact_home'], { rawSqft: 2000 });
   ok('an even roof keeps the short line', even.lines[0].name === 'Standard roof system (23 SQ)', even.lines[0].name);
   const taxed = sel(w, ['jt_fr_compact_home'], { rawSqft: 1300 }, { taxOn: true, county: COUNTY });
   ok('with tax the total is to the cent', cents(taxed.totals.total) === cents(taxed.totals.subtotal) + cents(taxed.totals.tax) && taxed.roundTo === 0.01, taxed.totals.total);
   const g = sel(w, ['jt_fr_compact_home', 'jt_fr_garage'], { rawSqft: 1600, garageSqft: 420 });
   const gl = g.lines.filter((l) => /Garage roof/.test(l.name))[0];
-  ok('a garage beside the house rounds up on its own', g.garageBilledSq === 5 && g.garageRetail === 5 * RATE && /own size: 5 roofing squares, rounded up from 4\.83\. One/.test(gl.name), [g.garageBilledSq, gl.name]);
+  ok('a garage beside the house rounds up on its own', g.garageBilledSq === 5 && g.garageRetail === 5 * RATE && /own size: 5 roofing squares, rounded up from 4\.83 including waste\. One/.test(gl.name), [g.garageBilledSq, gl.name]);
   for (const id of ['jt_rr_pipe_boot_1', 'jt_sp_modbit_lowslope', 'jt_gi_k5_seamless_full']) {
     const a = sel(w, [id], {}), b = sel(old, [id], {});
     ok(id + ' is priced as before', a.totals.total === b.totals.total && a.sqRule === 1, [a.totals.total, b.totals.total]);
@@ -128,7 +128,7 @@ for (const nbd of [true, false]) {
   ok('...and today\'s estimates are judged as before', (F.houseCheck(est({ minSqRule: 1 }), limits) || {}).kind === 'squares' && F.houseCheck(est({}), limits) === null);
 
   const ES = require('../functions/crew-spanish.js');
-  ok('the Spanish crew sheet still knows the roof line', ES.name('Standard roof system (15 SQ, rounded up from 14.95)') === ES.name('Standard roof system (15 SQ)') && ES.name('Standard roof system (15 SQ)') !== '');
+  ok('the Spanish crew sheet still knows the roof line', ES.name('Standard roof system (15 SQ, rounded up from 14.95 including waste)') === ES.name('Standard roof system (15 SQ)') && ES.name('Standard roof system (15 SQ)') !== '');
 
   const made = {}, el = (id) => (made[id] = made[id] || { id, value: '', checked: false, dataset: {}, closest: () => ({ insertAdjacentHTML(_, h) { (h.match(/<input[^>]* id="[^"]+"/g) || []).forEach((x) => el(/id="([^"]+)"/.exec(x)[1])); } }) });
   ['cp_pricing_smallRoof_underSq', 'cp_pricing_smallRoof_amount', 'cp_pricing_minHouseSq'].forEach(el);
