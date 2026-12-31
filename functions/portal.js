@@ -903,6 +903,14 @@ exports.getHomeownerPortalView = onRequest(
     // (signed-price.js portalPriced; a revision out for a new signature shows
     // the revision — that is what they are being asked to sign).
     const latestPriced = latest ? portalPriced(latest) : null;
+    // A Quick Quote whose tax waits for the address: its saved total has the
+    // typed tax in it, so the card shows no amount. The quote itself shows the
+    // price before tax (quick-quote-logic.js taxNote).
+    const _taxWaits = (e) => {
+      if (!e || e.type !== 'quick_quote' || !e.quickQuote || hasSignedPrice(e)) return false;
+      const QQ = require('./quick-quote-logic');
+      return !!QQ.buildModel(Object.assign(QQ.inputFromRecord(e), { lead })).totals.taxNote;
+    };
 
     // REDACTION: only non-sensitive fields reach the homeowner.
     // No claim details, no internal notes, no rep commission, no
@@ -1241,7 +1249,7 @@ exports.getHomeownerPortalView = onRequest(
       return {
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
-        grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
+        grandTotal: (e.signatureStatus === 'signed' && !hasSignedPrice(e)) || _taxWaits(e) ? null : (priced.grandTotal ?? priced.total ?? null),
         signatureStatus: e.signatureStatus || 'none',
         signUrl: links.signUrl,
         nextStep: links.next,
@@ -1332,7 +1340,7 @@ exports.getHomeownerPortalView = onRequest(
       estimate: latest ? {
         id:              latest.id,
         builder:         latest.builder || 'classic',
-        grandTotal:      _pricePending ? null : (latestPriced.grandTotal ?? latestPriced.total ?? null),
+        grandTotal:      _pricePending || _taxWaits(latest) ? null : (latestPriced.grandTotal ?? latestPriced.total ?? null),
         pricePending:    _pricePending,
         // V2 estimate builder persists only the tier KEY (good/better/best),
         // not tierName, so the portal's tier-label line was dropped for all V2
@@ -3117,7 +3125,8 @@ exports.getEstimateForView = onRequest(
       const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';
       safeEstimate.lines = t.lines.map(l => line(l.text, l.cents, l))
-        .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
+        .concat(t.taxNote ? [{ name: t.taxNote, quantity: null, unit: '', lineTotal: null, noAmount: true }]
+          : t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
       safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
       safeEstimate.number = m.number || safeEstimate.number;
       safeEstimate.createdAt = m.quoteDate + 'T12:00:00';   // no zone: the reader's own calendar shows the quote's day
@@ -3127,6 +3136,7 @@ exports.getEstimateForView = onRequest(
         options: t.options.map(l => line(QQ.lineWords(l), l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
         optionCount: t.options.length,
         totalWithOption: t.totalWithOptionCents / 100,
+        beforeTax: !!t.taxNote,   // Ohio beside another state over $25,000: no tax figure until the address is corrected
         terms: m.terms.text,
         cardFeeNote: m.cardFeeNote,
       };

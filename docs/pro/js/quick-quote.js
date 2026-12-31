@@ -383,8 +383,9 @@
     if (tot) {
       tot.textContent = '';
       var rows = [];
-      if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
-      rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
+      if (t.taxNote) rows.push([t.taxNote, '']);
+      else if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
+      rows.push([t.taxNote ? 'Total before sales tax' : 'Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
       if (model.terms.depositCents > 0) rows.push([model.terms.kind === 'schedule' ? 'Due before work begins' : 'Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
