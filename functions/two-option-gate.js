@@ -26,6 +26,16 @@ async function contractRefusal(db, { leadId, quote }) {
 }
 
 /**
+ * The paper itself was made before the pick, so it prints the price from before it (or the other option's).
+ * quote = the estimate the contract takes its price from; madeMs = when the paper was made.
+ */
+const OLD_PAPER = 'This contract was made before the customer\u2019s pick, so it may show the wrong price. Generate it again, then send that one.';
+function olderThanPick(quote, madeMs) {
+  const t = TO.read(quote), at = t && t.picked ? Number(t.picked.atMs) || 0 : 0;
+  return !!at && !!madeMs && madeMs < at;
+}
+
+/**
  * The last day has passed? Midnight where the company is, the rule every signing link uses.
  * Not being able to tell is not a reason to turn a customer away: they are choosing, not signing.
  */
@@ -36,4 +46,4 @@ function lapsed(est, profile, nowMs) {
   } catch (_) { return false; }
 }
 
-module.exports = { contractRefusal, lapsed, isOpen: TO.isOpen, NOT_PICKED: TO.NOT_PICKED };
+module.exports = { contractRefusal, olderThanPick, OLD_PAPER, lapsed, isOpen: TO.isOpen, NOT_PICKED: TO.NOT_PICKED };

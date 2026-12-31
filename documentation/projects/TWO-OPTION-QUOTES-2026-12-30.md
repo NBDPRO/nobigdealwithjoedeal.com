@@ -43,7 +43,9 @@ quickQuote.twoOptions = { v: 1, recommended: 'a'|'b'|null, picked: null | { id, 
 4. In one transaction: the quote becomes that option at its whole price, `jobValue` and `primaryEstimateId` follow, and the
    timeline and the bell say so. The same pick twice is recorded once. A different one afterwards is refused: they call.
 5. A job already running on other work that is signed, or out to be signed, keeps its job value. The timeline says it was left.
-6. Once a contract is out, signed or paid on, the pick can't change here.
+6. Once a contract is out, signed or paid on, or an invoice was made from it, the pick can't change here.
+7. The price and lines typed on an earlier contract form are cleared, so the next form opens with the picked price. A contract
+   made before the pick is refused when it is sent.
 
 The project page shows "$X or $Y" until then. With the switch off, a quote already sent still shows both options and says to call.
 
@@ -65,7 +67,8 @@ The project page shows "$X or $Y" until then. With the switch off, a quote alrea
 - **Joe picks which one is recommended, and the order.** "Joe recommends" on NBD's quotes; another company's says its own name.
 - **Deposit:** the house rule for each option's own price (`QQ.defaultTerms`), so the quote, the contract and the
   first bill say the same. No typed terms and no sales tax on a two-option quote.
-- **Good through:** 30 days, as any Quick Quote.
+- **Good through:** 30 days, as any Quick Quote, and 80 at most: the customer's link is made for 90.
+- **Insurance on any open job** of the customer counts, not only on their card (`customerKind`, #3929).
 - **No card link** until there is one price.
 
 ## Three objections (a fresh reviewer, Joe's rule i), and what answers each

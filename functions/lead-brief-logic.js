@@ -118,6 +118,7 @@ function fenceSafe(s) { return String(s || '').replace(/</g, '‹').replace(/>/g
  * @param {object} o { lead, activity, tasks, estimates, invoices, photoCount, appointments, nowMs, owedDollarsOf }
  */
 function buildFacts(o) {
+  const PICK = require('./two-option-logic').isOpen;   // two options and no pick: no price yet, not $0
   const lead = o.lead || {};
   const nowMs = Number(o.nowMs) || Date.now();
   // callContent false (a viewer, Call to Close Q11, 2026-11-09): no call,
@@ -125,7 +126,7 @@ function buildFacts(o) {
   const conv = o.callContent === false ? { calls: [], thursday: null, texts: [], promises: [] }
     : fitConversation(conversationFromActivity({ activity: o.activity, tasks: o.tasks }));
   const ests = (o.estimates || []).filter((e) => e && e.deleted !== true)
-    .map((e) => ({ totalCents: dollarsToCents(e.grandTotal != null ? e.grandTotal : e.total), status: str(e.status, 30), sent: ymd(toMs(e.sentAt) || toMs(e.createdAt)), _ms: toMs(e.createdAt) }))
+    .map((e) => ({ totalCents: dollarsToCents(e.grandTotal != null ? e.grandTotal : e.total), status: str(PICK(e) ? 'two options, not picked yet' : e.status, 30), sent: ymd(toMs(e.sentAt) || toMs(e.createdAt)), _ms: toMs(e.createdAt) }))
     .sort((a, b) => b._ms - a._ms).slice(0, 3).map(({ _ms, ...rest }) => rest);
   const owedFn = typeof o.owedDollarsOf === 'function' ? o.owedDollarsOf : () => 0;
   const invs = (o.invoices || []).filter((i) => i && i.deleted !== true);
@@ -204,7 +205,7 @@ function fallbackBrief(facts) {
   const lastTalk = (c.calls || [])[0] || c.thursday || (c.texts || [])[0];
   if (lastTalk) bullets.push('Last talked ' + (lastTalk.when || '') + ': ' + str(lastTalk.summary, 150));
   const e = (f.estimates || [])[0];
-  if (e) bullets.push('Estimate ' + fmtCents(e.totalCents) + (e.status ? ' · ' + e.status : '') + (e.sent ? ' · ' + e.sent : ''));
+  if (e) bullets.push('Estimate ' + (e.totalCents > 0 || e.status !== 'two options, not picked yet' ? fmtCents(e.totalCents) : '') + (e.status ? ' · ' + e.status : '') + (e.sent ? ' · ' + e.sent : ''));
   if (f.invoices && f.invoices.owedCents > 0) bullets.push('Owes ' + fmtCents(f.invoices.owedCents));
   if (f.photos) bullets.push(f.photos + ' photo' + (f.photos === 1 ? '' : 's') + ' on file');
   if (f.next) bullets.push('Next: ' + f.next.title + ' ' + f.next.when);
