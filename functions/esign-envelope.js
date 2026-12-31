@@ -545,6 +545,12 @@ exports.sendEsignEnvelope = onCall(
     if (env.status === 'completed') {
       throw new HttpsError('failed-precondition', 'This envelope is already signed.');
     }
+    // A contract on a price whose address, tax or terms are still open waits, an uploaded one too (signed-work.js heldReason).
+    if (SWK.isOfferEnvelope(env) && env.leadId) {
+      const ls = await db.doc(`leads/${env.leadId}`).get();
+      const held = ls.exists && await SWK.heldReason(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId });
+      if (held) throw new HttpsError('failed-precondition', held);
+    }
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
     }
