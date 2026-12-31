@@ -1381,6 +1381,16 @@
       ]
     },
     {
+      "_comment": "Walkthrough videos (2026-12-29): job-clips-core.js sweep() reads collectionGroup('clips').where('sweepAtMs','<=',…) daily (30 days in the Trash, uploads nobody finished). Single-field COLLECTION_GROUP index on sweepAtMs; COLLECTION asc/desc kept so default single-parent indexing is preserved.",
+      "collectionGroup": "clips",
+      "fieldPath": "sweepAtMs",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "_comment": "Reel Studio cleanup (2026-10-04): reelCleanup sweeps collectionGroup('reel_media').where('createdAtMs','<',…) daily to expire intermediates and abandoned upload slots. Single-field COLLECTION_GROUP index on createdAtMs (the emulator never enforces it; prod would throw FAILED_PRECONDITION without it). COLLECTION asc/desc kept so default single-parent indexing is preserved.",
       "collectionGroup": "reel_media",
       "fieldPath": "createdAtMs",

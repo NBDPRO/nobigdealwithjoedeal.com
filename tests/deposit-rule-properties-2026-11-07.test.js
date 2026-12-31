@@ -41,7 +41,7 @@ const SERVER = require(path.join(ROOT, 'functions/deposit-rule.js'));
 const D = {
   CASH_NO_DEPOSIT_UNDER_CENTS: 200000,   // cash $2,000.00 or less: no deposit (2026-12-17)
   CASH_DEPOSIT_PCT: 50,                  // cash over $2,000.00: 50%
-  CASH_DEPOSIT_ROUND_TO_CENTS: 2500,     // rounded to the nearest $25
+  CASH_DEPOSIT_ROUND_TO_CENTS: 1,        // to the cent, never more than half (J-110, 2026-12-30; was the nearest $25)
   OH_CAP_MIN_CENTS: 2500000,             // Ohio: a contract OVER $25,000.00 is covered
   OH_CAP_PCT: 10,                        // at most 10% before work begins
 };
@@ -118,10 +118,22 @@ prop('1. integer cents; 0 <= deposit <= total; deposit + balance === total', job
     p.totalCents === j.totalCents;
 });
 
-prop('2. cash, no location: none at or under $2,000; 50% (to the $25 step) over $2,000', totalCents, (t) => {
+prop('2. cash, no location: none at or under $2,000; 50% to the cent over $2,000', totalCents, (t) => {
   const p = CLIENT.compute({ totalCents: t, mode: 'cash' });
   if (t <= D.CASH_NO_DEPOSIT_UNDER_CENTS) return p.depositCents === 0;
-  return Math.abs(p.depositCents - t / 2) <= D.CASH_DEPOSIT_ROUND_TO_CENTS / 2 && p.depositCents % D.CASH_DEPOSIT_ROUND_TO_CENTS === 0 || p.depositCents === t;
+  return p.depositCents === Math.round(t / 2);
+});
+
+prop('2b. a company\'s own rounding step rounds down: never more than its percentage (J-110)', () => [totalCents(), int(1, 99), pick([100, 2500, 5000])], ([t, pct, step]) => {
+  const p = CLIENT.compute({ totalCents: t, mode: 'cash', config: { CASH_NO_DEPOSIT_UNDER_CENTS: 0, CASH_DEPOSIT_PCT: pct, CASH_DEPOSIT_ROUND_TO_CENTS: step } });
+  return p.depositCents <= Math.round(t * pct / 100) && p.depositCents % step === 0 && Math.round(t * pct / 100) - p.depositCents < step;
+});
+
+prop('2c. a paper already made keeps the deposit it asks for (nearest $25, before 2026-12-30), until its price changes', totalCents, (t) => {
+  if (t <= D.CASH_NO_DEPOSIT_UNDER_CENTS) return true;
+  const was = Math.round(t / 2 / 2500) * 2500;
+  const est = (total) => ({ grandTotal: total / 100, mode: 'cash', depositPlan: { v: 1, rule: 'cash-percent', kind: 'cash-percent', mode: 'cash', label: 'Due before work begins', totalCents: t, depositCents: was } });
+  return CLIENT.fromEstimate(est(t)).depositCents === was && CLIENT.fromEstimate(est(t + 100000)).depositCents === Math.round((t + 100000) / 2);
 });
 
 prop('3. cash deposit never goes down as the total goes up', () => [totalCents(), int(0, 500000)], ([t, extra]) => {

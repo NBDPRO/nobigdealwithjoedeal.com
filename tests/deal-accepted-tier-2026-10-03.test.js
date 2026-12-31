@@ -167,7 +167,7 @@ const info = (extra) => Object.assign({ dealId: 'D1', leadId: 'L1', ownerUid: 'u
   // Accepting a tier onto a tier-less estimate moves subtotal, tax AND the
   // deposit with the total. Dollars below are worked by hand from the rule:
   //   tax = total × rate / (1 + rate) (rounded to the cent), subtotal = total − tax;
-  //   cash ≥ $2,000 → 50% deposit (to the $25 step); cash < $2,000 → none;
+  //   cash ≥ $2,000 → 50% deposit (to the cent); cash < $2,000 → none;
   //   insurance → deductible (+ ACV check when known); Kentucky insurance → $0.
   console.log('\nbug #10 — subtotal, tax and deposit follow the accepted tier\n');
   if (T && T.applyAcceptedTier) {
