@@ -21,6 +21,7 @@ html.cfe .container > * { grid-column: 2; min-width: 0; margin-left: 24px; margi
 html.cfe .container > .customer-header { margin-top: 0; }
 html.cfe .tab-content { border-top: 0; padding-top: 0; }
 html.cfe .tab-content::before { display: none; }
+html.cfe .tab-content > .ui-page { padding: 0; max-width: none; }      /* in line with the section's title */
 /* The bar carries the name, so the card under Overview doesn't say it again. */
 html.cfe .customer-header > .customer-name { display: none; }
 html.cfe .cpo-overview { display: block; }
@@ -84,6 +85,7 @@ html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: 
 
 /* ── Files: the list, and the preview beside it ──────────────────────── */
 html.cfe .container > .cfe-files { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 24px; align-items: start; padding-bottom: 40px; font-size: 14px; }
+html.cfe .container:has(> .cfe-files:not([hidden])) > .cfe-head { max-width: none; }      /* its button ends where the preview does */
 html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display: none !important; }
 .cfe-only { display: flex; gap: 8px; margin-bottom: 12px; }
 .cfe-only .ui-chip { min-height: 40px; }
