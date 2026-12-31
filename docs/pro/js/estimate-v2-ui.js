@@ -4317,6 +4317,13 @@
           if (tiers[k]) tiers[k].total = (Math.round((Number(tiers[k].total) || 0) * 100) + Math.round(passThruSum * 100)) / 100;
         });
       }
+      // The flat-price lines (a new skylight) are taxed with the roof, as on the paper
+      // form, on an estimate whose sales tax goes by state (Joe, 2026-12-31). By county
+      // they carry none, as before. Fees passed on at face never do.
+      const flatTax = _packageFlatTaxCents(tiers.better && tiers.better.taxRate);
+      if (flatTax) _v2Tiers().forEach(k => {
+        if (tiers[k]) { tiers[k].tax = (Math.round(tiers[k].tax * 100) + flatTax) / 100; tiers[k].total = (Math.round(tiers[k].total * 100) + flatTax) / 100; }
+      });
       const chosen = tiers[state.tier] || tiers.better;
       if (chosen) {
         estimate.internalLineItemTotal = estimate.total;   // cost basis (Internal View)
@@ -4381,10 +4388,17 @@
   // resolves for this job; and the optional add-ons,
   // listed with their price and a "total with option", never in the total.
   // Cents throughout; the deposit is stamped on the base total after this.
-  function _applyCustomLineTotals(estimate, settings) {
-    const customCents = (state.passThru || []).filter((p) => p && p.source === 'custom')
+  function _customLineCents() {
+    return (state.passThru || []).filter((p) => p && p.source === 'custom')
       .reduce((s, p) => s + Math.round((Number(p.amount) || 0) * 100), 0);
-    let rate = 0;
+  }
+  function _packageFlatTaxCents(rate) {
+    return _stateTax(state) ? Math.max(0, Math.round(_customLineCents() * (Number(rate) || 0))) : 0;
+  }
+  function _applyCustomLineTotals(estimate, settings) {
+    const customCents = _customLineCents();
+    // A roof package's flat lines are already taxed above; the options below use its rate.
+    let rate = estimate.priceMode === 'per-sq' && _stateTax(state) ? Number(estimate.taxRate) || 0 : 0;
     if (state.noSalesTax !== true && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
       if (estimate.taxRate != null) rate = Number(estimate.taxRate) || 0;
       else if (window.EstimateLogic) {

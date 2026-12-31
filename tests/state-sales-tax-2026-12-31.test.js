@@ -95,6 +95,27 @@ for (const nbd of [true, false]) for (const mode of ['per-sq', 'line-item']) {
   ok('the saved estimate carries the state and rate', w.JobTemplates.buildEstimatePayload(on, {}).stateTax.rate === KY && boot().JobTemplates.buildEstimatePayload(boot().JobTemplates.resolveSelection([{ templateId: 'jt_rr_pipe_boot_1' }], { addr: A.oh }), {}).stateTax === null);
 }
 
+// 4b. A flat-price line on a roof package (a new skylight) is taxed with the roof (Joe, 2026-12-31: "Draft both").
+{
+  const FLAT = 1234.5;
+  const roof = (tax, county) => { const w = boot(tax), st = w.EstimateV2UI.getState(); st.mode = 'per-sq'; st.jobMode = 'cash'; st.tier = 'good'; st.permitNeeded = false; st.noSalesTax = false; st.county = county || ''; st.scope = [{ code: 'LAB TO1', overrides: {} }, { code: 'RFG SYN', overrides: {} }]; st.customer = Object.assign({}, st.customer, { address: A.oh }); Object.assign(st.measurements, { rawSqft: 2000, pitch: 6 }); return w; };
+  const save = (w) => { const T = w.EstimateV2UI._test, e = T.effectiveEstimate(); return Object.assign(T.buildSavePayload(e, w.EstimateV2UI.getState()), { _e: e }); };
+  const add = (w, o) => { w.EstimateV2UI.addCustomLine(Object.assign({ desc: 'New skylight, installed', amount: FLAT, cost: 400 }, o)); return w; };
+  const bare = save(roof(RATES)), with1 = save(add(roof(RATES))), t = Math.round(cents(FLAT) * OH);
+  ok('the line is taxed at the state rate, on every package\'s price', cents(with1.tax) - cents(bare.tax) === t && cents(with1.grandTotal) - cents(bare.grandTotal) === cents(FLAT) + t && Object.keys(bare.prices).length === 5 && Object.keys(bare.prices).every((k) => cents(with1.prices[k]) - cents(bare.prices[k]) === cents(FLAT) + t), [with1.tax, bare.tax]);
+  ok('the customer\'s row is one price, with no cost on it', JSON.stringify(with1.rows.filter((r) => /skylight/i.test(r.desc)).map((r) => [r.total, r.materialCostPerUnit, r.laborCostPerUnit])) === '[[1234.5,null,null]]');
+  const cBare = save(roof(null, 'hamilton-oh')), c1 = save(add(roof(null, 'hamilton-oh')));
+  ok('by county it carries no tax, as before', c1.tax === cBare.tax && cents(c1.grandTotal) - cents(cBare.grandTotal) === cents(FLAT));
+  const off = add(roof(RATES)); off.EstimateV2UI.getState().noSalesTax = true;
+  ok('"no sales tax" leaves it untaxed', save(off).tax === 0);
+  const again = (doc) => { const w = boot(RATES); w._estimates = [Object.assign({ id: 'e1' }, doc)]; w.EstimateV2UI._test.rehydrateFromSaved('e1'); const s = w.EstimateV2UI.getState(); s._reopenedClean = false; s.customer = Object.assign({}, s.customer, { address: A.oh }); return save(w); };
+  ok('reopened and edited: a saved one keeps its tax, with and without the rule', again(with1).grandTotal === with1.grandTotal && again(c1).grandTotal === c1.grandTotal, [again(with1).grandTotal, with1.grandTotal, again(c1).grandTotal, c1.grandTotal]);
+  const fee = roof(RATES); fee.EstimateV2UI.getState().passThru = [{ code: 'SVC MEASURE-RPT', desc: 'Report', amount: 75, source: 'measurement' }];
+  ok('a fee passed on at face is not taxed', save(fee).tax === bare.tax);
+  const opt = save(add(roof(RATES), { optional: true }));
+  ok('an optional line shows its tax and stays out of the total', opt.grandTotal === bare.grandTotal && opt._e.optionalTaxCents === t, [opt._e.optionalTaxCents, t]);
+}
+
 // 5. Settings draws two boxes, blank until used.
 {
   const made = {}, el = (id) => (made[id] = made[id] || { id, value: '', checked: false, dataset: {}, closest: () => ({ insertAdjacentHTML(_, h) { (h.match(/<input[^>]* id="[^"]+"/g) || []).forEach((x) => el(/id="([^"]+)"/.exec(x)[1])); } }) });
