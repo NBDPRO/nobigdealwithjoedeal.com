@@ -36,9 +36,21 @@
   const NAMES = { OH: 'Ohio', KY: 'Kentucky' };
   const CONFLICT = 'The state and ZIP on this property do not agree. Check the property address before using this clock.';
 
-  // The ZIPs that end an address, past a country name or a final period:
-  // "Florence OH 41042, USA" (Lincoln, 2026-12-30). A house number is never at the end.
-  const ZIP_END = /(?:(?:^|[\s,;.])\d{5}(?:-\d{4})?(?=[\s,;.]|$)(?:[\s,;.]|U\.?S\.?A?\b|United States)*)+$/i;
+  // The ZIPs that end an address: "Florence OH 41042, 45202". Any words after the
+  // last one are read as a country, however it is spelled (Lincoln, 2026-12-31):
+  // "OH 41042, United States of America". Words that name a street, or that follow
+  // the number an address opens with, make it a house number instead.
+  const ZIP_END = /(^|[\s,;.])(\d{5})(?:-\d{4})?(?=[\s,;.]|$)([^\d]*)$/;
+  const COUNTRY = /^(?:[\s,;.]|U\.?S\.?A?\b|United States(?: of America)?\b)*$/i;
+  const STREET = /\b(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|ct|court|blvd|way|pike|pkwy|parkway|cir|circle|pl|place|ter|terrace|trl|trail|hwy|highway|route|loop|run|square)\b/i;
+  function endZips(value) {
+    const out = [];
+    for (let s = String(value || ''), m; (m = ZIP_END.exec(s)); s = s.slice(0, m.index)) {
+      if (!COUNTRY.test(m[3]) && (out.length || !m[1] || STREET.test(m[3]))) break;
+      out.push(m[2]);
+    }
+    return out;
+  }
 
   /**
    * The property's state and where it was read: { state, fromZip, conflict }.
@@ -55,8 +67,8 @@
     });
     const comma = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(a);
     const written = (typeof J.stateFromAddress === 'function' && J.stateFromAddress(a)) || (comma ? (/^k/i.test(comma[1]) ? 'KY' : 'OH') : '');
-    const ends = [String(l.zip || ''), String(l.zipCode || ''), a].map(function (v) { return (ZIP_END.exec(v) || [''])[0]; }).join(' ');
-    const zips = typeof J.stateFromZip !== 'function' ? [] : (ends.match(/\b\d{5}\b/g) || []).map(function (z) { return { state: J.stateFromZip(z) }; });
+    const ends = endZips(l.zip).concat(endZips(l.zipCode), endZips(a));
+    const zips = typeof J.stateFromZip !== 'function' ? [] : ends.map(function (z) { return { state: J.stateFromZip(z) }; });
     const said = saved.concat(written).filter(Boolean);
     const state = said[0] || (zips[0] && zips[0].state) || '';
     // stateFromZip knows every Ohio and Kentucky ZIP, so '' beside either one is a disagreement too.

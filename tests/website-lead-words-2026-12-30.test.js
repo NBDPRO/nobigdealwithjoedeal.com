@@ -138,6 +138,12 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
     ok('a ZIP given in its own box is kept', z.address === '12 Test St, 45402' && !/incomplete/.test(z.notes), z.address);
     ok('two different ZIPs: the card asks which one is right', /⚠ Two ZIP codes given\. Ask which one is right$/m.test(map({ address: '12 Test St, Florence, KY 41042', zip: '45202' }).notes));
     ok('...also when the first one is followed by USA', /Two ZIP codes given/.test(map({ address: '12 Test St, Florence, KY 41042, USA', zip: '45202' }).notes));
+    // Lincoln, 2026-12-31: any country spelling, not a list of them.
+    for (const c of ['United States of America', 'U.S. of A.', 'America', 'EE. UU.']) {
+      ok('...or by "' + c + '"', /Two ZIP codes given/.test(map({ address: '12 Test St, Florence, KY 41042, ' + c, zip: '45202' }).notes));
+      ok('"45402, ' + c + '" has its ZIP', !/incomplete|Two ZIP/.test(map({ address: '12 Test St, Dayton, OH 45402, ' + c }).notes));
+    }
+    ok('a five-digit house number after a unit is not a ZIP, alone or beside one', /Ask for the ZIP$/m.test(map({ address: 'Apt 2, 10491 Test Rd, Dayton, OH' }).notes) && !/Two ZIP|incomplete/.test(map({ address: 'Apt 2, 10491 Test Rd, Dayton, OH', zip: '45402' }).notes) && !/Two ZIP|incomplete/.test(map({ address: '10491 Test Rd, Dayton, OH 45402' }).notes));
     ok('...and not added twice', map({ address: '12 Test St, Dayton, OH 45402', zip: '45402' }).address === '12 Test St, Dayton, OH 45402');
     const none = map({ missingAddress: true });
     ok('no address at all keeps its own line', /No address given/.test(none.notes) && !/incomplete/.test(none.notes));
@@ -160,13 +166,15 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
     for (const lead of [{ address: '12 Test Street Florence OH 41042' }, { address: '12 Test Street Goshen KY 45122' }, { address: '12 Test St, Florence, OH 41042' }, { state: 'OH', address: '12 Test St, Florence, KY 41042' },
       { state: 'Ohio', address: '12 Test St', zip: '41042' }, { address: '12 Test St, Florence, KY 41042, 45202' }, { state: 'KY', address: '12 Test St, Dayton, OH' }, { address: '12 Test St, Dayton, OH 10001' },
       { address: '12 Test Street Florence OH 41042, USA' }, { address: '12 Test Street Florence, OH 41042.' }, { address: '12 Test St, Florence, OH 41042;' }, { address: '12 Test St, Florence, OH 41042-1234 U.S.A.' }, { address: '12 Test St, Florence, OH 41042, United States' }, { address: '12 Test St, Florence, OH 41042 US' },
-      { address: '12 Test St, Florence, OH 41042, 45202' }, { address: '12 Test St, Florence, OH 41042, USA, 45202' }]) {
+      { address: '12 Test St, Florence, OH 41042, 45202' }, { address: '12 Test St, Florence, OH 41042, USA, 45202' },
+      { address: '12 Test Street Florence OH 41042, United States of America' }, { address: '12 Test St, Florence, OH 41042 United States Of America.' }, { address: '12 Test St, Florence, OH 41042, America' }, { address: '12 Test St, Florence, OH 41042, EE. UU.' }, { address: '12 Test St, Florence, OH 41042, United States of America, 45202' }]) {
       const r = show(lead);
       ok('no date when they disagree: ' + JSON.stringify(lead), r.m.clock.steps.length === 0 && r.m.clock.supported === false && r.h.includes(BAD) && !/State used/.test(r.h), r.h);
     }
     ok('when they agree the date is as before, and the state is named', show({ state: 'Ohio', address: '12 Test St, Dayton, OH 45402', zip: '45402-1234' }).m.clock.steps[0].deadline === '2027-01-30' && /State used: Ohio /.test(show({ address: '12 Test St, Dayton, OH 45402' }).h));
-    for (const end of [', USA', '.', ';', ' U.S.A.', ', United States', '-1234, US.']) ok('"45402' + end + '" is read, and agrees', show({ address: '12 Test St, Dayton, OH 45402' + end }).m.clock.steps[0].deadline === '2027-01-30' && /Kentucky \(from ZIP\)/.test(show({ address: '12 Test St 41011' + end }).h));
+    for (const end of [', USA', '.', ';', ' U.S.A.', ', United States', '-1234, US.', ', United States of America', ', America']) ok('"45402' + end + '" is read, and agrees', show({ address: '12 Test St, Dayton, OH 45402' + end }).m.clock.steps[0].deadline === '2027-01-30' && /Kentucky \(from ZIP\)/.test(show({ address: '12 Test St 41011' + end }).h));
     ok('a house number is still not a ZIP', show({ address: '41042 Test St, Dayton, OH' }).m.state === 'OH' && show({ address: '41042 US Highway 42, Dayton, OH 45402' }).m.state === 'OH');
+    ok('...nor after a unit number, nor beside a ZIP', ['Apt 2, 41042 Test Rd, Dayton, OH', 'Apt 2, 41042 Test Rd, Dayton, OH 45402', '41042 Test, Dayton, OH 45402', '41042 Test'].map((address) => show({ address }).m.state).join() === 'OH,OH,OH,');
     ok('a state read from the ZIP says so', /State used: Kentucky \(from ZIP\)/.test(show({ address: '12 Test St, 41011' }).h) && !/from ZIP/.test(show({ address: '12 Test St, Covington, KY 41011' }).h));
     ok('it is named before a date is entered, and on a Kentucky insurance job', /State used: Ohio/.test(show({ state: 'OH', lienLastWorkDate: '' }).h) && /State used: Kentucky/.test(show({ state: 'KY', jobType: 'insurance' }).h));
     ok('another state is named, not called unsupported', why({ address: '5 Test Ln, Lawrenceburg, IN 47025' }) === 'This clock covers Ohio and Kentucky only. The property is in IN.');

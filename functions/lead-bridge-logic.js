@@ -242,12 +242,16 @@ function intakeNoteLines(data) {
 // What a typed address is missing (J-135 A10, 2026-12-30): the forms ask for a
 // "Street address" and take one with no city, state or ZIP. Nothing is guessed
 // or rewritten; the card just says what to ask for. A ZIP settles city and state.
-const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?[\s,;.]*(?:U\.?S\.?A?|United States)?[\s;.]*$/i;
+// Any words after the ZIP are read as a country, however it is spelled (Lincoln,
+// 2026-12-31), unless they name a street or a state: then it is a house number.
+const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?(?=[\s,;.]|$)([^\d]*)$/;
+const TWO_ZIPS = /[\s,](\d{5})(?:-\d{4})?(?=[\s,;.])([^\d]*),\s*(\d{5})(?:-\d{4})?$/;
+const NOT_A_COUNTRY = /\b(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|ct|court|blvd|way|pike|pkwy|parkway|cir|circle|pl|place|ter|terrace|trl|trail|hwy|highway|route|loop|run|square|OH|Ohio|KY|Kentucky|IN|Indiana)\b/i;
 function addressNote(address) {
   const a = String(address || '').trim();
-  const two = /\b(\d{5})(?:-\d{4})?\.?(?:,?\s*(?:USA?|U\.S\.A?|United States)\.?)?,\s*(\d{5})(?:-\d{4})?$/i.exec(a);
-  if (two && two[1] !== two[2]) return '⚠ Two ZIP codes given. Ask which one is right';
-  if (!a || ADDRESS_ZIP.test(a) || /^\d{5}$/.test(a)) return '';
+  const two = TWO_ZIPS.exec(a), end = ADDRESS_ZIP.exec(a);
+  if (two && two[1] !== two[3] && !NOT_A_COUNTRY.test(two[2])) return '⚠ Two ZIP codes given. Ask which one is right';
+  if (!a || (end && !NOT_A_COUNTRY.test(end[1])) || /^\d{5}$/.test(a)) return '';
   const missing = [];
   if (a.indexOf(',') === -1) missing.push('city');
   if (!stateFromAddress(a)) missing.push('state');
