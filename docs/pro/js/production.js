@@ -451,13 +451,17 @@
         (c.id === 'after_photos' ? ' <span class="pr-muted">(' + photos + ' After photo' + (photos === 1 ? '' : 's') + ')</span>' : '') + '</label>').join('') + '</div>';
   }
 
-  function renderPanel() {
+  // keep: a redraw nobody asked for (something finished loading) leaves a form that is being filled in alone.
+  function renderPanel(keep) {
     const host = $('productionPanel');
     const l = _cp.lead;
     if (!host || !l) return;
     host.hidden = false;
     const sub = subById(l.subId);
     const steps = P().stripSteps(l, _cp.orders, sub, todayYmd());
+    const strip = keep && _cp.typed && host.querySelector('.pr-strip');
+    if (strip) { strip.outerHTML = stripHtml(steps); return; }
+    _cp.typed = false;
     let ed = '';
     const o = _cp.open;
     if (o === 'permit') ed = permitEditor(l);
@@ -483,7 +487,7 @@
       await loadSubs();
       _cp.orders = await loadOrders(id, _cp.lead);
     }
-    renderPanel();
+    renderPanel(true);
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
@@ -726,17 +730,18 @@
   }
 
   // ═══ dashboard: busy strip, tomorrow's installs, Today ═══════════════
-  let _busy = null, _busyAt = 0;
+  let _busy = null, _busyAt = 0, _busyN = 0, _drawN = 0;   // the N's: only the newest ask is kept, only the newest drawing stays
   async function busyBlocks(today) {
     if (_busy && Date.now() - _busyAt < 5 * 60000) return _busy;
     const G = window.NBDGoogleCalendarUI;
     if (!G || typeof G.busyBetween !== 'function') return [];
     const from = SW().localToUtcMs(today, '00:00');
     const to = SW().localToUtcMs(SW().addDays(today, 7), '00:00');
+    const n = ++_busyN;
     const r = await G.busyBetween(from, to);
-    _busy = (r && r.configured && r.blocks) || [];
-    _busyAt = Date.now();
-    return _busy;
+    const b = (r && r.configured && r.blocks) || [];
+    if (n === _busyN) { _busy = b; _busyAt = Date.now(); }
+    return b;
   }
 
   function stripDayHtml(d) {
@@ -774,9 +779,10 @@
           '<div class="bs-hours"><span class="bs-label"></span><span class="bs-hrs"><span>7a</span><span>10a</span><span>1p</span><span>4p</span><span>7p</span></span></div>' +
           days.map(stripDayHtml).join('');
       };
+      const n = ++_drawN;
       draw(_busy || [], _tenantOrders || []);
       const [blocks, orders] = await Promise.all([busyBlocks(today).catch(() => []), loadTenantOrders().catch(() => [])]);
-      draw(blocks || [], orders || []);
+      if (n === _drawN) draw(blocks || [], orders || []);
     }
     renderTodaySection();
   }
@@ -907,6 +913,7 @@
   let _startTimer = null;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
+    if (t && t.closest && t.closest('#productionPanel .pr-edit')) _cp.typed = true;
     if (!t || !['prDate', 'prTime', 'prDays'].includes(t.id)) return;
     clearTimeout(_startTimer);
     _startTimer = setTimeout(async () => {
@@ -971,7 +978,7 @@
   // A figure drawn before the flags arrived knew nothing of pay still owed: have it read again.
   window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags?.enabled('jobCrewPay')) window.dispatchEvent(new CustomEvent('nbd:crew-pay-saved')); });
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
-  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
+  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
