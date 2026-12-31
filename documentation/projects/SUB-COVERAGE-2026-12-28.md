@@ -42,3 +42,7 @@ Same day, from the compliance check: the stop also covers work days (`insuranceS
 whose insurance has ended, or ends before the job's last day, can't be picked for those days, and the job can't be set or
 moved to them: customer form, customer page, job schedule box, stage sheet, Plan Jobs, Crew Calendar, Sub job board and
 the rain day push (which moves the other jobs). Clearing the day, taking the sub off and finished jobs always go through.
+
+And from its next look: Quick Proposal's "Save the date" and the Crew Calendar's Undo ask the same question before they
+save. If the sub list can't be read, a new day isn't saved ("The date was not saved. Try again.") and the next try reads
+the list again; a save that leaves the days alone goes through.

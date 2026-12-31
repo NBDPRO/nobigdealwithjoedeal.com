@@ -41,7 +41,7 @@ function page(o) {
     document: { readyState: 'complete', getElementById: (id) => els[id] || null, querySelector: (s) => (o.query || {})[s] || null, querySelectorAll: () => [], createElement: () => el('x'), addEventListener: (t, f) => { (L[t] = L[t] || []).push(f); } },
     _leads: o.leads || [], _userClaims: {}, _user: { uid: 'owner-1' }, db: {}, showToast: (m, t) => calls.toasts.push([typeof m === 'string' ? m : m.message, t]),
     doc: (d, ...p) => p.join('/'), collection: (d, ...p) => p.join('/'), query: (c) => c, where: () => null, orderBy: () => null, limit: () => null,
-    getDocs: async (c) => { const rows = /\/subs$/.test(c) ? SUBS : []; return { docs: [], forEach: (f) => rows.forEach((r) => f({ id: r.id, data: () => { const c = Object.assign({}, r); delete c.id; return c; } })) }; },
+    getDocs: async (c) => { if (o.noList && o.noList()) throw new Error('no signal'); const rows = /\/subs$/.test(c) ? SUBS : []; return { docs: [], forEach: (f) => rows.forEach((r) => f({ id: r.id, data: () => { const c = Object.assign({}, r); delete c.id; return c; } })) }; },
     updateDoc: async (p, d) => { calls.update.push([p, d]); }, setDoc: async (p, d) => { calls.set.push([p, d]); }, serverTimestamp: () => 'ts',
     NBDPhoneShare: { share: async (x) => { calls.share.push(x); return { shared: true }; } } };
   sb.window = sb; sb.addEventListener = (t, f) => { (W[t] = W[t] || []).push(f); }; sb.dispatchEvent = (e) => { (W[e.type] || []).forEach((f) => f(e)); };
@@ -123,6 +123,65 @@ const optionOf = (html, id) => (html.match(new RegExp('<option value="' + id + '
   rp.els.prRainSheet.remove = () => {}; rp.sb.NBDProduction.openRainPush('a'); await tick();
   const sheet = (rp.els.x && rp.els.x.innerHTML) || rp.els.prRainSheet.innerHTML;
   ok('it moves the covered job only, and says why the other stays', /Move 1 job</.test(sheet) && (sheet.match(/Not moved\. Sub insurance has ended/g) || []).length === 1, sheet.slice(0, 900));
+
+  console.log('6. Quick Proposal: Save the date');
+  const quick = async (subId, on, extra) => {
+    let down = !!(extra && extra.down);
+    const lead = Object.assign({ id: 'q1', lastName: 'Sample', stage: 'crew_scheduled' }, subId ? { subId } : {});
+    const x = page({ leads: [lead], noList: () => down });
+    if (extra && extra.gone) x.sb.NBDProduction = undefined;
+    const box = { listeners: {}, note: { textContent: '' }, setAttribute() {}, appendChild() {}, addEventListener(t, f) { box.listeners[t] = f; },
+      querySelector: (q) => (q === '#qpDate' ? { value: on } : q === '#qpDateNote' ? box.note : { innerHTML: '' }) };
+    x.sb.document.createElement = () => box;
+    x.sb.document.body = { appendChild() {}, style: {} };
+    x.sb.ScriptLoader = { loadBundle: async () => {}, load: async () => {} };
+    x.sb.MutationObserver = function () { this.observe = () => {}; };
+    x.sb.NBDQuickQuote = { longDate: (d) => d };
+    vm.runInContext(read('quick-proposal-logic.js'), x.sb); vm.runInContext(read('quick-proposal.js'), x.sb);
+    await x.sb.openQuickProposal({ leadId: 'q1' });
+    const press = async () => { box.note.textContent = ''; box.listeners.click({ target: { closest: () => ({ dataset: { qp: 'schedule' }, getAttribute: () => 'schedule' }) } }); await tick(); return box.note.textContent; };
+    return { said: await press(), press, writes: x.calls.update, back: () => { down = false; } };
+  };
+  let qp = await quick('gl', day(5));
+  ok('ended insurance writes nothing and says why', qp.writes.length === 0 && qp.said === PL.LAPSED, JSON.stringify([qp.writes, qp.said]));
+  qp = await quick('today', day(5));
+  ok('insurance that ends before the job is refused too', qp.writes.length === 0 && qp.said === PL.ENDS_FIRST, JSON.stringify([qp.writes, qp.said]));
+  for (const [who, sub] of [['an insured sub', 'good'], ['a job with no sub', '']]) {
+    qp = await quick(sub, day(5));
+    ok('control: ' + who + ' gets the date', qp.writes.length === 1 && qp.writes[0][1].scheduledDate === day(5) && /On the schedule/.test(qp.said), JSON.stringify([qp.writes, qp.said]));
+  }
+  qp = await quick('good', day(5), { gone: true });
+  ok('a check that never loaded saves nothing', qp.writes.length === 0 && qp.said === 'The date was not saved. Try again.', JSON.stringify([qp.writes, qp.said]));
+  qp = await quick('good', day(5), { down: true });
+  ok('nor does a sub list that failed to load', qp.writes.length === 0 && qp.said === 'The date was not saved. Try again.', JSON.stringify([qp.writes, qp.said]));
+  qp.back(); const again = await qp.press();
+  ok('and Try again reads the list again, then saves', qp.writes.length === 1 && /On the schedule/.test(again), JSON.stringify([qp.writes, again]));
+  const dn = page({ leads: [], noList: () => true }), had = { subId: 'good', stage: 'crew_scheduled', scheduledDate: day(3) };
+  ok('with no sub list, a save that leaves the days alone still goes through; new days wait', await dn.sb.NBDProduction.dateRefusal(had, { scheduledDate: day(3) }) === '' && /not saved/.test(await dn.sb.NBDProduction.dateRefusal(had, { scheduledDate: day(4) })));
+
+  console.log('7. the Crew Calendar: Undo');
+  const undo = async (subId, from, key) => {
+    const lead = { id: 'u1', lastName: 'Sample', subId, crew: 'Any Crew', stage: 'crew_scheduled', scheduledDate: from };
+    const x = page({ leads: [lead] }), keys = [], said = [], W = x.sb;
+    const root = { addEventListener() {}, contains: () => true, querySelector: () => null, querySelectorAll: () => [], hidden: false };
+    W.document.createElement = () => root; W.document.body = { appendChild() {} }; W.document.addEventListener = (t, f) => { if (t === 'keydown') keys.push(f); };
+    W.innerWidth = 1200; W.setInterval = () => 0; W.clearInterval = () => {}; W.removeEventListener = () => {};
+    let screen; W.LayoutEngine = { implement: (n, s) => { screen = s; } };
+    W.NBDLayoutKit = new Proxy({ esc: String }, { get: (t, k) => t[k] || (() => '') });
+    W.showToast = (m, t) => said.push(typeof m === 'string' ? { message: m, type: t } : m);
+    vm.runInContext(read('layouts/crew.js'), W);
+    screen.mount(); await tick();
+    const block = { closest: () => block, getAttribute: () => 'u1', classList: { contains: () => true }, tagName: 'DIV' };
+    keys.forEach((f) => f({ key, target: block, preventDefault() {} })); await tick();
+    const moved = x.calls.update.length, t = said.find((m) => m.undoAction);
+    return { x, lead, moved, said, press: async () => { t.undoAction(); await tick(); } };
+  };
+  let un = await undo('today', day(1), 'ArrowLeft');
+  ok('a job moved back inside the insurance saves (control)', un.moved === 1 && un.lead.scheduledDate === day(0), JSON.stringify([un.moved, un.lead, un.said]));
+  await un.press();
+  ok('Undo does not put back a day past the insurance, and says why', un.x.calls.update.length === 1 && un.lead.scheduledDate === day(0) && un.said.some((m) => m.message === PL.ENDS_FIRST), JSON.stringify([un.x.calls.update, un.said]));
+  un = await undo('good', day(2), 'ArrowLeft'); await un.press();
+  ok('control: with an insured sub, Undo puts the day back', un.x.calls.update.length === 2 && un.lead.scheduledDate === day(2), JSON.stringify([un.x.calls.update, un.said]));
 
   console.log(passed + ' passed, ' + fails.length + ' failed');
   if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

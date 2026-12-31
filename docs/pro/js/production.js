@@ -60,6 +60,8 @@
   // ═══ the sub roster ══════════════════════════════════════════════════
   let _subs = null;
   let _subsP = null;
+  let _subsBad = false;   // the last try at the list failed, so no sub's insurance can be checked
+  const NOT_CHECKED = 'The date was not saved. Try again.';
   function subs() { return (_subs || []).slice(); }
   function activeSubs() { return subs().filter((s) => s.active !== false); }
   function subById(id) { return id ? (_subs || []).find((s) => s.id === id) || null : null; }
@@ -76,7 +78,9 @@
         snap.forEach((d) => out.push(Object.assign({ id: d.id }, d.data())));
         out.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
         _subs = out;
+        _subsBad = !out.length && !!(snap.metadata && snap.metadata.fromCache);   // no signal and nothing kept on this phone
       } catch (e) {
+        _subsBad = true;
         console.warn('[production] subs load failed:', e && e.message);
         _subs = _subs || [];
       }
@@ -141,7 +145,9 @@
   /** The same for a screen that only sets the job's days: the sub already on it has to be insured to the last one. */
   async function dateRefusal(lead, fields) {
     if (!lead || !lead.subId) return '';
-    await loadSubs();
+    await loadSubs(_subsBad);
+    // The sub list didn't load: new days wait until it does (asked as if the insurance had ended); anything else still saves.
+    if (_subsBad && P().insuranceStop({ insuranceExpiry: '2000-01-01' }, lead, fields, todayYmd())) return NOT_CHECKED;
     return subRefusal(lead.subId, lead, fields);
   }
   function subFieldsFromSelect(selectId) {

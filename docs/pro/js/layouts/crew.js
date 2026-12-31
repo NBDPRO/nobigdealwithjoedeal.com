@@ -717,6 +717,13 @@
     if (reg && typeof reg.loadSmartCalendar === 'function') { try { reg.loadSmartCalendar(); } catch (e) {} }
   }
 
+  /** Undo is a save too: it can't put back a sub or a day the sub's insurance doesn't cover. */
+  function undo(id, prev) {
+    var l = leadById(id), stop = l ? PL().insuranceStop(subOfLane(laneKeyOf(Object.assign({}, l, prev), DATA.subs), DATA.subs), l, prev, todayYmd()) : '';
+    if (stop) { toast(stop, 'error'); return Promise.resolve(); }
+    return write(id, prev).then(function () { S.notice = null; S.busyHtml = ''; render(); }).catch(function (e) { toast('Could not undo: ' + ((e && e.message) || ''), 'error'); });
+  }
+
   function askBusy(plan, id) {
     var G = W.NBDGoogleCalendarUI;
     S.busyHtml = '';
@@ -758,9 +765,7 @@
       W.showToast({
         message: 'Saved: ' + nameOf(lead) + (plan.warnings.length ? ' — ' + plan.warnings.length + (plan.warnings.length === 1 ? ' thing' : ' things') + ' to check' : ''),
         type: plan.warnings.length ? 'info' : 'success', duration: 9000, undoText: 'Undo',
-        undoAction: function () {
-          write(id, prev).then(function () { S.notice = null; S.busyHtml = ''; render(); }).catch(function (e) { toast('Could not undo: ' + ((e && e.message) || ''), 'error'); });
-        },
+        undoAction: function () { undo(id, prev); },
       });
     }
   }
@@ -879,7 +884,7 @@
       if (plan.range && (plan.range.start < S.monday || plan.range.start > addDays(S.monday, 6))) S.monday = mondayOf(plan.range.start);
       render();
       if (typeof W.showToast === 'function') W.showToast({ message: 'Saved: ' + nameOf(l), type: 'success', duration: 9000, undoText: 'Undo',
-        undoAction: function () { write(id, prev).then(function () { render(); }).catch(function () {}); } });
+        undoAction: function () { undo(id, prev); } });
     }).catch(function (e) {
       delete saving[id];
       if (msg) msg.textContent = 'Could not save: ' + ((e && (e.code || e.message)) || 'unknown');
