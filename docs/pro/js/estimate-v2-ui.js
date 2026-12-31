@@ -684,6 +684,12 @@
     sel.querySelectorAll('option[data-tenant-option]').forEach(o => o.remove());
     const html = _tenantCountyOptions();
     if (html) sel.insertAdjacentHTML('beforeend', html);
+    const other = sel.querySelector('option[value=""]');
+    if (other && _stateTaxOn()) other.textContent = 'Other / My county — default permit, sales tax by the job\'s state';
+  }
+  function _stateTaxOn() {
+    const B = window.EstimateBuilderV2;
+    return !!(B && B.stateTaxRates) && Object.keys(B.stateTaxRates()).length > 0;
   }
 
   // The Add-Ons labels quote the price the engine charges (CRM audit
@@ -2312,6 +2318,7 @@
           if (measureAddr && !measureAddr.value) measureAddr.value = el.value;
           // The address decides whether e-mail signing is on (Kentucky gate).
           _applyKySigningGate();
+          if (ev.type === 'change' && _stateTaxOn()) render();   // and the sales tax
         }
         saveDraftDebounced();
         return;
@@ -3058,6 +3065,7 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.stateTax;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
     state.presetExtras = null;
@@ -3617,6 +3625,14 @@
     return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
   }
 
+  // The state whose sales tax this estimate charges, and its rate (EstimateBuilderV2
+  // stateTaxFor), or null = by county. One saved by county (null) stays by county.
+  function _stateTax(st) {
+    const saved = ((st && st.measurements) || {}).stateTax, B = window.EstimateBuilderV2;
+    if (saved === null || !B || typeof B.stateTaxFor !== 'function') return null;
+    return B.stateTaxFor(((st && st.customer) || {}).address, st && st.county, saved);
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3652,6 +3668,7 @@
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
       accessLevel:      m.accessLevel,    // Phase 1: moderate / difficult access tier
       county:           state.county,
+      stateTaxRate:     (_stateTax(state) || {}).rate,
       city:             state.county,   // permit lookup uses city or county
       mode:             state.jobMode,
       tier:             state.tier,
@@ -3890,6 +3907,8 @@
     const out = {};
     if (state.ohpInPrices === true) out.ohpInPrices = true;
     if (state.noSalesTax === true) out.noSalesTax = true;
+    const tax = _stateTax(state);
+    if (tax) out.stateTaxRate = tax.rate;
     return out;
   }
 
@@ -4788,6 +4807,7 @@
       smallBuilding:   doc.smallBuilding === true,
       minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
+      stateTax:        doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -5527,7 +5547,8 @@
     renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
-      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
+      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)${
+        _stateTaxOn() && state.measurements.stateTax !== null && !_stateTax(state) ? '. ⚠ Put the job\'s state in the address: sales tax goes by state' : ''}`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
         : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
@@ -7606,6 +7627,8 @@
       minSqRule:        _sqRule(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
+      // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
+      stateTax:         _stateTax(state),
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),

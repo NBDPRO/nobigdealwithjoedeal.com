@@ -1854,6 +1854,7 @@
     // engine still needs a rung to hand resolveMaterial, and every rung prices
     // the same here, so this changes no number; it only stops a stale tier
     // from riding along into the saved estimate.
+    const EB2 = window.EstimateBuilderV2;
     const settings = {
       tier: tierApplies ? (opts.tier || (sel[0] && sel[0].tier) || perSqTier || 'better') : 'better',
       mode: opts.jobMode || 'cash',
@@ -1906,6 +1907,12 @@
     // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
     // no tax line by default. Any other caller (no taxOn) prices as before.
     if (opts.taxOn === false) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
+    // The job's state sets the sales tax once the company gave that state a rate.
+    const stateTax = EB2 && EB2.stateTaxFor ? EB2.stateTaxFor(opts.addr, county) : null;
+    if (stateTax && opts.taxOn !== false) settings.stateTaxRate = stateTax.rate;
+    if (!stateTax && opts.taxOn === true && settings.mode !== 'insurance' && EB2 && EB2.stateTaxRates && Object.keys(EB2.stateTaxRates()).length) {
+      warnings.push('Sales tax goes by the state the job is in. Put the state in the customer\'s address, or pick the county');
+    }
     const ratesNote = settingsRatesNote(settings);
 
     let totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
@@ -1944,6 +1951,7 @@
       garageRetail: garageSq ? garageSq.subtotal : null,
       garageBilledSq: garageSq ? Math.round(garageSq.sq * 100) / 100 : null,
       sqRule: perSq && perSq.wholeSq ? 2 : 1,
+      stateTax,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
@@ -2099,6 +2107,7 @@
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       resolved.sqRule === 2 ? 2 : 1,
       deckRule:        1,
+      stateTax:        resolved.stateTax || null,   // the state and rate it was quoted at; null = by county
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
       qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,

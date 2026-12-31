@@ -1308,6 +1308,7 @@
     const noSalesTax = settings.noSalesTax === true;
     const taxRate = (mode === 'insurance' || noSalesTax)
       ? 0
+      : settings.stateTaxRate != null ? Number(settings.stateTaxRate)   // the job's state (estimate-builder-v2.js stateTaxFor)
       : (countyTaxMap[settings.county || ''] != null
           ? Number(countyTaxMap[settings.county])
           : fallbackRate);

@@ -11,6 +11,8 @@
  *     round up to a whole square, the house minimum above is not used and the
  *     total is not rounded. Saved estimates keep their own rule. The tick box is
  *     drawn here, so the page's HTML does not grow
+ *   companyProfile.pricing.stateTax { OH, KY } (2026-12-31): sales tax by the
+ *     job's state, decimals, ahead of the county rates. Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -64,6 +66,14 @@
     const t = e.target;
     if (t && (CREW.some(([id]) => id === t.id) || /^cp_sub_/.test(t.id))) t.dataset.touched = '1';
   });
+  const TAX = [['OH', 'Ohio'], ['KY', 'Kentucky']], taxBox = (k) => 'cp_pricing_stateTax_' + k;
+  function drawTax() {
+    const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
+    if (!row || box(taxBox('OH'))) return;
+    row.insertAdjacentHTML('afterend', '<div class="sf-row">' + TAX.map(([k, name]) => '<div class="sf"><label for="' + taxBox(k) + '">Sales tax on ' + name + ' jobs (%)</label>'
+      + '<input type="number" id="' + taxBox(k) + '" min="0" max="25" step="any" placeholder="By county" inputmode="decimal"></div>').join('') + '</div>'
+      + '<p class="meta-12-mb16">A rate here is used on every new estimate in that state, by the job\'s address, in place of the county rates. Blank = by county. Estimates already saved keep their tax.</p>');
+  }
   const WHOLE = 'cp_pricing_wholeSquares';
   function drawWhole() {
     const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
@@ -97,6 +107,8 @@
     SR.forEach(([id, k]) => put(id, sr[k]));
     put('cp_pricing_minHouseSq', pr.minHouseSq);
     drawWhole();
+    drawTax();
+    TAX.forEach(([k]) => { const r = (pr.stateTax || {})[k]; put(taxBox(k), r == null ? null : Math.round(Number(r) * 100000) / 1000); });
     if (box(WHOLE)) box(WHOLE).checked = pr.wholeSquares === true;
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
@@ -117,6 +129,11 @@
     if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
     const whole = !!(box(WHOLE) && box(WHOLE).checked);
     if (box(WHOLE) && (whole || now.wholeSquares)) out.wholeSquares = whole;
+    if (box(taxBox('OH'))) {
+      const st = {};
+      TAX.forEach(([k]) => { const p = num(taxBox(k), 0, 25); st[k] = p === null ? null : Math.round(p * 1000) / 100000; });
+      if (now.stateTax || TAX.some(([k]) => st[k] !== null)) out.stateTax = st;
+    }
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;
