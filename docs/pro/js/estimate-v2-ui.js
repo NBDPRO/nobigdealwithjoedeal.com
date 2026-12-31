@@ -408,6 +408,23 @@
     const prefix = window._tenantIdPrefix ? await window._tenantIdPrefix() : 'CUS';
     return prefix + '-V2-' + suffix;
   }
+  // One number for one estimate (2026-12-31). Every preview used to make a new
+  // one, so two copies of the same quote never had the same number. Made on the
+  // first preview or save, saved with the estimate, new on a copy.
+  async function _estimateNumber() {
+    if (!state.estimateNumber) {
+      const made = await _v2EstNumber(Date.now());
+      state.estimateNumber = state.estimateNumber || made;   // two at once: the first one stands
+      saveDraftDebounced();
+    }
+    return state.estimateNumber;
+  }
+  // A saved estimate's own number. One saved before it had one goes by the start
+  // of its id, as its contract and the customer page's PDF already do.
+  function _numberOfDoc(doc) {
+    const d = doc || {};
+    return String(d.estimateNumber || d.number || '').trim() || String(d.id || '').slice(0, 8).toUpperCase();
+  }
 
   // Session state
   const state = {
@@ -567,7 +584,9 @@
     // Who does the work and what they are paid (2026-12-25, margin-floor.js
     // crewPlan), for the internal profit line. Saved and reopened; it prices
     // nothing and no customer document reads it.
-    crewPlan: {}
+    crewPlan: {},
+    // The number on every copy of this estimate ('' = not made yet).
+    estimateNumber: ''
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -590,7 +609,7 @@
     floorPerSq: state.floorPerSq,
     optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
-    crewPlan: state.crewPlan,
+    crewPlan: state.crewPlan, estimateNumber: state.estimateNumber,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -4953,7 +4972,7 @@
     if (!src.estimate) return 'This estimate is not signed yet. Open it in the builder for its build scope.';
     const address = (doc && doc.addr) || l.address || '';
     const out = page.api().format(src.estimate, { customer: { address }, claim: (doc && doc.claim) || null, build: src.build,
-      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
+      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: _numberOfDoc(doc) || await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
     const base = 'Build-Scope-' + _nbdTenantTodayYmd() + '.pdf';
     window.NBDDocViewer.open({ html: out.html, title: 'Build Scope' + (address ? ' — ' + address : ''), filename: window._tenantFileName ? await window._tenantFileName(base) : base });
     return '';
@@ -6057,6 +6076,7 @@
       // J-021: custom add-ons and the O&P opt-out.
       optionalLines: state.optionalLines,
       ohpOn: state.ohpOn,
+      estimateNumber: state.estimateNumber || '',
       // Whose estimate this draft is, so a fresh open never restores another
       // customer's or another saved estimate's work (J-021, 2026-12-14).
       leadId: state.leadId || (state.customer && state.customer.leadId) || null,
@@ -6195,7 +6215,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog', 'estimateNumber'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6257,7 +6277,7 @@
   function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
   function _print() {
     const d = collectDraft();
-    delete d.savedAt;
+    delete d.savedAt; delete d.estimateNumber;   // a preview that makes the number is not unsaved work
     try { return JSON.stringify(d); } catch (e) { return ''; }
   }
   function _markClean() { _baseline = _print(); }
@@ -7640,6 +7660,7 @@
     const out = Object.assign({
       // Identity
       name:             existingName || fallbackName,
+      estimateNumber:   state.estimateNumber || null,
       builder:          'v2',
       estimateVersion:  'v2',
       method:           estimate.method || 'line-item',
@@ -8062,6 +8083,7 @@
       return false;
     }
     state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
+    state.estimateNumber = _numberOfDoc(doc);
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -8246,6 +8268,7 @@
     _lastSavedStamp = null;
     state.validThrough = '';
     state.floorConfirm = null;
+    state.estimateNumber = '';
     if (state.estimateName) state.estimateName = String(state.estimateName).slice(0, 80) + ' (copy)';
     _clearSendUi();
     _applySaveCopyGate();
@@ -8390,7 +8413,7 @@
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
       estimate: {
-        number: await _v2EstNumber(Date.now()),
+        number: await _estimateNumber(),
         date: _nbdTenantTodayYmd(), // the company's day, not UTC (evening = tomorrow) or the device's zone
         preparedBy: _v2PreparedBy()
       }
@@ -8776,8 +8799,10 @@
     // A copy never went out: its note is its own.
     const sentNote = state._coverSent, savedNote = state._coverSaved;
     state._coverSent = state._coverSaved = false;
+    const number = state.estimateNumber;
+    state.estimateNumber = '';
     try { await _saveInner(); }
-    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; } }
+    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; state.estimateNumber = number; } }
     if (!_savedIdOut) {
       // Nothing saved: Save still means the estimate it meant before.
       window._editingEstimateId = prevEdit;
@@ -8883,6 +8908,7 @@
 
     let updatingExisting = false;   // the save goes onto an estimate that already exists
     try {
+      await _estimateNumber();
       const payload = _buildSavePayload(estimate, state);
 
       // Linkage invariant (CRM audit 2026-07): an unattached estimate is

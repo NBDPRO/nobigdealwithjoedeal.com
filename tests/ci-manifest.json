@@ -1111,6 +1111,7 @@
     "coach-recap-2026-10-21.test.js",
     "mission-messaging-class-scope-2026-11-07.test.js",
     "coach-set-kinds-2026-10-21.test.js",
+    "estimate-number-stable-2026-12-31.test.js",
     "coach-repeat-last-2026-10-21.test.js",
     "coach-save-failure-2026-10-21.test.js",
     "review-hardening-2026-10-21.test.js",
