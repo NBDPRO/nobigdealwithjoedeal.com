@@ -124,6 +124,31 @@ const at = (s) => `/portal-file/${TOK}/${s}`;
   }
   ok('404: a made-up link', (await get('/portal-file/NOTAREALTOKEN00000/photo/p1/f')).statusCode === 404);
 
+  console.log('\n4b. a walkthrough video (flag jobClips)');
+  const CLIP = 'AbCdEfGhJkLmNpQrStUv', DIR = `photos/${REP}/${LEAD}/clips/${CLIP}/`;
+  const clip = (more) => Object.assign({ status: 'ready', customerVisible: true, companyId: CO, userId: REP, sharedBy: REP, durationSec: 60, createdAtMs: 1, uploadPath: DIR + 'original', playPath: DIR + 'play.mp4', customer: { videoPath: DIR + 'customer-1.mp4', posterPath: DIR + 'customer-1.jpg' } }, more || {});
+  const film = (more, flag) => {
+    world({ [`leads/${LEAD}/clips/${CLIP}`]: clip(more), [`feature_flags/${REP}`]: { jobClips: flag !== false } });
+    W.docs[`leads/${LEAD}`].clipsShared = true;
+    put(DIR + 'customer-1.jpg', 'RAW-GPS', 'image/jpeg');
+  };
+  const V = at(`clip/${CLIP}/v`), P = at(`clip/${CLIP}/p`);
+  film();
+  const cv = (await post(PORTAL.getHomeownerPortalView, { token: TOK })).body;
+  ok('the page is given our two addresses, and no Storage one', cv.clips.length === 1 && cv.clips[0].url === V && cv.clips[0].posterUrl === P && !/firebasestorage|storage\.(googleapis|example)/.test(JSON.stringify(cv)), cv.clips);
+  r = await get(V);
+  ok('the video: sent on to the customer\u2019s own silent copy, and the reply is not kept', r.statusCode === 302 && r.headers.location.endsWith('/' + DIR + 'customer-1.mp4') && r.headers['cache-control'] === 'no-store' && r.headers['referrer-policy'] === 'no-referrer', r.headers);
+  r = await get(P);
+  ok('its picture, as a clean photo', r.statusCode === 200 && /^CLEAN/.test(text(r)), [r.statusCode, text(r)]);
+  const shut = async (what, more, then, flag) => { film(more, flag); if (then) then(); const c = [(await get(V)).statusCode, (await get(P)).statusCode].join(); ok('404: ' + what, c === '404,404', c); };
+  await shut('a video taken back', { customerVisible: false });
+  await shut('one in the Trash', { deletedAtMs: 5 });
+  await shut('another company\u2019s', { companyId: 'co2', userId: 'rival' });
+  await shut('one aimed at another file', { customer: { videoPath: 'photos/victim/x.jpg', posterPath: 'photos/victim/x.jpg' } });
+  await shut('the switch off for the person who showed it', {}, null, false);
+  await shut('a link turned off', {}, () => { W.docs[`portal_tokens/${TOK}`].revokedAt = ts(-1); });
+  await shut('a customer in the Trash', {}, () => { W.docs[`leads/${LEAD}`].deleted = true; });
+
   console.log('\n5. a photo record that arrives after its copies (J-128 C6)');
   const created = async (id) => PIPE.onPhotoRecordCreated({ params: { photoId: id }, data: { data: () => W.docs['photos/' + id], ref: PW.DB.doc('photos/' + id) } });
   world({ 'photos/late': Object.assign({ storagePath: `photos/${REP}/${LEAD}/b.jpg` }, own), 'photos/early': Object.assign({ storagePath: `photos/${REP}/${LEAD}/a.jpg` }, own), 'photos/planted': Object.assign({ storagePath: 'photos/victim/x.jpg' }, own) });

@@ -1028,7 +1028,7 @@ exports.getHomeownerPortalView = onRequest(
     let clips = [];
     if (lead.clipsShared === true) {
       try {
-        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant));
+        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant), PF.clipUrls(token));
       } catch (e) { logger.warn('portal clips read failed', { err: e && e.message }); }
     }
     try {
