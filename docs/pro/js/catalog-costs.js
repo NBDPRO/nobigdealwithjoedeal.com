@@ -178,6 +178,7 @@
     ['gutter5Lf', '5-inch gutter', 'LF'], ['downspout23Lf', '2x3 downspout', 'LF'], ['elbow23Each', '2x3 elbow', 'EA'],
     ['gutter6Lf', '6-inch gutter', 'LF'], ['downspout34Lf', '3x4 downspout', 'LF'], ['elbow34Each', '3x4 elbow', 'EA'],
     ['trexLf', 'Alu-Rex T-Rex guard', 'LF'], ['doubleProLf', 'Alu-Rex Double Pro guard', 'LF'], ['drainAdapterEach', 'Underground drain adapter', 'EA'],
+    ['jobMin', 'Smallest job they hang, whole job', 'JOB'],
     ['gutter7Lf', '7-inch gutter', 'LF'], ['downspout45Lf', '4x5 downspout', 'LF'], ['elbow45Each', '4x5 elbow', 'EA'],
     ['fasciaUnprimedLf', 'Fascia board, not primed', 'LF'], ['fasciaPrimedLf', 'Fascia board, primed', 'LF'],
     ['metalWrapLaborLf', 'Metal wrap, labor only', 'LF', true], ['soffitLaborLf', 'Soffit, labor only', 'LF', true]

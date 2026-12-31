@@ -196,7 +196,15 @@
     /* A claim is live but nobody has been on the roof yet — the adjuster
      * visit is the one that matters. */
     var hasClaim = !!(l.insCarrier || l.insuranceCarrier || l.claimNumber || l.claimStatus);
-    if (hasClaim && stage !== 'complete' && stage !== 'closed') return 'adjuster';
+    if (hasClaim && takesAdjuster(l) && stage !== 'complete' && stage !== 'closed') return 'adjuster';
+
+    /* The trades on the job come first, as on the customer's page
+     * (functions/job-words.js workKind): any roof work keeps the roof visit. */
+    var trades = (Array.isArray(l.trades) ? l.trades : []).map(function (t) { return String(t || '').toLowerCase(); });
+    if (trades.length && !trades.some(function (t) { return /roof/.test(t); })) {
+      if (/gutter|siding|soffit|fascia|window|door/.test(trades[0])) return 'gutters';
+      if (/interior|drywall/.test(trades[0])) return 'interior';
+    }
 
     if (/gutter|siding|trim|soffit|fascia/.test(damage)) return 'gutters';
 
@@ -205,6 +213,16 @@
     if (/drywall|interior|ceiling/.test(damage) && !/leak|roof|storm|hail|wind/.test(damage)) return 'interior';
 
     return 'inspection';
+  }
+
+  /* An adjuster meeting is offered on an insurance job only. The same test the
+   * customer's page uses (functions/portal.js: claimPanelMode 'full' or
+   * 'summary'). Where that file isn't loaded, only the job's own fields. */
+  function takesAdjuster(lead) {
+    var l = lead || {}, J = window.NBDJurisdiction;
+    if (!J || typeof J.claimPanelMode !== 'function') return String(l.jobType || '').toLowerCase() === 'insurance' || !!(l.insCarrier || l.insuranceCarrier || l.claimNumber);
+    var mode = J.claimPanelMode(l);
+    return mode === 'full' || mode === 'summary';
   }
 
   /* The visit the rep picked on the customer page, or '' (J-135 A14,
@@ -216,6 +234,7 @@
   function picked(lead) {
     var l = lead || {};
     if (!byKind(l.bookingKind)) return '';
+    if (l.bookingKind === 'adjuster' && !takesAdjuster(l)) return '';
     if (String(l.bookingKindStage || '') === String(l.stage || '')) return l.bookingKind;
     return suggest(l) === 'estimate' ? '' : l.bookingKind;
   }
@@ -228,6 +247,11 @@
     sel.addEventListener('change', async function () {
       var kind = sel.value, lead = leadNow() || {};
       if (window.NBDRole && window.NBDRole.guard && !window.NBDRole.guard()) { sel.value = saved; return; }
+      if (kind === 'adjuster' && !takesAdjuster(lead)) {
+        sel.value = saved;
+        say('An adjuster meeting is offered only on an insurance job. Set this job to insurance first, then pick it.', 'info');
+        return;
+      }
       apply(kind);
       sel.disabled = true;
       var slow = setTimeout(function () { say('Still saving that visit. Stay on this page until it says saved.', 'info'); }, 8000);
@@ -236,7 +260,7 @@
         await window.updateDoc(window.doc(window.db || window._db, 'leads', leadId), patch);
         Object.assign(lead, patch);
         saved = kind;
-        say(kind === 'adjuster' ? 'Saved. Their page offers an adjuster meeting only on an insurance job.' : 'Saved. Their page offers this visit when there is one to book.', 'success');
+        say('Saved. Their page offers this visit when there is one to book.', 'success');
       } catch (e) {
         console.warn('[booking] visit not saved', e && e.message);
         sel.value = saved;
