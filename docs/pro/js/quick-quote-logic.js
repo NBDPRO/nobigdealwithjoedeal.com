@@ -36,6 +36,10 @@
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
+  // Joe, 2026-11-18 and 2026-12-30: never more than the card costs. The server works out the figure
+  // (functions/quick-quote.js linkPlan); this file only words it. Off until quickQuoteFeeCap is on.
+  var FEE_CAP_FLAG = 'quickQuoteFeeCap';
+  var FEE_CAP_RULE = CARD_FEE_PCT + '% of the payment, or our estimated cost to process the card if that is less';
   // NBD Document Standard orange. The PDF and the email leave the CRM, where no theme tokens exist.
   var DOC_ORANGE = '#BD5728';
   // Joe, 2026-12-29: no fee on debit cards. The pay page asks for the card type (functions/quick-quote-pay.js).
@@ -113,12 +117,43 @@
     return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, MAX_NOTE);
   }
 
+  // ── Quantities (J-135 A7, 2026-12-30) ───────────────────────────────────
+  // A line can say how much of it there is: qty and unit, which the customer
+  // reads, and a price for each unit, which only the company reads. With all
+  // of it, the line's price is qty x unit price. Without a quantity a line is
+  // the one flat price it always was. unitCents never leaves the quote record:
+  // no paper, email or customer page prints it.
+  var MAX_QTY = 100000;
+  function _blank(v) { return v == null || String(v).trim() === ''; }
+  /** "1,250.5" -> 1250.5. Zero, negative, unreadable or finer than hundredths -> null. */
+  function parseQty(v) {
+    var s = String(v == null ? '' : v).replace(/[,\s]/g, '');
+    if (!/^\d*(\.\d{0,2})?$/.test(s) || !/\d/.test(s)) return null;
+    var n = Math.round(Number(s) * 100) / 100;
+    return n > 0 && n <= MAX_QTY ? n : null;
+  }
+  /** "120 LF"; '' for a line with no quantity. */
+  function qtyText(l) {
+    if (!l || !(l.qty > 0)) return '';
+    var p = String(l.qty).split('.');
+    return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : '') + (l.unit ? ' ' + l.unit : '');
+  }
+  function hasQty(lines) { return (lines || []).some(function (l) { return l.qty > 0; }); }
+  /** One line in words, for a place with no quantity column: "6-inch gutters (120 LF)". */
+  function lineWords(l) { var q = qtyText(l); return l.text + (q ? ' (' + q + ')' : ''); }
+  /** What a Qty column says on a quote where some lines have quantities: a flat line is one lot. */
+  function qtyCell(l) { return qtyText(l) || '1 lot'; }
+
   /**
-   * Lines as typed -> [{ text, cents }]. A row with no text and no price is a
-   * blank row and is dropped; a row with text and no readable price is kept
-   * with cents null so the caller can point at it.
+   * Lines as typed -> [{ text, cents }], plus { qty, unit, unitCents } on a line
+   * that has a quantity. A row with nothing in it is a blank row and is
+   * dropped; a row with text and no readable price is kept with cents null so
+   * the caller can point at it.
    */
   function normalizeLines(rows, max) {
+    return _rows(rows, max).map(function (l) { delete l.bad; return l; });
+  }
+  function _rows(rows, max) {
     var out = [];
     (Array.isArray(rows) ? rows : []).forEach(function (r) {
       r = r || {};
@@ -126,9 +161,20 @@
       var raw = r.cents != null ? r.cents : r.price;
       var cents = (typeof r.cents === 'number' && isFinite(r.cents) && Math.floor(r.cents) === r.cents && r.cents >= 0) ? r.cents : parseMoneyToCents(raw);
       var blankPrice = raw == null || String(raw).trim() === '';
-      if (!text && blankPrice) return;
-      if (cents != null && cents > MAX_LINE_CENTS) cents = null;
-      out.push({ text: text, cents: cents });
+      var rawUnit = r.unitCents != null ? r.unitCents / 100 : r.unitPrice;
+      if (!text && blankPrice && _blank(r.qty) && _blank(rawUnit)) return;
+      var line = { text: text, cents: cents };
+      if (!_blank(r.qty) || !_blank(rawUnit)) {
+        var qty = parseQty(r.qty), unitCents = _blank(rawUnit) ? null : parseMoneyToCents(rawUnit);
+        if (qty == null) line.bad = _blank(r.qty) ? 'noQty' : 'qty';
+        else {
+          line.qty = qty; line.unit = _text(r.unit, 12);
+          if (!_blank(rawUnit) && !(unitCents > 0)) { line.bad = 'unitPrice'; line.cents = null; }
+          else if (unitCents) { line.unitCents = unitCents; line.cents = Math.round(Math.round(qty * 100) * unitCents / 100); }
+        }
+      }
+      if (line.cents != null && line.cents > MAX_LINE_CENTS) line.cents = null;
+      out.push(line);
     });
     return out.slice(0, max || MAX_LINES);
   }
@@ -137,16 +183,19 @@
   function validate(q) {
     q = q || {};
     var errs = [];
-    var lines = normalizeLines(q.lines);
-    var opts = normalizeLines(q.options, MAX_OPTIONS);
+    var lines = _rows(q.lines);
+    var opts = _rows(q.options, MAX_OPTIONS);
+    var QTY_ERR = { qty: ' needs a quantity above zero, like 120 or 12.5.', noQty: ' has a unit price but no quantity.', unitPrice: ' needs a unit price above zero, or none.' };
     if (!lines.length) errs.push('Add at least one line with a price.');
     lines.forEach(function (l, i) {
       if (!l.text) errs.push('Line ' + (i + 1) + ' needs a description.');
-      if (l.cents == null) errs.push('Line ' + (i + 1) + ' needs a price.');
+      if (l.bad) errs.push('Line ' + (i + 1) + QTY_ERR[l.bad]);
+      else if (l.cents == null) errs.push('Line ' + (i + 1) + ' needs a price.');
     });
     opts.forEach(function (l, i) {
       if (!l.text) errs.push('Option ' + (i + 1) + ' needs a description.');
-      if (l.cents == null) errs.push('Option ' + (i + 1) + ' needs a price.');
+      if (l.bad) errs.push('Option ' + (i + 1) + QTY_ERR[l.bad]);
+      else if (l.cents == null) errs.push('Option ' + (i + 1) + ' needs a price.');
     });
     var t = taxPct(q.taxPct);
     if (q.taxOn === true && !(t > 0)) errs.push('Enter a tax rate, or turn tax off.');
@@ -223,6 +272,17 @@
   // an Ohio job over $25,000 is held to its 10% at signing, and another
   // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
   // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  //
+  // Any other insurance job (2026-12-30) follows the signed agreement's one
+  // schedule, never the cash deposit: deposit-rule.js 'insurance-schedule',
+  // 50% before work begins over $2,000 and the balance when the work is
+  // complete, with Ohio's 10% over $25,000. Another company has no such
+  // schedule on file, so its quote asks for nothing and points to its contract.
+  //
+  // Typed terms (2026-12-30): on an Ohio property whose price, with or without
+  // the option, is over $25,000, no more than 10% may be taken before work
+  // begins (ORC 4722.04). "Half to order the shingles" has no number to check,
+  // so typed terms are not printed on such a quote at all: terms.locked.
   var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
   function _depositRule() {
     if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
@@ -243,7 +303,7 @@
     var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
       config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
     var capped = !!(p.ohio && p.ohio.reduced);
-    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '', limited: !!(p.ohio && p.ohio.applies) };
   }
   function _depositText(total, d, optionPct) {
     var bal = total - d.depositCents - d.laterCents;
@@ -252,17 +312,38 @@
       + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
       + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
   }
+  var CONTRACT_TERMS = 'Nothing is due with this quote. Payment follows the schedule in your contract.';
+  // An insurance job outside the Kentucky hold. The words never say insurance.
+  function _scheduleFor(total, o) {
+    var R = _depositRule();
+    var p = R && R.compute({ totalCents: total, mode: 'insurance', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || { INSURANCE_SCHEDULE: 1 }, roundToCents: o.depositConfig ? null : 1 });
+    if (p && p.kyHold) return { kind: 'ky', depositCents: 0, text: KY_TERMS };
+    if (!p || p.rule !== 'insurance-schedule') return { kind: 'contract', depositCents: 0, text: CONTRACT_TERMS };
+    var dep = p.depositCents;
+    if (!(dep > 0)) return { kind: 'completion', depositCents: 0, text: 'Payment in full (' + fmtCents(total) + ') is due when the work is complete.' };
+    var capped = !!(p.ohio && p.ohio.reduced), later = capped ? p.ohio.milestoneCents : 0, bal = total - dep - later, pct = capped ? p.ohio.capPct : p.pct;
+    return { kind: 'schedule', depositCents: dep, pct: pct, warning: p.stateWarning || '',
+      text: pct + '% of the contract price (' + fmtCents(dep) + ') is due before work begins.'
+        + (later > 0 ? ' ' + fmtCents(later) + ' is due when your materials are delivered or work begins.' : '')
+        + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due when the work is complete.' : '') };
+  }
   function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
     o = o || {};
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
-    var d = _depositFor(total, o);
-    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
+    if (o.insurance === true) {
+      var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
+      return { kind: s.kind, depositCents: s.depositCents, dueNowCents: s.depositCents, warning: s.warning || '',
+        text: s.text + (more && more.kind === 'schedule' ? ' If you add the option, the payment before work begins is ' + more.pct + '% of the new total.' : '') };
+    }
+    var d = _depositFor(total, o), opt = o.hasOption ? _depositFor(withOpt, o) : null, locked = d.limited || !!(opt && opt.limited);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total), locked: locked };
     return {
       kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
-      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
+      text: _depositText(total, d, opt ? opt.pct : 0), warning: d.warning, locked: locked
     };
   }
   function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
@@ -287,6 +368,13 @@
   }
 
   // ── Card fee on the payment link ────────────────────────────────────────
+  /** Is the fee capped? The server says so (input.feeCap); in the CRM the switch does. */
+  function feeCapOn(input) {
+    if (input && typeof input.feeCap === 'boolean') return input.feeCap;
+    var f = typeof window !== 'undefined' && window.NBDFlags;
+    return !!(f && typeof f.enabled === 'function' && f.enabled(FEE_CAP_FLAG) === true);
+  }
+
   /** 3% of the amount, to the cent. A Kentucky insurance job carries none. */
   function cardFeeCents(amountCents, kyInsurance) {
     var a = Math.round(Number(amountCents) || 0);
@@ -309,7 +397,7 @@
     var amount = 0, label = '';
     if (c === 'deposit') {
       if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
-      amount = tm.depositCents; label = 'Deposit to schedule the work';
+      amount = tm.depositCents; label = tm.kind === 'schedule' ? 'Payment due before work begins' : 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
       amount = t.totalWithOptionCents; label = 'Quote total with option';
@@ -319,6 +407,42 @@
     if (!(amount > 0)) return { ok: false, reason: 'ZERO' };
     var fee = cardFeeCents(amount, kyInsurance);
     return { ok: true, choice: c, amountCents: amount, feeCents: fee, totalCents: amount + fee, label: label };
+  }
+
+  // ── Is it an insurance job? ─────────────────────────────────────────────
+  /**
+   * Read from the customer's record AND their jobs (2026-12-30): a customer
+   * marked cash with an insurance job used to get cash deposit terms. One sign
+   * is enough on either: type, funding, carrier, claim number, claim status, an
+   * insurance stage, or a job title that says insurance or claim. A job that is
+   * lost, or closed and paid in full (isOpen), is over and does not count.
+   *   J: ky-insurance-law.js.   isOpen: jobs-store.js / jobs-logic.js.
+   *   jobs: every job on the customer, or null when they could not be read.
+   * -> { insurance, ky, job: the title of the job that says so, unread }
+   * ky fails closed: any Kentucky address, or no state on the customer's record.
+   */
+  function customerKind(lead, jobs, J, isOpen) {
+    var l = lead || {};
+    if (!J || typeof J.classify !== 'function' || !Array.isArray(jobs)) return { insurance: false, ky: false, job: '', unread: true };
+    var says = function (r) { return J.isInsurance(r) || J.hasClaimSignals(r); };
+    var title = function (j) { return _text(j.title, 60); };
+    var hits = jobs.filter(function (j) {
+      if (!j || j.deleted === true || (isOpen && !isOpen(j))) return false;
+      // The job on the customer's card is the record itself: the record is the newer of the two.
+      return (j.id !== l.activeJobId && says(j)) || /\binsur|\bclaim/i.test(title(j));
+    });
+    if (!hits.length && !says(l)) return { insurance: false, ky: false, job: '', unread: false };
+    var at = J.classify({ address: customerFromLead(l).address, zip: l.zip || l.zipCode || '', state: l.state || '', mode: 'insurance' });
+    var kyJob = hits.some(function (j) { return J.classify({ address: (j.property && j.property.address) || '', mode: 'insurance' }).kentucky; });
+    return { insurance: true, ky: at.kyInsurance || kyJob, job: hits.length ? title(hits[0]) : '', unread: false };
+  }
+  /** The browser's read of those jobs. null = not readable (or an empty answer from this device's own copy). */
+  async function readJobs(w, leadId) {
+    try {
+      var snap = await w.getDocs(w.collection(w.db, 'leads', String(leadId), 'jobs')), out = [];
+      snap.forEach(function (d) { out.push(Object.assign({ id: d.id }, d.data())); });
+      return !out.length && snap.metadata && snap.metadata.fromCache ? null : out;
+    } catch (_) { return null; }
   }
 
   // ── Company and customer ────────────────────────────────────────────────
@@ -373,6 +497,7 @@
   }
   function paperFor(q, totals) {
     var p = q && q.paper, jobs = p && Array.isArray(p.jobs) ? p.jobs : [];
+    if (_text(q && q.color) || _note(q && q.scope)) return null; // it has no place for them: the plain layout prints
     if (!jobs.length || jobs.length !== totals.lines.length || p.key !== paperKey(q)) return null;
     return {
       jobs: jobs.map(function (x, i) { return { name: _text(x && x.name, 160), text: _note(x && x.text), cents: totals.lines[i].cents }; }),
@@ -411,15 +536,19 @@
     var dates = defaultDates(q.now);
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
-    var ky = q.kyInsurance === true;
+    var ky = q.kyInsurance === true, ins = ky || q.insurance === true;
+    var feeCap = feeCapOn(q);
     var customer = q.customer || customerFromLead(q.lead);
     var where = q.lead || {};
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, insurance: ins, hasOption: totals.options.length > 0,
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
       depositConfig: q.depositConfig });
+    ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
-    // A Kentucky insurance job keeps the statutory wording whatever was typed.
-    if (ky) termsText = terms.text;
+    // An insurance job keeps its own wording whatever was typed: the statute's
+    // in Kentucky, the agreement's schedule anywhere else. So does an Ohio job
+    // over $25,000, which may ask for no more than 10% before work begins.
+    if (ins || terms.locked) termsText = terms.text;
     var photos = (Array.isArray(q.photos) ? q.photos : []).slice(0, MAX_PHOTOS).map(function (p) {
       return { src: String((p && p.src) || ''), caption: _text(p && p.caption, 160) };
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
@@ -430,13 +559,19 @@
       title: _text(q.title, 120) || 'Proposal',
       quoteDate: quoteDate,
       validThrough: validThrough,
-      intro: _note(q.intro),
+      // What every paper prints above the lines: the note, then the color and
+      // the scope typed in their own boxes (J-135 A7).
+      intro: [_note(q.intro), _text(q.color) ? 'Color: ' + _text(q.color) : '', _note(q.scope) ? 'Scope: ' + _note(q.scope) : ''].filter(Boolean).join('\n'),
+      note: _note(q.intro), color: _text(q.color), scope: _note(q.scope),
       totals: totals,
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '', locked: ins || terms.locked === true },
       kyInsurance: ky,
-      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
+      insurance: ins,
+      feeCap: feeCap,
+      cardFeeNote: (ky || q.cardFee === false) ? '' : feeCap ? 'Credit card payments include a card processing fee: ' + FEE_CAP_RULE + '. Debit and prepaid cards, check, cash, bank transfer (ACH) and Zelle carry no fee.'
+        : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -481,6 +616,7 @@
     'table{width:100%;border-collapse:collapse;margin:0 0 6px}',
     'th{text-align:left;font-size:8.5pt;text-transform:uppercase;letter-spacing:.8px;color:#fff;background:#1A3057;padding:6px 8px}',
     'th.amt,td.amt{text-align:right;white-space:nowrap;width:120px}',
+    'th.qty,td.qty{text-align:right;white-space:nowrap;width:100px}',
     'td{padding:7px 8px;border-bottom:1px solid #DFE2E7;vertical-align:top}',
     'tr.sum td{border-bottom:none;font-weight:700}',
     'tr.grand td{border-top:2px solid #1A3057;font-size:12pt;color:#1A3057;font-weight:800}',
@@ -562,7 +698,7 @@
     h.push('<div class="g"><span>Total</span><span>' + fmtCents(t.baseTotalCents) + '</span></div></div>');
     if (t.options.length) {
       h.push('<h2>Optional add-ons</h2><p class="small">Not included in the total above.</p><table><tbody>');
-      t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td><td class="num">' + fmtCents(l.cents) + '</td></tr>'); });
+      t.options.forEach(function (l) { h.push('<tr><td>' + esc(lineWords(l)) + '</td><td class="num">' + fmtCents(l.cents) + '</td></tr>'); });
       h.push('</tbody></table><div class="tots"><div class="g"><span>With options</span><span>' + fmtCents(t.totalWithOptionCents) + '</span></div></div>');
     }
     if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
@@ -600,19 +736,21 @@
       + '<div style="text-align:right"><div>' + esc(cu.email) + '</div><div>' + esc(cu.phone) + '</div>'
       + (cu.crmId ? '<div class="small">Customer ID ' + esc(cu.crmId) + '</div>' : '') + '</div></div>');
     if (m.intro) h.push('<div class="intro">' + _para(m.intro) + '</div>');
-    h.push('<table><thead><tr><th>Work</th><th class="amt">Price</th></tr></thead><tbody>');
-    t.lines.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td><td class="amt">' + fmtCents(l.cents) + '</td></tr>'); });
+    var lq = hasQty(t.lines), oq = hasQty(t.options);
+    var cell = function (on, v) { return on ? '<td class="qty">' + esc(v) + '</td>' : ''; };
+    h.push('<table><thead><tr><th>Work</th>' + (lq ? '<th class="qty">Quantity</th>' : '') + '<th class="amt">Price</th></tr></thead><tbody>');
+    t.lines.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td>' + cell(lq, qtyCell(l)) + '<td class="amt">' + fmtCents(l.cents) + '</td></tr>'); });
     if (t.baseTaxCents > 0) {
-      h.push('<tr class="sum"><td>Subtotal</td><td class="amt">' + fmtCents(t.baseSubtotalCents) + '</td></tr>');
-      h.push('<tr><td>Sales tax (' + esc(String(t.taxPct)) + '%)</td><td class="amt">' + fmtCents(t.baseTaxCents) + '</td></tr>');
+      h.push('<tr class="sum"><td>Subtotal</td>' + cell(lq, '') + '<td class="amt">' + fmtCents(t.baseSubtotalCents) + '</td></tr>');
+      h.push('<tr><td>Sales tax (' + esc(String(t.taxPct)) + '%)</td>' + cell(lq, '') + '<td class="amt">' + fmtCents(t.baseTaxCents) + '</td></tr>');
     }
-    h.push('<tr class="grand"><td>Total</td><td class="amt">' + fmtCents(t.baseTotalCents) + '</td></tr></tbody></table>');
+    h.push('<tr class="grand"><td>Total</td>' + cell(lq, '') + '<td class="amt">' + fmtCents(t.baseTotalCents) + '</td></tr></tbody></table>');
     if (t.options.length) {
       h.push('<h2>Optional add-on' + (t.options.length > 1 ? 's' : '') + '</h2>');
       h.push('<p class="optnote">Not included in the total above. Tick the box below to add ' + (t.options.length > 1 ? 'them' : 'it') + '.</p>');
-      h.push('<table class="opt"><thead><tr><th>Option</th><th class="amt">Price</th></tr></thead><tbody>');
-      t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td><td class="amt">' + fmtCents(l.cents) + '</td></tr>'); });
-      if (t.optionTaxCents > 0) h.push('<tr><td>Sales tax (' + esc(String(t.taxPct)) + '%)</td><td class="amt">' + fmtCents(t.optionTaxCents) + '</td></tr>');
+      h.push('<table class="opt"><thead><tr><th>Option</th>' + (oq ? '<th class="qty">Quantity</th>' : '') + '<th class="amt">Price</th></tr></thead><tbody>');
+      t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td>' + cell(oq, qtyCell(l)) + '<td class="amt">' + fmtCents(l.cents) + '</td></tr>'); });
+      if (t.optionTaxCents > 0) h.push('<tr><td>Sales tax (' + esc(String(t.taxPct)) + '%)</td>' + cell(oq, '') + '<td class="amt">' + fmtCents(t.optionTaxCents) + '</td></tr>');
       h.push('</tbody></table>');
       h.push('<div class="withopt">Total with option' + (t.options.length > 1 ? 's' : '') + ': ' + fmtCents(t.totalWithOptionCents) + '</div>');
     }
@@ -651,7 +789,8 @@
     if (link && link.url) {
       lines.push('');
       lines.push('To pay ' + fmtCents(link.amountCents) + ' by card, use this link: ' + link.url);
-      lines.push(DEBIT_NOTE + ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.');
+      lines.push(DEBIT_NOTE + (m.feeCap ? ' A credit card adds a card processing fee of ' + fmtCents(link.feeCents) + ' (' + FEE_CAP_RULE + ').'
+        : ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.'));
     }
     lines.push('');
     lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
@@ -674,7 +813,9 @@
    * The Firestore record saved on the customer (collection `estimates`).
    * lineItems/subtotal/taxAmount/grandTotal are in DOLLARS on purpose: the rest
    * of the CRM (customer-estimate-rows.js, doc pre-flight, the estimate list)
-   * reads estimates that way. quickQuote.* carries the cents.
+   * reads estimates that way. quickQuote.* carries the cents. Each line there is
+   * one flat price: a quantity is in its words and its unit price is not there,
+   * so a contract, an invoice or a customer page made from them shows no per-foot price.
    */
   function toEstimateRecord(model, extra) {
     var m = model || {}, t = m.totals || computeTotals({});
@@ -684,7 +825,7 @@
       source: 'quick_quote',
       title: (m.title || 'Proposal') + (m.number ? ' ' + m.number : ''),
       lineItems: t.lines.map(function (l) {
-        return { description: l.text, qty: 1, quantity: 1, unit: 'ea', rate: l.cents / 100, unitPrice: l.cents / 100, total: l.cents / 100, amount: l.cents / 100 };
+        return { description: lineWords(l), qty: 1, quantity: 1, unit: 'ea', rate: l.cents / 100, unitPrice: l.cents / 100, total: l.cents / 100, amount: l.cents / 100 };
       }),
       subtotal: t.baseSubtotalCents / 100,
       taxAmount: t.baseTaxCents / 100,
@@ -699,12 +840,15 @@
         number: m.number,
         quoteDate: m.quoteDate,
         validThrough: m.validThrough,
-        intro: m.intro,
+        intro: m.note,
+        color: m.color || '',
+        scope: m.scope || '',
         termsText: m.terms.text,
         termsKind: m.terms.kind,
         depositCents: m.terms.depositCents,
         termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
+        insurance: m.insurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
         lines: t.lines,
@@ -723,7 +867,7 @@
   /** What a card link was made for: the figures it could charge. */
   function moneyKey(rec) {
     var qq = (rec && rec.quickQuote) || {};
-    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, qq.termsKind === 'deposit' ? qq.depositCents : '', qq.kyInsurance === true].join('|');
+    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, /^(deposit|schedule)$/.test(qq.termsKind) ? qq.depositCents : '', qq.kyInsurance === true].join('|');
   }
 
   /**
@@ -752,8 +896,11 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
+      color: qq.color,
+      scope: qq.scope,
       termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
+      insurance: qq.insurance === true,
       number: qq.number,
       paper: qq.paper
     };
@@ -765,12 +912,19 @@
     DEPOSIT_THRESHOLD_CENTS: DEPOSIT_THRESHOLD_CENTS,
     CARD_FEE_PCT: CARD_FEE_PCT,
     DEBIT_NOTE: DEBIT_NOTE,
+    FEE_CAP_FLAG: FEE_CAP_FLAG,
+    FEE_CAP_RULE: FEE_CAP_RULE,
     MAX_PHOTOS: MAX_PHOTOS,
     FORBIDDEN_IDS: FORBIDDEN.map(function (f) { return f[0]; }),
     scanForbidden: scanForbidden,
     parseMoneyToCents: parseMoneyToCents,
     fmtCents: fmtCents,
     normalizeLines: normalizeLines,
+    parseQty: parseQty,
+    qtyText: qtyText,
+    qtyCell: qtyCell,
+    hasQty: hasQty,
+    lineWords: lineWords,
     validate: validate,
     taxPct: taxPct,
     computeTotals: computeTotals,
@@ -783,6 +937,8 @@
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
     customerFromLead: customerFromLead,
+    customerKind: customerKind,
+    readJobs: readJobs,
     quoteNumber: quoteNumber,
     paperKey: paperKey,
     brandFor: brandFor,

@@ -35,7 +35,7 @@ ok('only tiles in the project photo grid', /closest\('#portalPhotoGrid \.ph-tile
 ok('the grid\'s photo_view listener is untouched (no stopPropagation)', !/stopPropagation/.test(viewer) && /if \(photoId\) _emitAuditEvent\('photo_view', photoId\);/.test(code));
 ok('arrow keys and a 40px swipe step; the index wraps', /e\.key === 'ArrowLeft'/.test(viewer) && /e\.key === 'ArrowRight'/.test(viewer) && /Math\.abs\(dx\) > 40/.test(viewer) && /% tiles\.length/.test(viewer));
 ok('close by ✕ and by the backdrop', /ph-viewer-close'\)\.addEventListener\('click', function \(\) \{ dlg\.close\(\); \}\)/.test(viewer) && /if \(e\.target === dlg\) dlg\.close\(\);/.test(viewer));
-ok('the image comes from the tile\'s own (already-sanitized) href; nothing user-written goes into innerHTML', /img\.src = t\.getAttribute\('href'\);/.test(viewer)
+ok('the image comes from the tile\'s own (already-sanitized) href; nothing user-written goes into innerHTML', /_photoLoad\(dlg, t\.getAttribute\('href'\),/.test(viewer)
   && /dlg\.innerHTML =\s*'<div class="ph-viewer-bar">'/.test(viewer) && !/dlg\.innerHTML[^;]*\+\s*(t\.|p\.|esc\()/.test(viewer));
 ok('"Open full size" keeps the full image one tap away, in a new tab', /class="ph-viewer-full" target="_blank" rel="noopener"/.test(viewer));
 ok('a count the screen reader hears ("2 of 3")', /aria-live="polite"/.test(viewer) && /\(_photoIdx \+ 1\) \+ ' of ' \+ tiles\.length/.test(viewer));

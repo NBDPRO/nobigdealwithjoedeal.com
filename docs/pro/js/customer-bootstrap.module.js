@@ -974,9 +974,11 @@ async function loadCustomerData(id) {
       // Audit CC: String() coerces non-string firstName before .trim().
       const custName = String(lead.firstName || '').trim();
       const suggested = window.NBDBooking.suggest(lead);
-      const initialKind = bookingOptions.some((o) => o.kind === suggested)
-        ? suggested
-        : bookingOptions[0].kind;
+      const offers = (k) => bookingOptions.some((o) => o.kind === k);
+      // The visit picked for this job last time wins (J-135 A14); the customer's page offers the same one.
+      const pickedKind = window.NBDBooking.picked(lead);
+      const initialKind = offers(pickedKind) ? pickedKind
+        : (offers(suggested) ? suggested : bookingOptions[0].kind);
 
       const smsBtn = document.getElementById('smsBookingLink');
       const smsLabel = document.getElementById('smsBookingLabel');
@@ -990,14 +992,15 @@ async function loadCustomerData(id) {
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
+      const _visitAsk = window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection';
       const ASK = {
-        inspection: 'set up a free roof inspection',
+        inspection: _visitAsk,
         question:   'answer your roofing questions on a quick 15-minute call',
         adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
         interior:   'get you an interior repair estimate',
-        lexington:  'set up a free roof inspection'
+        lexington:  _visitAsk
       };
 
       const applyBookingKind = (kind) => {
@@ -1035,7 +1038,7 @@ async function loadCustomerData(id) {
         });
         kindSel.style.display = '';
         // CSP: script-src-attr 'none' — listener, never an on* attribute.
-        kindSel.addEventListener('change', () => applyBookingKind(kindSel.value));
+        window.NBDBooking.keep(kindSel, () => window._currentLead || lead, window._customerId, applyBookingKind);
       }
 
       applyBookingKind(initialKind);
@@ -2391,6 +2394,7 @@ function _estShareTitle() {
 }
 function _estimateAlreadyOut(est) {
   const e = est || {};
+  if (e.customerHidden === true) return false;   // "Stop sharing" (customer-share-panel.js): ask before it goes out again
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
   return /^(sent|viewed|signed|accepted|approved|won)$/i.test(String(e.status || ''));
 }
@@ -2462,6 +2466,7 @@ window.shareEstimateViewLink = async function(estId) {
   try {
     await updateDoc(doc(db, 'estimates', estId), {
       sharedWithHomeowner: true,
+      customerHidden: false,
       sharedAt: serverTimestamp()
     });
   } catch (e) {
@@ -3115,9 +3120,8 @@ window.openUploadModal = function() {
   // twice: nothing sends a failed tile.
   _resetUploadQueue(true);
   // A fresh open starts the phase picker on the photo tab the rep is looking
-  // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
-  window.setUploadPhase(_defaultUploadPhase());
-  window.ScriptLoader?.loadBundle?.('photos');   // now, while there may be signal: holding a pick needs them
+  // at, else the job's stage. Mid-batch opens (above) keep it.
+  _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 };
 
@@ -3132,11 +3136,26 @@ window.openUploadModal = function() {
 const UPLOAD_PHASES = ['Before', 'During', 'After'];
 const UPLOAD_SORT_LATER = 'Sort later';
 function _defaultUploadPhase() {
-  return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
+  if (UPLOAD_PHASES.indexOf(window._photoFilter) >= 0) return window._photoFilter;
+  // A new lead's photos are Before photos (J-135, 2026-12-30). The camera's own list says which stage is which.
+  const lead = window._currentLead || {};
+  return window.PhotoEngine?._capture?.phaseForStage(lead._stageKey || lead.stage) || 'During';
+}
+let _phaseTouched = false;
+function _startUploadPhase() {
+  window.setUploadPhase(_defaultUploadPhase());
+  _phaseTouched = false;
+  // Load the photo tools now, while there may be signal: holding a pick needs them, and so does the stage above.
+  window.ScriptLoader?.loadBundle?.('photos')?.then?.(() => {
+    if (_phaseTouched || _uploadBatchRunning) return;
+    window.setUploadPhase(_defaultUploadPhase());
+    _phaseTouched = false;
+  }, () => {});
 }
 window.setUploadPhase = function(phase) {
   if (UPLOAD_PHASES.indexOf(phase) < 0 && phase !== UPLOAD_SORT_LATER) return;
   window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
+  _phaseTouched = true;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
   let btns = picker.querySelectorAll('button[data-arg]');
@@ -3302,6 +3321,8 @@ function _showStagedPhotos() {
   if (_uploadBatchRunning || !window.nbdModal) return;
   const modal = document.getElementById('uploadModal');
   if (!modal || modal.classList.contains('open')) return;
+  // Photos handed straight to the file box: openUploadModal never ran, so the phase picker was empty.
+  if (!document.querySelector('#uploadPhasePicker button')) _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 }
 
@@ -3566,7 +3587,7 @@ window.uploadPhotos = async function() {
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
   window.addEventListener('beforeunload', _photoUploadBeforeUnload);
-  let uploaded = 0, held = 0, memory = false, failed = 0, firstError = null;
+  let uploaded = 0, held = 0, already = 0, memory = false, failed = 0, firstError = null;
   let cursor = 0;
 
   const worker = async () => {
@@ -3589,7 +3610,8 @@ window.uploadPhotos = async function() {
         const r = await uploadSinglePhoto(item, i);
         item.progress = 100;
         item.done = true;
-        if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
+        if (r && r.already) already++;   // this file was here before: no second copy (J-135)
+        else if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
       } catch (error) {
         console.error('Upload error:', error);
         item.failed = true;
@@ -3625,8 +3647,8 @@ window.uploadPhotos = async function() {
   // snapshot of the queue taken BEFORE the loop, so a batch cut short still
   // toasted "✓ Uploaded 3 photos" over one saved photo.
   const attempted = uploaded + failed;
-  if (held > 0) {
-    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, memory, failed, error: firstError });
+  if (held > 0 || already > 0) {
+    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, already, memory, failed, error: firstError });
     if (window.showToast) window.showToast(m.text, m.kind);
     _resetUploadQueue(failed > 0);
     if (!failed) closeUploadModal();
@@ -3652,7 +3674,7 @@ window.uploadPhotos = async function() {
     closeUploadModal();
   }
 
-  if (uploaded > 0) {
+  if (uploaded > 0 || already > 0) {
     window.PhotoEngine?.flushUploadQueue?.({ quiet: true });   // there is signal: send anything older too
     // One shared fetch feeds both grids instead of two sequential,
     // independent getDocs() calls for the same just-uploaded lead's photos.
@@ -3919,7 +3941,8 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
+    const _o = { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules };
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, _o))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
@@ -3936,14 +3959,22 @@ window.exportCustomerEstimate = async function(estimateId) {
     // tenant: a filename with no prefix at all is a different bug, and that
     // test encodes real product behaviour. This ordering strictly improves the
     // hydrated case and never regresses the unhydrated one.
-    const _estBase = `Estimate_${custName}_${estimateId.slice(0, 6)}.pdf`;
+    // A Quick Quote's file carries its quote number, as its paper does (J-135 A11).
+    const _estNo = est.type === 'quick_quote' ? window.NBDCustomerEstimatePdf.numberOf(est).replace(/[^A-Za-z0-9-]+/g, '-').slice(0, 60) : estimateId.slice(0, 6);
+    const _estBase = `Estimate_${custName}_${_estNo}.pdf`;
     const _estSync = _isNbd ? 'NBD' : (String(_b.docPrefix || '').replace(/[^A-Za-z0-9]+/g, '') || 'Estimate');
     let _estResolved = '';
     try {
       if (window._tenantFilePrefix) _estResolved = await window._tenantFilePrefix();
     } catch (_) { _estResolved = ''; }
-    pdf.save(`${_estResolved || _estSync}_${_estBase}`);
-    if (typeof showToast === 'function') showToast('Estimate PDF exported', 'ok');
+    const _name = `${_estResolved || _estSync}_${_estBase}`;
+    pdf.save(_name);
+    // The same PDF goes in the customer's Files (J-135 A5). A failure here never costs the download.
+    if (!window.NBDEstimatePdfFile && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-pdf-file.js?v=1').catch(() => {});
+    const _file = window.NBDEstimatePdfFile;
+    const _said = _file ? _file.said(await _file.file({ pdf, est, leadId: window._customerId, filename: _name,
+      blank: () => new jsPDF('p', 'mm', 'letter'), draw: (p, now) => window.NBDCustomerEstimatePdf.draw(p, est, { ..._o, now }) })) : ['Estimate PDF exported', 'ok'];
+    if (typeof showToast === 'function') showToast(_said[0], _said[1]);
   } catch (e) {
     console.error('Estimate export failed:', e);
     if (typeof showToast === 'function') showToast('Export failed — ' + e.message, 'error');
