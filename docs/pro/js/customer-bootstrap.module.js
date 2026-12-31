@@ -3115,9 +3115,8 @@ window.openUploadModal = function() {
   // twice: nothing sends a failed tile.
   _resetUploadQueue(true);
   // A fresh open starts the phase picker on the photo tab the rep is looking
-  // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
-  window.setUploadPhase(_defaultUploadPhase());
-  window.ScriptLoader?.loadBundle?.('photos');   // now, while there may be signal: holding a pick needs them
+  // at, else the job's stage. Mid-batch opens (above) keep it.
+  _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 };
 
@@ -3132,11 +3131,26 @@ window.openUploadModal = function() {
 const UPLOAD_PHASES = ['Before', 'During', 'After'];
 const UPLOAD_SORT_LATER = 'Sort later';
 function _defaultUploadPhase() {
-  return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
+  if (UPLOAD_PHASES.indexOf(window._photoFilter) >= 0) return window._photoFilter;
+  // A new lead's photos are Before photos (J-135, 2026-12-30). The camera's own list says which stage is which.
+  const lead = window._currentLead || {};
+  return window.PhotoEngine?._capture?.phaseForStage(lead._stageKey || lead.stage) || 'During';
+}
+let _phaseTouched = false;
+function _startUploadPhase() {
+  window.setUploadPhase(_defaultUploadPhase());
+  _phaseTouched = false;
+  // Load the photo tools now, while there may be signal: holding a pick needs them, and so does the stage above.
+  window.ScriptLoader?.loadBundle?.('photos')?.then?.(() => {
+    if (_phaseTouched || _uploadBatchRunning) return;
+    window.setUploadPhase(_defaultUploadPhase());
+    _phaseTouched = false;
+  }, () => {});
 }
 window.setUploadPhase = function(phase) {
   if (UPLOAD_PHASES.indexOf(phase) < 0 && phase !== UPLOAD_SORT_LATER) return;
   window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
+  _phaseTouched = true;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
   let btns = picker.querySelectorAll('button[data-arg]');
@@ -3302,6 +3316,8 @@ function _showStagedPhotos() {
   if (_uploadBatchRunning || !window.nbdModal) return;
   const modal = document.getElementById('uploadModal');
   if (!modal || modal.classList.contains('open')) return;
+  // Photos handed straight to the file box: openUploadModal never ran, so the phase picker was empty.
+  if (!document.querySelector('#uploadPhasePicker button')) _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 }
 
@@ -3566,7 +3582,7 @@ window.uploadPhotos = async function() {
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
   window.addEventListener('beforeunload', _photoUploadBeforeUnload);
-  let uploaded = 0, held = 0, memory = false, failed = 0, firstError = null;
+  let uploaded = 0, held = 0, already = 0, memory = false, failed = 0, firstError = null;
   let cursor = 0;
 
   const worker = async () => {
@@ -3589,7 +3605,8 @@ window.uploadPhotos = async function() {
         const r = await uploadSinglePhoto(item, i);
         item.progress = 100;
         item.done = true;
-        if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
+        if (r && r.already) already++;   // this file was here before: no second copy (J-135)
+        else if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
       } catch (error) {
         console.error('Upload error:', error);
         item.failed = true;
@@ -3625,8 +3642,8 @@ window.uploadPhotos = async function() {
   // snapshot of the queue taken BEFORE the loop, so a batch cut short still
   // toasted "✓ Uploaded 3 photos" over one saved photo.
   const attempted = uploaded + failed;
-  if (held > 0) {
-    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, memory, failed, error: firstError });
+  if (held > 0 || already > 0) {
+    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, already, memory, failed, error: firstError });
     if (window.showToast) window.showToast(m.text, m.kind);
     _resetUploadQueue(failed > 0);
     if (!failed) closeUploadModal();
@@ -3652,7 +3669,7 @@ window.uploadPhotos = async function() {
     closeUploadModal();
   }
 
-  if (uploaded > 0) {
+  if (uploaded > 0 || already > 0) {
     window.PhotoEngine?.flushUploadQueue?.({ quiet: true });   // there is signal: send anything older too
     // One shared fetch feeds both grids instead of two sequential,
     // independent getDocs() calls for the same just-uploaded lead's photos.
