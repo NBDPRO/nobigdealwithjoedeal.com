@@ -36,14 +36,16 @@
 
   /* The NBD house catalog. `kind` is the stable key surfaces reason about;
    * `slug` is the cal.com event slug on the NBD account. Order is the order
-   * pickers render in. */
+   * pickers render in. The minutes are the Cal.com page's own (read there
+   * 2026-12-30: this list said 30 for a 60-minute roof visit, J-135 A17), so
+   * change them here when an event's length changes there. */
   var KINDS = [
     {
       kind: 'inspection',
       slug: 'roof-inspection',
       label: 'Free Roof Inspection',
       nbdLabel: 'Free Roof Check',
-      meta: '30 min · At the home',
+      meta: '60 min · At the home',
       blurb: 'The standard first visit — I get on the roof and check everything.'
     },
     {
@@ -59,7 +61,7 @@
       label: 'Insurance Adjuster Meeting',
       /* What a homeowner reads (portal.js). The rep's own picker keeps `label`. */
       publicLabel: 'Meeting at Your Home',
-      meta: '60 min · At the home',
+      meta: '90 min · At the home',
       blurb: 'Meet the adjuster on the roof and document the damage with them.'
     },
     {
@@ -87,7 +89,7 @@
       kind: 'lexington',
       slug: 'roof-inspection-lexington',
       label: 'Lexington & Central KY',
-      meta: '30 min · At the home',
+      meta: '60 min · At the home',
       blurb: 'Same visit, batched onto Central Kentucky days.'
     }
   ];
@@ -205,12 +207,55 @@
     return 'inspection';
   }
 
+  /* The visit the rep picked on the customer page, or '' (J-135 A14,
+   * 2026-12-30: the choice was never saved, so a reload put the roof
+   * inspection back). It is saved with the stage it was picked at. Before the
+   * estimate it holds through every stage; a visit picked before the estimate
+   * went out is over, so from there only a choice made at that stage counts.
+   * functions/portal-booking.js pickedKind is the customer page's half. */
+  function picked(lead) {
+    var l = lead || {};
+    if (!byKind(l.bookingKind)) return '';
+    if (String(l.bookingKindStage || '') === String(l.stage || '')) return l.bookingKind;
+    return suggest(l) === 'estimate' ? '' : l.bookingKind;
+  }
+
+  /* The customer page's picker: apply a choice, save it on the lead, and put
+   * the last saved one back, with words, when the save fails. */
+  function keep(sel, leadNow, leadId, apply) {
+    var saved = sel.value;
+    var say = function (m, t) { if (typeof window.showToast === 'function') window.showToast(m, t); };
+    sel.addEventListener('change', async function () {
+      var kind = sel.value, lead = leadNow() || {};
+      if (window.NBDRole && window.NBDRole.guard && !window.NBDRole.guard()) { sel.value = saved; return; }
+      apply(kind);
+      sel.disabled = true;
+      var slow = setTimeout(function () { say('Still saving that visit. Stay on this page until it says saved.', 'info'); }, 8000);
+      try {
+        var patch = { bookingKind: kind, bookingKindStage: String(lead.stage || '') };
+        await window.updateDoc(window.doc(window.db || window._db, 'leads', leadId), patch);
+        Object.assign(lead, patch);
+        saved = kind;
+        say(kind === 'adjuster' ? 'Saved. Their page offers an adjuster meeting only on an insurance job.' : 'Saved. Their page offers this visit when there is one to book.', 'success');
+      } catch (e) {
+        console.warn('[booking] visit not saved', e && e.message);
+        sel.value = saved;
+        apply(saved);
+        say('That visit didn’t save, so it’s back to the last one. Check your connection and pick it again.', 'error');
+      }
+      clearTimeout(slow);
+      sel.disabled = false;
+    });
+  }
+
   window.NBDBooking = {
     KINDS: KINDS,
     byKind: byKind,
     urlFor: urlFor,
     options: options,
     suggest: suggest,
+    picked: picked,
+    keep: keep,
     isNbdTenant: isNbdTenant
   };
 
