@@ -4626,9 +4626,9 @@ service cloud.firestore {
       // Named sets of order lines, names and quantities only. The tenant reads; the solo owner or same-company
       // staff write, the same people as the sub roster below.
       match /materialKits/{kitId} {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
