@@ -10,3 +10,10 @@
 .fx-ask { flex: 1 1 260px; min-width: 0; }
 .fx-ask .wr-btn { min-height: 44px; }
 .fx-a { margin: 10px 0 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.fx-d summary::before { content: '▸'; margin-right: 8px; }
+.fx-d[open] summary::before { content: '▾'; }
+/* On a phone every column fits, so the rate is never off the side of the screen. */
+@media (max-width: 600px) {
+  .wr-table.fx-t th, .wr-table.fx-t td { white-space: normal; padding-left: 4px; padding-right: 4px; }
+  .wr-table.fx-t thead th { letter-spacing: 0; }
+}
