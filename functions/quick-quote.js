@@ -371,7 +371,7 @@ async function actionSend(deps, decoded, body) {
   if (link && link.url && text.indexOf(link.url) === -1) {
     text += '\n\nPay by card (no fee on a debit card, ' + (model.feeCap ? 'a card processing fee of ' + QQ.fmtCents(link.feeCents) : QQ.CARD_FEE_PCT + '% card processing fee') + ' on a credit card): ' + link.url;
   }
-  checkWording(wordsOf(model) + '\n' + text + '\n' + email.subject);
+  checkWording(wordsOf(model) + '\n' + (two ? TO.mailWords(text, model) : text) + '\n' + email.subject);
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 200) : email.subject;
   checkWording(subject);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);

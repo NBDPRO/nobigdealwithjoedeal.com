@@ -94,7 +94,31 @@ const codeOf = async (p) => { try { await p; return ''; } catch (e) { return (e.
     world({ 'leads/L1': { docOverrides: { contract: { totalPrice: 9999, lineItems: [{}], startDate: 'Monday' } } } });
     await pick('b');
     ok('the next contract form does not bring back an earlier price, and keeps what else was typed', !('totalPrice' in L().docOverrides.contract) && !('lineItems' in L().docOverrides.contract) && L().docOverrides.contract.startDate === 'Monday', L().docOverrides);
+    ok('a paper that does not say when it was made counts as older than the pick', [undefined, null, 0, 'x'].every((v) => Gate.olderThanPick(E(), v)) && !Gate.olderThanPick(E(), at(DAY)) && !Gate.olderThanPick(E(), new Date(Date.now() + DAY)) && !Gate.olderThanPick(quote(), null));
     ['remote-signing.js', 'esign-envelope.js', 'deal-acceptance.js'].forEach((f) => ok(f + ' asks before it sends', /two-option-gate/.test(fs.readFileSync(fnPath(f), 'utf8'))));
+  }
+
+  // ── B2. signed on the phone, in person ───────────────────────────────────
+  {
+    const { handleInPersonSignature } = require(fnPath('in-person-signing-logic.js'));
+    const sign = async (doc) => {
+      W.docs['leads/L1/documents/d1'] = Object.assign({ type: 'contract', status: 'signed', signedAt: at(0), createdAt: at(DAY), signers: [], signedSigners: [{ role: 'homeowner' }] }, doc);
+      const moved = [];
+      let why = '';
+      try { await handleInPersonSignature(H.DB, { uid: NBD, token: { companyId: NBD } }, { leadId: 'L1', docId: 'd1' }, { recordJobEvent: async (_d, e) => { moved.push(e.event); return { moved: true }; } }); } catch (e) { why = e.message; }
+      return { moved: moved.length, why, mark: (W.docs['leads/L1/documents/d1'].evidenceRefused || { reasons: [{}] }).reasons[0].code };
+    };
+    world();
+    const before = await sign({});
+    ok('a contract signed in person before the pick does not count as signed, and the row says why', before.moved === 0 && before.why === TO.NOT_PICKED && before.mark === 'twoOptions', before);
+    world(); await pick('b');
+    const after = await sign({}), old = await sign({ createdAt: at(-DAY) }), undated = await sign({ createdAt: null });
+    ok('one made after the pick counts', after.moved === 1 && after.why === '' && !after.mark, after);
+    ok('one made before it, or with no date, does not', old.moved === 0 && old.why === Gate.OLD_PAPER && undated.moved === 0 && undated.why === Gate.OLD_PAPER, [old, undated]);
+    W.docs['leads/L1'] = Object.assign({}, L(), { primaryEstimateId: '' });
+    ok('…also when the picked quote is not the main one', (await sign({ createdAt: at(-DAY) })).why === Gate.OLD_PAPER && (await sign({})).moved === 1);
+    world({ 'estimates/q1': null, 'estimates/plain': { userId: NBD, companyId: NBD, leadId: 'L1', grandTotal: 800 }, 'leads/L1': { primaryEstimateId: 'plain' } });
+    ok('an ordinary one-price job is signed as it always was', (await sign({ createdAt: null })).moved === 1);
   }
 
   // ── C. who, when ─────────────────────────────────────────────────────────
@@ -192,6 +216,7 @@ const codeOf = async (p) => { try { await p; return ''; } catch (e) { return (e.
     const r = await send({ patch });
     ok('it goes out with both prices, the customer\'s own link and the PDF', r.code === '' && r.sent.length === 1 && ['$9,000.00', '$1,200.00', 'https://example.com/page?token=T&estimateId=q1', 'It isn\u2019t a signature or a payment'].every((s) => r.sent[0].text.includes(s)) && r.sent[0].attachments.length === 1, r);
     ok('…the link is good to the last day of the quote, and the page opens', r.asked[0] && r.asked[0].validThrough === day(30) && E().sharedWithHomeowner === true && E().status === 'Sent');
+    ok('…and it signs off Joe Deal, No Big Deal Home Solutions', /\nJoe Deal\nNo Big Deal Home Solutions\n/.test(r.sent[0].text) && !/Owner/.test(r.sent[0].text), r.sent[0].text);
     const none = await send({ patch, noPage: true });
     ok('no link, no email', none.code === 'no_page' && none.sent.length === 0 && E().status === 'Draft', none);
     const off = await send({ patch: Object.assign({ ['feature_flags/' + NBD]: { quickQuoteTwoOptions: false } }, patch) });
