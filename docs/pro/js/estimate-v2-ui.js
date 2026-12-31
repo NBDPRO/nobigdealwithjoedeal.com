@@ -8993,11 +8993,11 @@
       finally { if (theirs) window._editingEstimateId = theirs; }
 
       if (savedId) {
+        if (payload.taxToConfirm === true) state.measurements.taxHeld = true;   // corrected without closing it: _stateTax
         // Expose the id so sendForSignature() can send THIS estimate (the
         // server builds the contract from the saved doc).
         window._v2SavedEstimateId = savedId;
         _savedIdOut = savedId;
-        if (payload.taxToConfirm === true) state.measurements.taxHeld = true;   // corrected without closing it: _stateTax
         await _rememberSaved(savedId);
         _applySaveCopyGate();
         // F7: saved estimate → draft is obsolete.
