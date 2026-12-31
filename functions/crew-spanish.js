@@ -7,7 +7,8 @@
  * does not know stays in English only and is listed for the office. Nothing is
  * guessed: a work or material line must match a known name from start to end, so
  * a typed line like "Do not remove the step flashing" is never half translated.
- * Typed notes (access, notes, scope) are never translated.
+ * Typed notes (access, notes, scope) are never translated here. With the crewNoteTranslate flag on (default off),
+ * crew-note-es.js can put a checked machine translation under them, marked as one.
  *
  * THE WORDS ARE UNCHECKED until a fluent speaker has read them. Until the company
  * marks this VERSION as read (Settings, companyProfile.crewSpanish), the Spanish is
@@ -220,10 +221,13 @@
     return { line, missing: true };
   }
 
-  /** The job sheet with Spanish under the English. */
-  function withSpanish(text, checked) {
+  /** The job sheet with Spanish under the English. typed(line) → a typed line's machine translation, or ''. */
+  function withSpanish(text, checked, typed) {
     const out = [];
-    String(text || '').split('\n').forEach((l) => { const r = read(l); out.push(r.line); if (r.es) out.push('   ' + r.es); });
+    String(text || '').split('\n').forEach((l) => { const r = read(l); out.push(r.line); if (r.es) out.push('   ' + r.es);
+      const mt = r.missing && typed ? typed(l) : '';
+      if (mt) out.push('   (machine translation) ' + mt);
+    });
     return (checked ? '' : UNCHECKED + '\n') + out.join('\n') + '\n\n' + FOLLOW;
   }
   /** The lines the crew will see in English only. */
@@ -231,7 +235,7 @@
 
   const isChecked = (profile) => !!(profile && profile.crewSpanish && Number(profile.crewSpanish.version) === VERSION);
   /** What goes to the crew: Spanish only once this version of the words has been read. */
-  const outgoing = (text, profile) => (isChecked(profile) ? withSpanish(text, true) : String(text || ''));
+  const outgoing = (text, profile, typed) => (isChecked(profile) ? withSpanish(text, true, typed) : String(text || ''));
 
   /** Every word a fluent speaker reads, as plain text. */
   function wordList() {
@@ -252,16 +256,25 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, k) => { if (typeof root.showToast === 'function') root.showToast(m, k); };
 
+  // The typed notes' machine translation (crew-note-es.js): fetched only with its flag on (default off).
+  function typedNotes() {
+    if (!(root.NBDFlags && root.NBDFlags.enabled('crewNoteTranslate'))) return null;
+    if (!root.NBDCrewNoteEs && root.ScriptLoader) root.ScriptLoader.load('/pro/js/crew-note-es.js?v=1');
+    return root.NBDCrewNoteEs || null;
+  }
+
   /** Under the job sheet preview (production.js): what the crew gets, and what has no Spanish. */
   function previewNote(text) {
-    const missing = englishOnly(text), done = isChecked(root._companyProfile);
+    const mt = typedNotes(), raw = mt ? String(text || '').split('\n').filter((l) => read(l).missing && !mt.of(l)) : [];
+    const missing = mt ? englishOnly(raw.join('\n')) : englishOnly(text), done = isChecked(root._companyProfile);
     return (done ? '' : '<div class="pr-warn">Spanish is on for this crew, but nobody fluent has read the words yet. Until the words are marked as read in Settings, this goes out in English only.</div>')
       + (missing.length ? '<div class="pr-muted">These lines stay in English only: ' + esc(missing.join('; ').slice(0, 600)) + '</div>' : '')
-      + (done ? '' : '<details><summary>See the Spanish copy</summary><pre class="pr-sheet">' + esc(withSpanish(text, false)) + '</pre></details>');
+      + (mt ? mt.controls(raw) : '')
+      + (done ? '' : '<details><summary>See the Spanish copy</summary><pre class="pr-sheet">' + esc(withSpanish(text, false, mt && mt.of)) + '</pre></details>');
   }
 
   /** The sheet as it goes out, and the note under its preview (production.js). */
-  const sheet = (text) => ({ text: outgoing(text, root._companyProfile), note: previewNote(text) });
+  const sheet = (text) => { const mt = typedNotes(); return { text: outgoing(text, root._companyProfile, mt && mt.of), note: previewNote(text) }; };
 
   // ── Settings › Company Profile › "Crew sheets in Spanish" ─────────────────
   /** The owner (solo, or the company keyed by their uid) or a company admin: the companyProfile writers. */

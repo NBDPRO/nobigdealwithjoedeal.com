@@ -67,6 +67,8 @@ html.cfe .container > .cfe-tree {
 .cfe-row:hover { background: color-mix(in srgb, var(--t) 7%, transparent); }
 .cfe-row.is-on { background: color-mix(in srgb, var(--orange) 20%, transparent); }
 .cfe-row.is-on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--orange); }
+.cfe-sub { min-height: 36px; padding-left: 28px; font-weight: 500; }
+.cfe-new { width: 100%; border: 0; background: transparent; color: var(--m); font-family: 'Barlow', sans-serif; text-align: left; cursor: pointer; }
 .cfe-row .cfe-ico { color: var(--m); display: inline-flex; }
 .cfe-row.is-on .cfe-ico { color: var(--t); }
 .cfe-lab { flex: 1 1 auto; min-width: 0; }
@@ -81,8 +83,83 @@ html.cfe .container > .cfe-head { display: flex; flex-wrap: wrap; align-items: f
 .cfe-acts .btn { min-height: 44px; }
 html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: var(--m); }
 .cfe-shade { display: none; }
-:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
-.cfe-row:focus-visible { outline-offset: -2px; }
+
+/* ── Files: the list, and the preview beside it ──────────────────────── */
+html.cfe .container > .cfe-files { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 24px; align-items: start; padding-bottom: 40px; font-size: 14px; }
+html.cfe .container:has(> .cfe-files:not([hidden])) > .cfe-head { max-width: none; }      /* its button ends where the preview does */
+html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display: none !important; }
+.cfe-only { display: flex; gap: 8px; margin-bottom: 12px; }
+.cfe-only .ui-chip { min-height: 40px; }
+.cfe-only .ui-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--orange) 26%, transparent); border-color: var(--orange); }
+.cfe-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ui-line-divider, var(--br)); }
+.cfe-list > li { border-bottom: 1px solid var(--ui-line-divider, var(--br)); }
+.cfe-file { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: transparent; color: var(--t); font: 400 14px/1.4 'Barlow', sans-serif; text-align: left; cursor: pointer; }
+.cfe-file:hover { background: color-mix(in srgb, var(--t) 6%, transparent); }
+.cfe-file.is-on { background: color-mix(in srgb, var(--orange) 16%, transparent); }
+.cfe-thumb { flex: 0 0 44px; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--ui-radius-sm, 6px); background: var(--s2); color: var(--m); }
+.cfe-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cfe-file-mid { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.cfe-file-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cfe-file-sub { font-size: 13px; color: var(--m); }
+.cfe-file-needs { margin: 0; font-size: 13px; font-weight: 600; color: var(--ui-warn-text, var(--t)); }
+.cfe-badge { flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-xs, 4px); font: 700 12px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: var(--t); }
+.cfe-badge.is-shared { border-color: transparent; background: color-mix(in srgb, var(--green) 24%, transparent); }
+.cfe-find { margin-bottom: 12px; }
+.cfe-ask { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 400 16px/1.2 'Barlow', sans-serif; }
+.cfe-ask::placeholder { color: var(--m); opacity: 1; }
+.cfe-ask::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.4); cursor: pointer; }      /* the browser draws it blue */
+.cfe-told { display: block; margin-top: 6px; font-size: 13px; color: var(--m); }
+.cfe-told:empty { margin: 0; }
+.cfe-file-hit { font-size: 13px; color: var(--m); overflow-wrap: anywhere; }
+.cfe-file-hit mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--orange) 34%, transparent); color: var(--t); }
+.cfe-wide { min-height: 44px; }
+.cfe-cuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cfe-cut { flex: 0 1 auto; max-width: 180px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 600 14px/1.2 'Barlow', sans-serif; }
+.cfe-look { display: flex; gap: 8px; margin-left: auto; }
+.cfe-look .ui-chip { min-height: 40px; }
+.cfe-look .ui-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--orange) 26%, transparent); border-color: var(--orange); }
+.cfe-list.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; border-top: 0; }
+.cfe-list.is-grid > li { border-bottom: 0; min-width: 0; }
+.is-grid .cfe-file { position: relative; height: 100%; flex-direction: column; align-items: stretch; gap: 8px; padding: 6px; border-radius: var(--ui-radius-md, 8px); }
+.is-grid .cfe-thumb { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.is-grid .cfe-file-name { font-size: 14px; }
+.is-grid .cfe-badge { position: absolute; left: 12px; top: 12px; background: var(--s); }
+.is-grid .cfe-badge.is-shared { background: color-mix(in srgb, var(--green) 40%, var(--s)); }
+.cfe-more { width: 100%; min-height: 44px; margin-top: 12px; }
+.cfe-empty { padding: 24px 0; color: var(--m); }
+.cfe-pre { position: sticky; top: calc(var(--cfe-pin, 72px) + 16px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - var(--cfe-pin, 72px) - 32px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 14px; align-content: start; padding: 16px; border: 1px solid var(--ui-line-divider, var(--br)); border-radius: var(--ui-radius-lg, 12px); background: var(--s); }
+.cfe-pre-none, .cfe-nopre { margin: 0; padding: 28px 12px; text-align: center; color: var(--m); }
+.cfe-pre-top { display: flex; align-items: flex-start; gap: 12px; }
+.cfe-pre-name { flex: 1 1 auto; min-width: 0; margin: 0; font: 700 20px/1.2 'Barlow Condensed', sans-serif; color: var(--t); overflow-wrap: anywhere; }
+.cfe-pre-x { display: none; }
+.cfe-pre-look { border-radius: var(--ui-radius-md, 8px); background: var(--s2); overflow: hidden; }
+.cfe-frame { display: block; width: 100%; height: min(56vh, 520px); border: 0; background: white; }
+.cfe-pic { display: block; width: 100%; max-height: 56vh; object-fit: contain; }
+.cfe-tape { font-size: 13px; color: var(--m); }
+.cfe-tape:empty { display: none; }
+.cfe-tape audio { display: block; width: 100%; }
+.cfe-heard { padding: 14px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.cfe-heard-h { margin: 16px 0 4px; font-size: 13px; color: var(--m); }
+.cfe-heard-h:first-child { margin-top: 0; }
+.cfe-heard p { margin: 0; }
+.cfe-heard ul { margin: 0; padding-left: 18px; }
+.cfe-words { white-space: pre-wrap; }
+.cfe-note { padding: 14px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cfe-pre-foot { display: grid; gap: 14px; }
+.cfe-pre-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfe-act.cfe-act { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; font-size: 13px; text-decoration: none; }
+.cfe-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
+.cfe-facts dt { color: var(--m); }
+.cfe-facts dd { margin: 0; color: var(--t); overflow-wrap: anywhere; }
+.cfe-move { display: grid; gap: 6px; font-size: 13px; color: var(--m); }
+.cfe-move-to { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 600 16px/1.2 'Barlow', sans-serif; }
+.cfe-move-to:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
+.cfe-share { padding-top: 14px; border-top: 1px solid var(--ui-line-divider, var(--br)); }
+.cfe-share-line { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--m); }
+.cfe-share-line:last-child { margin-bottom: 0; }
+html.nbd-role-viewer .cfe-share .cfe-act { display: none; }
+:is(.cfe-back, .cfe-row, .cfe-pill, .cfe-x, .cfe-item, .cfe-tool, .cfe-up > summary, .cfe-only .ui-chip, .cfe-look .ui-chip, .cfe-cut, .cfe-ask, .cfe-more, .cfe-wide, .cfe-act):focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: 2px; }
+.cfe-row:focus-visible, .cfe-file:focus-visible { outline: 2px solid var(--ui-focus, var(--orange)); outline-offset: -2px; }
 
 @media (max-width: 1180px) and (min-width: 821px) {
   html.cfe .container { grid-template-columns: 216px minmax(0, 1fr); }
@@ -90,6 +167,22 @@ html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: 
   .cfe-up > .cfe-tool > span { display: inline !important; }
 }
 
+/* ── Under 1181px the preview is a sheet over the list ─────────────────── */
+.cfe-x { width: 44px; height: 44px; flex: 0 0 44px; align-items: center; justify-content: center; border: 0; border-radius: var(--ui-radius-md, 8px); background: transparent; color: var(--t); cursor: pointer; }
+@media (max-width: 1180px) {
+  html.cfe .container > .cfe-files { display: block; }
+  .cfe-pre { display: none; }
+  html.cfe-sheet .cfe-pre {
+    display: grid; position: fixed; z-index: calc(var(--z-overlay, 10000) - 2); top: 0; right: 0; bottom: 0; left: 0; margin-left: auto; width: 100%; max-width: 520px; max-height: none; border: 0; border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px)); box-shadow: var(--ui-elev-3, none);
+  }
+  html.cfe-sheet body { overflow: hidden; }
+  /* The sample account's strip drops into room kept for it, as under the folder drawer below. */
+  html.nbd-demo.cfe-sheet body .nbd-demo-strip { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  html.nbd-demo.cfe-sheet .cfe-pre { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .cfe-pre-x { display: inline-flex; order: 3; margin: -8px -8px 0 0; }
+  .cfe-pre-top { position: sticky; top: calc(-12px - env(safe-area-inset-top, 0px)); z-index: 1; margin: -12px -16px 0; padding: 12px 16px; background: var(--s); }
+}
 /* ── Phone and small tablet ──────────────────────────────────────────── */
 @media (max-width: 820px) {
   html.cfe .container { display: block; padding: 0 0 12px; }
@@ -121,8 +214,17 @@ html.cfe .container > .cfe-none { padding: 20px 0 40px; font-size: 14px; color: 
   html.cfe-drawer .container > .cfe-tree { transform: none; visibility: visible; transition: transform var(--ui-dur-sheet, 300ms) var(--ui-ease-enter, ease-out), visibility 0s; }
   .cfe-tree-top { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px 10px; }
   .cfe-tree-top + .cfe-gh { margin-top: 8px; }
-  .cfe-x { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ui-radius-md, 8px); background: transparent; color: var(--t); cursor: pointer; }
+  .cfe-tree .cfe-x { display: inline-flex; }
   .cfe-row { min-height: 48px; font-size: 15px; }
+  .cfe-sub { min-height: 44px; }
+  .cfe-file { padding: 10px 0; }
+  .cfe-only .ui-chip, .cfe-look .ui-chip { min-height: 44px; }
+  .cfe-cut { min-height: 44px; font-size: 16px; flex: 1 1 130px; }
+  .cfe-look { flex: 1 1 100%; margin-left: 0; }
+  .cfe-list.is-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .is-grid .cfe-file { padding: 0 0 8px; }
+  .is-grid .cfe-badge { left: 6px; top: 6px; }
+  html.cfe-sheet .cfe-pre { max-width: none; }
   html.cfe-drawer .cfe-shade { display: block; position: fixed; inset: 0; z-index: calc(var(--z-overlay, 10000) - 1); background: color-mix(in srgb, var(--bg) 40%, rgba(0, 0, 0, .55)); }
   html.cfe-drawer body { overflow: hidden; }
   /* The sample account's strip (demo-mode.css) floats over everything: it goes to the very bottom, in room kept for it. */
