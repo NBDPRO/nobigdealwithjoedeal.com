@@ -119,7 +119,10 @@
   // `buyCosts` (2026-12-27): what the company really pays per unit for one estimate
   // line's material, keyed by the line's code. It feeds the margin and nothing else:
   // xactCosts sets the customer's price too (cost x markup), this one never does.
-  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates', 'subRates', 'buyCosts'];
+  // `gutterSubPlus` (2026-12-30, J-133): full gutter jobs hung by a hired crew. Per item, what
+  // the company charges and what the crew charges it, both private; never the repair prices,
+  // which stay in jtRetail and jtCosts. gutter-sub-plus.js reads it, only while its flag is on.
+  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates', 'subRates', 'buyCosts', 'gutterSubPlus'];
   const hasAnyMap = function (o) {
     return !!o && typeof o === 'object' &&
       BOOK_MAPS.some(function (f) { return o[f] && typeof o[f] === 'object'; });
@@ -169,6 +172,19 @@
     ['boot', 'Pipe boots past the first 4', 'each'], ['wall', 'Roof-to-wall counterflashing', 'LF'], ['ridge', 'Ridge vent cut-in', 'LF'],
     ['flat', 'Low-slope or flat tie-in', 'SQ'], ['dish', 'Satellite dish removal', 'each'], ['gutter', 'Gutter detach and reset', 'LF'],
   ];
+
+  // Full gutter jobs: [key, name, unit, the company supplies the material too]. Names only.
+  const GUTTER_LINES = [
+    ['gutter5Lf', '5-inch gutter', 'LF'], ['downspout23Lf', '2x3 downspout', 'LF'], ['elbow23Each', '2x3 elbow', 'EA'],
+    ['gutter6Lf', '6-inch gutter', 'LF'], ['downspout34Lf', '3x4 downspout', 'LF'], ['elbow34Each', '3x4 elbow', 'EA'],
+    ['trexLf', 'Alu-Rex T-Rex guard', 'LF'], ['doubleProLf', 'Alu-Rex Double Pro guard', 'LF'], ['drainAdapterEach', 'Underground drain adapter', 'EA'],
+    ['gutter7Lf', '7-inch gutter', 'LF'], ['downspout45Lf', '4x5 downspout', 'LF'], ['elbow45Each', '4x5 elbow', 'EA'],
+    ['fasciaUnprimedLf', 'Fascia board, not primed', 'LF'], ['fasciaPrimedLf', 'Fascia board, primed', 'LF'],
+    ['metalWrapLaborLf', 'Metal wrap, labor only', 'LF', true], ['soffitLaborLf', 'Soffit, labor only', 'LF', true]
+  ];
+  const GUTTER_RULES = ['lfPerDrop1', 'lfPerDrop2', 'elbowsPerDrop'];
+  const GUTTER_TARGETS = ['netPct', 'leadPct', 'overheadPct'];
+  const GUTTER_NOTES = ['source', 'asOf', 'review'];
 
   function readRates(field, keys) {
     const map = book && book[field];
@@ -871,6 +887,56 @@
      * without write permission, like every other write here.
      */
     recordCrewDayRates: function (rates) { return writeRates('crewDayRates', CREW_RATE_KEYS, rates); },
+
+    /**
+     * Full gutter jobs (J-133): { sell: { key: dollars }, cost: { key: dollars }, rules, targets,
+     * notes }, each figure present only when set. Private: never on customer paper.
+     */
+    GUTTER_LINES: GUTTER_LINES,
+    gutterSubPlus: function () {
+      const map = (book && book.gutterSubPlus) || {}, out = { sell: {}, cost: {}, rules: {}, targets: {}, notes: {} };
+      GUTTER_LINES.forEach(function (l) {
+        const e = map[l[0]];
+        if (!e || typeof e !== 'object') return;
+        ['sell', 'cost'].forEach(function (k) { const v = cleanRetail(e[k]); if (v !== null && v > 0) out[k][l[0]] = v; });
+      });
+      const nums = function (part, keys) { keys.forEach(function (k) { const v = cleanRetail(map[part] && map[part][k]); if (v !== null && v > 0) out[part][k] = v; }); };
+      nums('rules', GUTTER_RULES); nums('targets', GUTTER_TARGETS);
+      GUTTER_NOTES.forEach(function (k) { const v = map.notes && map.notes[k]; if (typeof v === 'string' && v) out.notes[k] = v.slice(0, 120); });
+      return out;
+    },
+    /**
+     * Save some of it: { sell, cost, rules, targets, notes }, null clears a figure. Only the
+     * items named are written, each whole, so nothing else in the book moves. Resolves false
+     * for a caller without write permission.
+     */
+    recordGutterSubPlus: function (patch) {
+      patch = patch || {};
+      const now = window.NBDCatalogCosts.gutterSubPlus(), entries = {}, has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
+      GUTTER_LINES.forEach(function (l) {
+        const id = l[0];
+        if (!has(patch.sell, id) && !has(patch.cost, id)) return;
+        const e = {};
+        ['sell', 'cost'].forEach(function (k) {
+          const v = has(patch[k], id) ? cleanRetail(patch[k][id]) : cleanRetail(now[k][id]);
+          if (v !== null && v > 0) e[k] = v;
+        });
+        entries[id] = Object.keys(e).length ? Object.assign(e, { unit: l[2] }, l[3] ? { companySupplies: true } : {}) : null;
+      });
+      [['rules', GUTTER_RULES], ['targets', GUTTER_TARGETS]].forEach(function (g) {
+        if (!patch[g[0]]) return;
+        const e = {};
+        g[1].forEach(function (k) { const v = cleanRetail(has(patch[g[0]], k) ? patch[g[0]][k] : now[g[0]][k]); if (v !== null && v > 0) e[k] = v; });
+        entries[g[0]] = Object.keys(e).length ? e : null;
+      });
+      if (patch.notes) {
+        const e = Object.assign({}, now.notes);
+        GUTTER_NOTES.forEach(function (k) { if (has(patch.notes, k)) { const v = String(patch.notes[k] || '').trim().slice(0, 120); if (v) e[k] = v; else delete e[k]; } });
+        entries.notes = Object.keys(e).length ? e : null;
+      }
+      if (!Object.keys(entries).length) return Promise.resolve(false);
+      return writeEntries('gutterSubPlus', entries).then(function (ok) { if (ok) pushToJobTemplates(book); return ok; });
+    },
 
     /**
      * One xactimate line item's tenant-owned cost, keyed by its catalog code

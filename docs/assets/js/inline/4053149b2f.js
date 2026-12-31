@@ -139,7 +139,7 @@ const PRICING = {
 };
 // The one storm-damage line, shown wherever another service shows a range.
 const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free roof check and I\'ll document the damage.';
-const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
+const STORM_PRICE_HTML = 'Free Roof Check <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
 // A roof replacement under 20 squares is at least this much, before tax: the same figure the

@@ -1001,6 +1001,7 @@
 
   function findLineForItem(it, choice, map, garage) {
     if (!it) return null;
+    if (it.wholeJob) return map[it.wholeJob] || null;   // its line says the size of this job (repair-prices.js)
     if (it.custom) {
       var nm = String(it.custom.name || '').trim().toLowerCase();
       return map['name:' + nm] || null;
@@ -3973,7 +3974,7 @@
       // 2026-11-14 review M2) — mark it shared before handing the link out,
       // or the customer would get "Estimate not available".
       try {
-        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, sharedAt: window.serverTimestamp() });
+        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, customerHidden: false, sharedAt: window.serverTimestamp() });
       } catch (e) { toast('Could not share the estimate — try again', 'error'); return; }
 
       var shared = false;

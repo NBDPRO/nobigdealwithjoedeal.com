@@ -34,11 +34,10 @@ const est = (code, desc, o) => Object.assign({ id: 'E1', leadId: 'L1', builder: 
 const HELD = { 'the contractor\'s choice': est('RFG 240-ARCH', NEW), 'a named shingle printed as the contractor\'s choice': est('RFG 240-GAF-NS', NEW), 'no shingle named': est('', 'Roofing system'),
   'the contractor\'s choice under another package': est('RFG 240-ARCH', NEW, { tier: 'better', selectedTier: 'better' }) };
 const FREE = { 'a saved Economy quote on Heritage': est('RFG 240-TAMKO-HERITAGE', OLD), 'Preferred': est('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', { tier: 'better', selectedTier: 'better' }),
-  'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }), 'a metal roof': est('RFG METAL-SS', 'Standing Seam Metal'),
-  'a gutter template job': est('', '', { builder: 'template', sourceTemplates: ['g'], tierApplies: false, warrantyKind: 'gutter', rows: [row('GTR 5K-AL', 'Seamless gutters')] }),
-  'gutters at one flat price': est('SVC 1', 'New gutters', { rows: [row('SVC 1', 'New gutters')] }) };
+  'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }) };
 const two = (a, b, o) => est('', '', Object.assign({ rows: [a, b] }, o)), CUSTOM = 'Complete roof replacement with new architectural shingles';
-// Lincoln, 2026-12-30: a gutter line let a whole Economy roof out. Nothing exempts a builder quote but a named maker.
+// Lincoln, 2026-12-30: a gutter line let a whole Economy roof out. Dec 31: other roofing words
+// got past each list of words, so nothing exempts an Economy quote now but a named maker or a repair.
 HELD['gutters with a custom roof line'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('CUSTOM-1', CUSTOM));
 HELD['soffit with a custom roof line'] = two(row('SFT VNL-S', 'Vinyl soffit'), row('CUSTOM-1', CUSTOM));
 HELD['gutters with a roof line under an unusual code'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('ZZZ 9', 'New roof'));
@@ -47,6 +46,16 @@ HELD['builder gutters alone'] = est('', '', { rows: [row('GTR 5K-AL', 'Seamless 
 HELD['a whole roof at one flat price'] = est('', '', { rows: [row('SVC 1', 'Complete roof replacement')] });
 HELD['a gutter template job with a roof added'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('', 'Complete roof replacement'), { builder: 'template', sourceTemplates: ['g'], tierApplies: false, warrantyKind: 'gutter' });
 HELD['a roof and gutters from templates, no maker'] = two(row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters'), { builder: 'template', sourceTemplates: ['r', 'g'], tierApplies: true, warrantyKind: 'mixed', warrantyParts: [{ kind: 'roof', name: 'Roof' }, { kind: 'gutter', name: 'Gutters' }] });
+const SIDING = { builder: 'template', sourceTemplates: ['jt_ex_siding_whole_house'], tierApplies: false, warrantyKind: 'siding', warrantyParts: [{ kind: 'siding', name: 'Siding' }], warrantyPackage: 'standard' };
+['Reroof', 'Tear off and haul away', 'Asphalt, 30 SQ', 'Architectural, 30 SQ', '3-tab', 'Underlayment', 'Decking'].forEach((t) => {
+  HELD['one flat price: ' + t] = est('SVC 1', t, { rows: [row('SVC 1', t)] });
+  HELD['a gutter template job with ' + t] = two(row('GTR 5K-AL', 'Seamless gutters'), row('', t), { builder: 'template', sourceTemplates: ['g'], tierApplies: false, warrantyKind: 'gutter' });
+  HELD['a siding template job with ' + t] = two(row('JT JT-EX-SIDING-WHOLE-HOUSE-4', 'Vinyl starter strip'), row('', t), SIDING);
+});
+HELD['a siding template job with a catalog shingle line'] = two(row('JT JT-EX-SIDING-WHOLE-HOUSE-4', 'Vinyl starter strip'), row('RFG 240', 'Architectural 30yr'), SIDING);
+HELD['a metal roof with custom shingles on the garage'] = two(row('RFG METAL-SS', 'Standing Seam Metal'), row('CUSTOM-1', 'Install architectural shingles on garage'));
+HELD['a metal roof picked as Economy in the builder'] = est('RFG METAL-SS', 'Standing Seam Metal');
+HELD['an Economy Quick Quote made from a template'] = est('', 'Full roof', { tier: undefined, selectedTier: undefined, type: 'quick_quote', quickQuote: { paper: { tier: 'Economy' } } });
 HELD['gutters with a roof that names no maker'] = est('', 'Roofing system', { rows: [row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters')] });
 HELD['gutters with a tear-off and no roof line'] = est('LAB TO1', 'Tear off', { rows: [row('LAB TO1', 'Tear off'), row('GTR 5K-AL', 'Seamless gutters')] });
 
@@ -76,13 +85,20 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   console.log('\nThe rule');
   const CER = page().win.NBDCustomerEstimateRows;
   Object.keys(HELD).forEach((k) => ok('held: ' + k, CER.economyPaperHold(HELD[k]) === HOLD, CER.economyPaperHold(HELD[k])));
+  // A gutter, siding, metal or flat-roof job from a template never carries a package, so it is never held.
+  const jt = page(); ['roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'estimate-builder-v2.js', 'job-templates-data.js', 'job-templates.js'].forEach((f) => { try { vm.runInContext(read('docs/pro/js/' + f), jt.sb, { filename: f }); } catch (e) { ok(f + ' loads', false, e.message); } });
+  for (const id of ['jt_gi_k5_seamless_full', 'jt_ex_siding_whole_house', 'jt_sp_standing_seam_full', 'jt_sp_modbit_lowslope']) {
+    const JT = jt.win.JobTemplates, res = JT.resolveSelection([{ templateId: id }], { tier: 'economy', jobMode: 'cash', measurements: { rawSqft: 2400, pitch: 6, ridgeLf: 40, eaveLf: 120, rakeLf: 60, pipes: 3, stories: 1, tearOffLayers: 1 } });
+    const saved = JT.buildEstimatePayload(res, { name: 'T' });
+    ok('not held, though Economy was picked before it: template ' + id, res.lines.length > 2 && !saved.tier && CER.economyPaperHold(Object.assign({}, saved)) === '', [saved.tier, saved.selectedTier]);
+  }
   Object.keys(FREE).forEach((k) => ok('not held: ' + k, CER.economyPaperHold(FREE[k]) === '', CER.economyPaperHold(FREE[k])));
   ok('another company is never held', Object.keys(HELD).every((k) => page(true).win.NBDCustomerEstimateRows.economyPaperHold(HELD[k]) === ''));
   ok('the server has the same rule', read('docs/pro/js/customer-estimate-rows.js') === read('functions/customer-estimate-rows.js') && require(path.join(FN, 'customer-estimate-rows.js')).economyPaperHold(HELD['the contractor\'s choice']) === HOLD);
 
   console.log('\nThe document generator');
   for (const type of ['contract', 'warranty_certificate']) {
-    for (const k of Object.keys(HELD)) {
+    for (const k of Object.keys(HELD).filter((x) => HELD[x].tier)) {   // a Quick Quote's package reaches it from the form
       const p = page(); await p.G.generate(type, data(HELD[k]));
       ok(type + ' is not made: ' + k, p.made.length === 0 && p.opened.length === 0 && p.said.join() === HOLD, [p.made.length, p.said]);
     }

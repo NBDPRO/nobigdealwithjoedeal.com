@@ -127,13 +127,15 @@ function signedVia(a) {
  * @param {object[]} estimates newest first, tenant-filtered, not deleted
  * @param {function} isShared the portal's "the rep meant this to be seen" test
  * @param {object[]} deals this lead's deal rooms, tenant-filtered
+ * @param {string} [primaryId] the lead's primaryEstimateId: once shared, it is the one the rep runs the job on,
+ *   whichever was written last (J-135 A2, 2026-12-30). Never shown because it is primary: only if shared.
  */
-function pickPortalEstimate(estimates, isShared, deals) {
+function pickPortalEstimate(estimates, isShared, deals, primaryId) {
   const list = (Array.isArray(estimates) ? estimates : []).filter(isShared);
   const acceptedFor = (Array.isArray(deals) ? deals : []).filter(dealIsAccepted).map((d) => d.estimateId).filter(Boolean);
   const live = (e) => estimateIsSigned(e) || acceptedFor.indexOf(e.id) !== -1
     || e.signatureStatus === 'sent' || e.signatureStatus === 'viewed';
-  return list.find(live) || list[0] || null;
+  return list.find(live) || (primaryId && list.find((e) => e.id === primaryId)) || list[0] || null;
 }
 
 const _msOf = (v) => {
@@ -353,7 +355,7 @@ function portalUrlFor(tokens, leadId, ownerUid, nowMs) {
 }
 
 module.exports = {
-  DONE_DEAL_STATUSES,
+  isContractEnvelope, DONE_DEAL_STATUSES,
   ALREADY_SIGNED_MSG,
   estimateIsSigned,
   jobIsSigned,

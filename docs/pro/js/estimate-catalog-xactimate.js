@@ -911,7 +911,7 @@
       tier:'any', reason:'Metal panel installation labor.',
       tags:['labor','install','metal','labor-only'] });
   A({ code:'LAB INST-MB', name:'Install Modified Bitumen (Labor Only)', sub:'labor-install', cat:'labor', unit:'SQ', mat:0, lab:185,
-      tier:'any', reason:'Modified bitumen torch-applied installation.',
+      tier:'any', reason:'Self-adhered modified bitumen installation.',
       tags:['labor','install','modified-bitumen','labor-only'] });
   A({ code:'LAB INST-IWS', name:'Install Ice & Water Shield (Labor Only)', sub:'labor-install', cat:'labor', unit:'SQ', mat:0, lab:22,
       tier:'any', reason:'Ice & water shield installation labor.',

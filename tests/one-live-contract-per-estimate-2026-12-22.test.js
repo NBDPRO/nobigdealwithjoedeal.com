@@ -334,7 +334,8 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
     w.seedEnvelope('ENVOLD01', 10000, NOW - 90 * MIN);
     w.seedLink('LINKNEW00001', 12000, NOW - 30 * MIN);
     const col = w.db.collection;
-    w.db.collection = (c) => { if (c === 'esign_envelopes') throw new Error('unavailable'); return col(c); };
+    let reads = 0;   // the signature itself reads them first (signed-work.js, 2026-12-30); the retire comes after
+    w.db.collection = (c) => { if (c === 'esign_envelopes' && ++reads > 1) throw new Error('unavailable'); return col(c); };
     const r = await w.signLink('LINKNEW00001');
     ok('a failure to retire does not fail the signature', r.statusCode === 200 && r.body.ok === true && w.link('LINKNEW00001').status === 'signed' && cents(w) === 1200000, JSON.stringify(r.body));
     ok('... and it is logged', w.logs().some((l) => l[0] === 'warn' && /could not retire an older envelope/.test(l[1])));

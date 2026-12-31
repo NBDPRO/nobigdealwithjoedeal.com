@@ -300,6 +300,7 @@
     'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
     'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
     'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
+    'bookingKind', 'bookingKindStage',
     'installCompletedAt', 'warrantyReg',
     'externalInvoice',
   ];

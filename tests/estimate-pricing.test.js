@@ -211,12 +211,12 @@ test('calcDeposit: zero/negative total returns all zeros', () => {
   const b = EBv2.calcDeposit(-100, 'cash');
   eq(b.amount, 0); eq(b.pct, 0); eq(b.remainder, 0);
 });
-test('calcDeposit: amount rounds to nearest $25', () => {
-  // $16,375 × 50% = $8,187.50 → rounds to $8,200 (nearest $25)
+test('calcDeposit: 50% is half, to the cent (J-110; was the nearest $25)', () => {
+  // $16,375 × 50% = $8,187.50 (it was $8,200, over half)
   const d = EBv2.calcDeposit(16375, 'cash');
-  eq(d.amount, 8200, 'rounded to nearest $25');
+  eq(d.amount, 8187.5, 'exactly half');
   // remainder = total − amount, preserved to cent precision
-  eq(d.remainder, 8175, 'remainder');
+  eq(d.remainder, 8187.5, 'remainder');
 });
 test('calcDeposit: amount + remainder === total (always)', () => {
   // Property: deposit math must never lose pennies
