@@ -4360,8 +4360,8 @@ service cloud.firestore {
             && d.text is string && d.text.size() >= 1 && d.text.size() <= 60000
             && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
         }
-        allow read: if jdWriter() || jdRole(['manager'])
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId && resource.data.audience == 'everyone');
+        allow read: if notCrew() && (jdWriter() || jdRole(['manager'])
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId && resource.data.audience == 'everyone'));
         allow create: if jdDocOk() && jdWriter()
           && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid;
         allow update: if jdDocOk() && jdWriter() && didNotChange(['createdAt', 'createdBy']);
