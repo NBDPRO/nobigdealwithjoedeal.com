@@ -92,7 +92,10 @@
           }
         }
       }
-      if (pads && (locked || !sign)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
+      // Nothing is signed while the price waits for the address: the pad closes, and the rep is told what to fix.
+      var held = sign && !locked && sign.held;
+      if (held && typeof showToast === 'function') showToast('Not ready to sign. ' + held, 'warning');
+      if (pads && (locked || !sign || held)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open(Object.assign({
           html: viewHtml,
