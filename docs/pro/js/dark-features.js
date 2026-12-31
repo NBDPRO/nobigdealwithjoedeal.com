@@ -16,6 +16,8 @@
  *                                              photo editor and the photo report load it on the customer page)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
+ *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
+ *                                              Photos tab, 2026-12-29)
  *   reputationLoop      → reputation          (js/reputation.js)
  *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
  *                                              them, 2026-12-29; the customer page's Conversation section is
@@ -114,6 +116,7 @@
     softmetal: ['js/photo-soft-metal.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
+    jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
@@ -155,6 +158,7 @@
     photoSoftMetal: 'softmetal',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
+    jobClips: 'jobclips',
     speedToLead: 'speedtolead',
     customerConversation: 'conversation',
     reputationLoop: 'reputation',

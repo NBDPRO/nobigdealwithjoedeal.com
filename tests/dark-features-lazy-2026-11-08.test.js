@@ -37,6 +37,7 @@ const FEATURES = {
   photoSoftMetal: ['softmetal', 'docs/pro/js/photo-soft-metal.js'], // 2026-12-29: soft metal and a hand-counted test square on a photo
   bulkCloseStaleLeads: ['staleleads', 'docs/pro/js/stale-leads-cleanup.js'],
   leadSourceFixer: ['leadsourcefixer', 'docs/pro/js/lead-source-fixer.js'],
+  jobClips: ['jobclips', 'docs/pro/js/job-clips.js'], // 2026-12-29: walkthrough videos on a job's Photos tab
   speedToLead: ['speedtolead', 'docs/pro/js/speed-to-lead.js'],
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],

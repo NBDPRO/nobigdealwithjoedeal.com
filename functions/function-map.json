@@ -154,6 +154,8 @@
   "jobCommissions": "./job-commissions",
   "jobsMirrorOnLead": "./jobs-mirror",
   "jobsOnJobWrite": "./jobs-mirror",
+  "jobClip": "./job-clips",
+  "jobClipWorker": "./job-clips",
   "leadAlertAttachedThumbtack": "./marketplace-alert",
   "leadAlertAttachedYelp": "./marketplace-alert",
   "leadAlertCalcom": "./lead-alert",
