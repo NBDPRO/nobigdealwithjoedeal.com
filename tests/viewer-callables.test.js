@@ -352,6 +352,7 @@ const CASES = [
   { fn: 'requestMeasurement', file: 'integrations/measurement.js', kind: 'call', data: { address: '123 Main St, Cincinnati OH', leadId: 'lead-1' } },
   { fn: 'createPortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'crewPhotoLink', file: 'crew-photo-link.js', kind: 'call', data: Object.assign({ action: 'create', crewName: 'Test crew' }, LEAD) },
+  { fn: 'subSignoffLink', file: 'sub-signoff.js', kind: 'call', data: Object.assign({ action: 'create', subId: 's1', sheet: 'Test sheet' }, LEAD) },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
   { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
@@ -504,6 +505,7 @@ const VERDICTS = {
   createCalendarFeedToken: 'refused', createCompany: 'self', createConnectAccount: 'role-gated',
   createConnectDashboardLink: 'role-gated', createConnectOnboardingLink: 'role-gated',
   createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused', crewPhotoLink: 'refused',
+  subSignoffLink: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
   // Crew logins (2026-12-29, crew-login.js): crewLogins is requireTeamAdmin (a viewer is refused there). The other two take
   // only a crew login, or an account with no company at all joining as one: a viewer has a company, so both turn it away.
@@ -685,6 +687,7 @@ const VERDICTS = {
   sendQueuedSMS: 'refused', sendSMS: 'refused', shareSSR: 'public',
   signImageUrl: 'read', stormReport: 'public', stripeConnectWebhook: 'public', stripeWebhook: 'public',
   submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', crewPhotoUpload: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
+  subSignoffPage: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
   thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',

@@ -230,6 +230,7 @@ const WOULD = {
   crewLogins: 'give a crew its own login',
   createPortalToken: 'create a customer portal link',
   crewPhotoLink: 'make a photo link for a crew',
+  subSignoffLink: 'make a job sheet link for a sub',
   createReportShareToken: 'create a shareable report link',
   createDealAcceptToken: 'create a deal acceptance link',
   replyToPortalMessage: 'reply to the homeowner in their portal',
