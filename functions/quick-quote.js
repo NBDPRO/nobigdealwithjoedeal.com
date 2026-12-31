@@ -432,6 +432,9 @@ async function actionPick(deps, decoded, body) {
   if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
   try {
     const r = await deps.staffPick(deps.db, { estimateId: body.quoteId, leadId: ctx.quote.leadId, optionId: body.optionId, cents: body.cents, uid: decoded.uid, profile: ctx.profile, nowMs: deps.now() });
+    // A card page opened from the old price's link can't be paid after this (actionLink does the same).
+    const old = r.oldLink && r.oldLink.session && r.oldLink.session.id;
+    if (old) { try { await deps.stripe().checkout.sessions.expire(old); } catch (e) { deps.logger.warn('quickQuote old_session_not_closed', { quoteId: body.quoteId, err: e && e.message }); } }
     return { ok: true, picked: { id: body.optionId, name: r.option.name, cents: r.option.cents }, jobValueSet: r.jobValueSet === true, held: r.held || '', repeat: r.repeat === true };
   } catch (e) {
     if (e && e.answer) throw new QuoteError(e.answer.status, e.answer.body.code, e.answer.body.error);

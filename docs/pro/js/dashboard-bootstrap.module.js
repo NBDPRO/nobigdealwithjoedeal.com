@@ -4835,6 +4835,14 @@
       // never sent either, so it carries no "Estimate sent" stamp.
       ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents', 'jobLock']
         .forEach((k) => { delete copy[k]; });
+      // A quote with two options copies as two options: no pick, no price, never sent (two-option-logic.js).
+      if (window.NBDCustomerEstimateRows?.pickState?.(copy)) {
+        ['sentAt', 'sharedWithHomeowner', 'sharedAt', 'customerHidden', 'viewedAt'].forEach((k) => { delete copy[k]; });
+        const { v, recommended, options } = copy.quickQuote.twoOptions;
+        const qq = { ...copy.quickQuote, twoOptions: { v, recommended, options, picked: null }, paymentLink: null, lines: [], baseTotalCents: null, totalWithOptionCents: null, depositCents: 0 };
+        ['paid', 'sentFrom', 'sentTo', 'sentAtMs', 'sentWithLink', 'emailId', 'number'].forEach((k) => { delete qq[k]; });
+        Object.assign(copy, { status: 'Draft', grandTotal: null, amount: null, subtotal: null, taxAmount: null, lineItems: [], quickQuote: qq });
+      }
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);
       copy.name = baseName + ' (copy)';

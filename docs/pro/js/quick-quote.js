@@ -263,9 +263,10 @@
 
     var TOE = window.NBDTwoOptionEditor;
     // Saved with two options: who picked what, or the buttons to record a pick told by phone.
-    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, record: recordPick }));
+    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, main: String(s.lead.primaryEstimateId || '') === String(s.estId), record: recordPick }));
     if (TOE && !s.picked && (s.two || twoFlag()) && !(s.paidCents > 0)) {
       body.appendChild(TOE.kindSwitch(!!s.two, function (two) {
+        if (two && s.out) { toast('This quote is signed or out to be signed, so it stays at one price. Make a new quote for two options.', 'warn'); return; }
         if (two && s.kind.unread) { toast(UNREAD, 'warn'); return; }
         if (two && (s.ins || window.NBDTwoOptions.insuranceJob(s.lead, window.NBDJurisdiction))) { toast(window.NBDTwoOptions.INSURANCE, 'warn'); return; }
         // What was typed on the other side stays in this sheet until it closes.
@@ -742,7 +743,8 @@
       if (from.two) from.lines = blankRows(3);
     }
     state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
-      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, kind: kind, ky: kind.ky, ins: kind.insurance });
+      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, kind: kind, ky: kind.ky, ins: kind.insurance,
+      out: !!(rec && rec.id) && /^(sent|viewed|signed)$/.test(String(rec.signatureStatus || '')) });
     if (!state.quoteDate) state.quoteDate = d.quoteDate;
     if (!state.validThrough) state.validThrough = d.validThrough;
     state.opened = snap();

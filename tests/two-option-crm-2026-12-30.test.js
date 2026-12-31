@@ -41,14 +41,15 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     const act = async (body, o) => {
       o = o || {};
       const docs = { 'estimates/q1': o.est || open(), 'leads/L1': LEAD, ['feature_flags/' + NBD]: { quickQuoteTwoOptions: o.on !== false } }, asked = [];
-      const deps = { db: { doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, env: {}, now: () => 5, KyLaw: Law, SendGuard: { callerCanAccessLead: () => o.mine !== false }, isPlatformTenant: () => true, logger: { warn() {} },
-        staffPick: async (_db, q) => { asked.push(q); if (o.refuse) { const e = new Error('x'); e.answer = { status: 409, body: { code: 'signed', error: 'Already signed.' } }; throw e; } return { option: TO.read(docs['estimates/q1']).options[1], jobValueSet: true, held: '' }; } };
+      const deps = { db: { collection: () => ({ get: async () => ({ docs: [] }) }), doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, env: {}, now: () => 5, KyLaw: Law, SendGuard: { callerCanAccessLead: () => o.mine !== false }, isPlatformTenant: () => true, logger: { warn() {} },
+        stripe: () => ({ checkout: { sessions: { expire: async (id) => { asked.expired = id; } } } }), staffPick: async (_db, q) => { asked.push(q); if (o.refuse) { const e = new Error('x'); e.answer = { status: 409, body: { code: 'signed', error: 'Already signed.' } }; throw e; } return { option: TO.read(docs['estimates/q1']).options[1], jobValueSet: true, held: '', oldLink: o.link || null }; } };
       let r = null, code = '';
       try { r = await Quote.handle(deps, { uid: NBD, companyId: NBD, role: o.role || 'admin' }, Object.assign({ quoteId: 'q1', action: 'pick', optionId: 'b', cents: 120050 }, body)); } catch (e) { code = e.code || e.message; }
       return { r, code, asked };
     };
     const good = await act();
     ok('it carries who, which option and the price that was on the button', good.r && good.r.picked.name === 'Roof repair' && good.asked[0].uid === NBD && good.asked[0].cents === 120050 && good.asked[0].leadId === 'L1', good);
+    ok('the card page open on the old price is closed', (await act(null, { link: { session: { id: 'cs_1' } } })).asked.expired === 'cs_1');
     const no = async (name, code, body, o) => { const x = await act(body, o); ok(name, x.code === code && x.asked.length === 0, x); };
     await no('no price: refused', 'bad_request', { cents: undefined });
     await no('an option that is not there: refused', 'bad_request', { optionId: 'c' });
@@ -67,14 +68,27 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
       return vm.runInNewContext('({' + body + '})', { window: w })._pickGate(type, (o && o.data) || {});
     };
     ok('contract, proposal and work authorization are stopped, with what to do', (await Promise.all(['contract', 'proposal', 'work_authorization'].map((x) => gate(x)))).every((m) => m === TO.NOT_PICKED));
+    ok('a bill and a payment agreement too, in their own words', /so the bill carries the right price/.test(await gate('invoice')) && (await gate('payment_agreement')) !== '');
     ok('other papers and blank previews are not', (await gate('photo_report')) === '' && (await gate('contract', { data: { _isBlankPreview: true } })) === '');
     ok('from the dashboard too', (await gate('contract', { data: { leadId: 'L1' }, w: { _customerEstimates: undefined, _customerId: null, _currentLead: null, _estimates: [open()], _leads: [{ id: 'L1' }] } })) === TO.NOT_PICKED);
     ok('another customer\'s open quote stops nothing', (await gate('contract', { w: { _customerEstimates: [open({ leadId: 'L2' })] } })) === '');
     const other = { id: 'e2', leadId: 'L1', grandTotal: 800 };
     ok('a contract for other priced work goes ahead', (await gate('contract', { w: { _customerEstimates: [open(), other], _currentLead: { id: 'L1', primaryEstimateId: 'e2' } } })) === '');
     ok('picked a moment ago: reload first, so it is not the old price', /just picked.*Reload the page/.test(await gate('contract', { now: picked('b') })));
+    ok('…even when this page still holds an older priced estimate as the primary', /just picked/.test(await gate('contract', { now: picked('b'), w: { _customerEstimates: [open(), other], _currentLead: { id: 'L1', primaryEstimateId: 'e2' } } })));
     ok('after the pick it goes ahead', (await gate('contract', { w: { _customerEstimates: [picked('b')], _currentLead: { id: 'L1', primaryEstimateId: 'q1' } } })) === '');
     ok('generate() asks it before anything is drawn', /const _unpicked = await this\._pickGate\(type, data\);\s*if \(_unpicked\)[^\n]*return; \}/.test(src));
+  }
+
+  // ── a copy ───────────────────────────────────────────────────────────────
+  {
+    const src = K.read('docs/pro/js/dashboard-bootstrap.module.js'), i = src.indexOf('window._duplicateEstimate = async'), body = src.slice(i, src.indexOf('\n  };', i) + 5);
+    let made = null;
+    const w = { NBDCustomerEstimateRows: CER, _estimates: [Object.assign(picked('b'), { sentAt: 1, sharedWithHomeowner: true, status: 'Sent' })], _user: { uid: NBD } };
+    vm.runInNewContext(body, { window: w, addDoc: async (_c, v) => { made = v; return { id: 'n' }; }, collection: () => ({}), db: {}, serverTimestamp: () => 'TS', loadEstimates: async () => {}, console });
+    await w._duplicateEstimate('q1');
+    ok('a copy of a picked quote has both options, no pick, no price, and was never sent', TO.isOpen(made) && made.grandTotal === null && made.lineItems.length === 0 && !made.sentAt && !made.sharedWithHomeowner && made.status === 'Draft' && made.quickQuote.twoOptions.options.length === 2, made);
+    ok('…and the quote it came from keeps its pick', TO.isPicked(w._estimates[0]) && w._estimates[0].quickQuote.lines.length === 1);
   }
 
   // ── the timeline and the sheet ───────────────────────────────────────────
@@ -86,12 +100,13 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     const w = { NBDTwoOptions: TO, NBDQuickQuote: QQ };
     vm.runInNewContext(K.read('docs/pro/js/two-option-editor.js'), { window: w, document: { createElement: el }, Date });
     const all = (n, out) => { out.push(n); n.kids.forEach((k) => all(k, out)); return out; };
-    const panel = (est, signed) => { const rec = []; const box = w.NBDTwoOptionEditor.pickPanel(TO.read(est), { signed, record: (o, words) => rec.push([o.id, o.cents, words]) }); return { text: box.textContent, buttons: all(box, []).filter((n) => n.tag === 'button'), rec }; };
+    const panel = (est, signed, main) => { const rec = []; const box = w.NBDTwoOptionEditor.pickPanel(TO.read(est), { signed, main: main !== false, record: (o, words) => rec.push([o.id, o.cents, words]) }); return { text: box.textContent, buttons: all(box, []).filter((n) => n.tag === 'button'), rec }; };
     let p = panel(open());
     p.buttons[1].on.click();
     ok('waiting: one button for each option, with its price', /Waiting on their pick/.test(p.text) && p.buttons.length === 2 && /They picked Roof repair, \$1,200\.50/.test(p.buttons[1]._t) && p.rec[0][0] === 'b' && p.rec[0][1] === 120050 && /job value/.test(p.rec[0][2]), p.text);
     p = panel(picked('b'));
     ok('picked: who, when, the price, the one not picked, and a way to switch', /Picked, not signed/.test(p.text) && /Roof repair, \$1,200\.50\. Picked by the customer on/.test(p.text) && /Not picked: Full roof replacement/.test(p.text) && p.buttons.length === 1 && /Switch to Full roof replacement/.test(p.buttons[0]._t), p.text);
+    ok('picked, but the job runs on another estimate: it says to make this one primary first', /Make it primary before you send a contract/.test(panel(picked('b'), false, false).text) && !/Make it primary/.test(p.text));
     p = panel(picked('b'), true);
     ok('signed: no switching', /Picked and signed/.test(p.text) && p.buttons.length === 0);
   }

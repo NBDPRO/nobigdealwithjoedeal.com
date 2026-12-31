@@ -213,7 +213,8 @@ window.NBDDocGen = {
    * -> the words to refuse it with, or ''.
    */
   async _pickGate(type, data) {
-    if ((data && data._isBlankPreview) || ['contract', 'proposal', 'work_authorization'].indexOf(type) === -1) return '';
+    if ((data && data._isBlankPreview) || ['contract', 'proposal', 'work_authorization', 'payment_agreement', 'invoice'].indexOf(type) === -1) return '';
+    const paper = ['payment_agreement', 'invoice'].indexOf(type) === -1 ? 'contract' : 'bill';
     const R = window.NBDCustomerEstimateRows;
     const leadId = (data && (data.leadId || (data.customer && data.customer.id))) || window._customerId || null;
     if (!leadId || !R || typeof R.pickState !== 'function') return '';
@@ -222,15 +223,15 @@ window.NBDDocGen = {
     const rows = Object.keys(all).map((k) => all[k]);
     const open = rows.filter((e) => (R.pickState(e) || {}).open);
     if (!open.length) return '';
-    const lead = [window._currentLead, window._leadDoc].concat(window._leads || []).find((l) => l && l.id === leadId) || {};
-    const primary = lead.primaryEstimateId ? all[lead.primaryEstimateId] : null;
-    if (primary && R.estimateValue(primary) > 0) return '';
     // They may have picked since this page loaded. The price in hand is then still the old one.
     try {
       const s = await window.getDoc(window.doc(window.db, 'estimates', open[0].id));
-      if (s && s.exists() && (R.pickState(s.data()) || {}).open === false) return 'The customer just picked an option on this quote. Reload the page, so the contract carries that price.';
+      if (s && s.exists() && (R.pickState(s.data()) || {}).open === false) return 'The customer just picked an option on this quote. Reload the page, so the ' + paper + ' carries that price.';
     } catch (_) { /* unreadable: still not picked, as far as this page knows */ }
-    return 'This quote still has two options, and no one has picked. Record the pick on the quote first, so the contract carries the right price.';
+    const lead = [window._currentLead, window._leadDoc].concat(window._leads || []).find((l) => l && l.id === leadId) || {};
+    const primary = lead.primaryEstimateId ? all[lead.primaryEstimateId] : null;
+    if (primary && R.estimateValue(primary) > 0) return '';
+    return 'This quote still has two options, and no one has picked. Record the pick on the quote first, so the ' + paper + ' carries the right price.';
   },
 
   /**
