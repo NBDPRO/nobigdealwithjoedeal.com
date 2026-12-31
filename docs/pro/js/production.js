@@ -475,6 +475,22 @@
     if (o === 'sub' && l.subId) subWarningsHtml(l.subId, P().jobRange(l), _cp.leadId).then((h) => { const w = $('prSubWarn'); if (w) w.innerHTML = h; });
   }
 
+  // A redraw nobody on this page asked for (new data came in): what is typed or picked in the open form stays.
+  function repaint() {
+    const fields = () => [...($('productionPanel')?.querySelectorAll('input,select,textarea') || [])].filter((f) => f.id || f.name);
+    const key = (f) => f.id || f.name + '=' + f.value;
+    const was = new Map(fields().map((f) => [key(f), f])), at = document.activeElement;
+    renderPanel();
+    fields().forEach((f) => {
+      const o = was.get(key(f));
+      if (!o) return;
+      const tick = /^(radio|checkbox)$/.test(o.type);
+      const touched = tick ? o.checked !== o.defaultChecked : o.options ? o.selectedIndex !== Math.max(0, [...o.options].findIndex((x) => x.defaultSelected)) : o.value !== o.defaultValue;
+      if (touched) { if (tick) f.checked = o.checked; else f.value = o.value; f.dispatchEvent(new Event('change', { bubbles: true })); }   // its warning line comes back too
+      if (o === at) f.focus({ preventScroll: true });
+    });
+  }
+
   async function refreshCustomer(force) {
     const id = window._customerId;
     const lead = window._leadDoc;
@@ -486,7 +502,7 @@
       await loadSubs();
       _cp.orders = await loadOrders(id, _cp.lead);
     }
-    renderPanel();
+    repaint();
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
@@ -747,6 +763,7 @@
       '<div class="bs-note">' + (jobs ? '🔨 ' + jobs : '') + (d.deliveries.length ? (jobs ? ' · ' : '') + '🚚 ' + d.deliveries.length : '') + '</div></div>';
   }
 
+  let _strip = 0;   // the newest draw of the strip wins, however late an older one's answer comes
   async function renderSchedExtras(force) {
     if (force) { _busy = null; _busyAt = 0; }
     const host = $('schedBusyStrip');
@@ -775,9 +792,10 @@
           '<div class="bs-hours"><span class="bs-label"></span><span class="bs-hrs"><span>7a</span><span>10a</span><span>1p</span><span>4p</span><span>7p</span></span></div>' +
           days.map(stripDayHtml).join('');
       };
+      const mine = ++_strip;
       draw(_busy || [], _tenantOrders || []);
       const [blocks, orders] = await Promise.all([busyBlocks(today).catch(() => []), loadTenantOrders().catch(() => [])]);
-      draw(blocks || [], orders || []);
+      if (mine === _strip) draw(blocks || [], orders || []);
     }
     renderTodaySection();
   }
@@ -962,7 +980,7 @@
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
-  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
+  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) repaint(); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
