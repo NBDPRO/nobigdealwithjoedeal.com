@@ -33,6 +33,7 @@ const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
 const { flagForUid } = require('./doc-evidence');
 const { costCapCents } = require('./card-cost');
+const JOBS = require('./jobs-logic');
 
 const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
@@ -85,7 +86,8 @@ function linkPlan(model, choice, kyInsurance, feeCap) {
   const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, choice, kyInsurance);
   if (!plan.ok || !feeCap) return plan;
   const cost = costCapCents(plan.amountCents, feeCap);
-  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, cost);
+  // Rounded down, so the fee is never a cent over the 3% either ($100.50 is $3.01, not $3.02).
+  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, Math.floor(plan.amountCents * QQ.CARD_FEE_PCT / 100), cost);
   return { ...plan, feeCents, totalCents: plan.amountCents + feeCents };
 }
 
@@ -136,11 +138,23 @@ async function loadContext(deps, decoded, quoteId) {
   if (tenantKey && tenantKey !== QQ.NBD_OWNER_UID) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
-  // Kentucky insurance is read from the LEAD on the server, never from what
-  // the browser saved (ky-insurance-law.js, the same test the contract uses).
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
   const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
-  return { quote, lead, tenantKey, profile, kyInsurance, feeCap };
+  return { quote, lead, tenantKey, profile, ...(await payerOf(deps, quote.leadId, lead)), feeCap };
+}
+
+/**
+ * Insurance is read on the server from the customer's record and their jobs,
+ * never from what the browser saved. Jobs that cannot be read stop the quote:
+ * no cash terms go out on a guess.
+ */
+async function payerOf(deps, leadId, lead) {
+  let jobs = null;
+  try { jobs = (await deps.db.collection(`leads/${leadId}/jobs`).get()).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {
+    deps.logger.warn('quickQuote jobs_unread', { err: e && e.message });
+  }
+  const kind = QQ.customerKind(lead, jobs, deps.KyLaw, JOBS.isOpen);
+  if (kind.unread) throw new QuoteError(503, 'jobs_unread', 'This customer\u2019s jobs could not be checked for insurance, so nothing was made. Try again.');
+  return { kyInsurance: kind.ky, insurance: kind.insurance };
 }
 
 async function loadPhotos(deps, ctx) {
@@ -168,6 +182,7 @@ async function loadPhotos(deps, ctx) {
 function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
+  input.insurance = ctx.insurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
@@ -194,7 +209,7 @@ async function checkTwoOptions(deps, decoded, ctx) {
     throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was sent. Try again in a moment.');
   }
   if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
-  if (TO.insuranceJob(ctx.lead, deps.KyLaw)) throw new QuoteError(422, 'insurance_job', TO.INSURANCE);
+  if (ctx.insurance || TO.insuranceJob(ctx.lead, deps.KyLaw)) throw new QuoteError(422, 'insurance_job', TO.INSURANCE);
   const errs = TO.validate(ctx.quote.quickQuote.twoOptions, { validThrough: ctx.quote.quickQuote.validThrough });
   if (errs.length) throw new QuoteError(422, 'two_options_incomplete', errs.join(' '));
 }
@@ -258,6 +273,7 @@ async function actionPreview(deps, decoded, body) {
     totals: model.totals,
     terms: model.terms,
     kyInsurance: ctx.kyInsurance,
+    insurance: ctx.insurance,
     linkChoices: choices,
     linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
@@ -402,7 +418,7 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, payerOf, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.

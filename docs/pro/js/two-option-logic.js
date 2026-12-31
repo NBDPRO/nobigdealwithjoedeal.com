@@ -101,9 +101,14 @@
     return errs;
   }
 
-  /** Any sign of an insurance claim. law = ky-insurance-law.js; without it the answer is yes, so nothing slips by. */
-  function insuranceJob(lead, law) {
+  /**
+   * Any sign of an insurance claim, on the customer or on one of their open jobs. law = ky-insurance-law.js.
+   * jobs: their jobs (quick-quote-logic.js customerKind); null = could not be read. Not being able to check
+   * is a yes, so nothing slips by. Left out, only the customer's own record is asked.
+   */
+  function insuranceJob(lead, law, jobs, isOpenJob) {
     try {
+      if (jobs !== undefined) { var k = QQ().customerKind(lead || {}, jobs, law, isOpenJob); if (k.insurance || k.unread) return true; }
       var mode = law.claimPanelMode(lead || {});
       return mode === 'full' || mode === 'summary' || law.classifyLead(lead || {}, {}).insurance === true;
     } catch (_) { return true; }
