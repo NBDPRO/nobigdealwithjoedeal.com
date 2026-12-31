@@ -147,8 +147,9 @@ section('The page');
   ok('a report whose switch is off has no card', cards(page(['reportsPage'], {})).filter((c) => ['close', 'yearend', 'subs', 'costs'].includes(c)).length === 0);
   ok('a sales rep sees no cost report', cards(page(all, { role: 'sales_rep', companyId: 'co' })).filter((c) => ['close', 'yearend', 'subs', 'costs', 'profit'].includes(c)).length === 0);
   const html = K.read('docs/pro/dashboard.html'), tpl = html.slice(html.indexOf('id="tpl-view-reports"'), html.indexOf('id="view-settings"'));
-  const late = ['claimOutcomesPanel'];   // claim-evidence-log.js adds this one
+  const late = ['claimOutcomesPanel', 'claimCheckpointPanel'];   // claim-evidence-log.js and claim-checkpoint.js add these
   ok('every panel it files is really on the Reports page', Object.keys(page([], {}).PANELS).every((id) => tpl.indexOf('id="' + id + '"') > 0 || late.includes(id)));
+  ok('Claim dates sits under Claims, not under Sales with the panels nobody listed', page([], {}).PANELS.claimCheckpointPanel === 'claims');
   const src = K.blankComments(K.read('docs/pro/js/reports-page.js'));
   ok('it draws no figure of its own', !/NBDRevenue|NBDNumbers|_leads|_estimates|fmtMoney/.test(src));
   const views = K.blankComments(K.read('docs/pro/js/report-views.js'));

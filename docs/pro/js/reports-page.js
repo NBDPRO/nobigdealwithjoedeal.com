@@ -21,7 +21,7 @@
   var TABS = [['money', 'Money'], ['sales', 'Sales'], ['production', 'Production'], ['claims', 'Claims'], ['photo', 'Photo and rep reports'], ['views', 'My views']];
   // Where each panel already on the page belongs, by the id inside it. One that is not listed stays under Sales.
   var PANELS = { reportsTrendsPanel: 'money', reportsBasicsWrap: 'money', reportsDashboardPanel: 'sales', reportsNumbersPanel: 'sales', leadSourceROIPanel: 'sales',
-    forecastPanel: 'sales', claimOutcomesPanel: 'claims', reportGeneratorContainer: 'photo', myReportsList: 'photo' };
+    forecastPanel: 'sales', claimOutcomesPanel: 'claims', claimCheckpointPanel: 'claims', reportGeneratorContainer: 'photo', myReportsList: 'photo' };
 
   function flag(n) { var F = w.NBDFlags; return !!(F && typeof F.enabled === 'function' && F.enabled(n)); }
   function claims() { return w._userClaims || {}; }
