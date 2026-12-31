@@ -275,7 +275,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.waitForTimeout(400);
     await s.pg.reload();
     await inView(s.pg);
-    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1);
+    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length === 1 && document.querySelector('.cfe-title').textContent === 'Permits');   // the name follows the rows by a moment
     ok('after a reload the file is in Permits, still INTERNAL', (await rows()).join() === 'Sample measurement sheet.svg INTERNAL' && (await s.pg.locator('.cfe-title').innerText()) === 'Permits', (await rows()).join());
     await s.pg.locator('#cfeTree .cfe-own', { hasText: 'HOA' }).locator('a').click();
     ok('and the other one in HOA', (await rows()).join() === 'Sample agreement INTERNAL', (await rows()).join());
