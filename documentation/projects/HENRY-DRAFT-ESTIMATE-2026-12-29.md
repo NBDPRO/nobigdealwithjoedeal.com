@@ -41,6 +41,33 @@ company's owner (the switch on the key row in Settings, Bots & API). Read from t
 be given only to NBD's Henry key (`marcus`). Never to another house bot, a company's own bot or a personal key. A new key
 starts without it.
 
+## Insurance jobs (fixed 2026-12-30)
+
+The first test draft went through on a test customer whose record said "cash" and whose job was titled "Insurance". The
+tool read only the customer's own record, and "cash" there ended the check. The job itself was cash: the title was left
+over from when the customer was first entered as insurance (a job's title is written once and does not follow a later change).
+But nothing would have stopped a real second job that was insurance either, and a cash draft asks for a deposit, which a
+Kentucky insurance job may not (KRS 367.626).
+
+Now the customer's record AND every job on it are read, on a new draft, on each change and before each PDF
+(`insuranceOn` in `docs/pro/js/estimate-agent-draft.js`). Any one sign stops it: type, funding, carrier, claim number, claim status, an
+insurance stage, or a title that says insurance or claim, finished jobs included. If the jobs cannot be read, nothing is
+drafted. The owner's inbox looks again when it draws the row, and asks before opening a draft on such a customer.
+
+## What the owner sees when reviewing (2026-12-30)
+
+The inbox row lists the squares billed after waste and the rate, every charge, the subtotal, the tax rate and amount, the
+rounding, and the scope lines with quantities, for the picked package. It adds up to the total. The bot is not told the
+rate, and the customer PDF is unchanged.
+
+## "50%" is never more than half (2026-12-30)
+
+The cash deposit used to round to the nearest $25, so half of the package totals (which end on a $25 step) asked $12.50
+more than half. `deposit-rule.js` now takes the exact percentage for NBD, as its insurance schedule and Quick Quote
+already did, and another company's own rounding step rounds down. This is every new cash estimate, contract and invoice,
+not only drafts. A saved estimate keeps the deposit on its papers until its price changes. The Ohio 10% signing amount
+is as it was; the 10/40/50 split is Ohio's (ORC 4722.04, over $25,000) and does not apply to a Kentucky cash job.
+
 ## Not covered, on purpose
 
 - Insurance jobs, repairs, gutters and siding. They are priced line by line or are the owner's call; the tool refuses them.

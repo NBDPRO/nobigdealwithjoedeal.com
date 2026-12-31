@@ -57,8 +57,8 @@
  * 'insurance-schedule'), not "the deductible at signing + the ACV check". The
  * deductible stays the homeowner's: the copy says so and never calls it waived,
  * reduced or absorbed.
- *   - A CASH job keeps its rule (nothing up front at $2,000 or less, 50% to the
- *     nearest $25 over it) and its amounts; only the date changes, from "at
+ *   - A CASH job keeps its rule (nothing up front at $2,000 or less, 50% over
+ *     it) and its amounts; only the date changes, from "at
  *     signing" to "before work begins", the words of both agreements, Ohio's
  *     and Kentucky's (Joe, same day). The Kentucky insurance hold is untouched.
  *   - INSURANCE_SCHEDULE turns both on, for NBD only. Another company passes its
@@ -101,6 +101,13 @@
  * Cost-plus contracts are deliberately NOT modelled (not recommended without
  * counsel).
  *
+ * "50%" IS NEVER MORE THAN HALF (J-110, 2026-12-30): the percentage deposit
+ * used to round to the nearest $25, so on every other $25 total the "50%
+ * deposit" was $12.50 over half the price. NBD's is now the exact percentage, to
+ * the cent, like its insurance schedule and its Quick Quote already were; a
+ * company with its own rounding step rounds DOWN to it. The Ohio cap's two
+ * payments keep the $25 step, also down. A paper already made keeps its amount (_kept).
+ *
  * Persisted plans (toStored) carry display strings and cents only — never a
  * cost figure — so the homeowner portal can print exactly what the rep's
  * paperwork printed without running this file server-side.
@@ -111,7 +118,7 @@
   var DEFAULTS = Object.freeze({
     CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash $2,000.00 or less → no deposit (at or under, 2026-12-17)
     CASH_DEPOSIT_PCT: 50,                // cash over $2,000.00 → 50% at signing
-    CASH_DEPOSIT_ROUND_TO_CENTS: 2500,   // the percentage deposit rounds to the nearest $25 (the grand-total step)
+    CASH_DEPOSIT_ROUND_TO_CENTS: 1,      // the percentage deposit rounds DOWN to this step: exact cents
     INSURANCE_SCHEDULE: 1,               // insurance jobs outside Kentucky follow the contract's schedule (NBD only — see config())
     // Ohio ORC 4722.04 (in force since 2012; built here 2026-10-11) — see the header. All overridable.
     OH_CAP_ENABLED: 1,                   // 0 switches the Ohio cap off (counsel says otherwise)
@@ -121,6 +128,7 @@
     OH_MILESTONE_ENABLED: 1,             // payment 2 due when materials are delivered / work begins
     OH_MILESTONE_PCT: 40                 // payment 2, % of contract price (10 / 40 / 50 by default)
   });
+  var OLD_STEP_CENTS = 2500;             // the step every deposit rounded to (to the nearest) before 2026-12-30
   var OH_MILESTONE_DUE = 'When your materials are delivered or work begins';
   // The agreement's own words for its two payment dates (2026-12-27).
   var SCHEDULE_RULE = 'insurance-schedule';
@@ -316,9 +324,20 @@
   function _pctDeposit(totalCents, pct, stepCents) {
     if (pct >= 100) return totalCents;
     if (pct <= 0) return 0;
-    var raw = Math.round(totalCents * pct / 100);
-    var step = stepCents > 0 ? stepCents : 1;
-    return _clamp(Math.round(raw / step) * step, totalCents);
+    // Down to the step, never up: "50%" is never more than half.
+    return _clamp(_floorStep(Math.round(totalCents * pct / 100), stepCents), totalCents);
+  }
+
+  // The deposit already on this estimate's papers. One stamped before
+  // 2026-12-30 was rounded to the nearest $25; its later papers and its invoice
+  // ask for the same amount until the price changes. Anything further off than
+  // that rounding is not one of those, and the rule decides. → cents or null
+  function _kept(input, totalCents, depositCents) {
+    var k = input.stamp;
+    if (!k || k.mode !== 'cash' || _int(k.totalCents) !== totalCents) return null;
+    var was = _int(k.depositCents);
+    if (was != null && k.ohio && k.ohio.reduced) was += _int(k.ohio.milestoneCents) || 0;
+    return (was > 0 && Math.abs(was - depositCents) <= OLD_STEP_CENTS) ? was : null;
   }
 
   function _validPct(v) {
@@ -398,7 +417,7 @@
   }
 
   // ── The rule itself, no override ───────────────────────────────────────
-  function _rulePlan(totalCents, insurance, dedCents, acvCents, c, stepCents, schedule) {
+  function _rulePlan(totalCents, insurance, dedCents, acvCents, c, stepCents, schedule, input) {
     var mode = insurance ? 'insurance' : 'cash';
     if (!(totalCents > 0)) {
       return _plan({ rule: 'none', mode: mode, totalCents: 0, depositCents: 0,
@@ -415,6 +434,7 @@
           rows: [_row('completion', 'Payment in full', ON_DONE, totalCents)] });
       }
       var dep = _pctDeposit(totalCents, pct, stepCents);
+      dep = _kept(input, totalCents, dep) || dep;
       var bal = totalCents - dep;
       var rows = [_row('deposit', pct + '% deposit', AT_SIGNING, dep)];
       if (bal > 0) rows.push(_row('balance', 'Balance', ON_DONE, bal));
@@ -519,6 +539,8 @@
    *   input.roundToCents, input.config  optional (tests / tenant settings)
    *   input.priorInsuranceTerms        true → the insurance terms from before
    *       2026-12-27 (deductible at signing), for papers of an old estimate
+   *   input.stamp                      the estimate's saved deposit plan: a cash
+   *       deposit rounded the old way ($25) stays the amount on its papers
    *   input.priorCashTerms             true → a cash deposit stays due "at signing"
    *   input.lead                       optional lead doc: its claim number /
    *       carrier / jobType make the job an insurance job for the Kentucky
@@ -553,7 +575,7 @@
     }
 
     var schedule = insurance && c.INSURANCE_SCHEDULE === 1 && input.priorInsuranceTerms !== true;
-    var base = _rulePlan(totalCents, insurance, ded, acv, c, step, schedule);
+    var base = _rulePlan(totalCents, insurance, ded, acv, c, step, schedule, input);
     if (!(totalCents > 0)) return base;
 
     var ovAmt = (input.overrideAmount != null && input.overrideAmount !== '') ? toCents(input.overrideAmount) : null;
@@ -562,6 +584,7 @@
     if (ovAmt == null && ovPct == null) return base;
 
     var dep = (ovAmt != null) ? _clamp(ovAmt, totalCents) : _pctDeposit(totalCents, ovPct, step);
+    if (ovAmt == null && !insurance) dep = _kept(input, totalCents, dep) || dep;
     if (schedule) {
       // The contract schedule's deposit is not the deductible, so there is no
       // floor to hold: the deductible sentence prints whatever the rep types.
@@ -684,7 +707,7 @@
     // job's (10 / 40 / 50), with the contract's dates and the deductible line.
     var schedule = plan.rule === SCHEDULE_RULE;
     var insurance = plan.mode === 'insurance' && !schedule;
-    var step = _int(input.roundToCents) || c.CASH_DEPOSIT_ROUND_TO_CENTS;
+    var step = _int(input.roundToCents) || (c.CASH_DEPOSIT_ROUND_TO_CENTS > 1 ? c.CASH_DEPOSIT_ROUND_TO_CENTS : OLD_STEP_CENTS);
     var cap10 = _clamp(_floorStep(Math.floor(total * c.OH_CAP_PCT / 100), step), total);
     var soIn = toCents(input.specialOrderCents != null ? input.specialOrderCents / 100 : input.specialOrder);
     var soAmt = (soIn != null && soIn > 0) ? Math.min(soIn, total) : 0;
@@ -713,7 +736,8 @@
     if (c.OH_MILESTONE_ENABLED) {
       later = preWork - signing;
       if (!insurance) {
-        var target = Math.min(total, _pctDeposit(total, c.OH_CAP_PCT + c.OH_MILESTONE_PCT, step));
+        var target = _pctDeposit(total, c.OH_CAP_PCT + c.OH_MILESTONE_PCT, step);
+        target = _kept(input, total, target) || target;
         later = Math.max(0, Math.min(later, target - signing));
       }
       later = Math.max(0, Math.min(later, total - signing));
@@ -893,9 +917,10 @@
    *   opts.lead  — lead doc; its deductible fills in when the estimate has
    *     none, or only the old $2,500 placeholder (see above)
    *   opts.overrideAmount / opts.overridePct — a rep override from the caller
-   * A stored plan's override is honored; a stored plan's AMOUNT never is —
-   * the deposit is always recomputed, so an estimate saved under the old
-   * 50/50 / 25% / $0 logic gets the rule, not its stale number.
+   * A stored plan's override is honored; a stored plan's AMOUNT is not — the
+   * deposit is recomputed, so an estimate saved under the old 50/50 / 25% / $0
+   * logic gets the rule, not its stale number. One exception: the same deposit
+   * rounded the old way, to the nearest $25, keeps its amount (_kept).
    */
   function fromEstimate(est, opts) {
     est = est || {};
@@ -914,7 +939,7 @@
     var input = {
       totalCents: totalCents, mode: mode,
       deductible: deductible, acv: _first(claim.acv),
-      config: opts.config, roundToCents: opts.roundToCents,
+      config: opts.config, roundToCents: opts.roundToCents, stamp: est.depositStamp || est.depositPlan || null,
       priorInsuranceTerms: keepsPriorInsuranceTerms(est),
       priorCashTerms: keepsPriorCashTerms(est),
       // The job's location, for the Kentucky hold (2026-09-27): always

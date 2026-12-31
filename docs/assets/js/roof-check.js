@@ -311,7 +311,7 @@
     if (S.data._err) {
       // A failed lookup is not "no storms": no zero counts, no all-clear line.
       $('rc-teaser-headline').textContent = 'We couldn’t check storm records right now';
-      $('rc-teaser-sub').textContent = 'The lookup didn’t finish, so this is not a “no storms” result. Try again in a moment, or have Joe check your roof for free: an inspection is the only way to be sure.';
+      $('rc-teaser-sub').textContent = 'The lookup didn’t finish, so this is not a “no storms” result. Try again in a moment, or have Joe check your roof: a Free Roof Check is the only way to be sure.';
       $('rc-teaser-chips').innerHTML = '';
       $('rc-retry').hidden = !(S.lat != null && S.lon != null);
     } else {
@@ -325,7 +325,7 @@
           (c.hail || 0) + ' hail, ' + (c.wind || 0) + ' wind, ' + (c.tornado || 0) + ' tornado' +
           (S.data.maxHail ? ' · hail up to ' + S.data.maxHail + '″' : '') + '.' +
           (S.data.partial ? ' Some of the records couldn’t be checked just now, so there may be more.' : '') + staleLine()
-        : 'That doesn’t rule out damage. A free inspection is the only way to be sure.' + staleLine();
+        : 'That doesn’t rule out damage. A Free Roof Check is the only way to be sure.' + staleLine();
       $('rc-teaser-chips').innerHTML =
         chip((c.hail || 0) + ' hail') + chip((c.wind || 0) + ' wind') +
         chip((c.tornado || 0) + ' tornado') + chip((c.stormDays || 0) + ' storm days') +
@@ -402,19 +402,19 @@
       headline = 'We couldn’t check storm records right now';
       detail = 'The storm-records lookup didn’t finish, so this result has no storm data in it. That is not a “no storms” result. ' +
         (hasSigns ? 'The signs you described are reason enough to get a trained eye on the roof. ' : (oldRoof ? 'At your roof’s age it’s worth a trained eye anyway. ' : '')) +
-        'A free inspection is the only way to be sure: Joe checks it free, documents anything he finds and tells you straight what he saw.';
+        'A Free Roof Check is the only way to be sure: Joe checks it free, documents anything he finds and tells you straight what he saw.';
     } else if (stormy && (oldRoof || hasSigns || ((hailNear || c.tornado) && severe))) {
-      headline = 'Storm activity near you is worth a free inspection.';
+      headline = 'Storm activity near you is worth a Free Roof Check.';
       detail = 'Documented storms near your home plus ' + (hasSigns ? 'the signs you described' : (oldRoof ? 'your roof’s age' : 'how severe they were')) +
         ' is a good reason to get a trained eye on the roof. Only a roof check can show whether there’s real damage. Joe documents anything he finds with dated photos and writes the estimate.';
     } else if (stormy || hasSigns) {
-      headline = 'It’s worth a free inspection.';
+      headline = 'It’s worth a Free Roof Check.';
       detail = 'There’s enough here to get a trained eye on it. Joe will get on the roof, document what he finds and tell you straight, so you can decide what to do next. No pressure.';
     } else if (d.partial) {
-      headline = 'A free inspection is the only way to be sure.';
+      headline = 'A Free Roof Check is the only way to be sure.';
       detail = 'Part of the storm history couldn’t be checked just now, so we can’t call it light, and damage isn’t always obvious from the ground. Joe checks it free, no obligation.';
     } else {
-      headline = 'A quick free inspection will tell you for sure.';
+      headline = 'A quick Free Roof Check will tell you for sure.';
       detail = 'Light storm history on record near you, and nothing you’ve noticed yet. Damage isn’t always obvious from the ground, so Joe checks it free if you want to be sure. No obligation.';
     }
     if (stain) detail += ' Water stains inside mean water is getting in somewhere, so it’s worth a look soon, storm or not.';

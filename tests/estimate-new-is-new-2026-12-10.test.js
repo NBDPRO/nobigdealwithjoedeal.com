@@ -311,21 +311,17 @@ async function main() {
     ok('no question', B.asked.length === 0);
   });
 
-  await section('5. Unsaved work + New for another customer: asked; "Start new" keeps a draft (NC-03, CS-5, SP-02, SADV-03)', async () => {
+  await section('5. Unsaved work + Build Estimate for another customer: kept as a draft, no question (NC-03, CS-5, SP-02, SADV-03, J-135 A8)', async () => {
     const B = boot();
     await open(B, {});
     B.type(WALKIN); B.price();
     await tick(450);   // the autosave lands
     ok('unsaved work autosaves to the slot', B.unsavedInSlot());
     B.V2.close();
-    B.answers.push('new');
+    // 2026-12-30: this used to ask "Continue it, or start new?" over a blank builder
+    // (no customer, Insurance on), so Build Estimate looked like it had lost the customer.
     await open(B, { leadId: 'L2' });
-    const q = B.asked[0] || {};
-    ok('the question is asked once', B.asked.length === 1, B.asked.length);
-    ok('it names the unsaved estimate\'s person', /Wendy Walkin/.test(String(q.body)) && /Continue it, or start new\?/.test(String(q.body)), q.body);
-    ok('its buttons are "Continue it" and "Start new"', JSON.stringify((q.buttons || []).map((b) => b.label)) === JSON.stringify(['Continue it', 'Start new']), q.buttons);
-    ok('Esc means "Continue it"', q.escId === 'continue', q.escId);
-    ok('it says a draft is kept', /keeps this one as a draft on this device/.test(String(q.note)), q.note);
+    ok('nothing is asked: the estimate for the customer who was tapped is on screen', B.asked.length === 0, B.asked.length);
     const c = B.st().customer;
     ok('only the new customer\'s details are in the estimate', c.leadId === 'L2' && c.name === 'Glen Hartley' && c.email === 'glen@example.test' && c.phone === '5135550102' && c.address === '2 Oak St, Dayton, OH 45402', c);
     ok('none of the earlier lines', B.st().scope.length === 0 && !(B.st().measurements.rawSqft > 0), B.st().scope);
@@ -340,9 +336,42 @@ async function main() {
     const id = await B.V2.save();
     ok('saving it creates the new customer\'s estimate with their own details', B.saves().length === 1 && B.saves()[0].kind === 'create' && B.fs['estimates/' + id].owner === 'Glen Hartley'
       && B.fs['estimates/' + id].customerEmail === 'glen@example.test' && B.fs['estimates/' + id].leadId === 'L2', B.fs['estimates/' + id] && [B.fs['estimates/' + id].owner, B.fs['estimates/' + id].customerEmail]);
+
+    // New Estimate with nobody named still asks.
+    const A = boot();
+    await open(A, {});
+    A.type(WALKIN); A.price();
+    A.V2.close();
+    A.answers.push('new');
+    await open(A, {});
+    const q = A.asked[0] || {};
+    ok('New Estimate with nobody named: the question is asked once', A.asked.length === 1, A.asked.length);
+    ok('it names the unsaved estimate\'s person', /Wendy Walkin/.test(String(q.body)) && /Continue it, or start new\?/.test(String(q.body)), q.body);
+    ok('its buttons are "Continue it" and "Start new"', JSON.stringify((q.buttons || []).map((b) => b.label)) === JSON.stringify(['Continue it', 'Start new']), q.buttons);
+    ok('Esc means "Continue it"', q.escId === 'continue', q.escId);
+    ok('it says a draft is kept', /keeps this one as a draft on this device/.test(String(q.note)), q.note);
+
+    // Typed for the same person, before their card was picked: theirs, so it is asked about.
+    for (const mine of [{ name: 'glen  hartley' }, { name: 'G. Hartley', address: '2 Oak St, Dayton OH 45402' }]) {
+      const M = boot();
+      await open(M, {});
+      M.type(mine); M.price();
+      M.V2.close();
+      M.answers.push('continue');
+      await open(M, { leadId: 'L2' });
+      ok('typed for the same customer (' + Object.keys(mine).join(' + ') + '): asked, and nothing is put away', M.asked.length === 1 && M.st().scope.length === 1 && (M.kept() || []).length === 0, [M.asked.length, M.st().customer]);
+    }
+    // The caller's record is not on this page: a typed name can't be told apart, so ask.
+    const U = boot();
+    await open(U, {});
+    U.type(WALKIN); U.price();
+    U.V2.close();
+    U.answers.push('continue');
+    await open(U, { leadId: 'L-NOT-LOADED' });
+    ok('a customer whose record is not loaded: asked', U.asked.length === 1 && U.st().customer.name === 'Wendy Walkin', [U.asked.length, U.st().customer]);
   });
 
-  await section('6. "Continue it" (and Esc) change nothing; the caller\'s customer is ignored', async () => {
+  await section('6. "Continue it" (and Esc) change nothing', async () => {
     for (const how of ['continue', 'esc']) {
       const B = boot();
       await open(B, {});
@@ -350,10 +379,10 @@ async function main() {
       const before = JSON.stringify([B.st().customer, B.st().scope, B.st().measurements]);
       B.V2.close();
       if (how === 'continue') B.answers.push('continue');   // esc: no answer queued → the dialog's escId
-      await open(B, { leadId: 'L2' });
+      await open(B, {});
       ok(how + ': asked', B.asked.length === 1);
       ok(how + ': the unsaved estimate is exactly as it was', JSON.stringify([B.st().customer, B.st().scope, B.st().measurements]) === before, B.st().customer);
-      ok(how + ': not attached to the caller\'s customer', !B.st().customer.leadId);
+      ok(how + ': still attached to nobody', !B.st().customer.leadId);
       ok(how + ': no draft was kept', (B.kept() || []).length === 0);
     }
     // 2026-12-26: an unsaved estimate for NOBODY (no name, address, phone or email) takes the
@@ -544,13 +573,12 @@ async function main() {
     ok('a cloud draft being asked about is not written over', C.asked.length === 1 && C.fs['estimate_drafts/u1'].draft.customer.name === 'Devon Price' && !C.calls.some((c) => c[0] === 'setDoc'), C.calls.filter((c) => c[0] === 'setDoc'));
   });
 
-  await section('11. A draft for one customer is asked about when starting for another, never thrown away (NC-10)', async () => {
+  await section('11. A draft for one customer is kept when starting for another, never thrown away (NC-10)', async () => {
     const draft = JSON.stringify({ uid: 'u1', mode: 'line-item', tier: 'better', jobMode: 'cash', county: '', measurements: { rawSqft: 2100, pitch: 6, waste: 1.15 },
       scope: [{ code: CODE, overrides: {} }], customer: { name: 'Devon Price', address: '1 Elm St, Dayton, OH 45402', phone: '', email: '', leadId: 'L1' }, savedAt: Date.now() - 60000 });
     const B = boot({ store: { [DRAFT_KEY]: draft } });
-    B.answers.push('new');
     await open(B, { leadId: 'L2' });
-    ok('asked, naming the draft\'s customer', B.asked.length === 1 && /Devon Price/.test(String(B.asked[0].body)), B.asked[0] && B.asked[0].body);
+    ok('no question: the builder is on the customer who was tapped', B.asked.length === 0, B.asked[0] && B.asked[0].body);
     ok('the new estimate is the second customer\'s only', B.st().customer.leadId === 'L2' && B.st().customer.name === 'Glen Hartley' && B.st().scope.length === 0, B.st().customer);
     ok('the first customer\'s draft is kept', B.kept().length === 1 && B.kept()[0].draft.customer.leadId === 'L1', B.kept().length);
     // A cross-device copy with no local draft: asked too, not restored silently.
@@ -841,9 +869,9 @@ async function main() {
     B.V2.markDrawTrip();
     B.V2.close();
     ok('(the trip is marked: a ticket is waiting)', !!B.sstore[TICKET_KEY], B.sstore[TICKET_KEY]);
-    // The rep never came back from Draw. Later they tap New Estimate for someone else and answer "Continue it".
+    // The rep never came back from Draw. Later they tap New Estimate and answer "Continue it".
     B.answers.push('continue');
-    await open(B, { leadId: 'L2' });
+    await open(B, {});
     ok('(asked once; the unsaved estimate stays open)', B.asked.length === 1 && B.st().customer.leadId === 'L1' && B.st().scope.length === 1, [B.asked.length, B.st().customer]);
     ok('entering the builder again with no drawing dropped the trip: no ticket is left', B.sstore[TICKET_KEY] === undefined, B.sstore[TICKET_KEY]);
     B.V2.close();
@@ -898,7 +926,7 @@ async function main() {
     H.V2.close();
     let release = null;
     H.answers.push(() => new Promise((r) => { release = r; }));
-    H.W.openEstimateV2Builder({ leadId: 'L2' });
+    H.W.openEstimateV2Builder({});
     await tick(15);
     ok('(the question is on screen)', H.asked.length === 1 && typeof release === 'function', H.asked.length);
     H.V2.markDrawTrip();
@@ -1216,11 +1244,12 @@ async function main() {
       JSON.stringify(B.st().scope) === scope && B.st().workKind === 'repair' && B.T.callPrefill.applied().length > 0, [B.st().workKind, B.T.callPrefill.applied().length]);
     B.V2.close();
     ok('closed untouched: the call\'s choices are undone, the rep\'s work is still unsaved work', B.st().workKind == null && JSON.stringify(B.st().scope) === scope && B.T.isDirty() === true, [B.st().workKind, B.T.isDirty()]);
-    // A brief for ANOTHER customer is never applied to the estimate being continued.
-    B.answers.push('continue');
+    // A brief for ANOTHER customer never lands on this one's estimate: that is kept as a draft.
     await open(B, { leadId: 'L2', callPrefill: { callId: 'cube_A3', brief: brief() } });
     await tick(30);
-    ok('a brief for another customer does not touch the continued estimate', B.st().customer.leadId === 'L1' && B.st().workKind == null && B.T.callPrefill.applied().length === 0, [B.st().customer.leadId, B.st().workKind]);
+    const k = B.kept() || [];
+    ok('a brief for another customer starts their own estimate', B.st().customer.leadId === 'L2' && B.st().scope.length === 0 && B.st().workKind === 'repair', [B.st().customer.leadId, B.st().workKind]);
+    ok('...and does not touch the first customer\'s, kept as a draft', k.length === 1 && k[0].draft.customer.leadId === 'L1' && JSON.stringify(k[0].draft.scope) === scope && k[0].draft.workKind == null, k.map((x) => [x.draft.customer.leadId, x.draft.workKind]));
   });
 
   await section('21. No dialog to ask with (the module did not load): nothing asked, nothing lost', async () => {
