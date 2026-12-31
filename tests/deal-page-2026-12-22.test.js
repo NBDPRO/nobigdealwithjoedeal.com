@@ -298,9 +298,9 @@ const openDeal = async (fns, token) => {
     const none = { get: async () => ({ exists: false, data: () => null }), collection: () => ({ get: async () => ({ docs: [] }) }) };
     const db = { doc: () => none, collection: () => ({ doc: () => none }) };
     return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + portalSrc.slice(s0, s1) + '\nreturn { estimate: safeEstimate, company };\n})()', {
-      db, tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: require(path.join(FN, 'quick-quote-logic.js')).NBD_OWNER_UID, PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
+      db, token: 'T', tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: require(path.join(FN, 'quick-quote-logic.js')).NBD_OWNER_UID, PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
       logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, minRoofNote: CER.minRoofNote, packageAddOns: CER.packageAddOns, hasSignedPrice: CER.hasSignedPrice, KyLaw, JOBS: require(path.join(FN, 'jobs-logic.js')),
-      safeDepositPlan: () => null, estimatePricePending: async () => false, swapEstimatePhotos: require(path.join(FN, 'customer-photo-url.js')).swapEstimatePhotos, String, RegExp, Number, Array, Object, Set, require: freq });
+      safeDepositPlan: () => null, estimatePricePending: async () => false, PF: { estimatePhotos: () => [] }, String, RegExp, Number, Array, Object, Set, require: freq });
   };
   const render = async (payload) => {
     const root = { _h: '', set innerHTML(v) { this._h = String(v); }, get innerHTML() { return this._h; }, addEventListener() {}, querySelector() { return null; } };
