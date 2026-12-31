@@ -173,7 +173,7 @@
       return out.filter((o) => !o.deleted);
     } catch (e) {
       console.warn('[production] orders load failed:', e && e.message);
-      return [];
+      return Object.assign([], { failed: true });
     }
   }
 
@@ -442,6 +442,9 @@
     $('prSheetEs').innerHTML = sheet.note;
   }
 
+  // A typed note's machine translation came in, or failed (crew-note-es.js, flag crewNoteTranslate).
+  window.addEventListener('nbd:crew-note-es', paintSheet);
+
   function afterChecklistHtml(l) {
     if (!P().showAfterChecklist(l, todayYmd())) return '';
     const done = (l && l.afterChecklist) || {};
@@ -470,6 +473,7 @@
       (canWrite() ? '<button type="button" class="btn btn-ghost pr-small" data-pr-action="sheet">📤 Send to sub</button>' : '') + '</div>' +
       stripHtml(steps) + (canWrite() ? ed : '') + '<div class="pr-msg" id="prMsg" aria-live="polite"></div>' + afterChecklistHtml(l);
     if (o === 'sub' && l.subId) subWarningsHtml(l.subId, P().jobRange(l), _cp.leadId).then((h) => { const w = $('prSubWarn'); if (w) w.innerHTML = h; });
+    window.NBDSubSignoff?.render();   // another sub on the job is another link
   }
 
   async function refreshCustomer(force) {
@@ -503,6 +507,8 @@
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
     if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
+    // A link for the sub to read this job sheet and say so, no login (flag subSignoff).
+    if (canWrite() && window.NBDFlags?.enabled('subSignoff')) window.ScriptLoader.load('/pro/js/sub-signoff.js?v=1').then(() => window.NBDSubSignoff.render(), () => {});
     // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
     if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
   }
@@ -606,11 +612,17 @@
     }
   }
 
+  /** The job sheet's text for this lead's sub, both languages when the sub has Spanish on. */
+  async function jobSheetText(lead, orders) {
+    const sub = subById(lead && lead.subId);
+    await loadSpanish(sub);
+    return sheetOf(lead, orders || [], sub).text;
+  }
+
   /** The job sheet out of Jo's own phone (share sheet; sms: to the sub on a desktop). */
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
-    await loadSpanish(sub);
-    const text = sheetOf(lead, orders || [], sub).text;
+    const text = await jobSheetText(lead, orders);
     const share = window.NBDPhoneShare;
     if (share && typeof share.share === 'function') {
       // recipient 'crew': the sub's number is checked against the STOP and
@@ -968,7 +980,7 @@
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
-    openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
+    openRainPush, jobSheetText, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };
 })();
