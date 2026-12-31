@@ -4608,9 +4608,9 @@ service cloud.firestore {
       // a product, read by search (js/product-nicknames.js). No price. The tenant reads; the solo owner or
       // same-company staff write. Only this doc id, only these keys.
       match /settings/productNicknames {
-        allow read: if isAdmin()
+        allow read: if notCrew() && (isAdmin()
           || ownsTenantByUid(companyId)
-          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId));
         allow create, update: if isAuth() && notViewer()
           && (ownsTenantByUid(companyId)
               || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId))
