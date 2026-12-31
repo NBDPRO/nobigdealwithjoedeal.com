@@ -823,6 +823,13 @@ function throughPreflight(env, type, est) {
     } });
     ok('per-SQ re-price in V2: roofing wording (the tier is real there)', perSq.est.priceMode === 'per-sq'
       && /Written labor warranty by package/.test(workLine(perSq.retail) || ''), perSq.est.priceMode);
+
+    // Joe installs a self-adhered two-ply on low-slope patches (2026-12-30). The customer read "torch-applied".
+    const patch = TPLS.find((t) => t.id === 'jt_rr_lowslope_patch');
+    const paper = printed(payloadFor(['jt_rr_lowslope_patch']));
+    ok('Low-Slope Patch: the description says self-adhered two-ply', /self-adhered two-ply membrane/.test(patch.description), patch.description);
+    ok('Low-Slope Patch: nothing on the template or the printed estimate says torch',
+      !/torch/i.test(JSON.stringify(patch)) && !/torch/i.test(paper.retail + paper.single + JSON.stringify(paper.pdf) + JSON.stringify(paper.pdfSingle)));
   }
 
   // ══════════════════════════════════════════════════════════════════
