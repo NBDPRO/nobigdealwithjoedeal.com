@@ -114,6 +114,8 @@ const ROWS = {
     meaning: 'Monday 7:30 AM: one note in your Agent inbox with last week collected money, estimates awaiting signature (projected), calls to return and the jobs this week. Never goes to a customer or a rep. Off = dry run, logs only.' },
   MONDAY_MONEY_ENABLED: { group: 'Alerts & away', doc: 'documentation/projects/MONDAY-MONEY-EMAIL-2026-12-27.md',
     meaning: 'Monday 7:45 AM: one email to you only, with last week lead spend, jobs won by source, margins on finished jobs and unpaid balances. Never goes to a customer or a rep. Off = dry run, logs counts only.' },
+  SEARCH_NUMBERS_ENABLED: { group: 'Alerts & away', kind: 'enabled', file: 'search-numbers.js', dark: true, doc: 'documentation/projects/SEARCH-NUMBERS-MONTHLY-EMAIL-2026-12-29.md',
+    meaning: 'Adds Google search clicks, top searches and top pages to your monthly marketing email. Also needs your Search Console property saved and read access given. Off = the email reads as before.' },
   OFFICE_PLANNER_ENABLED: { group: 'Alerts & away', doc: 'documentation/audit/BOTS-AGENTS-SCHEDULES-REVIEW-2026-11-22.md',
     meaning: '8 AM, noon, 5 PM: new-lead, quiet-proposal and overdue reminders plus 30-day / one-year check-in drafts in your Agent inbox, for companies that turned it on. Nothing is sent. Off = does nothing.' },
   LEADERBOARD_AGGREGATE_ENABLED: { group: 'Alerts & away', doc: 'documentation/projects/NBD-OS-HOME-DESIGN-2026-11-09.md',

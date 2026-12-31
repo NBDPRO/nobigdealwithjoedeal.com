@@ -322,11 +322,14 @@
       }
       if (quote.paper && quote.paper.note) { para(quote.paper.note, 9, [60, 60, 60], wide, LINE_H); y += 2; }
       if (quote.paper && quote.paper.warranty) { para('Workmanship warranty: ' + quote.paper.warranty, 9, [60, 60, 60], wide, LINE_H); y += 2; }
-      y += 2; room(16);
-      type(11, P.primary, true); pdf.text('Payment terms', LEFT, y); y += 6;
-      para(quote.terms.text, 10, INK, wide, 4.8);
-      if (quote.cardFeeNote) { y += 1; para(quote.cardFeeNote, 8.5, GREY, wide, 4.2); }
-      y += 2;
+      // None while the address and the state don't agree on a job over $25,000 (quick-quote-logic.js).
+      if (quote.terms.text) {
+        y += 2; room(16);
+        type(11, P.primary, true); pdf.text('Payment terms', LEFT, y); y += 6;
+        para(quote.terms.text, 10, INK, wide, 4.8);
+        if (quote.cardFeeNote) { y += 1; para(quote.cardFeeNote, 8.5, GREY, wide, 4.2); }
+        y += 2;
+      }
     }
 
     if (est.notes) {

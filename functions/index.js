@@ -133,6 +133,8 @@ exports.reverifyCompanyKnocks = reverifyKnocksHandlers.reverifyCompanyKnocks;
 // frozen leads/{id}/storm_proofs subcollection.
 const stormProofHandlers = require('./handlers/storm-proof');
 exports.attachStormProof = stormProofHandlers.attachStormProof;
+// Flood zone and City of Cincinnati permits on a customer card (2026-12-29). Refuses while flag propertyFacts is off.
+exports.propertyFacts = require('./property-facts').propertyFacts;
 
 // Admin / team-management callables
 const adminHandlers = require('./handlers/admin');
@@ -517,6 +519,11 @@ exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSwe
 const crewPhotoLink = require('./crew-photo-link');
 exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
 exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
+// Job sheet link for a sub (2026-12-29, off behind the per-login flag subSignoff): the office makes a link one sub opens
+// with no login to read one job's no-price sheet and confirm they read it. subSignoffPage (/api/job-sheet) is its door.
+const subSignoff = require('./sub-signoff');
+exports.subSignoffLink = subSignoff.subSignoffLink;
+exports.subSignoffPage = subSignoff.subSignoffPage;
 
 // Pixel World DRAFT TEXT (2026-10-11): ONE template text draft for ONE lead into
 // the Agent inbox, server-built wording, never sent. See functions/pixel-draft.js.
@@ -1177,6 +1184,11 @@ exports.submitReferral = referrals.submitReferral;
 // functions/referral-clicks.js). POST { ref } from /pro/refer.html once per
 // session; counter only — no lead lookup result is ever returned.
 exports.referralLinkOpened = require('./referral-clicks').referralLinkOpened;
+
+// Scans of a yard sign's own QR code, counted per sign (2026-12-29,
+// functions/yard-sign-scan.js). Always an empty 204; no sign has a code while
+// the yardSignCodes flag is off, so nothing is counted.
+exports.yardSignScanned = require('./yard-sign-scan').yardSignScanned;
 
 // Referral-CODE redemption + $100 bonus crediting once paid in full. A single
 // leads/{leadId} onWrite trigger: attributes a redeemed code to its referrer,

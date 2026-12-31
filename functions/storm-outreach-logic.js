@@ -147,4 +147,10 @@ function planStormOutreach(events, leads, names, nowMs, args) {
   };
 }
 
-module.exports = { MAX_EVENTS, MAX_PER_EVENT, MAX_DAYS, reportMs, reportAgeOk, cohortOf, hazardOf, buildStormReportCheckIn, milesTo, clampArgs, planStormOutreach };
+/** How many past customers live within `miles` of any of these reports (Joe's storm alert; a count, no names). */
+function countPastCustomers(events, leads, miles) {
+  return L.activeLeads(leads).filter((l) => cohortOf(l) === 'past_customer'
+    && (events || []).some((e) => { const d = milesTo(e, l); return d != null && d <= miles; })).length;
+}
+
+module.exports = { countPastCustomers, MAX_EVENTS, MAX_PER_EVENT, MAX_DAYS, reportMs, reportAgeOk, cohortOf, hazardOf, buildStormReportCheckIn, milesTo, clampArgs, planStormOutreach };

@@ -413,7 +413,7 @@
       if (!s.termsEdited) s.termsText = model.terms.text;
       if (locked || document.activeElement !== terms) terms.value = locked ? model.terms.text : s.termsText;
       $('qqTermsDefault').hidden = locked;
-      $('qqTermsLimit').hidden = !locked || s.ins;
+      $('qqTermsLimit').hidden = !locked || s.ins || model.terms.kind === 'unclear';
     }
     var tot = $('qqTotals');
     if (tot) {
@@ -439,7 +439,7 @@
       if (s.kind.unread) errs.unshift(UNREAD);
       errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
       s.blocked = errs.length > 0;
-      // Not a blocker: the Ohio deposit limit could not be checked.
+      // Not a blocker: the Ohio deposit limit could not be checked, or the terms are left off.
       if (model.terms.warning) warn.appendChild(el('div', 'ui-hint qq-warn', model.terms.warning));
     }
   }
@@ -638,6 +638,7 @@
       both.appendChild(el('div', 'ui-hint', 'The link to the customer\u2019s page, where they pick, is added to this email when it sends. A card link can be made after they pick.'));
       body.appendChild(both);
     }
+    if (p.terms && p.terms.kind === 'unclear') body.appendChild(el('div', 'ui-hint qq-warn', p.terms.warning));
 
     // Card payment link
     var link = p.paymentLink;

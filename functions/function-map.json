@@ -257,6 +257,7 @@
   "priceLedgerSave": "./price-ledger",
   "priceRetailRefresh": "./price-retail-check",
   "promiseCleanup": "./promise-cleanup",
+  "propertyFacts": "./property-facts",
   "provisionE2ETestUser": "./handlers/auth",
   "publicFunnelAI": "./handlers/ai",
   "publicRoofMeasure": "./integrations/public-measure",
@@ -353,6 +354,8 @@
   "stripeLedgerSync": "./stripe-ledger",
   "stripeWebhook": "./stripe",
   "subPaperworkWatch": "./sub-paperwork-watch",
+  "subSignoffLink": "./sub-signoff",
+  "subSignoffPage": "./sub-signoff",
   "submitCustomerRating": "./portal",
   "submitDealAcceptance": "./deal-acceptance",
   "submitEsignEnvelope": "./esign-envelope",
@@ -400,6 +403,7 @@
   "weeklyDigest": "./weekly-digest",
   "weeklyVendorConfigExport": "./vendor-config-export",
   "workoutCoachRead": "./workout-coach-read",
+  "yardSignScanned": "./yard-sign-scan",
   "yearEndPackage": "./year-end-package",
   "yelpLeadWebhook": "./integrations/yelp"
 }

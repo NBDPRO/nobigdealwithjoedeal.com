@@ -28,6 +28,7 @@
 'use strict';
 
 const { phoneDigits10 } = require('./phone-utils');
+const { signCodeOfSubmission } = require('./yard-sign-code-logic');
 
 // Public kinds that become CRM pipeline leads. contact / estimate / inspect /
 // free_roof bridge UNCONDITIONALLY. storm bridges CONDITIONALLY — only the
@@ -304,7 +305,9 @@ function mapPublicLeadToLead(args) {
     stage: 'new',
     stageRole: 'new',
     status: 'new',
-    source: isExternal ? meta.label : 'Website — ' + (isMessageBox(collection, data) ? MESSAGE_BOX_LABEL : meta.label),
+    // A request that came in on a yard sign's own code (2026-12-29) is a yard sign lead in the
+    // source numbers. A sign printed with the shared code stays 'Website — …' as before.
+    source: isExternal ? meta.label : (signCodeOfSubmission(data) ? 'Yard sign' : 'Website — ' + (isMessageBox(collection, data) ? MESSAGE_BOX_LABEL : meta.label)),
     // External sources (thumbtack.js) precompute a richer note than the generic
     // story/message/details assembly below can reach — prefer it when present.
     notes: (isExternal && data.notes) ? String(data.notes) : notesParts.join('\n'),

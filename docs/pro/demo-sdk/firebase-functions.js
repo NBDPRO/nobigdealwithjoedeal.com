@@ -231,6 +231,7 @@ const WOULD = {
   crewLogins: 'give a crew its own login',
   createPortalToken: 'create a customer portal link',
   crewPhotoLink: 'make a photo link for a crew',
+  subSignoffLink: 'make a job sheet link for a sub',
   createReportShareToken: 'create a shareable report link',
   createDealAcceptToken: 'create a deal acceptance link',
   replyToPortalMessage: 'reply to the homeowner in their portal',
@@ -261,6 +262,7 @@ const WOULD = {
   attestWetSigned: 'certify a paper-signed document on NBD Pro servers',
   recordAtticOverride: 'record that a job proceeds without a signed attic page, on NBD Pro servers',
   // Wave 3: on a real address only.
+  propertyFacts: 'look up the FEMA flood zone and city building permits for this address',
   attachStormProof: 'look up verified hail reports near this address and attach a server-stamped storm proof to the customer',
   reverifyCompanyKnocks: 're-check every door address against Google and county parcel records',
   lookupParcel: 'look up the county parcel record for this door',
