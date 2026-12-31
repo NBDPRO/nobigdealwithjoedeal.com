@@ -181,7 +181,7 @@ t.section('Nothing to sign on any paper until then');
   const gen = page(['estimate-config', 'ky-insurance-law', 'deposit-rule', 'customer-estimate-rows', 'document-generator', 'document-generator-templates', 'document-generator-library']).NBDDocGen;
   const prop = (o) => body(gen.renderProposal(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, totalPrice: '$30,000.00' }, o))), opts = (o) => body(gen.renderProposalOptions(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, tierPrices: { good: 24000, better: 30000 } }, o)));
   const held = { taxNote: CER.taxNote(HELD), signLater: LATER };
-  ok('the proposal', prop(held).includes(LATER) && !/class="signature-block"/.test(prop(held)) && /TOTAL PROJECT COST BEFORE SALES TAX/.test(prop(held)) && /class="signature-block"/.test(prop({ address: OH })) && !/BEFORE SALES TAX/.test(prop({ address: OH })));
+  ok('the proposal', prop(held).includes(LATER) && !/class="signature-block"/.test(prop(held)) && /TOTAL PROJECT COST BEFORE SALES TAX/.test(prop(held)) && !/nbd-noc-page/.test(prop(held)) && /nbd-noc-page/.test(prop({ address: OH })) && /class="signature-block"/.test(prop({ address: OH })) && !/BEFORE SALES TAX/.test(prop({ address: OH })));
   ok('the package comparison: no initials, and the tax is to be confirmed', opts(held).includes(LATER) && opts(held).includes(NOTE) && !/Initials/.test(opts(held)) && /Initials/.test(opts({ address: OH })) && !/nothing to sign/.test(opts({ address: OH })), words(opts(held)));
 }
 

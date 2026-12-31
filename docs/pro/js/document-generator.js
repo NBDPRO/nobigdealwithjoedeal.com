@@ -3569,6 +3569,7 @@ window.NBDDocGen = {
     // never prints (the AOB is retired, 2026-09-27); a saved tenant
     // boilerplate that still carries it is stripped.
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
+    if (merged.signLater) stat.forms = stat.cancelPacket = '';   // nothing is signed, so nothing to cancel
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
     // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
@@ -3680,9 +3681,9 @@ window.NBDDocGen = {
                   ? data.signers
                   : ['Homeowner', this._repSignerLabel()]
               )}
-            </div>
+            </div>`}
             ${stat.forms}
-            ${stat.cancelPacket}`}
+            ${stat.cancelPacket}
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
