@@ -33,10 +33,10 @@
 
   var LEANS = {
     repair: 'Likely a repair',
-    inspect: 'Worth an inspection to decide',
+    inspect: 'Worth a Roof Check to decide',
     replace: 'Likely nearing replacement'
   };
-  var CONFIRM = 'An inspection confirms it.';
+  var CONFIRM = 'A Roof Check confirms it.';
 
   function has(table, key) { return Object.prototype.hasOwnProperty.call(table, key); }
 
