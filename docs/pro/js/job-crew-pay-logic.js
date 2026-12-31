@@ -39,10 +39,15 @@
   /** One record per job. The lead's own record when the customer has no job ids. */
   function docIdFor(leadId, jobId) { return str(leadId) + (str(jobId) ? '__' + str(jobId) : ''); }
 
-  /** The saved record that is this job's: its own, or the customer's from before the job had an id. */
-  function pick(records, jobId, isCurrentJob) {
+  /**
+   * Which of the customer's jobs (ids, oldest first) a saved thing belongs to: its own, or the FIRST one when it has no
+   * job or names a job they no longer have. The same rule as customer-jobs.js costsByJob, so two panels never disagree.
+   */
+  const jobOf = (x, ids) => { const j = (x && x.jobId) || null, list = ids || []; return !list.length ? j : list.indexOf(j) !== -1 ? j : list[0]; };
+  /** The saved record that is this job's. */
+  function pick(records, jobId, ids) {
     const list = records || [], j = str(jobId) || null;
-    return list.find((r) => (r.jobId || null) === j) || (j && isCurrentJob ? list.find((r) => !r.jobId) : null) || null;
+    return list.find((r) => (r.jobId || null) === j) || list.find((r) => jobOf(r, ids) === j) || null;
   }
 
   // ── one person's pay ──
@@ -128,12 +133,17 @@
   function isLaborPayment(e) { return !!e && e.deleted !== true && e.estimated !== true && e.costType !== 'overhead' && (e.category === 'subcontractor' || e.category === 'direct_labor') && SP().centsOf(e) !== 0; }
   /** Direct costs on this job that are not labor and not a lead fee (the auditor's own exclusion). */
   function isOtherCost(e) { return !!e && e.deleted !== true && e.costType === 'direct' && ['subcontractor', 'direct_labor', 'lead_acquisition'].indexOf(e.category) === -1; }
-  /** The customer's cost rows that belong to this job. A row with no job counts toward the current one. */
-  function rowsForJob(rows, jobId, isCurrentJob) {
+  /** The customer's cost rows that belong to this job (all of them while the customer has one job or none listed). */
+  function rowsForJob(rows, jobId, ids) {
     const j = str(jobId) || null;
-    return (rows || []).filter((e) => (e.jobId ? !j || e.jobId === j : !j || isCurrentJob));
+    return (rows || []).filter((e) => !j || (ids || []).length < 2 || jobOf(e, ids) === j);
   }
-  function whoIs(e, roster) { const s = SP().resolveSub(e.supplier, e.subId, roster); return s ? s.id : ''; }
+  /** The roster entry someone is on now: an entry merged into another (set aside, its name an alias there) is that other one. */
+  function rosterOf(name, subId, roster) {
+    const s = SP().resolveSub(name, subId, roster);
+    return (!s || s.active === false ? SP().resolveSub(s ? s.name : name, null, (roster || []).filter((x) => x.active !== false)) : null) || s;
+  }
+  function whoIs(e, roster) { const s = rosterOf(e.supplier, e.subId, roster); return s ? s.id : ''; }
 
   /**
    * The job in money. rec = the record or null, rows = this job's /expenses rows.
@@ -147,8 +157,9 @@
     const r = rec || {}, plan = r.plan || [], did = r.did || [], answered = r.didState === 'people' || r.didState === 'none';
     const pays = (rows || []).filter(isLaborPayment), by = {}, order = [];
     const at = (id, name) => { if (!by[id]) { by[id] = { subId: id, name: name, plan: null, did: null, planCents: 0, earnedCents: 0, paidCents: 0, payments: [] }; order.push(id); } return by[id]; };
-    plan.forEach((l) => { const p = at(l.subId, l.name); p.plan = l; p.planCents = l.payCents; });
-    did.forEach((l) => { const p = at(l.subId, l.name); p.did = l; p.earnedCents = l.payCents; });
+    const idOf = (l) => (rosterOf(l.name, l.subId, roster) || { id: l.subId }).id;
+    plan.forEach((l) => { const p = at(idOf(l), l.name); p.plan = l; p.planCents += l.payCents; });
+    did.forEach((l) => { const p = at(idOf(l), l.name); p.did = l; p.earnedCents += l.payCents; });
     const others = [];
     pays.forEach((e) => {
       const id = whoIs(e, roster), hit = id && (roster || []).find((s) => s.id === id);
@@ -169,15 +180,18 @@
 
   /**
    * A payment that may already be on the books: the same person, the same amount, within five days, on ANY job.
-   * Quiet when this job still owes them at least that much, unless the other one has no job yet (it may be this one).
+   * A name close to theirs counts too ("Marco R" typed on another screen). Quiet when this job still owes them at least
+   * that much, unless the other one has no job yet (it may be this one). owedCents has to come from the same fresh rows.
    */
   function alreadyThere(o) {
-    const d = dayNum(o.date);
+    const d = dayNum(o.date), mine = whoIs({ supplier: o.name, subId: o.subId }, o.roster) || o.subId, key = SP().payeeKey(o.name);
     return (o.rows || []).find((e) => {
-      if (!isLaborPayment(e) || SP().centsOf(e) !== o.cents || whoIs(e, o.roster) !== o.subId) return false;
+      if (!isLaborPayment(e) || SP().centsOf(e) !== o.cents) return false;
+      const id = whoIs(e, o.roster), close = !id && SP().similarKeys(SP().payeeKey(e.supplier), key);
+      if (id !== mine && !close) return false;
       const x = dayNum(e.date);
       if (x == null || d == null || Math.abs(x - d) > DUP_DAYS) return false;
-      return SP().needsJob(e) || o.owedCents < o.cents;
+      return SP().needsJob(e) || close || o.owedCents < o.cents;
     }) || null;
   }
 
@@ -255,8 +269,8 @@
   }
 
   const api = {
-    MAX_PEOPLE, MAX_LOG, BASES, ADJUST, HOW, CARDS, LABELS, usd, count, labelIn, docIdFor, pick, payOf, sayLine, cleanLine, cleanLines, formOf, blankForm,
-    rememberOf, isLaborPayment, rowsForJob, whoIs, standing, pctOf, alreadyThere, paymentFields, insuranceStop, dueOf, shows, diff, next, money, cents,
+    MAX_PEOPLE, MAX_LOG, BASES, ADJUST, HOW, CARDS, LABELS, usd, count, labelIn, docIdFor, jobOf, pick, payOf, sayLine, cleanLine, cleanLines, formOf, blankForm,
+    rememberOf, isLaborPayment, rowsForJob, rosterOf, whoIs, standing, pctOf, alreadyThere, paymentFields, insuranceStop, dueOf, shows, diff, next, money, cents,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDJobCrewPayLogic = api;

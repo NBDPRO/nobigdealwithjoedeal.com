@@ -23,7 +23,7 @@ function open(o) {
   const st = Object.assign({ flag: true, claims: {}, uid: 'co-a', end: ymd(-2), start: ymd(-3), confirm: true, stage: 'crew_scheduled',
     roster: [{ id: 'marco', name: 'Marco' }, { id: 'dee', name: 'Dee' }, { id: 'blue', name: 'Blue Door Siding', insuranceExpiry: ymd(-30) }] }, o);
   const store = st.store || { 'catalogCosts/co-a': { crewDayRates: { one: 200, oneShort: 120 } } };
-  const byId = {}, on = {}, calls = { toasts: [], uploads: [], asked: [] };
+  const byId = {}, on = {}, winOn = {}, calls = { toasts: [], uploads: [], asked: [] };
   let n = 0;
   const el = () => { const e = { id: '', className: '', innerHTML: '', hidden: false, scrollTop: 0, classList: { add() {}, remove() {} }, focus() {}, contains: () => false, hasAttribute: () => false,
     querySelector: () => null, querySelectorAll: () => [], remove() { delete byId[e.id]; }, appendChild(c) { byId[c.id] = c; }, insertBefore(c) { byId[c.id] = c; } }; return e; };
@@ -34,15 +34,15 @@ function open(o) {
   const w = {
     console: { log() {}, warn() {} }, setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, parseInt, parseFloat, isFinite, isNaN,
     document: { body: el(), activeElement: null, getElementById: (id) => byId[id] || null, createElement: el, querySelector: () => null, addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); } },
-    navigator: st.navigator || { onLine: true }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent() {},
-    _userClaims: st.claims, auth: { currentUser: { uid: st.uid } }, NBDFlags: { enabled: (f) => f === 'jobCrewPay' && st.flag }, db: 'db', _focusJobId: null, _leads: [],
+    navigator: st.navigator || { onLine: true }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent() {}, addEventListener: (t, f) => { winOn[t] = f; },
+    _userClaims: st.claims, auth: { currentUser: { uid: st.uid } }, NBDFlags: { enabled: (f) => f === 'jobCrewPay' && st.flag }, db: 'db', _focusJobId: st.focus || null, _leads: [],
     NBDProduction: { _state: { leadId: 'birch', lead: { id: 'birch', firstName: 'Pat', lastName: 'Sample', stage: st.stage, activeJobId: 'j1', jobValue: 2000 } }, subs: () => st.roster.slice(), loadSubs: async () => {}, saveSub: async (s) => { st.roster.push({ id: 'new1', name: s.name }); } },
     NBDProductionLogic: { COMMITTED: ['crew_scheduled'], jobRange: () => (st.end ? { start: st.start, end: st.end } : null) },
     NBDProofPhotos: { check: () => ({ ok: true }), choose: (cb) => cb([{ name: 'check.jpg' }]), hydrate() {}, thumbsHtml: (p) => p.map((x) => '<i>' + x + '</i>').join(''),
       upload: async (files, at) => { if (st.uploadFails) throw new Error('x'); return files.map((f, i) => { const p = at(i, 'check', 'jpg'); calls.uploads.push(p); return { path: p }; }); } },
     ScriptLoader: { load: async () => {} }, showToast: (m) => calls.toasts.push(m), nbdConfirm: async (m) => { calls.asked.push(m); return st.confirm; },
     collection: (db, ...p) => p.join('/'), doc: (a, ...p) => (p.length ? (a === 'db' ? p.join('/') : a + '/' + p.join('/')) : a + '/auto' + (++n)), query: (c, ...f) => ({ c, f }), where: (k, op, v) => [k, v], serverTimestamp: () => 'NOW',
-    getDocs: async (q) => { const c = q.c || q, f = q.f || []; if (st.denied && /jobCrewPay/.test(c)) refuse(); const rows = Object.keys(store).filter((p) => p.startsWith(c + '/') && p.slice(c.length + 1).indexOf('/') === -1).filter((p) => f.every(([k, v]) => store[p][k] === v)); return { forEach: (g) => rows.forEach((p) => g({ id: p.split('/').pop(), data: () => store[p] })) }; },
+    getDocs: async (q) => { const c = q.c || q, f = q.f || []; if (st.denied && /jobCrewPay/.test(c)) refuse(); const rows = Object.keys(store).filter((p) => p.startsWith(c + '/') && p.slice(c.length + 1).indexOf('/') === -1).filter((p) => f.every(([k, v]) => store[p][k] === v)); return { metadata: { fromCache: !!st.cached }, forEach: (g) => rows.forEach((p) => g({ id: p.split('/').pop(), data: () => store[p] })) }; },
     getDoc: async (p) => ({ exists: () => !!store[p], data: () => store[p] }),
     updateDoc: async (p, d) => { put(p, Object.assign({}, store[p], d)); },
     writeBatch: () => { const todo = []; return { set: (p, d) => todo.push([p, d]), update: (p, d) => todo.push([p, Object.assign({}, store[p], d)]),
@@ -50,7 +50,7 @@ function open(o) {
   };
   w.window = w;
   vm.createContext(w);
-  ['sub-payments-logic.js', 'job-crew-pay-logic.js', 'job-crew-pay.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), w, { filename: f }));
+  ['sub-payments-logic.js', 'job-crew-pay-logic.js', 'job-crew-pay.js'].filter((f) => f !== st.missing).forEach((f) => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), w, { filename: f }));
   const html = () => (byId.jobCrewPay && !byId.jobCrewPay.hidden ? byId.jobCrewPay.innerHTML : '') + (byId.jcpOverlay ? byId.jcpOverlay.innerHTML : '');
   const attrs = (tag) => { const a = {}; tag.replace(/([\w-]+)="([^"]*)"/g, (m, k, v) => { a[k] = v.replace(/&#39;/g, '\'').replace(/&amp;/g, '&'); }); return a; };
   const tap = async (want) => {
@@ -67,7 +67,7 @@ function open(o) {
     ['input', 'change'].forEach((e) => on[e].forEach((f) => f({ type: e, target: t }))); await settle();
   };
   const A = (a, o2) => Object.assign({ 'data-jcp': a }, o2), set = (k, i, v) => tap(A('set', { 'data-k': k, 'data-i': i, 'data-v': v }));
-  const api = { w, store, calls, st, byId, html, tap: (a, o2) => tap(A(a, o2)), set, type, text: () => html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), rec: (id) => store['companies/co-a/jobCrewPay/' + (id || 'birch__j1')], costs: () => Object.keys(store).filter((p) => p.startsWith('expenses/')).map((p) => store[p]) };
+  const api = { w, winOn, store, calls, st, byId, html, tap: (a, o2) => tap(A(a, o2)), set, type, text: () => html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), rec: (id) => store['companies/co-a/jobCrewPay/' + (id || 'birch__j1')], costs: () => Object.keys(store).filter((p) => p.startsWith('expenses/')).map((p) => store[p]) };
   w.NBDJobCrewPay.render();
   return settle().then(() => api);
 }
@@ -143,7 +143,35 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   await p.tap('close');
   ok('closing asks first', p.calls.asked.length === 1 && !p.byId.jcpOverlay);
 
-  console.log('G. the short answers');
+  console.log('G. what changed somewhere else');
+  const plan1 = { leadId: 'birch', jobId: 'j1', planState: '', plan: [], didState: 'people', did: [{ subId: 'marco', name: 'Marco', basis: 'day', full: 1, half: 0, fullCents: 20000, halfCents: 0, qty: 0, rateCents: 0, adjKind: '', adjCents: 0, note: '', payCents: 20000 }], log: [], rev: 1 };
+  p = await open({ store: { 'companies/co-a/jobCrewPay/birch__j1': Object.assign({}, plan1) } });
+  await p.tap('pay'); await p.tap('who', { 'data-id': 'marco' }); await p.set('how', 0, 'cash');
+  p.store['expenses/other'] = cost({ leadId: 'birch', jobId: 'j1' });
+  await p.tap('save');
+  ok('the same pay was put in on another screen while this was open: asked, not added', p.costs().length === 1 && /You may already have this one/.test(p.text()), p.text());
+  p = await open({ store: { 'companies/co-a/jobCrewPay/birch__j1': Object.assign({}, plan1) } });
+  await p.tap('pay'); await p.tap('who', { 'data-id': 'marco' }); await p.set('how', 0, 'cash'); p.st.cached = true; await p.tap('save');
+  ok('a weak signal can’t be looked through: nothing is saved', p.costs().length === 0 && /Nothing was saved/.test(p.text()));
+  ok('and a job that can’t be read doesn’t show as empty', /didn’t load/.test((await open({ cached: true, store: {} })).text()));
+  const two = { 'leads/birch/jobs/j1': { createdAt: 1 }, 'leads/birch/jobs/j2': { createdAt: 2 }, 'expenses/old': cost({ leadId: 'birch' }) };
+  p = await open({ store: Object.assign({}, two) });
+  await p.tap('did'); p.w._focusJobId = 'j2'; p.winOn['nbd:stage-outbox'](); await settle();
+  ok('the header moves to their other job: the open sheet comes down, it says so, and that job is shown', !p.byId.jcpOverlay && /moved to another job/.test(p.text()) && !/Marco/.test(p.text()));
+  await p.tap('did'); await p.tap('who', { 'data-id': 'dee' }); await p.type('fullRate', 0, '200'); await p.set('how', 0, 'cash'); await p.tap('save');
+  ok('the answer and its payment go on that same job', p.rec('birch__j2').did.length === 1 && !p.rec() && p.costs().filter((x) => x.jobId === 'j2').length === 1);
+  p = await open({ store: {} });
+  await p.tap('did'); await p.tap('who', { 'data-id': 'marco' }); await p.type('fullRate', 0, '200'); await p.type('adjKind', 0, 'extra'); await p.type('adj', 0, '50'); await p.set('how', 0, 'cash');
+  const was = /value="250"/.test(p.html()); await p.type('adjKind', 0, 'off');
+  ok('extra work changed to a take-off: the amount paid follows', was && /value="150"/.test(p.html()) && !/value="250"/.test(p.html()));
+  p = await open({ claims: { role: 'company_admin', companyId: 'co-a' }, store: { 'expenses/t': cost({ userId: 'mike' }) } });
+  await p.tap('did'); await p.tap('who', { 'data-id': 'marco' }); await p.type('fullRate', 0, '200'); await p.set('how', 0, 'cash'); await p.tap('save'); await p.tap('dup-same', { 'data-i': 0 });
+  ok('a teammate’s payment: the answer is saved, theirs is left alone, and it says what to do', p.rec().didState === 'people' && p.costs().length === 1 && !p.costs()[0].leadId && /teammate logged that payment/.test(p.calls.toasts.join()));
+  p = await open({ missing: 'job-crew-pay-logic.js', store: {} });
+  const said = /didn’t load/.test(p.text()); vm.runInContext(fs.readFileSync(path.join(JS, 'job-crew-pay-logic.js'), 'utf8'), p.w); await p.tap('retry');
+  ok('"Try again" works when a file didn’t download', said && /Who went, and what did you pay/.test(p.text()));
+
+  console.log('H. the short answers');
   p = await open({ store: {} });
   await p.tap('later');
   ok('later: nothing is blocked, and it is quiet today', p.rec().skips === 1 && p.rec().askOn === ymd(1) && !/jcp-ask/.test(p.html()) && /Say who went/.test(p.text()));
@@ -154,7 +182,7 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   ok('someone new is added and on the job', p.st.roster.some((r) => r.name === 'Lou') && /<legend>Lou<\/legend>/.test(p.html()));
   p = await open({ store: { 'expenses/a': cost({ leadId: 'birch', jobId: 'j1' }) } });
   await p.tap('did-none');
-  ok('"just me" is refused when pay is already on the job', !p.rec() && /already recorded pay/.test(p.text()));
+  ok('"just me" is refused when pay is already on the job', !p.rec() && /already pay on this job/.test(p.text()));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

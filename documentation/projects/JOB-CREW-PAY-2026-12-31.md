@@ -32,7 +32,10 @@ refused whole. The rules check the shape of the record, not each person's line: 
 checks every line before it saves and escapes it when it shows it.
 
 A payment to the same person, for the same amount, within five days on any job is asked about first. It stays quiet when this job still owes them that much,
-unless the other one has no job yet. "Same payment" puts that one on this job instead of adding another.
+unless the other one has no job yet. "Same payment" puts that one on this job instead of adding another. What is owed is worked out again from the server's rows right before each save, and a weak signal that
+can only answer from the page's own copy stops the save. A payment a teammate logged can only be changed by them (`/expenses` rules).
+
+A customer with two jobs has one record per job. A cost with no job belongs to their first one, as on the Jobs panel.
 
 "My crew" and "1099 sub" are the owner's own labels. Nothing reads them, and nothing here decides what someone is.
 Saving moves no money, sends nothing and reads no photo. Real day rates stay in the private cost book (`catalogCosts`).

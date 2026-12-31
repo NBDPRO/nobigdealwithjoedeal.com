@@ -60,7 +60,7 @@
         + '<div class="pr-muted">' + [l && !gone ? (s.answered ? '' : 'Planned: ') + esc(G.sayLine(l)) : '', p.did && p.plan && p.planCents !== p.earnedCents ? 'planned ' + G.usd(p.planCents) : '', p.owedCents ? '<span class="jcp-owed">you still owe ' + G.usd(p.owedCents) + '</span>' : p.paidCents && s.answered ? 'paid' : ''].filter(Boolean).join(', ') + '</div>'
         + p.payments.map((e) => paymentHtml(e, v)).join('') + '</div>';
     }).join('');
-    if (s.others.length) h += '<div class="jcp-person"><b>Other labor on this job</b>' + s.others.map((e) => '<div class="pr-muted">' + esc(e.supplier || 'No name') + '</div>' + paymentHtml(e, v)).join('') + '</div>';
+    if (s.others.length) h += '<div class="jcp-person"><b>Other labor on this job</b>' + s.others.map((e) => '<div class="pr-muted">' + esc(e.supplier || 'No name') + '</div>' + paymentHtml(e, v)).join('') + (s.owedCents ? '<div class="pr-warn">If one of these is someone above, their pay is in the labor twice. Fix the name on the payment in Expenses.</div>' : '') + '</div>';
     if (r.didState === 'none' || (!r.didState && r.planState === 'none')) h += '<div class="pr-muted">Just you on this one, no crew.</div>';
     h += '<div class="pr-row">' + (r.didState ? act('did', 'Change who went or their pay', '', dis) : act('plan', r.planState ? 'Change the plan' : 'Plan who’s going', '', dis) + act('did', 'Say who went', '', dis)) + act('pay', '+ Payment to crew or a sub', '', dis) + '</div>';
 
@@ -89,7 +89,7 @@
       + ((f.files || []).length < 6 ? act('file', 'Add a check photo, screenshot or invoice', '', ' data-i="' + i + '"') : '') + '</div>';
     if (f.dup) {
       h += '<div class="jcp-ask" role="alert"><div class="jcp-q">You may already have this one</div><div>' + esc(f.name) + ', ' + G.usd(parseInt(f.dup.amountCents, 10) || 0) + ', ' + howSaid(f.dup) + ', ' + esc(nice(f.dup.date)) + (f.dup.where ? ', on ' + esc(f.dup.where) : f.dup.leadId ? '' : ', with no job on it yet') + '.</div><div class="pr-row">'
-        + act('dup-same', f.dup.leadId ? 'Same payment, don’t add it' : 'Same payment, put it on this job', 'btn-orange', ' data-i="' + i + '"') + act('dup-new', 'No, this is another one', '', ' data-i="' + i + '"') + '</div></div>';
+        + act('dup-same', f.dup.leadId || f.dup.theirs ? 'Same payment, don’t add it' : 'Same payment, put it on this job', 'btn-orange', ' data-i="' + i + '"') + act('dup-new', 'No, this is another one', '', ' data-i="' + i + '"') + '</div></div>';
     }
     return h;
   }
@@ -151,10 +151,12 @@
     return !!(root.NBDFlags && root.NBDFlags.enabled('jobCrewPay')) && !!uid() && (tenant() === uid() ? r !== 'viewer' && r !== 'crew' : r === 'admin' || r === 'company_admin');
   };
   const NEEDS = ['/pro/css/job-crew-pay.css?v=1', '/pro/css/proof-photos.css?v=1', '/pro/js/sub-payments-logic.js?v=2', '/pro/js/proof-photos.js?v=1', '/pro/js/job-crew-pay-logic.js?v=1'];
-  const S = { key: '', state: 'loading', rec: null, recId: '', rows: [], people: {}, rates: null, sheet: null, busy: false, voiding: null, said: '' };
+  const S = { key: '', state: 'loading', jobs: [], rec: null, recId: '', rows: [], people: {}, rates: null, sheet: null, busy: false, voiding: null, said: '' };
 
   const col = (...p) => root.collection(root.db, ...p);
   const listOf = (snap) => { const out = []; snap.forEach((d) => out.push(Object.assign({}, d.data(), { id: d.id }))); return out; };
+  // On a weak signal the database answers from what this page already holds, which can be nothing. That is not an answer.
+  const fresh = async (q) => { const s = await root.getDocs(q); if (s.metadata && s.metadata.fromCache) throw Object.assign(new Error('no answer from the server'), { code: 'unavailable' }); return listOf(s); };
   // The same scope every cost screen reads: the company's rows, or a solo owner's own.
   const mine = () => (claims().companyId ? root.where('companyId', '==', claims().companyId) : root.where('userId', '==', uid()));
   const roster = () => (NP().subs ? NP().subs() : []);
@@ -172,14 +174,19 @@
     };
   }
   const now = () => { const d = new Date(); return { today: ymd(d), hour: d.getHours() }; };
-  const stand = () => L().standing(S.rec, L().rowsForJob(S.rows, jobNow().jobId, jobNow().current), roster(), jobNow().priceCents);
+  const stand = (rows) => L().standing(S.rec, L().rowsForJob(rows || S.rows, jobNow().jobId, S.jobs), roster(), jobNow().priceCents);
+  const keyNow = () => cp().leadId + '|' + (jobNow().jobId || '');
 
   function render() {
     const host = $('productionPanel'), c = cp();
     if (!host || !host.parentNode || !c.lead) return;
     let el = $('jobCrewPay');
-    const key = c.leadId + '|' + (jobNow().jobId || '');
-    if (allowed() && S.key !== key) { Object.assign(S, { key: key, state: 'loading', rec: null, recId: '', rows: [], sheet: null, busy: false, voiding: null, said: '' }); load(); }
+    // Another customer or another of their jobs is on the page now: start over, and take an open sheet down with it.
+    if (allowed() && S.key !== keyNow()) {
+      const had = !!S.sheet;
+      Object.assign(S, { key: keyNow(), state: 'loading', jobs: [], rec: null, recId: '', rows: [], sheet: null, busy: false, voiding: null, said: had ? 'The page moved to another job, so what you were typing wasn’t saved. Check which job this is and try again.' : '' });
+      paint(); load();
+    }
     const P = root.NBDProductionLogic || {}, quiet = S.state === 'ready' && !L().shows(S.rec, S.rows, jobNow(), P.COMMITTED, now());
     if (!allowed() || S.state === 'hidden' || S.state === 'loading' || quiet) { if (el) el.hidden = true; return; }
     if (!el) { el = doc.createElement('div'); el.className = 'panel'; el.id = 'jobCrewPay'; host.parentNode.insertBefore(el, host.nextSibling); }
@@ -197,18 +204,21 @@
     try {
       await NEEDS.reduce((p, s) => p.then(() => root.ScriptLoader.load(s)), Promise.resolve());
       const got = await Promise.all([
-        root.getDocs(root.query(col('companies', t, 'jobCrewPay'), root.where('leadId', '==', id))),
-        root.getDocs(root.query(col('expenses'), mine(), root.where('leadId', '==', id))),
-        root.getDocs(col('companies', t, 'crewPeople')),
+        fresh(root.query(col('companies', t, 'jobCrewPay'), root.where('leadId', '==', id))),
+        fresh(root.query(col('expenses'), mine(), root.where('leadId', '==', id))),
+        fresh(col('companies', t, 'crewPeople')),
         NP().loadSubs ? NP().loadSubs() : null,
         root.getDoc(root.doc(root.db, 'catalogCosts', t)).then((d) => (d.exists() && (d.data() || {}).crewDayRates) || null, () => null),
+        fresh(col('leads', id, 'jobs')),
       ]);
       if (S.key !== key) return;
       const j = jobNow();
-      S.rec = L().pick(listOf(got[0]), j.jobId, j.current);
+      const at = (x) => (x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : +new Date(x.createdAt || 0) || 0);
+      S.jobs = got[5].sort((a, b) => at(a) - at(b)).map((x) => x.id);
+      S.rec = L().pick(got[0], j.jobId, S.jobs);
       S.recId = S.rec ? S.rec.id : L().docIdFor(id, j.jobId);
-      S.rows = listOf(got[1]);
-      S.people = {}; listOf(got[2]).forEach((p) => { S.people[p.id] = p; });
+      S.rows = got[1];
+      S.people = {}; got[2].forEach((p) => { S.people[p.id] = p; });
       // The company's own private day rates, in dollars: one person's full and short day.
       const r = got[4], c = (v) => Math.max(0, Math.round((Number(v) || 0) * 100));
       S.rates = r ? { fullCents: c(r.one), halfCents: c(r.oneShort) } : null;
@@ -245,10 +255,10 @@
 
   /** The form a person starts with, plus what is only this screen's: went, how they were paid, the photos. */
   function lineFor(sub, line, extra) {
-    const s = stand().people.find((p) => p.subId === sub.id), known = S.people[sub.id] || {};
+    const s = stand().people.find((p) => p.subId === L().whoIs({ supplier: sub.name, subId: sub.id }, roster()) || p.subId === sub.id), known = S.people[sub.id] || {};
     return Object.assign(line ? L().formOf(line) : L().blankForm(sub, known, S.rates, jobNow().squares), {
       went: '1', how: '', now: '', date: now().today, checkNo: '', card: '', payNote: '', files: [], label: known.label || '', known: known,
-      paidCents: s ? s.paidCents : 0, owedCents: s ? s.owedCents : 0, stop: L().insuranceStop(sub, jobNow().end, now().today),
+      paidCents: s ? s.paidCents : 0, owedCents: s ? s.owedCents : 0, theirs: !!s && s.payments.some((e) => e.userId !== uid()), stop: L().insuranceStop(sub, jobNow().end, now().today),
     }, extra);
   }
   function openSheet(mode) {
@@ -296,6 +306,7 @@
    * is that another phone (or an earlier try that did go through) saved first, so read what is there and say so.
    */
   async function commit(what, extras) {
+    if (S.key !== keyNow()) { render(); return false; }
     const key = S.key, c = cp(), t = tenant(), j = jobNow(), b = root.writeBatch(root.db);
     const nextRec = what ? L().next(S.rec, what, { uid: uid(), now: Date.now(), leadId: c.leadId, jobId: S.rec ? S.rec.jobId : j.jobId }) : null;
     if (nextRec) b.set(root.doc(col('companies', t, 'jobCrewPay'), S.recId), Object.assign({ createdAt: (S.rec && S.rec.createdAt) || root.serverTimestamp(), createdBy: (S.rec && S.rec.createdBy) || uid() }, nextRec, { updatedAt: root.serverTimestamp(), updatedBy: uid() }));
@@ -320,8 +331,11 @@
     const el = $('jobCrewPay'), b = !S.sheet && el && (!doc.activeElement || doc.activeElement === doc.body) && el.querySelector('button'); if (b) b.focus({ preventScroll: true });
   }
 
+  // Only the login that logged a payment can change it (firestore.rules /expenses).
+  const undo = (theirs) => (theirs ? 'A teammate logged it, so they have to cross it out first.' : 'Cross out that payment first.');
   async function none(kind) {
-    if (kind === 'did' && stand().paidCents) { err('You’ve already recorded pay on this job. Cross out that payment first.'); return; }
+    const st = stand();
+    if (kind === 'did' && st.paidCents) { err('There’s already pay on this job. ' + undo(st.people.some((p) => p.payments.some((e) => e.userId !== uid())) || st.others.some((e) => e.userId !== uid()))); return; }
     const had = S.rec && (S.rec[kind] || []).length;
     if (((S.sheet && S.sheet.lines.length) || had) && !(await ask(kind === 'did' ? 'Just you, no crew? That takes everyone off who went.' : 'Just you, no crew? That takes everyone off the plan.'))) return;
     await run(async () => { if (await commit(kind === 'did' ? { did: 'none' } : { plan: 'none' })) { S.sheet = null; paint(); toast('Saved. Just you on this one.', 'success'); } });
@@ -329,14 +343,18 @@
 
   /** The five-day look across every job. A failed look stops the save: a second copy of a payment is worse than a retry. */
   async function findRepeats(pays) {
-    const rows = listOf(await root.getDocs(root.query(col('expenses'), mine(), root.where('category', '==', 'subcontractor'))));
+    const rows = await fresh(root.query(col('expenses'), mine(), root.where('category', '==', 'subcontractor'))), lead0 = cp().leadId;
+    // A payment put on this job from another screen since this page opened is already in these rows: count it before asking what is owed.
+    const people0 = stand(S.rows.filter((e) => e.category !== 'subcontractor').concat(rows.filter((e) => e.leadId === lead0))).people;
     let any = false;
     pays.forEach((f) => {
       if (f.sure || f.same) return;
-      const hit = L().alreadyThere({ rows: rows, roster: roster(), subId: f.subId, cents: L().cents(f.now), date: f.date, owedCents: owes(f) });
+      const s = people0.find((p) => p.subId === L().whoIs({ supplier: f.name, subId: f.subId }, roster()));
+      if (s) { f.paidCents = s.paidCents; f.owedCents = s.owedCents; }
+      const hit = L().alreadyThere({ rows: rows, roster: roster(), subId: f.subId, name: f.name, cents: L().cents(f.now), date: f.date, owedCents: owes(f) });
       if (!hit) return;
       const lead = hit.leadId && hit.leadId !== cp().leadId ? (root._leads || []).find((x) => x && x.id === hit.leadId) : null;
-      f.dup = Object.assign({}, hit, { where: hit.leadId === cp().leadId ? 'this job' : lead ? root.NBDSubPaymentsLogic.leadName(lead) : hit.leadId ? 'another job' : '' }); any = true;
+      f.dup = Object.assign({}, hit, { theirs: hit.userId !== uid(), where: hit.leadId === cp().leadId ? 'this job' : lead ? root.NBDSubPaymentsLogic.leadName(lead) : hit.leadId ? 'another job' : '' }); any = true;
     });
     return any;
   }
@@ -344,7 +362,7 @@
   async function save() {
     const G = L(), sh = S.sheet, SP = root.NBDSubPaymentsLogic, c = cp(), me = uid(), did = sh.mode === 'did', on = did ? sh.lines.filter((f) => f.went) : sh.lines;
     const off = did && sh.lines.find((f) => !f.went && f.paidCents);
-    if (off) { err('You’ve already paid ' + off.name + ' on this job. Cross out that payment first.'); return; }
+    if (off) { err('You’ve already paid ' + off.name + ' on this job. ' + undo(off.theirs)); return; }
     if (!on.length) { err(sh.mode === 'pay' ? 'Tap who you paid.' : 'Tap at least one person, or “Just me, no crew”.'); return; }
     let lines = null;
     if (sh.mode !== 'pay') { const got = G.cleanLines(on); if (got.error) { err(got.error); return; } lines = got.lines; }
@@ -364,7 +382,7 @@
         createdAt: root.serverTimestamp(), createdBy: me, updatedAt: root.serverTimestamp(),
       })));
       // "Same payment", and it had no job: put that one here instead of adding a second.
-      on.filter((f) => f.same && !f.same.leadId).forEach((f) => extras.push((b) => b.update(root.doc(root.db, 'expenses', f.same.id), Object.assign(SP.assignPatch(f.same, Object.assign({ id: c.leadId }, c.lead), j.jobId, me, Date.now()), { updatedAt: root.serverTimestamp() }))));
+      on.filter((f) => f.same && !f.same.leadId && f.same.userId === me).forEach((f) => extras.push((b) => b.update(root.doc(root.db, 'expenses', f.same.id), Object.assign(SP.assignPatch(f.same, Object.assign({ id: c.leadId }, c.lead), j.jobId, me, Date.now()), { updatedAt: root.serverTimestamp() }))));
       if (lines) on.forEach((f, i) => {
         const keep = G.rememberOf(lines[i], f.known), label = f.label || '';
         if (keep || label !== (f.known.label || '')) extras.push((b) => b.set(root.doc(col('companies', tenant(), 'crewPeople'), f.subId), Object.assign(keep || { basis: f.known.basis || lines[i].basis, fullCents: f.known.fullCents || 0, halfCents: f.known.halfCents || 0, rateCents: f.known.rateCents || 0 }, { label: label, updatedAt: root.serverTimestamp(), updatedBy: me })));
@@ -372,15 +390,18 @@
       if (!(await commit(lines ? (did ? { did: lines } : { plan: lines }) : null, extras))) return;
       S.sheet = null; paint();
       if (pays.length) { try { root.dispatchEvent(new CustomEvent('nbd:sub-payment-saved', { detail: { leadId: c.leadId } })); } catch (e) { /* the cost screens read again when opened */ } }
-      toast(sh.mode === 'plan' ? 'Plan saved.' : did ? 'Saved who went.' : 'Payment saved.', 'success');
+      if (on.some((f) => f.same && !f.same.leadId && f.same.userId !== me)) toast('A teammate logged that payment, so they have to put it on this job. Nothing was added twice.', 'warn');
+      else toast(sh.mode === 'plan' ? 'Plan saved.' : did ? 'Saved who went.' : 'Payment saved.', 'success');
     });
   }
 
   /** A change to one payment that is already saved: cross it out with a reason, or add photos. */
   async function patchPayment(id, patchOf, done) {
-    const e = S.rows.find((x) => x.id === id);
-    if (!e || e.userId !== uid()) return;
+    if (!S.rows.some((x) => x.id === id && x.userId === uid())) return;
     await run(async () => {
+      // As it stands now: another screen may have added a photo or crossed it out since.
+      const e = (await fresh(root.query(col('expenses'), mine(), root.where('leadId', '==', cp().leadId)))).find((x) => x.id === id);
+      if (!e || e.deleted === true) { await load(); S.said = 'That payment was changed somewhere else. Here is what’s saved now.'; return; }
       const p = await patchOf(e);
       if (!p) return;
       if (p.error) { S.said = p.error; return; }
@@ -391,9 +412,10 @@
 
   function onClick(ev) {
     const t = ev.target && ev.target.closest && ev.target.closest('[data-jcp]');
-    if (!t || t.disabled || !L()) return;
+    if (!t || t.disabled) return;
+    if (t.getAttribute('data-jcp') === 'retry') { S.state = 'loading'; S.said = ''; render(); load(); return; }
+    if (!L()) return;
     const a = t.getAttribute('data-jcp'), i = +t.getAttribute('data-i'), sh = S.sheet, f = sh && sh.lines[i], id = t.getAttribute('data-id'), k = t.getAttribute('data-k'), v = t.getAttribute('data-v');
-    if (a === 'retry') { S.state = 'loading'; render(); load(); return; }
     if (S.busy || !allowed()) return;
     if (a === 'plan' || a === 'did' || a === 'pay') { openSheet(a); return; }
     if (a === 'plan-none' || a === 'did-none') { none(a.slice(0, -5)); return; }
@@ -424,7 +446,7 @@
     else if (a === 'drop') sh.lines.splice(i, 1);
     else if (a === 'unfile') { f.files.splice(+t.getAttribute('data-n'), 1); f.paths = null; }
     else if (a === 'file') { root.NBDProofPhotos.choose((files) => { if (S.sheet !== sh) return; const bad = files.map((x) => root.NBDProofPhotos.check(x)).find((x) => !x.ok); f.files = f.files.concat(files.filter((x) => root.NBDProofPhotos.check(x).ok)).slice(0, 6); f.paths = null; sh.err = bad ? bad.reason + '.' : ''; paint(true); }); return; }
-    else if (a === 'dup-same') { if (sh.mode === 'pay' && f.dup.leadId) { S.sheet = null; paint(); toast('Nothing added. It’s the one you already have.', 'info'); return; } f.same = f.dup; f.dup = null; f.how = ''; save(); return; }
+    else if (a === 'dup-same') { if (sh.mode === 'pay' && (f.dup.leadId || f.dup.theirs)) { S.sheet = null; paint(); toast('Nothing added. It’s the one you already have.', 'info'); return; } f.same = f.dup; f.dup = null; f.how = ''; save(); return; }
     else if (a === 'dup-new') { f.dup = null; f.sure = true; save(); return; }
     if (f && f.how && !f.typed) f.now = L().money(owes(f));
     paint(true);
@@ -440,7 +462,10 @@
     f[k] = el.value;
     if (k === 'now') f.typed = true;
     if (k === 'now' || k === 'date') { f.dup = null; f.sure = false; }
-    if (el.getAttribute('data-redraw')) { if (ev.type === 'change') paint(true); return; }
+    if (el.getAttribute('data-redraw')) {
+      if (ev.type === 'change') { if (f.how && !f.typed) f.now = L().money(owes(f)); paint(true); }
+      return;
+    }
     // Typing repaints only the totals, so the keyboard and the cursor stay put.
     const c = L().cleanLine(f), live = doc.querySelector('[data-jcp-live="' + i + '"]'), foot = $('jcpFoot'), nowEl = $('jcp-' + i + '-now');
     if (live) live.textContent = c.line ? L().usd(c.line.payCents) : 'Not set yet';
@@ -452,6 +477,8 @@
     if (S.sheet.touched && !(await ask('Close without saving?'))) return;
     S.sheet = null; paint();
   }
+  // customer-jobs.js says so when it has put another of the customer's jobs in the header.
+  root.addEventListener('nbd:stage-outbox', () => { if (S.key) render(); });
   doc.addEventListener('click', onClick);
   doc.addEventListener('input', onInput);
   doc.addEventListener('change', onInput);

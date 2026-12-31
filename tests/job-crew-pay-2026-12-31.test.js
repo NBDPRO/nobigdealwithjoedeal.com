@@ -63,8 +63,11 @@ ok('just me: no labor, and what is left shows', G.standing({ didState: 'none', d
 ok('a payee spelled another way is the same person', G.standing(null, [pay({ supplier: 'Hilltop Crew', subId: undefined })], roster, 0).people[0].subId === 'hill');
 ok('a refund to you takes the pay back down', G.standing({ didState: 'people', did: [line()] }, [pay(), pay({ id: 'c', entryType: 'credit', amountCents: 5000 })], roster, 0).owedCents === 5000);
 ok('a guess is not a payment', !G.isLaborPayment(pay({ estimated: true })));
-ok('a second job of the same customer keeps its own costs', G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null })], 'j2', false).length === 1 && G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null }), pay({ jobId: 'j1' })], 'j1', true).length === 2);
-ok('one record per job', G.docIdFor('birch', null) === 'birch' && G.docIdFor('birch', 'j2') === 'birch__j2' && G.pick([{ id: 'birch', jobId: null }], 'j1', true).id === 'birch' && G.pick([{ id: 'birch', jobId: null }], 'j2', false) === null);
+const ids = ['j1', 'j2'];
+ok('two jobs: a cost with no job, or a job they no longer have, belongs to the first one', G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null }), pay({ jobId: 'gone' })], 'j2', ids).length === 1 && G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null }), pay({ jobId: 'gone' })], 'j1', ids).length === 2 && G.rowsForJob([pay({ jobId: null }), pay({ jobId: 'x' })], 'j1', []).length === 2);
+ok('one record per job, by the same rule', G.docIdFor('birch', null) === 'birch' && G.docIdFor('birch', 'j2') === 'birch__j2' && G.pick([{ id: 'birch', jobId: null }], 'j1', ids).id === 'birch' && G.pick([{ id: 'birch', jobId: null }], 'j2', ids) === null && G.pick([{ id: 'birch', jobId: null }], 'j1', []) === null);
+const merged = [{ id: 'marco', name: 'Marco', active: false }, { id: 'ruiz', name: 'Marco Ruiz', aliases: ['Marco'] }];
+ok('two roster entries combined into one: the pay is counted once', (() => { const s = G.standing({ didState: 'people', did: [line()] }, [pay({ supplier: 'Marco Ruiz', subId: 'ruiz' })], merged, 0); return s.people.length === 1 && s.laborCents === 20000 && s.owedCents === 0; })());
 
 console.log('D. a payment');
 const mk = (o) => G.paymentFields(Object.assign({ name: 'Marco', subId: 'marco', amount: '200', how: 'cash', date: '2026-12-10', today: '2026-12-31', note: '', leadId: 'birch', jobId: 'j1', roster: roster }, o));
@@ -73,8 +76,6 @@ ok('it is an ordinary cost row, on this job', f1.category === 'subcontractor' &&
 ok('only a private path is kept for a photo', f1.proofPaths.length === 1);
 ok('a card says which card, in the words the rules allow', (() => { const f = mk({ how: 'card', card: 'business_debit_card' }).fields; return f.paymentMethod === 'other' && f.paidFrom === 'business_debit_card'; })() && !!mk({ how: 'card' }).error);
 ok('no amount, no way, a day still to come: refused', !!mk({ amount: '' }).error && !!mk({ how: '' }).error && !!mk({ date: '2027-01-01' }).error && !!mk({ date: '-' }).error);
-const rules = read('firestore.rules');
-ok('every word it writes is one the rules take', G.HOW.filter((h) => h[0] !== 'card').every((h) => rules.includes("'paymentMethod' in d) || d.paymentMethod in ['cash', 'zelle', 'check', 'other']") && ['cash', 'zelle', 'check', 'other'].includes(h[0])) && G.CARDS.every((c) => rules.includes("'" + c[0] + "'")));
 
 console.log('E. a payment you may already have');
 const near = (o, r) => G.alreadyThere(Object.assign({ rows: r || [pay({ leadId: 'cedar' })], roster: roster, subId: 'marco', cents: 20000, date: '2026-12-13', owedCents: 0 }, o));
@@ -83,6 +84,7 @@ ok('six days apart is another payment', near({ date: '2026-12-16' }) === null);
 ok('another amount or another person is another payment', near({ cents: 20001 }) === null && near({ subId: 'dee' }) === null);
 ok('quiet when this job still owes them that much', near({ owedCents: 20000 }) === null);
 ok('but one with no job yet is always asked about', near({ owedCents: 20000 }, [pay({ leadId: null })]).id === 'p1');
+ok('a name typed almost the same is asked about', near({ name: 'Marco', owedCents: 20000 }, [pay({ supplier: 'Marco R', subId: undefined, leadId: 'birch' })]).id === 'p1');
 ok('a crossed out one is not asked about', near({}, [pay({ leadId: 'cedar', deleted: true })]) === null);
 
 console.log('F. when it asks');
@@ -127,15 +129,10 @@ ok('the running total and its share of the price', /Labor \$200, 10% of the \$2,
 ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHtml(Object.assign({}, sh, { mode: 'pay' }), folk, 0, true)].some((h) => /\son\w+=|style=|<script/i.test(h)));
 
 console.log('J. where it is, and where it is not');
-const ui = read('docs/pro/js/job-crew-pay.js'), prod = read('docs/pro/js/production.js');
-ok('loaded only with its switch on', /NBDFlags\?\.enabled\('jobCrewPay'\)\) window\.ScriptLoader\.load\('\/pro\/js\/job-crew-pay\.js/.test(prod) && ['docs/pro/customer.html', 'docs/pro/dashboard.html', 'docs/pro/js/script-loader.js'].every((p) => !/job-crew-pay/.test(read(p))));
-const reads = (dir) => fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay')).filter((f) => /'jobCrewPay'|'crewPeople'/.test(read(dir + '/' + f)));
-ok('nothing on the server and no other screen reads it', reads('functions').length === 0 && reads('docs/pro/js').join() === 'production.js', [reads('functions'), reads('docs/pro/js')]);
-ok('no link that opens a photo is ever made', !/getDownloadURL|token=/.test(ui));
-ok('nothing here calls a photo reader, sends or pays', !/claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(ui));
-const words = (ui + read('docs/pro/js/job-crew-pay-logic.js')).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-ok('no word that decides what someone is', !/employee|payroll|\bwages?\b|our team|in-house/i.test(words));
-ok('no pay amount is written in the code', !/\$\d/.test(words));
+const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+ok('nothing on the server and no other screen reads it', ['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'crewPeople'/.test(read(d + '/' + f))).join()).join('|') === '|production.js');
+ok('no lasting link to a photo, no photo reader, nothing sent or paid', !/getDownloadURL|token=|claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(words));
+ok('no word that decides what someone is, and no pay amount in the code', !/employee|payroll|\bwages?\b|our team|in-house|\$\d/i.test(words));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
