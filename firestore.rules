@@ -4377,7 +4377,7 @@ service cloud.firestore {
             && d.spec.filters is map && d.spec.filters.keys().hasOnly(['stage', 'rep', 'source', 'package', 'pay'])
             && (d.cost ? rvOwner() : rvNoCost(d.spec));
         }
-        allow read: if rvMember()
+        allow read: if notCrew() && rvMember()
           && (resource.data.ownerUid == request.auth.uid || resource.data.shared == true)
           && (resource.data.cost == false || rvOwner());
         allow create: if rvMember() && notViewer() && rvDocOk() && request.resource.data.createdAt == request.time;
