@@ -1,0 +1,11 @@
+/* property-facts.css: "Property facts" on the customer card (js/property-facts.js, flag propertyFacts). */
+.pf-box { margin: 10px 0; }
+.pf-box .btn { min-height: 44px; }
+.pf-out { margin-top: 8px; padding: 12px; max-width: 560px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); color: var(--t); }
+.pf-list { margin: 0; display: grid; gap: 10px; }
+.pf-row dt { font-size: 12px; color: var(--m); }
+.pf-row dd { margin: 2px 0 0; }
+.pf-value { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.pf-high { padding: 2px 8px; border: 1px solid var(--red, #dc2626); border-radius: 12px; }
+.pf-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; }
+.pf-source { margin-top: 2px; font-size: 12px; color: var(--m); }
