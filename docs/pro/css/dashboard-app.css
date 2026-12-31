@@ -693,6 +693,9 @@ header{flex-shrink:0;background:rgba(10,12,15,.97);-webkit-backdrop-filter:blur(
 .m-jd-act-item-body{ display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
 .m-jd-act-item-t{ font-size:13px; font-weight:700; color:var(--t); }
 .m-jd-act-item-s{ font-size:11px; color:var(--m); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* One line per thing the customer opened, under a visit (js/view-log-ui.js) */
+.m-jd-act-item-view{ font-size:12px; color:var(--t); white-space:normal; }
+.m-jd-view-note{ margin:10px 2px 0; font-size:12px; color:var(--m); }
 .m-jd-act-item-chev{ flex-shrink:0; color:var(--m); font-size:18px; }
 /* Documents tab secondary actions (share/homeowner-toggle/delete) — a
    sibling row under the primary tappable .m-jd-act-item, not nested inside

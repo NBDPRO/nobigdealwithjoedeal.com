@@ -1707,6 +1707,16 @@ function _mountCustomerActivityFeed() {
       // the wrong customer's activity (same guard _mountDocumentsHub uses).
       if (window._cardDetailLeadId !== leadId) return;
       const events = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+      // The customer view log (J-129), drawn by the same file as customer.html's.
+      try {
+        const vs = await window.getDocs(window.query(window.collection(window.db, 'leads', leadId, 'docViews'), window.orderBy('openedAt', 'desc'), window.limit(100)));
+        const rows = vs.docs.map(d => d.data()).filter(r => r.openedAt);
+        const logged = rows.some(r => r.surface);
+        if (logged && !window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+        if (window._cardDetailLeadId !== leadId) return;
+        const visits = logged && window.NBDViewLog ? window.NBDViewLog.html(rows, events, { phone: true }) : '';
+        if (visits) { host.innerHTML = visits; return; }
+      } catch (_) { /* the older list below */ }
       if (!events.length) {
         host.innerHTML = '<div class="m-jd-empty">No activity yet. Activity appears here when the homeowner opens their portal link.</div>';
         return;
@@ -1716,7 +1726,7 @@ function _mountCustomerActivityFeed() {
       const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])));
       host.innerHTML = '<div class="m-jd-act-list">' + events.map(e => {
         const t = e.createdAt && e.createdAt.toDate ? e.createdAt.toDate() : null;
-        const when = t ? t.toLocaleDateString() : '';
+        const when = t ? t.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const icon = ICON[e.type] || '•';
         const label = LABEL[e.type] || esc(e.type);
         return '<div class="m-jd-act-item m-jd-act-item--static">'

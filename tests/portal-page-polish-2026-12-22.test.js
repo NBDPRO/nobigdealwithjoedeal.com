@@ -244,7 +244,7 @@ async function section(name, fn) {
     for (const [stage, before] of [['contract_signed', true], ['crew_scheduled', true], ['install_in_progress', false], ['closed', false]]) {
       world(NBD, { stage, scheduledDate: stage === 'crew_scheduled' ? '2027-02-01' : '' }, signed);
       const p = await portal();
-      ok(stage + ': “Questions before your build?” ' + (before ? 'shows' : 'does not show'), /Questions Before Your Build/i.test(await p.page.textContent('#mainWrap')) === before);
+      ok(stage + ': “Questions before we start?” ' + (before ? 'shows' : 'does not show'), /Questions Before We Start/i.test(await p.page.textContent('#mainWrap')) === before);
       if (stage === 'crew_scheduled') {
         const done = parseInt(await p.page.innerText('.progress-count'), 10);
         ok('the bar has as many green pieces as “' + done + ' done” says', (await p.page.locator('.progress-seg[data-state="done"]').count()) === done, await p.page.locator('.progress-seg[data-state="done"]').count());
