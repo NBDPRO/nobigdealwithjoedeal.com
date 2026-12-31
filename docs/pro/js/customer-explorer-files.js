@@ -106,7 +106,7 @@
   function words(p, field) { var v = p[field]; return (Array.isArray(v) ? v : [v]).map(function (t) { return String(t == null ? '' : t).trim(); }).filter(Boolean); }
   function passes(p, cut) { return CUTS.every(function (c) { return !cut[c[0]] || words(p, c[0]).indexOf(cut[c[0]]) !== -1; }); }
   /** functions/portal.js isSharedEstimate. */
-  function estimateOut(e) { return e.sharedWithHomeowner === true || /^(sent|viewed|signed|declined|expired)$/.test(e.signatureStatus || '') || !!e.sentAt; }
+  function estimateOut(e) { return e.sharedWithHomeowner === true || /^(sent|viewed|signed|declined|expired)$/.test(e.signatureStatus || '') || !!e.sentAt || !!(e.signedPrice && e.signedPrice.from === 'sign_request'); }
   function estimateItem(e, name) {
     var out = estimateOut(e);
     return { key: 'est:' + e.id, id: e.id, kind: 'estimate', src: e, name: name || e.title || 'Estimate', what: 'Estimate', date: ms(e.createdAt), report: false, shared: out, via: out ? 'sent' : '', can: false, needs: '', why: out ? 'The customer can open this estimate.' : 'An estimate is shared from Estimates.' };

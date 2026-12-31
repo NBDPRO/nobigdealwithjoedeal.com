@@ -464,6 +464,24 @@ function showCompanyBlocksAsText(html) {
   return out + src.slice(at);
 }
 
+/**
+ * The document for somebody who can only read it: the customer's Documents list (portal.js getPortalDocumentHtml). The
+ * company's open boxes read as above, and no box offers "Clear" or "Undo last stroke", which do nothing there.
+ */
+function viewOnlyHtml(html) {
+  const src = showCompanyBlocksAsText(html);
+  let out = '', at = 0;
+  for (const b of signatureBlocks(src) || []) {
+    const ctrl = blockIsFinal(b.open) ? null : /<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bnbd-sig-controls\b[^"']*\1[^>]*>/i.exec(b.body);
+    const from = ctrl ? b.start + b.open.length + ctrl.index : -1;
+    const end = ctrl ? endOfDivAt(src, from) : -1;
+    if (end > 0) { out += src.slice(at, from); at = end; }
+  }
+  return out + src.slice(at);
+}
+// Not enumerable: index.js copies this file's exports to deploy them, and this is a helper, not a function to deploy.
+Object.defineProperty(exports, 'viewOnlyHtml', { value: viewOnlyHtml });
+
 /** The block's PNG data URL when it is a real PNG, else null. */
 function signaturePngIn(blockBody) {
   const m = /<img\b[^>]*?\bsrc\s*=\s*(["'])(data:image\/png;base64,([A-Za-z0-9+/]+={0,2}))\1/i.exec(String(blockBody));
