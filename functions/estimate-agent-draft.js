@@ -81,6 +81,23 @@
     return { inputs };
   }
 
+  /**
+   * Is there an insurance job anywhere on this customer? A draft is a CASH estimate that asks for a deposit, and on a
+   * Kentucky insurance job nothing may be due at signing, so ANY sign counts: the customer's record or any of their
+   * jobs being insurance by type, funding, carrier, claim number, claim status or stage, or a job whose own title
+   * says so. (Until 2026-12-30 only the customer's record was read, and "cash" on it hid everything else.)
+   * jobs: every job on the customer. J: ky-insurance-law.js. → { why: 'job' | 'title', title } or null
+   */
+  function insuranceOn(lead, jobs, J) {
+    const list = (jobs || []).filter((j) => j && j.deleted !== true);
+    const is = (r) => J.isInsurance(r) || J.hasClaimSignals(r);
+    const title = (j) => String((j && j.title) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const job = list.filter(is)[0];
+    if (job || is(lead || {})) return { why: 'job', title: title(job) };
+    const named = list.filter((j) => /\binsur|\bclaim/i.test(title(j)))[0];
+    return named ? { why: 'title', title: title(named) } : null;
+  }
+
   /** What was not given, in plain words, so the owner sees what the draft assumes. */
   function assumptions(inputs) {
     const i = inputs || {}, out = [];
@@ -126,7 +143,36 @@
       const v = e.prices && e.prices[PACKAGES[name]];
       if (Number(v) > 0) prices[name] = Number(v);
     });
-    return { total: Number(e.total), package: Object.keys(PACKAGES).filter((n) => PACKAGES[n] === e.tier)[0] || '', prices };
+    return { total: Number(e.total), package: Object.keys(PACKAGES).filter((n) => PACKAGES[n] === e.tier)[0] || '', prices, math: math(e) };
+  }
+
+  // The builder's per-square add-ons, in the words of its own price list.
+  const ADD_ONS = {
+    permit: 'Permit', dumpFee: 'Dump fee', matDelivery: 'Material delivery', tearOffExtra: 'Extra tear-off layers', extraPipeBoots: 'Extra pipe boots',
+    valleyMetal: 'Valley metal', chimneyFlash: 'Chimney flashing', skylightFlash: 'Skylight flashing', gutters: 'Gutters', steep: 'Steep roof',
+    verySteep: 'Very steep roof', extremeSteep: 'Extremely steep roof', story: 'Two stories or more', cutUpLabor: 'Cut-up roof', access: 'Hard access',
+    smallRoofMin: 'Small roof minimum', decking: 'New decking',
+  };
+  /**
+   * How the picked package's price was worked out, for the OWNER's screen only: squares billed, every charge, tax,
+   * and what is in the scope. Customer prices, no cost. The charges, the tax and the rounding add up to the total.
+   */
+  function math(e) {
+    const t = e.perSqTiers && e.perSqTiers[e.tier];
+    if (!t) return null;
+    const c = (v) => Math.round((Number(v) || 0) * 100), usd = (cents) => cents / 100;
+    const charges = [{ label: 'Roof package', cents: c(t.baseTotal) }];
+    Object.keys(t.addOns || {}).forEach((k) => { if (c(t.addOns[k])) charges.push({ label: ADD_ONS[k] || k, cents: c(t.addOns[k]) }); });
+    const other = c(e.subtotal) - charges.reduce((n, x) => n + x.cents, 0);
+    if (other) charges.push({ label: 'Other charges', cents: other });
+    return {
+      roofSqft: Number(t.rawSqft) || 0, wastePct: Math.round(((Number(t.waste) || 1) - 1) * 1000) / 10, squares: Math.round((Number(t.sq) || 0) * 100) / 100,
+      minSquares: t.minSqApplied === true, perSquare: usd(c(t.rate)),
+      charges: charges.map((x) => ({ label: x.label, amount: usd(x.cents) })),
+      subtotal: usd(c(e.subtotal)), taxRate: Number(e.taxRate) || 0, tax: usd(c(e.tax)),
+      rounding: usd(c(e.total) - c(e.subtotal) - c(e.tax)), jobMinimum: e.minJobApplied === true, total: usd(c(e.total)),
+      scope: (e.lines || []).filter((l) => Number(l.quantity) > 0).map((l) => ({ name: String(l.name || l.code || '').slice(0, 120), qty: Math.round(Number(l.quantity) * 100) / 100, unit: String(l.unit || '') })),
+    };
   }
 
   /**
@@ -147,7 +193,7 @@
     return true;
   }
 
-  const api = { FIELDS, PACKAGES, BRANDS, PICKS, PRICE_REFUSED, cleanInputs, assumptions, rows, apply, read, openInBuilder };
+  const api = { FIELDS, PACKAGES, BRANDS, PICKS, PRICE_REFUSED, cleanInputs, insuranceOn, assumptions, rows, apply, read, openInBuilder };
   root.NBDEstimateAgentDraft = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
