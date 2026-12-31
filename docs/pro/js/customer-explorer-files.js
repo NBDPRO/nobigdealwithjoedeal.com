@@ -205,6 +205,7 @@
     var i = best[2].indexOf(phrase), len = phrase.length;
     if (i === -1) { i = best[2].indexOf(want[0]); if (i === -1) i = 0; len = want[0].length; }
     var from = Math.max(0, i - 40), to = Math.min(best[1].length, i + len + 60);
+    if (from) { var gap = best[1].slice(from, i).search(/\s/); if (gap !== -1) from += gap + 1; }      // start on a whole word
     return { where: best[0], pre: (from ? '…' : '') + best[1].slice(from, i), hit: best[1].slice(i, i + len), post: best[1].slice(i + len, to) + (to < best[1].length ? '…' : '') };
   }
   function newest(a, b) { return b.date - a.date; }

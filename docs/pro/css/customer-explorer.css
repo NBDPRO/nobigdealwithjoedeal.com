@@ -107,6 +107,7 @@ html.cfe .cfe-files [hidden], html.cfe .container > .cfe-files[hidden] { display
 .cfe-find { margin-bottom: 12px; }
 .cfe-ask { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-line-strong, var(--br)); border-radius: var(--ui-radius-md, 8px); background: var(--s2); color: var(--t); font: 400 16px/1.2 'Barlow', sans-serif; }
 .cfe-ask::placeholder { color: var(--m); opacity: 1; }
+.cfe-ask::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.4); cursor: pointer; }      /* the browser draws it blue */
 .cfe-told { display: block; margin-top: 6px; font-size: 13px; color: var(--m); }
 .cfe-told:empty { margin: 0; }
 .cfe-file-hit { font-size: 13px; color: var(--m); overflow-wrap: anywhere; }
