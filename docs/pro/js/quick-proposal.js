@@ -260,13 +260,14 @@
     return Object.assign({}, l, { name: S.cust.name, firstName: '', lastName: '', address: S.cust.address, email: S.cust.email, phone: S.cust.phone }, S.pay === 'insurance' ? { jobType: 'insurance' } : {});
   }
   function buildModel() {
-    var key = tenantKey(), lead = leadNow(), ky = false;
-    try { ky = !!window.NBDJurisdiction.classifyLead(lead, {}).kyInsurance; } catch (e) { ky = false; }
+    // Their other jobs count too. With no signal the answer to "How are they paying?"
+    // decides, and the server reads the jobs again before anything is emailed.
+    var N = window.NBDJobs, key = tenantKey(), lead = leadNow(), kind = QQ.customerKind(lead, S.jobs || [], window.NBDJurisdiction, N && N.isOpen);
     var profile = window._companyProfile || null;
     if (profile && typeof window._brand === 'function') profile = Object.assign({}, profile, { brand: window._brand() });
     var brand = QQ.brandFor(key, profile), nbd = !key || key === QQ.NBD_OWNER_UID;
     if (nbd && window.NBD_LOGO_DATA_URI) brand.logo = window.NBD_LOGO_DATA_URI;
-    var o = { lines: S.quote.q.lines, intro: S.quote.q.intro, paper: S.quote.q.paper, lead: lead, kyInsurance: ky, brand: brand,
+    var o = { lines: S.quote.q.lines, intro: S.quote.q.intro, paper: S.quote.q.paper, lead: lead, kyInsurance: kind.ky, insurance: kind.insurance, brand: brand,
       company: QQ.companyFor(key, profile), number: QQ.quoteNumber('', QQ.defaultDates().quoteDate, S.estId) };
     if (!nbd) {
       var TR = window.NBDTenantRules;
@@ -327,6 +328,9 @@
     }
     if (!S.estId) S.estId = window.doc(window.collection(window.db, 'estimates')).id;
     S.quote = { q: q, work: t.work, ids: t.sel.picks.map(function (p) { return p.id; }) };
+    var s = S;
+    s.jobs = s.cust.id ? await Promise.race([QQ.readJobs(window, s.cust.id), new Promise(function (r) { setTimeout(r, 4000, null); })]) : [];
+    if (S !== s) return;
     S.model = buildModel();
     var hits = QQ.scanForbidden(QQ.customerText(S.model));
     if (hits.length || !S.model.paper) {

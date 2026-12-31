@@ -89,6 +89,11 @@ const codeOf = async (p) => { try { await p; return ''; } catch (e) { return (e.
     W.down = true;
     ok('not being able to look is an error, never a yes', await codeOf(Gate.contractRefusal(H.DB, { leadId: 'L1', quote: null })) === 'down');
     W.down = false;
+    const pickedAt = E().quickQuote.twoOptions.picked.atMs;
+    ok('a contract made before the pick is refused, one made after is not, and other quotes are never asked', Gate.olderThanPick(E(), pickedAt - 1) && !Gate.olderThanPick(E(), pickedAt + 1) && !Gate.olderThanPick({ grandTotal: 5 }, 1) && /olderThanPick\(quote, /.test(fs.readFileSync(fnPath('remote-signing.js'), 'utf8')));
+    world({ 'leads/L1': { docOverrides: { contract: { totalPrice: 9999, lineItems: [{}], startDate: 'Monday' } } } });
+    await pick('b');
+    ok('the next contract form does not bring back an earlier price, and keeps what else was typed', !('totalPrice' in L().docOverrides.contract) && !('lineItems' in L().docOverrides.contract) && L().docOverrides.contract.startDate === 'Monday', L().docOverrides);
     ['remote-signing.js', 'esign-envelope.js', 'deal-acceptance.js'].forEach((f) => ok(f + ' asks before it sends', /two-option-gate/.test(fs.readFileSync(fnPath(f), 'utf8'))));
   }
 
@@ -111,11 +116,19 @@ const codeOf = async (p) => { try { await p; return ''; } catch (e) { return (e.
     ok('a quote with a payment on it', (await pick('a')).body.code === 'paid' && unpicked());
     world({ 'estimates/q1': { signatureStatus: 'sent' } });
     ok('a quote out to be signed', (await pick('a')).body.code === 'out_for_signature' && unpicked());
+    world({ 'leads/L1/jobs/j1': { title: 'Roof', jobType: 'insurance' } });
+    ok('an insurance job on the customer, though their card says cash', (await view()).twoOptions.why === 'call' && (await pick('a')).body.code === 'insurance_job' && unpicked());
+    world({ 'invoices/i1': { leadId: 'L1', estimateId: 'q1', status: 'sent' } });
+    ok('a quote already billed', (await pick('a')).body.code === 'invoiced' && unpicked());
+    world({ 'invoices/i1': { leadId: 'L1', estimateId: 'q1', status: 'void' }, 'invoices/i2': { leadId: 'L1', estimateId: 'other', status: 'sent' } });
+    ok('…but a voided bill, or one for other work, stops nothing', (await pick('a')).status === 200);
+    world({ 'leads/L1': { primaryEstimateId: 'q1' }, 'doc_sign_tokens/S1': { leadId: 'L1', ownerUid: NBD, docId: 'd1', docType: 'contract', status: 'pending', expiresAt: at(DAY) } });
+    ok('a contract link that went out with no price on it still counts as out', (await pick('a')).body.code === 'out_for_signature', Object.keys(W.docs));
   }
   {
     world({ 'leads/L1': { jobValue: 7000, primaryEstimateId: 'old' }, 'estimates/old': { userId: NBD, companyId: NBD, leadId: 'L1', grandTotal: 7000, signatureStatus: 'signed', signedAt: at(-DAY) } });
     await pick('b');
-    ok('a job already running on signed work keeps its job value and says so', E().grandTotal === 1200 && L().jobValue === 7000 && L().primaryEstimateId === 'old' && /left at \$7,000\.00, because other work on this job is signed/.test((rows('leads/L1/activity/')[0] || {}).message), rows('leads/L1/activity/'));
+    ok('a job already running on signed work keeps its job value and says so', E().grandTotal === 1200 && L().jobValue === 7000 && L().primaryEstimateId === 'old' && /left at \$7,000\.00, because other work on this job is signed/.test((rows('leads/L1/activity/')[0] || {}).message) && /make it the main quote/.test((rows('notifications/')[0] || {}).message), rows('leads/L1/activity/'));
   }
   {
     world();
@@ -148,6 +161,9 @@ const codeOf = async (p) => { try { await p; return ''; } catch (e) { return (e.
       const s = await view();
       ok('contract ' + st + ': the "you haven\'t signed" box is gone and the next step speaks', !s.twoOptions && s.nextStep && s.nextStep.kind !== 'picked', [s.twoOptions, s.nextStep]);
     }
+    world({ 'estimates/q1': JSON.parse(JSON.stringify(Object.assign(quote(), TO.pickedRecord(quote(), 'b', { lead: LEAD }, { atMs: 1 }).record))) });
+    W.docs['estimates/q1'].grandTotal = W.docs['estimates/q1'].amount = 1300; W.docs['estimates/q1'].quickQuote.baseTotalCents = 130000;
+    ok('a price you changed after the pick is the one they read', (await view()).twoOptions.picked.cents === 130000);
     world({ ['portal_tokens/' + TOK]: { purpose: 'preview' }, 'estimates/q1': JSON.parse(JSON.stringify(Object.assign(quote(), TO.pickedRecord(quote(), 'b', { lead: LEAD }, { atMs: 1 }).record))) });
     ok('your preview of a picked quote shows the picked box too', (await view()).twoOptions && (await view()).twoOptions.open === false, (await view()).nextStep);
     world({ ['feature_flags/' + NBD]: { quickQuoteTwoOptions: false } });

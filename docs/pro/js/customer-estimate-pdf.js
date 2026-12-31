@@ -7,6 +7,7 @@
  *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *   NBDCustomerEstimatePdf.numberOf(est)      -> the number, as printed
  *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
  *
  * Why it was rewritten: a logged estimate saves each line's price as `amount`,
@@ -24,6 +25,8 @@
  * (J-135 A1, 2026-12-30). They come from quick-quote-logic.js buildModel, the
  * words the quote's own preview, email and customer page already print. Without
  * that file a Quick Quote is not drawn at all, never drawn without its terms.
+ * opts.jobs, the customer's jobs, is read by checked(): an insurance job on any
+ * of them sets the terms, and jobs that cannot be read stop the drawing.
  */
 (function (root) {
   'use strict';
@@ -101,6 +104,16 @@
     return addr ? 'Estimate for ' + addr : 'Estimate';
   }
 
+  /**
+   * The number on the paper and in the file's name. A Quick Quote has its own,
+   * the one in its heading, its email and the customer's page; this paper used
+   * to print a piece of the record's id instead (J-135 A11, 2026-12-30).
+   */
+  function numberOf(est) {
+    var e = est || {};
+    return String((e.type === 'quick_quote' && e.quickQuote && e.quickQuote.number) || e.estimateNumber || e.number || '').trim() || String(e.id || '').slice(0, 8).toUpperCase();
+  }
+
   function dayOf(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
     if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
@@ -138,8 +151,8 @@
   /**
    * A Quick Quote in its own printable form (buildModel), or null for any other
    * estimate. Terms the rep typed print as typed; the default ones are worked
-   * out for this total, as in the editor and the email. A Kentucky insurance
-   * job keeps its required terms whatever was typed.
+   * out for this total, as in the editor and the email. An insurance job keeps
+   * its own terms whatever was typed.
    */
   function quoteOf(est, o) {
     if (!est || est.type !== 'quick_quote' || !est.quickQuote) return null;
@@ -148,8 +161,9 @@
     if (two && !two.picked) throw new Error('this quote has two options. Open it and use Preview PDF.');
     var w = root || {}, QQ = o.quickQuote || w.NBDQuickQuote, law = o.jurisdiction || w.NBDJurisdiction, tr = o.tenantRules, lead = o.lead || {};
     if (!QQ) throw new Error('the quote\u2019s note and payment terms did not load. Try again.');
-    var input = Object.assign(QQ.inputFromRecord(est), { lead: lead,
-      kyInsurance: law && typeof law.classifyLead === 'function' ? law.classifyLead(lead, {}).kyInsurance === true : est.quickQuote.kyInsurance === true });
+    var N = o.jobsStore || w.NBDJobs, kind = QQ.customerKind(lead, o.jobs, law, N && N.isOpen);
+    if (kind.unread) throw new Error('this customer\u2019s jobs could not be checked for insurance. Try again.');
+    var input = Object.assign(QQ.inputFromRecord(est), { lead: lead, kyInsurance: kind.ky, insurance: kind.insurance });
     // Another company's own deposit rule (none set = no deposit), and no NBD card fee line.
     if (!party(o.brand).nbd) Object.assign(input, { cardFee: false, depositConfig: (tr && typeof tr.depositConfig === 'function' && tr.depositConfig()) || { CASH_DEPOSIT_PCT: 0 } });
     return QQ.buildModel(input);
@@ -199,7 +213,7 @@
     }
 
     // Header band
-    var number = String(est.estimateNumber || est.number || '').trim() || String(est.id || '').slice(0, 8).toUpperCase();
+    var number = numberOf(est);
     var made = dayOf(quote ? quote.quoteDate : est.estimateDate) || dayOf(est.createdAt) || o.now || new Date();
     pdf.setFillColor(P.primary[0], P.primary[1], P.primary[2]);
     pdf.rect(0, 0, pw, 28, 'F');
@@ -356,6 +370,7 @@
     var w = root || {}, said = [], write = pdf.text;
     // The same file the quote's own editor loads.
     if (est && est.type === 'quick_quote' && !w.NBDQuickQuote && w.ScriptLoader) await w.ScriptLoader.load('/pro/js/quick-quote-logic.js?v=10');
+    if (est && est.type === 'quick_quote' && w.NBDQuickQuote) opts = Object.assign({}, opts, { jobs: await w.NBDQuickQuote.readJobs(w, est.leadId) });
     pdf.text = function (t) { said.push(Array.isArray(t) ? t.join(' ') : String(t)); return write.apply(pdf, arguments); };
     draw(pdf, est, opts);
     if (!w.NBDEstimateCheck && w.ScriptLoader) try { await w.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
@@ -372,7 +387,7 @@
     });
   }
 
-  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, money: money, party: party };
+  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, numberOf: numberOf, money: money, party: party };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCustomerEstimatePdf = api;
 })(typeof window !== 'undefined' ? window : null);

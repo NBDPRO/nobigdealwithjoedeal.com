@@ -704,10 +704,13 @@ exports.createSignRequest = onCall(
         priceLockReason = 'read_failed';
         logger.warn('[createSignRequest] price snapshot failed', { leadId, docId, err: e.message });
       }
+      const twoGate = require('./two-option-gate');
+      const made = docMeta.createdAt;
+      if (twoGate.olderThanPick(quote, made && typeof made.toMillis === 'function' ? made.toMillis() : 0)) throw new HttpsError('failed-precondition', twoGate.OLD_PAPER);
       // A two-option quote nobody has picked on has no price to lock: no contract until there is one (two-option-gate.js).
       if (!priceSnapshot) {
         let wait = '';
-        try { wait = await require('./two-option-gate').contractRefusal(db, { leadId, quote }); } catch (e) {
+        try { wait = await twoGate.contractRefusal(db, { leadId, quote }); } catch (e) {
           logger.warn('[createSignRequest] two-option check failed', { leadId, docId, err: e.message });
           throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Nothing was sent. Try again in a moment.');
         }

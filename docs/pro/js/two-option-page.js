@@ -60,7 +60,7 @@
     [(two.who ? who + ' sees' : 'We see') + ' your pick and ' + (two.who ? 'calls' : 'call') + ' you to go over the details.', 'You get the final contract for this option to read and sign.', picked.terms || ''].filter(Boolean)
       .forEach(function (t) { next.appendChild(el('li', '', t)); });
     add(box, [h, el('div', 'ev-tier-total', money(picked.cents)), fresh ? list(picked.items) : null, el('strong', '', 'What happens next'), next,
-      el('p', '', 'You haven\u2019t signed or paid anything. ' + two.contractLine), callLine(o, 'Changed your mind? Call', ' any time before you sign.')]);
+      el('p', '', (fresh ? 'You haven\u2019t signed or paid anything. ' : 'You haven\u2019t signed anything yet. ') + two.contractLine), callLine(o, 'Changed your mind? Call', ' any time before you sign.')]);
     return { box: box, heading: h };
   }
 

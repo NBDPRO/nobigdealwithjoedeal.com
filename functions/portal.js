@@ -3061,7 +3061,7 @@ exports.getEstimateForView = onRequest(
       addr:        est.addr || est.address || evLeadText(tokLead && tokLead.address, 200) || null,
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
-      number:      est.number || null,
+      number:      est.number || (est.type === 'quick_quote' && est.quickQuote && est.quickQuote.number) || null,
       // CRM-046 follow-up (2026-12-14): the saved valid-through date
       // ('YYYY-MM-DD' only), so estimate-view.js states it.
       validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
@@ -3106,8 +3106,11 @@ exports.getEstimateForView = onRequest(
         try { const p = await db.doc(`companyProfile/${qKey}`).get(); qProfile = p.exists ? p.data() : null; } catch (_) { qProfile = null; }
       }
       const depositConfig = require('./tenant-ops-logic').depositConfigFor(qKey, qProfile);
+      // An insurance job on any of their jobs sets the terms. Jobs that cannot be read: the page asks them to try again.
+      const qJobs = (await db.collection('leads').doc(tok.leadId).collection('jobs').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const qKind = QQ.customerKind(tokLead, qJobs, KyLaw, JOBS.isOpen);
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
-        kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
+        kyInsurance: qKind.ky, insurance: qKind.insurance,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
         // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
         feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),
@@ -3133,7 +3136,7 @@ exports.getEstimateForView = onRequest(
       if (est.quickQuote.twoOptions) {
         const Pick = require('./two-option-pick');
         const two = Pick.pageView(est, {
-          lead: tokLead || {}, tenantKey: qKey, profile: qProfile, feeCap: m.feeCap, preview: tok.purpose === 'preview', nowMs: Date.now(),
+          lead: tokLead || {}, tenantKey: qKey, profile: qProfile, feeCap: m.feeCap, preview: tok.purpose === 'preview', nowMs: Date.now(), jobs: qJobs,
           on: await Pick.switchOn(db, [tokLead && tokLead.userId, tok.ownerUid]).catch(() => false),
         });
         if (two) safeEstimate.twoOptions = two;

@@ -38,7 +38,7 @@ function world(o) {
   const docs = { 'estimates/q1': Object.assign(record(), o.est), 'leads/L1': Object.assign({}, LEAD, o.lead), ['feature_flags/' + NBD]: { quickQuoteTwoOptions: o.on } };
   const deps = {
     docs, sent: [], env: {}, now: () => 1798600000000, logger: { info() {}, warn() {}, error() {} }, bucket: null,
-    db: { doc: (p) => ({ get: async () => { if (o.flagsDown && p.startsWith('feature_flags/')) throw new Error('down'); return { exists: !!docs[p], data: () => docs[p] }; }, set: async () => { deps.wrote = true; } }) },
+    db: { collection: () => ({ get: async () => { if (o.jobs === null) throw new Error('down'); return { docs: (o.jobs || []).map((j, i) => ({ id: 'j' + i, data: () => j })) }; } }), doc: (p) => ({ get: async () => { if (o.flagsDown && p.startsWith('feature_flags/')) throw new Error('down'); return { exists: !!docs[p], data: () => docs[p] }; }, set: async () => { deps.wrote = true; } }) },
     KyLaw: Law, isPlatformTenant: () => true, SendGuard: { callerCanAccessLead: () => true, leadIsDoNotContact: () => false },
     stripeKey: () => 'sk_' + 'test_abc', isValidEmail: () => true, rateLimit: async () => {}, serverTimestamp: () => 'TS',
     renderPdf: async (html) => { deps.pdf = html; return new Uint8Array(4); },
@@ -60,6 +60,7 @@ function world(o) {
     ok('a good quote has no problems', TO.validate(TWO).length === 0, TO.validate(TWO));
     const bad = (i, o) => TO.validate({ options: TWO.options.map((x, k) => (k === i ? Object.assign({}, x, o) : x)) })[0] || '';
     ok('no name, no price, zero, words for a price, and nothing included are each stopped', /Option 1 needs a name/.test(bad(0, { name: ' ' })) && ['', '0', 'abc', '-5'].every((p) => /Option 2 needs a price/.test(bad(1, { price: p }))) && /what.s included/.test(bad(1, { items: '\n - \n' })));
+    ok('a last day past what the customer\'s link can reach is stopped', TO.validate(TWO, { validThrough: '2027-01-29', now: new Date('2026-12-30T12:00:00') }).length === 0 && /within 80 days/.test(TO.validate(TWO, { validThrough: '2027-06-01', now: new Date('2026-12-30T12:00:00') })[0]));
     ok('two options with one name are stopped', /different names/.test(bad(1, { name: 'full roof REPLACEMENT' })));
     ok('one option, three options or none is not a two-option quote', !TO.isOpen({ type: 'quick_quote', quickQuote: { twoOptions: { options: [{}] } } }) && !TO.isOpen({ type: 'quick_quote', quickQuote: {} }) && !TO.isOpen(null) && TO.normalize({ options: [{}, {}, {}] }).options.length === 2);
   }
@@ -118,7 +119,8 @@ function world(o) {
     const ins = (l) => TO.insuranceJob(Object.assign({}, LEAD, l), Law);
     ok('a cash job is fine', ins({}) === false && ins({ jobType: '' }) === false);
     ok('an insurance type, insurance funding, a claim number or a carrier is not', ins({ jobType: 'insurance' }) && ins({ fundingType: 'insurance_plus_upgrade' }) && ins({ claimNumber: 'C-1' }) && ins({ insCarrier: 'Some Carrier' }));
-    ok('not being able to check counts as insurance', TO.insuranceJob(LEAD, null) === true);
+    ok('not being able to check counts as insurance', TO.insuranceJob(LEAD, null) === true && TO.insuranceJob(LEAD, Law, null) === true);
+    ok('a cash customer with an insurance job is an insurance customer', TO.insuranceJob(LEAD, Law, [{ id: 'j', title: 'Roof', jobType: 'insurance' }]) === true && TO.insuranceJob(LEAD, Law, [{ id: 'j', title: 'Gutters', jobType: 'cash' }]) === false);
   }
 
   // ── The server ───────────────────────────────────────────────────────────
@@ -130,6 +132,8 @@ function world(o) {
     const down = world({ flagsDown: true });
     ok('switch unreadable: refused, not guessed', await code(down.act({ action: 'preview' })) !== '' && !down.pdf);
     ok('insurance job: refused, whatever the browser said', await code(world({ lead: { claimNumber: 'C-1' } }).act({ action: 'preview' })) === 'insurance_job');
+    ok('…also when it is on one of their jobs', await code(world({ jobs: [{ title: 'Roof', jobType: 'insurance' }] }).act({ action: 'preview' })) === 'insurance_job');
+    ok('…and when their jobs cannot be read', await code(world({ jobs: null }).act({ action: 'preview' })) === 'jobs_unread');
     const half = record(); half.quickQuote.twoOptions.options[1].cents = 0;
     ok('a price of zero written straight to the record: refused', await code(world({ est: { quickQuote: half.quickQuote } }).act({ action: 'preview' })) === 'two_options_incomplete');
     const said = record(); said.quickQuote.twoOptions.options[0].items = ['Free inspection'];

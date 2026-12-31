@@ -86,9 +86,16 @@
   function isOpen(est) { var t = read(est); return !!t && !t.picked; }
   function isPicked(est) { var t = read(est); return !!t && !!t.picked; }
 
+  // The customer's link is made for 90 days at most (portal-link-life.js), and the quote can't outlast the page they pick on.
+  var MAX_DAYS = 80;
+  function _lastDay(now) {
+    var d = new Date((now || new Date()).valueOf() + MAX_DAYS * 86400000);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
   /** Problems that stop it from being saved or sent, in the CRM's words. -> [string] */
   function validate(raw, o) {
-    var t = normalize(raw), errs = [], max = QQ().lastDayMax((o || {}).now);
+    var t = normalize(raw), errs = [], max = _lastDay((o || {}).now);
     t.options.forEach(function (x, i) {
       if (!x.name) errs.push('Option ' + (i + 1) + ' needs a name.');
       if (!(x.cents > 0)) errs.push('Option ' + (i + 1) + ' needs a price above zero.');
@@ -97,13 +104,18 @@
     var a = t.options[0].name.toLowerCase(), b = t.options[1].name.toLowerCase();
     if (a && a === b) errs.push('The two options need different names.');
     var vt = o && o.validThrough;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(vt || '') && vt > max) errs.push('Pick a valid through date no more than a year from now.');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(vt || '') && vt > max) errs.push('Pick a valid through date within ' + MAX_DAYS + ' days. The customer\u2019s link works that long.');
     return errs;
   }
 
-  /** Any sign of an insurance claim. law = ky-insurance-law.js; without it the answer is yes, so nothing slips by. */
-  function insuranceJob(lead, law) {
+  /**
+   * Any sign of an insurance claim, on the customer or on one of their open jobs. law = ky-insurance-law.js.
+   * jobs: their jobs (quick-quote-logic.js customerKind); null = could not be read. Not being able to check
+   * is a yes, so nothing slips by. Left out, only the customer's own record is asked.
+   */
+  function insuranceJob(lead, law, jobs, isOpenJob) {
     try {
+      if (jobs !== undefined) { var k = QQ().customerKind(lead || {}, jobs, law, isOpenJob); if (k.insurance || k.unread) return true; }
       var mode = law.claimPanelMode(lead || {});
       return mode === 'full' || mode === 'summary' || law.classifyLead(lead || {}, {}).insurance === true;
     } catch (_) { return true; }

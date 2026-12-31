@@ -22,6 +22,8 @@ const { lapsed } = require('./two-option-gate');
 const QQ = require('./quick-quote-logic');
 const PAS = require('./portal-after-signing');
 const SWK = require('./signed-work');
+const JOBS = require('./jobs-logic');
+const CW = require('./cancel-window');
 const { readEstimateLink, refuse } = require('./quote-question');
 const { flagForUid } = require('./doc-evidence');
 
@@ -29,6 +31,9 @@ const TOKEN_RE = /^[A-Za-z0-9]{10,64}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : 0);
 const dataOf = (s) => (s && s.exists ? (s.data() || {}) : null);
+const SIGNED = 'This quote is already signed. Please call with your question.', SIGNED_STAFF = 'This quote is already signed, so the pick can\u2019t change. Use a change order.';
+// What a contract, proposal or work authorization form saved for next time that came off a price (doc-preflight.js docOverrides).
+const PAPER_TYPES = ['contract', 'proposal', 'work_authorization', 'payment_agreement', 'invoice'], PAPER_FIELDS = ['totalPrice', 'lineItems', 'scopeItems', 'depositAmount'];
 const law = () => require('./ky-insurance-law');
 
 /** buildModel input for this customer's quote, from the server's own records. */
@@ -50,15 +55,15 @@ function inputFor(est, lead, tenantKey, profile, feeCap) {
 function pageView(est, o) {
   const two = TO.read(est);
   if (!two) return null;
-  const { lead, tenantKey, profile, feeCap, on, preview, nowMs } = o;
+  const { lead, tenantKey, profile, feeCap, on, preview, nowMs, jobs } = o;
   const m = TO.buildModel(inputFor(est, lead, tenantKey, profile, feeCap));
   const base = { who: m.who, firstName: String(m.customer.name || '').split(' ')[0] || '', contractLine: TO.FINAL_CONTRACT };
   if (two.picked) {
     const p = two.options[TO.IDS.indexOf(two.picked.id)];
-    return Object.assign(base, { open: false, picked: { name: two.picked.name || p.name, cents: two.picked.cents, items: p.items, atMs: Number(two.picked.atMs) || null } });
+    return Object.assign(base, { open: false, picked: { name: two.picked.name || p.name, cents: (est.quickQuote && est.quickQuote.baseTotalCents) || two.picked.cents, items: p.items, atMs: Number(two.picked.atMs) || null } });
   }
   return Object.assign(base, {
-    open: true, why: !on ? 'off' : TO.insuranceJob(lead, law()) ? 'call' : lapsed(est, profile, nowMs) ? 'expired' : '',
+    open: true, why: !on ? 'off' : TO.insuranceJob(lead, law(), jobs, JOBS.isOpen) ? 'call' : lapsed(est, profile, nowMs) ? 'expired' : '',
     preview: preview === true, version: TO.version(m), pickMeans: TO.pickMeans(m.who), recommendLabel: m.recommendLabel, intro: m.intro, cardFeeNote: m.cardFeeNote,
     options: m.options.map((x) => ({ id: x.id, name: x.name, cents: x.cents, items: x.items, recommended: x.recommended, terms: x.terms })),
   });
@@ -77,9 +82,10 @@ async function applyPick(db, tx, o) {
   if (!two || !option || !(option.cents > 0)) throw refuse([409, 'no_option', 'That option is not on this quote any more. Reload the page.']);
   if (two.picked && two.picked.id === o.optionId) return { repeat: true, option };
   if (est.jobLock || lead.jobLock) throw refuse([409, 'job_locked', staff ? 'This job is finished and locked, so its quote can\u2019t change.' : 'This quote is closed. Please call with your question.']);
-  if (PAS.estimateIsSigned(est)) throw refuse([409, 'signed', staff ? 'This quote is already signed, so the pick can\u2019t change. Use a change order.' : 'This quote is already signed. Please call with your question.']);
+  if (PAS.estimateIsSigned(est)) throw refuse([409, 'signed', staff ? SIGNED_STAFF : SIGNED]);
   if (!staff && two.picked) throw refuse([409, 'already_picked', 'You already picked ' + two.picked.name + '. To change it, call before you sign.']);
-  if (TO.insuranceJob(lead, law())) throw refuse([409, 'insurance_job', staff ? TO.INSURANCE : 'Please call to pick your option.']);
+  const jobs = (await tx.get(db.collection(`leads/${leadId}/jobs`))).docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  if (TO.insuranceJob(lead, law(), jobs, JOBS.isOpen)) throw refuse([409, 'insurance_job', staff ? TO.INSURANCE : 'Please call to pick your option.']);
   if (!staff && lapsed(est, o.profile, nowMs)) throw refuse([410, 'expired_quote', 'These prices have run out. Ask for an updated quote.']);
   const tenantKey = lead.companyId || lead.userId;
   const input = inputFor(est, lead, tenantKey, o.profile);
@@ -88,15 +94,26 @@ async function applyPick(db, tx, o) {
 
   // Everything signed, or out to be signed, on this customer.
   const all = await SWK.load(db, (x) => tx.get(x), leadId, lead, est.userId);
-  const waiting = all.links.filter((t) => t.status === 'pending' && t.priceSnapshot && !(ms(t.expiresAt) && ms(t.expiresAt) < nowMs)).map((t) => t.priceSnapshot.estimateId);
+  // A link that went out with no locked price bills the job's main quote.
+  const waiting = all.links.filter((t) => t.status === 'pending' && !(ms(t.expiresAt) && ms(t.expiresAt) < nowMs) && (t.priceSnapshot || CW.isContractDocType(t.docType)))
+    .map((t) => (t.priceSnapshot ? t.priceSnapshot.estimateId : lead.primaryEstimateId));
+  const signedRows = SWK.signedOn(all);
+  // Signed on another record, whose stamp on this quote is late or failed.
+  if (signedRows.some((s) => s.estimateId === estimateId)) throw refuse([409, 'signed', staff ? SIGNED_STAFF : SIGNED]);
   const outForSignature = (e) => !!e && (e.signatureStatus === 'sent' || e.signatureStatus === 'viewed' || waiting.includes(e.id));
   if (outForSignature(Object.assign({}, est, { id: estimateId }))) {
     throw refuse([409, 'out_for_signature', staff ? 'A contract for this quote is out to be signed. Cancel that link first, then change the pick.' : 'A contract for this quote is already waiting for you. Please call to change it.']);
   }
   if (est.quickQuote.paid) throw refuse([409, 'paid', staff ? 'The customer already paid on this quote, so the pick can\u2019t be switched here.' : 'This quote already has a payment on it. Please call to change it.']);
 
+  // A bill already made from this quote is at the price it had then.
+  const bills = (await tx.get(db.collection('invoices').where('leadId', '==', leadId))).docs.map((d) => d.data() || {});
+  if (bills.some((i) => i.estimateId === estimateId && i.deleted !== true && !/^(void|voided|cancell?ed)$/i.test(String(i.status || '')))) {
+    throw refuse([409, 'invoiced', staff ? 'An invoice was already made from this quote. Void it first, then record the pick.' : 'This quote already has a bill on it. Please call to change it.']);
+  }
+
   // The job value follows this quote, unless the job already runs on other work that is signed or out to be signed.
-  const signed = SWK.signedOn(all).filter((s) => !(all.jobStartMs && s.atMs && s.atMs < all.jobStartMs));
+  const signed = signedRows.filter((s) => !(all.jobStartMs && s.atMs && s.atMs < all.jobStartMs));
   const current = lead.primaryEstimateId && lead.primaryEstimateId !== estimateId ? all.estimates.find((e) => e.id === lead.primaryEstimateId) : null;
   const held = signed.length ? 'signed' : outForSignature(current) ? 'out_for_signature' : '';
   const before = Number(lead.jobValue) || 0, dollars = option.cents / 100, price = QQ.fmtCents(option.cents);
@@ -106,6 +123,8 @@ async function applyPick(db, tx, o) {
   tx.update(db.doc(`estimates/${estimateId}`), Object.assign(QQ.updatePatch(done.record, null), { 'quickQuote.paymentLink': null, 'quickQuote.twoOptions': done.record.quickQuote.twoOptions, updatedAt: now }));
   const leadUpd = { updatedAt: now };
   if (!held) Object.assign(leadUpd, { jobValue: dollars, primaryEstimateId: estimateId, lastEstimateAt: now });
+  // The next contract form opens with this price and this work, not the ones typed on an earlier paper.
+  if (!held) PAPER_TYPES.forEach((t) => { const saved = lead.docOverrides && lead.docOverrides[t]; if (saved) PAPER_FIELDS.forEach((k) => { if (k in saved) leadUpd[`docOverrides.${t}.${k}`] = FieldValue.delete(); }); });
   if (!staff) Object.assign(leadUpd, { lastInboundAt: now, lastInboundVia: 'portal' });
   tx.update(db.doc(`leads/${leadId}`), leadUpd);
 
@@ -124,10 +143,10 @@ async function applyPick(db, tx, o) {
   if (!staff) {
     tx.set(db.doc(`notifications/${rowId}`), {
       userId: ownerUid, type: 'quote_option_picked', leadId, estimateId, title: label,
-      message: price + '. ' + (held ? value + ' ' : '') + 'Not signed yet. Call to go over the details, then send the contract.', priority: 'high', read: false, createdAt: now,
+      message: price + '. Not signed yet. ' + (held ? value + ' Before a contract for this one, make it the main quote.' : 'Call to go over the details, then send the contract.'), priority: 'high', read: false, createdAt: now,
     });
   }
-  return { repeat: false, option, jobValueSet: !held, before, held };
+  return { repeat: false, option, jobValueSet: !held, before, held, oldLink: est.quickQuote.paymentLink || null };
 }
 
 /** Is the switch on for the people this customer belongs to? Throws when it can't be read. */
