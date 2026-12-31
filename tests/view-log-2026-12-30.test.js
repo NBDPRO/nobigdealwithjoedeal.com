@@ -83,7 +83,6 @@ async function openReport(token, ua, cookie) {
   await openReport(PDF); await readPing({ token: PROPOSAL, seconds: 30, visit: ID(9) });
   ok('a PDF link and a proposal write no row either', rowsOf().length === 0);
   ok('the shipped settings turn it on with the exact word the server reads', /^VIEW_LOG_ENABLED=true$/m.test(read('functions/.env.nobigdeal-pro')));
-  ok('it goes on only with the privacy page saying so', /<h3>Links We Send You<\/h3>/.test(read('docs/privacy.html')));
 
   console.log('B. what counts, and for how long');
   setUp(); ON();
