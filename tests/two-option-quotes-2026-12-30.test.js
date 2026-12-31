@@ -90,8 +90,10 @@ function world(o) {
     ok('the paper has no place to sign or accept', !/I accept|signature\|Date|Acceptance|Customer signature/i.test(html));
     ok('the paper and the email say a pick is not signing or paying, with the contract sentence', html.includes('You aren\u2019t signing or paying anything yet.') && mail.text.includes('It isn\u2019t a signature or a payment.') && html.includes(TO.FINAL_CONTRACT) && mail.text.includes(TO.FINAL_CONTRACT), mail.text);
     ok('the contract sentence is the one every quote prints', QQ.renderHtml(QQ.buildModel({ lines: [{ text: 'x', price: '1' }], lead: LEAD })).includes(TO.FINAL_CONTRACT));
-    ok('no warranty years, license, claim or inspection words of our own', QQ.scanForbidden(TO.customerText(m) + mail.text).length === 0, QQ.scanForbidden(TO.customerText(m) + mail.text));
-    ok('the email signs off with no "Owner"', /\n\nJoe Deal\n/.test(mail.text) && !/Owner/.test(mail.text), mail.text);
+    ok('no warranty years, license, claim or inspection words of our own', QQ.scanForbidden(TO.customerText(m) + TO.mailWords(mail.text, m)).length === 0, QQ.scanForbidden(TO.customerText(m) + TO.mailWords(mail.text, m)));
+    ok('the email signs off Joe Deal, No Big Deal Home Solutions, with no "Owner" and no LLC', /\n\nJoe Deal\nNo Big Deal Home Solutions\n[^\n]*$/.test(mail.text) && !/Owner/.test(mail.text), mail.text);
+    ok('the paper keeps the LLC name', html.includes('No Big Deal Solutions LLC') && !/Home Solutions/.test(html));
+    ok('the wording check lets that name through as the sign-off line only', QQ.scanForbidden(TO.mailWords('Hi from No Big Deal Home Solutions\n' + mail.text, m)).length === 1);
     const url = 'https://example.com/pick?x=1';
     ok('the link goes above the closing line, once, and still goes in when that line was edited out', TO.withLink(mail.text, url).indexOf(url) < TO.withLink(mail.text, url).indexOf('Reply to this email') && TO.withLink(TO.withLink(mail.text, url), url).split(url).length === 2 && TO.withLink('Hi Pat', url).endsWith(url));
     const nasty = TO.renderHtml(model({ two: { options: [{ name: '<img src=x onerror=alert(1)>', price: '5', items: '<script>x</script>' }, TWO.options[1]] } }));

@@ -548,6 +548,18 @@ exports.sendEsignEnvelope = onCall(
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
     }
+    // An uploaded contract, or a resend: not before the customer picks an option, nor one from before the pick (two-option-gate.js).
+    if (require('./job-spine-logic').envelopeIsContract(env)) {
+      let wait = '';
+      try {
+        const leadSnap = await db.doc(`leads/${env.leadId}`).get();
+        wait = await require('./two-option-gate').paperRefusal(db, { leadId: env.leadId, lead: leadSnap.exists ? leadSnap.data() : null, estimateId: env.estimateId, made: env.createdAt });
+      } catch (e) {
+        logger.warn('[sendEsignEnvelope] two-option check failed', { envelopeId, err: e.message });
+        throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Nothing was sent. Try again in a moment.');
+      }
+      if (wait) throw new HttpsError('failed-precondition', wait);
+    }
     if (!Array.isArray(env.fields) || env.fields.length === 0) {
       // The exact hole the HTML path had: a document with nothing to sign
       // that still reported a successful signature.
