@@ -415,7 +415,7 @@
     if (a === 'new') { sh.adding = !sh.adding; paint(true); if (sh.adding && $('jcp--1-newName')) $('jcp--1-newName').focus(); return; }
     if (a === 'new-save') { run(addNew); return; }
     sh.touched = true; sh.err = '';
-    if (a === 'set' && k === 'as-planned') { sh.asPlannedHow = v; sh.lines.forEach((x) => { if (x.went) setHow(x, v); }); } else if (!f) return;
+    if (a === 'set' && k === 'as-planned') { sh.asPlannedHow = v; sh.lines.forEach((x) => { if (x.went && owes(x) > 0) setHow(x, v); }); } else if (!f) return;
     else if (a === 'set' && k === 'basis') {
       if (v === 'full' || v === 'half') { f.basis = 'day'; f.full = v === 'full' ? 1 : 0; f.half = v === 'half' ? 1 : 0; } else { if (f.basis !== v) f.rate = f.known.basis === v ? L().money(f.known.rateCents) : ''; f.basis = v; if (v === 'sq' && !f.qty) f.qty = jobNow().squares || ''; }
     } else if (a === 'set' && k === 'how') setHow(f, v);
