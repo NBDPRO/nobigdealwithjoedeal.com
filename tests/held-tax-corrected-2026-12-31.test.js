@@ -87,6 +87,9 @@ function reopen(w, saved, address) {
   ok('corrected to Kentucky: 6%', ky.box.value === '6' && /\(6%\)\$1,800\.00/.test(ky.text()), ky.text());
   oh.box.value = '5'; K.fire(oh.dom, oh.box, 'input');
   ok('the rep can still change it', /\(5%\)\$1,500\.00/.test(oh.text()), oh.text());
+  const lead = { address: MIXED }, saved = JSON.parse(JSON.stringify(QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: true, taxPct: 7, lead, quoteDate: '2026-12-31', number: 'Q1' }))));
+  const real = await open(OH, saved);
+  ok('the quote as Quick Quote itself saves it while the address is wrong', saved.taxToConfirm === true && saved.grandTotal === 30000 && real.box.value === '6.5' && /\(6\.5%\)\$1,950\.00/.test(real.text()), [saved.taxToConfirm, saved.grandTotal, real.text()]);
   const still = await open(MIXED), never = await open(OH, { taxToConfirm: false }), theirs = await open(OH, null, 'someOtherCompany');
   ok('still wrong: still to be confirmed, with the typed rate kept', still.box.value === '7' && /to be confirmed/.test(still.text()), still.text());
   ok('one that was never held keeps the rate typed', never.box.value === '7' && /\(7%\)/.test(never.text()));
