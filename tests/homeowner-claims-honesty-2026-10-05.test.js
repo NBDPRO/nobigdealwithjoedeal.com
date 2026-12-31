@@ -152,7 +152,7 @@ console.log('\n3. no claim-outcome predictions');
   // 2026-11-25: /storm-check and /storm-report merged into /roof-check; one
   // verdict now covers both (the severe-storm case is its strong branch).
   const rc = stripComments(read('docs/assets/js/roof-check.js'), 'x.js');
-  ok('/roof-check strong result recommends an inspection, not a claim', rc.includes("headline = 'Storm activity near you is worth a free inspection.'"));
+  ok('/roof-check strong result recommends a Free Roof Check, not a claim', rc.includes("headline = 'Storm activity near you is worth a Free Roof Check.'"));
   // 2026-10-06 (Jo, #2233): "document anything claimable" predicted a claim
   // outcome (OH/KY wording rules). Neutral replacement pinned; the word is
   // banned anywhere in the page's shipped (comment-stripped) code.

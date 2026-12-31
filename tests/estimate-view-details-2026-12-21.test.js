@@ -50,6 +50,7 @@ async function view({ est, tokLead, profile }) {
     safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require: (m) => require(m.replace(/^\.\//, '../functions/')),
   };
   sb.PF = { estimatePhotos: () => [] };   // portal-files-2026-12-30.test.js runs the real one
+  sb.estimatePageNextStep = async () => null;   // signed-work-2026-12-30.test.js runs the real one
   sb.estimatePricePending = async () => false;   // portal-page-polish-2026-12-22.test.js runs the real one
   return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + tail + '\nreturn { safeEstimate, company };\n})()', sb, { filename: 'getEstimateForView-tail.js' });
 }
