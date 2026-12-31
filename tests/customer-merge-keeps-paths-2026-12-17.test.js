@@ -2880,7 +2880,10 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     delete store.get('portal_tokens/' + minted.token).expiresAt;   // the in-memory store cannot hold a Timestamp (every other field is the real writer's)
     return { token: minted.token };
   };
-  const portalWorld33 = async (kind, o) => { const w = await world33(kind, o, portalMint33); w.row = store.get('portal_tokens/' + w.token); return w; };
+  // A new customer: since 2026-12-30 the page offers a time only while there is one to book (portal-booking.js bookingOffer).
+  const portalWorld33 = async (kind, o) => { const w = await world33(kind, Object.assign({ stage: 'new' }, o), portalMint33); w.row = store.get('portal_tokens/' + w.token); return w; };
+  /** The same on a finished job, the only kind a homeowner may rate. */
+  const ratedWorld33 = (kind, o) => portalWorld33(kind, Object.assign({ stage: 'final_payment' }, o));
   /** One open of the portal page: the answer, the whole body as text, and what the request read. */
   async function view33(token) {
     userReads = 0; trailReadCount = 0;
@@ -2979,17 +2982,17 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
 
   // 33d. the public review link keeps its rule, judged on the rep actually shown, in the link's own company
   const rate33 = async (token) => { const res = await hit('POST', '/portalrating', { token, stars: 5, comment: 'Great crew' }); return { code: res.code, url: res.json && res.json.googleReviewUrl, err: res.json && res.json.error }; };
-  w33 = await portalWorld33('own');
+  w33 = await ratedWorld33('own');
   let q33 = await rate33(w33.token);
   ok('33d control: rep B\'s own customer rated: rep B\'s review link', q33.code === 200 && q33.url === REVIEW_B, JSON.stringify(q33));
-  w33 = await portalWorld33('team');
+  w33 = await ratedWorld33('team');
   v33 = await view33(w33.token);
   q33 = await rate33(w33.token);
   ok('33d moved link: the page and the rating answer give the SAME link, the kept rep\'s', v33.json.rating.googleReviewUrl === REVIEW_O && q33.code === 200 && q33.url === REVIEW_O, JSON.stringify([v33.json.rating.googleReviewUrl, q33]));
-  w33 = await portalWorld33('team', { legacy: true });
+  w33 = await ratedWorld33('team', { legacy: true });
   q33 = await rate33(w33.token);
   ok('33d moved link with no company on it: the rating answer is the kept rep\'s link', q33.code === 200 && q33.url === REVIEW_O, JSON.stringify(q33));
-  w33 = await portalWorld33('chain');
+  w33 = await ratedWorld33('chain');
   q33 = await rate33(w33.token);
   ok('33d chain: the last customer\'s rep\'s link', q33.code === 200 && q33.url === REVIEW_C, JSON.stringify(q33));
   for (const [what, url, opt] of [
@@ -2999,24 +3002,24 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     ['kept rep is the company owner and his record cannot be read', REVIEW_B, { unreadable: ['users/' + OWNER] }],
     ['no trail row for a link with no company', REVIEW_O, { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); } }],
   ]) {
-    w33 = await portalWorld33('team', opt);
+    w33 = await ratedWorld33('team', opt);
     q33 = await rate33(w33.token);
     failReadPaths.clear();
     ok('33d ' + what + ': the rating answer is the review link the page offers', q33.code === 200 && q33.url === url, JSON.stringify(q33));
   }
   // the rule is judged on the rep actually shown: a kept rep whose saved link is not a Google review page gets NO link (rep B's good one is never used for him)
-  w33 = await portalWorld33('team', { users: { [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { googleReviewUrl: 'https://example.test/not-a-google-page' }) } });
+  w33 = await ratedWorld33('team', { users: { [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { googleReviewUrl: 'https://example.test/not-a-google-page' }) } });
   v33 = await view33(w33.token);
   q33 = await rate33(w33.token);
   ok('33d the kept rep\'s own saved link is the one judged: not a Google page = no link, on the page and in the rating answer', v33.json.rating.googleReviewUrl === null && q33.url === null, JSON.stringify([v33.json.rating.googleReviewUrl, q33.url]));
   // NBD's own job: always NBD's link, whichever rep, moved or not
-  w33 = await portalWorld33('team', { tenant: NBD_UID33 });
+  w33 = await ratedWorld33('team', { tenant: NBD_UID33 });
   v33 = await view33(w33.token);
   q33 = await rate33(w33.token);
   ok('33d an NBD job on a moved link: NBD\'s own review link on the page and in the rating answer (never either rep\'s), the kept rep\'s card', v33.json.rating.googleReviewUrl === NBD_REVIEW33 && q33.url === NBD_REVIEW33 && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([v33.json.rating.googleReviewUrl, q33.url, v33.json.rep.displayName]));
   // another company with the platform-approved link on: that approved link, never a team member's
   process.env.REVIEW_LINK_APPROVED_ENABLED = 'true';
-  w33 = await portalWorld33('team', { after: () => { put('review_ask_tenants/' + OWNER, { approved: { reviewUrl: 'https://g.page/r/ApprvdPlace1/review' } }); } });
+  w33 = await ratedWorld33('team', { after: () => { put('review_ask_tenants/' + OWNER, { approved: { reviewUrl: 'https://g.page/r/ApprvdPlace1/review' } }); } });
   v33 = await view33(w33.token);
   q33 = await rate33(w33.token);
   delete process.env.REVIEW_LINK_APPROVED_ENABLED;
