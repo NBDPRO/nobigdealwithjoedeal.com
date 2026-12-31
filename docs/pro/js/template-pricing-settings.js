@@ -7,6 +7,10 @@
  *   companyProfile.pricing.smallRoofMinimum { underSq, amount }  (both or off)
  *   companyProfile.pricing.minHouseSq (2026-12-27): fewest squares billed on a
  *     house, waste included; a garage, shed or porch is billed at its own size
+ *   companyProfile.pricing.wholeSquares (2026-12-31): true = a new roof's squares
+ *     round up to a whole square, the house minimum above is not used and the
+ *     total is not rounded. Saved estimates keep their own rule. The tick box is
+ *     drawn here, so the page's HTML does not grow
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -60,6 +64,14 @@
     const t = e.target;
     if (t && (CREW.some(([id]) => id === t.id) || /^cp_sub_/.test(t.id))) t.dataset.touched = '1';
   });
+  const WHOLE = 'cp_pricing_wholeSquares';
+  function drawWhole() {
+    const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
+    if (!row || box(WHOLE)) return;
+    row.insertAdjacentHTML('afterend', '<p class="meta-12-mb16"><label for="' + WHOLE + '"><input type="checkbox" id="' + WHOLE + '"> '
+      + 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
+      + 'The small-roof minimum price still applies. Estimates already saved keep their price.</label></p>');
+  }
   const subLines = (C) => (C && C.SUB_RATE_LINES) || [];
   const subBox = (k) => 'cp_sub_' + k;
   function drawSub(C) {
@@ -84,6 +96,8 @@
     const sr = pr.smallRoofMinimum || {};
     SR.forEach(([id, k]) => put(id, sr[k]));
     put('cp_pricing_minHouseSq', pr.minHouseSq);
+    drawWhole();
+    if (box(WHOLE)) box(WHOLE).checked = pr.wholeSquares === true;
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
     CREW.map(([id]) => id).concat(subLines(costBook()).map(([k]) => subBox(k))).forEach((id) => { const el = box(id); if (el) delete el.dataset.touched; });
@@ -101,6 +115,8 @@
     if (on || now.smallRoofMinimum) out.smallRoofMinimum = { underSq: on ? v[0] : null, amount: on ? v[1] : null };
     const sq = box('cp_pricing_minHouseSq') ? num('cp_pricing_minHouseSq', 1, 1000) : null;
     if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
+    const whole = !!(box(WHOLE) && box(WHOLE).checked);
+    if (box(WHOLE) && (whole || now.wholeSquares)) out.wholeSquares = whole;
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;

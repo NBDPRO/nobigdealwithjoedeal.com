@@ -14,6 +14,7 @@
  * (companyProfile.pricing) hold a number:
  *   marginFloor.floorPct      under it, a rep or a manager cannot send
  *   smallRoofMinimum, minHouseSq   the same, for a roof priced by the square
+ *                                  (minHouseSq not on a whole-squares estimate, minSqRule 2)
  * The owner and a company admin are never stopped here: the screen asks them,
  * and it is their call. An insurance scope is exempt. A quote with a line that
  * has no cost has no margin to judge, so it is not stopped on margin.
@@ -88,10 +89,10 @@ function floorCheck(job, floorPct) {
 
 /** The small-roof and smallest-house rules, on a roof priced by the square. null = nothing to say. */
 function houseCheck(est, limits) {
-  if (est.priceMode !== 'per-sq' || est.minSqRule !== 1 || est.smallBuilding === true) return null;   // minSqRule 1: saved since the rule
+  if (est.priceMode !== 'per-sq' || (est.minSqRule !== 1 && est.minSqRule !== 2) || est.smallBuilding === true) return null;   // 1 or 2: saved since the rule
   const sq = Number(isObj(est.roofMin) ? est.roofMin.sq : est.sq);   // roofMin: the squares billed when the minimum already applied
   if (!(sq > 0)) return null;
-  if (limits.minHouseSq && sq < limits.minHouseSq - 0.005) return { kind: 'squares', sq, minSq: limits.minHouseSq };
+  if (est.minSqRule === 1 && limits.minHouseSq && sq < limits.minHouseSq - 0.005) return { kind: 'squares', sq, minSq: limits.minHouseSq };
   if (limits.smallRoof && sq < limits.smallRoof.underSq) {
     const off = isObj(est.memberDiscount) ? Math.max(0, Number(est.memberDiscount.preTaxCents) || 0) : 0;   // a member's discount comes off after the minimum
     const pre = jobOf(est).preTaxCents;

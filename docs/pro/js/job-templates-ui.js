@@ -4109,7 +4109,7 @@
         // The squares a house was billed at when the company's minimum applied, so the paper says so.
         minSq: res.perSq && res.perSq.minSqApplied ? Math.round(res.perSq.sq * 100) / 100 : 0,
         // A garage billed beside its house: the squares it was billed at and its own price.
-        garage: res.garageRetail > 0 ? { sq: res.garageRoof.sq, sqft: res.garageRoof.sqft, cents: Math.round(res.garageRetail * 100) } : null,
+        garage: res.garageRetail > 0 ? { sq: res.garageBilledSq, sqft: res.garageRoof.sqft, cents: Math.round(res.garageRetail * 100) } : null,
         permitAsk: !!res.permitAsk
       };
     } finally { Object.assign(state, keep); }

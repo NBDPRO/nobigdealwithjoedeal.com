@@ -711,7 +711,7 @@
     const minSq = B.minHouseSqOf(cp.minHouseSq);
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('v2chimneyLargeRow', Number((cp.addonPrices || {}).chimneyFlashLarge) > 0);
-    show('v2smallBuildingRow', minSq > 0);
+    show('v2smallBuildingRow', minSq > 0 && _sqRule(state) !== 2);
     const n = document.getElementById('v2minHouseSq');
     if (n) n.textContent = minSq ? String(minSq) : '';
   }
@@ -3609,6 +3609,14 @@
   // Rendering
   // ═════════════════════════════════════════════════════════
 
+  // How this estimate counts its squares: the rule it was saved under, else the
+  // company's today (EstimateBuilderV2.sqRuleNow).
+  function _sqRule(st) {
+    const saved = ((st && st.measurements) || {}).minSqRule, B = window.EstimateBuilderV2;
+    if (saved === 0 || saved === 1 || saved === 2) return saved;
+    return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3636,7 +3644,8 @@
       chimneyLarge:     m.chimneyLarge === true,
       // Repair work is billed at its own size too (Joe, 2026-12-27).
       smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
-      minSqRule:        m.minSqRule === 0 ? 0 : 1,
+      // Whole squares are for a new roof; a repair stays at its own size.
+      minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
@@ -3851,7 +3860,7 @@
   function shopLineItemRates() {
     try {
       if (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.lineItemSettings === 'function') {
-        return window.EstimateBuilderV2.lineItemSettings() || {};
+        return _exactRoofTotal(window.EstimateBuilderV2.lineItemSettings() || {});
       }
     } catch (_) { /* fall through to the local read */ }
     const s = shopSettings();
@@ -3866,7 +3875,12 @@
     });
     const r = (s.roundTo === null || s.roundTo === undefined || s.roundTo === '') ? NaN : Number(s.roundTo);
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
-    return out;
+    return _exactRoofTotal(out);
+  }
+  // A Job Templates roof package saved under rule 2 keeps its total to the cent.
+  function _exactRoofTotal(rates) {
+    if (_sqRule(state) === 2 && (state.scope || []).some((s) => /^JT PKG-/.test(String(s.code)))) rates.roundTo = 0.01;
+    return rates;
   }
 
   // This estimate's tax / O&P line choices (2026-12-17) as engine settings.
@@ -4772,7 +4786,7 @@
       hasChimneyFlash: !!doc.hasChimneyFlash,
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
-      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
@@ -7588,8 +7602,8 @@
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
       chimneyLarge:     state.measurements.chimneyLarge === true,
       smallBuilding:    state.measurements.smallBuilding === true,
-      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
-      minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
+      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
+      minSqRule:        _sqRule(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
