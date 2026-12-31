@@ -781,10 +781,25 @@
    *          workmanship warranty (Preferred package); transferable to one
    *          subsequent owner within 30 days of sale." Elite adds "; annual
    *          courtesy inspection included" (the same as roof Elite).
+   *   A length the rep picked on this estimate (workmanshipYears, 2026-12-31)
+   *          replaces the job type's, with `picked: true`; never on a package.
    *   Another company: COMPANY_TERMS_TEXT and years null for every kind but a
    *          ticked repair, never NBD's years.
    */
   function estimateWarranty(est) {
+    const w = jobWarranty(est);
+    // The years the rep picked for this estimate (2026-12-31, est.workmanshipYears). A roof
+    // or siding package keeps the years its package promises: the pick is not offered there.
+    const y = pickedYears(est);
+    if (!y || !w || w.kind === 'roof' || w.kind === 'siding') return w;
+    return Object.assign({}, w, { years: y, text: y + '-year workmanship warranty.', picked: true });
+  }
+  const WORKMANSHIP_YEARS = [1, 2, 5, 10, 20];
+  function pickedYears(est) {
+    const y = est ? Number(est.workmanshipYears) : 0;
+    return WORKMANSHIP_YEARS.indexOf(y) === -1 ? 0 : y;
+  }
+  function jobWarranty(est) {
     if (!est || isPerSqEstimate(est)) return null;
     if (!isJobTemplateEstimate(est)) {
       // A REPAIR built outside Job Templates (2026-10-07, audit H4): the V2
@@ -796,7 +811,8 @@
       // 1 year only when the rep ticked it (repairWarranty === true), else
       // none. Any other non-template estimate keeps the caller's wording.
       if (est.workKind !== 'repair') {
-        return isFlatPriceOnly(est) ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
+        // A deal carries no lines; the builder says there that no package applies.
+        return isFlatPriceOnly(est) || est.tierApplies === false ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
       }
       const ry = warrantyYears('repair', est.repairWarranty);
       return { kind: 'repair', wordingTier: '', years: ry || null, text: ry ? ry + '-year workmanship warranty.' : '' };
@@ -890,7 +906,7 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails', 'lineView',
+    'warrantyPackage', 'repairWarranty', 'workmanshipYears', 'roofMin', 'deckIn', 'roofDetails', 'lineView',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text), and the roof
@@ -948,7 +964,7 @@
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change. The same goes
       // for roofMin, deckIn, roofDetails and lineView.
-      if (est[k] == null && /^(warranty|roof|deckIn$|lineV)/.test(k)) return;
+      if (est[k] == null && /^(warranty|roof|deckIn$|lineV|workmanshipY)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
@@ -1128,6 +1144,7 @@
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
+    WORKMANSHIP_YEARS: WORKMANSHIP_YEARS,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
     WARRANTY_PACKAGES: WARRANTY_PACKAGES,
     warrantyPackageOf: warrantyPackageOf,
