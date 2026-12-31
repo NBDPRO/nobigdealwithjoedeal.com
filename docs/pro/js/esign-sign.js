@@ -915,6 +915,7 @@ el.submit.addEventListener('click', async () => {
     if (reason === 'revoked') showMsg('🚫', 'Link cancelled', r.data.error || 'This link was cancelled. Please use the latest link.');
     else if (reason === 'declined') showMsg('👋', 'Declined', r.data.error || 'This document was declined.');
     else if (reason === 'expired') showMsg('⏳', 'This link expired', r.data.error || 'This signing link has expired.');
+    else if (reason === 'changed') showMsg('🔄', 'This document changed', r.data.error || 'This document changed since it was sent. Please ask your rep for a new link.');
     else showMsg('✅', 'Already signed', r.data.error || 'This document has already been signed.');
     return;
   }
@@ -961,6 +962,7 @@ async function boot() {
     else if (r.status === 410 && reason === 'expired') showMsg('⏳', 'This link expired', r.data.error);
     else if (r.status === 410 && reason === 'revoked') showMsg('🚫', 'Link cancelled', r.data.error);
     else if (r.status === 410 && reason === 'declined') showMsg('👋', 'Declined', r.data.error);
+    else if (reason === 'changed') showMsg('🔄', 'This document changed', r.data.error);
     else if (r.status === 404) showMsg('🔗', 'Invalid link', r.data.error || 'This signing link is not valid.');
     else if (r.status === 429) showMsg('⏳', 'Too many tries', 'Please wait a minute and reload the page.');
     else showMsg('⚠️', 'Could not load', r.data.error || 'Something went wrong. Please try again shortly.');

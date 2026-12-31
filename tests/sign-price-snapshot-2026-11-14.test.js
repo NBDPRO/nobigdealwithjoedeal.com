@@ -20,6 +20,10 @@
  * wins and the stamp records movedSinceSent + the current total, and the
  * rep's "Document signed" bell says so.
  *
+ * Since 2026-12-31 (JFK's portal test, bug 2) a link whose estimate has moved
+ * takes no signature at all, so that only happens when the rep's save lands
+ * in the instant after the signature.
+ *
  * Real code end to end: remote-signing.js createSignRequest / submitSignature,
  * job-spine.js spineAfterRemoteSign → recordJobEvent → signed-price.js
  * stampSignedPrice, on fake Firestore + Storage. Nothing is sent (Resend is a
@@ -208,7 +212,7 @@ function world(extra) {
   }, extra || {});
 }
 
-async function sendThenSign(db, { editBeforeSign, dropSnapshot } = {}) {
+async function sendThenSign(db, { editBeforeSign, editAsSigned, dropSnapshot } = {}) {
   const st = makeStorage({ [HTML_PATH]: CONTRACT });
   const spy = [];
   const fns = loadRemoteSigning(db, st, spy);
@@ -219,6 +223,9 @@ async function sendThenSign(db, { editBeforeSign, dropSnapshot } = {}) {
   if (dropSnapshot) { const t = db.store.get(tokKey); Object.keys(t).forEach((k) => { if (/price/i.test(k)) delete t[k]; }); }
   const token = db.store.get(tokKey);
   if (editBeforeSign) db.store.set('estimates/E1', reprice(db.store.get('estimates/E1')));
+  // The rep saves in the instant after the signature is taken, before its price is stamped.
+  const tx = db.runTransaction;
+  if (editAsSigned) db.runTransaction = async (...a) => { const out = await tx.apply(db, a); db.runTransaction = tx; db.store.set('estimates/E1', reprice(db.store.get('estimates/E1'))); return out; };
   const s = reqRes({ token: sent.token, signedHtml: signIt(CONTRACT) });
   await fns.submitSignature(s.req, s.res);
   return { token, res: s.res, spy, est: db.store.get('estimates/E1'), db };
@@ -248,11 +255,15 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
 
 (async () => {
   // ════════════════════════════════════════════════════════════════════
-  console.log('\n1. Sent at $14,500, edited to $16,200 while the link was out, then signed');
+  console.log('\n1. Sent at $14,500, edited to $16,200 while the link was out: it can’t be signed. Edited as it is signed: what was signed stands');
   // ════════════════════════════════════════════════════════════════════
   {
+    const old = await sendThenSign(makeDb(world()), { editBeforeSign: true });
+    ok('an out-of-date contract takes no signature, and the signing link is not used up', !old.err && old.res.statusCode === 409 && old.res.body.reason === 'changed' && /out of date/.test(old.res.body.error) && !old.est.signedPrice
+      && [...old.db.store.entries()].some(([k, v]) => k.startsWith('doc_sign_tokens/') && v.status === 'pending'), old.err || JSON.stringify([old.res.statusCode, old.res.body]));
+    ok('the rep is told to send a new one', [...old.db.store.values()].filter((v) => v && v.type === 'sign_link_changed' && v.userId === U).length === 1);
     const db = makeDb(world());
-    const r = await sendThenSign(db, { editBeforeSign: true });
+    const r = await sendThenSign(db, { editAsSigned: true });
     ok('the remote signing round trip runs (createSignRequest → submitSignature 200)', !r.err && r.res.statusCode === 200, r.err || JSON.stringify(r.res.body));
     if (!r.err) {
       const snap = r.token && r.token.priceSnapshot;
@@ -349,6 +360,22 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
   }
 
   // ════════════════════════════════════════════════════════════════════
+  console.log('\n3b. A contract made before the price changed is not sent after it (2026-12-31)');
+  // ════════════════════════════════════════════════════════════════════
+  {
+    const mint = async (pricedFrom) => {
+      const w = world({ 'estimates/E1': reprice(est14500()) });
+      Object.assign(w['leads/L1/documents/d1'], pricedFrom ? { pricedFrom } : {});
+      const db = makeDb(w), r = await rig(db).mint('d1');
+      return { err: r.err, links: [...db.store.keys()].filter((k) => k.startsWith('doc_sign_tokens/')).length };
+    };
+    const old = await mint({ estimateId: 'E1', totalCents: 1450000 });
+    ok('made at $14,500, estimate now $16,200: no link, and the rep is told to make a new one', /out of date/.test(old.err || '') && /Nothing was sent/.test(old.err) && old.links === 0, JSON.stringify(old));
+    const same = await mint({ estimateId: 'E1', totalCents: 1620000 }), other = await mint({ estimateId: 'E9', totalCents: 100 }), before = await mint(null);
+    ok('made at today\'s total, from another estimate, or before this was recorded: sent as always', [same, other, before].every((x) => !x.err && x.links === 1), JSON.stringify([same, other, before]));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
   console.log('\n4. T8 — a homeowner-supplied priceSnapshot in the submit body is ignored');
   // ════════════════════════════════════════════════════════════════════
   {
@@ -428,7 +455,7 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
     // The moved-price warning also lands on the activity feed (a bell that
     // fails to write is not the only record).
     const dbM = makeDb(world());
-    await sendThenSign(dbM, { editBeforeSign: true });
+    await sendThenSign(dbM, { editAsSigned: true });
     const m = activity(dbM, 'signed_price_moved')[0];
     ok('movedSinceSent is written to the lead\'s activity feed with both prices', !!m && /\$14,500/.test(m.label) && /\$16,200/.test(m.label), JSON.stringify(m));
   }

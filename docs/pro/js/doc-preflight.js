@@ -3787,6 +3787,12 @@
       mergedData.roofDetails = state.estimate.roofDetails;
     }
 
+    // Which estimate, at what total, this paper is made from: its signing link is refused once that total moves (remote-signing.js).
+    if ((state.type === 'contract' || state.type === 'proposal') && state.estimate && state.estimate.id) {
+      var _fromCents = Math.round(_estPrice(state.estimate) * 100);
+      if (_fromCents) mergedData.pricedFrom = { estimateId: state.estimate.id, totalCents: _fromCents };
+    }
+
     // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
     // plain table would print the numbers that were turned off.
     if (['contract', 'proposal', 'invoice'].indexOf(state.type) !== -1 && state.estimate && state.estimate.lineView) {

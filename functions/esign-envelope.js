@@ -548,6 +548,11 @@ exports.sendEsignEnvelope = onCall(
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
     }
+    // The estimate moved since this contract was printed: sending it again would ask for a signature on the old price.
+    if (env.pricedSnapshot && typeof env.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(env.estimateId)) {
+      const es = await db.doc(`estimates/${env.estimateId}`).get();
+      if (es.exists && SWK.priceMoved(env.pricedSnapshot, es.data())) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
+    }
     if (!Array.isArray(env.fields) || env.fields.length === 0) {
       // The exact hole the HTML path had: a document with nothing to sign
       // that still reported a successful signature.
@@ -983,7 +988,10 @@ exports.getEsignEnvelope = onRequest(
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
     const offer = SWK.offerOf.envelope(env, tok.envelopeId);
     const closed = offer && await SWK.refusalOnLoad(db, offer);
-    if (closed) { res.status(closed.status).json({ error: closed.message, reason: closed.reason }); return; }
+    if (closed) {
+      if (!require('./viewer-kind').isStaffView(req, env, tok)) await SWK.tellRepChanged(db, offer, closed);
+      res.status(closed.status).json({ error: closed.message, reason: closed.reason }); return;
+    }
 
     let buf;
     try {
@@ -1210,7 +1218,7 @@ exports.submitEsignEnvelope = onRequest(
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
         const offer = SWK.offerOf.envelope(fresh, tok.envelopeId);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
-        if (refused) throw SWK.refusalError(refused);
+        if (refused) throw Object.assign(SWK.refusalError(refused), { offer });
         const list = ESL.normalizeSigners(fresh).map((s) => (s.id === signer.id ? Object.assign({}, s, evidence) : s));
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp() });
         tx.set(envRef, {
@@ -1220,6 +1228,7 @@ exports.submitEsignEnvelope = onRequest(
         return list;
       });
     } catch (err) {
+      if (err && err.offer) await SWK.tellRepChanged(db, err.offer, err._json);
       if (err && err._http) {
         res.status(err._http).json(err._reason ? { error: err._msg, reason: err._reason } : { error: err._msg });
         return;

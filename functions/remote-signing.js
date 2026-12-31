@@ -707,6 +707,13 @@ exports.createSignRequest = onCall(
       if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
     }
 
+    // Printed from this estimate before its total changed (doc-preflight.js pricedFrom): the paper and the price would differ.
+    const from = docMeta.pricedFrom;
+    if (quote && priceSnapshot && from && from.estimateId === priceSnapshot.estimateId && Number(from.totalCents) > 0
+        && Number(from.totalCents) !== priceSnapshot.totalCents) {
+      throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
+    }
+
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
     if (quote && priceSnapshot) {
       const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: quote.userId, estimateId: priceSnapshot.estimateId, separateWork: d.separateWork, by: uid });
@@ -981,7 +988,13 @@ exports.getSignDocument = onRequest(
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
     const offer = SWK.offerOf.link(tok, token);
     const refused = offer && await SWK.refusalOnLoad(db, offer);
-    if (refused) { res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return; }
+    if (refused) {
+      if (refused.code === 'estimate_changed') {
+        const ls = await db.doc(`leads/${tok.leadId}`).get().catch(() => null);
+        if (!VK.isStaffView(req, tok, ls && ls.exists ? ls.data() : null)) await SWK.tellRepChanged(db, offer, refused);
+      }
+      res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return;
+    }
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
@@ -1291,7 +1304,7 @@ exports.submitSignature = onRequest(
       consent: consentAsked ? { agreed: true, text: ESL.CONSENT_TEXT, at: signedAtNow.getTime() } : { agreed: null },
       signedAtMs: signedAtNow.getTime(),
     };
-    let info;
+    let info, offered = null;
     try {
       info = await db.runTransaction(async (tx) => {
         const snap = await tx.get(tokRef);
@@ -1303,7 +1316,7 @@ exports.submitSignature = onRequest(
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
-        const offer = SWK.offerOf.link(t, token);
+        const offer = offered = SWK.offerOf.link(t, token);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
         if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),
@@ -1323,6 +1336,7 @@ exports.submitSignature = onRequest(
           priceSnapshotMissing: t.priceSnapshotMissing === true, priceLockReason: t.priceLockReason || null };
       });
     } catch (err) {
+      if (err && err._json) await SWK.tellRepChanged(db, offered, err._json);
       if (err && err._http) { res.status(err._http).json({ error: err._msg, ...(err._reason ? { reason: err._reason } : {}) }); return; }
       logger.error('[submitSignature] burn txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your signature. Try again.' }); return;

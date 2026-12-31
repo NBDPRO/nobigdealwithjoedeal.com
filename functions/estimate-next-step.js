@@ -23,6 +23,7 @@ const COPY = Object.freeze({
   email:    Object.freeze({ title: 'Ready to sign', text: 'Your signing link is in your email. If you cannot find it, send {rep} a message.' }),
   cosigner: Object.freeze({ title: 'Waiting for the other signer', text: 'Your part is done. We sent the signing link to the other person on this contract.' }),
   expired:  Object.freeze({ title: 'This estimate has expired', text: 'Ask {rep} for an updated one.' }),
+  changed:  Object.freeze({ title: 'This estimate was updated', text: 'The copy you were sent to sign is out of date. Ask {rep} for a new one.' }),
   declined: Object.freeze({ title: 'You declined this one', text: 'Changed your mind, or want something different? Send {rep} a message.' }),
   review:   Object.freeze({ title: 'For review only', text: 'There is nothing to sign yet. When you are ready, tell {rep} and you will get a copy to sign.' }),
   preview:  Object.freeze({ title: 'Ready to sign', text: 'This is your preview. The customer sees a button here to review and sign.' }),
@@ -35,7 +36,7 @@ const repFirst = (name) => {
 
 /**
  * Pure.
- *   o = { est, signed, replaced, signUrl, dealUrl, cosigner, preview, repName, nowMs, timeZone }
+ *   o = { est, signed, replaced, changed, signUrl, dealUrl, cosigner, preview, repName, nowMs, timeZone }
  * → { kind, title, text, button?, url? }
  */
 function nextStep(o) {
@@ -53,6 +54,7 @@ function nextStep(o) {
   let ended = false;
   try { const end = ESL.linkEnd({ nowMs: o.nowMs, est: e, timeZone: o.timeZone }); ended = !!end.ended && !end.tooFar; } catch (_) { ended = false; }
   if (ended || e.signatureStatus === 'expired') return out('expired');
+  if (o.changed) return out('changed');
   if (asked) return o.cosigner ? out('cosigner') : out('email');
   if (e.signatureStatus === 'declined') return out('declined');
   return out('review');
@@ -69,7 +71,8 @@ const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
  * turn: the page belongs to the homeowner, and handing it a co-owner's link
  * would let one person sign for both.
  *   mine(env) → is the envelope this customer's and this company's
- * → { signUrl, cosigner, envelope: {id, data} | null }. Throws on a failed read.
+ * → { signUrl, cosigner, changed?, envelope: {id, data} | null }. Throws on a failed read.
+ * changed = the estimate moved since the contract went out (signed-work.js priceMoved): it can't be signed, so no link.
  */
 async function envelopeLink(db, est, mine, nowMs) {
   const none = { signUrl: null, cosigner: false, envelope: null };
@@ -79,6 +82,7 @@ async function envelopeLink(db, est, mine, nowMs) {
   if (!e || !mine(e)) return none;
   const envelope = { id: est.signatureEnvelopeId, data: e };
   if (e.status !== 'sent' && e.status !== 'viewed') return { signUrl: null, cosigner: false, envelope };
+  if (require('./signed-work').priceMoved(e.pricedSnapshot, est)) return { signUrl: null, cosigner: false, changed: true, envelope };
   const first = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
   if ((e.currentSignerId || first) !== first) return { signUrl: null, cosigner: true, envelope };
   const toks = await db.collection('esign_tokens').where('envelopeId', '==', envelope.id).where('status', '==', 'pending').get();

@@ -925,13 +925,13 @@ exports.getHomeownerPortalView = onRequest(
       envelopes: envSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(_isMyEnvelope) }, _jobStartMs);
     const _isPreview = tok.purpose === 'preview';
     const _envelopeLinks = async (est) => {
-      let signUrl = null, cosigner = false, signedEnvelopeUrl = null, dealUrl = null;
+      let signUrl = null, cosigner = false, changed = false, signedEnvelopeUrl = null, dealUrl = null;
       const replaced = !!est && _replaced.has(est.id);
       const signed = !!est && (PAS.estimateIsSigned(est) || _deals.some((d) => PAS.dealIsAccepted(d) && d.estimateId === est.id));
       if (est) {
         try {
           const l = await NextStep.envelopeLink(db, est, _isMyEnvelope, Date.now());
-          signUrl = replaced ? null : l.signUrl; cosigner = l.cosigner;
+          signUrl = replaced ? null : l.signUrl; cosigner = l.cosigner; changed = l.changed === true;
           const e = l.envelope && l.envelope.data;
           if (e && e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
             signedEnvelopeUrl = PF.paperUrl(token, l.envelope.id);
@@ -941,7 +941,7 @@ exports.getHomeownerPortalView = onRequest(
           logger.warn('portal in-house sign link failed', { err: err && err.message });
         }
       }
-      const next = est ? NextStep.nextStep({ est, signed, replaced, signUrl, dealUrl, cosigner, preview: _isPreview, repName, nowMs: Date.now(), timeZone: kyTz }) : null;
+      const next = est ? NextStep.nextStep({ est, signed, replaced, changed, signUrl, dealUrl, cosigner, preview: _isPreview, repName, nowMs: Date.now(), timeZone: kyTz }) : null;
       // A rep's Preview is not the homeowner: esign.html marks the envelope
       // 'viewed' (with the opener's IP) the moment it loads, and the signing
       // certificate prints that as the signer's first view. So the preview never
@@ -2839,7 +2839,7 @@ async function estimatePageNextStep(db, o) {
     const rs = await db.doc(`users/${tok.ownerUid}`).get();
     const { name } = await PRep.portalRepFor(db, tok, lead || {}, rs.exists ? rs.data() : {});
     return NextStep.nextStep({
-      est, signed, replaced, signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
+      est, signed, replaced, changed: l.changed === true, signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
       dealUrl: !l.signUrl && !signed && !replaced ? await NextStep.dealLink(db, tok, est.id, now) : null,
       repName: name, nowMs: now, timeZone: KyLaw.resolveTimeZone(o.profile || null),
     });

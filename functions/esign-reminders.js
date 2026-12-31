@@ -119,6 +119,20 @@ async function runSweep(db, now) {
       out.cleared++;
       continue;
     }
+    // The estimate changed since the contract went out: the link can't be signed any more (signed-work.js), so nobody is reminded to.
+    if (env.pricedSnapshot && typeof env.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(env.estimateId)) {
+      const es = await db.doc(`estimates/${env.estimateId}`).get().catch(() => null);
+      if (es && es.exists && require('./signed-work').priceMoved(env.pricedSnapshot, es.data())) {
+        await d.ref.set({ remindNextAt: FieldValue.delete() }, { merge: true }).catch(() => {});
+        await IO.notifyRep(db, env, {
+          type: 'esign_reminders_stopped', title: 'Contract is out of date',
+          message: `The estimate changed after ${env.title || 'a contract'} was sent, so it can’t be signed and reminders have stopped. Send a new one.`,
+          priority: 'high',
+        });
+        out.cleared++;
+        continue;
+      }
+    }
     // Outside the signer's send window: no slot used; due again when it opens.
     const at = await whereIs(env);
     const win = SendWindow.check(now, at.lead, at.profile);

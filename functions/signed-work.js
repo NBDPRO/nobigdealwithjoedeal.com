@@ -31,6 +31,7 @@
 
 const PAS = require('./portal-after-signing');
 const JW = require('./job-words');
+const CER = require('./customer-estimate-rows');
 const { isShared, jobStart, load, CONTRACT_DOC_TYPES } = require('./signing-records');
 const { envelopeOfferMs, normalizeSigners } = require('./esign-logic');
 
@@ -39,6 +40,8 @@ const logger = { warn: (...a) => { try { require('firebase-functions/v2').logger
 
 const ALREADY_MSG = 'This can’t be signed here, because this work, or earlier work of the same kind, is already signed. If this is for extra work, ask your rep to send it again.';
 const HIDDEN_MSG = 'This estimate is no longer shared. Ask your rep for an update.';
+const CHANGED_MSG = 'The estimate changed after this was sent, so this copy is out of date and can’t be signed. Ask your rep for a new one.';
+const CHANGED_AT_SEND = 'The estimate changed after this contract was made, so the contract is out of date. Make a new one from the estimate, then send that. Nothing was sent.';
 
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const ms = (v) => {
@@ -50,6 +53,19 @@ const live = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.de
 
 /** The rep took this estimate off the customer's page. A signed one cannot be taken off. */
 const isHidden = (est) => !!est && est.customerHidden === true && !PAS.estimateIsSigned(est);
+
+/**
+ * Pure. Is the estimate no longer what this paper was priced from (JFK's portal test, Dec 31)? `priced` = the priced
+ * fields kept when the paper went out (customer-estimate-rows.js signedPriceSnapshot). An insurer's figure that came
+ * in later than the paper is not a change to it: the paper says those numbers are still to come.
+ */
+function priceMoved(priced, est) {
+  if (!priced || typeof priced !== 'object' || !est) return false;
+  const was = priced.claim && typeof priced.claim === 'object' ? priced.claim : null, now = est.claim || {};
+  const kept = (k) => (was[k] == null ? null : now[k]);
+  const claim = was ? { deductible: kept('deductible'), acv: kept('acv') } : priced.claim;
+  return CER.hasUnsignedChanges(Object.assign({}, est, { claim, signedPrice: { fields: priced } }));
+}
 
 /** Does this envelope ask the customer to agree to the job itself? */
 const isOfferEnvelope = (env) => !!env && PAS.isContractEnvelope(env);
@@ -136,7 +152,7 @@ function replacedIds(d, jobStartMs) {
  * May this offer still be signed? null = yes, else { status, code, reason, message }.
  * `reason` is the word the signing pages already know (esign-sign.js, sign-page.js).
  *   get  ref or query → snapshot: `(x) => x.get()` when a page loads, `(x) => tx.get(x)` when it is signed
- *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract', estimateId, madeMs }
+ *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract', estimateId, madeMs, priced? }
  * Throws when a read fails: a signature is not taken on a guess.
  */
 async function refusal(db, get, o) {
@@ -151,6 +167,7 @@ async function refusal(db, get, o) {
     key: o.key, docId: o.docId, route: o.route, estimateId: o.estimateId || null, madeMs: ms(o.madeMs),
     trades: est ? JW.tradesOfEstimate(est) : [], separate: !!est && est.separateWork === true,
   }, signedOn(d), d.jobStartMs);
+  if (!hit && priceMoved(o.priced, est)) return { status: 409, code: 'estimate_changed', reason: 'changed', message: CHANGED_MSG };
   return hit ? { status: 410, code: 'already_signed', reason: 'signed', message: ALREADY_MSG, with: hit } : null;
 }
 
@@ -160,6 +177,23 @@ async function refusalOnLoad(db, o) {
     logger.warn('[signed-work] check on open failed', { route: o && o.route, err: e && e.message });
     return null;
   }
+}
+
+/**
+ * The rep hears once per link that a customer met an out-of-date one: until a new copy goes out, the job waits on them.
+ * Best effort. The link itself is never written down (`key` holds it, so only its hash is used).
+ */
+async function tellRepChanged(db, o, refused) {
+  if (!refused || refused.code !== 'estimate_changed' || !o || !o.ownerUid) return;
+  try {
+    const id = 'link_changed_' + require('crypto').createHash('sha256').update(String(o.key)).digest('hex').slice(0, 32);
+    await db.doc('notifications/' + id).create({
+      userId: o.ownerUid, leadId: o.leadId, type: 'sign_link_changed', priority: 'high', read: false,
+      title: 'Your customer needs a new copy to sign',
+      message: 'They opened a signing link for an estimate that has changed since it was sent, so it can’t be signed. Send a new one.',
+      createdAt: require('firebase-admin/firestore').FieldValue.serverTimestamp(),
+    });
+  } catch (e) { if (!e || (e.code !== 6 && e.code !== 'already-exists')) logger.warn('[signed-work] rep notice failed', { err: e && e.message }); }
 }
 
 /** The error a route's transaction throws; every signing route answers `_http` with `_msg`. */
@@ -175,10 +209,10 @@ const offerOf = {
     estimateId: okId(t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null), madeMs: ms(t.mintedAt) }),
   /** null = not an offer (a change order, a completion certificate): never refused here. */
   envelope: (env, id) => (isOfferEnvelope(env) ? { leadId: env.leadId, ownerUid: env.ownerUid, key: 'envelope:' + id, route: 'esign',
-    estimateId: okId(env.estimateId) ? env.estimateId : null, madeMs: envelopeOfferMs(env) } : null),
+    estimateId: okId(env.estimateId) ? env.estimateId : null, madeMs: envelopeOfferMs(env), priced: env.pricedSnapshot || null } : null),
   link: (t, id) => (CONTRACT_DOC_TYPES.includes(t.docType || (t.priceSnapshot ? 'contract' : '')) ? { leadId: t.leadId, ownerUid: t.ownerUid, key: 'link:' + id, docId: t.docId, route: 'contract',
     estimateId: t.priceSnapshot && okId(t.priceSnapshot.estimateId) ? t.priceSnapshot.estimateId : null,
-    madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt) } : null),
+    madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt), priced: (t.priceSnapshot && t.priceSnapshot.fields) || null } : null),
 };
 
 /**
@@ -254,4 +288,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };
+module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, priceMoved, tellRepChanged, ALREADY_MSG, HIDDEN_MSG, CHANGED_MSG, CHANGED_AT_SEND };

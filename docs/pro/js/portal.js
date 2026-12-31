@@ -1488,7 +1488,7 @@
     const estStatus = (view.estimate && view.estimate.signatureStatus) || 'none';
     // Not once the same work is signed on another estimate: there is nothing left to sign on this one.
     const _next = (view.estimate && view.estimate.nextStep) || {};
-    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired';
+    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired' && _next.kind !== 'changed';
     const signedNow = estStatus === 'signed';
 
     // ── Estimate summary ──

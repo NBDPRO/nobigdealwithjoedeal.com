@@ -37,6 +37,7 @@ function makeDb(seed) {
     id: p.split('/').pop(), path: p,
     get: async () => { const d = store.get(p); return { exists: d !== undefined, data: () => d, ref: ref(p), id: p.split('/').pop() }; },
     set: async (patch, opts) => { store.set(p, applyPatch((opts && (opts.merge || opts.mergeFields)) ? store.get(p) : {}, patch, !!(opts && opts.merge))); },
+    create: async (d) => { if (store.has(p)) throw Object.assign(new Error('already exists'), { code: 6 }); store.set(p, applyPatch({}, d, false)); },
     update: async (patch) => {
       if (!store.has(p)) throw new Error('NOT_FOUND ' + p);
       const flat = {}; const dotted = [];

@@ -1273,6 +1273,8 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
+                // The estimate this paper was made from and its total then (doc-preflight.js; remote-signing.js checks it).
+                ...((type === 'contract' || type === 'proposal') && data.pricedFrom ? { pricedFrom: data.pricedFrom } : {}),
                 // What a change order says it costs, read off the page itself (flag estimateRecord): Catch up and
                 // "What was approved" can then put a signed one on the job.
                 ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),

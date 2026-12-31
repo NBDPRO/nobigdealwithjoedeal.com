@@ -117,6 +117,7 @@ function world(seed, est) {
       return { id: r.envelopeId, token: r.token };
     },
     sendLink: async () => (await remote.fns.createSignRequest({ auth, data: { leadId: 'LEAD1', docId: 'd1', signerEmail: 'pat@example.test' } })).token,
+    resend: (id) => env.fns.sendEsignEnvelope({ auth, data: { envelopeId: id, sendEmail: false } }),
     openEnvelope: (token) => http(env.fns.getEsignEnvelope, { token }),
     async signEnvelope(token) {
       const t = db._get('esign_tokens/' + token);
@@ -304,7 +305,27 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
     ok('its reminders stop', w.mails.length === 0 && w.env(two.id).remindNextAt === undefined, String(w.mails.length));
     ok('the rep is told to void it or let it finish', w.db._all('notifications').some((n) => n.userId === U && /still open with 1 of 2 signatures/.test(n.message || '')));
     const s2 = await w.signEnvelope(second._id);
-    ok('if the second owner signs it, the newer signed price stands', s2.statusCode === 200 && cents(w) === 1200000, s2.statusCode + ' ' + cents(w));
+    ok('the second owner can’t sign the old price any more, and the newer signed price stands', s2.statusCode === 409 && s2.body.reason === 'changed' && cents(w) === 1200000, s2.statusCode + ' ' + cents(w));
+  }
+
+  console.log('\n5b. the estimate changed while the e-sign contract was out (2026-12-31)');
+  {
+    const w = world(), told = (re) => w.db._all('notifications').filter((n) => n.userId === U && re.test(n.message || '')).length;
+    const e = await w.sendEnvelope(); await nap(); w.price(10100);
+    const seen = await w.openEnvelope(e.token);
+    ok('the page does not show the old price: it says the copy is out of date', seen.statusCode === 409 && seen.body.reason === 'changed' && /out of date/.test(seen.body.error) && !seen.body.pdf, JSON.stringify(seen.body).slice(0, 200));
+    const s = await w.signEnvelope(e.token);
+    ok('... and a page that was already open can’t sign it', s.statusCode === 409 && s.body.reason === 'changed' && !cents(w) && w.env(e.id).status !== 'completed' && liveTokens(w, e.id) === 1, JSON.stringify(s.body));
+    ok('... the rep hears it once', told(/Send a new one/) === 1, String(told(/Send a new one/)));
+    let again = ''; try { await w.resend(e.id); } catch (x) { again = x.message; }
+    ok('... sending the same contract again is refused, with what to do', /out of date/.test(again) && /Nothing was sent/.test(again), again);
+    w.mails.length = 0;
+    w.db._store.set('esign_envelopes/' + e.id, Object.assign({}, w.env(e.id), { reminders: { enabled: true, count: 0 }, remindNextAt: Date.now() }));
+    await w.sweep(Date.now() + MIN); await w.sweep(Date.now() + 5 * MIN);
+    ok('... and no reminder asks for a signature on it; the rep is told', w.mails.length === 0 && told(/reminders have stopped/) === 1, w.mails.length + ' ' + told(/reminders have stopped/));
+    w.price(10000);
+    const back = await w.openEnvelope(e.token);
+    ok('put back to what was sent, it opens again', back.statusCode === 200, JSON.stringify(back.body).slice(0, 200));
   }
 
   console.log('\n6. retiring never overwrites, fails or undoes a signature');
