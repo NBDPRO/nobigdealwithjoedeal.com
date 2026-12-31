@@ -237,7 +237,10 @@ async function saveCustomerEdits() {
     // leaves the OLD number's key on the lead, so texts from the corrected
     // number stop matching. Keep identical to functions/phone-utils.js.
     updates.phoneDigits = String(updates.phone || '').replace(/\D/g, '').replace(/^1/, '').slice(-10);
-    await window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
+    // With no signal the save is in Firestore's on-phone queue: waiting for the server would never end.
+    const _write = window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
+    if (window.NBDOfflineSync && typeof window.NBDOfflineSync.settle === 'function') await window.NBDOfflineSync.settle(_write);
+    else await _write;
     // Update display
     document.getElementById('customerName').textContent = ((updates.firstName + ' ' + updates.lastName).trim()) || 'Unknown';
     var _extra = (updates.serviceAddresses || []).length;
