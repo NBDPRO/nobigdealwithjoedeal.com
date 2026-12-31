@@ -530,11 +530,10 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     if (w.NBDRole && w.NBDRole.guard && !w.NBDRole.guard()) return;
-    var isDoc = b.hasAttribute('data-doc-homeowner-share'), id = b.getAttribute(isDoc ? 'data-doc-homeowner-share' : 'data-arg');
-    var x = find((isDoc ? 'doc:' : 'photo:') + id);
-    if (!x || !x.can) return;
+    if (!x) { if (w.showToast) w.showToast('Still reading this customer’s files. Try again in a moment.', 'info'); return; }
+    if (!isLink && !x.can) return;
     if (!isDoc && x.via === 'switch' && numbers()) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }   // photo-numbers.js asks its own, better question
-    var on = x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
+    var on = !isLink && x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
     var ask = on ? 'Stop sharing ' + what + '?\n\nIt comes off the customer’s portal. A copy they already saved stays with them.'
       : isLink ? 'Make a link to ' + what + '?\n\nAnyone with the link can open this one report for 30 days without signing in, and it will show in the customer’s portal. No email or text goes out.'
       : 'Share ' + what + ' with the customer?\n\nThis one ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. Nothing else changes, and no email or text goes out.';
