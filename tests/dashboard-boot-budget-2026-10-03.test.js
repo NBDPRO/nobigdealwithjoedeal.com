@@ -396,6 +396,10 @@ SHIPPED_CEILING.localBytes += 768;
 // address is right (deposit-rule.js, invoice-pipeline.js). CI measured 838 B over, and #3926 merges ahead of it with
 // about 1.7 KB of its own. Own line.
 SHIPPED_CEILING.localBytes += 3 * 1024;
+// +1 KB dashboard, deliberate (2026-12-31, Joe OK in chat 1:10 PM ET: "Raise it 1 KB"): #3980, sales tax to be confirmed on estimates over
+// $25,000 with no clear state (deposit-rule.js, customer-estimate-rows.js, invoice-pipeline.js). About 0.5 KB after a trim, with
+// #3926 merging ahead of it. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
