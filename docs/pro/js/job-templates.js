@@ -1208,12 +1208,18 @@
   //     delivery, and nobody typed a price or a count on those lines
   //   - beside a shingle package there is one dumpster: the package's fee pays for it,
   //     so this job adds none (it charged a second). The delivery was already once
+  //   - each line is charged at the company's own price for it once one is typed
+  //     (companyProfile.pricing.lowSlopePrices), else at its catalog price. The cleanup
+  //     price is the final cleanup and the nail sweep together
   // A saved estimate keeps the price it was saved at.
   const LOW_SLOPE_ROOF = 'RFG MOD-BIT', LOW_SLOPE_TEAROFF = 'Tear off existing low-slope roofing', HAUL = 'JT HAUL';
   const isHaul = code => code === 'MAT DEL' || (window.EstimateLogic.DUMPSTERS || []).indexOf(code) !== -1;
-  function lowSlopeAllIn(sel, opts, sharedHaul) {
-    const pr = (window._companyProfile && window._companyProfile.pricing) || {};
-    if (pr.lowSlopeAllIn !== true || (opts.jobMode || 'cash') !== 'cash') return sel;
+  const LOW_SLOPE_PRICES = { 'RFG MOD-BIT': 'sq', 'RFG DRPE-AL': 'edgeLf', 'RFG PIPE-STD': 'boot', 'LAB MOB': 'setup' };
+  const lowSlopeOn = opts => { const pr = (window._companyProfile && window._companyProfile.pricing) || {}; return pr.lowSlopeAllIn === true && (opts.jobMode || 'cash') === 'cash' ? pr : null; };
+  function lowSlopeAllIn(sel, opts) {
+    const pr = lowSlopeOn(opts);
+    if (!pr) return sel;
+    const own = k => { const v = (pr.lowSlopePrices || {})[k]; return v != null && v !== '' && Number(v) > 0 && Number.isFinite(Number(v)) ? Number(v) : null; };
     const rows = sel.map(e => {
       const tpl = (opts.draftTemplate && opts.draftTemplate.id === e.templateId ? opts.draftTemplate : get(e.templateId)) || { items: [] };
       return (tpl.items || []).map((it, i) => {
@@ -1227,10 +1233,13 @@
       const to = Object.assign({}, e.itemChoices), put = (r, x) => { to[r.i] = Object.assign({}, r.c, x); };
       put(roof, { wholeSq: true });
       if (off.on && !off.priced) put(off, { flatPrice: 0, says: ', included with the new roof' });
+      mine.filter(r => r.on && !r.priced && own(LOW_SLOPE_PRICES[r.code]) !== null).forEach(r => put(r, Object.assign({ flatPrice: own(LOW_SLOPE_PRICES[r.code]) }, r === roof ? { wholeSq: true } : {})));
+      const clean = mine.filter(r => r.on && (r.code === 'LAB DEMOB' || r.code === 'LAB CLN-M'));
+      if (own('cleanup') !== null && !clean.some(r => r.priced)) clean.forEach((r, k) => put(r, { flatPrice: k ? 0 : own('cleanup') }));
       const haul = mine.filter(r => r.on && isHaul(r.code)), by = haul.find(r => r.code === 'MAT DEL');
       if (perSqEngine() && !haul.some(r => r.priced || (r.c && r.c.qty != null))) {
         if (rows.some(o => o.some(r => r.pkg))) haul.filter(r => r !== by).forEach(r => put(r, { haul: 'package' }));
-        else if (by && haul.length > 1 && !sharedHaul && !rows.some((o, k) => k !== n && o.some(r => r.on && isHaul(r.code)))) haul.forEach(r => put(r, { haul: 'one' }));
+        else if (by && haul.length > 1 && !rows.some((o, k) => k !== n && o.some(r => r.on && isHaul(r.code)))) haul.forEach(r => put(r, { haul: 'one' }));
       }
       return Object.assign({}, e, { itemChoices: to });
     });
@@ -1242,6 +1251,27 @@
     const cost = k => [window.EstimateLogic.dumpsterCode(m), 'MAT DEL'].reduce((s, c) => s + (Number((X.find(c) || {})[k]) || 0), 0);
     return { code: HAUL, name: 'Dumpster and delivery', desc: 'Dumpster on site, hauled away, and delivery of the materials.', category: 'disposal', unit: 'JOB', qtyOverride: 1,
       materialCost: cost('materialCost'), laborCost: cost('laborCost'), costUnset: false, fixedRetail: Math.round((fees.dumpFee + fees.matDelivery) * 100) / 100, tier: 'any', source: 'job-template', tags: [] };
+  }
+
+  // ─── Two roofs NBD Pro does not price (Joe, 2026-12-31: "stop, and I price it myself") ───
+  //   house  a roof that would be under the small-roof minimum with the flat dumpster and
+  //          delivery fees, on a job over 25 squares in all (house, garage, low-slope)
+  //   low    a low-slope roof with no shingle roof, under that same minimum before tax
+  // The quote cannot be previewed, saved or sent (ratesStop below) until an owner or admin
+  // types a price for it. opts.ownPrice { key, amount } is that price, before tax; the key
+  // is the size it was typed for, so another size or package asks again. NBD's own rule.
+  const OWN_HOUSE = 'This quote is stopped: a roof under your small-roof minimum, on a job over 25 squares, gets your own price. Type it in Job Templates.';
+  const OWN_LOW = 'This quote is stopped: a low-slope roof on its own, under your small-roof minimum, gets your own price. Type it in Job Templates.';
+  function smallRoofAmount() {
+    const eng = perSqEngine(), pr = (window._companyProfile && window._companyProfile.pricing) || {};
+    if (window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false) return null;
+    const m = eng && eng.smallRoofMinimumOf ? eng.smallRoofMinimumOf(pr.smallRoofMinimum) : null;
+    return m ? m.amount : null;
+  }
+  function mayPrice() { const F = window.NBDMarginFloor; return !!F && F.canFinalizeUnder(F.callerRole()); }
+  function ownPriceFor(kind, key, opts) {
+    const o = opts.ownPrice || {}, n = Number(o.amount);
+    return { kind, key, amount: o.key === key && Number.isFinite(n) && n > 0 && mayPrice() ? Math.round(n * 100) / 100 : null };
   }
 
   // The low-slope squares on a quote, as billed (lowSlopeAllIn's whole squares).
@@ -1860,6 +1890,7 @@
         lineItems.push(line);
       });
       if (subPlus && subPlus.jobs.some(j => j.n === pickNo)) lineItems.slice(from).forEach(l => { l.hiredGutter = true; });
+      if (lowSlope.indexOf(tpl.id) !== -1) lineItems.slice(from).forEach(l => { l.lowSlopeJob = true; });
       if (resized && resized.now > 0 && resized.now !== resized.was) {
         printed[tpl.id] = { name: sizedText(tpl.name, resized.was, resized.now), description: sizedText(tpl.description, resized.was, resized.now) };
         usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
@@ -1886,7 +1917,7 @@
       Object.assign(measurements, opts.measurements);
     }
     measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
-    if (hasHaul) lineItems.push(haulLine(measurements, lowSlopeSq(lineItems, measurements)));
+    if (hasHaul) lineItems.push(Object.assign(haulLine(measurements, lowSlopeSq(lineItems, measurements)), { lowSlopeJob: true }));
 
     // ONE warning, naming the action. A tenant with no cost book still gets a
     // complete scope of work — name, qty, unit, description — with no price on
@@ -1932,7 +1963,7 @@
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.
-    let perSq = null, garageSq = null;
+    let perSq = null, garageSq = null, ownPrice = null;
     if (perSqTier) {
       const m = measurements;
       // The waste factor typed on the estimate prices the package when it is
@@ -1947,7 +1978,8 @@
         garageSq.garage = true;
         lineItems.unshift(packageLine(garageSq, settings.tier));
       }
-      perSq = eng.calculatePerSq({
+      const otherSq = lowSlopeSq(lineItems, m) + (garageSq ? garageSq.sq : 0);
+      const roof = {
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
         tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
         // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
@@ -1956,8 +1988,15 @@
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
         chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
         hasSkylightFlash: Number(m.skylights) > 0, chimneys: m.chimneys, skylights: m.skylights,
-        otherSq: lowSlopeSq(lineItems, m) + (garageSq ? garageSq.sq : 0)
-      });
+        otherSq
+      };
+      perSq = eng.calculatePerSq(roof);
+      const jobSq = perSq.sq + otherSq;
+      if (jobSq > 25 && smallRoofAmount() !== null && (perSq.wholeSq || eng.bigRoofHaulFor(jobSq) !== null)
+        && eng.calculatePerSq(Object.assign({}, roof, { bigHaul: false })).smallRoofApplied) {
+        ownPrice = ownPriceFor('house', ['house', settings.tier, perSq.sq, otherSq, m.tearOffLayers].join('|'), opts);
+        if (ownPrice.amount !== null) perSq = Object.assign({}, perSq, { subtotal: ownPrice.amount, smallRoofApplied: false });
+      }
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
       else warnings.push('Roof package price could not be worked out (check the roof measurements).');
     }
@@ -1979,6 +2018,18 @@
       warnings.push('Sales tax goes by the state the job is in. Put the state in the customer\'s address, or pick the county');
     }
     const ratesNote = settingsRatesNote(settings);
+    const least = lowSlope.length && !perSqTier ? smallRoofAmount() : null;
+    if (least !== null) {
+      const mine = lineItems.filter(l => l.lowSlopeJob), sq = lowSlopeSq(mine, measurements);
+      if (sq > 0 && window.EstimateLogic.resolveEstimate(mine, measurements, settings).subtotal < least) {
+        ownPrice = ownPriceFor('low', 'low|' + sq, opts);
+        // His price is the whole low-slope job: the membrane carries it, the rest prints "Included".
+        if (ownPrice.amount !== null) mine.forEach(l => {
+          l.fixedRetail = l.wholeSq ? ownPrice.amount / sq : 0;
+          if (!l.wholeSq) l.tags = (Array.isArray(l.tags) ? l.tags : []).concat('in-roof-package');
+        });
+      }
+    }
 
     let totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
     // A small job for the hired gutter crew: one line brings it up to its smallest price (gutter-sub-plus.js, J-138).
@@ -2017,6 +2068,7 @@
       garageBilledSq: garageSq ? Math.round(garageSq.sq * 100) / 100 : null,
       sqRule: perSq && perSq.wholeSq ? 2 : 1,
       stateTax,
+      ownPrice,   // a roof Joe prices himself: amount null = stopped
       flashEach: !!perSq && perSq.flashEach === true,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
@@ -2173,6 +2225,7 @@
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       resolved.sqRule === 2 ? 2 : 1,
       flashEach:       resolved.flashEach === true,
+      ...(resolved.ownPrice ? { ownPriced: true } : {}),   // the owner's own price for a roof NBD Pro does not price
       deckRule:        1,
       stateTax:        resolved.stateTax || (window.EstimateBuilderV2 && window.EstimateBuilderV2.stateTaxRates && Object.keys(window.EstimateBuilderV2.stateTaxRates()).length ? { state: '' } : null),   // the state and rate it was quoted at; null = by county
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
@@ -2479,8 +2532,10 @@
 
   // Why a roof package price must not go out, or '' (Joe, 2026-12-29; the rule
   // is EstimateBuilderV2.ratesStop). Templates priced line by line use no package rate.
+  // Also why a roof Joe prices himself must not (ownPriceFor above).
   function ratesStop(resolved, askAgain) {
-    const eng = perSqEngine();
+    const eng = perSqEngine(), own = resolved && resolved.ownPrice;
+    if (own && own.amount === null) return own.kind === 'low' ? OWN_LOW : OWN_HOUSE;
     if (!resolved || !(resolved.perSq || resolved.garageRetail != null) || !eng || typeof eng.ratesStop !== 'function') return '';
     return eng.ratesStop({ retry: askAgain === true });
   }
@@ -2591,8 +2646,7 @@
   function insertIntoV2(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
-    const open = window.EstimateV2UI && typeof window.EstimateV2UI.getState === 'function' ? window.EstimateV2UI.getState().scope || [] : [];
-    const sel = lowSlopeAllIn(repairs ? repairs.picks : picks, opts, open.some(s => isHaul(s.code) || /^JT (PKG-|HAUL$)/.test(s.code)));
+    const sel = repairs ? repairs.picks : picks;
     const warnings = repairs ? repairs.warnings.slice() : [];
     // The builder prices a line by its code, so a whole-job repair goes in as its one
     // priced line, carrying the cost of the lines inside it.
@@ -2609,7 +2663,6 @@
     let measurements = null;
     let minJobCharge = null;
     let anyPriceOverride = false;
-    let hasHaul = false, wholeSq = false;   // lowSlopeAllIn
     let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
@@ -2620,6 +2673,12 @@
       // The builder has no all-in gutter price, so it would sell this job at starter prices.
       if (subPlusOn && GSP.handles(tpl) && !GSP.forBuilder(tpl, i => itemChoice(entry.itemChoices, i))) {
         warnings.push(tpl.name + ' was not added: say who hangs it and price it in Job Templates. Quote it there.');
+        return;
+      }
+      // The builder has no low-slope price, minimum or warranty of its own (Joe, 2026-12-31).
+      if (lowSlopeOn(opts) && (tpl.items || []).some((it, i) => it && it.custom && it.custom.name === LOW_SLOPE_TEAROFF)
+        && (tpl.items || []).some((it, i) => it && it.code && lineIncluded(tpl, it, itemChoice(entry.itemChoices, i)) && pickBrandCode(it, itemChoice(entry.itemChoices, i)) === LOW_SLOPE_ROOF)) {
+        warnings.push(tpl.name + ' was not added: a low-slope roof is priced in Job Templates. Quote it there.');
         return;
       }
       usedIds.push(tpl.id);
@@ -2644,12 +2703,7 @@
           if (item.optional) optionalLeftOff++;
           return;
         }
-        if (item.wholeJob || (choice && choice.flatPrice === 0)) {   // in wholeJobs above, or inside its price
-          if (choice && choice.says && item.custom && item.custom.name === LOW_SLOPE_TEAROFF) warnings.push('Tear-off is inside your low-slope price, so it has no line of its own in the builder.');
-          return;
-        }
-        if (choice && choice.haul) { hasHaul = hasHaul || choice.haul === 'one'; return; }
-        if (choice && choice.wholeSq) wholeSq = true;
+        if (item.wholeJob || (choice && choice.flatPrice === 0)) return;   // in wholeJobs above, or inside its price
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
@@ -2694,7 +2748,7 @@
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
       const auto = overrides.qty == null && autoCharge(code);
-      return auto ? { code, overrides, auto: true } : wholeSq && code === LOW_SLOPE_ROOF ? { code, overrides, savedCost: { wholeSq: true } } : { code, overrides };
+      return auto ? { code, overrides, auto: true } : { code, overrides };
     }).concat(wholeJobs);
 
     if (anyPriceOverride) {
@@ -2703,13 +2757,6 @@
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       measurements = Object.assign(measurements || {}, opts.measurements);
-    }
-    if (hasHaul) {
-      const m = Object.assign({}, DEFAULT_MEASUREMENTS, measurements);
-      const roofs = entries.filter(e => e.savedCost && e.savedCost.wholeSq).map(e => Object.assign({}, window.NBD_XACT_CATALOG.find(e.code), { wholeSq: true }, e.overrides.qty != null ? { qtyOverride: e.overrides.qty } : {}));
-      const line = haulLine(m, lowSlopeSq(roofs, m));
-      window.NBD_XACT_CATALOG.byCode[HAUL] = line;   // findable by its code, like registerCustomItems
-      entries.push({ code: HAUL, overrides: { qty: 1 } });
     }
     if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
     // The builder holds one roof, so a garage typed here does not go with it.

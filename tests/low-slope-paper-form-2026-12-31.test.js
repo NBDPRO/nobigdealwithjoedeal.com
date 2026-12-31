@@ -146,17 +146,21 @@ ok('the build screen\'s own choices work too', tear(price(on, all)).fixedRetail 
   ok('one saved before the box was ticked keeps its tear-off price', w.EstimateV2UI._test.effectiveEstimate().total === old.grandTotal, [w.EstimateV2UI._test.effectiveEstimate().total, old.grandTotal]);
 }
 
-// Sent to the Estimate Builder: no unpriced line goes with it, and the rep is told.
+// The Estimate Builder has no low-slope price, minimum or warranty of its own (Lincoln, 2026-12-31),
+// so the roof stays in Job Templates, and one added there by hand is not sent.
 {
-  const has = (w) => { w.EstimateV2UI.addScopeEntries = undefined; const r = w.JobTemplates.insertIntoV2(pick(), { measurements: M }); return [r.entries.some((e) => /^JT JTSPMODBITLOWSLOPE-1$/.test(e.code)), r.warnings.some((x) => /inside your low-slope price/.test(x))]; };
-  ok('the builder gets the membrane without a second tear-off', has(boot(true)).join() === 'false,true', has(boot(true)));
-  ok('off, the builder gets the line as before', has(boot()).join() === 'true,false');
-  const w = boot(true), st = w.EstimateV2UI.getState(), own = price(w, null, { measurements: { rawSqft: 1000, pitch: 1, eaveLf: 41, rakeLf: 33, pipes: 2 } });
-  st.jobMode = 'cash'; st.mode = 'line-item'; st.noSalesTax = true;
-  w.JobTemplates.insertIntoV2(pick(), { measurements: { rawSqft: 1000, pitch: 1, eaveLf: 41, rakeLf: 33, pipes: 2 }, permit: false });
-  ok('the builder reaches the same total', w.EstimateV2UI._test.effectiveEstimate().total === own.totals.total, [w.EstimateV2UI._test.effectiveEstimate().total, own.totals.total]);
-  st.measurements.rawSqft = 1700;
-  ok('...and counts whole squares again when the roof is measured again', w.EstimateV2UI._test.effectiveEstimate().lines.filter((l) => l.code === 'RFG MOD-BIT')[0].quantity === 20);
+  const T = (w) => w.EstimateV2UI._test, B = (w) => w.EstimateV2UI, m = { rawSqft: 1000, pitch: 1, eaveLf: 41, rakeLf: 33, pipes: 2 };
+  const put = (w, sel, opts) => { const st = B(w).getState(); st.jobMode = 'cash'; st.noSalesTax = true; const r = w.JobTemplates.insertIntoV2(sel, Object.assign({ measurements: m, permit: false }, opts)); return { r, codes: st.scope.map((x) => x.code) }; };
+  const a = put(boot(true), pick());
+  ok('on, the builder does not take the low-slope roof, and says where to price it', a.codes.length === 0 && a.r.warnings.some((x) => /low-slope roof is priced in Job Templates/.test(x)), a);
+  const c = put(boot(true), [{ templateId: 'jt_fr_compact_home' }, { templateId: ID }]);
+  ok('...the shingle roof beside it still goes in', c.codes.length > 3 && !c.codes.includes('RFG MOD-BIT') && !c.codes.some((x) => /JTSPMODBITLOWSLOPE/.test(x)), c.codes);
+  const was = put(boot(), pick());
+  ok('off, the builder gets it as before', was.codes.includes('RFG MOD-BIT') && was.codes.some((x) => /^JT JTSPMODBITLOWSLOPE-1$/.test(x)) && !was.r.warnings.some((x) => /priced in Job Templates/.test(x)));
+  ok('rolled roofing and an insurance scope still go in', put(boot(true), pick({ [ROOF]: { include: true, brandCode: 'RFG ROLLED' } })).codes.includes('RFG ROLLED') && put(boot(true), pick(), { jobMode: 'insurance' }).codes.includes('RFG MOD-BIT'));
+  const hand = (w, kind, mode) => { const st = B(w).getState(); st.jobMode = mode || 'cash'; st.mode = 'line-item'; st.workKind = kind || null; st.scope = [{ code: 'RFG MOD-BIT', overrides: { qty: 3 } }]; return B(w).ratesStop(); };
+  ok('added by hand it stops, except on a repair or an insurance scope', /own price and warranty\. Price it in Job Templates/.test(hand(boot(true))) && hand(boot(true), 'repair') === '' && hand(boot(true), null, 'insurance') === '', hand(boot(true)));
+  ok('off, it does not stop', hand(boot()) === '');
 }
 
 // Settings draws the box with the others.
@@ -172,6 +176,36 @@ ok('the build screen\'s own choices work too', tear(price(on, all)).fixedRetail 
   win._companyProfile = { pricing: { lowSlopeAllIn: true } }; win._templatePricingFill(win._companyProfile);
   b.checked = false;
   ok('unticked, it is cleared', win._templatePricingRead().lowSlopeAllIn === false);
+  const p = (k) => made['cp_pricing_lowSlope_' + k];
+  ok('its price boxes store nothing until one is typed', !!p('sq') && !('lowSlopePrices' in win._templatePricingRead()));
+  p('sq').value = '90'; p('edgeLf').value = '2.5';
+  ok('typed, they are saved', JSON.stringify(win._templatePricingRead().lowSlopePrices) === '{"sq":90,"edgeLf":2.5,"boot":null,"setup":null,"cleanup":null}', win._templatePricingRead().lowSlopePrices);
+  win._companyProfile = { pricing: { lowSlopePrices: { sq: 90 } } }; win._templatePricingFill(win._companyProfile);
+  ok('shown again, and cleared', Number(p('sq').value) === 90 && p('edgeLf').value === '' && (p('sq').value = '', win._templatePricingRead().lowSlopePrices.sq === null));
+}
+
+// The company's own prices for the lines, before tax. The cleanup price is the cleanup and the nail sweep.
+{
+  const P = { sq: 90, edgeLf: 2.5, boot: 31, setup: 120, cleanup: 77 }, m = { rawSqft: 1000, pitch: 1, eaveLf: 41, rakeLf: 33, pipes: 2 };
+  const w = (over, sw) => { const x = boot(sw === undefined ? true : sw); x._companyProfile.pricing.lowSlopePrices = Object.assign({}, P, over); return x; };
+  const r = price(w(), null, { measurements: m, measTyped: m }), find = (q, c) => q.lines.filter((l) => l.code === c)[0], at = (c) => on.JobTemplates.get(ID).items.findIndex((it) => it.code === c);
+  const edge = find(r, 'RFG DRPE-AL').quantity;
+  ok('every line at the company\'s price', cents(r.totals.total) === cents(12 * P.sq + edge * P.edgeLf + 2 * P.boot + P.setup + P.cleanup + HAUL), [r.totals.total, edge]);
+  ok('the two cleanup lines share one price', cents(charge(r, find(r, 'LAB DEMOB'))) === cents(P.cleanup) && find(r, 'LAB CLN-M').retailTotal === 0 && find(r, 'LAB CLN-M').tags.includes('in-roof-package'));
+  ok('the costs stay behind them', find(r, 'RFG MOD-BIT').materialTotal > 0 && find(r, 'LAB MOB').laborTotal > 0);
+  ok('blank keeps the catalog price', cents(charge(price(w({ boot: null, sq: '' }), null, { measurements: m, measTyped: m }), find(price(w({ boot: null }), null, { measurements: m, measTyped: m }), 'RFG PIPE-STD'))) === cents(charge(price(on, null, { measurements: m, measTyped: m }), find(price(on, null, { measurements: m, measTyped: m }), 'RFG PIPE-STD'))));
+  const typed = price(w(), { [ROOF]: { include: true, unitPriceOverride: 100 }, [at('LAB CLN-M')]: { include: true, unitPriceOverride: 9 } }, { measurements: m, measTyped: m });
+  ok('a price typed on a line wins', cents(charge(typed, find(typed, 'RFG MOD-BIT'))) === cents(charge(price(on, { [ROOF]: { include: true, unitPriceOverride: 100 } }), find(price(on, { [ROOF]: { include: true, unitPriceOverride: 100 } }), 'RFG MOD-BIT'))) && find(typed, 'LAB CLN-M').laborTotal === 9);
+  ok('with the box off they do nothing', price(w({}, false)).totals.total === price(off).totals.total);
+  ok('other jobs using the same lines are not touched', price(w(), null, {}, 'jt_sp_epdm_flat_full').totals.total === price(off, null, {}, 'jt_sp_epdm_flat_full').totals.total && price(w(), null, {}, 'jt_rr_pipe_boot_1').totals.total === price(off, null, {}, 'jt_rr_pipe_boot_1').totals.total);
+  for (const ids of [['jt_fr_compact_home', ID], [ID, 'jt_fr_compact_home']]) {
+    const x = w(), q = x.JobTemplates.resolveSelection(ids.map((templateId) => ({ templateId, itemChoices: templateId === ID ? { [ROOF]: { include: true, qty: 3 } } : undefined })), { taxOn: false, permit: false, tier: 'good', measurements: m, measTyped: m });
+    const extra = q.lines.filter((l) => l.retailTotal > 0 && !/^JT PKG-/.test(l.code)).map((l) => l.code).sort().join();
+    ok(ids[0] + ' first: setup and cleanup sit in the package, the rest is at the company\'s price', extra === 'RFG DRPE-AL,RFG MOD-BIT,RFG PIPE-STD' && cents(charge(q, q.lines.filter((l) => l.code === 'RFG MOD-BIT')[0])) === cents(3 * P.sq), extra);
+  }
+  const doc = Object.assign({ id: 'e9' }, w().JobTemplates.buildEstimatePayload(r, {})), x = boot(true);
+  x._estimates = [doc]; x.EstimateV2UI._test.rehydrateFromSaved('e9'); x.EstimateV2UI.getState()._reopenedClean = false;
+  ok('saved and reopened, the prices hold whatever Settings says later', x.EstimateV2UI._test.effectiveEstimate().total === doc.grandTotal, [x.EstimateV2UI._test.effectiveEstimate().total, doc.grandTotal]);
 }
 
 console.log((failed ? 'FAIL' : 'PASS') + ' low-slope-paper-form: ' + passed + ' passed, ' + failed + ' failed');
