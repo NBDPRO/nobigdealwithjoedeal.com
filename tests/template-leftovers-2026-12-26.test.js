@@ -119,7 +119,7 @@ section('4. Messages from a company or a rep with no name on file');
     return vm.runInNewContext('({' + src.slice(at, end) + '\n  }, _isNbdBrand() { return ' + nbd + '; } })', { window })._repName();
   };
   ok('stage email: a company with no name is not signed by NBD\'s owner', sign(false, { legalName: '' }, '') === 'Your project team', sign(false, { legalName: '' }, ''));
-  ok('stage email: a named company, a named rep and NBD sign as before', sign(false, { legalName: 'Oak Roofing LLC' }, '') === 'Oak Roofing LLC Team' && sign(false, {}, 'Pat Sample') === 'Pat Sample' && /^(The NBD Team|Joe Deal, Owner)$/.test(sign(true, null, '')));
+  ok('stage email: a named company, a named rep and NBD sign as before', sign(false, { legalName: 'Oak Roofing LLC' }, '') === 'Oak Roofing LLC Team' && sign(false, {}, 'Pat Sample') === 'Pat Sample' && /^(The NBD Team|Joe Deal)$/.test(sign(true, null, '')));
 
   const src = js('d2d-tracker-core-2026b.js');
   const mail = (company, name) => {
