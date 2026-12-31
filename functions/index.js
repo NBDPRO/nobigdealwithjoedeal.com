@@ -500,6 +500,11 @@ exports.revokeDocumentLink = estimateSend.revokeDocumentLink;
 exports.docLinkPing = require('./doc-link-ping').docLinkPing;
 exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSweep;
 
+// Crew photo link (2026-12-29, plan 4.3b, off behind the per-login flag crewPhotoLink): the office makes a link that
+// lets a crew add photos to one job with no login; crewPhotoUpload (/api/crew-photos) is the page's only door.
+const crewPhotoLink = require('./crew-photo-link');
+exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
+exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
 // Job sheet link for a sub (2026-12-29, off behind the per-login flag subSignoff): the office makes a link one sub opens
 // with no login to read one job's no-price sheet and confirm they read it. subSignoffPage (/api/job-sheet) is its door.
 const subSignoff = require('./sub-signoff');
@@ -1245,6 +1250,12 @@ exports.reelAiImagePost = reelStudio.reelAiImagePost;
 exports.reelRenderWorker = reelStudio.reelRenderWorker;
 exports.reelIngestUpload = reelStudio.reelIngestUpload;
 exports.reelCleanup = reelStudio.reelCleanup;
+
+// Walkthrough videos on a job (2026-12-29, flag jobClips, off): the uploaded clip becomes a playable copy and a
+// silent one, both without its location; a homeowner sees only a clip a person marked. functions/job-clips.js.
+const jobClips = require('./job-clips');
+exports.jobClip = jobClips.jobClip;
+exports.jobClipWorker = jobClips.jobClipWorker;
 
 // My Skin storage caps (2026-10-11, Jo): Storage Security Rules cannot sum
 // objects, so a finalize trigger enforces a person's 1 GB (skins/{uid}/**) and
