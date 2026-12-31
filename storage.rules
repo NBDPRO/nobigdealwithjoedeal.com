@@ -133,13 +133,34 @@ service firebase.storage {
 
     // ── PHOTOS ─────────────────────────────────────────
     // Path: photos/{uid}/{file}
+    // Walkthrough videos (2026-12-29, flag jobClips) live inside the job's photo
+    // folder: photos/{uid}/{leadId}/clips/{clipId}/. No client reads, changes or
+    // deletes anything there, not even the uploader: the phone's own file holds
+    // the house's location, and getDownloadURL would hand out a permanent link.
+    // The office and the homeowner get short signed links from jobClip and the
+    // portal; the server (admin SDK) writes every copy and does every delete.
+    // resource is null on a new upload and on a folder listing.
+    function isClipObject(o) {
+      return o != null && o.name.matches('photos/[^/]+/[^/]+/clips/.*');
+    }
     match /photos/{uid}/{allPaths=**} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if (isOwner(uid) || isAdmin()) && !isClipObject(resource);
       allow write: if ownerWrites(uid)
         && request.resource.size < 15 * 1024 * 1024
         && isImage()
-        && !storedObjectIsJobLocked();
-      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
+        && !isClipObject(request.resource) && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !isClipObject(resource) && !storedObjectIsJobLocked();
+    }
+    // The one client write: the phone's file, once, by its uploader, under their
+    // own uid. A file with no clip waiting for it (jobClip 'start') is never
+    // converted or shown (job-clips-core.js landed).
+    match /photos/{uid}/{leadId}/clips/{clipId}/original {
+      allow create: if ownerWrites(uid)
+        && resource == null
+        && clipId.matches('^[A-Za-z0-9]{16,32}$')
+        && request.resource.size <= 300 * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('video/(mp4|quicktime|x-m4v|webm|3gpp)');
     }
     // Legacy un-scoped path: blocked.
     match /photos/{file} {

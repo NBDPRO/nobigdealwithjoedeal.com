@@ -457,7 +457,7 @@ test.describe.serial('Authenticated destructive flows @shard1', () => {
     expect(saved.browserTotal, 'browser V2 total == Node V2 total (engine parity across runtimes)').toBe(expected.total);
     expect(saved.doc.grandTotal, 'persisted grandTotal matches the engine').toBe(expected.total);
     expect(saved.doc.userId, '_saveEstimate stamps userId').toBeTruthy();
-    expect(saved.browserDeposit.amount, 'deposit follows spec (cash 50%, $25-rounded — D-5)').toBe(expectedDeposit.amount);
+    expect(saved.browserDeposit.amount, 'deposit follows spec (cash 50%, to the cent — D-5, J-110)').toBe(expectedDeposit.amount);
     expect(saved.doc.deposit && saved.doc.deposit.amount, 'persisted deposit matches').toBe(expectedDeposit.amount);
     expect(saved.doc.deposit && saved.doc.deposit.remainder, 'deposit + remainder reconstructs the total')
       .toBeCloseTo(expected.total - expectedDeposit.amount, 2);

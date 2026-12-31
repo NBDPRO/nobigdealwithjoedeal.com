@@ -669,6 +669,38 @@ async function run() {
   await assertSucceeds(uploadBytes(ref(soloTok, 'reel-uploads/solo2/solo2/m12'), buf(4096), { contentType: 'video/mp4' }));  // solo owner, companyId claim == uid
   console.log('  reel studio: 17 storage checks passed');
 
+  // ── Walkthrough videos (2026-12-29, flag jobClips): photos/{uid}/{lead}/clips/{clip}/ ──
+  // One client write, the phone's own file, once. Nothing there is readable, changeable or deletable by a client,
+  // the uploader and the platform admin included; the photos beside it keep their rules.
+  const CLIP = 'photos/alice/L9/clips/AbCdEfGh12345678/';
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const s = ctx.storage();
+    await uploadBytes(ref(s, CLIP.replace('AbCd', 'Seed') + 'original'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'play.mp4'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'customer-1.mp4'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'poster.jpg'), buf(1024), { contentType: 'image/jpeg' });
+  });
+  await assertSucceeds(uploadBytes(ref(alice, CLIP + 'original'), buf(4096), { contentType: 'video/quicktime' }));          // the phone's file
+  await assertFails(uploadBytes(ref(alice, CLIP + 'original'), buf(4096), { contentType: 'video/quicktime' }));             // once
+  await assertFails(uploadBytes(ref(bob, CLIP.replace('AbCd', 'Bbbb') + 'original'), buf(4096), { contentType: 'video/mp4' })); // someone else's folder
+  await assertFails(uploadBytes(ref(vic, 'photos/vic/L9/clips/AbCdEfGh12345678/original'), buf(4096), { contentType: 'video/mp4' })); // viewer
+  await assertFails(uploadBytes(ref(alice, CLIP.replace('AbCd', 'Zzzz') + 'original'), buf(4096), { contentType: 'application/zip' })); // not a video
+  await assertFails(uploadBytes(ref(alice, CLIP.replace('AbCd', 'Zzzz') + 'original'), buf(4096), { contentType: 'image/jpeg' }));      // a picture is no way round
+  await assertFails(uploadBytes(ref(alice, 'photos/alice/L9/clips/short/original'), buf(4096), { contentType: 'video/mp4' }));          // bad clip id
+  await assertFails(uploadBytes(ref(alice, CLIP + 'silent.mp4'), buf(4096), { contentType: 'video/mp4' }));                 // server's files
+  await assertFails(uploadBytes(ref(alice, CLIP + 'poster.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+  for (const who of [alice, bob, anon, admin]) {
+    await assertFails(getBytes(ref(who, CLIP.replace('AbCd', 'Seed') + 'original')));                                       // carries the location
+    await assertFails(getBytes(ref(who, CLIP + 'customer-1.mp4')));
+    await assertFails(getBytes(ref(who, CLIP + 'poster.jpg')));
+    await assertFails(deleteObject(ref(who, CLIP + 'play.mp4')));
+  }
+  await assertSucceeds(uploadBytes(ref(alice, 'photos/alice/L9/a.jpg'), buf(1024), { contentType: 'image/jpeg' }));         // control: a photo on the same job
+  await assertSucceeds(getBytes(ref(alice, 'photos/alice/L9/a.jpg')));
+  await assertSucceeds(deleteObject(ref(alice, 'photos/alice/L9/a.jpg')));
+  await assertSucceeds(uploadBytes(ref(alice, 'photos/alice/clips/a.jpg'), buf(1024), { contentType: 'image/jpeg' }));      // control: a folder merely named clips
+  console.log('  walkthrough videos: 29 storage checks passed');
+
   // ── Offboarding lock (2026-10-06, Jo) ──
   // removeMember sets the offboardLock claim while the member's files move to
   // the owner (functions/member-storage-move.js). With it, the member owns
