@@ -140,6 +140,13 @@ function _apptStamps(newStage, role, cur, ts) {
  * @param {string}  [opts.actorLabel]   'user' field for the history event
  *                                       (defaults to the signed-in user's
  *                                       email)
+ * @param {boolean} [opts.canWait]      the caller can show a move that is
+ *   waiting: with no signal the move is kept on this phone (stage-outbox.js)
+ *   and this resolves { queued: true } instead of throwing. opts.lead is the
+ *   record on screen, for the checks made when it is sent.
+ * @param {string}  [opts.at]           when the move was made (ISO); it names
+ *   the move, so one that already landed is never written again
+ * @param {Object}  [opts.late]         the waiting move being sent now
  * @returns {Promise<{historyEvent: Object, enteredWon: boolean}>} resolves once the transaction
  *   (or fallback plain write), the activity note, and the drip trigger have
  *   all been attempted. Activity-note and drip failures are swallowed
@@ -156,6 +163,9 @@ function _apptStamps(newStage, role, cur, ts) {
  */
 export async function commitStageChange(id, newStage, oldStage, opts) {
   opts = opts || {};
+  if (opts.canWait) return _commitOrKeep(id, newStage, oldStage, opts);
+  const late = opts.late || null;
+  let landedBefore = false;
   const isDrag = !!opts.isDrag;
   const isLostMove = !!opts.isLostMove;
   const lostFields = (opts.lostFields && typeof opts.lostFields === 'object' && opts.lostFields.lostReason) ? opts.lostFields : null;
@@ -200,7 +210,7 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
   const historyEvent = {
     from: oldStage,
     to: newStage,
-    timestamp: new Date().toISOString(),
+    timestamp: opts.at || new Date().toISOString(),
     user: actor.label,
     by: actor.uid,
   };
@@ -283,6 +293,14 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
       const snap = await tx.get(leadRef);
       if (!snap.exists()) throw new Error('Lead not found');
       const cur = snap.data() || {};
+      if (late) {
+        const why = waitingMoveIssue(cur, late);
+        landedBefore = why === 'landed' ? (cur.stage === newStage ? 'here' : 'moved on') : false;
+        if (landedBefore) return;
+        if (why) throw _waitingMoveError(why, cur, late);
+      } else if (opts.at && _hasEntry(cur, opts.at, newStage)) {
+        throw new Error('STAGE_RACE_NOOP');   // this very move landed while its answer was lost
+      }
 
       // Column-collapse NOOP — drag-only. See moveCard's own comment in
       // crm-pipeline.js for the full history; kept identical here so a
@@ -344,6 +362,7 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
         keys.forEach((k) => { if (Object.prototype.hasOwnProperty.call(cur, k)) prev[k] = cur[k]; });
         lostUndo = { keys, prev, token: historyEvent.timestamp };
       }
+      if (late) _asOf(payload, late.at);
       tx.update(leadRef, payload);
     });
   } else {
@@ -367,6 +386,8 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
     enteredWon = enteringWon && _roleOf(oldStage) !== 'won';
     await window.updateDoc(leadRef, payload);
   }
+
+  if (late) return _afterWaitingMove(id, newStage, oldStage, jobType, { historyEvent, enteredWon }, landedBefore);
 
   // Activity-log note. Best-effort: a note-write failure shouldn't undo a
   // successful stage change.
@@ -428,6 +449,161 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
   const out = backfillResult ? { historyEvent, enteredWon, backfill: backfillResult } : { historyEvent, enteredWon };
   if (lostUndo) out.lostUndo = lostUndo;
   return out;
+}
+
+// ── Moves made with no signal (2026-12-29, stage-outbox.js) ─────────────
+
+const _entryTime = (h) => (h && (h.timestamp || h.at)) || '';
+function _hasEntry(cur, at, to) {
+  return (Array.isArray(cur && cur.stageHistory) ? cur.stageHistory : []).some((h) => h && h.timestamp === at && h.to === to);
+}
+
+// The live move first; kept on this phone when there is no signal, when the
+// signal goes on the way, or when no answer comes. An earlier move of the same
+// customer still waiting: this one goes behind it, never past it.
+async function _commitOrKeep(id, newStage, oldStage, opts) {
+  const box = window.NBDStageOutbox;
+  const at = new Date().toISOString();
+  const live = Object.assign({}, opts, { canWait: false });
+  if (!box || !box.usable()) return commitStageChange(id, newStage, oldStage, live);
+  const keep = (tried) => {
+    // The two checks the transaction makes from the lead itself, made from the copy on screen.
+    if (newStage === oldStage || (opts.isDrag && typeof window.resolveColumn === 'function' && Array.isArray(window._stageKeys)
+      && window._stageKeys.length && window.resolveColumn(oldStage, window._stageKeys) === newStage)) throw new Error('STAGE_RACE_NOOP');
+    const f = opts.lostFields;
+    const reason = (f && f.lostReason) || opts.lostReason || null;
+    if (opts.isLostMove && !reason && !(opts.lead && opts.lead.lostReason)) throw new Error('LOST_REASON_REQUIRED');
+    return box.keep({
+      leadId: id, from: oldStage, to: newStage, at, isLost: !!opts.isLostMove, jobType: opts.jobType || null, drag: !!opts.isDrag,
+      lost: reason ? { lostReason: reason, lostReasonKey: (f && f.lostReasonKey) || null, lostReasonNote: (f && f.lostReasonNote) || null } : null,
+    }, { lead: opts.lead || null, tried });
+  };
+  if (box.offline() || box.waiting(id).length) return keep(false);
+  live.at = at;
+  const attempt = commitStageChange(id, newStage, oldStage, live);
+  const SLOW = {};
+  let timer;
+  try {
+    const r = await Promise.race([attempt, new Promise((res) => { timer = setTimeout(() => res(SLOW), box.SLOW_MS); })]);
+    if (r !== SLOW) return r;
+  } catch (e) {
+    const lost = box.offline() || /unavailable|deadline-exceeded/.test(String((e && e.code) || '')) || /client is offline/i.test(String((e && e.message) || ''));
+    if (!lost || /^STAGE_RACE_|^LOST_REASON/.test(String((e && e.message) || ''))) throw e;
+    return keep(true);
+  } finally { clearTimeout(timer); }
+  const kept = keep(true);
+  box.follow(kept.id, attempt);
+  return kept;
+}
+
+/**
+ * PURE. May a move that waited on a phone still be made on the record as it
+ * is on the server now? '' = yes; 'landed' = it already was; else why not.
+ * The later stage always wins over the one that waited.
+ */
+export function waitingMoveIssue(cur, m) {
+  if (!cur || cur.deleted === true) return 'STAGE_LEAD_GONE';
+  if (_hasEntry(cur, m.at, m.to)) return 'landed';
+  // Another job became the customer's current one: this stage is not that job's.
+  if (m.activeJobId && cur.activeJobId && m.activeJobId !== cur.activeJobId) return 'STAGE_RACE_LOST';
+  if (cur.stage === m.to) return 'STAGE_RACE_NOOP';
+  if (m.from && cur.stage && cur.stage !== m.from) return 'STAGE_RACE_LOST';
+  // Moved away and back meanwhile: the same stage, but a move this person never saw.
+  const unseen = (Array.isArray(cur.stageHistory) ? cur.stageHistory : []).some((h) => {
+    const t = _entryTime(h);
+    return typeof m.seen === 'string' && typeof t === 'string' && t > m.seen && !(h.by && h.by === m.uid && t <= m.at);
+  });
+  if (unseen) return 'STAGE_RACE_LOST';
+  if (_emptied(cur, m).length) return 'STAGE_NEEDS_FIELDS';
+  if (m.isLost && !(m.lost && m.lost.lostReason) && !cur.lostReason) return 'LOST_REASON_REQUIRED';
+  return '';
+}
+function _emptied(cur, m) {
+  return (m.need || []).filter((f) => cur[f] === undefined || cur[f] === null || cur[f] === '' || (Array.isArray(cur[f]) && !cur[f].length));
+}
+function _waitingMoveError(why, cur, m, who) {
+  const c = cur || {}, p = who || c;
+  return Object.assign(new Error(why), {
+    current: { stage: c.stage || null, firstName: p.firstName, lastName: p.lastName, address: p.address, missing: why === 'STAGE_NEEDS_FIELDS' ? _emptied(c, m) : [] },
+  });
+}
+
+// The dates a move stamps are the day it was made, not the minute it was sent.
+function _asOf(payload, at) {
+  ['stageStartedAt', 'closedAt', 'installCompletedAt', 'appointmentHeldAt', 'appointmentSetAt'].forEach((k) => {
+    if (payload[k]) payload[k] = new Date(at);
+  });
+}
+
+// What follows a move, for one that waited. The note is dated when the move was made and handed to Firestore's own
+// queue; no "draft an email" toast hours later. A move that had landed before gets only what cannot double (tasks have
+// fixed ids), and nothing when the record has moved on since.
+async function _afterWaitingMove(id, newStage, oldStage, jobType, out, landedBefore) {
+  if (!landedBefore) {
+    try {
+      const label = (typeof window.stageLabel === 'function' ? window.stageLabel(newStage) : null) || newStage;
+      window.addDoc(window.collection(window.db, 'notes'), {
+        leadId: id,
+        userId: window._user?.uid || window.auth?.currentUser?.uid || null,
+        text: `Stage moved to "${label}"`,
+        type: 'stage_change',
+        createdAt: new Date(out.historyEvent.timestamp),
+        createdBy: window._user?.email || window.auth?.currentUser?.email || 'system',
+      }).catch((e) => console.warn('[stage-write] activity note failed:', e && e.message));
+    } catch (e) { console.warn('[stage-write] activity note failed:', e && e.message); }
+    try { autoBeforeAfterOnStage(id, oldStage, newStage); }
+    catch (e) { console.warn('[stage-write] before/after trigger failed:', e && e.message); }
+  }
+  if (landedBefore === 'moved on') return out;
+  // Awaited, for a while: the next waiting move of this customer closes the tasks this one opens.
+  const jobs = [];
+  try { if (window.StageChecklist) jobs.push(window.StageChecklist.onStageChange(id, oldStage, newStage, jobType)); } catch (_) { /* best-effort */ }
+  try { if (window.NBDProduction) jobs.push(window.NBDProduction.onStageChange(id, oldStage, newStage)); } catch (_) { /* best-effort */ }
+  await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 6000))]);
+  return out;
+}
+
+/** Send one waiting move (stage-outbox.js flush). Throws as commitStageChange does, with e.current on a refusal. */
+export async function sendWaitingMove(m) {
+  if (m.jobId) return _sendWaitingJobMove(m);
+  return commitStageChange(m.leadId, m.to, m.from, {
+    late: m, at: m.at, isLostMove: !!m.isLost, lostFields: m.lost || null, jobType: m.jobType || null,
+  });
+}
+
+// A move of one of the customer's OTHER jobs: the patch crm-pipeline.js
+// _moveJobCard writes, on leads/{id}/jobs/{jobId}, behind the same checks.
+async function _sendWaitingJobMove(m) {
+  const leadRef = window.doc(window.db, 'leads', m.leadId);
+  const jobRef = window.doc(window.db, 'leads', m.leadId, 'jobs', m.jobId);
+  const actor = stageActor();
+  const historyEvent = { from: m.from, to: m.to, timestamp: m.at, at: m.at, user: actor.label, by: actor.uid, drag: !!m.drag, via: 'board' };
+  if (actor.email) historyEvent.byEmail = actor.email;
+  if (actor.name) historyEvent.byName = actor.name;
+  const N = window.NBDNumbers;
+  const isSale = (k) => (N && typeof N.isSale === 'function' ? N.isSale({ stage: k }) : _saleWithoutRules(k));
+  const role = typeof window.stageRole === 'function' ? window.stageRole(m.to) : null;
+  await window.runTransaction(window.db, async (tx) => {
+    const ls = await tx.get(leadRef);
+    const js = await tx.get(jobRef);
+    const lead = ls.exists() ? (ls.data() || {}) : null;
+    const cur = js.exists() ? (js.data() || {}) : null;
+    let why = !lead || lead.deleted === true ? 'STAGE_LEAD_GONE' : waitingMoveIssue(cur, m);
+    // It is the customer's current job now: its stage lives on the customer.
+    if (!why && lead.activeJobId === m.jobId) why = 'STAGE_RACE_LOST';
+    if (why === 'landed') return;
+    if (why) throw _waitingMoveError(why, cur, m, lead);
+    const payload = {
+      stage: m.to, stageStartedAt: true, updatedAt: window.serverTimestamp(), stageHistory: window.arrayUnion(historyEvent),
+      ...(role ? { stageRole: role } : {}),
+    };
+    if (m.isLost) Object.assign(payload, m.lost || {}, { closedAt: true });
+    else if (isSale(m.to) && (!cur.closedAt || !isSale(cur.stage))) payload.closedAt = true;
+    if (m.to === 'install_complete' && !cur.installCompletedAt) payload.installCompletedAt = true;
+    _asOf(payload, m.at);
+    tx.update(jobRef, payload);
+  });
+  return { historyEvent, enteredWon: false };
 }
 
 /**

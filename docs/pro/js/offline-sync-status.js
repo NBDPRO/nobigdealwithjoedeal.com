@@ -19,6 +19,8 @@
  *     status()). With no signal the strip counts them too. With signal, photos that failed or have not moved for 30 s
  *     put up a bar with one Try again button (.is-photos, low on the screen: a photo that keeps failing must not cover
  *     the header for good). It is gone when the phone holds none.
+ *     Stage moves made with no signal (stage-outbox.js) count as changes. One that was dropped because the record had
+ *     moved on puts up the same low bar, saying so, with an OK button; it stays until it is tapped.
  *   - settle(writePromise): for save handlers. A Firestore write promise only
  *     resolves when the SERVER acknowledges it, so offline an `await`ed save
  *     never finishes and the Save button spins forever. settle() resolves
@@ -59,6 +61,10 @@
   let _photosAt = 0;        // when that count last dropped (or began)
   let _photosAsked = false; // the photo tools were asked for, to send what an earlier visit left
   let _retrying = false;
+
+  // Stage moves waiting on this phone, and what to tell the person about one that was dropped.
+  function _moves() { try { return window.NBDStageOutbox ? window.NBDStageOutbox.count() : 0; } catch (_) { return 0; } }
+  function _dropped() { try { return window.NBDStageOutbox ? window.NBDStageOutbox.notice() : null; } catch (_) { return null; } }
 
   function _online() {
     return !(typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -139,9 +145,8 @@
     });
   }
 
-  function pending() {
-    return Math.max(typeof _count === 'number' ? _count : 0, _hint);
-  }
+  function _queued() { return Math.max(typeof _count === 'number' ? _count : 0, _hint); }   // Firestore's own
+  function pending() { return _queued() + _moves(); }
 
   // A slow-link estimate alone is only trusted on a phone: Chrome on a desktop or a VPN can report 2g or a high
   // round trip and would keep the strip up while idle.
@@ -237,24 +242,24 @@
     if (h) st.setProperty('--nbd-top-chrome', h + 'px'); else st.removeProperty('--nbd-top-chrome');
   }
 
-  // The words, and one Try again button beside them. The button stays the same element while it is up, so a tap or
-  // the keyboard's place on it is not lost when the count changes.
-  let _retryBtn = null, _retryWords = null;
-  function _paintRetry(el, text) {
+  // The words, and one button beside them: Try again for photos, OK for a dropped move. The button stays the same
+  // element while it is up, so a tap or the keyboard's place on it is not lost when the count changes.
+  let _retryBtn = null, _retryWords = null, _onButton = null;
+  function _paintButton(el, text, label, onTap) {
+    _onButton = onTap;
     if (!_retryBtn) {
       el.textContent = '';
       _retryWords = document.createElement('span');
       _retryBtn = document.createElement('button');
       _retryBtn.type = 'button';
       _retryBtn.className = 'nbd-sync-retry';
-      _retryBtn.addEventListener('click', _tryPhotos);
+      _retryBtn.addEventListener('click', () => { if (_onButton) _onButton(); });
       el.appendChild(_retryWords);
       el.appendChild(_retryBtn);
     }
     if (_retryWords.textContent !== text) _retryWords.textContent = text;
-    const label = _retrying ? 'Trying…' : 'Try again';
     if (_retryBtn.textContent !== label) _retryBtn.textContent = label;
-    _retryBtn.disabled = _retrying;
+    _retryBtn.disabled = label === 'Trying…';
   }
 
   function render() {
@@ -265,6 +270,8 @@
     let mode = _mode(now, n);
     if (pm === 'stuck' && (!mode || mode === 'syncing')) mode = 'photos';   // offline and weak already say why
     else if (pm && !mode) mode = 'syncing';
+    const dropped = mode === 'offline' ? null : _dropped();
+    if (dropped) mode = 'dropped';
     let el = document.getElementById('nbdSyncBadge');
     // Hidden = emptied, so the next time it shows, the words are a change a live region announces.
     if (!mode) { if (el) { el.hidden = true; if (el.textContent) el.textContent = ''; } _retryBtn = null; _chrome(null); return; }
@@ -276,17 +283,18 @@
       el.setAttribute('aria-live', 'polite');
       document.body.appendChild(el);
     }
-    const text = _text(mode, n, pm ? _photos : null);
+    const text = dropped ? dropped.text : _text(mode, n, pm ? _photos : null);
     const strip = mode === 'offline' || mode === 'weak';
     // A live region announces a rewrite even of the same words: write only on a change.
     // No button with no signal: there is nothing to try, and they go by themselves when it is back.
-    if (pm && (mode === 'photos' || mode === 'weak')) _paintRetry(el, text);
+    if (dropped) _paintButton(el, text, 'OK', () => window.NBDStageOutbox.dismiss(dropped.id));
+    else if (pm && (mode === 'photos' || mode === 'weak')) _paintButton(el, text, _retrying ? 'Trying…' : 'Try again', _tryPhotos);
     else {
       _retryBtn = null;
       if (el.textContent !== text) el.textContent = text;
     }
     el.classList.toggle('is-strip', strip);
-    el.classList.toggle('is-photos', mode === 'photos');
+    el.classList.toggle('is-photos', mode === 'photos' || mode === 'dropped');   // the low bar
     el.setAttribute('data-state', mode);
     el.hidden = false;
     _chrome(strip ? el : null);
@@ -310,7 +318,7 @@
       if (n === 0 && _online()) _hint = 0;
     }
     render();
-    if (pending() > 0) _waitForServer();
+    if (_queued() > 0) _waitForServer();
     return n;
   }
 
@@ -431,6 +439,7 @@
     window.addEventListener('offline', render);
     // A photo was held, sent or refused: recount now, not at the next poll.
     window.addEventListener('nbd:photo-queue', () => { _readPhotos().then(render); });
+    window.addEventListener('nbd:stage-outbox', render);   // a stage move was kept, sent or dropped
     window.addEventListener('focus', render);   // not every browser fires online / offline on a bfcache restore
     window.addEventListener('resize', render);  // the strip's height follows the width
     try { if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', render); } catch (_) {}
