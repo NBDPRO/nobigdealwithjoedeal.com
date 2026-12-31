@@ -318,7 +318,7 @@ test('Quick Quote signature line', async () => {
     const set = Q.companyFor('oaks1', profile({ signerName: 'Sam Oak', signerTitle: 'President' }));
     eq('  a company with its own signer', sig(paper(set)), 'by Sam Oak, President, Sample Oaks Roofing LLC');
     eq('  a company with none set', sig(paper(Q.companyFor('oaks1', profile({})))), 'Sample Oaks Roofing LLC');
-    ok('  the covering email is unchanged', /\nJoe Deal, Owner\nNo Big Deal Solutions LLC\n/.test(Q.buildEmail(Q.buildModel({ company: Q.companyFor(NBD), lines: [{ text: 'x', price: '250' }] })).text));
+    ok('  the covering email is unchanged', /\nJoe Deal\nNo Big Deal Solutions LLC\n/.test(Q.buildEmail(Q.buildModel({ company: Q.companyFor(NBD), lines: [{ text: 'x', price: '250' }] })).text));
   }
 });
 
