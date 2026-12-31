@@ -145,7 +145,7 @@ const ROWS = {
   PORTAL_MOMENT_EMAILS_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/PORTAL-MOMENT-EMAILS.md',
     meaning: 'Drafts the homeowner\'s project-page link email in Docs to review at inspection booked, build day set and job done. A person sends it. Also needs automations portalMomentEmail. NBD only. Off = no drafts.' },
   PORTAL_LINK_JOB_LIFE_ENABLED: { group: 'Customer follow-ups', kind: 'enabled', file: 'portal-link-life.js', dark: true, doc: 'documentation/runbooks/PORTAL-LINK-LIFE.md',
-    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = each tap makes a new link that lasts 30 days.' },
+    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = still one link, good for 30 days from the last time it was shared.' },
   DORMANT_NUDGE_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
     meaning: 'Nudges dormant leads to wake them up. Off = dry run, logs only.' },
   ANNIVERSARY_TOUCH_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
