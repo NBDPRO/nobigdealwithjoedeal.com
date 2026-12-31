@@ -13,6 +13,7 @@
    - .is-photos: photos still on this phone although there is signal, with a
      Try again button. Low on the screen, above the bottom bars and the round
      buttons, so it never covers the header; below modals and the camera.
+     The same bar tells of a stage move that was dropped, with an OK button.
    The script publishes the strip's height as --nbd-top-chrome (on :root,
    removed when there is no strip) for fixed things that must sit below it. */
 .nbd-sync-badge {
@@ -107,6 +108,20 @@
 }
 .nbd-sync-retry:disabled { opacity: .6; cursor: default; }
 .nbd-sync-badge.is-strip::before { content: '📡'; content: '📡' / ''; font-size: 14px; }
+/* A stage move made with no signal (js/stage-outbox.js): on the board card, and beside the stage on the customer page. */
+.k-card-wait,
+.nbd-stage-wait {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold, #c9a227);
+  color: #1a1a1a;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.k-card-wait { margin-bottom: 4px; }
+.nbd-stage-wait { margin-left: 6px; }
 @keyframes nbd-sync-strip-in {
   from { opacity: 0; transform: translateY(-100%); }
   to { opacity: 1; transform: none; }

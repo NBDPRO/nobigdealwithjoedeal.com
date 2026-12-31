@@ -1588,6 +1588,7 @@ function buildCard(l){
   const photoCount = photos.length;
 
   // Sync status indicators
+  const waitChip = l._stageWaiting ? '<div class="k-card-wait">Move waiting to send</div>' : '';
   const syncClass = l._syncing ? 'k-card-syncing' : (l._syncSuccess ? 'k-card-sync-success' : (l._syncError ? 'k-card-sync-error' : ''));
   const syncIndicator = l._syncing ? '<div class="k-card-sync-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M5 2h10v4l-3 3 3 3v4H5v-4l3-3-3-3V2z"/></svg></div>' : 
                         l._syncSuccess ? '<div class="k-card-sync-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M4 10.5l4 4 8-9"/></svg></div>' : 
@@ -1715,7 +1716,7 @@ function buildCard(l){
     <div class="k-card-checkbox nbd-kc-stop" data-action="toggle-select" data-id="${safeId}">
       <span class="k-card-checkbox-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cpx-wd11px-hei11px-vermiddle"><path d="M4 10.5l4 4 8-9"/></svg></span>
     </div>
-    ${richBlock}
+    ${waitChip}${richBlock}
     <!-- R6: value gets its own row.
          History: R4 moved value out of the left cluster and into the
          right cluster alongside the est/photo count chips, on the
@@ -2132,6 +2133,21 @@ async function _moveJobCard(lead, jobId, newStage, isDrag) {
   const N = window.NBDNumbers;
   const _sale = (k) => (N ? N.isSale({ stage: k }) : (() => { const r = typeof window.stageRole === 'function' ? window.stageRole(k) : ''; return r === 'won' || r === 'job' || k === 'contract_signed'; })());
   if (!jobLost && _sale(toKey) && (!card.closedAt || !_sale(fromKey))) patch.closedAt = now;
+  // No signal (or an earlier move of this job still waits here): kept on this phone, made once when signal is back.
+  const box = window.NBDStageOutbox;
+  if (box && box.usable() && (box.offline() || box.waiting(lead.id, jobId).length)) {
+    try {
+      const jobs = J.forLead(lead.id) || [];
+      box.keep({ leadId: lead.id, jobId, from: card.stage || null, to: newStage, isLost: !!jobLost, lost: jobLost, jobType: card.jobType || null, drag: !!isDrag },
+        { lead: jobs.find((j) => j.id === jobId) || card });
+      box.overlayJobs(lead.id, jobs);
+      renderLeads(window._leads, window._filteredLeads);
+      return true;
+    } catch (e) {
+      if (typeof showToast === 'function') showToast(e.message, 'error');
+      return false;
+    }
+  }
   try {
     await J.update(lead, jobId, patch);
     if (typeof showToast === 'function') showToast('Job moved', 'ok');
@@ -2264,6 +2280,8 @@ async function moveCard(id, newStage, opts){
     }
   }
 
+  const _noSignal = !!window.NBDStageOutbox && window.NBDStageOutbox.offline();
+
   // ─── Prospect status-change trap ───
   // If the user tries to move a prospect (which shouldn't normally
   // appear on the kanban — they live on the Prospects page now), pop
@@ -2272,6 +2290,10 @@ async function moveCard(id, newStage, opts){
   // exception is moves to 'lost', which we let through so reps can
   // immediately discard a dead prospect without a promote dance.
   if (lead.isProspect && !/^lost$/i.test(String(newStage || ''))) {
+    if (_noSignal) {
+      if (typeof showToast === 'function') showToast('No signal. This is still a prospect, and making it a customer needs signal. Nothing was moved.', 'warning');
+      return;
+    }
     // Prefer the in-app uiConfirm (works in iOS PWA standalone where
     // native confirm() can silently no-op). Fall back to native only
     // if D2D hasn't loaded yet — that's a vanishingly small window.
@@ -2392,6 +2414,12 @@ async function moveCard(id, newStage, opts){
   // Canceling either prompt cancels the whole move, exactly like a canceled
   // lost-reason prompt above.
   const newStageKey = window.normalizeStage ? window.normalizeStage(newStage) : newStage;
+  // Both write the claim first, and that needs signal.
+  if (_noSignal && ((!isLostMove && newStageKey === 'warranty_claim' && oldStageKey !== 'warranty_claim')
+      || (oldStageKey === 'warranty_claim' && newStageKey !== 'warranty_claim' && lead.openWarrantyClaimId))) {
+    if (typeof showToast === 'function') showToast('No signal. A warranty claim can only be opened or settled with signal. Nothing was moved.', 'warning');
+    return;
+  }
   if (!isLostMove && newStageKey === 'warranty_claim' && oldStageKey !== 'warranty_claim') {
     if (!(window.WarrantyClaim && typeof window.WarrantyClaim.promptIntake === 'function')) {
       if (typeof showToast === 'function') showToast('Warranty claim tool not loaded — reload and try again', 'warning');
@@ -2458,10 +2486,19 @@ async function moveCard(id, newStage, opts){
     // foundation work) so both write paths share one set of race guards
     // instead of the kanban being the only safe one.
     const { commitStageChange } = await _stageWriteMod();
-    const { historyEvent, enteredWon } = await commitStageChange(id, newStage, oldStage, {
+    const { historyEvent, enteredWon, queued } = await commitStageChange(id, newStage, oldStage, {
       isDrag, isLostMove, lostReason, lostFields, actorLabel: window._currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead,
     });
+    // No signal: the move is kept on this phone and made once when signal is
+    // back (stage-outbox.js). The card stays where it was put and says it waits.
+    if (queued) {
+      lead._syncing = false;
+      delete lead._pending;
+      window.NBDStageOutbox.overlay(lead);
+      renderLeads(window._leads, window._filteredLeads);
+      return true;
+    }
     // Won with no invoice is how 26 of 30 owner-tenant wins ended up
     // unbilled (2026-10-03 data audit). Offer it right here; never blocks.
     if (enteredWon) _offerInvoiceOnWin(lead);
@@ -2555,6 +2592,42 @@ async function moveCard(id, newStage, opts){
     }, 3000);
   }
 }
+
+// A move that waited for signal went through, or was dropped because the record
+// had moved on (stage-outbox.js; the one notice at the edge of the screen says why).
+if (typeof window.addEventListener === 'function') window.addEventListener('nbd:stage-move', (ev) => {
+  const d = ev.detail || {};
+  const lead = (window._leads || []).find((l) => l && l.id === d.leadId);
+  const box = window.NBDStageOutbox;
+  if (!lead || !box) return;
+  const jobs = d.jobId && window.NBDJobs ? window.NBDJobs.forLead(lead.id) : null;
+  const rec = d.jobId ? (jobs || []).find((j) => j.id === d.jobId) : lead;
+  if (d.kind === 'kept') {
+    if (rec && d.now) {
+      rec.stage = d.now;
+      if (window.stageRole) rec.stageRole = window.stageRole(d.now);
+      if (!d.jobId) {
+        lead._stageKey = window.normalizeStage ? window.normalizeStage(d.now) : d.now;
+        lead._stageRole = window.stageRole ? window.stageRole(d.now) : lead._stageRole;
+      }
+    }
+    if (typeof loadLeads === 'function') Promise.resolve(loadLeads()).catch(() => {});
+  } else if (rec && d.historyEvent && !d.jobId) {
+    const h = lead.stageHistory || (lead.stageHistory = []);
+    if (!h.some((x) => x && x.timestamp === d.historyEvent.timestamp && x.to === d.historyEvent.to)) h.push(d.historyEvent);
+    if (d.enteredWon) _offerInvoiceOnWin(lead);
+  }
+});
+// What waits changed, here or in another tab: the cards say so.
+if (typeof window.addEventListener === 'function') window.addEventListener('nbd:stage-outbox', () => {
+  const box = window.NBDStageOutbox;
+  if (!box || !(window._leads || []).length) return;
+  window._leads.forEach((l) => {
+    box.overlay(l);
+    if (window.NBDJobs && typeof window.NBDJobs.forLead === 'function') box.overlayJobs(l.id, window.NBDJobs.forLead(l.id));
+  });
+  if (!window._leads.some((l) => l._pending)) renderLeads(window._leads, window._filteredLeads);
+});
 
 /**
  * Change a lead's classification (jobType) — Insurance / Cash / Finance /
