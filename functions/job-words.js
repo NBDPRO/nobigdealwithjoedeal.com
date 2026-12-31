@@ -8,7 +8,8 @@
  * what the estimate's lines are for, and defaults to roofing, which is what
  * every page said before, when nothing says otherwise.
  *
- * Read for the customer's wording by homeowner-progress.js and portal-today.js.
+ * One reader for two jobs: the wording (homeowner-progress.js, portal-today.js)
+ * and "do these two estimates cover the same work?" (signed-work.js).
  *
  * Pure. NOT a Cloud Function.
  */

@@ -68,16 +68,16 @@ Best regards,
     },
     
     inspectionScheduled: {
-      subject: '🔍 Inspection Scheduled - {address}',
+      subject: '🔍 {visitTitle} Scheduled - {address}',
       body: `Hi {customerName},
 
-This confirms your inspection appointment:
+This confirms your {visitAppointment}:
 
 Date: {inspectionDate}
 Time: {inspectionTime}
 Location: {address}
 
-I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.
+I'll conduct a thorough assessment and provide recommendations. The {visitWord} typically takes 30-45 minutes.
 
 See you then!
 
@@ -116,6 +116,11 @@ See you then!
     const c = (b && b.contact) || {};
     const legalName = isNbd ? 'No Big Deal Home Solutions' : (b.legalName || b.displayName || '');
     return {
+      // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "inspection".
+      visitTitle:       isNbd ? 'Roof Check' : 'Inspection',
+      visitWord:        isNbd ? 'Roof Check' : 'inspection',
+      visitFree:        isNbd ? 'Free Roof Check' : 'free inspection of your property',
+      visitAppointment: isNbd ? 'Free Roof Check' : 'inspection appointment',
       companyName:      legalName,
       // Short-form NBD signature ('NBD Home Solutions') stays byte-identical for
       // NBD; a tenant gets their full legalName (no 'NBD' abbreviation leak).
@@ -482,7 +487,7 @@ window.emailSystem.stageTemplates = {
 Thank you for speaking with me about the damage at {address}. I'm looking forward to helping you through this process.
 
 Here's what happens next:
-1. I'll schedule a free inspection of your property
+1. I'll schedule a {visitFree}
 2. We'll document the damage thoroughly
 3. I'll send you what I found, and you decide what to do next
 

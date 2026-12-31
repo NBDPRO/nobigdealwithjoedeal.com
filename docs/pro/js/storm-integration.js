@@ -255,17 +255,19 @@
       photos: ['storm_damage_example_1']
     };
 
+    // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "inspection".
+    const nbdVisit = company.name === 'No Big Deal Home Solutions';
     const postcard = {
       type: 'postcard',
       front: {
         headline: `We saw the storm at ${zoneName}.`,
-        subhead: 'Free inspections for every home in the area.',
+        subhead: (nbdVisit ? 'A Free Roof Check' : 'Free inspections') + ' for every home in the area.',
         visual: 'before_after_split'
       },
       back: {
         body: `A ${eventType} passed through ${zoneName} on ${when}. ` +
               `Hail and wind damage often looks minor from the ground but can shorten your roof's life by years. ` +
-              `We're offering free inspections to anyone affected by this storm event.`,
+              `We're offering ${nbdVisit ? 'a Free Roof Check' : 'free inspections'} to anyone affected by this storm event.`,
         bullets: [
           'Most homes have damage they can\'t see from the ground',
           'We photograph the damage we find and give you a written repair estimate',
@@ -281,7 +283,7 @@
       type: 'social_post',
       platform: 'facebook',
       text: `🏠 Homeowners in ${zoneName} — did you get hit by the ${eventType} on ${when}?\n\n` +
-            `We're doing free roof inspections for everyone in the affected area. ` +
+            `We're doing ${nbdVisit ? 'Free Roof Checks' : 'free roof inspections'} for everyone in the affected area. ` +
             `We photograph the damage we find and give you a written repair estimate.\n\n` +
             `Local, fully insured, no out-of-state storm chasers.\n\n` +
             `📞 ${company.phone}\n` +
@@ -294,10 +296,10 @@
     const emailBlast = {
       type: 'email_blast',
       subject: `🚨 Storm alert — ${zoneName}`,
-      preview: `Free roof inspection for every home in the affected area`,
+      preview: `${nbdVisit ? 'Free Roof Check' : 'Free roof inspection'} for every home in the affected area`,
       body: `We tracked a ${eventType} through ${zoneName} on ${when}. ` +
             `If your home is in this area, you may have damage you can't see from the ground. ` +
-            `Reply to this email or call ${company.phone} for a free, no-pressure inspection.`,
+            `Reply to this email or call ${company.phone} for a ${nbdVisit ? 'Free Roof Check, no pressure' : 'free, no-pressure inspection'}.`,
       cta: 'Schedule Inspection',
       ctaLink: `https://${company.website}/contact`
     };

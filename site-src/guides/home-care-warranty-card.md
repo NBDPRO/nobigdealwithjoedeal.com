@@ -26,7 +26,7 @@ A roof rarely fails all at once. It wears at the edges: a lifted shingle, a clog
 :::
 
 > [!WARNING] Stay on the ground
-> Almost all of this list works from the yard with a pair of binoculars, or by looking into the attic only from its access opening. If something needs a ladder or the roof, call or text me. The inspection is free.
+> Almost all of this list works from the yard with a pair of binoculars, or by looking into the attic only from its access opening. If something needs a ladder or the roof, call or text me. The Roof Check is free.
 
 ## Spring
 
@@ -47,7 +47,7 @@ A roof rarely fails all at once. It wears at the edges: a lifted shingle, a clog
 - [ ] Have the gutters cleaned and the downspouts flushed once most leaves are down. Leave the ladder work to me.
 - [ ] Point downspouts at least four feet away from the foundation.
 - [ ] Look for sagging gutter runs or hangers pulling away from the fascia.
-- [ ] If the roof is 15 years or older, book an inspection before winter.
+- [ ] If the roof is 15 years or older, book a Roof Check before winter.
 
 ## Winter
 
