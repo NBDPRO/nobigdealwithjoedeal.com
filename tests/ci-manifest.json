@@ -1201,6 +1201,7 @@
     "sms-outbox-server.test.js",
     "sms-send-optout-order.test.js",
     "sms-consent-declined-2026-10-13.test.js",
+    "estimate-pdf-in-files-2026-12-30.test.js",
     "sms-optional-consent-brand-2026-10-15.test.js",
     "email-unsubscribe.test.js",
     "viewer-callables.test.js",
