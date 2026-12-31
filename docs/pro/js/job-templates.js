@@ -2627,7 +2627,7 @@
           return;
         }
         if (item.wholeJob || (choice && choice.flatPrice === 0)) {   // in wholeJobs above, or inside its price
-          if (item.custom && item.custom.name === LOW_SLOPE_TEAROFF) warnings.push('Tear-off is inside your low-slope price, so it has no line of its own in the builder.');
+          if (choice && choice.says && item.custom && item.custom.name === LOW_SLOPE_TEAROFF) warnings.push('Tear-off is inside your low-slope price, so it has no line of its own in the builder.');
           return;
         }
         if (choice && choice.haul) { hasHaul = hasHaul || choice.haul === 'one'; return; }
