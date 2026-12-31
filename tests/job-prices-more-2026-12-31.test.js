@@ -109,10 +109,10 @@ FREE.forEach((id) => {
   const bad = [];
   ALL.filter((x) => x !== SKY && FREE.indexOf(x) === -1).forEach((other) => {
     const own = res(GONE, other);
-    [[id, other], [other, id]].forEach((sel) => {
-      const r = res(W, sel, { measurements: Object.assign({}, own.measurements) }), alone = res(GONE, other, { measurements: Object.assign({}, own.measurements) });
-      if (r.totals.total !== alone.totals.total || r.minJobCharge !== alone.minJobCharge) bad.push([sel, r.totals.total, alone.totals.total, r.minJobCharge, alone.minJobCharge]);
-    });
+    [[id, other], [other, id]].forEach((sel) => ['cash', 'insurance'].forEach((jobMode) => {
+      const o = { jobMode, measurements: Object.assign({}, own.measurements) }, r = res(W, sel, o), alone = res(GONE, other, o);
+      if (r.totals.total !== alone.totals.total || r.minJobCharge !== alone.minJobCharge) bad.push([sel, r.totals.total, alone.totals.total, r.minJobCharge, alone.minJobCharge, jobMode]);
+    }));
   });
   ok(id + ': beside any other template, the other job\'s total and minimum stand', !bad.length, [bad.length, bad.slice(0, 4)]);
 });

@@ -1483,10 +1483,10 @@
   function flatPrice(line, choice) {
     const v = choice ? retailOrNull(choice.flatPrice) : null;
     if (v == null) return;
+    if (choice.inRepair && Number(choice.unitCost) > 0) line.materialCost = Number(choice.unitCost);   // what the rep typed the part costs
     line.fixedRetail = v;
     line.costUnset = false;
     if (choice.inRepair) line.inRepair = choice.inRepair;
-    if (choice.inRepair && Number(choice.unitCost) > 0) line.materialCost = Number(choice.unitCost);   // what the rep typed the part costs
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
   }
 
