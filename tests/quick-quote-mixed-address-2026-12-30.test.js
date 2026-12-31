@@ -61,12 +61,12 @@ t.section('Every paper');
 {
   const x = m(30000, MIXED[0]), good = m(30000, lead(OH));
   const words = /Payment terms|deposit|processing fee/i;
-  ok('the PDF has no payment terms, and the rest is there', !words.test(QQ.renderHtml(x)) && QQ.renderHtml(x).includes('New roof') && QQ.renderHtml(x).includes('Acceptance') && words.test(QQ.renderHtml(good)));
+  ok('the PDF has no payment terms, and the rest is there', !words.test(QQ.renderHtml(x)) && QQ.renderHtml(x).includes('New roof') && /nothing to sign yet/.test(QQ.renderHtml(x)) && words.test(QQ.renderHtml(good)));
   const paper = { jobs: [{ name: 'New roof', text: 'Tear off and replace.' }] };
   const withPaper = (l) => { const q = { lines: [{ text: 'New roof', price: '30000' }], intro: '', paper }; return QQ.buildModel(Object.assign(q, { lead: l, paper: Object.assign({ key: QQ.paperKey(q) }, paper) })); };
   ok('nor does the job template layout', withPaper(MIXED[0]).paper && !words.test(QQ.renderHtml(withPaper(MIXED[0]))) && words.test(QQ.renderHtml(withPaper(lead(OH)))));
   const text = QQ.buildEmail(x, null).text;
-  ok('nor the email, with no gap where they were', !words.test(text) && !/\n\n\n/.test(text) && /is good through .*\n\nTo accept,/.test(text), text);
+  ok('nor the email, with no gap where they were', !words.test(text) && !/\n\n\n/.test(text) && /is good through .*\n\nThere is nothing to sign yet\./.test(text), text);
   ok('nor the customer page, which skips an empty terms section', /if \(quote\.terms\) html \+= '<h2 class="ev-section-title">Payment terms/.test(fs.readFileSync(path.join(JS, 'estimate-view.js'), 'utf8')));
   {
     // The estimate list's PDF, drawn with the real jsPDF.

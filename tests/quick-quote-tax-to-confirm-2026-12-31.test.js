@@ -57,10 +57,14 @@ t.section('What the customer reads');
   for (const [name, b, g] of [['the PDF', bad, good], ['the job template layout', paper(MIXED[0]), paper(lead(OH))]]) {
     const h = text(QQ.renderHtml(b));
     ok(name + ': the tax is to be confirmed, with no guessed figure', h.includes(NOTE) && !GUESS.test(h) && GUESS.test(text(QQ.renderHtml(g))), h);
-    ok('…and every total says it is before tax', /Total before sales tax \$30,000\.00/.test(h) && /\$31,000\.00/.test(h) && /I accept the work above for \$30,000\.00 before sales tax\./.test(h) && /for \$1,000\.00 more \(total \$31,000\.00 before sales tax\)/.test(h), h);
+    ok('…and every total says it is before tax', /Total before sales tax \$30,000\.00/.test(h) && /\$31,000\.00/.test(h), h);
+    ok('…and there is nothing to sign, no box to tick and no signature line', /There is nothing to sign yet\. Once we confirm the property address, we will send you an updated copy to sign\./.test(h) && !/I accept|Customer signature|Tick the box|Acceptance|Jonathan Deal, Managing Member, No/.test(h), h);
+    ok('…which a clear address has', /I accept the work above for \$32,100\.00\./.test(text(QQ.renderHtml(g))) && /Customer signature/.test(QQ.renderHtml(g)) && !/nothing to sign/.test(QQ.renderHtml(g)));
     ok('…and a clear address prints as before', !/before sales tax|to be confirmed/.test(text(QQ.renderHtml(g))));
   }
   const mail = QQ.buildEmail(bad, null);
+  ok('the email does not ask for a signature', /nothing to sign yet/.test(mail.text) && !/To accept, sign/.test(mail.text) && /To accept, sign the acceptance section/.test(QQ.buildEmail(good, null).text), mail.text);
+  ok('nor does a quote with no state on file, or with sales tax off', [m(lead('1 Test St')), m(MIXED[0], { taxOn: false })].every((x) => /nothing to sign yet/.test(QQ.renderHtml(x)) && !/Customer signature/.test(QQ.renderHtml(x))));
   ok('the email', /The total before sales tax is \$30,000\.00, or \$31,000\.00 with the option\. Sales tax is to be confirmed once the address is fixed\. It is good through /.test(mail.text) && !GUESS.test(mail.text + mail.html), mail.text);
   ok('…as before when the address is clear', /The total is \$32,100\.00, or \$33,170\.00 with the option\. It is good through /.test(QQ.buildEmail(good, null).text));
   ok('the new words pass the wording check', QQ.scanForbidden(NOTE + ' Total before sales tax').length === 0);
@@ -70,6 +74,7 @@ t.section('What the customer reads');
     return Buffer.from(pdf.output('arraybuffer')).toString('latin1'); };
   const list = draw(MIXED[0]);
   ok('the estimate list\'s PDF', list.includes(NOTE) && /Total before sales tax: \$30,000\.00/.test(list) && /Total with option before sales tax: \$31,000\.00/.test(list) && !GUESS.test(list) && GUESS.test(draw(lead(OH))));
+  ok('…with nothing to sign on it', /nothing to sign yet/.test(list) && !/By signing below|Homeowner signature/.test(list) && /By signing below/.test(draw(lead(OH))) && /Homeowner signature/.test(draw(lead(OH))));
 }
 
 t.section('What is saved');
