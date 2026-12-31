@@ -142,7 +142,7 @@ function buildFunnelRequest(body) {
       const label = own(NOTE_SERVICE_LABEL, body.service);
       if (!label) return bad('Unknown service');
       const stormRule = body.service === 'storm-damage'
-        ? 'This is a storm-damage situation. Do NOT say or imply what insurance will cover or pay, that the homeowner will only pay their deductible, that the claim will be approved, or that Joe takes the claim over in any way — the homeowner files it and it stays theirs. You may say: if they file and the claim is approved, the deductible is theirs to pay and what the claim covers is up to their insurer; Joe documents the damage in a free inspection and meets the adjuster; the claim stays theirs. '
+        ? 'This is a storm-damage situation. Do NOT say or imply what insurance will cover or pay, that the homeowner will only pay their deductible, that the claim will be approved, or that Joe takes the claim over in any way — the homeowner files it and it stays theirs. You may say: if they file and the claim is approved, the deductible is theirs to pay and what the claim covers is up to their insurer; Joe documents the damage in a Free Roof Check and meets the adjuster; the claim stays theirs. '
         : '';
       prompt = 'You are Joe Deal, owner of No Big Deal Home Solutions. NBD serves the Greater Cincinnati metro area — SW Ohio, Northern Kentucky, and SE Indiana. A verified homeowner just completed the instant estimate funnel.\n\n' +
         'Name: ' + firstName + '\n' +
@@ -222,7 +222,7 @@ function buildFunnelRequest(body) {
       prompt = 'You are Joe Deal, owner of No Big Deal Home Solutions, a straight-talking Cincinnati roofer. Write a warm, 2-sentence, no-BS note to ' +
         who + ' who just got a Roof Health Score of ' + Math.round(score) + '/100 (' + bandFor(score) + '). Roof age: ' + (roofAge.v || 'unknown') +
         ', material: ' + (roofType.v || 'unknown') + ', signs: ' + (signs.v.join(', ') || 'none') + ', interior moisture: ' + (moisture.v || 'unknown') +
-        '. Offer a free inspection. Do NOT guarantee any condition, claim approval, or mention any dollar amounts.';
+        '. Offer a Free Roof Check (that is its name). Do NOT guarantee any condition, claim approval, or mention any dollar amounts.';
     } else {
       prompt = 'You are Joe Deal, owner of No Big Deal Home Solutions, a Cincinnati roofer who documents storm damage, writes the estimate, and meets the adjuster on the roof — the homeowner owns and decides their own claim. Write a 2-sentence, warm, no-BS note to ' +
         who + ' who just used your storm-damage self-check. Roof age: ' + (roofAge.v || 'unknown') +

@@ -42,6 +42,7 @@
       kind: 'inspection',
       slug: 'roof-inspection',
       label: 'Free Roof Inspection',
+      nbdLabel: 'Free Roof Check',
       meta: '30 min · At the home',
       blurb: 'The standard first visit — I get on the roof and check everything.'
     },
@@ -87,7 +88,7 @@
       slug: 'roof-inspection-lexington',
       label: 'Lexington & Central KY',
       meta: '30 min · At the home',
-      blurb: 'Same inspection, batched onto Central Kentucky days.'
+      blurb: 'Same visit, batched onto Central Kentucky days.'
     }
   ];
 
@@ -165,12 +166,14 @@
   function options(ctx) {
     var seen = {};
     var out = [];
+    var nbd = isNbdTenant(ctx);
     for (var i = 0; i < KINDS.length; i++) {
       var k = KINDS[i];
+      var label = (nbd && k.nbdLabel) || k.label;
       var url = urlFor(k.kind, ctx);
       if (!url || seen[url]) continue;
       seen[url] = true;
-      out.push({ kind: k.kind, label: k.label, publicLabel: k.publicLabel || k.label, meta: k.meta, blurb: k.blurb, url: url });
+      out.push({ kind: k.kind, label: label, publicLabel: k.publicLabel || label, meta: k.meta, blurb: k.blurb, url: url });
     }
     return out;
   }
