@@ -247,6 +247,37 @@ const w = boot(true);
   ok('the line-item builder will not take it at starter prices', res.warnings.some((x) => /say who hangs it and price it in Job Templates/.test(x)) && !JSON.stringify(res.entries || []).match(/GTR/));
   const offers = w.JobTemplates.upgradeOffers(go(w, entry(w, K5), at(150, 1)), {}).map((x) => x.id);
   ok('the old one-price Alu-Rex upgrade is not offered beside the two guards', offers.indexOf('alurex') === -1);
+  {
+    // The two guards in the Upgrades list, for new gutters the company's own crew hangs (2026-12-31).
+    const U = (win) => { ['upgrade-library.js', 'upgrade-pricing.js'].forEach((f) => new Function('window', read(f))(win)); return win.NBDUpgrades; };   // eslint-disable-line no-new-func
+    const TWO = ['alurex_trex', 'alurex_double_pro'], CLEAN = 'jt_gr_clean_1story', own = (win) => go(win, entry(win, K5, { who: OWN }), at(150, 1));
+    const list = (win, r) => { const m = {}; win.JobTemplates.upgradeOffers(r, {}).forEach((x) => { m[x.id] = x; }); return m; };
+    const on2 = boot(true), off2 = boot(false), none2 = boot(true, { sell: { gutter5Lf: 11 }, cost: {}, rules: {} });
+    [on2, off2, none2].forEach(U);
+    const a = list(on2, own(on2));
+    ok('upgrades: both guards at the company\'s own prices, in place of the one-price guard', !a.alurex && a.alurex_trex.unitCents === SELL.trexLf * 100 && a.alurex_double_pro.unitCents === SELL.doubleProLf * 100 && TWO.every((i) => a[i].state === 'available' && a[i].qty === 150 && !a[i].picked), a);
+    const G = on2.NBDGutterSubPlus.GUARD;
+    ok('upgrades: each guard has its own name and warranty words, whole', a.alurex_trex.name === G.trex.name && a.alurex_trex.warrantyLine === G.trex.warranty && a.alurex_double_pro.name === G.doublePro.name && a.alurex_double_pro.warrantyLine === G.doublePro.warranty);
+    const r = own(on2), pay = on2.JobTemplates.buildEstimatePayload(r, { name: 'ZZ Test' });
+    TWO.forEach((id, n) => {
+      const up = on2.JobTemplates.applyUpgrades(pay, r, { picks: [id] }), row = (up.payload.rows || []).find((x) => x.upgradeId === id);
+      ok('upgrades: ' + id + ' is priced at its feet and saved with its warranty', !up.errors.length && row && row.retailTotal === 150 * [SELL.trexLf, SELL.doubleProLf][n] && row.upgradeWarranty === [G.trex, G.doublePro][n].warranty, up.errors);
+    });
+    ok('upgrades: only one guard on a gutter', on2.JobTemplates.applyUpgrades(pay, r, { picks: TWO }).errors.length > 0 && on2.JobTemplates.applyUpgrades(pay, r, { picks: ['alurex_trex', 'amerimax_lockin_mesh'] }).errors.length > 0);
+    ok('upgrades: the old one cannot be picked on new gutters any more', on2.JobTemplates.applyUpgrades(pay, r, { picks: ['alurex'] }).errors.length > 0);
+    const b = list(none2, own(none2));
+    ok('upgrades: a guard with no price of its own asks for one, never the old price', !b.alurex && TWO.every((i) => b[i].state === 'needs_price' && b[i].unitCents === null) && none2.JobTemplates.applyUpgrades(none2.JobTemplates.buildEstimatePayload(own(none2), {}), own(none2), { picks: ['alurex_trex'] }).errors.length > 0, b);
+    ok('upgrades: a hired crew\'s job keeps the guards on its own lines only', TWO.concat('alurex').every((i) => !list(on2, go(on2, entry(on2, K5), at(150, 1)))[i]));
+    ok('upgrades: existing gutters keep the guard made for them', list(on2, go(on2, CLEAN)).alurex.unitCents === list(off2, go(off2, CLEAN)).alurex.unitCents && TWO.every((i) => !list(on2, go(on2, CLEAN))[i]));
+    ok('upgrades: switch off, the list is as it was', JSON.stringify(list(off2, go(off2, { templateId: K5 }))) === (() => { const g = boot(false); U(g); delete g.NBDGutterSubPlus; return JSON.stringify(list(g, go(g, { templateId: K5 }))); })() && !!list(off2, go(off2, { templateId: K5 })).alurex);
+    on2._companyProfile = { pricing: Object.assign({}, OLD, { upgradePrices: { alurex: { cents: 700, enabled: true, installerName: 'Acme Gutter Co' } } }) };
+    const c = list(on2, own(on2));
+    ok('upgrades: the saved installer name is used, and the old saved price is not', TWO.every((i) => /Acme Gutter Co/.test(c[i].installerLine)) && c.alurex_trex.unitCents === SELL.trexLf * 100);
+    on2._companyProfile = { pricing: Object.assign({}, OLD, { upgradePrices: { alurex: { cents: null, enabled: false } } }) };
+    ok('upgrades: Alu-Rex turned off in Settings turns both off', TWO.every((i) => list(on2, own(on2))[i].state === 'hidden'));
+    const kept = require('../functions/deal-choices.js').cleanChoices({ addOns: [{ id: 'alurex_trex', code: 'UPG LG-TRX', name: G.trex.name, warranty: G.trex.warranty, qty: 10, unit: 'LF', unitCents: 600, cents: 6000 }] });
+    ok('the deal page keeps the whole T-Rex warranty, limits included', kept.addOns[0].warranty === G.trex.warranty, kept);
+  }
   vm.runInNewContext(read('company-prices.js'), { window: w, document: w.document, console });
   ok('the repair price list leaves the added lines out', !w.NBDCompanyPrices.linesFrom(w.JobTemplates.list()).some((l) => /-910\d$/.test(l.key)));
 

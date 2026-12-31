@@ -2233,7 +2233,7 @@
     const offers = U.offeredFor(ctx.templateIds, ctx, tenantUpgradeSettings().overrides);
     // A full gutter job picks its size and its Alu-Rex guard on its own lines, at their own prices.
     const own = resolved.gutterSubPlus && resolved.gutterSubPlus.templates.length;
-    return own ? offers.filter(o => o.id !== 'alurex' && o.id !== 'downspout_3x4_step_up') : offers;
+    return own ? offers.filter(o => !/^alurex/.test(o.id) && o.id !== 'downspout_3x4_step_up') : offers;
   }
 
   function upgradePickList(up) {
