@@ -760,6 +760,7 @@
     off.forEach(function (f) { f(); });
     off = [];
     clearTimeout(timer);
+    clearTimeout(early);
     Object.keys(tapes).forEach(function (k) { URL.revokeObjectURL(tapes[k]); });
     tapes = {};
     timer = 0; ctx = null; box = null; cur = ''; items = [];
