@@ -1159,6 +1159,7 @@
     "calendar-lost-leads-readers-2026-12-16.test.js",
     "calendar-feed-week-only-2026-12-16.test.js",
     "sms-optout-key.test.js",
+    "written-report-free-2026-12-31.test.js",
     "sms-stop-intent-2026-10-05.test.js",
     "sms-keyword-replies-2026-10-13.test.js",
     "price-logic-materials-2026-11.test.js",
