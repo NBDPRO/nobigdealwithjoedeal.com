@@ -376,6 +376,7 @@
       'js/gutter-sub-plus.js?v=1', // full gutter jobs (J-133): job-templates.js asks it while its flag is on
       'js/job-templates-data.js?v=30',
       'js/job-templates-shared.js?v=2',
+      'js/repair-prices.js?v=1', // repairs at one price for the whole job (J-136): job-templates.js asks it while its flag is on
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=61',

@@ -85,6 +85,14 @@
         out.push({ key: jtKey(t.id, MIN_SLOT), templateId: t.id, templateName: t.name || t.id,
           name: 'Smallest total for this job', unit: 'JOB', preset: null, floor: Number(t.minJobCharge) || 0, ownPrice: true, adder: false });
       }
+      // A repair that can be sold at one price for the whole job (repair-prices.js), while its switch is on.
+      const R = window.NBDRepairPrices;
+      if (R && !presetOnly && R.on() && R.JOBS[t.id]) {
+        out.push({ key: jtKey(t.id, R.SLOT), templateId: t.id, templateName: t.name || t.id,
+          name: 'Price for the whole job', unit: 'JOB', preset: null, ownPrice: true, adder: false });
+        out.push({ key: jtKey(t.id, R.MORE), templateId: t.id, templateName: t.name || t.id,
+          name: 'Each extra ' + R.JOBS[t.id].one + ' on a bigger job', unit: 'EA', preset: null, ownPrice: true, adder: false });
+      }
     });
     return out;
   }

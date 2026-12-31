@@ -130,6 +130,10 @@
     margin-bottom: var(--nbd-space-2);
     font-weight: 700;
   }
+  /* A pale emoji (💬 📄 📨) at 10px was nearly invisible on a white card. */
+  .card-label .ci { font-size: 15px; letter-spacing: 0; vertical-align: -1px; filter: drop-shadow(0 0 .5px rgba(26,48,87,.95)) drop-shadow(0 0 .5px rgba(26,48,87,.6)); }
+  #livePill { transition: opacity .5s; }
+  @media (max-width: 767px) { #livePill.live-quiet { opacity: 0; } }
   .card-title {
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-xl);
@@ -248,10 +252,11 @@
     padding: var(--nbd-space-3); border: 1px solid var(--nbd-line); border-radius: var(--nbd-radius-md);
     background: var(--nbd-bg-sunken);
   }
-  .doc-info { min-width: 0; }
+  .doc-info { flex: 1; min-width: 0; }
+  @media (max-width: 420px) { .doc-row { flex-wrap: wrap; } .doc-info { flex-basis: 100%; } .doc-row .btn { flex: 1; text-align: center; } }
   .doc-name {
     font-weight: 700; color: var(--nbd-ink); font-size: var(--nbd-text-sm);
-    overflow-wrap: anywhere;   /* the whole name, on as many lines as it takes */
+    overflow-wrap: break-word;   /* the whole name, on as many lines as it takes; words stay whole (portal.js breakable) */
   }
   .doc-meta { font-size: var(--nbd-text-xs); color: var(--nbd-ink-subtle); margin-top: 2px; }
   .doc-row .btn { flex-shrink: 0; }
@@ -324,7 +329,12 @@
   .ph-more { width: 100%; margin-top: var(--nbd-space-3); }
   .ph-more[hidden] { display: none; }
   .ph-tile:hover { transform: translateY(-1px); box-shadow: var(--nbd-shadow-md); }
+  .ph-missing { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 64px; padding: 8px; text-align: center; font-size: 12px; color: var(--nbd-muted, #5b6472); }
   .ph-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+
+  .pv-clip { margin: var(--nbd-space-3) 0 0; }
+  .pv-clip video { display: block; width: 100%; max-height: 70vh; border-radius: var(--nbd-radius-md); background: #000; }
+  .pv-clip figcaption { margin-top: var(--nbd-space-2); font-size: 13px; color: var(--nbd-ink-muted, inherit); }
 
   /* Phase 5: Phase tabs + location filter chips above the gallery */
   .ph-tabs {

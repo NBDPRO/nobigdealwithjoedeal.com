@@ -3579,7 +3579,7 @@
       if (before.some(s => one(s.code) === one(e.code))) { skipped++; return; }   // the same job under its other line
       if (hadDumpster && typedQty(e) && sizes.indexOf(e.code) !== -1) { skipped++; return; }   // one dumpster on the job
       existing[e.code] = true;
-      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
+      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}, e.savedCost ? { savedCost: e.savedCost } : {}));
       added++;
     });
     if (wasEmpty) {
@@ -4581,6 +4581,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
+      stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
       // mode — the same test that puts the KY notices on the contract
@@ -4854,8 +4855,8 @@
     }
     const selected = new Set((state.photos || []).map(p => p.id || p.url));
     if (hint) hint.textContent = (state.photos || []).length
-      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation, printed quote, and shared link.')
-      : 'Tap photos to include them on this estimate — they show in the homeowner presentation, the printed quote, and the shared link.';
+      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation and printed quote, and the shared link for each photo you’ve shared with the customer.')
+      : 'Tap photos to include them on this estimate — they show in the homeowner presentation and the printed quote, and in the shared link once the photo is shared with the customer.';
     grid.innerHTML = photos.map(p => {
       const on = selected.has(p.id) || selected.has(p.url);
       return '<button type="button" data-action="toggle-photo" data-arg="' + escP(p.id) + '"' +
@@ -6257,6 +6258,19 @@
     const typed = ['name', 'address', 'phone', 'email', 'leadId'].some((k) => String(c[k] || '').trim());
     return (opts.leadId && !typed && !work.wasSaved) ? opts.leadId : null;
   }
+  // The unsaved work names a customer, and it is not the one this open is for
+  // (J-135 A8, 2026-12-30). A typed name or address that fits the caller's
+  // customer is not somebody else's. Without the caller's record: only a link says so.
+  function _isSomeoneElses(work, opts) {
+    const c = (work.draft && work.draft.customer) || {};
+    if (!opts.leadId || opts.keptDraftId || !_unsavedLabel(work.draft)) return false;
+    if (c.leadId) return c.leadId !== opts.leadId;
+    const L = _custMod();
+    const lead = L && (window._leads || []).find((l) => l && l.id === opts.leadId);
+    if (!lead) return false;
+    const same = (a, b) => { const n = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); return !!n(a) && n(a) === n(b); };
+    return !(same(c.name, L.displayName(lead)) || same(c.address, L.displayAddress(lead)));
+  }
   function _leadWords(id) {
     const L = _custMod();
     const lead = (window._leads || []).find((l) => l && l.id === id);
@@ -6335,6 +6349,13 @@
   // for this same customer, or with no customer named, stays open; anything
   // else is kept as a draft and the new estimate starts.
   function _askAboutWork(work, opts, startNew) {
+    // Opened for one customer: another customer's unsaved estimate is put away
+    // as a draft and said so, never offered to carry on with. (Until 2026-12-30
+    // the question came up over a blank builder: no customer, Insurance on.)
+    if (_isSomeoneElses(work, opts)) {
+      _settleWork(work, opts, 'new', () => startNew(false), work.kind === 'stored');
+      return;
+    }
     const L = _linkMod();
     if (!L || typeof L.ask !== 'function') {
       const lead = (state.customer && state.customer.leadId) || state.leadId || null;
@@ -7340,7 +7361,7 @@
   // fixedRetailTagOf.
   function _fixedRetailTagOf(line) {
     const v = line ? line.fixedRetail : null;
-    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? { fixedRetail: Number(v) } : {};
+    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? Object.assign({ fixedRetail: Number(v) }, line.inRepair ? { inRepair: line.inRepair } : {}) : {};
   }
 
   function _savedRowsOf(estimate, state) {
@@ -7782,7 +7803,8 @@
         : Number(r.total) || 0,
       retailTotal: n(r.retailTotal),
       codeRefs: {},
-    }, _isUpgradeRow(r) ? Object.assign({
+      // A whole-job repair and the parts in it keep their price through a save with no edit (repair-prices.js).
+    }, r.inRepair || /^JT .*-9001$/.test(r.code) ? _fixedRetailTagOf(r) : {}, _isUpgradeRow(r) ? Object.assign({
       // An upgrade row replays at its face unit price (a re-save would
       // otherwise rebuild its rate from the null cost split as $0.00) and
       // keeps its tag, so the re-saved row is still an upgrade on the next
@@ -10110,6 +10132,7 @@
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan: state.constructionLoan === true,
+      depositStamp: estimate.depositPlan || null,
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,

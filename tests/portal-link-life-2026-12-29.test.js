@@ -102,11 +102,18 @@ const move = async (before, after) => { W.docs['leads/pat'] = after; await MOMEN
   ok('nothing is rewritten for a few days', next({ expiresAt: ahead(176), floorAt: ahead(20) }, lead()) === null);
   ok('flag off: nothing moves out; one already made longer is still brought back', next({}, lead(), false) === null && next(long, lead(), false) === null && days(next(long, lead({ stage: 'lost' }), false)) === 20);
 
-  section('Off: exactly as today');
+  section('Off: one link, and it lasts the days it was asked for (J-127 item 4, 2026-12-30)');
   flag(false);
   world(lead(), { [A]: tok() });
   let out = await ask();
-  ok('each tap makes another 30-day link', links() === 2 && out.token !== A && left(at(out.expiresAt)) === 30 && !('floorAt' in T(out.token)));
+  ok('asking again gives the link the customer already has, good for 30 days from now', out.token === A && links() === 1 && left(at(out.expiresAt)) === 30 && left(T(A).expiresAt) === 30 && !('floorAt' in T(A)));
+  world(lead(), { [A]: tok({ expiresAt: ahead(60) }) });
+  out = await ask();
+  ok('one already good for longer is never cut short', out.token === A && left(T(A).expiresAt) === 60);
+  world(lead(), { [A]: tok({ revokedAt: ago(1), expiresAt: ago(1) }) }); const dead = JSON.stringify(T(A));
+  out = await ask();
+  ok('one that was turned off stays off: a new link is made', out.token !== A && links() === 2 && JSON.stringify(T(A)) === dead);
+  world(lead(), { [A]: tok() });
   await openPage(A);
   ok('opening one counts the open and moves nothing', T(A).uses === 4 && left(T(A).expiresAt) === 20 && !('floorAt' in T(A)));
   W.reads = 0; await move(lead(), lead({ stage: 'closed' }));

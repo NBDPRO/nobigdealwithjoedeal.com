@@ -68,6 +68,16 @@ async function findJob(args, key, d) {
 
 async function leadById(leads, id) { return L.activeLeads(leads).filter((l) => l.id === String(id || ''))[0] || null; }
 
+/** May this customer have a cash draft right now? Their record and every one of their jobs, read fresh. → a reason, or '' */
+async function customerProblem(lead, d) {
+  let jobs = null;
+  if (lead) {
+    try { jobs = (await d.db().collection('leads').doc(lead.id).collection('jobs').get()).docs.map((x) => Object.assign({ id: x.id }, x.data())); }
+    catch (e) { logger.warn('[draftEstimate] jobs not read', { msg: e && e.message }); }
+  }
+  return E.leadProblem(lead, !!lead && StageRoles.isLost(lead), jobs);
+}
+
 async function draftEstimate(args, key, d) {
   // The schema is what a bot is told; this is what is enforced.
   const extra = Object.keys(args).filter((k) => ['work', 'lead_id', 'draft_id', 'roof', 'measured_by', 'note'].indexOf(k) === -1);
@@ -90,7 +100,7 @@ async function draftEstimate(args, key, d) {
     if (args.lead_id !== undefined && args.lead_id !== cur.leadId) return L.toolErr('That draft belongs to another lead. A draft cannot be moved.');
   } else if (typeof args.lead_id !== 'string' || !args.lead_id) return L.toolErr('lead_id is required for a new draft.');
   const lead = await leadById(await d.companyLeads(company), cur ? cur.leadId : args.lead_id);
-  const no = E.leadProblem(lead, !!lead && StageRoles.isLost(lead));
+  const no = await customerProblem(lead, d);
   if (no) return L.toolErr(no);
   const wording = L.claimWordingProblem(E.clean(args.note, 500));
   if (wording) return L.toolErr(wording);
@@ -137,7 +147,7 @@ async function draftPdf(args, key, d) {
   const why = E.draftProblem(cur, key.companyId, key.botId);
   if (why) return L.toolErr(why);
   const lead = await leadById(await d.companyLeads(key.companyId), cur.leadId);
-  const no = E.leadProblem(lead, !!lead && StageRoles.isLost(lead));
+  const no = await customerProblem(lead, d);
   if (no) return L.toolErr(no);
   // Priced again, so a PDF never shows a number the saved draft does not.
   const p = await price(key, lead, {}, cur.estimate.inputs, d);
