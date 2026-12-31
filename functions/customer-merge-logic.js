@@ -113,6 +113,26 @@ function repointPatch(doc, keepId, dupId, jobMap, name) {
   return patch;
 }
 
+/**
+ * Who went on the other record's jobs and what they earned (companies/{id}/jobCrewPay, 2026-12-31), copied onto the job each
+ * became. Its expenses move over, so without this the pay would be on one customer and the payment on the other.
+ * recs = [{ id, leadId, jobId, … }], jobs = jobsToCopy(...). One saved before the customer had job ids is their first job's.
+ * → [{ id, data }] under the record kept; the other record's own copy stays where it is, with that record in the trash.
+ */
+function crewPayToCopy(recs, jobs, keepId, dupId) {
+  const at = (j) => { const c = j.data.createdAt; return (c && c.toMillis ? c.toMillis() : +new Date(c || 0)) || 0; };
+  const list = (jobs || []).slice().sort((a, b) => at(a) - at(b)), first = list[0];
+  const out = {};
+  (recs || []).slice().sort((a, b) => (a.jobId ? 1 : 0) - (b.jobId ? 1 : 0)).forEach((r) => {
+    const to = list.find((j) => j.from === r.jobId) || first;
+    if (!to || r.leadId !== dupId) return;
+    const data = Object.assign({}, r, { leadId: keepId, jobId: to.id, mergedFromLeadId: dupId });
+    delete data.id;
+    out[keepId + '__' + to.id] = data;
+  });
+  return Object.keys(out).map((id) => ({ id, data: out[id] }));
+}
+
 /** What a copied subcollection doc gains: where it came from, and (a documents row) whose folder its files are in. */
 function copyPatch(name, doc, dupId) {
   const patch = { mergedFromLeadId: dupId };
@@ -131,5 +151,5 @@ function docInTenant(doc, companyId) {
 module.exports = {
   FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS,
   PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
-  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant,
+  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, crewPayToCopy, copyPatch, docInTenant,
 };

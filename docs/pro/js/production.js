@@ -812,6 +812,7 @@
   const crewBook = (use, off) => (window.NBDFlags?.enabled('jobCrewPay') ? window.ScriptLoader.load('/pro/js/job-crew-pay-book.js?v=1').then(() => use(window.NBDCrewPayBook)) : Promise.resolve(off));
   // What a profit screen read, plus pay still owed to the crew. It rejects when that can't be read: never "nothing owed".
   const crewCosts = (byLead) => crewBook((b) => b.add(byLead), byLead);
+  const jobClosed = (leadId, stage, jobId) => { crewBook((b) => b.closed(leadId, stage, jobId)).catch(() => {}); };
   const crewOwed = (expenses) => crewBook((b) => b.owed(expenses), {});
 
   // ═══ stage moves (stage-write.js) ════════════════════════════════════
@@ -830,7 +831,7 @@
   async function onStageChange(leadId, oldStage, newStage) {
     try {
       if (!leadId || !P()) return;
-      crewBook((b) => b.closed(leadId, newStage)).catch(() => {});
+      jobClosed(leadId, newStage);
       if (newStage === 'final_photos') {
         const n = await afterPhotoCount(leadId);
         const w = n >= 0 ? P().finalPhotosWarning(newStage, n) : '';
@@ -967,13 +968,15 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
+  // A figure drawn before the flags arrived knew nothing of pay still owed: have it read again.
+  window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags?.enabled('jobCrewPay')) window.dispatchEvent(new CustomEvent('nbd:crew-pay-saved')); });
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
-    openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange, crewCosts, crewOwed,
+    openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange, crewCosts, crewOwed, jobClosed,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };
 })();

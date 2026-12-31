@@ -34,7 +34,7 @@ function open(o) {
   const w = {
     console: { log() {}, warn() {} }, setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, parseInt, parseFloat, isFinite, isNaN,
     document: { body: el(), activeElement: null, getElementById: (id) => byId[id] || null, createElement: el, querySelector: () => null, addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); } },
-    navigator: st.navigator || { onLine: true }, location: { hash: st.hash || '' }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent(e) { calls.events.push(e.type); }, addEventListener: (t, f) => { winOn[t] = f; },
+    navigator: st.navigator || { onLine: true }, location: { hash: st.hash || '', search: st.search || '' }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent(e) { calls.events.push(e.type); }, addEventListener: (t, f) => { winOn[t] = f; },
     _userClaims: st.claims, auth: { currentUser: { uid: st.uid } }, NBDFlags: { enabled: (f) => f === 'jobCrewPay' && st.flag }, db: 'db', _focusJobId: st.focus || null, _leads: [],
     NBDProduction: { _state: { leadId: 'birch', lead: { id: 'birch', firstName: 'Pat', lastName: 'Sample', stage: st.stage, activeJobId: 'j1', jobValue: 2000 } }, subs: () => st.roster.slice(), loadSubs: async () => {}, saveSub: async (s) => { st.roster.push({ id: 'new1', name: s.name }); } },
     NBDProductionLogic: { COMMITTED: ['crew_scheduled'], jobRange: () => (st.end ? { start: st.start, end: st.end } : null) },
@@ -96,8 +96,11 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   ok('and stops asking', !/jcp-ask/.test(p.html()));
 
   console.log('C. after the job, as planned');
-  p = await open({ store: p.store, hash: '#crew-pay' });
+  p = await open({ store: p.store, hash: '#crew-pay-did', search: '?id=birch&job=j1' });
   ok('coming from Home, the question is already open', /Went as planned, and everyone’s paid\?/.test(p.text()));
+  ok('a link to another of their jobs opens nothing until that job is on the page', !/Went as planned/.test((await open({ store: p.store, hash: '#crew-pay-did', search: '?id=birch&job=j2' })).text()));
+  const second = await open({ store: {}, focus: 'j2', hash: '#crew-pay-did', search: '?id=birch&job=j2' });
+  ok('and then opens on that job, though it isn’t the current one', /Who went, and what did you pay\?/.test(second.text()) && !!second.byId.jcpOverlay);
   p = await open({ store: p.store });
   ok('it asks who went, and shows no profit yet', /Who went, and what did you pay\?/.test(p.text()) && /Labor is missing/.test(p.text()) && !/Left after/.test(p.text()));
   await p.tap('did'); await p.set('as-planned', 0, 'zelle');

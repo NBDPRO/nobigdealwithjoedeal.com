@@ -198,15 +198,16 @@
       + '<div class="pr-msg" aria-live="polite">' + esc(S.said) + '</div>';
     if (root.NBDProofPhotos) root.NBDProofPhotos.hydrate(el);
     // Home's "Answer" and the line shown when a job is finished come here (job-crew-pay-book.js).
-    if (S.state === 'ready' && root.location.hash === '#crew-pay' && !S.came) { S.came = true; askNow(); }
+    const from = /^#crew-pay-(did|plan)$/.exec(root.location.hash || ''), want = /[?&]job=([^&]+)/.exec(root.location.search || '');
+    // The link can name another of their jobs: wait until that one is on the page, so an answer never lands on the wrong job.
+    if (S.state === 'ready' && from && !S.came && (!want || decodeURIComponent(want[1]) === jobNow().jobId)) { S.came = true; askNow(from[1]); }
   }
-  /** Bring the panel up and open whichever question is waiting. */
-  function askNow() {
+  /** Bring the panel up and open the question, unless it has been answered since. */
+  function askNow(mode) {
     const el = $('jobCrewPay');
     if (!el || el.hidden || S.sheet || S.busy || S.state !== 'ready') return;
     if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
-    const d = L().dueOf(S.rec, jobNow(), now());
-    if (d.ask) openSheet(d.ask === 'after' ? 'did' : 'plan');
+    if (!(S.rec || {})[mode + 'State']) openSheet(mode);
   }
 
   async function load() {
@@ -268,7 +269,7 @@
     const s = stand().people.find((p) => p.subId === L().whoIs({ supplier: sub.name, subId: sub.id }, roster()) || p.subId === sub.id), known = S.people[sub.id] || {};
     return Object.assign(line ? L().formOf(line) : L().blankForm(sub, known, S.rates, jobNow().squares), {
       went: '1', how: '', now: '', date: now().today, checkNo: '', card: '', payNote: '', files: [], label: known.label || '', known: known,
-      paidCents: s ? s.paidCents : 0, owedCents: s ? s.owedCents : 0, theirs: !!s && s.payments.some((e) => e.userId !== uid()), stop: L().insuranceStop(sub, jobNow().end, now().today),
+      paidCents: s ? s.paidCents : 0, backCents: s ? s.backCents : 0, owedCents: s ? s.owedCents : 0, theirs: !!s && s.payments.some((e) => e.userId !== uid()), stop: L().insuranceStop(sub, jobNow().end, now().today),
     }, extra);
   }
   function openSheet(mode) {
@@ -279,7 +280,7 @@
     paint();
   }
   /** What is still owed to this line as it is typed now. */
-  const owes = (f) => { if (S.sheet.mode === 'pay') return f.owedCents; const c = L().cleanLine(f); return c.line ? Math.max(0, c.line.payCents - f.paidCents) : 0; };
+  const owes = (f) => { if (S.sheet.mode === 'pay') return f.owedCents; const c = L().cleanLine(f); return c.line ? Math.max(0, c.line.payCents - f.paidCents - f.backCents) : 0; };
   const setHow = (f, how) => { f.how = how; f.dup = null; f.same = null; f.sure = false; if (how && !f.typed) f.now = L().money(owes(f)); };
 
   async function addNew() {
@@ -328,6 +329,7 @@
       err('That didn’t save. Nothing was changed. Check your signal and try again.');
       return false;
     }
+    // The profit figures on this page and any other open screen read again.
     try { root.dispatchEvent(new CustomEvent('nbd:crew-pay-saved', { detail: { leadId: c.leadId } })); } catch (e) { /* the other screens read again when opened */ }
     if (S.key === key) await load();
     return true;
@@ -361,7 +363,7 @@
     pays.forEach((f) => {
       if (f.sure || f.same) return;
       const s = people0.find((p) => p.subId === L().whoIs({ supplier: f.name, subId: f.subId }, roster()));
-      if (s) { f.paidCents = s.paidCents; f.owedCents = s.owedCents; }
+      if (s) { f.paidCents = s.paidCents; f.backCents = s.backCents; f.owedCents = s.owedCents; }
       const hit = L().alreadyThere({ rows: rows, roster: roster(), subId: f.subId, name: f.name, cents: L().cents(f.now), date: f.date, owedCents: owes(f) });
       if (!hit) return;
       const lead = hit.leadId && hit.leadId !== cp().leadId ? (root._leads || []).find((x) => x && x.id === hit.leadId) : null;

@@ -603,6 +603,7 @@ async function _sendWaitingJobMove(m) {
     _asOf(payload, m.at);
     tx.update(jobRef, payload);
   });
+  window.NBDProduction?.jobClosed?.(m.leadId, m.to, m.jobId);
   return { historyEvent, enteredWon: false };
 }
 

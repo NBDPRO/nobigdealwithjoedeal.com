@@ -45,6 +45,9 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   ok('someone else’s customer is untouched', L.withCrewRows({ oak: [cost({ leadId: 'oak' })] }, [r], ROSTER).oak.length === 1);
   ok('the rows can’t pass for a payment or a saved cost', withRec(r, []).every((e) => e.crewPay && !e.id && !e.userId && !e.paymentMethod && !e.date));
 
+  ok('a guess already logged for the labor isn’t counted on top of what is owed', profit(withRec(went({}, line('marco', 100000)), [materials, cost({ estimated: true, subId: null, supplier: 'Guess', amountCents: 100000 })])).costCents === 150000 && profit(withRec(went({}, line('marco', 100000)), [materials, cost({ estimated: true, subId: null, supplier: 'Guess', amountCents: 40000 })])).costCents === 150000);
+  ok('money they gave back lowers the cost and is not owed again', profit(withRec(went({}, line('marco', 20000)), [materials, cost(), cost({ entryType: 'credit', amountCents: 5000 })])).costCents === 65000);
+
   console.log('B. a customer with two jobs');
   const two = [went({ id: 'birch__j1', jobId: 'j1' }, line('marco', 20000)), went({ id: 'birch__j2', jobId: 'j2' }, line('marco', 30000))];
   let rows = withRec(two, [cost({ jobId: 'j1' })], ['j1', 'j2']).filter((e) => e.crewPay);
@@ -53,10 +56,24 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   ok('an answer saved before they had job ids is the first job’s', withRec([went({}, line('marco', 20000))], [cost({ jobId: 'j2' })], ['j1', 'j2']).filter((e) => e.crewPay).map((e) => e.jobId + e.amountCents).join() === 'j120000');
   ok('"just me" on one of two jobs doesn’t speak for the other', !withRec([rec({ id: 'birch__j2', jobId: 'j2', didState: 'none' })], [], ['j1', 'j2']).length);
 
+  ok('their job list couldn’t be read: one job’s payment still doesn’t settle the other', withRec(two, [cost({ jobId: 'j1' })]).filter((e) => e.crewPay).map((e) => e.jobId + e.amountCents).join() === 'j230000');
+
   console.log('C. the close-out list on the customer page');
   const check = (rs) => CO.costsCheck({ costAudit: {} }, { costs: rs, collectedCents: 200000 });
   ok('owed pay is a logged labor cost there too', check(withRec(r, [materials, cost()])).costCents === 100000 && check(withRec(r, [materials])).missing.length === 0);
   ok('and an unanswered plan keeps it open', check(withRec(rec({ planState: 'people', plan: [line('marco', 20000)] }), [materials, cost()])).missing.join() === 'sub' && check(withRec(rec({ didState: 'none' }), [materials])).missing.length === 0);
+
+  const panel = async (lead, rows, crewCosts) => {
+    const el = { innerHTML: '' }, w = { console, Math, Object, Promise, Number, String, Date, parseFloat, parseInt, document: { getElementById: () => el, addEventListener() {} }, addEventListener() {}, _leads: [Object.assign({ id: 'birch', jobValue: 10000 }, lead)], db: 1, _user: { uid: 'co-a' }, _userClaims: {},
+      collection: () => 1, query: () => 1, where: () => 1, getDocs: async () => ({ docs: rows.map((r) => ({ data: () => r })) }), NBDProduction: { crewCosts: crewCosts } };
+    w.window = w; vm.createContext(w); vm.runInContext(read('docs/pro/js/profit-tracker.js'), w); w.ProfitTracker.renderCostPanel('x', 'birch'); await settle();
+    return el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const owe = async (b) => ({ birch: b.birch.concat({ crewPay: 'owed', category: 'subcontractor', costType: 'direct', amountCents: 50000, taxCents: 0 }) }), bill = cost({ category: 'materials', amountCents: 600000 });
+  ok('the customer page’s cost panel says how much of it is still owed', /35% margin/.test(await panel({}, [bill], owe)) && /\$500 of it pay you still owe/.test(await panel({}, [bill], owe)));
+  ok('costs typed by hand are kept, with labor added only when its box is empty', /30% margin/.test(await panel({ materialCost: 5000, laborCost: 2000 }, [], owe)) && /45% margin/.test(await panel({ materialCost: 5000 }, [], owe)));
+  const unread = await panel({ laborCost: 500 }, [bill], () => Promise.reject(new Error('no')));
+  ok('pay owed couldn’t be read: it says so and shows no margin', /didn’t load, so no margin is shown/.test(unread) && !/% margin/.test(unread));
 
   console.log('D. what Home asks');
   const now = { today: '2026-12-31', hour: 9 };
@@ -71,7 +88,7 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   ok('a lost job is never asked about', asks(job({ lost: true })) === '');
   ok('who went comes first, the oldest on top', L.homeAsks([job({ leadId: 'a', start: '2026-12-31', end: '2027-01-02' }), job({ leadId: 'b' }), job({ leadId: 'c', end: '2026-12-22' })], [], () => [], now).map((a) => a.leadId).join() === 'c,b,a');
   const bad = B.homeHtml([{ ask: 'after', leadId: 'x"y', jobId: 'j 1', name: '<img src=x>', day: '2026-12-30', skips: 2 }], false, false, '');
-  ok('names are escaped and the link is whole', !/<img/.test(bad) && /customer\.html\?id=x%22y&amp;job=j%201#crew-pay/.test(bad) && /You put this off 2 times/.test(bad));
+  ok('names are escaped and the link is whole', !/<img/.test(bad) && /customer\.html\?id=x%22y&amp;job=j%201#crew-pay-did/.test(bad) && /You put this off 2 times/.test(bad));
   ok('no inline handler, style or script, and no pay amount on Home', !/\son\w+=|style=|<script|\$\d/i.test(bad));
 
   console.log('E. on the page');
@@ -101,6 +118,10 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   ok('a manager’s screen reads none of it', (await g.P.crewCosts(by)) === by && g.calls.reads === 0);
   g = await page({ fail: 'permission-denied', uid: 'x', claims: { role: 'company_admin', companyId: 'co-a' } });
   ok('an admin the rules refuse: the costs as they were', (await g.P.crewCosts(by)).birch.length === 1);
+  g = await page({ recs: [r, went({ id: 'gone__j9', leadId: 'gone', jobId: 'j9' }, line('marco', 100))] });
+  g.w.NBDJobs = { forLead: () => [], loadLead: async () => { throw Object.assign(new Error('no'), { code: 'permission-denied' }); } };
+  ok('a customer who was deleted for good doesn’t hide what is owed on the others', (await g.P.crewCosts(by)).birch.length === 3);
+  ok('no expenses at all: nobody is called unpaid', Object.keys(await g.P.crewOwed([])).length === 0);
   g = await page({ fail: 'unavailable' });
   ok('no signal: it fails out loud, never "nothing owed"', await g.P.crewCosts(by).then(() => false, () => true));
 
@@ -116,11 +137,16 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
 
   g = await page({ leads: [Object.assign({}, lead, { scheduledDate: '' })] });
   await g.P.crewCosts({}); await g.w.NBDCrewPayBook.closed('birch', 'closed'); await settle();
-  ok('a job moved to finished: one line asks, with a way to say not now', /Pat Sample<\/b> is finished/.test(g.byId.bar.innerHTML) && /#crew-pay/.test(g.byId.bar.innerHTML) && /Not now/.test(g.byId.bar.innerHTML));
+  ok('a job moved to finished: one line asks, with a way to say not now', /Pat Sample<\/b> is finished/.test(g.byId.bar.innerHTML) && /#crew-pay-did/.test(g.byId.bar.innerHTML) && /Not now/.test(g.byId.bar.innerHTML));
   await g.tap('not-now'); ok('Not now takes it away and saves nothing', !g.byId.bar && g.calls.sets.length === 0);
   await g.w.NBDCrewPayBook.closed('birch', 'contract_signed'); ok('any other move asks nothing', !g.byId.bar);
   g = await page({ leads: [lead], recs: [r] });
   await g.P.crewCosts({}); await g.w.NBDCrewPayBook.closed('birch', 'closed'); ok('and nothing once it is answered', !g.byId.bar);
+
+  g = await page({ leads: [lead] });
+  g.w.NBDJobs = { recordsFor: (ls) => ls.concat(Object.assign({}, lead, { _jobId: 'j2', _jobTitle: 'Gutters', stage: 'closed' })), forLead: () => [] };
+  g.P.jobClosed('birch', 'closed', 'j2'); await settle();
+  ok('another of their jobs moved to finished: that one is asked about', /Pat Sample, Gutters<\/b> is finished/.test(g.byId.bar.innerHTML) && /job=j2#crew-pay-did/.test(g.byId.bar.innerHTML));
 
   console.log('F. the server');
   ok('its two copies are byte for byte the browser’s', ['job-crew-pay-logic.js', 'sub-payments-logic.js'].every((f) => read('functions/' + f) === read('docs/pro/js/' + f)));
@@ -129,6 +155,11 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   ok('nothing saved: the same list after one read', (await withPayOwed({ db: db([], log), companyId: 'co-a', expenses: mine, jobsByLead: () => { throw new Error('not needed'); } })) === mine && log.join() === 'companies/co-a/jobCrewPay');
   const out = await withPayOwed({ db: db([r], []), companyId: 'co-a', leadId: 'birch', expenses: mine, jobsByLead: () => null });
   ok('pay still owed is added once, and every real cost is kept', out.length === 3 && out[0] === materials && out[2].amountCents === 30000 && out[2].crewPay === 'owed', out);
+
+  const MG = require('../functions/customer-merge-logic.js'), dup = { id: 'dup', stage: 'closed' };
+  const jobs = MG.jobsToCopy(dup, [{ id: 'j1', createdAt: 1 }, { id: 'j2', createdAt: 2 }]);
+  const moved = MG.crewPayToCopy([went({ id: 'dup', leadId: 'dup' }, line('marco', 100)), went({ id: 'dup__j2', leadId: 'dup', jobId: 'j2' }, line('dee', 200))], jobs, 'keep', 'dup');
+  ok('two customers merged: who went follows each job to the one kept', moved.length === 2 && moved.every((m) => m.data.leadId === 'keep' && m.id === 'keep__' + m.data.jobId && !m.data.id) && moved.map((m) => m.data.jobId + m.data.did[0].payCents).join() === jobs[0].id + '100,' + jobs[1].id + '200', moved.map((m) => m.id));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

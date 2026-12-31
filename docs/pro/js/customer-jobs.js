@@ -247,8 +247,9 @@
       const rows = snap.docs.map((d) => d.data());
       _costs = costsByJob(jobs, window.NBDProduction ? (await window.NBDProduction.crewCosts({ [l.id]: rows }))[l.id] : rows);
       render(l, J().forLead(l.id));
-    } catch (_) { /* no costs line */ }
+    } catch (_) { _costs = null; /* no costs line */ }
   }
+  window.addEventListener('nbd:crew-pay-saved', () => { if (_done && lead() && J()) loadCosts(lead(), J().forLead(lead().id)); });
   let tries = 0;
   const timer = setInterval(() => {
     tries++;

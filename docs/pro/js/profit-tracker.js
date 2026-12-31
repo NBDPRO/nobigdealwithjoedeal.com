@@ -268,16 +268,18 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
 
     // When the job has logged expenses, the margin summary reflects them
     // (computeJobPLWithExpenses); otherwise fall back to the manual cost fields.
-    const expFed = !!(expenses && expenses.length), logged = (expenses || []).filter((e) => !e.crewPay).length;
+    const logged = (expenses || []).filter((e) => !e.crewPay).length, expFed = logged > 0;
     const crewOwed = (expenses || []).reduce((n, e) => n + (e.crewPay === 'owed' ? e.amountCents : 0), 0) / 100;
-    const pl = expFed ? computeJobPLWithExpenses(lead, expenses) : computeJobPL(lead);
+    const crewUnread = (expenses || []).some((e) => e.crewPay === 'unread');
+    // Costs typed in the boxes: pay still owed is the labor when that box is empty, and is already in it when it isn't.
+    const pl = expFed ? computeJobPLWithExpenses(lead, expenses) : computeJobPL(crewOwed && !(Number(lead.laborCost) > 0) ? Object.assign({}, lead, { laborCost: crewOwed }) : lead);
     const marginColor = pl.grossMargin >= 40 ? 'var(--green,#16a34a)' : pl.grossMargin >= 25 ? 'var(--gold,#eab308)' : 'var(--red,#dc2626)';
     // No direct cost entered = the margin is UNKNOWN, not 100% (2026-09-29).
     // With every box blank the panel read "100% margin · $9.8K gross profit ·
     // $980 total cost" — a perfect margin nobody supplied, beside a total that
     // was only the overhead percentage. Same rule as the Product Library's
     // "Cost not set".
-    const costsSet = expFed || (pl.materialCost + pl.laborCost + pl.miscCosts) > 0;
+    const costsSet = !crewUnread && (expFed || (pl.materialCost + pl.laborCost + pl.miscCosts) > 0);
     const escT = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     el.innerHTML = `
@@ -314,7 +316,8 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
           <textarea id="ptNotes" rows="2" class="ptx-wd100-p10px-bgs2">${escT(lead.costNotes)}</textarea>
         </div>
 
-        ${pl.revenue > 0 && !costsSet ? '<div class="ptx-cm-fs12px-tacenter">Costs not set — enter material, labor or misc cost (or log expenses on this job) to see the margin.</div>' : ''}
+        ${crewUnread ? '<div class="ptx-cm-fs12px-tacenter">Pay still owed to the crew didn’t load, so no margin is shown. Reload the page to try again.</div>' : ''}
+        ${pl.revenue > 0 && !costsSet && !crewUnread ? '<div class="ptx-cm-fs12px-tacenter">Costs not set — enter material, labor or misc cost (or log expenses on this job) to see the margin.</div>' : ''}
         ${pl.revenue > 0 && costsSet ? `
         <div class="ptx-bgs2-r8px-p14px">
           <div class="ptx-dgrid-gtcrepeat31-gap10px">
@@ -347,7 +350,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     // query (userId==uid + leadId) — falls back silently on any error.
     if (expenses === undefined) {
       _fetchLeadExpenses(leadId).then(function (exps) {
-        if (exps && exps.some((e) => !e.crewPay || e.amountCents)) renderCostPanel(containerId, leadId, exps);
+        if (exps && exps.some((e) => !e.crewPay || e.crewPay === 'unread' || e.amountCents)) renderCostPanel(containerId, leadId, exps);
       });
     }
   }
@@ -369,7 +372,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         window.collection(db, 'expenses'), scope, window.where('leadId', '==', leadId)));
       const rows = snap.docs.map(function (d) { return d.data(); }).filter(function (e) { return e.deleted !== true; });
       // Pay still owed to the crew counts too (production.js crewCosts, flag jobCrewPay).
-      return window.NBDProduction ? (await window.NBDProduction.crewCosts({ [leadId]: rows }))[leadId] : rows;
+      return window.NBDProduction ? await window.NBDProduction.crewCosts({ [leadId]: rows }).then((by) => by[leadId], () => rows.concat({ crewPay: 'unread' })) : rows;
     } catch (e) { return []; }
   }
 
@@ -438,4 +441,10 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
 })();
 
 
+// Who went, or their pay, was just saved (job-crew-pay.js): draw this customer's panel again, unless a cost is being typed in it.
+window.addEventListener?.('nbd:crew-pay-saved', () => {
+  const el = document.getElementById('profitPanel'), id = window._customerId;
+  if (!el || !id || !el.firstElementChild || Array.from(el.querySelectorAll('input,textarea')).some((i) => i.value !== i.defaultValue)) return;
+  window.ProfitTracker.renderCostPanel('profitPanel', id);
+});
 (function(){if(_NBD_PT_DELEGATE)return;_NBD_PT_DELEGATE=true;document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-pt-action]');if(!t)return;if(t.dataset.ptAction==='save'&&window.ProfitTracker&&window.ProfitTracker.save)window.ProfitTracker.save(t.dataset.ptId);});})();

@@ -53,6 +53,9 @@ Saving moves no money, sends nothing and reads no photo. Real day rates stay in 
   totals, the year-end package and the job cost checker don't see them: that pay hasn't left the bank.
 - If the saved answers can't be read, a screen shows no margin instead of one with that labor left out. A login that isn't the owner's reads none of it
   and sees its screens as before.
+- A guessed labor cost already on a job stands in for part of what is owed. Money a crew member gave back lowers the labor and isn't owed to them again.
+  A payment under a name that matches nobody on the job is still counted beside what is owed: the crew panel warns about it.
+- Merging two customers copies who went, and what they earned, onto the jobs of the one kept (`customer-merge.js`).
 - `job-crew-pay-book.js` does the browser half, loaded by `production.js` only with the flag on. `functions/crew-pay-owed.js` does the server
   half with byte-for-byte copies of the two rule files; with nothing saved it costs one small read.
 

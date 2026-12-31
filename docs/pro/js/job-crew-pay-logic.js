@@ -150,13 +150,14 @@
    * -> { people: [{ subId, name, plan, did, planCents, earnedCents, paidCents, owedCents, costCents, payments[] }],
    *      others[] (labor payments to nobody on the list), planCents, laborCents, paidCents, owedCents, otherCents,
    *      answered, leftCents|null }
-   * Labor is what each person EARNED or was PAID, whichever is more, so pay still owed counts before it is paid.
+   * Labor is what each person EARNED or was PAID, whichever is more, so pay still owed counts before it is paid. Money they
+   * gave back (a credit) comes off it: it is not pay they are owed again.
    * leftCents stays null until the "who went" question is answered: labor that is missing never reads as profit.
    */
   function standing(rec, rows, roster, priceCents) {
     const r = rec || {}, plan = r.plan || [], did = r.did || [], answered = r.didState === 'people' || r.didState === 'none';
     const pays = (rows || []).filter(isLaborPayment), by = {}, order = [];
-    const at = (id, name) => { if (!by[id]) { by[id] = { subId: id, name: name, plan: null, did: null, planCents: 0, earnedCents: 0, paidCents: 0, payments: [] }; order.push(id); } return by[id]; };
+    const at = (id, name) => { if (!by[id]) { by[id] = { subId: id, name: name, plan: null, did: null, planCents: 0, earnedCents: 0, paidCents: 0, backCents: 0, payments: [] }; order.push(id); } return by[id]; };
     const idOf = (l) => (rosterOf(l.name, l.subId, roster) || { id: l.subId }).id;
     plan.forEach((l) => { const p = at(idOf(l), l.name); p.plan = l; p.planCents += l.payCents; });
     did.forEach((l) => { const p = at(idOf(l), l.name); p.did = l; p.earnedCents += l.payCents; });
@@ -164,9 +165,9 @@
     pays.forEach((e) => {
       const id = whoIs(e, roster), hit = id && (roster || []).find((s) => s.id === id);
       if (!id) { others.push(e); return; }
-      const p = at(id, hit ? hit.name : str(e.supplier)); p.payments.push(e); p.paidCents += SP().centsOf(e);
+      const p = at(id, hit ? hit.name : str(e.supplier)); p.payments.push(e); p.paidCents += SP().centsOf(e); p.backCents += Math.max(0, -SP().centsOf(e));
     });
-    const people = order.map((id) => Object.assign(by[id], { owedCents: Math.max(0, by[id].earnedCents - by[id].paidCents), costCents: Math.max(by[id].earnedCents, by[id].paidCents) }));
+    const people = order.map((id) => Object.assign(by[id], { owedCents: Math.max(0, by[id].earnedCents - by[id].paidCents - by[id].backCents), costCents: Math.max(by[id].earnedCents, by[id].paidCents + by[id].backCents) - by[id].backCents }));
     const sum = (list, f) => list.reduce((n, x) => n + f(x), 0), otherPaid = sum(others, SP().centsOf);
     const labor = sum(people, (p) => p.costCents) + otherPaid, other = sum((rows || []).filter(isOtherCost), SP().centsOf);
     return {
@@ -182,16 +183,25 @@
    *   crewPay 'owed'  what one person earned and hasn't been paid yet, as a direct labor cost
    *   crewPay 'none'  just the owner went, on every one of the customer's jobs: no labor is missing
    *   crewPay 'open'  people were planned and nobody has said who went: labor is still missing, whatever is logged
-   * rows, ids = this customer's /expenses rows and their job ids, oldest first (none when they have no jobs listed).
+   * rows, ids = this customer's /expenses rows and their job ids, oldest first. With no ids (none, or they couldn't be read)
+   * the ones named on the answers and the costs stand in, so one job's payment never settles another's.
+   * An estimated labor cost on the same job stands in for part of what is owed: only what is over it is added.
    */
-  function crewRows(leadId, records, rows, roster, ids) {
+  function crewRows(leadId, records, rows, roster, known) {
     const recs = (records || []).filter((r) => r && r.leadId === leadId), out = [];
-    const jobs = ids && ids.length ? ids : recs.map((r) => r.jobId || null).filter((j, i, a) => a.indexOf(j) === i);
+    const ids = known && known.length ? known : recs.concat(rows || []).map((x) => x.jobId || null).filter((j, i, a) => j && a.indexOf(j) === i), jobs = ids.length ? ids : [null];
+    const guess = (e) => !!e && e.deleted !== true && e.estimated === true && e.costType === 'direct' && (e.category === 'subcontractor' || e.category === 'direct_labor');
     const mine = jobs.map((j) => pick(recs, j, ids)), saved = mine.filter(Boolean);
     const add = (kind, jobId, more) => out.push(Object.assign({ crewPay: kind, leadId: leadId, jobId: jobId || null, category: 'subcontractor', costType: 'direct', auditKind: 'sub', amountCents: 0, taxCents: 0 }, more));
     mine.forEach((r, i) => {
       if (!r || r.didState !== 'people') return;
-      standing(r, rowsForJob(rows, jobs[i], ids), roster, 0).people.forEach((p) => { if (p.owedCents) add('owed', jobs[i], { supplier: p.name, subId: p.subId, amountCents: p.owedCents }); });
+      const own = rowsForJob(rows, jobs[i], ids);
+      let counted = own.filter(guess).reduce((n, e) => n + SP().centsOf(e), 0);
+      standing(r, own, roster, 0).people.forEach((p) => {
+        const off = Math.max(0, Math.min(counted, p.owedCents)), left = p.owedCents - off;
+        counted -= off;
+        if (left) add('owed', jobs[i], { supplier: p.name, subId: p.subId, amountCents: left });
+      });
     });
     if (saved.some((r) => r.planState === 'people' && !r.didState)) add('open', null);
     else if (saved.length && saved.length === mine.length && saved.every((r) => r.didState === 'none')) add('none', null);

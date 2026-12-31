@@ -759,8 +759,9 @@
       // margins agree (review R6-2-12).
       if (direct && e.leadId) directByJob[e.leadId] = (directByJob[e.leadId] || 0) + c;
     });
-    // Pay still owed to the crew (flag jobCrewPay) is a job cost in the margin, and never money spent.
-    Object.keys(data.crewOwed || {}).forEach(function (id) { directByJob[id] = (directByJob[id] || 0) + data.crewOwed[id]; });
+    // Pay still owed to the crew (flag jobCrewPay) is a job cost in the margin, and never money spent. Only on a job that is
+    // already costed, as on the Money dashboard.
+    Object.keys(data.crewOwed || {}).forEach(function (id) { if (directByJob[id] > 0) directByJob[id] = (directByJob[id] || 0) + data.crewOwed[id]; });
     // Won-job gross margin (jobValue basis). ONLY count jobs that have logged
     // direct costs — including uncosted jobs (revenue, $0 cost) would inflate
     // the margin and lie. The sub-label shows "N of M costed" for honesty.
@@ -873,8 +874,8 @@
       // One row per costed customer (costs are kept per customer); n = its won
       // jobs, so the rows add up to the tile's "N of M won jobs costed".
       margin: { title: 'Won jobs with costs', go: 'expenses', goLabel: 'Open Expenses',
-        sub: plural(costedJobs, 'job', 'jobs') + ' · ' + moneyExact(wonRev - wonDirect) + ' profit on ' + moneyExact(wonRev),
-        rows: costedIds.map(function (id) {
+        sub: data.crewOwed === null ? 'Pay still owed to the crew didn’t load, so no margin is shown.' : plural(costedJobs, 'job', 'jobs') + ' · ' + moneyExact(wonRev - wonDirect) + ' profit on ' + moneyExact(wonRev),
+        rows: data.crewOwed === null ? [] : costedIds.map(function (id) {
           var l = leads.filter(function (x) { return x.id === id; })[0] || {};
           var rev = revByLead[id].c / 100, cost = directByJob[id] / 100, n = revByLead[id].n;
           return { t: leadTitle(l), s: (n > 1 ? n + ' jobs · ' : '') + 'cost ' + moneyExact(cost) + ' on ' + moneyExact(rev), a: (revByLead[id].c - directByJob[id]) / 100, n: n, rev: rev, cost: cost };

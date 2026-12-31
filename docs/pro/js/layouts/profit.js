@@ -233,8 +233,8 @@
     var again = function () { loadCosts(); }, paint = function () { render(); };
     var EV = ['nbd:invoices-loaded', 'nbd:invoices-settled', 'nbd:data-refreshed'];
     EV.forEach(function (n) { W.addEventListener(n, paint); });
-    W.addEventListener('nbd:expenses-changed', again);
-    unbind = [function () { doc.removeEventListener('keydown', onKey); EV.forEach(function (n) { W.removeEventListener(n, paint); }); W.removeEventListener('nbd:expenses-changed', again); }];
+    W.addEventListener('nbd:expenses-changed', again); W.addEventListener('nbd:crew-pay-saved', again);
+    unbind = [function () { doc.removeEventListener('keydown', onKey); EV.forEach(function (n) { W.removeEventListener(n, paint); }); W.removeEventListener('nbd:expenses-changed', again); W.removeEventListener('nbd:crew-pay-saved', again); }];
     try {
       var wait = null;
       mo = new MutationObserver(function () { if (wait) return; wait = setTimeout(function () { wait = null; if (rootEl) K.setOverlay(rootEl, homeActive()); }, 60); });

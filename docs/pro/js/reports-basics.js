@@ -63,7 +63,7 @@
         (rows || []).forEach(function (e) {
           if (e && e.leadId && e.costType === 'direct') (by[e.leadId] = by[e.leadId] || []).push(e);
         });
-        return window.NBDProduction ? window.NBDProduction.crewCosts(by) : by;   // pay still owed is a cost too
+        return window.NBDProduction && (rows || []).length ? window.NBDProduction.crewCosts(by) : by;   // pay still owed is a cost too
       }).catch(function () { return null; })
     ]).then(function (r) { _spend = r[0]; _costsByLead = r[1]; })
       .then(function () { _state = 'done'; render(); });

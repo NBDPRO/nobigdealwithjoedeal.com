@@ -20,7 +20,7 @@
   const nice = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
 
   /** The customer page with the question open. */
-  function hrefOf(a) { return '/pro/customer.html?id=' + encodeURIComponent(a.leadId) + (a.jobId ? '&job=' + encodeURIComponent(a.jobId) : '') + '#crew-pay'; }
+  function hrefOf(a) { return '/pro/customer.html?id=' + encodeURIComponent(a.leadId) + (a.jobId ? '&job=' + encodeURIComponent(a.jobId) : '') + '#crew-pay-' + (a.ask === 'before' ? 'plan' : 'did'); }
   /** asks = homeAsks(...), all = show every one, busy = the row being put off, said = one line for the owner */
   function homeHtml(asks, all, busy, said) {
     if (!asks.length) return said ? '<div class="pr-muted" role="status">' + esc(said) + '</div>' : '';
@@ -56,7 +56,7 @@
   const S = { key: '', at: 0, reading: null, all: false, busy: false, said: '', asks: [], bar: null };
 
   /**
-   * Every saved answer and the roster. Kept for a few seconds, so the screens that open together read once. A login the rules
+   * Every saved answer, the roster and those customers' job ids. Kept for a few seconds, so the screens that open together read once. A login the rules
    * turn away (an admin who isn't the owner) has nothing to add; any other failure is a failure.
    */
   function read() {
@@ -66,17 +66,22 @@
     const mine = S.reading = (async () => {
       await NEEDS.reduce((p, s) => p.then(() => root.ScriptLoader.load(s)), Promise.resolve());
       const all = async (q) => { const s = await root.getDocs(q), out = []; if (s.metadata && s.metadata.fromCache) throw Object.assign(new Error('no answer from the server'), { code: 'unavailable' }); s.forEach((d) => out.push(Object.assign({}, d.data(), { id: d.id }))); return out; };
-      const [records, roster] = await Promise.all([all(col('companies', tenant(), 'jobCrewPay')), all(col('companies', tenant(), 'subs'))]);
+      // Only this read says whose login it is. The same refusal on anything below is one customer who is gone, not an empty book.
+      const records = await all(col('companies', tenant(), 'jobCrewPay')).catch((e) => { if (e && e.code === 'permission-denied') return []; throw e; });
+      if (!records.length) return { records: [], roster: [] };
+      const roster = await all(col('companies', tenant(), 'subs'));
       const J = root.NBDJobs, lacks = J ? records.filter((r) => r.jobId && !J.forLead(r.leadId).length).map((r) => r.leadId).filter((x, i, a) => a.indexOf(x) === i) : [];
-      if (lacks.length > 3) await J.load(); else await Promise.all(lacks.map((id) => J.loadLead(id)));
+      if (lacks.length > 3) await J.load(); else await Promise.all(lacks.map((id) => J.loadLead(id).catch((e) => { if (!e || e.code !== 'permission-denied') throw e; })));
       return { records: records, roster: roster };
-    })().catch((e) => { if (S.reading === mine) S.reading = null; if (e && e.code === 'permission-denied') return { records: [], roster: [] }; throw e; });
+    })().catch((e) => { if (S.reading === mine) S.reading = null; throw e; });
     return mine;
   }
   /** For a screen that adds up expenses itself: { leadId: cents still owed }. */
   async function owed(expenses) {
     const by = {};
-    (expenses || []).forEach((e) => { if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
+    // No expenses at all is what a failed read looks like on some screens, and then everyone would look unpaid.
+    if (!(expenses || []).length) return {};
+    expenses.forEach((e) => { if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
     return owedOf(await add(by));
   }
   const idsOf = (leadId) => (root.NBDJobs ? root.NBDJobs.forLead(leadId).map((j) => j.id) : []);
@@ -136,12 +141,12 @@
 
   // ── a job just finished ──
   function dropBar() { if (S.bar) { S.bar.remove(); S.bar = null; } }
-  async function closed(leadId, stage) {
+  async function closed(leadId, stage, jobId) {
     if (!allowed()) return;
     let b; try { b = await read(); } catch (e) { return; }
     const G = L(), l = (root._leads || []).find((x) => x && x.id === leadId) || (root._customerId === leadId && root._currentLead) || null;
     if (!l || G.FINISHED.indexOf(String(stage).toLowerCase()) === -1) return;
-    const j = Object.assign(jobFrom(Object.assign({}, l, { id: leadId })), { stage: stage, lost: false }), d = G.dueOf(G.pick(b.records.filter((r) => r.leadId === leadId), j.jobId, idsOf(leadId)), j, now());
+    const j = Object.assign(jobId ? jobs().find((x) => x.leadId === leadId && x.jobId === jobId) || jobFrom(Object.assign({}, l, { id: leadId, _jobId: jobId })) : jobFrom(Object.assign({}, l, { id: leadId })), { stage: stage, lost: false }), d = G.dueOf(G.pick(b.records.filter((r) => r.leadId === leadId), j.jobId, idsOf(leadId)), j, now());
     if (d.ask !== 'after' || d.later) return;
     dropBar();
     const el = S.bar = doc.createElement('div');
@@ -156,7 +161,7 @@
     const a = t.getAttribute('data-jcpb');
     if (a === 'later') later(t.getAttribute('data-key'));
     else if (a === 'all') { S.all = true; paintHome(); } else if (a === 'not-now') dropBar();
-    else if (a === 'answer') { dropBar(); if (root.NBDJobCrewPay && $('jobCrewPay') && !$('jobCrewPay').hidden) { ev.preventDefault(); root.NBDJobCrewPay.ask(); } }
+    else if (a === 'answer') { dropBar(); if (root.NBDJobCrewPay && $('jobCrewPay') && !$('jobCrewPay').hidden) { ev.preventDefault(); root.NBDJobCrewPay.ask('did'); } }
   });
   // An answer or a payment was just saved on this page: read again next time.
   ['nbd:crew-pay-saved', 'nbd:sub-payment-saved'].forEach((n) => root.addEventListener(n, () => { S.reading = null; dropBar(); }));

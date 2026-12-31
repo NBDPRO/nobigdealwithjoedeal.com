@@ -311,8 +311,9 @@
       if (!supplierCents[supKey]) supplierCents[supKey] = { label: supRaw, cents: 0 };
       supplierCents[supKey].cents += c;
     });
-    // Pay still owed to the crew (flag jobCrewPay) is a job cost in the margin, and never money spent.
-    Object.keys(data.crewOwed || {}).forEach(function (id) { directByLead[id] = (directByLead[id] || 0) + data.crewOwed[id]; });
+    // Pay still owed to the crew (flag jobCrewPay) is a job cost in the margin, and never money spent. Only on a job that is
+    // already costed this year: owed pay alone would bring a whole contract in with nearly no cost.
+    Object.keys(data.crewOwed || {}).forEach(function (id) { if (directByLead[id] > 0) directByLead[id] = (directByLead[id] || 0) + data.crewOwed[id]; });
     var netCashCents = collectedCents - spentCents;
 
     // Job profitability (jobValue basis), costed won jobs only — uncosted jobs
