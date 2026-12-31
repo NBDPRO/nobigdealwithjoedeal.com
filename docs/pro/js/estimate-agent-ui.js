@@ -14,13 +14,36 @@
   'use strict';
   const doc = window.document;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const usd = (n) => '$' + (Number(n) || 0).toLocaleString('en-US');
+  const usd = (n) => { const v = Number(n) || 0, c = Math.round(v * 100) % 100 ? 2 : 0; return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: c, maximumFractionDigits: c }); };
   const say = (m, k) => { if (window.showToast) window.showToast(m, k || 'info'); };
   const ask = (m) => (window.nbdConfirm ? window.nbdConfirm(m) : Promise.resolve(window.confirm(m)));
 
   // ── Agent inbox ──────────────────────────────────────────────────────
   const KIND = 'estimate_draft';
   let _seen = {}; // the drafts on screen, by id; read again each time the inbox opens
+
+  /** How the picked package's price was worked out (estimate-agent-draft.js math): label → text. Yours to see only. */
+  function mathRows(m) {
+    if (!m || !m.charges) return [];
+    const n = (v) => Number(v || 0).toLocaleString('en-US');
+    return [
+      ['Squares billed:', n(m.squares) + (m.minSquares ? ' (your house minimum)' : ' (' + n(m.roofSqft) + ' sq ft plus ' + n(m.wastePct) + '% waste)') + ' at ' + usd(m.perSquare) + ' a square'],
+      ['Charges:', m.charges.map((c) => c.label + ' ' + usd(c.amount)).join(', ') + '. Subtotal ' + usd(m.subtotal)],
+      ['Tax:', n(Math.round(m.taxRate * 1e5) / 1e3) + '%, ' + usd(m.tax) + (m.rounding ? '. ' + (m.jobMinimum ? 'Job minimum ' : 'Rounding ') + usd(m.rounding) : '') + '. Total ' + usd(m.total)],
+      ['Scope, ' + m.scope.length + ' lines:', m.scope.map((l) => l.name + ' ' + n(l.qty) + ' ' + l.unit).join('; ')],
+    ];
+  }
+
+  let _ins = {}; // the insurance warning per draft on screen, '' when there is none
+  /** Did this customer turn out to have an insurance job? Looked at again here: jobs change while a draft waits. */
+  async function insuranceNote(leadId) {
+    const S = window.ScriptLoader, N = window.NBDJobs, J = window.NBDJurisdiction;
+    if (!window.NBDEstimateAgentDraft && S && S.load) await S.load('js/estimate-agent-draft.js?v=1');
+    const lead = (window._leads || []).find((l) => l && l.id === leadId);
+    if (!window.NBDEstimateAgentDraft || !N || !J || !lead) throw new Error('not loaded');
+    const hit = window.NBDEstimateAgentDraft.insuranceOn(lead, await N.loadLead(leadId), J);
+    return !hit ? '' : hit.why === 'title' ? 'This customer has a job titled "' + hit.title + '", so it may be an insurance job.' : 'This customer has an insurance job.';
+  }
 
   /** One waiting draft as an inbox row. name: the customer, as the inbox shows it. */
   function rowHtml(it, name) {
@@ -31,7 +54,9 @@
     return '<div class="ai-item" id="aiItem-' + id + '">' +
       '<div class="ai-top"><span class="ai-kind">🧾 DRAFT estimate</span><span class="ai-cust">' + esc(name) + '</span></div>' +
       '<div class="ai-meta">drafted by ' + esc(it.bot || 'Agent') + ' · full roof replacement · not approved, not sent</div>' + why +
+      line('⚠ Check first:', _ins[it.id] && _ins[it.id] + ' This draft is a cash estimate.') +
       line('Packages:', (e.packages || []).map((p) => p.name + ' ' + usd(p.total) + (p.key === e.package ? ' (picked)' : '')).join(', ')) +
+      mathRows(e.math).map((r) => line(r[0], r[1])).join('') +
       line('Roof:', (e.facts || []).map((f) => f.label + ' ' + f.value).join(', ') + (e.county ? ', ' + e.county : '')) +
       line('Measured by:', e.measuredBy) +
       line('Not given:', (e.assumed || []).join('; ')) +
@@ -56,6 +81,7 @@
           if (!snap.exists() || !snap.data().estimate) continue;
           _seen[id] = Object.assign({ id }, snap.data());
         }
+        if (_ins[id] === undefined) _ins[id] = await insuranceNote(_seen[id].leadId).catch(() => '');
         if (row.isConnected) row.outerHTML = rowHtml(_seen[id], nameOf(_seen[id].leadId));
       } catch (e) { console.warn('[estimate-agent-ui] draft not read:', (e && e.code) || e); }
     }
@@ -78,6 +104,8 @@
       const D = window.NBDEstimateAgentDraft;
       if (!D) throw new Error('not loaded');
       if (!(window._leads || []).some((l) => l && l.id === it.leadId)) { say('That customer is not on your board, so the draft cannot be opened.', 'error'); return false; }
+      const ins = await insuranceNote(it.leadId).catch(() => 'This customer\'s jobs could not be checked for an insurance job.');
+      if (ins && !(await ask(ins + ' This draft is a cash estimate and may ask for a deposit. Open it anyway?'))) return false;
       if (window.NBDAgentInbox) window.NBDAgentInbox.close();
       const opened = D.openInBuilder(it, (r) => {
         if (!r) say('The draft is open, but it has no price yet. Check the roof size.', 'warning');
@@ -137,7 +165,7 @@
 
   // ── Where it draws ───────────────────────────────────────────────────
   function look() {
-    if (!doc.getElementById('aiOverlay')) _seen = {};
+    if (!doc.getElementById('aiOverlay')) { _seen = {}; _ins = {}; }
     watch(doc.getElementById('aiList'), dress);
     watch(doc.getElementById('agentBotsMount'), dressKeys);
   }
@@ -145,5 +173,5 @@
   watch(doc.body, look);
   doc.addEventListener('click', () => setTimeout(look, 0));
 
-  window.NBDEstimateAgentUI = { rowHtml, openEstimate, switchHtml, fill, dress, dressKeys };
+  window.NBDEstimateAgentUI = { rowHtml, insuranceNote, openEstimate, switchHtml, fill, dress, dressKeys };
 })();
