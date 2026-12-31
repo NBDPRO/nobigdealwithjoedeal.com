@@ -55,6 +55,7 @@ const { awaitBriefly } = require('./await-briefly');
 const SP = require('./signed-price');
 const AA = require('./attic-ack');
 const AG = require('./attic-gate');
+const SWK = require('./signed-work');
 
 /** Cents → "$14,500.00" for the rep's bell. */
 const usd = (cents) => '$' + (Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -724,6 +725,12 @@ async function signRequest(request, packet = null) {
       if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
     }
 
+    // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
+    if (quote && priceSnapshot) {
+      const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: quote.userId, estimateId: priceSnapshot.estimateId, separateWork: d.separateWork, by: uid });
+      if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
+    }
+
     // The company's own price floor and house minimum: a rep or manager cannot send a contract under them (quote-floor.js).
     if (quote && priceSnapshot) {
       const floorMsg = await require('./quote-floor').refusalAtSend(db, { est: quote, sender: { uid, token: request.auth.token }, companyId: lead.companyId || lead.userId });
@@ -749,6 +756,8 @@ async function signRequest(request, packet = null) {
       ? 'The last day printed on this proposal is more than a year from now. Make a new proposal with a last day no more than a year from now, then send that one. Nothing was sent.'
       : 'The last day printed on this proposal has passed. Make a new proposal with a new last day, then send that one. Nothing was sent.');
     const expiresAt = Timestamp.fromMillis(packet && packet.endMs ? packet.endMs : end.ms);
+    // A packet is looked over before it is sent: the look changes nothing.
+    if (priceSnapshot && !(packet && packet.check)) await SWK.showAgain(db, priceSnapshot.estimateId, quote);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
     // the document row. The mint now running always outranks every link made before it, whatever the clock says.
@@ -989,6 +998,11 @@ exports.getSignDocument = onRequest(
     const tok = tokSnap.data();
     const closed = closedLink(tok);
     if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
+
+    // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
+    const offer = SWK.offerOf.link(tok, token);
+    const refused = offer && await SWK.refusalOnLoad(db, offer);
+    if (refused) { res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return; }
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
@@ -1309,6 +1323,10 @@ exports.submitSignature = onRequest(
         if (!verifiedPath || t.htmlPath !== verifiedPath || record == null) {
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
+        // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
+        const offer = SWK.offerOf.link(t, token);
+        const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
+        if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),
           evidenceFacts: Object.assign({}, evidenceFacts, {
             clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
@@ -1578,6 +1596,7 @@ exports.submitSignature = onRequest(
         if (info.priceSnapshot) {
           await retireEnvelopesFor(db, { leadId: info.leadId, estimateId: info.priceSnapshot.estimateId, before: signedAtNow.getTime(), why: 'contract_signed', by: 'remote signing', reason: 'signed on document ' + info.docId, keepToken: token });
         }
+        await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.ownerUid, by: 'remote signing' });
       }
       // The estimate was re-priced while the link was out: the bills use the price the homeowner signed. Say so on
       // the rep's bell (finding 8); signed-price.js also writes it to the lead's activity feed.

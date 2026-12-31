@@ -41,6 +41,13 @@
     return ['economy', 'good', 'better', 'best', 'beyond'];
   }
 
+  function nextStepHtml(ns) {
+    if (!ns || !ns.text) return '';
+    const url = ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
+    return '<div class="ev-next" data-next="' + escHtml(ns.kind) + '"><strong>' + escHtml(ns.title) + '</strong><p>' + escHtml(ns.text) + '</p>'
+      + (url ? '<a class="ev-next-btn" href="' + escHtml(url) + '">' + escHtml(ns.button || 'Review and sign') + '</a>' : '') + '</div>';
+  }
+
   function escHtml(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -456,6 +463,8 @@
       html += '<p class="ev-pay-terms">' + escHtml(dp.summary) + '</p>';
     }
 
+    // What to do with it, in the server's words (functions/estimate-next-step.js): sign, wait, ask for a new one.
+    html += nextStepHtml(est.nextStep);
     html += '<div class="ev-cta-row">';
     html +=   '<button type="button" class="ghost" data-ev-action="print">Print / Save PDF</button>';
     html +=   backLinkHtml();

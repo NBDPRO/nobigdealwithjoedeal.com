@@ -279,6 +279,8 @@ async function syncEstimate(db, envelopeId, env, event, extra) {
       signatureUpdatedAt: FieldValue.serverTimestamp(),
     }, extra || {});
     if (event === 'completed') patch.signedAt = FieldValue.serverTimestamp();
+    // Out for signature is in front of the customer: an earlier "Stop sharing" ends here (signed-work.js).
+    if (event === 'sent' || event === 'resent') patch.customerHidden = false;
     await ref.update(patch);
     return true;
   } catch (e) {
