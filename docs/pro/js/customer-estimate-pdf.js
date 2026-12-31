@@ -337,7 +337,8 @@
     }
 
     // Nothing to sign while the price or its terms wait for the address (Joe, 2026-12-31).
-    var later = quote ? quote.signLater : '';
+    var DR = o.depositRule || (root || {}).NBDDepositRule;
+    var later = quote ? quote.signLater : DR && DR.signLater ? DR.signLater(est, lead) : '';
     if (later) { y += 6; para(later, 9, [60, 60, 60], wide, LINE_H); }
     else {
     // Acceptance: the same sentence the builder's own estimate PDF prints

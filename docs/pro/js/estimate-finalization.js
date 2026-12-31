@@ -691,6 +691,11 @@
   }
 
   // The total of an estimate whose sales tax waits for the address (deposit-rule.js taxWaits).
+  // No signature lines while the price or its terms wait for the address (deposit-rule.js signLater).
+  function _signLater(estimate) {
+    const R = window.NBDDepositRule, p = estimate.depositPlan;
+    return R && R.signLater && (estimate.taxToConfirm === true || (p && p.addressHold)) ? R.signLater(estimate) : '';
+  }
   function _beforeTax(estimate) { return estimate.taxToConfirm === true ? ' BEFORE SALES TAX' : ''; }
 
   // The scope-standard CONTENT, as data. One source for the client HTML below and
@@ -1146,7 +1151,9 @@
 
     // Footer / signatures / terms. The claim version is documentation, not an
     // agreement: no signature block.
-    const signatures = claimVersion ? '' : `
+    const later = _signLater(estimate);
+    const signatures = claimVersion ? '' : later ? `
+      <p>${escapeHtml(later)}</p>` : `
       <h2>Signatures</h2>
       <div class="sig-block">
         <div>
@@ -1549,7 +1556,9 @@ ${footer}
       </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
 
-    const footer = `
+    const later = _signLater(estimate);
+    const footer = `${later ? `
+      <p>${escapeHtml(later)}</p>` : `
       <h2>Acceptance</h2>
       <div class="sig-block">
         <div>
@@ -1564,7 +1573,7 @@ ${footer}
                ${escapeHtml(company.name)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
-      </div>
+      </div>`}
 
       <div class="terms">
         <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.

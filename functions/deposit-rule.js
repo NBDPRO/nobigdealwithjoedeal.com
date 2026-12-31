@@ -880,6 +880,14 @@
   }
   var ON_BOTH = ' on the customer’s record and on the estimate, then ';
   var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address' + ON_BOTH + 'open the estimate and save it again.';
+  // What a paper says where its signature lines were, while the price or its
+  // terms wait for the address (Joe, 2026-12-31). '' = it can be signed.
+  var SIGN_LATER = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
+  function signLater(est, lead, cfg) {
+    if (!est || est.signedPrice) return '';
+    var p = est.depositPlan || {};
+    return est.taxToConfirm === true || p.addressHold || fromEstimate(est, { lead: lead || null, config: cfg }).addressHold ? SIGN_LATER : '';
+  }
   function _addressPlan(base, problem, input) {
     var none = problem === 'none';
     var plan = _plan(Object.assign({}, base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
@@ -1274,6 +1282,8 @@
     compute: compute,
     taxWaits: taxWaits,
     taxHeld: taxHeld,
+    signLater: signLater,
+    SIGN_LATER: SIGN_LATER,
     topCents: topCents,
     TAX_SAVE_AGAIN: TAX_SAVE_AGAIN,
     fromEstimate: fromEstimate,

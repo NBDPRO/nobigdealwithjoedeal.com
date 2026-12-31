@@ -1117,7 +1117,7 @@ window.NBDDocGen = {
     // would skip the interactive canvas blocks entirely. Force client
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
-    const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
+    const hasSigners = !data.signLater && Array.isArray(data.signers) && data.signers.length > 0;   // signLater: nothing to sign yet
     // A blank form to fill by hand: the server templates have no line to write
     // an amount on, so it prints from the page (see getHTML).
     if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
@@ -3671,7 +3671,7 @@ window.NBDDocGen = {
               ${stat.notices}
             </div>` : ''}
 
-            <!-- ACCEPTANCE -->
+            ${merged.signLater ? `<div class="section">${this._escHtml(merged.signLater)}</div>` : `<!-- ACCEPTANCE -->
             <div class="section">
               <div class="section-title">Acceptance</div>
               ${stat.ftcStatement}
@@ -3682,7 +3682,7 @@ window.NBDDocGen = {
               )}
             </div>
             ${stat.forms}
-            ${stat.cancelPacket}
+            ${stat.cancelPacket}`}
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}

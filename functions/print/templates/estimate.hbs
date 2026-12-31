@@ -356,6 +356,10 @@
   <h2 style="margin-top:0;">Draft, not approved</h2>
   <p class="meta">This is a draft for {{company.footerName}} to review. It is not an offer, it is not for a customer, and it cannot be signed or accepted. The scope, the prices and the terms may change before the company approves an estimate.</p>
 </div>
+{{else if signLater}}
+<div class="sig-block">
+  <p class="meta">{{signLater}}</p>
+</div>
 {{else}}
 <div class="sig-block">
   <h2 style="margin-top:0;">Acceptance</h2>
