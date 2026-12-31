@@ -194,6 +194,20 @@
   }
 
   /**
+   * Duplicate on the estimates list (dashboard-bootstrap.module.js, which fetches this file only for such a quote):
+   * a copy, given without its id, keeps both options and has no pick, no price, and was never sent.
+   */
+  function asCopy(rec) {
+    var q = rec.quickQuote, t = q.twoOptions, qq = Object.assign({}, q, {
+      twoOptions: { v: t.v, recommended: t.recommended, options: t.options, picked: null },
+      paymentLink: null, lines: [], baseTotalCents: null, totalWithOptionCents: null, depositCents: 0
+    });
+    ['paid', 'sentFrom', 'sentTo', 'sentAtMs', 'sentWithLink', 'emailId', 'number'].forEach(function (k) { delete qq[k]; });
+    ['sentAt', 'sharedWithHomeowner', 'sharedAt', 'customerHidden', 'viewedAt'].forEach(function (k) { delete rec[k]; });
+    return Object.assign(rec, { status: 'Draft', grandTotal: null, amount: null, subtotal: null, taxAmount: null, lineItems: [], quickQuote: qq });
+  }
+
+  /**
    * What is included, on the priced line itself: a contract and an invoice read the line and never
    * the quote's scope box. A one-line quote with a scope says "Roof repair: ...; ...".
    */
@@ -312,7 +326,7 @@
     FINAL_CONTRACT: FINAL_CONTRACT, NOT_PICKED: NOT_PICKED, INSURANCE: INSURANCE, OFF: OFF, pickMeans: pickMeans,
     itemsOf: itemsOf, normalize: normalize, read: read, isOpen: isOpen, isPicked: isPicked, validate: validate, insuranceJob: insuranceJob,
     priceWords: priceWords, whoFor: whoFor, buildModel: buildModel, customerText: customerText, version: version,
-    toEstimateRecord: toEstimateRecord, updatePatch: updatePatch, scopeOnLine: scopeOnLine, pickedRecord: pickedRecord,
+    toEstimateRecord: toEstimateRecord, updatePatch: updatePatch, asCopy: asCopy, scopeOnLine: scopeOnLine, pickedRecord: pickedRecord,
     renderHtml: renderHtml, buildEmail: buildEmail, withLink: withLink, mailWords: mailWords
   };
 });

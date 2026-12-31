@@ -100,10 +100,7 @@
   // two readers disagreeing is exactly how the last $0-over-a-live-deal bug
   // happened.
   /** A quote with two options and no pick yet: "$9,000 or $1,200". '' for every other estimate. */
-  function openPrices(est) {
-    var api = window.NBDCustomerEstimateRows, p = api && typeof api.pickState === 'function' ? api.pickState(est) : null;
-    return p && p.open ? p.prices : '';
-  }
+  const openPrices = (est) => window.NBDCustomerEstimateRows?.openPrices?.(est) || '';
   function totalOf(est) {
     if (!est) return 0;
     var api = window.NBDCustomerEstimateRows;

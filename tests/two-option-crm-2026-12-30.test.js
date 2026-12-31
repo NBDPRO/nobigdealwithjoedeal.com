@@ -31,9 +31,10 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     ok('after the pick it says which one, and the price is the ordinary total', CER.pickState(picked('b')).open === false && CER.pickState(picked('b')).note === 'Picked: Roof repair' && CER.estimateValue(picked('b')) === 1200.5);
     ok('every other estimate is untouched', [null, {}, { type: 'quick_quote', quickQuote: {} }, { type: 'quick_quote', quickQuote: { options: [{}, {}] } }, { grandTotal: 5, quickQuote: { twoOptions: { options: [{}, {}] } } }].every((e) => CER.pickState(e) === null));
     ok('it agrees with the rules module on what is open', [open(), picked('a'), { type: 'quick_quote', quickQuote: { twoOptions: { options: [{}] } } }].every((e) => !!(CER.pickState(e) || {}).open === TO.isOpen(e)));
+    ok('the lists read the two prices while it waits, and nothing after the pick or for any other estimate', CER.openPrices(open()) === CER.pickState(open()).prices && / or /.test(CER.openPrices(open())) && [null, {}, picked('a')].every((e) => CER.openPrices(e) === ''));
     ok('docs and functions copies are the same', K.read('docs/pro/js/customer-estimate-rows.js') === K.read('functions/customer-estimate-rows.js'));
     const uses = { 'customer-bootstrap.module.js': 4, 'customer-estimate-hub.js': 1, 'customer-smart-followup-panel.js': 1, 'notif-bell.js': 1, 'dashboard-widgets.js': 1, 'dashboard-bootstrap.module.js': 1, 'customer-tasks-ui.js': 1, 'doc-preflight.js': 1, 'document-generator.js': 1 };
-    Object.keys(uses).forEach((f) => ok(f + ' asks before it prints a price or takes one', (K.read('docs/pro/js/' + f).match(/pickState/g) || []).length >= uses[f]));
+    Object.keys(uses).forEach((f) => ok(f + ' asks before it prints a price or takes one', (K.read('docs/pro/js/' + f).match(/pickState|\bopenPrices\?\./g) || []).length >= uses[f]));
   }
 
   // ── a pick told by phone ─────────────────────────────────────────────────
@@ -123,9 +124,16 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     const src = K.read('docs/pro/js/dashboard-bootstrap.module.js'), i = src.indexOf('window._duplicateEstimate = async'), body = src.slice(i, src.indexOf('\n  };', i) + 5);
     let made = null;
     const w = { NBDCustomerEstimateRows: CER, _estimates: [Object.assign(picked('b'), { sentAt: 1, sharedWithHomeowner: true, status: 'Sent' })], _user: { uid: NBD } };
+    let asked = '';
+    w.ScriptLoader = { load: async (u) => { asked = u; w.NBDTwoOptions = TO; } };
     vm.runInNewContext(body, { window: w, addDoc: async (_c, v) => { made = v; return { id: 'n' }; }, collection: () => ({}), db: {}, serverTimestamp: () => 'TS', loadEstimates: async () => {}, console });
     await w._duplicateEstimate('q1');
     ok('a copy of a picked quote has both options, no pick, no price, and was never sent', TO.isOpen(made) && made.grandTotal === null && made.lineItems.length === 0 && !made.sentAt && !made.sharedWithHomeowner && made.status === 'Draft' && made.quickQuote.twoOptions.options.length === 2, made);
+    ok('the rules file is fetched for such a quote only, and with none of it no copy is made', /^\/pro\/js\/two-option-logic\.js\?v=1$/.test(asked) && await (async () => {
+      asked = ''; w._estimates.push({ id: 'e9', leadId: 'L1', grandTotal: 800 }); await w._duplicateEstimate('e9'); const plain = asked === '' && made.grandTotal === 800;
+      made = null; w.ScriptLoader.load = async () => { throw new Error('offline'); };
+      return plain && (await w._duplicateEstimate('q1')) === null && made === null;
+    })());
     ok('…and the quote it came from keeps its pick', TO.isPicked(w._estimates[0]) && w._estimates[0].quickQuote.lines.length === 1);
   }
 

@@ -497,13 +497,16 @@
    * -> { open, prices, note } or null for every other estimate.
    */
   function pickState(est) {
-    const t = est && est.type === 'quick_quote' && est.quickQuote && est.quickQuote.twoOptions;
-    if (!t || !Array.isArray(t.options) || t.options.length !== 2) return null;
+    const t = est?.type === 'quick_quote' && est.quickQuote?.twoOptions;
+    if (!Array.isArray(t?.options) || t.options.length !== 2) return null;
     const p = t.picked;
     if (p && (p.id === 'a' || p.id === 'b')) return { open: false, prices: '', note: 'Picked: ' + String(p.name || '') };
-    const usd = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', c % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
-    return { open: true, prices: t.options.map((o) => usd(o && o.cents)).join(' or '), note: 'Waiting on their pick' };
+    const usd = (c) => '$' + ((c || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
+    return { open: true, prices: t.options.map((o) => usd(o?.cents)).join(' or '), note: 'Waiting on their pick' };
   }
+
+  /** "$9,000 or $1,200" while a quote waits for a pick; '' for every other estimate. */
+  const openPrices = (est) => (pickState(est) || {}).prices || '';
 
   function estimateName(est) {
     if (!est) return 'Estimate';
@@ -1137,7 +1140,7 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
-    pickState: pickState,
+    pickState, openPrices,
     isJunkEstimate: isJunkEstimate,
     partitionEstimates: partitionEstimates,
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
