@@ -130,6 +130,9 @@
     margin-bottom: var(--nbd-space-2);
     font-weight: 700;
   }
+  /* A pale emoji (💬 📄 📨) at 10px was nearly invisible on a white card. */
+  .card-label .ci { font-size: 15px; letter-spacing: 0; vertical-align: -1px; filter: drop-shadow(0 0 .5px rgba(26,48,87,.95)) drop-shadow(0 0 .5px rgba(26,48,87,.6)); }
+  #livePill { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 500; letter-spacing: .04em; pointer-events: none; }
   .card-title {
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-xl);
@@ -205,7 +208,7 @@
   .btn-ghost:hover { background: var(--nbd-orange-soft); }
   .cal-embed {
     width: 100%;
-    height: 680px;
+    height: 980px;   /* until Cal.com says how tall it is (portal.js _fitCalendar) */
     border: 1px solid var(--nbd-line);
     border-radius: var(--nbd-radius-lg);
     background: #fff;
@@ -248,10 +251,11 @@
     padding: var(--nbd-space-3); border: 1px solid var(--nbd-line); border-radius: var(--nbd-radius-md);
     background: var(--nbd-bg-sunken);
   }
-  .doc-info { min-width: 0; }
+  .doc-info { flex: 1; min-width: 0; }
+  @media (max-width: 420px) { .doc-row { flex-wrap: wrap; } .doc-info { flex-basis: 100%; } .doc-row .btn { flex: 1; text-align: center; } }
   .doc-name {
     font-weight: 700; color: var(--nbd-ink); font-size: var(--nbd-text-sm);
-    overflow-wrap: anywhere;   /* the whole name, on as many lines as it takes */
+    overflow-wrap: break-word;   /* the whole name, on as many lines as it takes; words stay whole (portal.js breakable) */
   }
   .doc-meta { font-size: var(--nbd-text-xs); color: var(--nbd-ink-subtle); margin-top: 2px; }
   .doc-row .btn { flex-shrink: 0; }
@@ -324,7 +328,12 @@
   .ph-more { width: 100%; margin-top: var(--nbd-space-3); }
   .ph-more[hidden] { display: none; }
   .ph-tile:hover { transform: translateY(-1px); box-shadow: var(--nbd-shadow-md); }
+  .ph-missing { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 64px; padding: 8px; text-align: center; font-size: 12px; color: var(--nbd-muted, #5b6472); }
   .ph-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+
+  .pv-clip { margin: var(--nbd-space-3) 0 0; }
+  .pv-clip video { display: block; width: 100%; max-height: 70vh; border-radius: var(--nbd-radius-md); background: #000; }
+  .pv-clip figcaption { margin-top: var(--nbd-space-2); font-size: 13px; color: var(--nbd-ink-muted, inherit); }
 
   /* Phase 5: Phase tabs + location filter chips above the gallery */
   .ph-tabs {
@@ -495,6 +504,9 @@
   .ph-viewer-full{ color:#fff; font-size:14px; text-decoration:underline; min-height:44px; display:inline-flex; align-items:center; }
   .ph-viewer-close, .ph-viewer-nav button{ background:rgba(255,255,255,.12); color:#fff; border:0; border-radius:999px; min-width:44px; min-height:44px; font-size:22px; cursor:pointer; }
   .ph-viewer-stage{ flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; padding:0 8px; }
+  .ph-viewer-wait, .ph-viewer-bad{ display:none; margin:0; font-size:15px; }
+  .ph-viewer-stage[data-photo="loading"] .ph-viewer-wait, .ph-viewer-stage[data-photo="failed"] .ph-viewer-bad{ display:block; }
+  .ph-viewer-stage:not([data-photo="shown"]) .ph-viewer-img{ display:none; }
   .ph-viewer-img{ display:block; max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; touch-action:pan-y; -webkit-user-select:none;user-select:none; }
   .ph-viewer-nav{ display:flex; justify-content:space-between; padding:10px 14px 18px; }
   .care-plan-list{ margin: var(--nbd-space-2) 0 var(--nbd-space-3); padding-left: 1.2em; line-height:1.5; }
@@ -588,6 +600,9 @@
   .progress-schedule-note{ margin-top: 4px; font-size: var(--nbd-text-sm, 13px); font-weight: 500; color: var(--nbd-ink-subtle); }
   /* Balance card: "Pay by bank (ACH) — lower fees" + the Zelle line
      (2026-10-04). portal.js adds no inline style for these. */
+  /* What to do with this estimate, under its price (J-127 item 3). */
+  .est-next{ margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--br, #2a3344); }
+  .est-next .btn{ margin-top: 12px; }
   .portal-pay-note{ color: var(--muted); margin: 8px 0 0; font-size: var(--nbd-text-sm, 14px); line-height: 1.5; }
   /* Balance card pay line + Payments card (2026-10-07, after-signing batch).
      portal.js adds no inline style for these. */

@@ -2,8 +2,10 @@
  * functions/portal-link-life.js: how long a customer's project page link lasts (2026-12-29,
  * flag PORTAL_LINK_JOB_LIFE_ENABLED, off). documentation/runbooks/PORTAL-LINK-LIFE.md.
  *
- * Off: a link lasts the 30 to 90 days it was made for, and every tap makes another one.
- * On: a customer has one link, and it keeps working until 90 days after the job closes.
+ * Either way a customer has ONE link (J-127 item 4, 2026-12-30): asking for it again hands back the one they hold,
+ * good for at least the days asked for, so "Turn off link" leaves no older copy working and the date the CRM shows is
+ * the date of the link in their messages. (Before that, every tap made another one.)
+ * Off: the link lasts the 30 to 90 days it was asked for. On: it keeps working until 90 days after the job closes.
  *
  * Nothing about how a link is CHECKED changes: portal_tokens.expiresAt is still the only end date and
  * portal-authz.js still decides. This file only moves that date, and only on a link that opens right now, so a link
@@ -84,7 +86,8 @@ function nextLife(tok, lead, nowMs, flagOn) {
   return moved || maxUses !== tok.maxUses ? { expiresAtMs: end, floorAtMs: floor, maxUses } : null;
 }
 
-const patchOf = (n) => Object.assign({ expiresAt: Timestamp.fromMillis(n.expiresAtMs), floorAt: Timestamp.fromMillis(n.floorAtMs) },
+const patchOf = (n) => Object.assign({ expiresAt: Timestamp.fromMillis(n.expiresAtMs) },
+  typeof n.floorAtMs === 'number' ? { floorAt: Timestamp.fromMillis(n.floorAtMs) } : {},
   typeof n.maxUses === 'number' ? { maxUses: n.maxUses } : {});
 
 /** Move one link's date. The link is read again inside the transaction: a revoke that got there first wins. */
@@ -119,6 +122,7 @@ async function onLeadChange(leadId, before, after) {
 /**
  * The customer's one link: the live one they already have, good for at least the days asked for, else a new one.
  * The caller has checked who is asking. → { token, expiresAt: Timestamp }
+ * With the flag off nothing here ties the link to the job: its date moves to the days asked for and no floor is kept.
  */
 async function linkFor(db, leadId, lead, mintedBy, ttlDaysIn) {
   const now = Date.now(), want = now + Math.min(90, Math.max(1, Number(ttlDaysIn) || 30)) * DAY;
@@ -134,7 +138,9 @@ async function linkFor(db, leadId, lead, mintedBy, ttlDaysIn) {
       const asked = Object.assign({}, t, { expiresAt: Timestamp.fromMillis(Math.max(ms(t.expiresAt), want)),
         floorAt: Timestamp.fromMillis(Math.max(ms(t.floorAt) === null ? ms(t.expiresAt) : ms(t.floorAt), want)) });
       const uses = Number(t.uses) || 0, room = typeof t.maxUses === 'number' ? Math.max(t.maxUses, Math.min(USES_CAP, uses + USES_STEP)) : t.maxUses;
-      const n = nextLife(asked, lead, now, true) || { expiresAtMs: ms(asked.expiresAt), floorAtMs: ms(asked.floorAt) };
+      const n = on() || ms(t.floorAt) !== null
+        ? nextLife(asked, lead, now, on()) || { expiresAtMs: ms(asked.expiresAt), floorAtMs: ms(asked.floorAt) }
+        : { expiresAtMs: ms(asked.expiresAt) };
       tx.update(ref, patchOf(Object.assign({}, n, { maxUses: room })));
       return { token: best.id, expiresAt: Timestamp.fromMillis(n.expiresAtMs) };
     });

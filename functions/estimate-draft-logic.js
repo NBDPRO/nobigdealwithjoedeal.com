@@ -106,14 +106,15 @@ function findById(idIn, d) {
 const notFound = (id) => 'Not found: nothing in NBD Pro carries the ID "' + clean(id, 80) + '" (checked leads, customer IDs, jobs, estimates, invoices and drafts). A document number from Drive that is not in the CRM is not found here. Do not guess: use list_leads by name, or ask the owner.';
 
 // ── May this customer have a cash roof draft? ──────────────────────────
-function leadProblem(lead, isLost) {
+/** jobs: every job on the customer, or null when they could not be read (then no draft: never "no insurance job"). */
+function leadProblem(lead, isLost, jobs) {
   if (!lead) return 'unknown lead_id. Use find_job or list_leads first; a draft needs a customer who is already in the CRM.';
   if (isLost) return 'That lead is marked lost. Ask the owner before drafting an estimate for it.';
-  const jt = KyLaw.normJobType(String(lead.jobType || ''));
-  if (jt === 'insurance' || KyLaw.isInsuranceFunding(lead.fundingType) || (jt !== 'cash' && KyLaw.hasClaimSignals(lead))) {
-    return 'That customer has an insurance job. Insurance scopes are priced line by line and stay with the owner, so no draft was made.';
-  }
-  return '';
+  if (!Array.isArray(jobs)) return 'The jobs on that customer could not be read just now, so an insurance job could not be ruled out and nothing was drafted. Try again in a few minutes.';
+  const ins = D.insuranceOn(lead, jobs, KyLaw);
+  if (!ins) return '';
+  if (ins.why === 'title') return 'That customer has a job titled "' + clean(ins.title, 60) + '", so it may be an insurance job. Nothing was drafted. Ask the owner to check that job.';
+  return 'That customer has an insurance job. Insurance scopes are priced line by line and stay with the owner, so no draft was made.';
 }
 /** What of the lead goes into the builder: a name and an address. Never a phone, an email or a claim. */
 function leadForEngine(l) {
@@ -136,6 +137,7 @@ function draftFields(p, args, today, revision) {
     estimate: {
       label: LABEL, state: 'draft', revision, pricedOn: today, work: 'full_roof_replacement', inputs: p.inputs, facts: D.rows(p.inputs), measuredBy: clean(a.measured_by, 160),
       total: p.total, package: p.package, packages: p.packages, deposit: p.deposit, county: p.county, assumed: p.assumed,
+      math: p.math || null, // the owner's screen shows it; a bot's answer (draftView) and the PDF do not
     },
     preview: null, quinn: { state: 'unchecked' },
   };

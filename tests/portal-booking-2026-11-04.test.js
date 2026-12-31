@@ -73,7 +73,7 @@ console.log('\n3. wiring');
 const fn = stripComments(read('functions/portal.js'));
 ok('appointments read by leadId, tenant-filtered', /db\.collection\('appointments'\)\.where\('leadId', '==', tok\.leadId\)\.limit\(PORTAL_READ_LIMIT\)\.get\(\)/.test(fn)
   && /filter\(\(a\) => recordInPortalTenant\(a, \['userId', 'repUid'\], tenant\)\)/.test(fn));
-ok('a failed appointments read never breaks the portal', /let _booking = null;\s*try \{[\s\S]{0,400}\} catch \(e\) \{\s*logger\.warn\('portal booking read failed'/.test(fn));
+ok('a failed appointments read never breaks the portal', /let _appts = \[\];\s*try \{[\s\S]{0,400}\} catch \(e\) \{\s*logger\.warn\('portal booking read failed'/.test(fn));
 ok('the view sends booking', /booking: _booking,/.test(fn));
 ok('shared reports join the shelf', /_generatedDocs\.concat\(_esignDocs, _sharedReports\)/.test(fn));
 const pjs = stripComments(read('docs/pro/js/portal.js'));
@@ -81,7 +81,7 @@ ok('the card renders with Cal.com links in a new tab', /id="appt-card" data-port
 ok('the title is escaped', /esc\(bk\.title\)/.test(pjs));
 ok('no self-serve → a message to the rep instead', /Need to change it\? Send ' \+ esc\(repName\) \+ ' a message below\./.test(pjs));
 ok('times shown in Eastern time', /timeZone: 'America\/New_York'/.test(pjs));
-ok('while booked: no "book" action and no booking embed', /view\.bookingUrl && !view\.booking && copy\.bookLink/.test(pjs) && /if \(view\.bookingUrl && !view\.booking\) \{/.test(pjs));
+ok('while booked: no "book" action and no booking embed', /view\.bookingUrl && !view\.booking && copy\.bookLink/.test(pjs) && /if \(view\.bookingUrl && !view\.booking && offer\) \{/.test(pjs));
 ok('reschedule / cancel metrics allowlisted', /METRIC_ACTIONS = new Set\(\[[^\]]*'reschedule', 'cancel'[,\]]/.test(read('functions/customer-audit.js')));
 ok('portal.js cache-buster bumped (v>=23)', Number((read('docs/pro/portal.html').match(/js\/portal\.js\?v=(\d+)/) || [])[1]) >= 23);
 
