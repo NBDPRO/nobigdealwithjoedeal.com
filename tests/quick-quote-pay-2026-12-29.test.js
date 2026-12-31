@@ -32,12 +32,13 @@ async function world(o) {
   const sessions = {}, calls = [];
   let n = 0;
   const db = {
+    collection: () => ({ get: async () => ({ docs: (o.jobs || []).map((j, i) => ({ id: j.id || 'j' + i, data: () => j })) }) }),
     doc: (p) => ({ path: p, get: async () => ({ exists: !!docs[p], data: () => docs[p] }), set: async (v) => { docs[p] = merge(docs[p] || {}, v); } }),
     runTransaction: async (fn) => { if (o.race) { o.race(docs); o.race = null; } return fn({ get: (r) => r.get(), set: (r, v) => { docs[r.path] = merge(docs[r.path] || {}, v); } }); },
   };
   const deps = {
     db, docs, sessions, calls, env: o.env || {}, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
-    KyLaw: { classifyLead: (l) => ({ kyInsurance: l.state === 'KY' && !!l.claimNumber }) },
+    KyLaw: require('../functions/ky-insurance-law'),
     isPlatformTenant: () => true, SendGuard: { callerCanAccessLead: () => true },
     stripeKey: () => o.key || 'sk_' + 'test_abc',
     stripe: () => ({ checkout: { sessions: {
@@ -109,6 +110,8 @@ const open = (d) => Object.values(d.sessions).filter((s) => s.status === 'open')
     ok('a quote whose price changed', (await d.post('debit')).status === 409 && !d.calls.length);
     d = await world(); Object.assign(d.docs['leads/L1'], { state: 'KY', claimNumber: 'X1' });
     ok('a Kentucky insurance job', (await d.post('debit')).status === 409 && !d.calls.length);
+    const jobs = []; d = await world({ jobs }); d.docs['leads/L1'].state = 'KY'; jobs.push({ title: 'Roof', jobType: 'insurance', stage: 'new' });
+    ok('a cash customer in Kentucky whose job turns out to be insurance', (await d.post('debit')).status === 409 && !d.calls.length);
     d = await world({ key: 'sk_' + 'live_abc' });
     ok('a live key while live links are off', (await d.post('debit')).status === 503 && !d.calls.length);
     d = await world({ key: 'sk_' + 'live_abc', env: { QUICK_QUOTE_LIVE_LINKS: 'on' } });

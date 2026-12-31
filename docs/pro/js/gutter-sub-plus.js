@@ -4,8 +4,11 @@
  * `gutterSubPlusV2` is false until someone turns it on, and while it is off
  * every template prices exactly as it did.
  *
- * A full gutter job (a template that carries `gutterSubPlus`) is hung by a
- * hired gutter crew at one price that covers everything. So it is sold at
+ * A new gutter job (a template that carries `gutterSubPlus`) is hung by the
+ * company's own crew or by a hired gutter crew. The rep says which on every job
+ * (J-138, 2026-12-30); nothing is priced until then and nothing guesses. The
+ * company's own crew keeps the company's own prices. The hired crew's one price
+ * covers everything, with a smallest price for the job. So it is sold at
  * feet of gutter + feet of downspout + elbows + a leaf guard if one is picked.
  * Removal, haul-away, corners, end caps, hangers, the trip and the cleanup are
  * inside that price and are never charged again. Repairs, downspout-only work
@@ -33,7 +36,12 @@
   var COVERED = /^(LAB MOB|LAB CLN-M|DSP HAUL|GTR (HNG-H|EC|MITR|SPLASH))$/;
   var VISIT = /^(LAB MOB|LAB CLN-M|DSP HAUL)$/;
   // The numbers new lines are filed under. Never reuse or renumber one: a saved row carries it.
-  var SLOT = { elbows: 9101, count: 9102, tall: 9103, trex: 9104, doublePro: 9105, adapter: 9106 };
+  var SLOT = { elbows: 9101, count: 9102, tall: 9103, trex: 9104, doublePro: 9105, adapter: 9106, who: 9107 };
+  var MIN_CODE = 'JT GUTTER-MIN', MIN_NAME = 'Minimum charge for a small gutter job';
+  var WHO = { 'JT GUTTER-OWN': 'own', 'JT GUTTER-HIRED': 'hired' };
+  var WHO_PICKS = [{ label: 'Pick one', code: '' }, { label: 'Your own crew', code: 'JT GUTTER-OWN' }, { label: 'Hired gutter crew', code: 'JT GUTTER-HIRED' }];
+  var ASK_WHO = 'Who hangs the gutters (pick your own crew or the hired gutter crew, on the last line of the gutter job)';
+  var ASK_MIN = 'Smallest price for a job the hired gutter crew hangs (Company prices, Full gutter jobs)';
   // warranty: Lincoln's words, 2026-12-30, from Alu-Rex's own sheets (2024/10). Change them only with a new check.
   // Never call the T-Rex lifetime clog-free, and never use one guard's line for the other.
   var GUARD = {
@@ -75,6 +83,16 @@
     }
     return null;
   }
+  // The own crew has a company price on the templates sold at the Settings gutter prices, and on a
+  // partial run as it always was. Anything else it hangs has no price yet: it stops and asks.
+  function crewPriced(tpl) { return tpl.pricing === 'gutterRates' || idOf(tpl) === 'jt_gi_partial_run_60'; }
+  /** 'own', 'hired' or '' (not said yet), from the build screen's pick or Quick Proposal's answer. */
+  function whoOf(tpl, choiceAt) {
+    var q = quick && quick[tpl.id], i = (tpl.items || []).findIndex(function (x) { return x && x.gsp === 'who'; });
+    if (q) return q.who || '';
+    var c = i === -1 ? null : choiceAt(i);
+    return WHO[c && c.brandCode] || '';
+  }
   function handles(tpl) { return !!(tpl && tpl.gutterSubPlus && Number(tpl.gutterSubPlus.per) > 0); }
 
   // ── the template as the build screen shows it while the switch is on ─────
@@ -114,12 +132,13 @@
       row(k, { name: GUARD[k].name, desc: 'Goes on every foot of the new gutter until you type the feet. One kind of guard on a gutter.', unit: 'LF', qty: Number(tpl.items[g].qty), category: 'gutters' }, { optional: true, startsOff: true, follows: follows });
     });
     row('adapter', { name: 'Underground drain pipe adapter', desc: 'One for each downspout that goes into a buried pipe.', unit: 'EA', qty: 1, category: 'downspout' }, { optional: true, startsOff: true });
+    row('who', { name: 'Who hangs the gutters?', desc: 'Pick one on every job. Nothing is priced until you do.', unit: '', qty: 1, category: 'gutters' }, { brandOptions: WHO_PICKS });
     var said = /(\d+) (?:downspout |oversized )?drops/.exec(String(tpl.scopeNotes || '')), notes = [
-      'PRICE: feet of gutter, feet of downspout and elbows, from your full gutter job prices. Removal, haul-away, corners and a second story are inside those prices.',
+      'WHO HANGS IT: pick your own crew or the hired gutter crew on the last line. Your own crew uses your own gutter prices.' + (crewPriced(tpl) ? '' : ' There is none for this job yet, so it asks you for a price.'),
+      'HIRED CREW PRICE: feet of gutter, feet of downspout and elbows, from your full gutter job prices, and never under your smallest price for a job they hang. Removal, haul-away, corners and a second story are inside those prices.',
       'Downspouts start at ' + c.drops + ' for every ' + c.per + ' ft of gutter. Count them on site.' +
         (said && Number(said[1]) !== Number(c.drops) ? ' The note above says ' + said[1] + ', and the price has always counted ' + c.drops + '.' : ''),
-      'Alu-Rex guards go in to Alu-Rex\'s own instructions, with a screw into the fascia every 24 inches. Its warranty depends on it, so tell the installer.',
-      'Your gutter crew\'s smallest charge for one visit is not on file, so check it before you quote a very small job.'];
+      'Alu-Rex guards go in to Alu-Rex\'s own instructions, with a screw into the fascia every 24 inches. Its warranty depends on it, so tell the installer.'];
     var added = ' ' + notes.join(' ');
     return Object.assign({}, tpl, { items: items, scopeNotes: String(tpl.scopeNotes || '') + added, gspNotes: added });
   }
@@ -180,8 +199,11 @@
       var g = items.findIndex(function (i) { return i && i.gspWas && /^GTR [56]K-/.test(i.code || ''); });
       var d = items.findIndex(function (i) { return i && i.gspWas && /^GTR DSP/.test(i.code || ''); });
       var gCode = pick.gutter || p.picked(g), dCode = d === -1 ? '' : pick.spout || p.picked(d), run = GUTTER[gCode], spout = SPOUT[dCode];
-      if (!run || o.itemized || !p.included(g)) {
-        // An insurance scope, steel, copper or no gutter: the template's own lines, as they were.
+      var own = function (i) { var c = p.choice(i); return !!(c && (c.unitPriceOverride != null || c.flatPrice != null)); };
+      var who = o.itemized || !p.included(g) ? 'none' : whoOf(p.tpl, p.choice);
+      if (!who) { items.forEach(function (it, i) { act[i] = { skip: true }; }); at[n].noMin = true; ask(ASK_WHO); return; }
+      if (who !== 'hired') {
+        // An insurance scope, the company's own crew or no gutter: the template's own lines, as they were.
         // A guard, adapter or elbow count the rep asked for has no price here: it stops and asks.
         items.forEach(function (it, i) {
           if (!it || !it.gsp) return;
@@ -189,10 +211,16 @@
           if (!(wanted && p.included(i))) act[i] = { skip: true };
         });
         if (d !== -1 && !(p.choice(d) && p.choice(d).qty != null)) act[d] = { qty: items[d].gspWas.qty };
+        // The own crew has no price for a size this template did not sell before, or for a template the company never priced.
+        if (who === 'own') [g, d].forEach(function (i) {
+          if (i === -1 || !p.included(i) || own(i)) return;
+          var code = p.picked(i), was = code === items[i].code || (items[i].gspWas.brandOptions || []).some(function (b) { return b.code === code; });
+          if (!was || !crewPriced(p.tpl)) act[i] = { unset: true };
+        });
         return;
       }
       var typed = function (i) { var c = i === -1 ? null : p.choice(i); return c && c.qty != null && c.qty !== '' ? num(c.qty) : null; };
-      var own = function (i) { var c = p.choice(i); return !!(c && (c.unitPriceOverride != null || c.flatPrice != null)); };
+      if (!run) run = { size: 0, line: 'none' };                       // steel or copper: the hired crew has no price for it
       var feet = typed(g) != null ? typed(g) : p.measured(g) != null ? p.measured(g) : Number(items[g].qty);
       if (!(feet > 0)) { items.forEach(function (it, i) { act[i] = { skip: true }; }); ask('Feet of new gutter (the gutter line says 0)'); return; }
       var stories = Number(o.stories) || Number((p.tpl.measurements || {}).stories) || 1;
@@ -303,6 +331,8 @@
         });
       });
     });
+    var smallest = num(sell.jobMin);
+    if (!(smallest > 0)) ask(ASK_MIN);
     if (guardFeet > total + 0.5) ask('Gutter guards picked twice (' + plain(guardFeet) + ' ft of guard on ' + plain(total) + ' ft of gutter: keep one, or type the feet of each)');
 
     // One priced line a job: what the customer reads. The parts under it carry the
@@ -317,18 +347,30 @@
         materialCost: NONE, laborCost: NONE, costUnset: j.noCost, fixedRetail: j.cents / 100, tier: 'any', source: 'job-template-gutters', tags: ['gutter-job'], forPick: j.n });
       j.name = name;
     });
+    // The hired crew charges for a visit however small the job is: the part its own rates miss is a cost of the job.
+    var costCents = rows.reduce(function (s, r) { return s + (r.costCents || 0); }, 0), visit = num(cost.jobMin), first = lines[0];
+    if (visit > 0 && first && !jobs.some(function (j) { return j.noCost; }) && Math.round(visit * 100) > costCents) {
+      first.laborCost = (Math.round(visit * 100) - costCents) / 100;
+      costCents = Math.round(visit * 100);
+    }
     pushAsks();
     if (jobs.some(function (j) { return j.noCost; })) warnings.push('The gutter crew\'s rate is not on file for part of this job, so its margin cannot be checked.');
     var hung = picks.filter(function (p, n) { return at[n].alone || jobs.some(function (j) { return j.n === n; }); });
     return { at: at, lines: lines, warnings: warnings, jobs: jobs, rows: rows, asks: asks,
       // Templates hung by the hired crew: the company sends no crew of its own.
       templates: hung.map(function (p) { return p.tpl.id; }),
-      costCents: rows.reduce(function (s, r) { return s + (r.costCents || 0); }, 0) };
+      smallest: jobs.some(function (j) { return j.asked; }) || !(smallest > 0) ? 0 : smallest, costCents: costCents };
+  }
+  /** The line that brings a small hired job up to its smallest price, or null. have: what its lines come to; least: both in dollars. */
+  function minimumLine(have, least) {
+    var short = Math.round((least - have) * 100) / 100;
+    return !(short > 0) ? null : { code: MIN_CODE, name: MIN_NAME, desc: MIN_NAME, description: MIN_NAME, category: 'gutters', unit: 'JOB', qtyOverride: 1,
+      materialCost: NONE, laborCost: NONE, fixedRetail: short, tier: 'any', source: 'job-template-gutters', tags: ['gutter-job'] };
   }
 
   /** A template's own words, when the rep picks the other size. */
   function sizeWords(text, size) {
-    return String(text || '').replace(/\b[56]-inch\b/g, size + '-inch').replace(/\bK[56]\b/g, 'K' + size);
+    return !size ? String(text || '') : String(text || '').replace(/\b[56]-inch\b/g, size + '-inch').replace(/\bK[56]\b/g, 'K' + size);
   }
 
   // ── Quick Proposal ───────────────────────────────────────────────────────
@@ -354,12 +396,23 @@
     quick = {};
     Object.keys(picks || {}).forEach(function (id) {
       var p = picks[id], six = Number(p.size) === 6;
-      quick[id] = { gutter: six ? 'GTR 6K-AL' : 'GTR 5K-AL', spout: six ? 'GTR DSP34-AL' : 'GTR DSP23-AL', guard: GUARD[p.guard] ? p.guard : '' };
+      if (p.who !== 'hired') { quick[id] = { who: p.who || '' }; return; }
+      quick[id] = { who: 'hired', gutter: six ? 'GTR 6K-AL' : 'GTR 5K-AL', spout: six ? 'GTR DSP34-AL' : 'GTR DSP23-AL', guard: GUARD[p.guard] ? p.guard : '' };
     });
     try { return run(); } finally { quick = was; }
   }
 
-  var api = { FLAG: FLAG, JOB_CODE: JOB_CODE, ASK_CODE: ASK_CODE, SLOT: SLOT, GUARD: GUARD, RULES: RULES, on: flagOn, handles: handles, dress: dress, undress: undress,
+  /** The template with none of the lines above: what the company's own crew is quoted from. */
+  function bare(tpl) { return undress(JSON.parse(JSON.stringify(tpl))); }
+  /** A job for the own crew at a price the company has: the line-item builder can take it as it always did. */
+  function forBuilder(tpl, choiceAt) {
+    return whoOf(tpl, choiceAt) === 'own' && crewPriced(tpl) && tpl.items.every(function (it, i) {
+      var c = it && it.gspWas ? (choiceAt(i) || {}).brandCode : null;
+      return !c || c === it.code || (it.gspWas.brandOptions || []).some(function (b) { return b.code === c; });
+    });
+  }
+
+  var api = { FLAG: FLAG, JOB_CODE: JOB_CODE, MIN_CODE: MIN_CODE, ASK_CODE: ASK_CODE, WHO: WHO, minimumLine: minimumLine, bare: bare, forBuilder: forBuilder, SLOT: SLOT, GUARD: GUARD, RULES: RULES, on: flagOn, handles: handles, dress: dress, undress: undress,
     quantities: quantities, plan: plan, sizeWords: sizeWords, quickQty: quickQty, withPicks: withPicks };
   if (root) root.NBDGutterSubPlus = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

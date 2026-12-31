@@ -20,6 +20,8 @@ They go up as three drafts: 2, then 1 with 3 and 4 (the same files), then 5.
 
 - The company's signature is drawn each time, for one document. It is never stored, offered again or applied
   automatically (Joe). Only the owner's login signs under the name the contracts print; anyone else signs under their own.
+  (2026-12-30: with flag `savedSignature`, off, a person can save their own and stamp one paper at a time after their
+  own face, fingerprint or PIN check: [SAVED-SIGNATURE-2026-12-30](SAVED-SIGNATURE-2026-12-30.md).)
 - `countersignDocument` changes nothing outside the company's box, keeps the homeowner's signed copy beside the new one,
   and refuses when the stored copy is not the one the homeowner signed.
 - Cancelling a link keeps its record. A signature that lands first is never cancelled.

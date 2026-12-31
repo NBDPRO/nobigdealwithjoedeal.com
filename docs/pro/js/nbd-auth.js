@@ -526,6 +526,10 @@ export const NBDAuth = {
           console.warn('Could not read ID token claims:', e.message);
         }
 
+        // A crew login (2026-12-29, functions/crew-login.js) has one page, and no page behind this gate is it. Every rule
+        // and function refuses one, so this is only the way out: the page stays hidden and nothing on it starts.
+        if (_claims.role === 'crew') { window.location.replace('/pro/crew'); return; }
+
         // ── Owner bypass ──
         // Short-circuit plan/role resolution for the founder/staff
         // accounts. Keyed on the { owner: true } custom claim (minted

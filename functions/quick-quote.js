@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
+const JOBS = require('./jobs-logic');
 const { flagForUid } = require('./doc-evidence');
 const { costCapCents } = require('./card-cost');
 
@@ -81,12 +82,21 @@ async function feeCapFor(db) {
 
 /** What a card link would charge: QQ.paymentLinkPlan with the credit fee held to the card's cost. */
 function linkPlan(model, choice, kyInsurance, feeCap) {
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, choice, kyInsurance);
+  const plan = QQ.paymentLinkPlan(model.totals, model.terms, choice, kyInsurance);
   if (!plan.ok || !feeCap) return plan;
   const cost = costCapCents(plan.amountCents, feeCap);
   // Rounded down, so the fee is never a cent over the 3% either ($100.50 is $3.01, not $3.02).
   const feeCents = cost === null ? 0 : Math.min(plan.feeCents, Math.floor(plan.amountCents * QQ.CARD_FEE_PCT / 100), cost);
   return { ...plan, feeCents, totalCents: plan.amountCents + feeCents };
+}
+
+/** Why a link is refused for its size (Lincoln, 2026-12-30), or null when that is not the reason. */
+function limitText(plan) {
+  if (!plan || plan.ok || !/^(OHIO_LIMIT|STATE_UNKNOWN)$/.test(plan.reason)) return null;
+  const job = (plan.byOption ? 'With the option, this ' : 'This ') + (plan.reason === 'OHIO_LIMIT' ? 'Ohio job' : 'job') + ' is over $25,000';
+  return { reason: plan.reason, text: job + (plan.reason === 'OHIO_LIMIT'
+    ? '. A payment link before work begins can be no more than 10%.'
+    : ' and the property’s state isn’t clear, so it gets no payment link. Check the property address, state and ZIP.') };
 }
 
 const LINK_REFUSAL = {
@@ -136,11 +146,23 @@ async function loadContext(deps, decoded, quoteId) {
   if (tenantKey && tenantKey !== QQ.NBD_OWNER_UID) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
-  // Kentucky insurance is read from the LEAD on the server, never from what
-  // the browser saved (ky-insurance-law.js, the same test the contract uses).
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
   const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
-  return { quote, lead, tenantKey, profile, kyInsurance, feeCap };
+  return { quote, lead, tenantKey, profile, feeCap, ...(await payerOf(deps, quote.leadId, lead)) };
+}
+
+/**
+ * Insurance is read on the server from the customer's record and their jobs,
+ * never from what the browser saved. Jobs that cannot be read stop the quote:
+ * no cash terms go out on a guess.
+ */
+async function payerOf(deps, leadId, lead) {
+  let jobs = null;
+  try { jobs = (await deps.db.collection(`leads/${leadId}/jobs`).get()).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {
+    deps.logger.warn('quickQuote jobs_unread', { err: e && e.message });
+  }
+  const kind = QQ.customerKind(lead, jobs, deps.KyLaw, JOBS.isOpen);
+  if (kind.unread) throw new QuoteError(503, 'jobs_unread', 'This customer\u2019s jobs could not be checked for insurance, so nothing was made. Try again.');
+  return { kyInsurance: kind.ky, insurance: kind.insurance };
 }
 
 async function loadPhotos(deps, ctx) {
@@ -168,6 +190,7 @@ async function loadPhotos(deps, ctx) {
 function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
+  input.insurance = ctx.insurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
@@ -222,7 +245,8 @@ async function actionPreview(deps, decoded, body) {
   const link = saved && linkMatches(saved, model, ctx.kyInsurance, ctx.feeCap) ? saved : null;
   const email = QQ.buildEmail(model, link);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
-  const choices = ['deposit', 'base', 'withOption'].map((c) => linkPlan(model, c, ctx.kyInsurance, ctx.feeCap)).filter((p) => p.ok);
+  const plans = ['deposit', 'base', 'withOption'].map((c) => linkPlan(model, c, ctx.kyInsurance, ctx.feeCap));
+  const choices = plans.filter((p) => p.ok), limit = plans.map(limitText).find(Boolean);
   const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
   return {
     ok: true,
@@ -237,7 +261,9 @@ async function actionPreview(deps, decoded, body) {
     totals: model.totals,
     terms: model.terms,
     kyInsurance: ctx.kyInsurance,
+    insurance: ctx.insurance,
     linkChoices: choices,
+    linkLimit: limit ? limit.text : null,
     linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
     linkStale: !!(saved && !link),
@@ -252,6 +278,8 @@ async function actionLink(deps, decoded, body) {
   const model = modelFor(ctx, []);
   checkWording(QQ.customerText(model));
   const plan = linkPlan(model, body.choice, ctx.kyInsurance, ctx.feeCap);
+  const limit = limitText(plan);
+  if (limit) throw new QuoteError(422, 'link_limit', limit.text);
   if (!plan.ok) throw new QuoteError(422, 'bad_choice', 'That payment amount does not apply to this quote.');
   const quoteId = body.quoteId;
   // The link is our own page, not a Stripe Payment Link: a Payment Link has one
@@ -305,6 +333,8 @@ async function actionSend(deps, decoded, body) {
   }
   const link = body.includeLink === true ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
   if (body.includeLink === true && !link) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
+  const limit = link && limitText(linkPlan(model, link.choice, ctx.kyInsurance, ctx.feeCap));
+  if (limit) throw new QuoteError(409, 'link_limit', limit.text + ' Nothing was sent.');
   if (link && !linkMatches(link, model, ctx.kyInsurance, ctx.feeCap)) {
     throw new QuoteError(409, 'link_stale', 'The quote changed after the payment link was made. Make a new link. Nothing was sent.');
   }
@@ -359,6 +389,8 @@ async function handle(deps, decoded, body) {
   // makes a Stripe link and saves it, send emails (viewer-callables decision B).
   const role = decoded.role || '';
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your role is view-only. Nothing was changed.');
+  const crew = require('./crew-guard').crewRefusal(decoded); // a crew login only opens its own jobs
+  if (crew) throw new QuoteError(crew.status, crew.body.code, crew.body.error);
   const b = body || {};
   if (b.action === 'preview') return actionPreview(deps, decoded, b);
   if (b.action === 'link') return actionLink(deps, decoded, b);
@@ -366,7 +398,7 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, limitText, feeCapFor, modelFor, payerOf, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.
