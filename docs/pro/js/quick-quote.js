@@ -489,7 +489,7 @@
     } else if (!p.linkMode || !p.linkMode.allowed) {
       payBox.appendChild(el('div', 'ui-hint', p.linkMode && p.linkMode.reason === 'live_links_off'
         ? 'Stripe is on a live key and live Quick Quote links are off, so no link can be made here yet.'
-        : 'Stripe is not set up, so no link can be made.'));
+        : (p.linkMode && p.linkMode.message) || 'Stripe is not set up, so no link can be made.'));
     } else if ((p.linkChoices || []).length) {
       var sel = el('select', 'ui-input'); sel.setAttribute('aria-label', 'Payment link amount');
       p.linkChoices.forEach(function (c) {
