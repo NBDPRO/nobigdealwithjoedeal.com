@@ -297,6 +297,24 @@
     return sections;
   }
 
+  // Who signs an estimate for the company (2026-12-31): the signer, title and legal name
+  // that its contract and change order print, from Company Profile. NBD signs "Jonathan
+  // Deal, Managing Member, No Big Deal Solutions LLC". '' until another company has set
+  // all three: its paper then keeps the line it had, and never NBD's.
+  function signerLine() {
+    let b = {};
+    try { b = (typeof window._brand === 'function' && window._brand()) || {}; } catch (_) { b = {}; }
+    const s = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const own = resolveBrand().isNbd ? ['Jonathan Deal', 'Managing Member', 'No Big Deal Solutions LLC'] : ['', '', ''];
+    const parts = [s(b.signerName) || own[0], s(b.signerTitle) || own[1], s(b.entityName) || own[2]];
+    return parts.every(Boolean) ? parts.join(', ') : '';
+  }
+  function _signerHtml(est, _b, company) {
+    const line = signerLine();
+    return line ? escapeHtml(line) : `${escapeHtml(est.preparedBy || _b.seal)}<br>
+               ${escapeHtml(company.name)}`;
+  }
+
   // ── Per-line RETAIL pricing for the Xactimate scope (B-8 / V2-6, Jo-approved
   //    2026-06-08). The line-item scope must show each line at its RETAIL price
   //    so the line totals sum to the pre-O&P retail and reconcile with the
@@ -1169,8 +1187,7 @@
       <div class="sig-block">
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Contractor — ${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal' : _b.seal))}<br>
-               ${escapeHtml(company.name)}<br>
+          <div class="sig-line">Contractor — ${_signerHtml(est, _b, company)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
         <div>
@@ -1592,8 +1609,7 @@ ${footer}
         </div>
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Contractor — ${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal' : _b.seal))}<br>
-               ${escapeHtml(company.name)}<br>
+          <div class="sig-line">Contractor — ${_signerHtml(est, _b, company)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
       </div>
@@ -1951,7 +1967,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
-    optionRows, optionLabel, scopeLineName,
+    optionRows, optionLabel, scopeLineName, signerLine,
     packagePriceRows,
     PACKAGE_PRICE_NOTE,
     openInNewWindow,

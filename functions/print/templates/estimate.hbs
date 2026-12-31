@@ -16,6 +16,7 @@
   Required payload:
     eyebrow, tagline, sub (cover hero)
     preparedFor, preparedBy, projectMeta (shared cover partial)
+    signerLine: who signs for the company, whole (optional; else preparedBy and the company)
     summary { headline, body }
     tiers (optional): { good: {label, total, features[]}, better: {...}, best: {...}, recommended }
     lines[]: { code, description, quantity, unit, unitPrice, lineTotal, category? }
@@ -366,7 +367,7 @@
     </div>
     <div class="sig">
       <div class="sig-line"></div>
-      <div class="sig-caption">{{preparedBy.name}} · {{company.footerName}}</div>
+      <div class="sig-caption">{{#if signerLine}}{{signerLine}}{{else}}{{preparedBy.name}} · {{company.footerName}}{{/if}}</div>
     </div>
   </div>
 </div>

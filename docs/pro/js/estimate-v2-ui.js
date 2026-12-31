@@ -7403,6 +7403,7 @@
       // Cover (shared partial)
       preparedFor,
       preparedBy,
+      signerLine: (_EF && _EF.signerLine && _EF.signerLine()) || null,
       projectMeta,
       coverTagline: 'Built to last.<br>Priced to fit.',
       // No package count on a job-type estimate: no package applies to it.

@@ -920,6 +920,7 @@
     "claim-checkpoint-2026-12-29.test.js",
     "agent-mcp-roles-v2-2026-10-02.test.js",
     "agent-mcp-auth-challenge-2026-12-12.test.js",
+    "estimate-signer-2026-12-31.test.js",
     "agent-key-platform-picker-2026-12-12.test.js",
     "grok-bot-crm-keys-runbook-2026-12-17.test.js",
     "lead-sources-confirmed-2026-10-22.test.js",
