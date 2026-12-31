@@ -12,7 +12,7 @@
   let sheet = null, busy = false;
 
   const put = (id, text) => { $(id).textContent = text || ''; $(id).hidden = !text; };
-  const day = (ms, o) => new Date(ms).toLocaleString('en-US', Object.assign({ month: 'long', day: 'numeric' }, o));
+  const day = (ms, o) => new Date(ms).toLocaleString('en-US', Object.assign({ month: 'long', day: 'numeric', year: 'numeric' }, o));
 
   /** → { status, body }. status 0: no signal, or no answer in time. */
   async function post(body) {
@@ -29,7 +29,7 @@
 
   function done(signed) {
     $('jsForm').hidden = true;
-    put('jsDone', 'Confirmed by ' + signed.name + ' on ' + day(signed.at, { hour: 'numeric', minute: '2-digit' }) + '. You can close this page.');
+    put('jsDone', 'Confirmed by ' + signed.name + ' on ' + day(signed.at, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) + '. You can close this page.');
   }
 
   async function open() {

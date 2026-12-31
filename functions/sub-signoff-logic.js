@@ -5,7 +5,7 @@
  *
  * One link = one sub, one job, one job sheet exactly as it read when the link was made.
  * sub_signoff_links/{sha256 of the token} holds
- *   { companyId, leadId, jobId, subId, subName, sheet, line, textHash, createdBy, createdAt, expiresAt,
+ *   { companyId, company, leadId, jobId, subId, subName, sheet, line, textHash, createdBy, createdAt, expiresAt,
  *     revokedAt?, signed?: { name, at, textHash } }
  * The token itself is never stored or logged; it is shown once, to whoever made it.
  *
@@ -36,17 +36,45 @@ const tenantOf = (lead) => String((lead && (lead.companyId || lead.userId)) || '
 /** A typed name: one line, no markup characters, 80 long. */
 const cleanName = (v) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
-/** The sheet as stored: plain text. → { ok, sheet } | { ok: false, error }. A dollar amount is never let through. */
-function cleanSheet(v) {
+// Money however it is typed: $500, 500$, USD 300, 850 dollars, or a number beside cost, margin, price or crew pay. A number
+// with a length after it ("a margin of 2 in") is work, not money. English and Spanish, as the sheet can carry both.
+const PAY = '(?:costs?|margins?|mark-?ups?|profits?|prices?|priced|crew pay|sub pay|pays?|paid|paying|labou?r rate|costo|precio|pago|margen|ganancia)';
+const NOT_LENGTH = '(?![\\d,.]*\\d|\\s*(?:"|”|\'|’|in\\b|inch|ft\\b|feet|foot|mm\\b|cm\\b))';
+const MONEY = [
+  /\$\s*\d|\d\s*\$/, /\b(?:usd|us dollars?)\b[\s:.]*\d/i, /\d\s*(?:usd|dollars?|bucks|d[oó]lares)\b/i,
+  new RegExp('\\b' + PAY + '\\b[\\s:=~-]*(?:(?:is|at|of|to|the|for|them|crew|sub|about|rate|total|es|de)\\b[\\s:=~-]*){0,3}\\d[\\d,.]*' + NOT_LENGTH, 'i'),
+  new RegExp('\\d\\s*%?\\s*(?:margins?|mark-?up|profit|crew pay|sub pay)\\b', 'i'),
+];
+/** The customer's own phone numbers and emails, from every such field on their record. */
+function contactsOf(lead) {
+  const phones = [], emails = [];
+  Object.keys(lead || {}).forEach((k) => [].concat(lead[k]).forEach((v) => {
+    if (typeof v !== 'string' && typeof v !== 'number') return;
+    if (/phone|mobile|cell/i.test(k)) { const d = String(v).replace(/\D/g, ''); if (d.length >= 7 && d.length <= 15) phones.push(d.slice(-7)); }
+    else if (/email/i.test(k)) (String(v).match(/[^\s,;<>]+@[^\s,;<>]+/g) || []).forEach((e) => emails.push(e.toLowerCase()));
+  }));
+  return { phones, emails };
+}
+/** true = the sheet carries money, or the customer's phone or email. Typed scope and access notes can hold either. */
+function hasPrivate(sheet, lead) {
+  const c = contactsOf(lead), low = sheet.toLowerCase();
+  return MONEY.some((re) => re.test(sheet)) || c.emails.some((e) => low.includes(e))
+    || c.phones.some((d) => new RegExp('(^|\\D)(?:1?\\d{3})?[\\s().-]*' + d.split('').join('[\\s().-]*') + '(?!\\d)').test(sheet));
+}
+
+/** The sheet as stored: plain text. → { ok, sheet } | { ok: false, error }. Private details are never let through. */
+function cleanSheet(v, lead) {
   const sheet = (typeof v === 'string' ? v : '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim();
   if (!sheet) return { ok: false, error: 'There is no job sheet to send yet.' };
   if (sheet.length > MAX_SHEET) return { ok: false, error: 'This job sheet is too long for a link.' };
-  if (/\$\s?\d/.test(sheet)) return { ok: false, error: 'The job sheet has a dollar amount in it. Take it out first.' };
+  if (hasPrivate(sheet, lead)) return { ok: false, error: 'The job sheet has private details in it. Take them out first.' };
   return { ok: true, sheet };
 }
 /** The hash of exactly what the page shows: the sheet and the line under it. */
 const textHash = (sheet, line) => sha256(sheet + '\n\n' + line);
 
+/** The job on the customer's card: the one the job sheet, its sub and its orders belong to. */
+const currentJob = (lead) => (lead && typeof lead.activeJobId === 'string' && JOB_RE.test(lead.activeJobId) ? lead.activeJobId : J.FIRST_JOB_ID);
 /** The job a link names, as its own record: the live card for the current job, else the job's own fields. null = no such job. */
 function jobRecord(lead, jobId, job) {
   const l = lead || {};
@@ -75,6 +103,7 @@ function linkRefusal(link, nowMs) {
 /** The link against the customer and job it names, as they are now. null = still good. */
 function jobRefusal(link, lead, job) {
   if (leadIsGone(lead) || !lead.userId || tenantOf(lead) !== link.companyId) return REFUSE.ended;
+  if (link.jobId === currentJob(lead) && lead.subId !== link.subId) return REFUSE.ended;   // another sub is on the job now
   return jobClosed(jobRecord(lead, link.jobId, job)) ? REFUSE.ended : null;
 }
 
@@ -82,12 +111,13 @@ const signedView = (link) => (link && link.signed ? { name: link.signed.name, at
 
 /**
  * What the office sees for one sub on one job: the newest link, and the last time the sub confirmed.
- * changed = the job sheet reads differently today from the one they confirmed. The token is never in it.
+ * changed = the job sheet reads differently today from the one they confirmed; null = today's cannot be compared (empty,
+ * too long, or it holds private details). The token is never in it.
  */
-function officeView(links, sheetNow, nowMs) {
+function officeView(links, sheetNow, nowMs, lead) {
   const rows = (links || []).slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
   const newest = rows[0], done = rows.filter((r) => r.signed).sort((a, b) => ms(b.signed.at) - ms(a.signed.at))[0];
-  const bad = newest && linkRefusal(newest, nowMs), signed = signedView(done), now = cleanSheet(sheetNow);
+  const bad = newest && linkRefusal(newest, nowMs), signed = signedView(done), now = cleanSheet(sheetNow, lead);
   return {
     link: newest ? { state: bad ? bad.code : 'on', subName: newest.subName || '', expiresAt: ms(newest.expiresAt), createdAt: ms(newest.createdAt) } : null,
     signed: signed ? Object.assign(signed, { changed: now.ok ? textHash(now.sheet, done.line) !== signed.textHash : null }) : null,
@@ -96,5 +126,5 @@ function officeView(links, sheetNow, nowMs) {
 
 module.exports = {
   FLAG, COLLECTION, LINE, DAY_MS, DAY_CHOICES, DEFAULT_DAYS, MAX_SHEET, TOKEN_RE, ID_RE, JOB_RE, REFUSE,
-  sha256, ms, tenantOf, cleanName, cleanSheet, textHash, jobRecord, jobClosed, linkRefusal, jobRefusal, signedView, officeView,
+  sha256, ms, tenantOf, cleanName, hasPrivate, cleanSheet, textHash, currentJob, jobRecord, jobClosed, linkRefusal, jobRefusal, signedView, officeView,
 };

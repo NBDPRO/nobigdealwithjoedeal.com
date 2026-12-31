@@ -173,7 +173,7 @@
       return out.filter((o) => !o.deleted);
     } catch (e) {
       console.warn('[production] orders load failed:', e && e.message);
-      return [];
+      return Object.assign([], { failed: true });
     }
   }
 

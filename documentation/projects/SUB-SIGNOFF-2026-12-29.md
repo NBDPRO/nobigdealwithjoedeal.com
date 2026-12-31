@@ -10,13 +10,20 @@ ADD-07: a link the office hands to one sub, no login, to read one job's sheet an
 | The link's record | `sub_signoff_links/{sha256 of the token}`, closed to every browser |
 | Tests | `tests/sub-signoff-2026-12-29.test.js` |
 
-- The sheet is the same no-price text as "Send the job sheet" (`NBDProduction.jobSheetText`). The server keeps it as it read
-  when the link was made, and refuses one with a dollar amount in it.
+- The sheet is the same text as "Send the job sheet" (`NBDProduction.jobSheetText`): saved prices stay out, but typed scope and
+  access notes can hold anything. The server keeps it as it read when the link was made, and refuses one with money in any
+  form, or the customer's own phone or email, in it. The panel shows the saved sheet above the button and warns when access
+  notes are in it (gate codes are not caught by any rule).
+- Only for the job on the customer's card, with that job's own sub, an address and a company name to show. A second job open on
+  the page gets a message instead of a button, and a job id the server cannot read is refused.
+- The status is asked for again whenever Production redraws. A sheet that cannot be compared says so.
 - Confirming stores the typed name, the time and the SHA-256 of the sheet plus the line under it ("I read this job sheet.").
   The first name stands. Turning the link off keeps it. The panel says when today's sheet reads differently.
 - Works for 1, 3, 7 (default) or 14 days. One link per sub per job: a new one turns the old one off. It also stops when the
-  job closes or the customer is in the trash.
-- Copy only. The app sends nothing. Missing sub paperwork is a warning in the panel; nothing is blocked.
+  job closes, another sub is put on the job or the customer is in the trash.
+- Copy only. The app sends nothing. Missing sub paperwork is a warning in the panel; nothing is blocked. The warning says
+  what is missing and to check with the insurance agent, never that the sub can be used (Lincoln, 2026-12-31).
+- Material orders that did not load: the panel says so and offers no link.
 
 ## The files half of ADD-07 was already built
 

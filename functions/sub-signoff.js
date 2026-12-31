@@ -5,7 +5,8 @@
  *
  *   subSignoffLink  onCall (App Check). { action: 'status' | 'create' | 'revoke', leadId, jobId?, subId, sheet?, days? }
  *                   The customer's own rep, their company_admin or a platform admin, never a viewer. 'create' keeps the
- *                   sheet as it reads now, turns off this sub's older links on the job, and returns the token, once.
+ *                   sheet as it reads now, turns off this sub's older links on the job, and returns the token, once. Only for
+ *                   the job on the customer's card, with that job's own sub, an address and a company name to show.
  *   subSignoffPage  onRequest, public, via /api/job-sheet. { action: 'open' | 'confirm', token, name?, textHash? }
  *                   'open' answers with the company's name, the sheet and the line under it. 'confirm' stores who, when
  *                   and the hash of exactly that text, once; a second tap changes nothing.
@@ -54,13 +55,15 @@ async function handleCall(db, request) {
   // Turning a link off always works, switch or no switch.
   if (d.action !== 'revoke' && !(await switchedOn(db, uid))) throw new HttpsError('failed-precondition', 'Job sheet links are switched off for your login.');
 
-  const jobId = [d.jobId, lead.activeJobId, 'j1'].find((v) => typeof v === 'string' && L.JOB_RE.test(v));
+  const current = L.currentJob(lead), jobId = d.jobId == null || d.jobId === '' ? current : d.jobId;
+  // A job id that cannot be read is refused: answering for another job would hand out the wrong sheet.
+  if (typeof jobId !== 'string' || !L.JOB_RE.test(jobId)) throw new HttpsError('invalid-argument', 'That job could not be read. Reload the page and try again.');
   const companyId = L.tenantOf(lead);
   const all = db.collection(L.COLLECTION).where('leadId', '==', leadId);
   const mine = (snap) => snap.docs.filter((s) => { const r = s.data(); return r.jobId === jobId && r.subId === subId && r.companyId === companyId; });
   const nowMs = Date.now();
 
-  if (d.action === 'status') return Object.assign({ jobId }, L.officeView(mine(await all.get()).map((s) => s.data()), d.sheet, nowMs));
+  if (d.action === 'status') return Object.assign({ jobId }, L.officeView(mine(await all.get()).map((s) => s.data()), jobId === current ? d.sheet : '', nowMs, lead));
 
   // A confirmation already given stays on the record when its link is turned off.
   const turnOff = { revokedAt: Timestamp.fromMillis(nowMs), revokedBy: uid };
@@ -73,17 +76,22 @@ async function handleCall(db, request) {
     return { jobId, revoked };
   }
 
-  const c = L.cleanSheet(d.sheet);
+  if (jobId !== current) throw new HttpsError('failed-precondition', 'This job sheet is for the job on the customer\'s card. Open that job to make a link.');
+  if (lead.subId !== subId) throw new HttpsError('failed-precondition', 'Pick a sub for this job first.');
+  if (!String(lead.address || '').trim()) throw new HttpsError('failed-precondition', 'This job has no address yet. Add it before you make a link.');
+  const c = L.cleanSheet(d.sheet, lead);
   if (!c.ok) throw new HttpsError('invalid-argument', c.error);
   const sub = dataOf(await db.doc(`companies/${companyId}/subs/${subId}`).get());
   const subName = L.cleanName(sub && sub.name);
   if (!subName) throw new HttpsError('failed-precondition', 'That sub is not on your roster.');
   const job = dataOf(await jobRef(db, leadId, jobId).get());
   if (leadIsGone(lead) || !lead.userId || L.jobClosed(L.jobRecord(lead, jobId, job))) throw new HttpsError('failed-precondition', 'This job is closed. A job sheet link needs an open job.');
+  const company = await companyName(db, companyId);
+  if (!company) throw new HttpsError('failed-precondition', 'Your company name could not be read. Check it in Settings, then try again.');
   const days = L.DAY_CHOICES.includes(d.days) ? d.days : L.DEFAULT_DAYS;
   const token = mintPortalToken();
   const link = {
-    companyId, leadId, jobId, subId, subName, sheet: c.sheet, line: L.LINE, textHash: L.textHash(c.sheet, L.LINE), createdBy: uid,
+    companyId, company, leadId, jobId, subId, subName, sheet: c.sheet, line: L.LINE, textHash: L.textHash(c.sheet, L.LINE), createdBy: uid,
     createdAt: Timestamp.fromMillis(nowMs), expiresAt: Timestamp.fromMillis(nowMs + days * L.DAY_MS),
   };
   await db.runTransaction(async (tx) => {
@@ -115,19 +123,20 @@ async function readLink(db, get, hash) {
   return link;
 }
 
-/** The company's name for the top of the page; '' when it has not set one. */
+/** The company's name for the top of the page; '' when none can be read, and then no link is made. */
 async function companyName(db, companyId) {
   const prof = dataOf(await db.doc(`companyProfile/${companyId}`).get().catch(() => null)) || {};
   const b = prof.brand || {};
-  const co = b.displayName || b.legalName ? {} : dataOf(await db.doc(`companies/${companyId}`).get().catch(() => null)) || {};
-  return String(b.displayName || b.legalName || (companyId === NBD_OWNER_UID ? 'No Big Deal Home Solutions' : '') || co.name || '').trim().slice(0, 80);
+  const own = b.displayName || (companyId === NBD_OWNER_UID ? 'No Big Deal Home Solutions' : '') || b.legalName;
+  const co = own ? {} : dataOf(await db.doc(`companies/${companyId}`).get().catch(() => null)) || {};
+  return String(own || co.name || '').trim().slice(0, 80);
 }
 
 const doneOf = (link) => { const s = L.signedView(link); return s ? { name: s.name, at: s.at } : null; };
 
 async function handleOpen(db, hash) {
   const link = await readLink(db, (r) => r.get(), hash);
-  return { ok: true, company: await companyName(db, link.companyId), sub: link.subName, sheet: link.sheet, line: link.line, textHash: link.textHash, expiresAt: L.ms(link.expiresAt), signed: doneOf(link) };
+  return { ok: true, company: (await companyName(db, link.companyId)) || link.company || '', sub: link.subName, sheet: link.sheet, line: link.line, textHash: link.textHash, expiresAt: L.ms(link.expiresAt), signed: doneOf(link) };
 }
 
 async function handleConfirm(db, hash, body) {

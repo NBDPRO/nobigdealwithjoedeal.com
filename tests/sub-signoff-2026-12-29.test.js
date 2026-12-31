@@ -59,7 +59,7 @@ function world() {
   W = {
     'feature_flags/_default': {}, ['feature_flags/' + REP]: { subSignoff: true }, ['companyProfile/' + CO]: { brand: { displayName: 'Test Roofing Co' } },
     ['companies/' + CO + '/subs/s1']: { name: 'Sample <b>Crew</b>', phone: '513-555-0100', w9Status: 'none' }, ['companies/' + CO + '/subs/s2']: { name: 'Other Crew' },
-    'leads/lead-1': { userId: REP, companyId: CO, firstName: 'Pat', phone: '513-555-0199', jobValue: 1000, stage: 'crew_scheduled', stageRole: 'job', activeJobId: 'j1' },
+    'leads/lead-1': { userId: REP, companyId: CO, firstName: 'Pat', phone: '513-555-0199', jobValue: 1000, stage: 'crew_scheduled', stageRole: 'job', activeJobId: 'j1', subId: 's1', address: '12 Main St' },
   };
 }
 const call = (data, uid, token) => C.subSignoffLink({ auth: uid === null ? null : { uid: uid || REP, token: token || { companyId: CO } }, data: Object.assign({ leadId: 'lead-1', subId: 's1', sheet: SHEET }, data) });
@@ -78,12 +78,42 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   ok('a long random token, only its hash stored, never logged', /^[A-Z2-9]{24}$/.test(T) && !!linkOf(T) && !JSON.stringify(W).includes(T) && !JSON.stringify(logs).includes(T));
   ok('one sub, one job, three days, the sheet as it reads now', linkOf(T).subId === 's1' && linkOf(T).jobId === 'j1' && linkOf(T).sheet === SHEET && Math.abs(L.ms(linkOf(T).expiresAt) - Date.now() - 3 * L.DAY_MS) < 5000);
   ok('a sub with no W-9 on file still gets one: nothing is blocked', W['companies/' + CO + '/subs/s1'].w9Status === 'none');
-  ok('a dollar amount in the sheet is refused', await code(call({ action: 'create', sheet: SHEET + '\nPay $500' })) === 'invalid-argument' && await code(call({ action: 'create', sheet: ' ' })) === 'invalid-argument');
+  const why = (p) => p.then(() => 'ok', (e) => e.message), PRIVATE = 'The job sheet has private details in it. Take them out first.';
+  Object.assign(W['leads/lead-1'], { email: 'pat@example.com', altPhone: '+1 (513) 555-0188' });
+  const typed = ['Pay $500', 'crew pay 850 dollars', 'margin 20%', '20% margin', 'cost USD 300', 'Cost: 1,200', 'pay the crew 850', 'pago 300', 'call 513-555-0199', 'call 5135550199', '555.0188', 'write PAT@example.com'];
+  const got = []; for (const t of typed) got.push(await why(call({ action: 'create', sheet: SHEET + '\n' + t })));
+  ok('money in any form, and the customer\'s own phone or email, are refused', got.every((m) => m === PRIVATE), typed.filter((t, i) => got[i] !== PRIVATE));
+  const work = ['Leave a margin of 2 in at the eave', '20 SQ Timberline', 'Pay attention to 2 skylights', 'Gate code 4471', 'Supplier 513-555-0123', 'Start 8 AM, 3 days', '18 ft drip edge'];
+  ok('ordinary work lines, and a supplier\'s phone, are not', work.every((t) => L.cleanSheet(SHEET + '\n' + t, W['leads/lead-1']).ok), work.filter((t) => !L.cleanSheet(SHEET + '\n' + t, W['leads/lead-1']).ok));
+  ok('an empty sheet is refused', await code(call({ action: 'create', sheet: ' ' })) === 'invalid-argument');
   ok('a sub who is not on this company\'s roster is refused', await code(call({ action: 'create', subId: 'nope' })) === 'failed-precondition');
+  ok('a sub who is not the one on this job is refused', await code(call({ action: 'create', subId: 's2' })) === 'failed-precondition');
+  W['leads/lead-1'].subId = 's2';
   const T2 = (await call({ action: 'create', subId: 's2' })).token;
-  ok('another sub\'s link leaves this one on', (await call({ action: 'status' })).link.state === 'on' && !!T2);
+  ok('another sub on the job: the first one\'s link stops, the new one works', (await post({ action: 'open', token: T })).body.code === 'ended' && (await post({ action: 'open', token: T2 })).statusCode === 200);
+  W['leads/lead-1'].subId = 's1';
+  ok('...and neither touches the other\'s record', (await call({ action: 'status' })).link.state === 'on');
   const T3 = (await call({ action: 'create' })).token;
   ok('a new link turns this sub\'s old one off', (await post({ action: 'open', token: T })).body.code === 'off' && (await post({ action: 'open', token: T3 })).statusCode === 200);
+
+  section('The right job, and a name at the top');
+  world();
+  W['leads/lead-1/jobs/j2'] = { stage: 'crew_scheduled', stageRole: 'job' };
+  ok('a second job never gets the main job\'s sheet', await why(call({ action: 'create', jobId: 'j2' })) === 'This job sheet is for the job on the customer\'s card. Open that job to make a link.' && !Object.keys(W).some((k) => k.startsWith('sub_signoff_links/')));
+  ok('...and nothing is compared for it', (await call({ action: 'status', jobId: 'j2' })).jobId === 'j2');
+  ok('a job id that cannot be read is refused, never swapped for another job', await code(call({ action: 'create', jobId: '../j1' })) === 'invalid-argument' && await code(call({ action: 'status', jobId: 7 })) === 'invalid-argument');
+  W['leads/lead-1'].address = ' ';
+  ok('no address yet: no link, so a homeowner\'s name is never the title', /no address yet/.test(await why(call({ action: 'create' }))));
+  W['leads/lead-1'].address = '12 Main St'; W['companyProfile/' + CO] = {};
+  ok('no company name to show: no link', /company name could not be read/.test(await why(call({ action: 'create' }))));
+  W['companies/' + CO] = { name: 'Test Roofing' };
+  const N = (await call({ action: 'create' })).token; delete W['companies/' + CO];
+  ok('the name it was made with shows when today\'s cannot be read', (await post({ action: 'open', token: N })).body.company === 'Test Roofing');
+  const OWNER = require('../functions/tenant-ops-logic.js').NBD_OWNER_UID;
+  Object.assign(W['leads/lead-1'], { companyId: OWNER }); W['companies/' + OWNER + '/subs/s1'] = { name: 'Sample Crew' }; W['companyProfile/' + OWNER] = { brand: { legalName: 'Some Legal Name LLC' } };
+  ok('the owner\'s own company shows its public name', (await post({ action: 'open', token: (await call({ action: 'create' }, REP, { companyId: OWNER })).token })).body.company === 'No Big Deal Home Solutions');
+  world();
+  const T4 = (await call({ action: 'create' })).token;
 
   section('Who may');
   ok('signed out, a viewer, a teammate who is not an admin, another company', await code(call({ action: 'create' }, null)) === 'unauthenticated'
@@ -92,7 +122,7 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
     && await code(call({ action: 'create' }, 'x', { companyId: 'co-2', role: 'company_admin' })) === 'permission-denied');
   ok('App Check on the office side', C.subSignoffLink.__opts.enforceAppCheck === true);
   W['feature_flags/' + REP] = {};
-  ok('switch off: no new link, one already out refuses, and it can still be turned off', await code(call({ action: 'create' })) === 'failed-precondition' && (await post({ action: 'open', token: T3 })).body.code === 'ended' && (await call({ action: 'revoke' })).revoked === 1);
+  ok('switch off: no new link, one already out refuses, and it can still be turned off', await code(call({ action: 'create' })) === 'failed-precondition' && (await post({ action: 'open', token: T4 })).body.code === 'ended' && (await call({ action: 'revoke' })).revoked === 1);
 
   section('The sub reads and confirms');
   world();
@@ -111,6 +141,7 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   let st = await call({ action: 'status' });
   ok('the office sees who and when, and no token', st.signed.name === 'Sam i Sample' && st.signed.changed === false && !JSON.stringify(st).includes(G));
   ok('...and is told when the sheet has changed since', (await call({ action: 'status', sheet: SHEET + '\nColor: gray' })).signed.changed === true);
+  ok('...and when today\'s sheet cannot be compared', (await call({ action: 'status', sheet: SHEET + '\nmargin 20%' })).signed.changed === null && (await call({ action: 'status', sheet: '' })).signed.changed === null);
   await call({ action: 'revoke' });
   st = await call({ action: 'status' });
   ok('turning the link off keeps the confirmation', st.link.state === 'off' && st.signed.name === 'Sam i Sample' && (await post({ action: 'open', token: G })).body.code === 'off');
@@ -142,7 +173,7 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   let p = open((n) => (n === 1 ? GOOD : { status: 200, body: { ok: true, signed: { name: 'Sam Sample', at: Date.UTC(2027, 0, 10, 17) } } })); await p.settle();
   ok('shows the company, the sheet as text and the form', p.els.jsCompany.textContent === 'Test Roofing Co' && p.els.jsSheet.textContent === SHEET && !p.els.jsForm.hidden && p.els.jsMsg.hidden);
   await p.confirm('Sam Sample');
-  ok('sends the name and the hash to this site only, then says it is done', p.posts[1].url === '/api/job-sheet' && p.posts[1].b.name === 'Sam Sample' && p.posts[1].b.textHash === H && p.posts[1].o.credentials === 'omit' && p.els.jsForm.hidden && /^Confirmed by Sam Sample on January 10/.test(p.els.jsDone.textContent));
+  ok('sends the name and the hash to this site only, then says it is done', p.posts[1].url === '/api/job-sheet' && p.posts[1].b.name === 'Sam Sample' && p.posts[1].b.textHash === H && p.posts[1].o.credentials === 'omit' && p.els.jsForm.hidden && /^Confirmed by Sam Sample on January 10, 2027.*[A-Z]{3}\. You can close/.test(p.els.jsDone.textContent));
   p = open((n) => (n === 1 ? GOOD : null)); await p.settle(); await p.confirm('Sam');
   ok('no signal on Confirm: says so beside the button, the form stays', !p.els.jsForm.hidden && /Check your signal/.test(p.els.jsErr.textContent) && !p.els.jsErr.hidden && p.els.jsGo.disabled === false);
   p = open(() => ({ status: 410, body: { code: 'off', error: 'This link was turned off.' } })); await p.settle();
@@ -157,10 +188,54 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   const base = { sub: { id: 's1', name: 'Sample Crew' }, link: null, signed: null, url: '', days: 7, papers: '' }, at = Date.UTC(2027, 0, 12, 17);
   ok('no sub picked: says so', /Pick a sub/.test(O.bodyHtml(Object.assign({}, base, { sub: null }))));
   let h = O.bodyHtml(Object.assign({}, base, { papers: O.paperLine(PW.chipsFor({ w9Status: 'none' }, '2027-01-01')) }));
-  ok('missing papers warn, and the button is still there', /W-9: Missing/.test(h) && /You can still use this sub/.test(h) && /data-sso-act="make">/.test(h));
+  ok('missing papers warn, and the button is still there', /W-9: Missing/.test(h) && /Check with your insurance agent before they work\./.test(h) && /data-sso-act="make">/.test(h));
+  ok('...and nothing ever says the sub can be used', !/can still use/i.test(h + read('docs/pro/js/sub-signoff.js')));
+  h = O.bodyHtml(Object.assign({}, base, { sheet: 'JOB SHEET <b>', access: true }));
+  ok('the saved sheet, and the access note warning, come before the button', h.indexOf('JOB SHEET &lt;b&gt;') > 0 && h.indexOf('JOB SHEET') < h.indexOf('data-sso-act="make"') && /includes the saved access notes/.test(h) && h.indexOf('saved access notes') < h.indexOf('data-sso-act="make"'));
+  ok('no promise that prices are out: it says what typed notes can hold', !/no prices/.test(h) && /can still include money amounts, homeowner contact details or gate codes/.test(h));
+  h = O.bodyHtml(Object.assign({}, base, { otherJob: true, link: { state: 'on', expiresAt: at } }));
+  ok('another job open: no way to make one, and a link that is on can be turned off', /for the job on the customer&#39;s card/.test(h) && !/data-sso-act="make"/.test(h) && /data-sso-act="off"/.test(h));
+  h = O.bodyHtml(Object.assign({}, base, { noOrders: true }));
+  ok('orders that did not load: says so, no link', /material orders did not load/.test(h) && !/data-sso-act="make"/.test(h));
+  h = O.bodyHtml(Object.assign({}, base, { signed: { name: 'Sam', at, changed: null } }));
+  ok('a sheet that cannot be compared is said, not passed over', /could not be compared with the one they read\. Check both before they start\./.test(h));
   ok('papers in order: no line', O.paperLine([{ rank: 0, label: 'W-9', text: 'On file' }]) === '');
   h = O.bodyHtml(Object.assign({}, base, { link: { state: 'on', expiresAt: at }, signed: { name: '<img>', at, changed: true }, url: 'https://x.test/pro/job-sheet#T' }));
-  ok('confirmed by whom, sheet changed since, copy only, names escaped', /&lt;img&gt; confirmed they read the job sheet on Jan 12/.test(h) && /has changed since then/.test(h) && /data-sso-act="copy"/.test(h) && !/<img/.test(h));
+  ok('confirmed by whom, sheet changed since, copy only, names escaped', /&lt;img&gt; confirmed they read the job sheet on Jan 12, 2027/.test(h) && /has changed since then/.test(h) && /data-sso-act="copy"/.test(h) && !/<img/.test(h));
+
+  // The panel itself: production draws again after every change to the job, and it has to follow.
+  {
+    const els = {}, asks = []; let made = 0, text = SHEET, clicked = null, status = () => ({ link: null, signed: { name: 'Sam', at, changed: false } });
+    const el = (id) => ({ id, set innerHTML(v) { this._h = v; }, get innerHTML() { return this._h || ''; }, hidden: false });
+    els.productionPanel = Object.assign(el('productionPanel'), { parentNode: { insertBefore: (n) => { els[n.id] = n; } } });
+    const lead = { subId: 's1', activeJobId: 'j1', accessNotes: '' };
+    const win = { document: { getElementById: (id) => els[id] || null, createElement: () => el(''), addEventListener: (n, f) => { clicked = f; }, querySelector: () => null }, _userClaims: {}, _functions: {}, location: { origin: 'https://x.test' },
+      NBDFlags: { enabled: (f) => f === 'subSignoff' }, NBDProduction: { _state: { leadId: 'lead-1', lead, orders: [] }, subById: (id) => (id ? { id, name: 'Sample Crew' } : null), jobSheetText: async () => text } };
+    win._httpsCallable = () => async (d) => { asks.push(d); if (d.action === 'create') { made++; return { data: { token: 'TOK', link: { state: 'on', expiresAt: at } } }; } return { data: status() }; };
+    let now = at; class D extends Date { static now() { return now; } }
+    vm.runInNewContext(read('docs/pro/js/sub-signoff.js'), { window: win, Date: D, URLSearchParams, console });
+    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((x) => setImmediate(x)); };
+    const tap = async (act) => { clicked({ target: { closest: () => ({ getAttribute: () => act }) } }); await settle(); };
+    const S = win.NBDSubSignoff; S.render(); await settle();
+    ok('it asks once, and shows the saved sheet', asks.length === 1 && /Address: 12 Main St/.test(els.subSignoff.innerHTML));
+    S.render(); await settle();
+    ok('tapping about in Production does not ask again', asks.length === 1);
+    text = SHEET + '\nColor: gray'; status = () => ({ link: null, signed: { name: 'Sam', at, changed: true } }); S.render(); await settle();
+    ok('a sheet edited later is asked about at once, and the change warning shows', asks.length === 2 && asks[1].sheet === text && /has changed since then/.test(els.subSignoff.innerHTML));
+    now += 6000; S.render(); await settle();
+    ok('...and so is any redraw a few seconds on', asks.length === 3);
+    text += '\nGate: left'; await tap('make');
+    ok('a sheet edited since it was shown is shown again, not sent', made === 0 && /Read it again, then make the link/.test(els.subSignoff.innerHTML) && /Gate: left/.test(els.subSignoff.innerHTML));
+    await tap('make');
+    ok('...and the next tap sends exactly that', made === 1 && asks[asks.length - 1].sheet === text && /job-sheet#TOK/.test(els.subSignoff.innerHTML));
+    win._focusJobId = 'j2'; S.render(); await settle();
+    ok('the second job open: the message, no button', /for the job on the customer&#39;s card/.test(els.subSignoff.innerHTML) && !/data-sso-act="make"/.test(els.subSignoff.innerHTML));
+    win._focusJobId = null; win.location.search = '?id=lead-1&job=j2'; S.render(); await settle();
+    ok('...also before the job list has loaded', !/data-sso-act="make"/.test(els.subSignoff.innerHTML));
+    win.location.search = ''; win.NBDProduction._state.orders = Object.assign([], { failed: true }); now += 6000; S.render(); await settle();
+    ok('orders that did not load are not compared', asks[asks.length - 1].sheet === '' && /did not load/.test(els.subSignoff.innerHTML));
+    ok('Production says when they did not', /return Object\.assign\(\[\], \{ failed: true \}\)/.test(read('docs/pro/js/production.js')));
+  }
 
   section('Off, and private papers');
   ok('the panel loads only with the switch on, never for a viewer', /canWrite\(\) && window\.NBDFlags\?\.enabled\('subSignoff'\)\) window\.ScriptLoader\.load\('\/pro\/js\/sub-signoff\.js/.test(read('docs/pro/js/production.js')));
