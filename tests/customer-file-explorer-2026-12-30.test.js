@@ -66,7 +66,7 @@ const visit = (o) => F.visitItem(Object.assign({ id: 'v', status: 'uploaded', pi
 ok('calls and recordings sit in Calls, with their audio and words in the two under it, and in All Files', [phone({}), answered({}), rec({}), visit({})].every((x) => lists(x) === 'all,calls,recordings,transcripts') && lists(phone({ storagePath: '', transcript: '' })) === 'all,calls');
 ok('nothing can share one, even a record that says it is shared', [phone, answered, rec, visit].every((f) => { const x = f({ sharedWithHomeowner: true, shared: true }); return !x.shared && !x.can && !x.via && !lists(x).includes('portal') && /can’t be shared/.test(x.why); }));
 ok('a call reads who, what, how long and what was promised', phone({}).name === 'Pat Sample' && phone({}).what === 'Incoming call' && F.long(phone({}).secs) === '2 min 5 sec' && phone({}).promises[0].who === 'You' && answered({}).id === 't1' && answered({}).said === 'Leak' && rec({}).text === 'A: One\nB: Two');
-ok('a call nobody handled waits in Needs Action until it is', phone({ followUpDate: '2026-12-31' }).needs === 'Follow up 2026-12-31' && !phone({ followUpDate: '2026-12-31', handledAtMs: NOW }).needs && answered({ route: { action: 'possible_match' } }).needs !== '');
+ok('a call nobody handled waits in Needs Action until it is', phone({ followUpDate: '2020-12-31' }).needs === 'Follow up Dec 31, 2020' && !phone({ followUpDate: '2026-12-31', handledAtMs: NOW }).needs && answered({ route: { action: 'possible_match' } }).needs !== '');
 ok('a recording held back over consent gives no words and no audio', [rec({ status: 'quarantined_consent' }), visit({ pipelineStatus: 'consent_pending' })].every((x) => !x.text && !x.said && !x.audio) && visit({ binnedAtMs: NOW }) === null && visit({ pipelineStatus: 'quarantined_consent' }) === null);
 const hit = (x, q) => { const m = F.match(x, q); return m && m.where + ':' + m.hit; };
 const roof = F.photoItem({ id: 'p', description: 'Chalk on the ridge', location: 'North slope', tags: ['Hail'], damageType: 'Wind' });
@@ -96,6 +96,7 @@ ok('the unsorted ones are one line in Needs Action, and no file anywhere', lists
 section('The counts');
 ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText(' 99+ ') === '99+' && X.countText('Notes (4)', true) === '4' && X.countText('Invoices & Payments (12)', true) === '12');
 ok('nothing instead of a zero or a word', ['', '0', 'Photos', null].every((t) => X.countText(t) === '') && X.countText('Notes', true) === '' && X.countText('Files (0)', true) === '');
+ok('a date reads the way people say it, and other words are left alone', X.dayText('2020-03-05') === 'Mar 5, 2020' && X.dayText(new Date().getFullYear() + '-12-31') === 'Dec 31' && X.dayText('Tomorrow') === 'Tomorrow' && X.dayText('') === '');
 
 section('It shows the page and changes no record');
 const code = ['customer-explorer', 'customer-explorer-files', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');

@@ -39,7 +39,7 @@
     { id: 'photos-shared', label: 'Shared Portal Set', icon: 'photos', group: 'files', in: 'photos', list: 1 },
     { id: 'photos-tools', label: 'Edit & Sort', icon: 'edit', group: 'files', in: 'photos', tab: '#photosTab' },
     { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', list: 1, pill: 1 },
-    { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', in: 'calls', list: 1 },
+    { id: 'recordings', label: 'Recordings', icon: 'target', group: 'files', in: 'calls', list: 1 },
     { id: 'transcripts', label: 'Transcripts', icon: 'note', group: 'files', in: 'calls', list: 1 },
     { id: 'calls-tools', label: 'Texts & Call Actions', icon: 'edit', group: 'files', in: 'calls', tab: '#callsTab' },
     { id: 'calls-record', label: 'Record or Upload', icon: 'plus', group: 'files', in: 'calls', tab: '#voiceTab' },
@@ -94,6 +94,11 @@
   function countText(text, isTitle) {
     var m = (isTitle ? /\((\d+\+?)\)\s*$/ : /^\s*(\d+\+?)\s*$/).exec(String(text || ''));
     return m && m[1] !== '0' ? m[1] : '';
+  }
+  /** "2026-12-31" the way people say it; anything else as it is. */
+  function dayText(t) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(t || ''));
+    return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: +m[1] === new Date().getFullYear() ? undefined : 'numeric' }) : String(t || '');
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, alsoIn: alsoIn, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText };
@@ -231,7 +236,7 @@
   }
   function facts() {
     all('[data-cfe-copy]').forEach(function (el) {
-      var id = el.getAttribute('data-cfe-copy'), t = id === 'owed' ? owedText() : seen(id);
+      var id = el.getAttribute('data-cfe-copy'), t = id === 'owed' ? owedText() : id === 'infoFollowUp' ? dayText(seen(id)) : seen(id);
       if (el.textContent !== t) el.textContent = t;
       var wrap = el.closest('.cfe-fact');
       if (wrap) wrap.hidden = !t;
