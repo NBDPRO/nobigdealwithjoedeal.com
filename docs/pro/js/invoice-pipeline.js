@@ -301,9 +301,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     const k = dueNowOf(inv).kind;
     return k === 'scheduled' || k === 'awaiting';
   }
-  /** Why an invoice cannot be sent: the Ohio next payment is not released. '' = it can. Rep-facing. */
+  /** Why an invoice cannot be sent: the Ohio next payment is not released, or the job's state is not clear. '' = it can. Rep-facing. */
   function sendHeldReason(inv) {
     const d = dueNowOf(inv);
+    if (d.kind === 'awaiting' && inv.awaitingAddress === true) return inv.depositRepNote || 'This job has no clear state in its address, so nothing is billed yet. Correct the address, then tap Create Invoice again.';
     if (d.kind !== 'scheduled') return '';
     return 'Ohio payment schedule: nothing is due until you release the next payment'
       + (d.nextCents > 0 ? ' (' + formatCurrency(d.nextCents / 100) + ')' : '')
@@ -2476,11 +2477,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             const d2 = _depRule.invoiceDeposit(p2);
             if (!d2.awaitingCarrierNumbers) {
               await window.updateDoc(window.doc(db, 'invoices', plan.invoiceId), {
-                depositAmount: d2.depositCents / 100, awaitingCarrierNumbers: false, depositPaid: false,
+                depositAmount: d2.depositCents / 100, awaitingCarrierNumbers: false, awaitingAddress: false, depositPaid: false,
                 ohioHold: !!(p2.ohio && p2.ohio.reduced === true),
                 milestoneAmount: d2.milestoneCents > 0 ? d2.milestoneCents / 100 : 0, milestoneReleased: false,
                 depositTerms: p2.summary || '', depositRepNote: p2.repNote || '',
-                terms: _depRule.netTermsText() + (p2.summary ? ' ' + p2.summary : ''), updatedAt: new Date(),
+                terms: _depRule.invoiceTerms(p2), updatedAt: new Date(),
               });
               return { invoiceId: plan.invoiceId, reused: true, reason: plan.reason, carrierNumbersFilled: true };
             }
@@ -2584,6 +2585,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // the claim: the pay link, Stripe and the portal charge nothing until
         // the rep enters them (invoice-charge.js chargeDueNow 'awaiting').
         awaitingCarrierNumbers: !!(depositSplit && depositSplit.awaitingCarrierNumbers),
+        // …because the job is over $25,000 and its state is not clear (2026-12-31).
+        awaitingAddress: !!(depositSplit && depositSplit.awaitingAddress),
         // Ohio ORC 4722.04 (2026-10-11): the deposit rule held the signing
         // deposit to 10%; the pay link charges only that until the rep taps
         // "Materials delivered / work begun" (releaseMilestone). The next
@@ -2599,7 +2602,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // (367.626(3)). Informational here; the server re-derives it.
         kyInsuranceHold: !!(depositPlan && depositPlan.kyHold),
         emergencyServices: false,
-        terms: (_depRule ? _depRule.netTermsText() : 'Net 7.') + (depositPlan && depositPlan.summary ? ' ' + depositPlan.summary : ''),
+        terms: _depRule ? _depRule.invoiceTerms(depositPlan) : 'Net 7.' + (depositPlan && depositPlan.summary ? ' ' + depositPlan.summary : ''),
         createdAt: new Date(),
         updatedAt: new Date(),
         createdBy: window._auth?.currentUser?.uid || 'system',

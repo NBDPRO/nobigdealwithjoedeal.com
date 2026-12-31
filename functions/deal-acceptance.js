@@ -1184,7 +1184,8 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
       const depositConfig = await DAT.tenantDepositConfig(db, tx, lead, est);
       const DR = require('./deposit-rule');
       const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: DR, depositConfig });
-      depositDue = Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
+      const held = !!(f.depositPlan && f.depositPlan.rule === 'address-hold');   // no terms yet: say no amount, not $0
+      depositDue = !held && Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
       depositBeforeWork = DR.dueBeforeWork(f.depositPlan);
     } catch (_) { depositDue = null; }
   }

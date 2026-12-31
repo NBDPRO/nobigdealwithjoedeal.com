@@ -137,6 +137,7 @@
       }
     } catch (e) { plan = null; }
     if (!plan || !(plan.totalCents > 0)) return row('deposit', label, 'todo', 'No job price on file', 'Add the job price (estimate or job value) so the deposit can be worked out');
+    if (plan.addressHold) return row('deposit', label, 'todo', 'Property state is not clear', 'Correct the address, state and ZIP so the deposit can be worked out');
     if (plan.needsDeductible) return row('deposit', label, 'todo', 'Deductible not entered', 'Enter the deductible on the estimate to set the deposit');
     var due = plan.depositCents;
     var r;

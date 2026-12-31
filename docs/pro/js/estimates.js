@@ -678,8 +678,8 @@ function buildReview() {
         <div class="erx-fs10px-cm">${depositPlan && depositPlan.kind === 'override' ? 'Rep override' : 'Deposit rule'} · override below (blank = rule)</div>
       </div>
       <div class="erx-dgrid-gtcrepeat31-gap10px-2">
-        <div><div class="erx-cm-fs10px">${esc(depositPlan ? depositPlan.label : 'Due at Signing')}</div><div class="erx-w700">${depositPlan ? esc(depositPlan.valueText) : fmt(deposit.amount)} (${deposit.pct}%)</div></div>
-        <div><div class="erx-cm-fs10px">Balance at Completion</div><div class="erx-w700">${fmt(deposit.remainder)}</div></div>
+        <div><div class="erx-cm-fs10px">${esc(depositPlan ? depositPlan.label : 'Due at Signing')}</div><div class="erx-w700">${depositPlan ? esc(depositPlan.valueText) : fmt(deposit.amount)}${depositPlan && depositPlan.addressHold ? '' : ` (${deposit.pct}%)`}</div></div>
+        <div><div class="erx-cm-fs10px">Balance at Completion</div><div class="erx-w700">${depositPlan && depositPlan.addressHold ? '' : fmt(deposit.remainder)}</div></div>
         <div class="erx-dflex-aicenter-gap6px">
           <label class="erx-fs10px-cm">Rep override %:</label>
           <input type="number" min="0" max="100" value="${d.depositPctOverride != null ? esc(String(d.depositPctOverride)) : ''}" placeholder="${deposit.pct}" data-on-change="setDepositOverride" class="erx-wd56px-p2px6px-r4px">

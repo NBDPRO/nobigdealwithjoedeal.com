@@ -1668,6 +1668,8 @@
               ', your deductible and the first insurance check are due' + next + '.',
             'The rest is due when the job is finished.'
           ]
+          : bal.address === true
+          ? ['We are confirming your property address.', 'Your payment terms will be added once we do.']
           : [
             'Waiting on the carrier’s numbers.',
             'Once your insurance company’s figures are in, your deductible and the first insurance check are due.',

@@ -732,7 +732,10 @@ exports.sendEstimateEnvelope = onCall(
     // seller on a 3-day cancellation notice is worse than not sending.
     const sellerName = ESL.senderName(companyName, lead.companyId || lead.userId);
     if (!sellerName) throw new HttpsError('failed-precondition', CW.SELLER_NAME_REQUIRED_MSG);
-    const { safeDepositPlan } = require('./deposit-plan-view');
+    const { safeDepositPlan, noTermsReason } = require('./deposit-plan-view');
+    // Over $25,000 with no clear state there are no payment terms, and nobody signs a contract without them (2026-12-31).
+    const noTerms = noTermsReason(est, lead, Math.round(price * 100));
+    if (noTerms) throw new HttpsError('failed-precondition', noTerms);
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
     // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).

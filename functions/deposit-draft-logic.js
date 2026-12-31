@@ -174,6 +174,7 @@ function _sameTenant(est, lead) {
 function noDepositReason(plan) {
   if (!plan) return 'no_plan';
   if (plan.kyHold || plan.rule === 'insurance-ky') return 'ky_insurance_hold';
+  if (plan.rule === 'address-hold') return 'address_not_clear';
   if (plan.rule === 'cash-none') return 'cash_under_threshold';
   if (plan.needsDeductible) return 'needs_deductible';
   return 'no_deposit';

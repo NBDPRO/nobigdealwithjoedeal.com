@@ -80,8 +80,9 @@ ok('C1 docs/pro/js/deposit-rule.js is byte-identical to the server copy',
   const ip = code('docs/pro/js/invoice-pipeline.js');
   ok('C2 both invoice-pipeline dueDate writers read invoiceDueDateMs',
     (ip.match(/dueDate:\s*new Date\((_depRule|dr) \? \1\.invoiceDueDateMs\(/g) || []).length === 2);
-  ok('C2 both invoice-pipeline terms read netTermsText',
-    (ip.match(/terms:\s*\(?(_depRule|dr) \? \1\.netTermsText\(\)/g) || []).length === 2);
+  // A new job invoice reads invoiceTerms (2026-12-31): netTermsText and the plan's sentence.
+  ok('C2 both invoice-pipeline terms read the rule\'s own terms',
+    (ip.match(/terms:\s*\(?(_depRule|dr) \? \1\.(netTermsText\(\)|invoiceTerms\()/g) || []).length === 2);
 }
 
 const DG = 'docs/pro/js/';

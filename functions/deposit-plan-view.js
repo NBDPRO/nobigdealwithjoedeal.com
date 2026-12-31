@@ -55,4 +55,18 @@ function safeDepositPlan(est) {
   };
 }
 
-module.exports = { safeDepositPlan };
+/**
+ * Why this estimate cannot go out as a contract to sign: it is over $25,000 and
+ * the job's state is not clear, so it has no payment terms (deposit-rule.js
+ * 'address-hold', 2026-12-31). '' = it can. Asked fresh, because an estimate
+ * saved before that rule still carries its old terms. Rep-facing words.
+ */
+function noTermsReason(est, lead, totalCents) {
+  const e = est || {};
+  const plan = require('./deposit-rule').fromEstimate(e, { totalCents, lead: lead || null });
+  if (plan.addressHold) return plan.repNote;
+  return (e.depositPlan && e.depositPlan.rule === 'address-hold')
+    ? 'The address is clear now, but this estimate was saved without payment terms. Open it and save it again, then send it.' : '';
+}
+
+module.exports = { safeDepositPlan, noTermsReason };
