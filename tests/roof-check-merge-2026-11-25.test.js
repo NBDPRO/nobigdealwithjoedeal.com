@@ -158,8 +158,8 @@ function loadPage(opts) {
   const ai = (p.log[iAi] || {}).body || {};
   ok('the AI gets structured answers only (no prompt, no storm text)', ai.kind === 'stormCheck' && ai.roofAge === '20+' && Array.isArray(ai.signs) && !('prompt' in ai), ai);
   ok('the result opens', p.active === 'rc-result', p.active);
-  ok('…the verdict recommends an inspection, never a claim outcome',
-    /free inspection/i.test(p.el('rc-result-headline').textContent) && !/claimable|will (cover|pay)|approved/i.test(p.el('rc-result-headline').textContent + ' ' + p.el('rc-result-detail').textContent),
+  ok('…the verdict recommends a Free Roof Check, never a claim outcome',
+    /free roof check/i.test(p.el('rc-result-headline').textContent) && !/claimable|will (cover|pay)|approved/i.test(p.el('rc-result-headline').textContent + ' ' + p.el('rc-result-detail').textContent),
     p.el('rc-result-headline').textContent);
   ok('…the water-stains sign gets its own plain sentence', /Water stains inside mean water is getting in somewhere/.test(p.el('rc-result-detail').textContent), p.el('rc-result-detail').textContent);
   ok('…the official-records line names the counts', /NWS records show 4 storm reports/.test(p.el('rc-result-data').textContent), p.el('rc-result-data').textContent);

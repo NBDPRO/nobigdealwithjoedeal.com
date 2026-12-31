@@ -34,7 +34,7 @@ const HUBS = {
   'hail-damage-insurance-claim': 'Hail Damage Insurance Claim',
   'roof-care-plan': 'Roof Care Plan',
   'roof-cleaning-soft-wash': 'Roof Cleaning &amp; Soft Wash',
-  'roof-inspection': 'Roof Inspection',
+  'roof-inspection': 'Roof Check',
   'roof-repair': 'Roof Repair',
   'roof-replacement': 'Roof Replacement',
   'siding-repair': 'Siding Repair',

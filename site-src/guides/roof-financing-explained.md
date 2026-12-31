@@ -51,7 +51,7 @@ Rates and terms depend on your credit and on the lender you pick. Any ad that pr
 
 ## The steps
 
-1. **Get a written estimate** from your inspection, so you know the real price of the job.
+1. **Get a written estimate** from your Roof Check, so you know the real price of the job.
 2. **Pre-qualify** through the marketplace. Soft pull only.
 3. **Compare the offers:** the rate, the full cost of the loan and your estimated payment, side by side.
 4. **Choose one, or don't.** No obligation either way.
@@ -91,6 +91,6 @@ I document the damage with dated photos and write you a line-item estimate. No B
 
 # Next step
 
-Start with a free inspection and a written estimate at nobigdealwithjoedeal.com/roof-health-report, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
+Start with a Free Roof Check and a written estimate at nobigdealwithjoedeal.com/roof-health-report, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
 
 Joe Deal, No Big Deal Home Solutions
