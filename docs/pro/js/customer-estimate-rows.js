@@ -721,7 +721,7 @@
 
   // NBD's Economy contracts and certificates wait on their wording (Joe, 2026-12-30): none is made for a quote on the
   // contractor's choice of shingle, or on no shingle maker at all. The estimate itself still goes out. A quote that
-  // names its maker, a gutter or repair job and another company's papers are untouched. → the reason, or ''.
+  // names its maker, a repair, a gutter template job and another company's papers are untouched. → the reason, or ''.
   const ECONOMY_HOLD_TEXT = 'Economy contracts and certificates are on hold until their wording is approved. The estimate can still go out.';
   function economyPaperHold(est) {
     if (!est || isOtherCompany()) return '';
@@ -730,12 +730,12 @@
     // An Economy quote that names no maker is held too, on a page and on the server (its copy of tenant-rules.js, scripts/sync-crew-sheet.js).
     const TR = typeof window !== 'undefined' ? window.NBDTenantRules : require('./tenant-rules');
     if (!TR || typeof TR.roofOf !== 'function' || String(est.tier || est.selectedTier || est.tierName || '').toLowerCase() !== 'economy') return '';
-    const w = estimateWarranty(est);
-    if (w && w.text !== null) return '';
-    // Gutters, soffit, fascia or interior work with no roof in it. A line with no code could be a roof.
-    if (lines.some(function (l) { return /^(GTR|SFT|FSC|INT)\b/.test(l.code); }) && !lines.some(function (l) { return !l.code || /^(RFG|JT|CUP|LAB (TO|INST|ADR))/.test(l.code); })) return '';
-    const roof = TR.roofOf(lines);
-    return (roof.sh ? roof.sh.maker : roof.other) ? '' : ECONOMY_HOLD_TEXT;
+    const w = estimateWarranty(est), roof = TR.roofOf(lines);
+    if ((w && w.kind === 'repair') || (roof.sh ? roof.sh.maker : roof.other)) return '';
+    // What is left names no maker. Only a job with its own warranty words (a gutter or siding template, a flat price)
+    // goes out, and only when no line speaks of a roof. Builder lines alone, gutters too, would print the shingle sentence.
+    const roofWords = lines.some(function (l) { return /\broof|shingle/i.test([l.desc, l.name, l.description].join(' ')); });
+    return w && w.text !== null && !roofWords ? '' : ECONOMY_HOLD_TEXT;
   }
 
   function joinNames(names) {

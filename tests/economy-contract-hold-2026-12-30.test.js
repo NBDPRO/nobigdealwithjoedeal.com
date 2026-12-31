@@ -26,6 +26,8 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      got: ' + JSON.stringify(detail).slice(0, 500) : '')); }
 }
 const HOLD = 'Economy contracts and certificates are on hold until their wording is approved. The estimate can still go out.';
+// A job with no workmanship warranty was already refused a certificate, in these words.
+const NONE = 'This estimate carries no workmanship warranty, so there is no warranty to certify.';
 const NEW = 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer', OLD = 'Economy shingles, three colors to pick from';
 const row = (code, desc) => ({ code, desc, qty: '20.00SQ', quantity: 20, unit: 'SQ', rate: '$0.00', total: 9000, retailTotal: 9000 });
 const est = (code, desc, o) => Object.assign({ id: 'E1', leadId: 'L1', builder: 'v2', tier: 'economy', selectedTier: 'economy', priceMode: 'line-item', materialMarkupPct: 0.25, grandTotal: 9000, rows: [row(code, desc), row('RFG SYN', 'Synthetic Underlayment')] }, o);
@@ -33,7 +35,18 @@ const HELD = { 'the contractor\'s choice': est('RFG 240-ARCH', NEW), 'a named sh
   'the contractor\'s choice under another package': est('RFG 240-ARCH', NEW, { tier: 'better', selectedTier: 'better' }) };
 const FREE = { 'a saved Economy quote on Heritage': est('RFG 240-TAMKO-HERITAGE', OLD), 'Preferred': est('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', { tier: 'better', selectedTier: 'better' }),
   'Preferred with one package line': est('', 'Roofing system', { tier: 'better', selectedTier: 'better' }), 'a repair': est('', 'Replace shingles', { workKind: 'repair', repairWarranty: true }), 'a metal roof': est('RFG METAL-SS', 'Standing Seam Metal'),
-  'gutters alone': est('', '', { rows: [row('GTR 5K-AL', 'Seamless gutters'), row('LAB DTL-HR', 'Detail work')] }) };
+  'a gutter template job': est('', '', { builder: 'template', sourceTemplates: ['g'], tierApplies: false, warrantyKind: 'gutter', rows: [row('GTR 5K-AL', 'Seamless gutters')] }),
+  'gutters at one flat price': est('SVC 1', 'New gutters', { rows: [row('SVC 1', 'New gutters')] }) };
+const two = (a, b, o) => est('', '', Object.assign({ rows: [a, b] }, o)), CUSTOM = 'Complete roof replacement with new architectural shingles';
+// Lincoln, 2026-12-30: a gutter line let a whole Economy roof out. Nothing exempts a builder quote but a named maker.
+HELD['gutters with a custom roof line'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('CUSTOM-1', CUSTOM));
+HELD['soffit with a custom roof line'] = two(row('SFT VNL-S', 'Vinyl soffit'), row('CUSTOM-1', CUSTOM));
+HELD['gutters with a roof line under an unusual code'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('ZZZ 9', 'New roof'));
+HELD['a gutter code that speaks of the roof'] = est('GTR 5K-AL', '', { rows: [row('GTR 5K-AL', 'Gutters, and replace the roof')] });
+HELD['builder gutters alone'] = est('', '', { rows: [row('GTR 5K-AL', 'Seamless gutters')] });
+HELD['a whole roof at one flat price'] = est('', '', { rows: [row('SVC 1', 'Complete roof replacement')] });
+HELD['a gutter template job with a roof added'] = two(row('GTR 5K-AL', 'Seamless gutters'), row('', 'Complete roof replacement'), { builder: 'template', sourceTemplates: ['g'], tierApplies: false, warrantyKind: 'gutter' });
+HELD['a roof and gutters from templates, no maker'] = two(row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters'), { builder: 'template', sourceTemplates: ['r', 'g'], tierApplies: true, warrantyKind: 'mixed', warrantyParts: [{ kind: 'roof', name: 'Roof' }, { kind: 'gutter', name: 'Gutters' }] });
 HELD['gutters with a roof that names no maker'] = est('', 'Roofing system', { rows: [row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters')] });
 HELD['gutters with a tear-off and no roof line'] = est('LAB TO1', 'Tear off', { rows: [row('LAB TO1', 'Tear off'), row('GTR 5K-AL', 'Seamless gutters')] });
 
@@ -92,7 +105,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   console.log('\nThe form before it');
   const form = (type, e) => { const p = page(); p.win._customerEstimates = [e]; p.win._leadDoc.primaryEstimateId = 'E1'; try { p.win.DocPreflight.open(type, 'L1'); } catch (x) { p.said.push('threw ' + x.message); } return p; };
   ['contract', 'warranty_certificate'].forEach((type) => {
-    ok(type + ': says so before the form opens', Object.keys(HELD).every((k) => { const p = form(type, HELD[k]); return p.said.join() === HOLD && !p.ids['nbd-doc-preflight']; }));
+    ok(type + ': says so before the form opens', Object.keys(HELD).every((k) => { const p = form(type, HELD[k]); return (p.said.join() === HOLD || (type !== 'contract' && p.said.join() === NONE)) && !p.ids['nbd-doc-preflight']; }));
     ok(type + ': no word of it on a quote that names its shingle', !form(type, FREE['a saved Economy quote on Heritage']).said.includes(HOLD));
   });
   ok('a proposal form opens', !form('proposal', HELD['the contractor\'s choice']).said.includes(HOLD));
@@ -103,7 +116,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   console.log('\nThe certificate wizard, the packet and the customer page');
   const wizard = (e, lead) => { const p = page(); p.win._estimates = e ? [e] : []; p.sb.__lead = Object.assign({ id: 'L1', firstName: 'Pat', address: '1 Main St' }, lead); vm.runInContext('openWarrantyCertWizard(__lead)', p.sb); return p; };
   ok('it does not open on a held quote', Object.keys(HELD).every((k) => { const p = wizard(HELD[k]); return p.said.join() === HOLD && !p.ids.warrantyCertModal.classList.on; }));
-  ok('it opens on the others', Object.keys(FREE).every((k) => { const p = wizard(FREE[k]); return !p.said.includes(HOLD) && p.ids.warrantyCertModal.classList.on; }));
+  ok('it opens on the others', Object.keys(FREE).every((k) => { const p = wizard(FREE[k]); return p.ids.warrantyCertModal.classList.on ? !p.said.length : p.said.join() === NONE; }));
   const press = async (p, tier) => { p.ids.wcTier = Object.assign(p.ids.wcTier || {}, { value: tier }); p.said.length = 0; try { await vm.runInContext('generateWarrantyCertPDF()', p.sb); } catch (_) { /* the render past the check needs a browser */ } return p.said; };
   ok('with no estimate, picking Economy in it stops the PDF', (await press(wizard(null, {}), 'economy')).join() === HOLD);
   ok('and picking Standard does not', !(await press(wizard(null, {}), 'standard')).includes(HOLD));
@@ -131,6 +144,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   const items = est('', '', { rows: undefined, lineItems: [{ name: 'Architectural shingles', qty: 20, total: 9000 }, { code: 'LAB TO1', name: 'Tear off', qty: 20, total: 0 }] });
   const OLDER = { '"Roofing system"': est('', 'Roofing system'), '"Architectural shingles" with no code': est('', 'Architectural shingles'), 'line items only': items };
   for (const k of Object.keys(OLDER)) { const m = await send(OLDER[k]); ok('refused, an older quote that names no maker: ' + k, m === HOLD, m); }
+  for (const [k, e] of Object.entries(HELD)) { const m = await send(e); ok('refused: ' + k, m === HOLD, m); }
   for (const [k, e] of Object.entries(FREE)) { const m = await send(e); ok('still sent: ' + k, m === 'sent', m); }
   for (const [k, e] of Object.entries(OLDER)) { const m = await send(e, 'ACME'); ok('still sent, another company: ' + k, m === 'sent', m); }
 
