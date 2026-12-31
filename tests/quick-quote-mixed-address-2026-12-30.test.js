@@ -42,6 +42,16 @@ t.section('When the terms are left off');
       && m(30000, lead('12 Test St, Dayton, Ohio 45402, ' + c)).terms.depositCents === 300000 && m(30000, lead('12 Test St, Florence, Kentucky 41042, ' + c)).terms.depositCents === 1500000
       && ((k) => k.kyInsurance && m(30000, lead('', kyJob), { kyInsurance: k.kyInsurance, insurance: true }).terms.kind === 'ky')(LAW.classifyLead(kyJob)));
   }
+  // ...and before stray punctuation, with or without a country, or between the state and its ZIP.
+  const ENDS = [',', ';', '!', '..', ' -', '"', ', USA', 'USA,', ', USA;', ', U.S.A.,', ' (USA)', ', (United States).', ', United States of America,', ' - United States', '; America!', ', U. S. A.'].map((e) => (/^[A-Z]/.test(e) ? ' ' + e : e));
+  for (const end of ENDS) {
+    const kyJob = { address: '12 Test St, Florence, Kentucky' + end, zip: '45202', jobType: 'insurance' };
+    ok(JSON.stringify(end) + ' after the address changes nothing', blank(m(30000, lead('12 Test St, Florence, Ohio 41042' + end))) && blank(m(30000, lead('12 Test St, Florence, Ohio' + end, { zip: '41042' })))
+      && m(30000, lead('12 Test St, Dayton, Ohio 45402' + end)).terms.depositCents === 300000 && m(30000, lead('12 Test St, Florence, KY 41042' + end)).terms.depositCents === 1500000
+      && ((k) => k.kyInsurance && m(30000, lead('', kyJob), { kyInsurance: k.kyInsurance, insurance: true }).terms.kind === 'ky')(LAW.classifyLead(kyJob)));
+  }
+  ok('nor does a comma, a dash or a new line between the state and its ZIP', [', ', ' - ', '-', '; ', '\n'].every((x) => blank(m(30000, lead('12 Test St, Florence, Ohio' + x + '41042'))) && blank(m(30000, lead('12 Test St, Florence, OH' + x + '41042, United States,')))));
+  ok('a street or a town is still not a state', ['12 Oak Ct, 45202', '12 Oak Ct 45202;', '7 Ohio Pike, Covington,', '41042 US Highway 42', '12 Main St, Columbus', '8 America Ln,'].every((a) => LAW.stateFromAddress(a) === ''));
   ok('no card link for any amount', ['deposit', 'base'].every((c) => !QQ.paymentLinkPlan(m(30000, MIXED[1]).totals, m(30000, MIXED[1]).terms, c, false).ok));
   const saved = QQ.toEstimateRecord(m(30000, MIXED[0]));
   ok('saved that way, the 10% terms come back once the address is corrected', saved.quickQuote.termsText === '' && /^10% deposit \(\$3,000\.00\)/.test(QQ.buildModel(Object.assign(QQ.inputFromRecord(saved), { lead: lead(OH) })).terms.text));
