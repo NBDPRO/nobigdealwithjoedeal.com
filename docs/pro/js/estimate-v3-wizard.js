@@ -51,7 +51,7 @@
     ['#v2jobInsurance', 'job'],
     ['#v2custName', 'job'], ['#v2custEmail', 'job'], ['#v2custPhone', 'job'], ['#v2custAddress', 'job'],
     ['#v2county', 'job'],
-    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'],
+    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'], ['#v2measureSource', 'measure'],
     ['#v2rawSqft', 'measure'], ['#v2pitch', 'measure'],
     ['#v2eaveLf', 'lines'], ['#v2rakeLf', 'lines'], ['#v2ridgeLf', 'lines'], ['#v2hipLf', 'lines'], ['#v2valleyLf', 'lines'], ['#v2wallLf', 'lines'], ['#v2eaveOverhangIn', 'lines'],
     ['#v2layers', 'details'], ['#v2stories', 'details'], ['#v2access', 'details'], ['#v2cutup', 'details'],

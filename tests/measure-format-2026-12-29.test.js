@@ -94,6 +94,7 @@ function flagged(platform) {
     st.on = false; st.loads.length = 0;
     V.applyImportedMeasurements({ rawSqft: 2100 }); T.applyMeasurementResult({ rawSqft: 2100 }, {}); V.updateMeasurement('rawSqft', 5);
     ok('switch off: the file is never fetched', !st.loads.some((u) => /measure-format/.test(u)), st.loads);
+    ok('the step builder shows the source line on its Measure step (it hides any row it does not list)', /\['#v2measureSource', 'measure'\]/.test(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-v3-wizard.js'), 'utf8')));
     ok('and nothing loads it at start-up', !/measure-format/.test(['docs/pro/dashboard.html', 'docs/pro/customer.html', 'docs/pro/js/script-loader.js', 'docs/pro/js/dark-features.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('')));
     // The file is not there yet when a drawing lands: the numbers do not wait, the source follows.
     const L = flagged(true); L.st.on = true;
