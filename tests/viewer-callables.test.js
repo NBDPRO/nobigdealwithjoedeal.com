@@ -351,6 +351,7 @@ const CASES = [
   { fn: 'attachStormProof', file: 'handlers/storm-proof.js', kind: 'call', data: LEAD },
   { fn: 'requestMeasurement', file: 'integrations/measurement.js', kind: 'call', data: { address: '123 Main St, Cincinnati OH', leadId: 'lead-1' } },
   { fn: 'createPortalToken', file: 'portal.js', kind: 'call', data: LEAD },
+  { fn: 'crewPhotoLink', file: 'crew-photo-link.js', kind: 'call', data: Object.assign({ action: 'create', crewName: 'Test crew' }, LEAD) },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
   { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'paper', id: 'env-1', visible: false } },
@@ -415,6 +416,8 @@ const CASES = [
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
+  // 2026-12-29: walkthrough videos on a job (assertNotViewer runs before the rate limit and before any read).
+  { fn: 'jobClip', file: 'job-clips.js', kind: 'call', data: { op: 'start', leadId: 'lead-1', bytes: 1000, contentType: 'video/mp4' } },
   // 2026-11-18: the supplier document reader (slice 9): priceCaller refuses a viewer before anything is read or paid.
   { fn: 'priceDocRead', file: 'price-doc-read.js', kind: 'call', data: { file: 'data:application/pdf;base64,JVBERg==', fileName: 'q.pdf' } },
   // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
@@ -471,6 +474,7 @@ const VERDICTS = {
   supplementDraft: 'refused',
   // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
   setJobLock: 'role-gated',
+  jobClip: 'refused',
   yearEndPackage: 'refused',
   jobCommissions: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
@@ -497,7 +501,7 @@ const VERDICTS = {
   cleanupE2ETestData: 'role-gated', convertUnmatchedSms: 'role-gated',
   createCalendarFeedToken: 'refused', createCompany: 'self', createConnectAccount: 'role-gated',
   createConnectDashboardLink: 'role-gated', createConnectOnboardingLink: 'role-gated',
-  createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused',
+  createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused', crewPhotoLink: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
@@ -673,7 +677,7 @@ const VERDICTS = {
   saveFunnelProgress: 'public', sendD2DSMS: 'refused', sendEmail: 'already', sendPortalMessage: 'public',
   sendQueuedSMS: 'refused', sendSMS: 'refused', shareSSR: 'public',
   signImageUrl: 'read', stormReport: 'public', stripeConnectWebhook: 'public', stripeWebhook: 'public',
-  submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
+  submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', crewPhotoUpload: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
   thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
