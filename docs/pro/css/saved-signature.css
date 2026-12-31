@@ -1,0 +1,17 @@
+/* Settings > Profile > Your signature and initials (js/saved-signature.js, 2026-12-30, flag savedSignature). Loaded with it. */
+.ss-note { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--m); }
+.ss-note b { color: var(--t); font-weight: 600; }
+.ss-warn { color: var(--t); }
+.ss-boxes { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; }
+.ss-box { flex: 2 1 320px; min-width: 0; }
+.ss-initials { flex: 1 1 200px; }
+.ss-name { margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--t); }
+/* Paper, in every theme: the ink is the navy that prints. */
+.ss-pad { display: block; width: 100%; height: 130px; box-sizing: border-box; border: 1px dashed #8a93a3; border-radius: 8px; background: #fff; }
+canvas.ss-pad { cursor: crosshair; touch-action: none; }
+.ss-pic { border-style: solid; object-fit: contain; }
+.ss-hid { display: flex; align-items: center; justify-content: center; border-style: solid; border-color: var(--br); background: var(--s2); color: var(--m); font-size: 13px; }
+.ss-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ss-row .btn { min-height: 44px; }
+.ss-lost { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--br); }
+.ss-lost .ss-note { margin-bottom: 0; }

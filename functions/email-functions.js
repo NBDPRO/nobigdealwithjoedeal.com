@@ -155,7 +155,7 @@ const DRY_TEMPLATES = {
           <strong>Location:</strong> {address}</p>
        <p>I'll conduct a thorough assessment and provide recommendations. The Roof Check typically takes 30-45 minutes.</p>
        <p>See you then!</p>
-       <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
+       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
     )
   },
   claimFiled: {
@@ -172,7 +172,7 @@ const DRY_TEMPLATES = {
          <li>If you ask me to, I can be at the home that day to point out the damage</li>
        </ol>
        <p>I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.</p>
-       <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
+       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
     )
   },
   approved: {
@@ -327,6 +327,7 @@ async function verifyAuth(req) {
 
   try {
     const decoded = await getAuth().verifyIdToken(idToken);
+    if (require('./crew-guard').isCrew(decoded)) return null; // a crew login sends nothing
     // Owner hand-off (2026-10-12): a ghost (claim-less former owner) is signed out here.
     if (await require('./tenant-guard').isGhost(decoded.uid, decoded)) return null;
     return decoded;

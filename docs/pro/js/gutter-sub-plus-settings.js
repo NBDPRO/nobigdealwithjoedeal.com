@@ -16,6 +16,7 @@
 
   var GROUPS = [
     ['Priced sizes', ['gutter5Lf', 'downspout23Lf', 'elbow23Each', 'gutter6Lf', 'downspout34Lf', 'elbow34Each', 'trexLf', 'doubleProLf']],
+    ['Small jobs', ['jobMin']],
     ['No price = the estimate stops and asks', ['drainAdapterEach']],
     ['Kept for reference, on no template yet', ['gutter7Lf', 'downspout45Lf', 'elbow45Each', 'fasciaUnprimedLf', 'fasciaPrimedLf', 'metalWrapLaborLf', 'soffitLaborLf']]
   ];
@@ -44,13 +45,13 @@
     var v = saved(), edit = canEdit(), lines = {}, h = '';
     if (!edit) return '<p class="cp-intro">Only your company owner or an admin can see and change these.</p><div class="cp-actions"><button type="button" class="cp-btn" data-gsp-do="close">Close</button></div>';
     ((window.NBDCatalogCosts || {}).GUTTER_LINES || []).forEach(function (l) { lines[l[0]] = l; });
-    h += '<p class="cp-intro">For full gutter jobs hung by your gutter crew. First box: what you charge, with everything in it. Second box: what the crew charges you. Repairs, downspout-only jobs and the screens you hang yourself keep their own prices. Estimates you already saved keep theirs.</p><div class="cp-list" id="gspList">';
+    h += '<p class="cp-intro">For full gutter jobs hung by your gutter crew. First box: what you charge, with everything in it. Second box: what the crew charges you. Jobs your own crew hangs, repairs, downspout-only jobs and the screens you hang yourself keep their own prices. Estimates you already saved keep theirs.</p><div class="cp-list" id="gspList">';
     GROUPS.forEach(function (g) {
       h += '<div class="cp-group"><div class="cp-group-name">' + esc(g[0]) + '</div>';
       g[1].forEach(function (id) {
         var l = lines[id];
         if (!l) return;
-        var per = l[2] === 'LF' ? 'per foot' : 'each', low = l[3] ? null : floorFor(v.cost[id], v.targets), sells = v.sell[id];
+        var per = l[2] === 'LF' ? 'per foot' : l[2] === 'JOB' ? 'per job' : 'each', low = l[3] ? null : floorFor(v.cost[id], v.targets), sells = v.sell[id];
         h += '<div class="cp-row"><div class="cp-name">' + esc(l[1]) + '<div class="cp-hint">' + esc(per) + (l[3] ? ', plus your own material' : '') +
           (low ? '. Lowest price for your profit: ' + money(low) + (sells > 0 && sells < low ? ' (yours is under it)' : '') : '') + '</div></div>' +
           '<div class="cp-field"><span class="cp-dollar" aria-hidden="true">$</span>' + box('sell', id, l[1] + ', what you charge ' + per, v.sell[id]) +

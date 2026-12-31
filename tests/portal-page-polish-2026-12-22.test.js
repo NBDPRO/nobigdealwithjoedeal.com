@@ -75,6 +75,7 @@ async function open(url, api, opts) {
       if (!a) a = PORTAL[name] && /View$/.test(name) ? await handler(name, JSON.parse(req.postData() || '{}')) : { status: 200, body: name === 'getPortalMessages' ? { messages: [] } : { ok: true } };
       return route.fulfill({ status: a.status || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(a.body) });
     }
+    if (o.other) { const a = await o.other(u); if (a) return route.fulfill(a); }
     if (u.pathname === '/wide-logo.svg') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="440" height="88"><rect width="440" height="88" fill="#0F4C5C"/></svg>' });
     const file = path.join(ROOT, 'docs', u.pathname);
     if (u.origin === HOST && fs.existsSync(file) && fs.statSync(file).isFile()) {
@@ -237,6 +238,55 @@ async function section(name, fn) {
     await y.page.waitForSelector('.error-state');
     ok('…and an expired link, where trying again cannot help, has none', (await y.page.locator('.error-state button').count()) === 0);
     await y.ctx.close();
+  });
+
+  // J-135 A17: the calendar was cut off in the middle of the month. Cal.com says how tall it is.
+  await section('The booking calendar', async () => {
+    world(NBD, { stage: 'new', trades: ['gutters'] });
+    const cal = (msg) => ({ ctx: { viewport: { width: 1280, height: 900 } }, other: (u) => (u.hostname === 'cal.com'
+      ? { contentType: 'text/html', body: '<body>calendar<script>parent.postMessage(' + JSON.stringify(msg) + ',"*")</script>' } : null) });
+    const said = (h) => ({ originator: 'CAL', type: '__dimensionChanged', data: { iframeHeight: h, iframeWidth: 700 } });
+    const tall = (p) => p.page.locator('.cal-embed').evaluate((f) => Math.round(f.getBoundingClientRect().height));
+    const p = await portal(null, cal(said(1445)));
+    ok('it is the gutter calendar', /\/gutter-siding-estimate\?/.test(await p.page.getAttribute('.cal-embed', 'src')), await p.page.getAttribute('.cal-embed', 'src'));
+    await p.page.locator('#book-card').scrollIntoViewIfNeeded();
+    await p.page.waitForFunction(() => document.querySelector('.cal-embed').style.height !== '');
+    ok('the frame takes the height the calendar asks for', (await tall(p)) === 1445, await tall(p));
+    ok('no adjuster meeting among the other visits (A20)', !/adjuster-meeting/.test(await p.page.innerHTML('#book-card')));
+    await p.page.evaluate(() => window.postMessage({ originator: 'CAL', type: '__dimensionChanged', data: { iframeHeight: 60 } }, '*'));
+    await p.page.waitForTimeout(100);
+    ok('only the calendar’s own frame can set it', (await tall(p)) === 1445, await tall(p));
+    await p.ctx.close();
+    const q = await portal(null, cal(said(999999)));
+    await q.page.locator('#book-card').scrollIntoViewIfNeeded();
+    await q.page.waitForFunction(() => document.querySelector('.cal-embed').style.height !== '');
+    ok('and never past a sane height', (await tall(q)) === 2600, await tall(q));
+    await q.ctx.close();
+  });
+
+  // J-135 A18: the last photo stayed up under the next one's number, and the first opened on black.
+  await section('The photo viewer', async () => {
+    const shot = (id) => ({ ['photos/' + id]: { userId: NBD, companyId: NBD, leadId: 'L1', sharedWithHomeowner: true, createdAt: ago(1), url: 'https://firebasestorage.googleapis.com/v0/b/x/o/' + id + '.jpg?alt=media' } });
+    world(NBD, { stage: 'new' }, Object.assign(shot('p1'), shot('p2'), shot('p3')));
+    const held = [];
+    let hold = false;
+    const pic = { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#345"/></svg>' };
+    const p = await portal(null, { other: async (u) => { if (!/^\/portal-file\//.test(u.pathname)) return null; if (hold) await new Promise((r) => held.push(r)); return pic; } });
+    const stage = () => p.page.evaluate(() => { const s = document.querySelector('.ph-viewer-stage'), i = s.querySelector('.ph-viewer-img');
+      return { state: s.dataset.photo, imgs: s.querySelectorAll('img').length, seen: i.getClientRects().length > 0, loading: s.querySelector('.ph-viewer-wait').getClientRects().length > 0, count: document.querySelector('.ph-viewer-count').textContent, src: i.getAttribute('src') }; });
+    const hrefs = await p.page.locator('#portalPhotoGrid .ph-tile').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+    hold = true;
+    await p.page.locator('#portalPhotoGrid .ph-tile').first().click();
+    let s = await stage();
+    ok('while a photo loads it says so, and shows no picture', s.state === 'loading' && s.loading && !s.seen, JSON.stringify(s));
+    await p.page.keyboard.press('ArrowRight');
+    s = await stage();
+    ok('the next number never has the last photo under it', s.count === '2 of 3' && s.src === hrefs[1] && s.imgs === 1 && !s.seen, JSON.stringify(s));
+    hold = false; held.splice(0).forEach((r) => r());
+    await p.page.waitForSelector('.ph-viewer-stage[data-photo="shown"]');
+    s = await stage();
+    ok('it appears once it is in, and it is the right one', s.seen && !s.loading && s.src === hrefs[1], JSON.stringify(s));
+    await p.ctx.close();
   });
 
   await section('What the page says for the job it is', async () => {

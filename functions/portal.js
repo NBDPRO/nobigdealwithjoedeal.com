@@ -69,7 +69,7 @@ const PF = require('./portal-files');   // every photo and file the customer ope
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice, pricedFingerprint } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -894,7 +894,7 @@ exports.getHomeownerPortalView = onRequest(
     // The estimate that carries the signature (or is out for one) wins over a
     // newer unsigned add-on (money review 2026-11-14, finding 6): a $2,300
     // gutter estimate shared after the roof was signed never takes the card.
-    const latest = PAS.pickPortalEstimate(estimates, isSharedEstimate, _deals);
+    const latest = PAS.pickPortalEstimate(estimates, isSharedEstimate, _deals, lead.primaryEstimateId);
     // Another estimate carries the signature: job-level signals are not this one's.
     const _signedElsewhere = !!latest && estimates.some((e) => e.id !== latest.id && PAS.estimateIsSigned(e));
     // The card's money is the SIGNED price once there is one (review R6-2-2,
@@ -920,8 +920,9 @@ exports.getHomeownerPortalView = onRequest(
     // sign for both. A co-owner signs from their own email.
     const _isMyEnvelope = (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant);
     // One estimate's links and what the customer does with it next (estimate-next-step.js).
+    const _jobStartMs = await SWK.jobStart(db, (x) => x.get(), tok.leadId, lead).catch(() => 0);
     const _replaced = SWK.replacedIds({ estimates, deals: _deals, links: [], documents: docSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      envelopes: envSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(_isMyEnvelope) }, await SWK.jobStart(db, (x) => x.get(), tok.leadId, lead).catch(() => 0));
+      envelopes: envSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(_isMyEnvelope) }, _jobStartMs);
     const _isPreview = tok.purpose === 'preview';
     const _envelopeLinks = async (est) => {
       let signUrl = null, cosigner = false, signedEnvelopeUrl = null, dealUrl = null;
@@ -954,15 +955,31 @@ exports.getHomeownerPortalView = onRequest(
     // submitCustomerRating both resolve through it, so the rating card can
     // never render on a job whose rating the server will then refuse.
     const tenantInvoices = _tenantInvoices(invSnap.docs, tenant);
+    // This lead's appointments, tenant-filtered like the deal rooms; a failed read only loses the card.
+    let _appts = [];
+    try {
+      const as = await db.collection('appointments').where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
+      _appts = as.docs.map((d) => d.data() || {}).filter((a) => recordInPortalTenant(a, ['userId', 'repUid'], tenant));
+    } catch (e) {
+      logger.warn('portal booking read failed', { err: e && e.message });
+    }
+    const _claim = KyLaw.claimPanelMode(lead);
+    const _insurance = _claim === 'full' || _claim === 'summary';
+    // The estimate on the card, or a proposal on the documents shelf (portal-booking.js quoteOnPage).
+    const _quoted = PortalBooking.quoteOnPage({ estimate: latest, docs: docSnap.docs.map((d) => d.data() || {}).filter(_isDocVisibleToHomeowner), insurance: _insurance, jobStartMs: _jobStartMs });
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
       repName,
       signed: PAS.jobIsSigned({ lead, estimates, deals: _deals, envelopes: envSnap.docs.map((d) => d.data() || {}).filter((e) => recordInPortalTenant(e, ['ownerUid'], tenant)), documents: docSnap.docs.map((d) => d.data() || {}) }),
       today: ProductionFlow.nyDate(Date.now()),
       estimate: latest,
+      quoted: _quoted,
+      visited: PortalBooking.visitHappened(_appts, Date.now(), _jobStartMs),
     });
     // "Book a time" only while there is something to book (portal-booking.js).
-    const _bookingOffer = PortalBooking.bookingOffer(hp, !!latest && !PAS.estimateIsSigned(latest));
+    const _bookingOffer = PortalBooking.bookingOffer(hp, latest ? !PAS.estimateIsSigned(latest) : _quoted, lead, _insurance);
+    // An adjuster visit is offered on an insurance job only (J-135 A20).
+    if (_bookingOffer && _insurance) _bookingOffer.insurance = true;
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
       // from HOMEOWNER_PROGRESS_COPY; the client renders, it never words.
@@ -982,7 +999,7 @@ exports.getHomeownerPortalView = onRequest(
       // Set below, once the balance is known: the existing rep-sent Stripe
       // link, and ONLY while the current step is an unpaid Final payment.
       payLink:       null,
-      copy:          Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: hp.work.visit.book }),
+      copy:          Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: (_bookingOffer && _bookingOffer.title) || hp.work.visit.book }),
       // The job ran past its day, or is finished: the date is history, not a plan
       // ("Scheduled for ..." on a finished job, J-128 C4).
       // Billed early is neither: only the day itself says so.
@@ -1023,7 +1040,7 @@ exports.getHomeownerPortalView = onRequest(
     let clips = [];
     if (lead.clipsShared === true) {
       try {
-        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant));
+        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant), PF.clipUrls(token));
       } catch (e) { logger.warn('portal clips read failed', { err: e && e.message }); }
     }
     try {
@@ -1195,17 +1212,7 @@ exports.getHomeownerPortalView = onRequest(
     // portal-today.js WEATHER_BUDGET_MS.
     // The next Cal.com appointment, with reschedule / cancel on Cal.com's own
     // pages while the job is still at inspection or estimate (Phase 4).
-    // Tenant-filtered like the deal rooms; a failed read only loses the card.
-    let _booking = null;
-    try {
-      const as = await db.collection('appointments').where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
-      _booking = PortalBooking.bookingCard(
-        as.docs.map((d) => d.data() || {}).filter((a) => recordInPortalTenant(a, ['userId', 'repUid'], tenant)),
-        hp.currentKey, Date.now()
-      );
-    } catch (e) {
-      logger.warn('portal booking read failed', { err: e && e.message });
-    }
+    const _booking = PortalBooking.bookingCard(_appts, hp.currentKey, Date.now());
 
     // Roof Care Plan (Phase 6): a member sees their plan; the offer shows only
     // in CARE_PLAN_MODE=live, on NBD's own jobs, once the work is done.
@@ -3016,8 +3023,12 @@ exports.getEstimateForView = onRequest(
       }
       if (!Object.keys(safeTiers).length) safeTiers = null;
     }
+    // The approved cover note (2026-12-29), on the price and scope it was approved for and no other. None, no key.
+    const cn = est.coverNote && typeof est.coverNote.text === 'string' && String(priced.mode || '') !== 'insurance' && est.coverNote.v === pricedFingerprint(priced)
+      ? est.coverNote.text.trim().slice(0, 900) : '';
     const safeEstimate = {
       id: estSnap.id,
+      ...(cn ? { coverNote: cn } : {}),
       // null when no tier applies (a Job Template estimate — see tierApplies).
       tier:        tierApplies(priced) ? (priced.tier || null) : null,
       mode:        priced.mode || null,
@@ -3097,8 +3108,11 @@ exports.getEstimateForView = onRequest(
         try { const p = await db.doc(`companyProfile/${qKey}`).get(); qProfile = p.exists ? p.data() : null; } catch (_) { qProfile = null; }
       }
       const depositConfig = require('./tenant-ops-logic').depositConfigFor(qKey, qProfile);
+      // An insurance job on any of their jobs sets the terms. Jobs that cannot be read: the page asks them to try again.
+      const qJobs = (await db.collection('leads').doc(tok.leadId).collection('jobs').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const qKind = QQ.customerKind(tokLead, qJobs, KyLaw, JOBS.isOpen);
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
-        kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
+        kyInsurance: qKind.ky, insurance: qKind.insurance,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
         // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
         feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),

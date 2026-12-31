@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-nbd-brand="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>My jobs</title>
+<link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+<!-- A crew login's own page (2026-12-29, functions/crew-login.js): the jobs they are on and nothing else. The dashboard
+     sends a crew login here, and every other page and function refuses one. -->
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="css/nbd-brand.css">
+<link rel="stylesheet" href="css/crew.css?v=1">
+<script src="js/dashboard-appcheck-config.js?v=1"></script>
+<script type="module" src="js/pages/crew.js?v=1"></script>
+</head>
+<body class="nbd-brand">
+<main class="crew" id="main">
+  <header class="crew-head">
+    <p class="crew-co" id="crewCompany"></p>
+    <h1 id="crewTitle" tabindex="-1">My jobs</h1>
+  </header>
+  <p class="crew-msg" id="crewMsg" role="status">Loading…</p>
+  <noscript><p class="crew-msg">This page needs JavaScript turned on.</p></noscript>
+  <div class="crew-acts" id="crewActs"></div>
+  <div id="crewBody"></div>
+
+  <section id="crewAdd" aria-label="Add photos" hidden>
+    <h2>Add photos</h2>
+    <fieldset class="crew-phase">
+      <legend>When are these from?</legend>
+      <label><input type="radio" name="crewPhase" value="before"><span>Before</span></label>
+      <label><input type="radio" name="crewPhase" value="during" checked><span>During</span></label>
+      <label><input type="radio" name="crewPhase" value="after"><span>After</span></label>
+    </fieldset>
+    <div class="crew-pick">
+      <label class="crew-btn crew-main">Take a photo<input type="file" id="crewCamera" accept="image/*" capture="environment"></label>
+      <label class="crew-btn">Pick photos<input type="file" id="crewFiles" accept="image/*" multiple></label>
+    </div>
+    <p class="crew-count" id="crewCount" role="status"></p>
+    <button type="button" class="crew-btn" id="crewRetry" hidden>Try again</button>
+  </section>
+
+  <section id="crewPhotos" aria-label="Job photos" hidden>
+    <h2>Job photos</h2>
+    <ul class="crew-grid" id="crewGrid"></ul>
+    <p class="crew-note" id="crewMore"></p>
+  </section>
+
+  <footer class="crew-foot" id="crewFoot" hidden><span id="crewWho"></span> <button type="button" class="crew-link" id="crewOut">Sign out</button></footer>
+</main>
+</body>
+</html>
