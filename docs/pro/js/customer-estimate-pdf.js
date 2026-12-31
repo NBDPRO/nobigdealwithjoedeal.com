@@ -336,6 +336,10 @@
       para(est.notes, 9, [60, 60, 60], wide, LINE_H);
     }
 
+    // Nothing to sign while the price or its terms wait for the address (Joe, 2026-12-31).
+    var later = quote ? quote.signLater : '';
+    if (later) { y += 6; para(later, 9, [60, 60, 60], wide, LINE_H); }
+    else {
     // Acceptance: the same sentence the builder's own estimate PDF prints
     // (functions/print/templates/estimate.hbs), so the two papers agree.
     y += 6;
@@ -353,6 +357,7 @@
     type(8, GREY);
     pdf.text('Homeowner signature' + (who ? ' (' + who + ')' : ''), LEFT, y);
     pdf.text('Date', 134, y);
+    }
 
     // Footer on every page
     var pages = pdf.getNumberOfPages();
