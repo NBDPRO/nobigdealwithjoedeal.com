@@ -421,6 +421,7 @@
       repair:          Object.freeze({ years: 1, optIn: true }),
       none:            Object.freeze({ years: 0 }),
       roof:            Object.freeze({ tierWording: true }),
+      low_slope:       Object.freeze({ years: 5 }),   // a low-slope roof priced all in (job-templates.js lowSlopeAllIn; Joe, 2026-12-31)
       siding:          Object.freeze({ byPackage: Object.freeze({
         standard:  Object.freeze({ label: 'Standard', years: 5, transferable: false, transferWindowDays: 0 }),
         preferred: Object.freeze({ label: 'Preferred', years: 10, transferable: true, transferWindowDays: 30 }),

@@ -1294,8 +1294,10 @@
   // makes the whole estimate 'roof' (its wording is the unchanged roofing
   // wording); otherwise one shared kind, or 'mixed' with the per-template parts
   // NBDCustomerEstimateRows.estimateWarranty() names in the sentence.
-  function selectionWarranty(tpls) {
-    const parts = tpls.map(t => ({ name: String(t.name || ''), kind: warrantyKindOf(t) }));
+  // lowSlope: ids of the templates priced by lowSlopeAllIn. That section has its own
+  // years (Joe, 2026-12-31), not the shingle package's.
+  function selectionWarranty(tpls, lowSlope) {
+    const parts = tpls.map(t => ({ name: String(t.name || ''), kind: lowSlope && lowSlope.indexOf(t.id) !== -1 ? 'low_slope' : warrantyKindOf(t) }));
     let kind = null;
     if (parts.some(p => p.kind === 'roof')) kind = 'roof';
     else if (parts.length) kind = parts.every(p => p.kind === parts[0].kind) ? parts[0].kind : 'mixed';
@@ -1671,6 +1673,7 @@
     // and createEstimate refuses. Left out (a price range, the editor) = as before.
     const noPermit = opts.permit === false || opts.permit === null;
     let permitAsk = false, hasHaul = false;
+    const lowSlope = [];   // lowSlopeAllIn: the templates it priced
     const tplOf = id => (opts.draftTemplate && opts.draftTemplate.id === id) ? opts.draftTemplate : get(id);
     // A house and a garage on one quote: is the garage's own size typed yet?
     const garageAsk = garageBesideHouse(sel.map(e => tplOf(e.templateId)).filter(Boolean));
@@ -1849,7 +1852,7 @@
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
         if (!inPackage) flatPrice(line, choice);
-        if (choice && choice.wholeSq) line.wholeSq = true;
+        if (choice && choice.wholeSq) { line.wholeSq = true; lowSlope.push(tpl.id); }
         if (gutters && !(choice && (choice.flatPrice != null || choice.unitPriceOverride != null))) gutterPrice(line, item, gutters);
         if (SINGLETON_CODES[code]) {
           seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1, own: base.fixedRetail };
@@ -1899,7 +1902,11 @@
     // Tier + warranty travel with the resolve so buildEstimatePayload can
     // record them: whether a tier applies at all, and the job-type warranty.
     const tierApplies = usedTpls.some(t => t && t.tierPriced === true);
-    const warranty = selectionWarranty(usedTpls);
+    const warranty = selectionWarranty(usedTpls, lowSlope);
+    // Beside a shingle package the paper prints the package's warranty, so the low-slope line says its own.
+    const lowYears = lowSlope.length && warranty.kind === 'roof' && !(window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false)
+      && ((window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.WORKMANSHIP_WARRANTY) || {}).low_slope;
+    if (lowYears) lineItems.forEach(l => { if (l.wholeSq) l.name += ', ' + lowYears.years + '-year workmanship warranty on this section'; });
 
     if (!window.EstimateLogic || typeof window.EstimateLogic.resolveEstimate !== 'function') {
       warnings.push('EstimateLogic not loaded — cannot resolve');

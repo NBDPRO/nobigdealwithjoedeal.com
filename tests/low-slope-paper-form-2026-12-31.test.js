@@ -59,6 +59,22 @@ for (const nbd of [true, false]) {
 }
 
 const on = boot(true), off = boot();
+// The low-slope section has its own 5 years (Joe, 2026-12-31), whatever the package.
+for (const tier of ['economy', 'good', 'better', 'best', 'beyond']) {
+  const doc = (w, ids) => w.JobTemplates.buildEstimatePayload(w.JobTemplates.resolveSelection(ids.map((templateId) => ({ templateId })), { tier, taxOn: false, permit: false, measurements: { rawSqft: 1000, pitch: 6 }, measTyped: { rawSqft: 1000, pitch: 6 } }), {});
+  const says = (w, d) => w.NBDCustomerEstimateRows.estimateWarranty(d), line = (d) => d.rows.filter((r) => r.code === 'RFG MOD-BIT')[0].desc;
+  const alone = doc(on, [ID]), beside = doc(on, ['jt_fr_compact_home', ID]), was = doc(off, [ID]), wasBeside = doc(off, ['jt_fr_compact_home', ID]);
+  ok(tier + ': on its own the estimate says 5 years', says(on, alone).text === '5-year workmanship warranty.' && says(on, alone).kind === 'low_slope', says(on, alone));
+  ok(tier + ': beside shingles its line says 5 years, and the shingles keep the package\'s', /, 5-year workmanship warranty on this section, rounded up/.test(line(beside)) && says(on, beside).kind === 'roof', line(beside));
+  ok(tier + ': off, both read as before', says(off, was).kind === 'roof' && says(off, wasBeside).kind === 'roof' && !/warranty/.test(line(was) + line(wasBeside)));
+}
+{
+  const w = boot(true, false), d = (ids) => w.JobTemplates.buildEstimatePayload(w.JobTemplates.resolveSelection(ids.map((templateId) => ({ templateId })), { tier: 'good', taxOn: false, permit: false, measurements: M, measTyped: M }), {});
+  ok('another company promises no years of ours', !/5-year/.test(JSON.stringify(d(['jt_fr_compact_home', ID]))) && !/5-year/.test(w.NBDCustomerEstimateRows.estimateWarranty(d([ID])).text), w.NBDCustomerEstimateRows.estimateWarranty(d([ID])));
+  const gut = on.JobTemplates.list().filter((t) => on.JobTemplates.warrantyKindOf(t) === 'guard_only')[0];
+  const both = on.JobTemplates.buildEstimatePayload(on.JobTemplates.resolveSelection([{ templateId: ID }, { templateId: gut.id }], { tier: 'good', taxOn: false, permit: false, measurements: M, measTyped: M }), {});
+  ok('with other work, each part is named with its own years', /5-year workmanship warranty on Modified Bitumen Low-Slope Roof\./.test(on.NBDCustomerEstimateRows.estimateWarranty(both).text), on.NBDCustomerEstimateRows.estimateWarranty(both).text);
+}
 ok('only a real yes turns it on', ['yes', 1, 'true', null, false].every((v) => { const w = boot(v); return w.JobTemplates.isUnpriced(tear(price(w))); }));
 ok('a price typed on the tear-off still counts', cents(price(on, { [OFF]: { include: true, unitPriceOverride: TYPED } }).totals.subtotal - price(on).totals.subtotal) > 0);
 {
