@@ -353,6 +353,8 @@
   "stripeLedgerSync": "./stripe-ledger",
   "stripeWebhook": "./stripe",
   "subPaperworkWatch": "./sub-paperwork-watch",
+  "subSignoffLink": "./sub-signoff",
+  "subSignoffPage": "./sub-signoff",
   "submitCustomerRating": "./portal",
   "submitDealAcceptance": "./deal-acceptance",
   "submitEsignEnvelope": "./esign-envelope",

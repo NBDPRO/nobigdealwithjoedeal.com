@@ -266,7 +266,7 @@ const ROW_UID_CHECK_CAP = 25;
 // Token collections that carry a leadId. A live token pointing at a deleted
 // lead is the same leak class as an orphaned object: it grants a no-login
 // stranger a page built from a customer record nobody can see anymore.
-const LEAD_TOKEN_COLLECTIONS = ['portal_tokens', 'doc_sign_tokens', 'crew_photo_links'];
+const LEAD_TOKEN_COLLECTIONS = ['portal_tokens', 'doc_sign_tokens', 'crew_photo_links', 'sub_signoff_links'];
 
 /**
  * Uids a deleted lead's `documents` rows name (their userId, and segment 1

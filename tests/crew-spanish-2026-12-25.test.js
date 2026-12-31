@@ -103,8 +103,8 @@ console.log('\n4. The switch and the send');
   const js = read('docs/pro/js/production.js');
   ok('the roster form has the switch, off by default', /id="prSubSpanish"' \+ \(x\.spanish === true \? ' checked' : ''\)/.test(js));
   ok('it saves only when the form sent it', /if \('spanish' in input\) c\.sub\.spanish = input\.spanish === true;/.test(js));
-  const send = js.slice(js.indexOf('async function sendJobSheet'), js.indexOf('// ═══ dashboard: Plan Jobs rows'));
-  ok('what is sent is what the preview shows', /await loadSpanish\(sub\);\s*const text = sheetOf\(lead, orders \|\| \[\], sub\)\.text;/.test(send)
+  const send = js.slice(js.indexOf('async function jobSheetText'), js.indexOf('// ═══ dashboard: Plan Jobs rows'));
+  ok('what is sent is what the preview shows', /await loadSpanish\(sub\);\s*return sheetOf\(lead, orders \|\| \[\], sub\)\.text;[\s\S]*const text = await jobSheetText\(lead, orders\);/.test(send)
     && /const sheet = sheetOf\(l, _cp\.orders, sub\);[\s\S]*esc\(sheet\.text\)/.test(js));
   const page = { document: { getElementById: () => null }, _companyProfile: {} };
   require('vm').runInNewContext(read('docs/pro/js/crew-spanish.js'), { window: page });

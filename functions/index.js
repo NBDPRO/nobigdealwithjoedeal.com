@@ -517,6 +517,11 @@ exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSwe
 const crewPhotoLink = require('./crew-photo-link');
 exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
 exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
+// Job sheet link for a sub (2026-12-29, off behind the per-login flag subSignoff): the office makes a link one sub opens
+// with no login to read one job's no-price sheet and confirm they read it. subSignoffPage (/api/job-sheet) is its door.
+const subSignoff = require('./sub-signoff');
+exports.subSignoffLink = subSignoff.subSignoffLink;
+exports.subSignoffPage = subSignoff.subSignoffPage;
 
 // Pixel World DRAFT TEXT (2026-10-11): ONE template text draft for ONE lead into
 // the Agent inbox, server-built wording, never sent. See functions/pixel-draft.js.
