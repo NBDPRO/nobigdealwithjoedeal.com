@@ -29,7 +29,7 @@
     email: 'info@nobigdealwithjoedeal.com',
     phone: '(859) 420-7382',
     website: 'nobigdealwithjoedeal.com',
-    signoff: 'Joe Deal, Owner', // the covering email only
+    signoff: 'Joe Deal', // the covering email only
     // Who signs for the LLC on the paper: Managing Member, never "Owner"
     // (document-generator.js NBD_REP_SIGNER, Joe 2026-12-19).
     signer: 'Jonathan Deal, Managing Member'

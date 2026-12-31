@@ -21,6 +21,8 @@
  */
 'use strict';
 
+const { assertNotCrew, crewRefusal } = require('./crew-guard');
+
 const TTL_MS = 30000;
 const cache = new Map();
 
@@ -59,6 +61,7 @@ async function isGhost(uid, claims, db) {
 async function assertNotGhost(request, db) {
   const a = request && request.auth;
   if (!a || !a.uid) return;
+  assertNotCrew(a.token);
   if (await isGhost(a.uid, a.token || {}, db)) {
     const { HttpsError } = require('firebase-functions/v2/https');
     throw new HttpsError('permission-denied', GHOST_MESSAGE);
@@ -68,6 +71,8 @@ async function assertNotGhost(request, db) {
 /** onRequest: returns { status, body } for a ghost, else null. `decoded` is the ID token. */
 async function ghostRefusal(decoded, db) {
   if (!decoded) return null;
+  const crew = crewRefusal(decoded);
+  if (crew) return crew;
   if (await isGhost(decoded.uid, decoded, db)) return { status: 403, body: { error: GHOST_MESSAGE, code: 'no-company' } };
   return null;
 }

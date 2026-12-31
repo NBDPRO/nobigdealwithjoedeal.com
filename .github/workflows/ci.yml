@@ -758,6 +758,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only storage --project nbd-joblockst-test 'node storage-rules.job-lock.test.js'
+      # Crew login (2026-12-29): role 'crew' reads and writes nothing, in every collection; the same reads by the team still work. Own file.
+      - name: Run crew-login rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-crewlogin-test 'node firestore-rules.crew-login.test.js'
       # Project-page consent tick (2026-11-09): leads/{id}.projectConsent, owner side only, {on, by, at}. Own file.
       - name: Run project-consent rules tests under emulator
         run: |
@@ -1747,6 +1752,20 @@ jobs:
         run: |
           cd tests
           node pro-demo-zero-network-2026-10-06.test.js
+      # File Explorer on the customer page (2026-12-30, J-132, flag customerFileExplorer): every section on its own, on a
+      # desktop and a phone, dark and light. The pictures are kept a week; every customer in them is made up.
+      - name: Walk the customer File Explorer
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/customer-file-explorer-screens" node customer-file-explorer-ui-2026-12-30.test.js
+      - name: Keep the File Explorer pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: customer-file-explorer-screens
+          path: tests/customer-file-explorer-screens/
+          retention-days: 7
       # Daily Success KPI tiles removed (Joe, 2026-11-14): no door / close / revenue tiles, stored pages keep their fields. Same server, same Chromium.
       - name: Run the Daily Success KPI-tiles-removed check
         run: |

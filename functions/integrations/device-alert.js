@@ -63,6 +63,7 @@ exports.registerDeviceFingerprint = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     const rl = require('./upstash-ratelimit');
     try { await rl.enforceRateLimit('registerDevice:uid', uid, 10, 60_000); }
