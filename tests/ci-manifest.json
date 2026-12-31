@@ -781,6 +781,7 @@
     "scrolling-lists-never-squash-2026-12-29.test.js",
     "ds-stats-tiles-2026-11-04.test.js",
     "tracker-photos-account-purge-2026-10-23.test.js",
+    "estimate-flat-line-tax-note-2026-12-31.test.js",
     "tracker-photos-owner-gate-2026-10-23.test.js",
     "account-switch-purge-fail-closed-2026-10-23.test.js",
     "signout-keeps-ui-prefs-2026-11-08.test.js",

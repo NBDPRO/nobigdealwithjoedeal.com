@@ -1057,6 +1057,8 @@
         color:inherit; border-radius:4px; padding:8px 12px; cursor:pointer;
         min-height:44px; margin-bottom:6px;
       }
+      .v2-custom-off { font-size:13px; line-height:1.5; margin:0 0 8px; padding:8px 10px; border-left:3px solid var(--orange,#BD5728); }
+      .v2-custom-off[hidden] { display:none; }
       .v2-custom-msg { font-size:12px; color:var(--m,#888); min-height:0; }
       .v2-opt-row { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:13px; }
       .v2-opt-name { flex:1; }
@@ -1778,6 +1780,7 @@
             </div>
             <button type="button" class="v2-custom-add" data-action="add-custom-line">+ Add line</button>
             <div class="v2-custom-msg" id="v2customMsg" role="status" aria-live="polite"></div>
+            <div class="v2-custom-off" id="v2customOff" role="status" aria-live="polite" hidden></div>
             <div id="v2optionalList"></div>
           </div>
 
@@ -4595,6 +4598,13 @@
     render();
     return true;
   }
+  // A first flat-price line ticks "No sales tax" and "No overhead & profit" by itself
+  // (J-021). Say so beside the lines, for as long as it is so (2026-12-31).
+  function _flatOffNote() {
+    if (state.jobMode === 'insurance' || !(state.passThru || []).concat(state.optionalLines || []).some((p) => p && (p.source === 'custom' || /^SVC CUSTOM-/.test(p.code)))) return '';
+    return [state.noSalesTax === true ? 'Sales tax is off on this estimate, so flat prices go out as typed. To add it, untick "No sales tax" below.' : '',
+      state.ohpOn === false ? 'Overhead & profit is off too. It is only ever added to catalog items, never to a flat price.' : ''].filter(Boolean).join(' ').replace(/^(Overhead & profit is off) too/, '$1');
+  }
   // The custom-lines block under the scope list: the optional add-ons (built
   // as DOM nodes, the rep's words as textContent) and the two opt-in boxes.
   function renderCustomLines(estimate) {
@@ -4658,6 +4668,8 @@
         list.appendChild(tot);
       }
     }
+    const off = document.getElementById('v2customOff');
+    if (off) { off.textContent = _flatOffNote(); off.hidden = !off.textContent; }
     const costRow = document.getElementById('v2customCostRow');
     if (costRow) costRow.hidden = !_canSeeCosts();
     const noOhp = document.getElementById('v2noOhp');
