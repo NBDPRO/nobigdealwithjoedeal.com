@@ -1457,14 +1457,16 @@
     const sq = Math.round(Number(perSq.sq) * 100) / 100;
     const squares = sq + (sq === 1 ? ' roofing square' : ' roofing squares');
     const garage = perSq.garage === true;
+    const own = Math.round(Number(perSq.measuredSq) * 100) / 100;
+    const up = perSq.wholeSq && own !== sq ? ', rounded up from ' + own + ' including waste' : '';
     return {
       code: 'JT PKG-' + String(tier).toUpperCase() + (garage ? '-GARAGE' : ''),
       // A house billed at the company's minimum says both sizes on this line (Lincoln,
       // 2026-12-27): the saved row, the PDF, the portal and the contract print the name.
       name: tierLabelOf(tier) + ' roof system' + (perSq.minSqApplied || garage
         ? ' — ' + (garage ? 'Garage roof. ' : '') + 'Roof size used for this estimate: ' + Math.round(perSq.rawSqft).toLocaleString('en-US') + ' square feet before waste. ' +
-          (garage ? 'Priced at this garage\'s own size: ' : 'Minimum pricing applies: priced at ') + squares + '. One roofing square = 100 square feet.'
-        : ' (' + sq + ' SQ)'),
+          (garage ? 'Priced at this garage\'s own size: ' : 'Minimum pricing applies: priced at ') + squares + up + '. One roofing square = 100 square feet.'
+        : ' (' + sq + ' SQ' + up + ')'),
       desc: 'Complete ' + (garage ? 'garage ' : '') + 'roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
       category: 'roofing', unit: 'JOB', qtyOverride: 1,
       // No cost of its own: the scope lines it includes carry the cost.
@@ -1863,6 +1865,7 @@
     // engine still needs a rung to hand resolveMaterial, and every rung prices
     // the same here, so this changes no number; it only stops a stale tier
     // from riding along into the saved estimate.
+    const EB2 = window.EstimateBuilderV2;
     const settings = {
       tier: tierApplies ? (opts.tier || (sel[0] && sel[0].tier) || perSqTier || 'better') : 'better',
       mode: opts.jobMode || 'cash',
@@ -1910,10 +1913,17 @@
     // 25 / 10 / 10 and $25 whatever Settings said, so the same scope priced
     // lower here than in the V2 builder. Same reader as the builder.
     Object.assign(settings, shopLineItemSettings());
+    if (perSq && perSq.wholeSq) settings.roundTo = 0.01;   // sqRuleNow rule 2: a roof's total is not rounded
     // Sales tax off (2026-12-14, J-021): the Job Templates screen sends
     // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
     // no tax line by default. Any other caller (no taxOn) prices as before.
     if (opts.taxOn === false || opts.holdTax) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
+    // The job's state sets the sales tax once the company gave that state a rate.
+    const stateTax = EB2 && EB2.stateTaxFor ? EB2.stateTaxFor(opts.addr, county) : null;
+    if (stateTax && opts.taxOn !== false && !opts.holdTax) settings.stateTaxRate = stateTax.rate;
+    if (!stateTax && opts.taxOn === true && !opts.holdTax && settings.mode !== 'insurance' && EB2 && EB2.stateTaxRates && Object.keys(EB2.stateTaxRates()).length) {
+      warnings.push('Sales tax goes by the state the job is in. Put the state in the customer\'s address, or pick the county');
+    }
     const ratesNote = settingsRatesNote(settings);
 
     let totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
@@ -1950,6 +1960,9 @@
       garageRoof: garageM ? { sqft: Math.round(garageM.rawSqft), pitch: garageM.pitch,
         sq: Math.round(garageM.rawSqft * garageM.waste) / 100 } : null,
       garageRetail: garageSq ? garageSq.subtotal : null,
+      garageBilledSq: garageSq ? Math.round(garageSq.sq * 100) / 100 : null,
+      sqRule: perSq && perSq.wholeSq ? 2 : 1,
+      stateTax,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
@@ -2106,8 +2119,9 @@
       cutUpRoof:       !!m.cutUpRoof,
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
-      minSqRule:       1,
+      minSqRule:       resolved.sqRule === 2 ? 2 : 1,
       deckRule:        1,
+      stateTax:        resolved.stateTax || (window.EstimateBuilderV2 && window.EstimateBuilderV2.stateTaxRates && Object.keys(window.EstimateBuilderV2.stateTaxRates()).length ? { state: '' } : null),   // the state and rate it was quoted at; null = by county
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
       qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,

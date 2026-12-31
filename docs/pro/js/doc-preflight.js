@@ -637,7 +637,9 @@
     var rate = Number(est && est.taxRate);
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
-    var step = quoteRoundStepCents();
+    // A roof package priced by whole squares (minSqRule 2) is not rounded.
+    var exact = !!est && est.minSqRule === 2 && (Array.isArray(est.rows) ? est.rows : []).some(function (r) { return r && /^JT PKG-/.test(String(r.code)); });
+    var step = exact ? 1 : quoteRoundStepCents();
     var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {

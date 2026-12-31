@@ -123,7 +123,7 @@
     return {
       lines: rows(qq.lines).concat(blankRows(1)),
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
-      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
+      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && rec.taxToConfirm === true,
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
       intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
@@ -144,8 +144,18 @@
     return p && typeof window._brand === 'function' ? Object.assign({}, p, { brand: window._brand() }) : p;
   }
 
+  // NBD's quote saved with its tax to be confirmed: once the address is clear, the
+  // state's rate goes in the tax box (deposit-rule.js heldTaxRate). The rep can change it.
+  function correctHeldTax(s) {
+    var R = window.NBDDepositRule, key = tenantKey();
+    if (!s.taxHeld || !s.taxOn || (key && key !== QQ.NBD_OWNER_UID) || !R || !R.heldTaxRate) return;
+    var now = R.heldTaxRate({ address: QQ.customerFromLead(s.lead).address, lead: s.lead });
+    if (now) { s.taxPct = String(Math.round(now.rate * 100000) / 1000); s.taxHeld = false; if ($('qqTaxPct')) $('qqTaxPct').value = s.taxPct; }
+  }
+
   function inputForModel() {
     var s = state;
+    correctHeldTax(s);
     return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
@@ -271,11 +281,11 @@
     taxBox.checked = s.taxOn;
     var taxLbl = el('label', 'qq-check', 'Add sales tax');
     taxLbl.setAttribute('for', 'qqTaxOn');
-    var taxPct = input('text', 'ui-input qq-pct', { 'aria-label': 'Sales tax percent', placeholder: '%', inputmode: 'decimal' });
+    var taxPct = input('text', 'ui-input qq-pct', { id: 'qqTaxPct', 'aria-label': 'Sales tax percent', placeholder: '%', inputmode: 'decimal' });
     taxPct.value = s.taxPct;
     taxPct.hidden = !s.taxOn;
     taxBox.addEventListener('change', function () { s.taxOn = taxBox.checked; taxPct.hidden = !s.taxOn; refresh(); });
-    taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; refresh(); });
+    taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; s.taxHeld = false; refresh(); });
     taxRow.appendChild(taxBox); taxRow.appendChild(taxLbl); taxRow.appendChild(taxPct);
     body.appendChild(taxRow);
 

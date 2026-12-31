@@ -782,6 +782,17 @@
     return (Number.isFinite(n) && n > 0 && n <= 1000) ? n : 0;
   }
 
+  // How a new roof counts its squares (companyProfile.pricing.wholeSquares, Joe
+  // 2026-12-31, so a quote matches his paper estimate form):
+  //   1  the squares measured, no fewer than minHouseSq, total up to the next $25
+  //   2  every roof up to the next whole square, no house minimum, total to the cent
+  // Saved on the estimate as minSqRule, so one already saved keeps its own rule
+  // (0 = saved before the house minimum). Off unless the company ticks it.
+  function sqRuleNow() {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    return cp && cp.wholeSquares === true ? 2 : 1;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -1000,6 +1011,27 @@
     return _withTenantCounties(loadSettings()).countyTax;
   }
 
+  // Sales tax by the state the job is in (Joe, 2026-12-31): companyProfile.pricing.stateTax
+  // { OH, KY }, decimals. Once a company sets a state's rate, a new estimate charges it on
+  // every job there, ahead of every county, jurisdiction, fallback and device rate. The
+  // address decides; with no state in it, the county picked does. null = no rate set for
+  // this job, so the county rates apply as before.
+  // saved: { state, rate } off a saved estimate, which keeps its rate while the job stays
+  // in that state.
+  const STATE_TAX = ['OH', 'KY'];
+  function stateTaxFor(address, county, saved) {
+    const J = (typeof window !== 'undefined' && window.NBDJurisdiction) || null;
+    const st = (J && J.stateFromAddress && J.stateFromAddress(address)) || ((/-(oh|ky)$/.exec(String(county || '')) || [])[1] || '').toUpperCase();
+    if (saved && saved.state && (!st || st === saved.state)) return { state: saved.state, rate: Number(saved.rate) };
+    const rate = stateTaxRates()[st];
+    return rate == null ? null : { state: st, rate: rate };
+  }
+  function stateTaxRates() {
+    const own = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.stateTax) || {}, out = {};
+    STATE_TAX.forEach((k) => { const v = own[k], n = Number(v); if (v != null && v !== '' && Number.isFinite(n) && n >= 0 && n <= 0.25) out[k] = n; });
+    return out;
+  }
+
   // The tenant-overlaid settings the SETTINGS PANEL should display: county
   // policy is company-wide now, so the 14 permit/tax inputs must show what the
   // company uses, not whatever this device last saved. Everything else is
@@ -1129,9 +1161,14 @@
     // A house under the company's minimum squares is billed at the minimum. A
     // garage, shed or porch (input.smallBuilding), and an estimate saved before
     // this rule (input.minSqRule 0), are billed at their own size.
-    const minSq = (input.smallBuilding === true || input.minSqRule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
+    // Under rule 2 (sqRuleNow) every roof is billed up to the next whole square
+    // instead; a hundredth of a square is measuring noise, never one more square.
+    const rule = input.minSqRule == null ? sqRuleNow() : input.minSqRule;
+    const wholeSq = rule === 2;
+    const minSq = (wholeSq || input.smallBuilding === true || rule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
     const minSqApplied = g.sq > 0 && g.sq < minSq;
-    const sq = minSqApplied ? minSq : g.sq;
+    const sq = minSqApplied ? minSq
+      : (wholeSq && g.sq > 0) ? Math.max(1, Math.ceil(Math.round(g.sq * 100) / 100)) : g.sq;
 
     // Base from per-SQ flat rate. Money runs in integer cents from here to
     // the return boundary (2026-08-07) — see the cents-helpers note above.
@@ -1245,13 +1282,14 @@
     const subtotalCents = baseTotalCents + addOnsTotalCents;
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
     const taxCents = Math.round(subtotalCents * taxRate);
 
-    // Grand total
-    const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
+    // Grand total (rule 2: the subtotal plus tax, to the cent)
+    const roundToCents = wholeSq ? 1 : (_toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT);
     let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum job, in precedence order:
@@ -1311,6 +1349,7 @@
       sq,                      // squares billed
       measuredSq: g.sq,        // squares measured, waste included
       minSqApplied,
+      wholeSq,                 // billed under rule 2
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1542,6 +1581,7 @@
     // estimate's own choice — 2026-12-17, off by default)
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
@@ -1780,6 +1820,8 @@
     saveSettings,
     updateSettings,
     getCountyTaxMap,
+    stateTaxFor,
+    stateTaxRates,
     getResolvedCountySettings,
     getFallbackTaxRate,
     effectiveTierRates,
@@ -1788,6 +1830,7 @@
     gutterRateFor,
     chimneyRateFor,
     minHouseSqOf,
+    sqRuleNow,
 
     // Calculation
     calcDeposit,

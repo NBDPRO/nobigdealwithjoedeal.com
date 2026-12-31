@@ -687,6 +687,12 @@
     sel.querySelectorAll('option[data-tenant-option]').forEach(o => o.remove());
     const html = _tenantCountyOptions();
     if (html) sel.insertAdjacentHTML('beforeend', html);
+    const other = sel.querySelector('option[value=""]');
+    if (other && _stateTaxOn()) other.textContent = 'Other / My county — default permit, sales tax by the job\'s state';
+  }
+  function _stateTaxOn() {
+    const B = window.EstimateBuilderV2;
+    return !!(B && B.stateTaxRates) && Object.keys(B.stateTaxRates()).length > 0;
   }
 
   // The Add-Ons labels quote the price the engine charges (CRM audit
@@ -714,7 +720,7 @@
     const minSq = B.minHouseSqOf(cp.minHouseSq);
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('v2chimneyLargeRow', Number((cp.addonPrices || {}).chimneyFlashLarge) > 0);
-    show('v2smallBuildingRow', minSq > 0);
+    show('v2smallBuildingRow', minSq > 0 && _sqRule(state) !== 2);
     const n = document.getElementById('v2minHouseSq');
     if (n) n.textContent = minSq ? String(minSq) : '';
   }
@@ -2321,6 +2327,7 @@
           if (measureAddr && !measureAddr.value) measureAddr.value = el.value;
           // The address decides whether e-mail signing is on (Kentucky gate).
           _applyKySigningGate();
+          if (ev.type === 'change' && _stateTaxOn()) render();   // and the sales tax
         }
         saveDraftDebounced();
         return;
@@ -3139,6 +3146,7 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.stateTax;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
     state.presetExtras = null;
@@ -3690,6 +3698,28 @@
   // Rendering
   // ═════════════════════════════════════════════════════════
 
+  // How this estimate counts its squares: the rule it was saved under, else the
+  // company's today (EstimateBuilderV2.sqRuleNow).
+  function _sqRule(st) {
+    const saved = ((st && st.measurements) || {}).minSqRule, B = window.EstimateBuilderV2;
+    if (saved === 0 || saved === 1 || saved === 2) return saved;
+    return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
+  }
+
+  // The state whose sales tax this estimate charges, and its rate (EstimateBuilderV2
+  // stateTaxFor), or null = by county. One saved by county (null) stays by county.
+  function _stateTax(st) {
+    const saved = ((st && st.measurements) || {}).stateTax, B = window.EstimateBuilderV2;
+    const held = ((st && st.measurements) || {}).taxHeld === true;
+    if ((saved === null && !held) || !B || typeof B.stateTaxFor !== 'function') return null;
+    const address = ((st && st.customer) || {}).address, own = B.stateTaxFor(address, st && st.county, saved);
+    if (own || !held) return own;
+    // Saved with its tax to be confirmed, and the address is clear now (deposit-rule.js heldTaxRate).
+    const R = window.NBDDepositRule, T = window.NBDTenantRules;
+    const now = T && T.isPlatformTenant && T.isPlatformTenant() && R && R.heldTaxRate ? R.heldTaxRate({ address: address || '', lead: _linkedLeadForDeposit() }) : null;
+    return now ? { state: now.state, rate: B.stateTaxRates()[now.state] != null ? B.stateTaxRates()[now.state] : now.rate } : null;
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3717,13 +3747,15 @@
       chimneyLarge:     m.chimneyLarge === true,
       // Repair work is billed at its own size too (Joe, 2026-12-27).
       smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
-      minSqRule:        m.minSqRule === 0 ? 0 : 1,
+      // Whole squares are for a new roof; a repair stays at its own size.
+      minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
       accessLevel:      m.accessLevel,    // Phase 1: moderate / difficult access tier
       county:           state.county,
+      stateTaxRate:     (_stateTax(state) || {}).rate,
       city:             state.county,   // permit lookup uses city or county
       mode:             state.jobMode,
       tier:             state.tier,
@@ -3932,7 +3964,7 @@
   function shopLineItemRates() {
     try {
       if (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.lineItemSettings === 'function') {
-        return window.EstimateBuilderV2.lineItemSettings() || {};
+        return _exactRoofTotal(window.EstimateBuilderV2.lineItemSettings() || {});
       }
     } catch (_) { /* fall through to the local read */ }
     const s = shopSettings();
@@ -3947,7 +3979,12 @@
     });
     const r = (s.roundTo === null || s.roundTo === undefined || s.roundTo === '') ? NaN : Number(s.roundTo);
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
-    return out;
+    return _exactRoofTotal(out);
+  }
+  // A Job Templates roof package saved under rule 2 keeps its total to the cent.
+  function _exactRoofTotal(rates) {
+    if (_sqRule(state) === 2 && (state.scope || []).some((s) => /^JT PKG-/.test(String(s.code)))) rates.roundTo = 0.01;
+    return rates;
   }
 
   // This estimate's tax / O&P line choices (2026-12-17) as engine settings.
@@ -3957,6 +3994,8 @@
     const out = {};
     if (state.ohpInPrices === true) out.ohpInPrices = true;
     if (state.noSalesTax === true) out.noSalesTax = true;
+    const tax = _stateTax(state);
+    if (tax) out.stateTaxRate = tax.rate;
     return out;
   }
 
@@ -4385,6 +4424,13 @@
           if (tiers[k]) tiers[k].total = (Math.round((Number(tiers[k].total) || 0) * 100) + Math.round(passThruSum * 100)) / 100;
         });
       }
+      // The flat-price lines (a new skylight) are taxed with the roof, as on the paper
+      // form, on an estimate whose sales tax goes by state (Joe, 2026-12-31). By county
+      // they carry none, as before. Fees passed on at face never do.
+      const flatTax = _packageFlatTaxCents(tiers.better && tiers.better.taxRate);
+      if (flatTax) _v2Tiers().forEach(k => {
+        if (tiers[k]) { tiers[k].tax = (Math.round(tiers[k].tax * 100) + flatTax) / 100; tiers[k].total = (Math.round(tiers[k].total * 100) + flatTax) / 100; }
+      });
       const chosen = tiers[state.tier] || tiers.better;
       if (chosen) {
         estimate.internalLineItemTotal = estimate.total;   // cost basis (Internal View)
@@ -4449,10 +4495,17 @@
   // resolves for this job; and the optional add-ons,
   // listed with their price and a "total with option", never in the total.
   // Cents throughout; the deposit is stamped on the base total after this.
-  function _applyCustomLineTotals(estimate, settings) {
-    const customCents = (state.passThru || []).filter((p) => p && p.source === 'custom')
+  function _customLineCents() {
+    return (state.passThru || []).filter((p) => p && p.source === 'custom')
       .reduce((s, p) => s + Math.round((Number(p.amount) || 0) * 100), 0);
-    let rate = 0;
+  }
+  function _packageFlatTaxCents(rate) {
+    return _stateTax(state) ? Math.max(0, Math.round(_customLineCents() * (Number(rate) || 0))) : 0;
+  }
+  function _applyCustomLineTotals(estimate, settings) {
+    const customCents = _customLineCents();
+    // A roof package's flat lines are already taxed above; the options below use its rate.
+    let rate = estimate.priceMode === 'per-sq' && _stateTax(state) ? Number(estimate.taxRate) || 0 : 0;
     if (state.noSalesTax !== true && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
       if (estimate.taxRate != null) rate = Number(estimate.taxRate) || 0;
       else if (window.EstimateLogic) {
@@ -4874,8 +4927,12 @@
       hasChimneyFlash: !!doc.hasChimneyFlash,
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
-      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
+      taxHeld:         doc.taxToConfirm === true,
+      // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
+      stateTax:        doc.stateTax && doc.stateTax.state === '' ? undefined
+        : doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -5615,7 +5672,8 @@
     renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
-      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
+      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)${
+        _stateTaxOn() && state.measurements.stateTax !== null && !_stateTax(state) ? '. ⚠ Put the job\'s state in the address: sales tax goes by state' : ''}`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
         : '<br>Tax: <strong>' + (estimate.taxToConfirm === true ? 'To be confirmed</strong>, the address has no clear state' : 'Insurance mode (no tax)</strong>');
@@ -7694,10 +7752,12 @@
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
       chimneyLarge:     state.measurements.chimneyLarge === true,
       smallBuilding:    state.measurements.smallBuilding === true,
-      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
-      minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
+      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
+      minSqRule:        _sqRule(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
+      // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
+      stateTax:         _stateTax(state) || (_stateTaxOn() && state.measurements.stateTax !== null ? { state: '' } : null),
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
@@ -8901,6 +8961,7 @@
         // server builds the contract from the saved doc).
         window._v2SavedEstimateId = savedId;
         _savedIdOut = savedId;
+        if (payload.taxToConfirm === true) state.measurements.taxHeld = true;   // corrected without closing it: _stateTax
         await _rememberSaved(savedId);
         _applySaveCopyGate();
         // F7: saved estimate → draft is obsolete.

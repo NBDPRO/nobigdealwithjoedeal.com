@@ -1,0 +1,97 @@
+/**
+ * held-tax-corrected-2026-12-31.test.js
+ *
+ * An estimate or Quick Quote over $25,000 with no clear state is saved with its sales
+ * tax to be confirmed (taxToConfirm). Once the address is right it is priced again at
+ * the state's flat rate, 6.5% in Ohio and 6% in Kentucky until Joe's CPA confirms
+ * (2026-12-31), not the county's rate and not the rate typed before. Only NBD's, only
+ * one so marked: every other estimate keeps the tax it has today.
+ *
+ * Runs the real builder and the real Quick Quote screen. Every name, address and price
+ * is made up. Zero deps.
+ * Run: node tests/held-tax-corrected-2026-12-31.test.js
+ */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const K = require('./lib/src-kit');
+const world = require('./lib/estimate-world');
+const JS = path.join(__dirname, '..', 'docs/pro/js');
+const DR = require(path.join(JS, 'deposit-rule.js')), LAW = require(path.join(JS, 'ky-insurance-law.js')), QQ = require(path.join(JS, 'quick-quote-logic.js'));
+const t = K.suite('A corrected address: the state\'s sales tax rate on what was waiting for it'), ok = t.ok;
+const OH = '1 Test St, Milford, OH 45150', KY = '1 Test St, Covington, KY 41011', MIXED = '1 Test St, Milford, KY 45150', NONE = '1 Test St', IN = '1 Test St, Lawrenceburg, IN 47025';
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+t.section('The rate');
+{
+  const r = (address, lead) => { const x = DR.heldTaxRate({ address, lead }); return x && x.state + x.rate; };
+  ok('6.5% in Ohio, 6% in Kentucky', r(OH) === 'OH0.065' && r(KY) === 'KY0.06', [r(OH), r(KY)]);
+  ok('none while the address is not clear, or in another state', r(MIXED) === null && r(NONE) === null && r('') === null && r(OH, { state: 'KY' }) === null && r(IN) === null);
+  ok('the state on the customer record is enough', r(NONE, { state: 'OH' }) === 'OH0.065');
+  ok('both copies of the rule are the same file', fs.readFileSync(path.join(JS, 'deposit-rule.js'), 'utf8').replace(/\r/g, '') === fs.readFileSync(path.join(__dirname, '../functions/deposit-rule.js'), 'utf8').replace(/\r/g, ''));
+}
+
+t.section('Estimates');
+function boot(nbd, stateTax) {
+  const w = world(nbd);
+  w._companyProfile = Object.assign({}, w._companyProfile, { pricing: Object.assign({ tierRates: { economy: 300, good: 900, better: 950, best: 1000, beyond: 1100 }, countyTax: { 'hamilton-oh': 0.09 } }, stateTax ? { stateTax } : {}) });
+  w._companyProfileLoaded = true; w.NBDJurisdiction = LAW; w.NBDDepositRule = DR;
+  return w;
+}
+const doc = (w) => { const T = w.EstimateV2UI._test; return clone(T.buildSavePayload(T.effectiveEstimate(), w.EstimateV2UI.getState())); };
+function made(w, address, county, more) {
+  const st = w.EstimateV2UI.getState();
+  Object.assign(st, { mode: 'per-sq', jobMode: 'cash', tier: 'good', county: county || '', permitNeeded: false, noSalesTax: false, scope: [{ code: 'LAB TO1', overrides: {} }, { code: 'RFG SYN', overrides: {} }], customer: Object.assign({}, st.customer, { address }) }, more);
+  Object.assign(st.measurements, { rawSqft: 3000, pitch: 6 });
+  return doc(w);
+}
+function reopen(w, saved, address) {
+  w._estimates = [Object.assign({ id: 'e1' }, clone(saved), { addr: address })];
+  w.EstimateV2UI._test.rehydrateFromSaved('e1');
+  const st = w.EstimateV2UI.getState(); st.customer = Object.assign({}, st.customer, { address });
+  return doc(w);
+}
+{
+  const held = made(boot(true), MIXED, 'hamilton-oh'), plain = made(boot(true), OH, 'hamilton-oh');
+  ok('(the made-up job is held with a mixed address, and at the county rate with a clear one)', held.taxToConfirm === true && held.tax === 0 && plain.taxToConfirm !== true && plain.taxRate === 0.09, [held.taxToConfirm, held.tax, plain.taxRate]);
+  const oh = reopen(boot(true), held, OH), ky = reopen(boot(true), held, KY);
+  ok('corrected to Ohio: 6.5%, not the county\'s', oh.taxRate === 0.065 && oh.taxToConfirm !== true && oh.subtotal === held.subtotal && Math.round(oh.tax * 100) === Math.round(held.subtotal * 6.5), [oh.taxRate, oh.tax]);
+  ok('corrected to Kentucky with the old Ohio county still picked: 6%', ky.taxRate === 0.06 && ky.taxToConfirm !== true, ky.taxRate);
+  ok('still wrong: still held', reopen(boot(true), held, NONE).taxToConfirm === true && reopen(boot(true), held, MIXED).grandTotal === held.grandTotal);
+  const w = boot(true); reopen(w, oh, OH); w.EstimateV2UI.getState()._reopenedClean = false;
+  ok('saved again, it keeps that rate when it is opened and edited later', doc(w).taxRate === 0.065 && doc(w).grandTotal === oh.grandTotal);
+  ok('a rate the company typed for the state comes first', reopen(boot(true, { OH: 0.05 }), held, OH).taxRate === 0.05);
+  const li = made(boot(true), MIXED, 'hamilton-oh', { mode: 'line-item', scope: [{ code: 'RFG 240-GAF-HDZ', overrides: { qty: 120 } }] });
+  ok('a line by line estimate as well', li.taxToConfirm === true && reopen(boot(true), li, OH).taxRate === 0.065, li.grandTotal);
+}
+{
+  const plain = made(boot(true), OH, 'hamilton-oh'), w = boot(true); reopen(w, plain, OH); w.EstimateV2UI.getState()._reopenedClean = false;
+  ok('one that was never held keeps the county rate, new or reopened', doc(w).taxRate === 0.09 && doc(w).grandTotal === plain.grandTotal);
+  const off = made(boot(true), MIXED, 'hamilton-oh', { noSalesTax: true });
+  ok('"no sales tax" stays at none', off.taxToConfirm !== true && reopen(boot(true), off, OH).tax === 0);
+  const theirs = made(boot(false), MIXED, 'hamilton-oh');
+  ok('another company\'s held estimate goes back to its own rate', theirs.taxToConfirm === true && reopen(boot(false), theirs, OH).taxRate === 0.09, reopen(boot(false), theirs, OH).taxRate);
+}
+
+(async () => {
+  t.section('Quick Quotes');
+  const open = async (address, over, company) => {
+    const dom = K.makeDom(), W = { _customerId: 'L1', _currentLead: { firstName: 'Pat', lastName: 'Sample', address, jobType: 'cash' }, _customerPhotos: [], nbdModal: { open() {}, close() {} }, NBDJurisdiction: LAW, NBDDepositRule: DR, NBDQuickQuote: QQ,
+      _userClaims: { companyId: company || QQ.NBD_OWNER_UID }, db: {}, collection: () => 'c', getDocs: async () => ({ forEach() {} }) };
+    vm.runInNewContext(fs.readFileSync(path.join(JS, 'quick-quote.js'), 'utf8'), { window: W, document: dom.document, location: { hostname: 'x' }, console, setTimeout, clearTimeout });
+    await W.openQuickQuote(Object.assign({ type: 'quick_quote', id: 'q1', taxToConfirm: true, quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: true, taxPct: 7 } }, over));
+    const $ = (id) => dom.document.getElementById(id);
+    return { dom, box: $('qqTaxPct'), text: () => $('qqTotals').textContent };
+  };
+  const oh = await open(OH), ky = await open(KY);
+  ok('corrected to Ohio: the box and the price say 6.5%, not the 7% typed before', oh.box.value === '6.5' && /\(6\.5%\)\$1,950\.00/.test(oh.text()), [oh.box.value, oh.text()]);
+  ok('corrected to Kentucky: 6%', ky.box.value === '6' && /\(6%\)\$1,800\.00/.test(ky.text()), ky.text());
+  oh.box.value = '5'; K.fire(oh.dom, oh.box, 'input');
+  ok('the rep can still change it', /\(5%\)\$1,500\.00/.test(oh.text()), oh.text());
+  const still = await open(MIXED), never = await open(OH, { taxToConfirm: false }), theirs = await open(OH, null, 'someOtherCompany');
+  ok('still wrong: still to be confirmed, with the typed rate kept', still.box.value === '7' && /to be confirmed/.test(still.text()), still.text());
+  ok('one that was never held keeps the rate typed', never.box.value === '7' && /\(7%\)/.test(never.text()));
+  ok('another company\'s keeps the rate typed', theirs.box.value === '7');
+  const off = await open(OH, { quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: false, taxPct: 7 } });
+  ok('a quote with tax off stays off', !/Sales tax/.test(off.text()), off.text());
+  t.done();
+})().catch((e) => { console.error(e); process.exit(1); });

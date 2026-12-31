@@ -858,6 +858,15 @@
   function taxWaits(input) {
     return toCents(input.tax) > 0 && !!_addressProblem(input, toCents(input.total));
   }
+  // The state and sales tax rate of NBD's estimate or quote that was saved with its tax
+  // to be confirmed, now that the address is clear: Joe's flat rate for the state until
+  // his CPA confirms (2026-12-31), not the county's. null while the address is not clear,
+  // and in any other state. The callers ask it only for NBD, and only for one so marked.
+  var HELD_TAX = { OH: 0.065, KY: 0.06 };
+  function heldTaxRate(input) {
+    var st = _addressProblem(input, Infinity) ? '' : _propertyState(input);
+    return HELD_TAX[st] ? { state: st, rate: HELD_TAX[st] } : null;
+  }
   var ON_BOTH = ' on the customer’s record and on the estimate, then ';
   var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address' + ON_BOTH + 'open the estimate and save it again.';
   function _addressPlan(base, problem, input) {
@@ -1253,6 +1262,7 @@
     config: config,
     compute: compute,
     taxWaits: taxWaits,
+    heldTaxRate: heldTaxRate,
     TAX_SAVE_AGAIN: TAX_SAVE_AGAIN,
     fromEstimate: fromEstimate,
     toStored: toStored,
