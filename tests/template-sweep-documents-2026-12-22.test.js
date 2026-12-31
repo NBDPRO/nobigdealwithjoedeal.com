@@ -174,8 +174,10 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   const old = { lines: [{ text: 'Roof', cents: 3000000 }], options: [], baseTotalCents: 3000000, termsText: '50% deposit ($15,000.00) to schedule the work. The balance ($15,000.00) is due at completion.' };
   const again = (qq) => QQ.buildModel(Object.assign(QQ.inputFromRecord({ quickQuote: qq }), { lead: { address: CUSTOMER_ADDR } })).terms.text;
   ok('a quote saved with the old 50% default now prints the 10% terms', /^10% deposit/.test(again(old)), again(old));
-  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { termsText: 'Half when the dumpster lands, half at the end.' })) === 'Half when the dumpster lands, half at the end.');
-  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(30000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
+  const OWN = 'Half when the dumpster lands, half at the end.';
+  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { lines: [{ text: 'Roof', cents: 2500000 }], termsText: OWN })) === OWN);
+  ok('…but not in Ohio over $25,000, where half is more than the 10% allowed (2026-12-30)', /^10% deposit/.test(again(Object.assign({}, old, { termsText: OWN }))));
+  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(20000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
 
   // A card link was made for one deposit: a new percentage drops it, the same one keeps it.
   const at = (pct) => QQ.toEstimateRecord(quote(9000, { depositConfig: { CASH_DEPOSIT_PCT: pct } }));
