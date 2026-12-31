@@ -779,7 +779,7 @@
           ? (hasYears ? yrs + '-YEAR WORKMANSHIP WARRANTY' : 'WORKMANSHIP WARRANTY')
           : 'NO WORKMANSHIP WARRANTY',
         body: d.workmanshipWarranty
-          ? esc(d.workmanshipWarranty) + (/\d+-year/i.test(d.workmanshipWarranty)
+          ? esc(d.workmanshipWarranty) + (d.workmanshipOwnWords !== true && /\d+-year/i.test(d.workmanshipWarranty)
             ? ' If a defect in the workmanship it covers appears within that period, it will be repaired at no cost to you.' : '')
           : 'No workmanship warranty applies to this work.',
         coverage: !d.workmanshipWarranty ? 'None' : (hasYears ? yrs + '-Year Workmanship' : 'Workmanship — see above'),

@@ -4,8 +4,7 @@
  *
  * An estimate of flat prices had no workmanship warranty line and no place to
  * enter one, so the length was typed into the option descriptions and the
- * Warranty section said nothing. The builder now has a pick (1, 2, 5, 10 or 20
- * years) for work with no roof or siding package. It prints through the one
+ * Warranty section said nothing. The builder now has a years box for work with no roof or siding package. It prints through the one
  * reader every paper uses, saves, reopens, locks at signing, and the builder
  * says when a typed description promises another length.
  *
@@ -35,16 +34,16 @@ V2.open({ leadId: 'L1' });
 V2.setJobMode('cash');
 V2.addCustomLine({ desc: 'Two new windows with a 5-year workmanship warranty', amount: '3400' });
 
-ok('a flat-price estimate offers the pick, and starts with none stated', box().hidden === false && byId.v2warrantyDefault.textContent === 'None stated' && byId.v2workmanshipYears.value === '');
+ok('a flat-price estimate offers the pick, and starts with none stated', box().hidden === false && byId.v2warrantyDefault.textContent === 'Blank = none stated. 0 = no workmanship warranty.' && byId.v2workmanshipYears.value === '');
 ok('until one is picked the paper says what it said before', !/Workmanship/.test(section(est())) && save().workmanshipYears === null, section(est()));
-ok('the builder says that a typed description promises a length the paper does not', /A description you typed says 5 years of workmanship, but the Warranty section says nothing about it\. Make them match\./.test(hint()), hint());
+ok('the builder says that a typed description promises a length the paper does not', /A description you typed says 5 years of workmanship, but the Warranty section prints no workmanship warranty\. Make them match\./.test(hint()), hint());
 
 const total = est().total;
 ok('picking 5 years prints it in the Warranty section', V2.setWorkmanshipYears('5') === true && /Workmanship: 5-year workmanship warranty\.$/.test(section(est())), section(est()));
 ok('…and the note about a mismatch goes', !/Make them match/.test(hint()), hint());
 ok('…and no price moves', est().total === total);
-ok('picking another length than the description says so again', V2.setWorkmanshipYears('2') && /says 5 years of workmanship, but the Warranty section says 2-year workmanship warranty\./.test(hint()), hint());
-ok('only the lengths on the list are taken', V2.setWorkmanshipYears('7') === true && st().workmanshipYears === null && R.estimateWarranty(Object.assign({}, est(), { workmanshipYears: 7 })).text === '');
+ok('picking another length than the description says so again', V2.setWorkmanshipYears('2') && /says 5 years of workmanship, but the Warranty section prints "2-year workmanship warranty"\./.test(hint()), hint());
+ok('what is not a whole number of years is not taken', V2.setWorkmanshipYears('2.5') === false && st().workmanshipYears === 2 && R.estimateWarranty(Object.assign({}, est(), { workmanshipYears: 2.5 })).text === '');
 V2.setWorkmanshipYears('5');
 ok('the PDF is handed the same sentence', V2._test.buildEstimatePayload('retail-quote', est(), META).terms.warranty === '5-year workmanship warranty.', V2._test.buildEstimatePayload('retail-quote', est(), META).terms.warranty);
 

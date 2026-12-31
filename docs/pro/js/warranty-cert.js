@@ -128,7 +128,7 @@ function _wcFromEstimate(lead) {
   if (w.kind === 'siding' && rows && typeof rows.warrantyPackageOf === 'function') {
     return { tier: rows.warrantyPackageOf(est), product: 'siding', jobText: '', years: w.years || 0, name: name };
   }
-  return { tier: 'workmanship', product: 'other', jobText: w.text, years: w.years || 0, name: name };
+  return { tier: 'workmanship', product: 'other', jobText: w.text, years: w.years || 0, name: name, picked: w.picked === true };
 }
 
 // The tier the certificate prints: the estimate's when it has one, else the pick.
@@ -182,7 +182,8 @@ function _wcLines(tier, isNbd) {
 // The job-type years are NBD's; another company prints its own words or none.
 function _wcJobLines(isNbd, fx) {
   const base = _wcLines('standard', isNbd);
-  const text = String((isNbd ? fx && fx.jobText : _wcOwnWorkmanship('workmanship')) || '').replace(/\.\s*$/, '');
+  // …unless its rep set the years or the words on the estimate (2026-12-31).
+  const text = String((isNbd || (fx && fx.picked) ? fx && fx.jobText : _wcOwnWorkmanship('workmanship')) || '').replace(/\.\s*$/, '');
   return {
     pledge: base.pledge ? WC_PLEDGE_JOB : null,
     workmanship: text ? (isNbd ? 'Written workmanship (labor) warranty: ' : '') + text : null,
@@ -285,7 +286,7 @@ function updateCertPreview() {
   const raw = _wcTierDesc(tier);
   // Another company never inherits NBD's lifetime terms (2026-10-06): its own
   // configured workmanship sentence, or nothing.
-  const _terms = isNbd ? raw : _wcOwnWorkmanship(tier);
+  const _terms = isNbd || (_wcCurrentJob.fixed && _wcCurrentJob.fixed.picked) ? raw : _wcOwnWorkmanship(tier);
   desc.textContent = _wcCurrentJob.fixed
     ? (_terms ? _terms + ' ' : '') + '(From the estimate. To change it, make a new estimate for the homeowner to sign.)'
     : _terms;
@@ -330,7 +331,7 @@ function _wcTerms(tier, fx, isNbd) {
   // WC_TIER_DESCS and the job-type sentences are NBD's terms; another company's
   // are its own sentence (Lincoln, 2026-12-26).
   const _rawDesc = _wcTierDesc(tier) || WC_TIER_DESCS.standard;
-  const tierDesc = isNbd ? _rawDesc : _wcOwnWorkmanship(tier);
+  const tierDesc = isNbd || (isJobType && fx && fx.picked) ? _rawDesc : _wcOwnWorkmanship(tier);
 
   // NBD's tier perks (transfer, inspection) are NBD's terms — never another company's.
   const _flags = _wcTierFlags(tier);

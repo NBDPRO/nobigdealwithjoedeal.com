@@ -965,6 +965,7 @@
       warrantyTier:   _jw ? _jw.wordingTier : ((est && (est.tier || est.tierName)) || lead.warrantyTier || ''),
       workmanshipWarranty: (_jw && _jw.text !== null) ? _jw.text : null,
       workmanshipWarrantyYears: _jw ? _jw.years : null,
+      workmanshipOwnWords: !!_jw && _jw.ownWords === true,
       // See the twin in customer-tasks-ui.js: `est.lineItems` is always empty
       // for a V2 estimate (V2 writes `rows`), which made resolveDocManufacturer
       // fall back to its hardcoded GAF default on every job.

@@ -587,6 +587,7 @@
     crewPlan: {},
     // Years of workmanship warranty picked for this estimate (null = the job type's own).
     workmanshipYears: null,
+    workmanshipText: '',
     // The number on every copy of this estimate ('' = not made yet).
     estimateNumber: ''
   };
@@ -611,7 +612,7 @@
     floorPerSq: state.floorPerSq,
     optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
-    crewPlan: state.crewPlan, estimateNumber: state.estimateNumber, workmanshipYears: state.workmanshipYears,
+    crewPlan: state.crewPlan, estimateNumber: state.estimateNumber, workmanshipYears: state.workmanshipYears, workmanshipText: state.workmanshipText,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -1084,6 +1085,10 @@
       .v2-opt-row { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:13px; }
       .v2-opt-name { flex:1; }
       .v2-opt-label { width:100%; box-sizing:border-box; margin-bottom:6px; }
+      .v2-war-lbl { margin-top:8px; }
+      .v2-opt-war { display:flex; gap:8px; margin:0 0 12px; }
+      .v2-opt-war input { flex:3; min-width:0; box-sizing:border-box; }
+      .v2-opt-war input[type=number] { flex:1; }
       .v2-opt-amt { white-space:nowrap; }
       .v2-opt-rm {
         background:none; border:none; color:var(--m,#888); cursor:pointer;
@@ -1849,11 +1854,11 @@
 
           <!-- Workmanship warranty (2026-12-31): for work with no roof or siding package. -->
           <div class="v2-field" id="v2warranty" hidden>
-            <label for="v2workmanshipYears">Workmanship warranty on this estimate</label>
-            <select id="v2workmanshipYears" data-state="workmanshipYears" aria-describedby="v2warrantyHint">
-              <option value="" id="v2warrantyDefault">None stated</option>
-              <option value="1">1 year</option><option value="2">2 years</option><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option>
-            </select>
+            <label for="v2workmanshipYears">Workmanship warranty on this estimate, in years</label>
+            <input type="number" id="v2workmanshipYears" data-state="workmanshipYears" min="0" max="50" step="1" inputmode="numeric" aria-describedby="v2warrantyDefault v2warrantyHint">
+            <div class="v2-rd-note" id="v2warrantyDefault"></div>
+            <label for="v2workmanshipText" class="v2-war-lbl">Your own warranty words (blank = the standard sentence)</label>
+            <textarea id="v2workmanshipText" data-state="workmanshipText" rows="2" maxlength="400" aria-describedby="v2warrantyHint"></textarea>
             <div class="v2-rd-note" id="v2warrantyHint" role="status" aria-live="polite"></div>
           </div>
 
@@ -2350,6 +2355,10 @@
         if (ev.type === 'change') setOptionName(el.dataset.optionname, el.value);
         return;
       }
+      if (el.dataset.optionwarranty) {
+        if (ev.type === 'change') setWorkmanship({ [el.dataset.part]: el.value }, el.dataset.optionwarranty);
+        return;
+      }
       // W142: customer/claim/top-level state inputs
       if (el.dataset.customer) {
         state.customer = state.customer || {};
@@ -2423,8 +2432,9 @@
           saveDraftDebounced();
           return;
         }
-        if (key === 'workmanshipYears') {
-          setWorkmanshipYears(el.value);
+        if (key === 'workmanshipYears' || key === 'workmanshipText') {
+          // On leaving the box: "10" passes through "1" while it is typed.
+          if (ev.type === 'change') setWorkmanship({ [key === 'workmanshipYears' ? 'years' : 'text']: el.value });
           return;
         }
         if (key === 'ohpInPrices' || key === 'noSalesTax') {
@@ -4478,7 +4488,6 @@
     // estimateWarranty() gives a repair the repair warranty in every document
     // and the deal room, not roofing's tier sentence.
     if (state.workKind === 'repair' || state.workKind === 'replacement') estimate.workKind = state.workKind;
-    if (state.workmanshipYears) estimate.workmanshipYears = state.workmanshipYears;
     // Only flat-price lines, and every one has its cost: the margin is known.
     // With one left blank it stays "unknown", never a guess.
     if (!items.length && estimate.priceMode !== 'per-sq') {
@@ -4672,36 +4681,91 @@
     render();
     return true;
   }
-  /** Years of workmanship warranty on this estimate; blank = the job type's own. True when changed. */
-  function setWorkmanshipYears(v) {
+  /**
+   * The workmanship warranty the rep sets: { years, text }, for the estimate, or for one
+   * option by its line's code. Blank years = the job type's own (an option: the estimate's),
+   * 0 = none; blank words = the standard sentence. It prices nothing, so a clean reopen
+   * keeps its saved numbers. True when changed.
+   */
+  let _badYears = '';   // what was typed in a years box that is no length
+  function setWorkmanship(o, code) {
     const R = window.NBDCustomerEstimateRows;
-    const y = R && R.WORKMANSHIP_YEARS.indexOf(Number(v)) !== -1 ? Number(v) : null;
-    if (y === state.workmanshipYears) return false;
-    state.workmanshipYears = y;   // prices nothing, so a clean reopen keeps its saved numbers
+    const on = code ? _optionLines().all.find((l) => l.code === code) : state;
+    if (!R || !on || !o) return false;
+    const was = JSON.stringify([on.workmanshipYears, on.workmanshipText]), bad = _badYears;
+    if ('years' in o) {
+      const s = String(o.years == null ? '' : o.years).trim(), y = R.pickedYears(s);
+      _badYears = s && y == null ? s : '';
+      if (!_badYears) on.workmanshipYears = y;
+    }
+    if ('text' in o) on.workmanshipText = String(o.text == null ? '' : o.text).replace(/\s+/g, ' ').trim().slice(0, R.WORKMANSHIP_WORDS_MAX);
+    const changed = JSON.stringify([on.workmanshipYears, on.workmanshipText]) !== was;
+    if (!changed && bad === _badYears) return false;
     render();
-    saveDraftDebounced();
-    return true;
+    if (changed) saveDraftDebounced();
+    return changed;
   }
-  // The warranty pick shows for work that has no roof or siding package, and says when a
-  // description the rep typed promises another length than the Warranty section prints.
+  function setWorkmanshipYears(v) { return setWorkmanship({ years: v }); }
+  // An option's own boxes, as they are kept on its line and saved with it; {} when both are blank.
+  function _ownWarranty(o) {
+    const out = {};
+    if (o && o.workmanshipYears != null) out.workmanshipYears = Number(o.workmanshipYears);
+    if (o && o.workmanshipText) out.workmanshipText = String(o.workmanshipText);
+    return out;
+  }
+  // What the papers read: the option in the total answers for itself, else the estimate's boxes do.
+  // With more than one length on the page, every option says its own.
+  function _putWarranty(est) {
+    if (!est) return est;
+    const R = window.NBDCustomerEstimateRows, all = _optionLines().all, base = _ownWarranty(state);
+    const of = (l) => { const own = _ownWarranty(l); return Object.keys(own).length ? own : base; };
+    const put = (e, w) => { delete e.workmanshipYears; delete e.workmanshipText; return Object.assign(e, w); };
+    const picked = all.length > 1 ? _optionLines().picked : null;
+    if (R && Array.isArray(est.quoteOptions) && est.quoteOptions.length === all.length) {
+      const text = all.map((l) => { const w = R.estimateWarranty(put(Object.assign({}, est), of(l))); return w && typeof w.text === 'string' ? w.text || 'No workmanship warranty.' : null; });
+      const own = R.canSetWarranty(est) && all.some((l) => Object.keys(_ownWarranty(l)).length);
+      est.quoteOptions = est.quoteOptions.map((o, i) => Object.assign({}, o, { warranty: own ? text[i] : null }));
+    }
+    return put(est, picked ? of(picked) : base);
+  }
+  // The warranty boxes show for work that has no roof or siding package, say what the blank
+  // box means, and say when words anywhere promise another length than the one that prints.
   function _paintWarranty() {
     const box = document.getElementById('v2warranty'), R = window.NBDCustomerEstimateRows;
     if (!box) return;
     const est = effectiveEstimate();
-    const own = est && R ? R.estimateWarranty(Object.assign({}, est, { workmanshipYears: null })) : null;
-    box.hidden = !own || own.kind === 'roof' || own.kind === 'siding';
+    const own = est && R ? R.estimateWarranty(Object.assign({}, est, { workmanshipYears: null, workmanshipText: '' })) : null;
+    box.hidden = !own || !R.canSetWarranty(est);
     if (box.hidden) return;
-    const sel = document.getElementById('v2workmanshipYears'), def = document.getElementById('v2warrantyDefault'), hint = document.getElementById('v2warrantyHint');
-    if (def) def.textContent = own.text ? 'As the job says: ' + own.text.replace(/\.$/, '') : 'None stated';
-    if (sel) sel.value = state.workmanshipYears ? String(state.workmanshipYears) : '';
-    if (!hint) return;
-    const now = R.estimateWarranty(est), said = [];
-    (state.passThru || []).concat(state.optionalLines || []).forEach((p) => {
-      String((p && p.desc) || '').replace(/\b(\d{1,2})[\s-]*(?:year|yr)s?\b[^.;]{0,40}\b(?:workmanship|labor)\b|\b(?:workmanship|labor)\b[^.;]{0,40}?\b(\d{1,2})[\s-]*(?:year|yr)s?\b/gi, (m, a, b) => { said.push(Number(a || b)); return m; });
-    });
-    const off = said.filter((y) => y !== now.years);
-    hint.textContent = (off.length ? 'A description you typed says ' + off[0] + (off[0] === 1 ? ' year' : ' years') + ' of workmanship, but the Warranty section says '
-      + (now.text ? now.text.replace(/\.$/, '') : 'nothing about it') + '. Make them match. ' : '') + 'Prints in the Warranty section, the printed contract and the certificate.';
+    const at = (id) => document.getElementById(id), yrs = at('v2workmanshipYears'), words = at('v2workmanshipText'), def = at('v2warrantyDefault'), hint = at('v2warrantyHint');
+    if (def) def.textContent = 'Blank = ' + (own.text ? 'as the job says: ' + own.text : 'none stated.') + ' 0 = no workmanship warranty.';
+    if (yrs) yrs.value = state.workmanshipYears != null ? String(state.workmanshipYears) : '';
+    if (words) words.value = state.workmanshipText || '';
+    if (hint) hint.textContent = _warrantyNotes(R, est);
+  }
+  function _warrantyNotes(R, est) {
+    const yearsOf = (y) => y + (y === 1 ? ' year' : ' years'), all = _optionLines().all, base = _ownWarranty(state), out = [];
+    if (_badYears) out.push('"' + _badYears.slice(0, 20) + '" is not a length. Type a whole number from 0 to ' + R.WORKMANSHIP_YEARS_MAX + '.');
+    const seen = {};
+    const check = (who, set, desc) => {
+      const w = R.estimateWarranty(Object.assign({}, est, { workmanshipYears: null, workmanshipText: '' }, set)), text = (w && w.text) || '';
+      const prints = text ? 'prints "' + text.replace(/\.$/, '') + '"' : 'prints no workmanship warranty';
+      const say = (s) => { if (!seen[s]) { seen[s] = true; out.push(s); } };
+      const words = String(set.workmanshipText || ''), off = set.workmanshipYears != null && words ? R.warrantyConflict(set.workmanshipYears, words) : null;
+      if (words && set.workmanshipYears === 0) say(who + 'years is 0, so your warranty words do not print.');
+      else if (off != null) say(who + 'your warranty words say ' + yearsOf(off) + ', but the years box says ' + set.workmanshipYears + '. Until they match, every paper ' + prints + '.');
+      if (/life[\s-]*time/i.test(words)) say(who + 'your warranty words say "lifetime". The company rule is a written number of years.');
+      const said = [];
+      String(desc || '').replace(/\b(\d{1,2})[\s-]*(?:year|yr)s?\b[^.;]{0,40}\b(?:workmanship|labor)\b|\b(?:workmanship|labor)\b[^.;]{0,40}?\b(\d{1,2})[\s-]*(?:year|yr)s?\b/gi, (m, a, b) => { said.push(Number(a || b)); return m; });
+      const other = said.filter((y) => !w || y !== w.years)[0];
+      if (other != null) say('A description you typed says ' + yearsOf(other) + ' of workmanship, but ' + (who ? 'that option' : 'the Warranty section') + ' ' + prints + '. Make them match.');
+    };
+    const own = (l) => { const o = _ownWarranty(l); return Object.keys(o).length ? o : base; };
+    const flat = (state.passThru || []).concat(state.optionalLines || []).filter(Boolean);
+    if (all.length > 1) all.forEach((l) => check(_optionLabel(l, all) + ': ', own(l), l.desc));
+    flat.filter((l) => all.length < 2 || !l.option).forEach((l) => check('', own(all.length > 1 ? _optionLines().picked : null), l.desc));
+    out.push('Prints in the Warranty section, the printed contract and the certificate. The maker\'s own warranty on its products is separate.');
+    return out.join(' ');
   }
   // A first flat-price line ticks "No overhead & profit" by itself (J-021), and a rep can
   // tick "No sales tax". Say so beside the lines, for as long as it is so (2026-12-31).
@@ -4717,7 +4781,7 @@
     const list = document.getElementById('v2optionalList');
     if (list && typeof list.replaceChildren === 'function') {
       list.replaceChildren();
-      const pick = _optionLines();
+      const pick = _optionLines(), RW = window.NBDCustomerEstimateRows, warranted = !!(RW && RW.canSetWarranty(estimate));
       if (pick.picked) {
         const head = document.createElement('div');
         head.className = 'v2-opt-total';
@@ -4736,6 +4800,22 @@
           inp.dataset.optionname = o.code;
           inp.setAttribute('aria-label', 'Name for option ' + (i + 1));
           list.appendChild(inp);
+          // Its own workmanship warranty; blank follows the boxes under Review.
+          if (!warranted) return;
+          const two = document.createElement('div');
+          two.className = 'v2-opt-war';
+          [['years', 'Warranty years', o.workmanshipYears != null ? String(o.workmanshipYears) : ''], ['text', 'Warranty words (blank = same as the estimate)', o.workmanshipText || '']].forEach(([part, hint, value]) => {
+            const f = document.createElement('input');
+            f.type = part === 'years' ? 'number' : 'text';
+            if (part === 'years') { f.min = '0'; f.max = '50'; f.step = '1'; } else f.maxLength = 400;
+            f.value = value;
+            f.placeholder = hint;
+            f.dataset.optionwarranty = o.code;
+            f.dataset.part = part;
+            f.setAttribute('aria-label', hint.replace(/ \(.*/, '') + ' for option ' + (i + 1));
+            two.appendChild(f);
+          });
+          list.appendChild(two);
         });
       }
       pick.others.concat((state.optionalLines || []).filter((o) => o && !o.option)).forEach((o) => {
@@ -4848,6 +4928,7 @@
   }
   function _stampDeposit(estimate) {
     if (!estimate) return estimate;
+    _putWarranty(estimate);
     const plan = _depositPlanFor(estimate, state.claim, state.jobMode);
     estimate.depositPlan = plan;
     estimate.deposit = plan ? plan.depositCents / 100 : null;
@@ -6189,7 +6270,8 @@
       optionalLines: state.optionalLines,
       ohpOn: state.ohpOn,
       estimateNumber: state.estimateNumber || '',
-      workmanshipYears: state.workmanshipYears || null,
+      workmanshipYears: state.workmanshipYears != null ? state.workmanshipYears : null,
+      workmanshipText: state.workmanshipText || '',
       // Whose estimate this draft is, so a fresh open never restores another
       // customer's or another saved estimate's work (J-021, 2026-12-14).
       leadId: state.leadId || (state.customer && state.customer.leadId) || null,
@@ -6328,7 +6410,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog', 'estimateNumber', 'workmanshipYears'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog', 'estimateNumber', 'workmanshipYears', 'workmanshipText'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -7779,7 +7861,11 @@
       // Identity
       name:             existingName || fallbackName,
       estimateNumber:   state.estimateNumber || null,
-      workmanshipYears: state.workmanshipYears || null,
+      // What the papers read. When the option in the total has a warranty of its own, the
+      // estimate's boxes are kept beside it, for the other options and a reopen.
+      workmanshipYears: estimate.workmanshipYears != null ? Number(estimate.workmanshipYears) : null,
+      workmanshipText:  estimate.workmanshipText || null,
+      workmanshipBase:  Object.keys(_ownWarranty(_optionLines().picked)).length ? _ownWarranty(state) : null,
       builder:          'v2',
       estimateVersion:  'v2',
       method:           estimate.method || 'line-item',
@@ -7980,10 +8066,10 @@
       // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
       // estimate's O&P opt-out (null = the shop's usual pricing).
       optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
-        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {}, o.optionName ? { optionName: String(o.optionName) } : {})),
+        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {}, o.optionName ? { optionName: String(o.optionName) } : {}, o.option ? _ownWarranty(o) : {})),
       // Options (2026-12-26): which line is the picked one, and every option with
       // the total it makes, for the papers. Always written: null clears old ones.
-      optionPicked: (() => { const p = _optionLines().picked; return p ? Object.assign({ code: String(p.code), option: p.option, desc: String(p.desc || '') }, p.optionName ? { optionName: String(p.optionName) } : {}) : null; })(),
+      optionPicked: (() => { const p = _optionLines().picked; return p ? Object.assign({ code: String(p.code), option: p.option, desc: String(p.desc || '') }, p.optionName ? { optionName: String(p.optionName) } : {}, _ownWarranty(p)) : null; })(),
       quoteOptions: estimate.quoteOptions || null,
       // What the flat-price lines cost the company. Internal, like the cost split
       // on the rows: kept off the rows themselves, so nothing that prints a line has it.
@@ -8147,8 +8233,6 @@
             { marginPct: Number((doc.internal || {}).marginPct) || 0 })
         : null,
     }, _jobTypeFieldsOf(doc) || {}, Array.isArray(doc.quoteOptions) ? { quoteOptions: doc.quoteOptions } : {},
-    // As it stands on screen: a length picked after reopening prints without re-pricing the rest.
-    state.workmanshipYears ? { workmanshipYears: state.workmanshipYears } : {},
     // The saved upgrade figures replay as saved (a clean re-save keeps them).
     doc.rows.some(_isUpgradeRow)
       ? { upgradeCents: n(doc.upgradeCents), upgradeTaxCents: n(doc.upgradeTaxCents) }
@@ -8205,7 +8289,10 @@
     }
     state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
     state.estimateNumber = _numberOfDoc(doc);
-    state.workmanshipYears = Number(doc.workmanshipYears) || null;
+    const _war = doc.workmanshipBase || doc;
+    state.workmanshipYears = _war.workmanshipYears != null && _war.workmanshipYears !== '' ? Number(_war.workmanshipYears) : null;
+    state.workmanshipText = String(_war.workmanshipText || '');
+    _badYears = '';
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -8325,7 +8412,7 @@
     // and the next save loses the fee + understates grandTotal/deposit.
     const lineCosts = _lineCostMap(doc.lineCosts), picked = doc.optionPicked || {};
     const extras = (code) => (lineCosts[code] ? { cost: lineCosts[code] } : {});
-    const _optionNameOf = (o) => (o.optionName ? { optionName: String(o.optionName) } : {});
+    const _optionNameOf = (o) => Object.assign(o.optionName ? { optionName: String(o.optionName) } : {}, _ownWarranty(o));
     state.passThru = (doc.rows || [])
       .filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => Object.assign({ code: r.code, desc: r.desc,
@@ -10446,7 +10533,7 @@
     const jobType = Object.assign({}, _jobTypeFieldsOf(estimate) || {}, {
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
-      ...(estimate.workmanshipYears ? { workmanshipYears: estimate.workmanshipYears } : {}),
+      ..._ownWarranty(estimate),
       // Flat prices only: no package, so the deal page never prints a roof package's warranty.
       ...(window.NBDCustomerEstimateRows?.tierApplies(estimate) === false ? { tierApplies: false } : {}),
     });
@@ -10677,7 +10764,7 @@
     removeOptionalLine,
     pickOption,
     setOptionName,
-    setWorkmanshipYears,
+    setWorkmanshipYears, setWorkmanship,
     setOptIn,
     finalize,
     save,

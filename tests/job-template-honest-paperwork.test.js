@@ -501,6 +501,14 @@ function throughPreflight(env, type, est) {
       ok(tag + ' ' + type + ': submit was not blocked by the (tierless) required warranty field', !!r.data);
       ok(tag + ' ' + type + ': server contract bridge carries the sentence', r.data && r.data.warranty === '5-year workmanship warranty.');
     }
+    // The rep's own years and words (2026-12-31): the same on all three papers, and nothing of ours added.
+    const OWN = 'We come back and fix our gutter labor for 7 years.', own7 = Object.assign({}, gutter, { workmanshipYears: 7, workmanshipText: OWN });
+    for (const type of ['proposal', 'contract', 'warranty_certificate']) {
+      const r = await throughPreflight(env, type, own7);
+      ok(tag + ' ' + type + ': the rep\'s own warranty words, under 7 years', !!r.html && r.html.indexOf(OWN) !== -1 && /7-Year Workmanship/i.test(r.html) && !/5-year/i.test(r.html) && !/within that period, it will be repaired/.test(r.html), r.error || r.toast);
+    }
+    const none = await throughPreflight(env, 'warranty_certificate', Object.assign({}, gutter, { workmanshipYears: 0 }));
+    ok(tag + ' certificate: none, when the estimate is set to 0 years', !none.html && /no workmanship warranty/.test(none.toast), none.toast);
     // Repair, unticked: the whole Warranty Coverage section is omitted.
     const repairOff = payloadFor(['jt_gr_hanger_resecure']);
     for (const type of ['proposal', 'contract']) {

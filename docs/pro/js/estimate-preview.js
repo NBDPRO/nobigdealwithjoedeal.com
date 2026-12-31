@@ -188,7 +188,8 @@
       ? '<div class="epx-mt10px"><div class="epx-fs12px-cm-mt3px">Options on this quote</div>' + v.options.map(function (o) {
           return '<div class="epx-dflex-jcspacebet-gap10px"><div class="epx-minw0">' +
             '<div class="epx-fs13px-w600-ct">' + esc((o.label || 'Option ' + o.n) + ': ' + (o.name || '')) + (o.picked ? ' (in this total)' : '') + '</div>' +
-            (o.terms ? '<div class="epx-fs11px-cm-mt1px">' + esc(o.terms) + '</div>' : '') + '</div>' +
+            (o.terms ? '<div class="epx-fs11px-cm-mt1px">' + esc(o.terms) + '</div>' : '') +
+            (o.warranty ? '<div class="epx-fs11px-cm-mt1px">Warranty: ' + esc(o.warranty) + '</div>' : '') + '</div>' +
             '<div class="epx-fs13px-w700-whinowrap">' + money((Number(o.totalCents) || 0) / 100) + '</div></div>';
         }).join('') + '</div>'
       : '';

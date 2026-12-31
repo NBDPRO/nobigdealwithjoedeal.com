@@ -119,7 +119,9 @@ const doc = (() => {
   ok('functions/ deps are here (handlebars, render-pdf.js)', !!H);
   if (H) {
     const make = H.compile(K.read('functions/print/templates/estimate.hbs'));
-    const words = K.parseTags('<div id="pdf">' + make(Object.assign({}, pay, { company: { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] } })) + '</div>').$('#pdf').text.replace(/\s+/g, ' ');
+    const draw = (p) => K.parseTags('<div id="pdf">' + make(Object.assign({}, p, { company: { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] } })) + '</div>').$('#pdf').text.replace(/\s+/g, ' '), words = draw(pay);
+    const own = Object.assign({}, pay, { options: { note: pay.options.note, rows: pay.options.rows.map((r, i) => Object.assign({}, r, { warranty: 'Warranty: ' + (i + 2) + '-year workmanship warranty.' })) } });
+    ok('…and its own warranty when it has one', /Warranty: 2-year workmanship warranty\..*Warranty: 3-year workmanship warranty\./.test(draw(own)) && !/Warranty: \d/.test(words));
     ok('downloaded PDF: each option\'s terms, and the description once', est.quoteOptions.every((o) => words.indexOf(o.terms) !== -1) && count(words, LONG) === 1, words.slice(0, 900));
   }
 

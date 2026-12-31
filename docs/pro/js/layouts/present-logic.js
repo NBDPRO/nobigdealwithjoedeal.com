@@ -161,7 +161,7 @@
     var est = x.est, lead = x.lead || {}, CB = d && d.CB;
     if (!est || blocked(est, d) || !CB || !CB.homeownerCards) return null;
     var pr = prices(est, d), jt = {};
-    ['builder', 'workKind', 'priceMode', 'sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage'].forEach(function (k) { if (est[k] != null) jt[k] = est[k]; });
+    ['builder', 'workKind', 'priceMode', 'sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage', 'workmanshipYears', 'workmanshipText'].forEach(function (k) { if (est[k] != null) jt[k] = est[k]; });
     var cards = CB.homeownerCards({ prices: pr, jobType: jt, roofMaker: roofMaker(est, d) }), single = cards.length === 1 && onePrice(est);
     if (!cards.length) return null;
     var place = str(est.addr || est.address || lead.address, 120);

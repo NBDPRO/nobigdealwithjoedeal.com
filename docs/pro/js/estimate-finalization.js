@@ -1302,13 +1302,14 @@ ${footer}
     if (!on || list.length < 2) return null;
     const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
     // Beside package cards each option is a difference, and each card says its own deposit.
-    const terms = (o) => (!withPackages && o.terms) || '';
+    const terms = (o) => (!withPackages && o.terms) || '', own = !withPackages && list.some(o => o.warranty);
     return {
       note: 'This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.'
-        + (list.every(terms) ? ' The payment terms below are for ' + optionLabel(on) + '. Each option above has its own.' : ''),
+        + (list.every(terms) || own ? ' The ' + [list.every(terms) ? 'payment terms' : '', own ? 'warranty' : ''].filter(Boolean).join(' and ') + ' below ' + (list.every(terms) ? 'are' : 'is') + ' for ' + optionLabel(on) + '. Each option above has its own.' : ''),
       rows: list.map(o => ({
         name: optionLabel(o) + ': ' + o.name,
         terms: terms(o),
+        warranty: own && o.warranty ? 'Warranty: ' + o.warranty : '',
         value: !withPackages ? 'Total ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
         picked: !!o.picked,
@@ -1326,7 +1327,7 @@ ${footer}
         <tbody>
           ${o.rows.map(r => `
           <tr>
-            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}${r.terms ? `<div class="opt-terms">${escapeHtml(r.terms)}</div>` : ''}</td>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}${r.terms ? `<div class="opt-terms">${escapeHtml(r.terms)}</div>` : ''}${r.warranty ? `<div class="opt-terms">${escapeHtml(r.warranty)}</div>` : ''}</td>
             <td class="num opt-total"><strong>${escapeHtml(r.value)}</strong></td>
           </tr>`).join('')}
         </tbody>

@@ -304,11 +304,17 @@
         pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
         name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
         if (c.terms) para(c.terms, 9, [60, 60, 60], 140, LINE_H);
+        if (c.warranty) para('Warranty: ' + c.warranty, 9, [60, 60, 60], 140, LINE_H);
         y += 1.6;
       });
       para('This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
       y += 2;
     }
+
+    // The workmanship warranty the rep set on this estimate (2026-12-31): the sentence its
+    // quote and contract print. One nobody set prints here what it always did: nothing.
+    var war = !quote && R && R.estimateWarranty ? R.estimateWarranty(est) : null;
+    if (war && war.picked && war.text) { para('Workmanship warranty: ' + war.text, 9, [60, 60, 60], wide, LINE_H); y += 2; }
 
     // The rest of a Quick Quote: add-ons, the job template's own note and
     // warranty line, and how it is paid.

@@ -38,6 +38,7 @@
     "lead-dispositions-2026-12-17.test.js",
     "crm-master-fix-g4-2026-12-14.test.js",
     "crm-master-fix-g3-2026-12-14.test.js",
+    "estimate-warranty-own-words-2026-12-31.test.js",
     "data-corrections-dry-run-2026-12-14.test.js",
     "deploy-bundle-cost-privacy-2026-12-14.test.js",
     "gutter-review-bugs-2026-12-13.test.js",
