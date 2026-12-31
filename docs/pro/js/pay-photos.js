@@ -244,14 +244,19 @@
         folder: costFolder(), title: money(SP().centsOf(e) / 100) + ' to ' + (e.supplier || 'no name') + ', ' + day(e.date), note: str(e.note), photos: photosOf(e),
         locked: e.deleted === true ? 'This payment was crossed out, so nothing can be added.' : e.userId !== uid() ? 'A teammate logged this one, so only they can add to it.' : '',
         save: async (what) => {
-          let got = {};
+          let got = {}, ids = [id];
+          // One payment over several jobs has a row on each: the note and the photos go on all of them.
+          if (e.splitId) (await root.getDocs(root.query(root.collection(db(), 'expenses'), root.where('userId', '==', uid()), root.where('splitId', '==', e.splitId)))).forEach((x) => { if (x.id !== id && x.data().deleted !== true) ids.push(x.id); });
+          let first = null;
           // As it stands now: another screen may have changed it while this was open.
           await root.runTransaction(db(), async (tx) => {
-            const s = await tx.get(ref), row = s.exists() ? s.data() : null;
-            got = !row || row.deleted === true ? { error: 'That payment was changed somewhere else. Close this and open it again.' } : costPatch(row, what, { uid: uid(), now: Date.now() });
-            if (got.patch) tx.update(ref, Object.assign({}, got.patch, { updatedAt: root.serverTimestamp() }));
+            const refs = ids.map((x) => root.doc(db(), 'expenses', x)), rows = [];
+            for (const x of refs) { const s = await tx.get(x); rows.push(s.exists() ? s.data() : null); }
+            const all = rows.map((row, n) => (!row || row.deleted === true ? (n ? {} : { error: 'That payment was changed somewhere else. Close this and open it again.' }) : costPatch(row, what, { uid: uid(), now: Date.now() })));
+            got = all.find((x) => x.error) || {}; first = all[0].patch;
+            if (!got.error) all.forEach((x, n) => { if (x.patch) tx.update(refs[n], Object.assign({}, x.patch, { updatedAt: root.serverTimestamp() })); });
           });
-          if (!got.error && done) done(got.patch || {});
+          if (!got.error && done) done(first || {});
           return got.error || '';
         },
       });

@@ -67,7 +67,7 @@ function open(o) {
     ['input', 'change'].forEach((e) => on[e].forEach((f) => f({ type: e, target: t }))); await settle();
   };
   const A = (a, o2) => Object.assign({ 'data-jcp': a }, o2), set = (k, i, v) => tap(A('set', { 'data-k': k, 'data-i': i, 'data-v': v }));
-  const api = { w, winOn, store, calls, st, byId, html, tap: (a, o2) => tap(A(a, o2)), set, type, text: () => html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), rec: (id) => store['companies/co-a/jobCrewPay/' + (id || 'birch__j1')], costs: () => Object.keys(store).filter((p) => p.startsWith('expenses/')).map((p) => store[p]) };
+  const api = { w, on, winOn, store, calls, st, byId, html, tap: (a, o2) => tap(A(a, o2)), set, type, text: () => html().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), rec: (id) => store['companies/co-a/jobCrewPay/' + (id || 'birch__j1')], costs: () => Object.keys(store).filter((p) => p.startsWith('expenses/')).map((p) => store[p]) };
   w.NBDJobCrewPay.render();
   return settle().then(() => api);
 }
@@ -134,6 +134,28 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   ok('nothing owed and the same amount again: asked', /on this job/.test(p.text()) && p.costs().length === 1);
   await p.tap('dup-new', { 'data-i': 0 });
   ok('"another one": it is added', p.costs().length === 2);
+
+  console.log('E2. one payment over two jobs');
+  const oakToo = { 'leads/oak': { firstName: 'Oak', lastName: 'Sample' }, 'companies/co-a/jobCrewPay/oak__k1': { leadId: 'oak', jobId: 'k1', did: [{ subId: 'marco', name: 'Marco' }], didState: 'people', updatedAt: new Date() }, 'companies/co-a/jobCrewPay/elm': { leadId: 'elm', did: [{ subId: 'dee' }] } };
+  p = await open({ store: Object.assign({}, oakToo) });
+  const part = async (k, n, v) => { const t = { value: v, id: '', getAttribute: (x) => (x === 'data-jcp-split' ? k : x === 'data-n' ? String(n) : null) }; ['input', 'change'].forEach((e) => p.on[e].forEach((g) => g({ type: e, target: t }))); await settle(); };
+  await p.tap('pay'); await p.tap('who', { 'data-id': 'marco' }); await p.set('how', 0, 'zelle'); await p.type('now', 0, '500'); await p.tap('file', { 'data-i': 0 }); await p.tap('split');
+  ok('only jobs he is on are offered', /Oak Sample/.test(p.html()) && !/value="elm"/.test(p.html()));
+  await p.tap('save');
+  ok('the other job has to be picked', /Pick the other job/.test(p.text()) && p.costs().length === 0);
+  await part('job', 0, 'oak__k1'); await part('amount', 0, '500'); await p.tap('save');
+  ok('nothing left for this job: refused', /nothing is left for this one/.test(p.text()) && p.costs().length === 0);
+  await part('amount', 0, '200'); await p.tap('save');
+  const rows = p.costs().sort((a, b) => b.amountCents - a.amountCents);
+  ok('two rows that add up, each on its own job, tied together, same photo', rows.length === 2 && rows[0].amountCents === 30000 && rows[0].leadId === 'birch' && rows[1].amountCents === 20000 && rows[1].leadId === 'oak' && rows[1].jobId === 'k1' && rows[0].splitId === rows[1].splitId && rows.every((x) => x.splitCents === 50000 && x.proofPaths.length === 1 && x.subId === 'marco'), rows);
+  ok('the panel says it is part of a bigger one', /Part of one \$500 payment/.test(p.text()));
+  await p.tap('pay'); await p.tap('who', { 'data-id': 'marco' }); await p.set('how', 0, 'zelle'); await p.type('now', 0, '500'); await p.tap('save');
+  ok('the same $500 again is asked about', /You may already have this one/.test(p.text()) && p.costs().length === 2);
+  await p.tap('dup-same', { 'data-i': 0 });
+  const here = Object.keys(p.store).find((k) => k.startsWith('expenses/') && p.store[k].leadId === 'birch').slice(9);
+  await p.tap('void', { 'data-id': here }); ok('crossing out warns that it covers more than one job', /off every job it covers/.test(p.text()));
+  p.byId.jcpWhy = { value: 'Bounced', id: 'jcpWhy', getAttribute: () => null, focus() {} }; await p.tap('void-yes', { 'data-id': here }); delete p.byId.jcpWhy;
+  ok('crossed out on both', p.costs().length === 2 && p.costs().every((x) => x.deleted === true));
 
   console.log('F. nothing half saved');
   p = await open({ uploadFails: true, store: {} });

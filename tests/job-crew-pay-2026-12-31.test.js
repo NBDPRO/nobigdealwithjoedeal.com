@@ -129,6 +129,11 @@ ok('someone whose insurance ended: not pickable before, pickable after', /data-i
 ok('the running total and its share of the price', /Labor \$200, 10% of the \$2,000 price/.test(sheet));
 ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHtml(Object.assign({}, sh, { mode: 'pay' }), folk, 0, true)].some((h) => /\son\w+=|style=|<script/i.test(h)));
 
+const cutOf = (t, o) => G.splitOf(t, o), oak = { leadId: 'oak', jobId: 'k1', name: 'Oak', amount: '200' };
+ok('one payment over jobs: the parts add up to it', cutOf('500', [oak]).here === 30000 && cutOf('500', [oak]).parts[0].cents === 20000 && cutOf('500', []).here === 50000 && cutOf('100.10', [Object.assign({}, oak, { amount: '33.37' })]).here === 6673);
+ok('no job picked, no amount, or nothing left here: refused', [[{ name: 'x', amount: '5' }], [Object.assign({}, oak, { amount: '' })], [Object.assign({}, oak, { amount: '500' })], [Object.assign({}, oak, { amount: '600' })]].every((o) => !!cutOf('500', o).error));
+ok('the whole amount is what a repeat is checked against', !!G.alreadyThere({ rows: [pay({ amountCents: 20000, splitCents: 50000, leadId: 'oak' })], roster: [{ id: 'marco', name: 'Marco' }], subId: 'marco', name: 'Marco', cents: 50000, date: '2026-12-10', owedCents: 0 }));
+
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));
