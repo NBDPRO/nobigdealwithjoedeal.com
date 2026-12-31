@@ -44,3 +44,15 @@
 .jcp-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding-left: 12px; border: 1px solid var(--br, #2a2f37); border-radius: 22px; font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
 .jcp-file button { min-width: 44px; min-height: 44px; flex: none; border: 0; background: none; color: var(--t, #fff); font-size: 15px; cursor: pointer; }
 .jcp-chip:focus-visible, .jcp-step button:focus-visible, .jcp-file button:focus-visible, .jcp-log summary:focus-visible { outline: 3px solid var(--orange-lt, #DD875F); outline-offset: 2px; }
+
+/* Away from the customer page (js/job-crew-pay-book.js): the card on Home, and the line shown when a job is finished. */
+#jcpHome { margin: 10px 0; padding: 12px; border: 1px solid var(--br, #2a2f37); border-radius: 10px; background: var(--s, #12223D); color: var(--t, #fff); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#jcpHome[hidden] { display: none; }
+#jcpHome .btn, .jcp-bar .btn { width: auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.jcp-home-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 20px; line-height: 1.15; }
+.jcp-home-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; border-top: 1px solid var(--br, #2a2f37); padding-top: 10px; min-width: 0; }
+.jcp-home-main { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.jcp-home-acts { display: flex; gap: 8px; flex: none; }
+.jcp-bar { position: fixed; left: 10px; right: 10px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); z-index: 1890; max-width: 560px; margin: 0 auto; box-sizing: border-box; padding: 12px; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: space-between; gap: 10px; background: var(--s, #12223D); color: var(--t, #fff); border: 1px solid var(--orange, #BD5728); border-radius: 10px; font-size: 14px; line-height: 1.4; }
+.jcp-bar > :first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }

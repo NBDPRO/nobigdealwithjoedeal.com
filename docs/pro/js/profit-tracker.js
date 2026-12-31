@@ -268,7 +268,8 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
 
     // When the job has logged expenses, the margin summary reflects them
     // (computeJobPLWithExpenses); otherwise fall back to the manual cost fields.
-    const expFed = !!(expenses && expenses.length);
+    const expFed = !!(expenses && expenses.length), logged = (expenses || []).filter((e) => !e.crewPay).length;
+    const crewOwed = (expenses || []).reduce((n, e) => n + (e.crewPay === 'owed' ? e.amountCents : 0), 0) / 100;
     const pl = expFed ? computeJobPLWithExpenses(lead, expenses) : computeJobPL(lead);
     const marginColor = pl.grossMargin >= 40 ? 'var(--green,#16a34a)' : pl.grossMargin >= 25 ? 'var(--gold,#eab308)' : 'var(--red,#dc2626)';
     // No direct cost entered = the margin is UNKNOWN, not 100% (2026-09-29).
@@ -285,7 +286,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
           <h4 class="ptx-m0-ffbarlowco-fs16px">💲 Job Costs & Profit</h4>
           ${pl.revenue > 0 && costsSet ? `<span style="background:color-mix(in srgb, ${marginColor} 13%, transparent);color:${marginColor};padding:4px 12px;border-radius:20px;font-size:13px;font-weight:700;">${pl.grossMargin}% margin</span>` : ''}
         </div>
-        ${expFed ? `<div class="ptx-fs10px-cgreen-m10px014p">✓ Margin reflects ${expenses.length} logged expense${expenses.length > 1 ? 's' : ''} — $${formatPT(pl.materialCost + pl.laborCost + pl.miscCosts)} direct cost from the Expenses ledger.</div>` : ''}
+        ${expFed ? `<div class="ptx-fs10px-cgreen-m10px014p">✓ Margin reflects ${logged} logged expense${logged === 1 ? '' : 's'} — $${formatPT(pl.materialCost + pl.laborCost + pl.miscCosts)} direct cost from the Expenses ledger${crewOwed ? ', $' + formatPT(crewOwed) + ' of it pay you still owe' : ''}.</div>` : ''}
         <div class="ptx-dgrid-gtc1fr1fr-gap12px">
           <div>
             <label class="ptx-fs11px-cm-ttuppercas" for="ptMaterial">Material Cost</label>
@@ -346,7 +347,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     // query (userId==uid + leadId) — falls back silently on any error.
     if (expenses === undefined) {
       _fetchLeadExpenses(leadId).then(function (exps) {
-        if (exps && exps.length) renderCostPanel(containerId, leadId, exps);
+        if (exps && exps.some((e) => !e.crewPay || e.amountCents)) renderCostPanel(containerId, leadId, exps);
       });
     }
   }
@@ -366,7 +367,9 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const scope = staff ? window.where('companyId', '==', claims.companyId) : window.where('userId', '==', uid);
       const snap = await window.getDocs(window.query(
         window.collection(db, 'expenses'), scope, window.where('leadId', '==', leadId)));
-      return snap.docs.map(function (d) { return d.data(); }).filter(function (e) { return e.deleted !== true; });
+      const rows = snap.docs.map(function (d) { return d.data(); }).filter(function (e) { return e.deleted !== true; });
+      // Pay still owed to the crew counts too (production.js crewCosts, flag jobCrewPay).
+      return window.NBDProduction ? (await window.NBDProduction.crewCosts({ [leadId]: rows }))[leadId] : rows;
     } catch (e) { return []; }
   }
 

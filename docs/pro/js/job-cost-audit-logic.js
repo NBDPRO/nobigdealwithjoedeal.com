@@ -468,6 +468,15 @@
   }
 
   /**
+   * The rows job-crew-pay-logic.js adds for the math only (crewPay 'owed' | 'none' | 'open', 2026-12-31): pay still owed is a
+   * cost, but it is not a logged one, so it never re-opens a job the owner already marked complete.
+   */
+  function crewMarks(costs) {
+    var has = function (k) { return (costs || []).some(function (e) { return !!e && e.crewPay === k; }); };
+    return { logged: (costs || []).filter(function (e) { return !(e && e.crewPay); }), none: has('none'), open: has('open') };
+  }
+
+  /**
    * One job's profit picture.
    * job   { id, collectedCents, phase, audit }  (audit = the lead's costAudit marker)
    * costs the job's expense rows
@@ -477,13 +486,13 @@
    */
   function jobProfit(job, costs, config) {
     var j = job || {}, audit = j.audit || {};
-    var all = summarize(j.collectedCents, costs);       // the auditor's own view (its answers key off this)
+    var crew = crewMarks(costs), all = summarize(j.collectedCents, crew.logged); // the auditor's own view (its answers key off this)
     var own = summarize(j.collectedCents, (costs || []).filter(function (e) {
       return !(e && NOT_JOB_COST.indexOf(e.category) !== -1);
     }));
     var missing = [];
     if (!isComplete(audit, all)) {
-      if (!own.hasAnySub && askedAnswer(audit, 'sub', all) !== 'na') missing.push('sub');
+      if (crew.open || (!own.hasAnySub && !crew.none && askedAnswer(audit, 'sub', all) !== 'na')) missing.push('sub');
       if (!own.hasMaterials && askedAnswer(audit, 'materials', all) !== 'na') missing.push('materials');
     }
     var status = j.phase !== 'finished' ? 'open'
@@ -631,7 +640,7 @@
     jobCostFlags: jobCostFlags, applyAcks: applyAcks, isComplete: isComplete, askedValue: askedValue, askedAnswer: askedAnswer, phaseFor: phaseFor, auditRow: auditRow, auditQueue: auditQueue,
     filterRows: filterRows, nextQuestion: nextQuestion, money: money,
     NOT_JOB_COST: NOT_JOB_COST, MISSING_LABEL: MISSING_LABEL,
-    gmBand: gmBand, jobProfit: jobProfit, roiOf: roiOf, spendOver: spendOver, sourceScoreboard: sourceScoreboard
+    gmBand: gmBand, crewMarks: crewMarks, jobProfit: jobProfit, roiOf: roiOf, spendOver: spendOver, sourceScoreboard: sourceScoreboard
   };
   if (root && typeof root === 'object') root.NBDJobCostAudit = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

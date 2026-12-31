@@ -153,7 +153,7 @@ const WANT_SALES = 10, WANT_BOOKED = 99500;
 
   // ── R6-2-12 — Analytics vs Money gross margin ──────────────────────────
   console.log('\nR6-2-12 — one gross margin on Analytics and Money');
-  let akMargin = null, mdMargin = null;
+  let akMargin = null, mdMargin = null, owedMargin = null;
   await sec('analytics', async () => {
     const noop = () => ({ style: {}, appendChild() {}, addEventListener() {}, remove() {}, classList: { add() {}, remove() {} }, dataset: {} });
     const win = { addEventListener() {}, removeEventListener() {}, location: { pathname: '/pro/dashboard' } };
@@ -168,6 +168,10 @@ const WANT_SALES = 10, WANT_BOOKED = 99500;
     ok('FIXED (was KNOWN BUG R6-2-12): Analytics pools won JOBS — A ($1,800 / $900) + G\'s finished $10,000 job against G\'s $6,000 → 42% over 2 costed jobs (was 50%, G dropped)',
       fa.expGrossMargin === 42 && fa.expCostedJobs === 2, JSON.stringify({ g: fa.expGrossMargin, costed: fa.expCostedJobs, won: fa.expWonJobs }));
     const taxed = win.AnalyticsKPI._test.computeFullAnalytics({ leads: [LEADS()[0]], estimates: [], invoices: [], knocks: [], photos: [], expenses: [{ leadId: 'A', costType: 'direct', amountCents: 80000, taxCents: 10000, date: today }] });
+    // Pay still owed to the crew (flag jobCrewPay, 2026-12-31): a job cost in the margin, never money spent; unreadable = no margin.
+    const own = (owed) => win.AnalyticsKPI._test.computeFullAnalytics({ leads: LEADS(), estimates: [], invoices: INVOICES(), knocks: [], photos: [], expenses: EXPENSES(), crewOwed: owed });
+    owedMargin = own({ G: 100000 }).expGrossMargin;
+    ok('Analytics: $1,000 still owed on G lowers the margin and not the spend; unread, no margin', owedMargin === 33 && own({ G: 100000 }).expTotalDollars === fa.expTotalDollars && own(null).expGrossMargin === null, String(owedMargin));
     ok('Analytics job cost is tax-included like Money ($800 + $100 tax on $1,800 → 50%)', taxed.expGrossMargin === 50, String(taxed.expGrossMargin));
   });
   await sec('money', async () => {
@@ -181,6 +185,8 @@ const WANT_SALES = 10, WANT_BOOKED = 99500;
     const leads = LEADS().map((l) => Object.assign({}, l, { _stageKey: stages.normalizeStage(l.stage), _stageRole: stages.stageRole(l.stage) }));
     const p = win.MoneyDashboard.computePnL({ leads, jobRecs: recordsFor(leads), invoices: INVOICES(), expenses: EXPENSES(), suppliers: [], year: new Date(NOW).getFullYear(), now: new Date(NOW) });
     mdMargin = p.grossMargin;
+    const q = win.MoneyDashboard.computePnL({ leads, jobRecs: recordsFor(leads), invoices: INVOICES(), expenses: EXPENSES(), crewOwed: { G: 100000 }, suppliers: [], year: new Date(NOW).getFullYear(), now: new Date(NOW) });
+    ok('Money: the same with pay still owed, and Spent and Net Cash don\'t move', q.grossMargin === owedMargin && q.spentCents === p.spentCents && q.netCashCents === p.netCashCents, String(q.grossMargin));
     ok('Money pools the same won jobs → 42% over 2 costed jobs', p.grossMargin === 42 && p.costedJobs === 2, JSON.stringify({ g: p.grossMargin, costed: p.costedJobs }));
   });
   ok('Analytics and Money print the SAME gross margin for the same jobs and costs', akMargin != null && akMargin === mdMargin, akMargin + ' vs ' + mdMargin);

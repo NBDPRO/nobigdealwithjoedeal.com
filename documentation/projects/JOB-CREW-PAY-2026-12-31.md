@@ -40,14 +40,28 @@ A customer with two jobs has one record per job. A cost with no job belongs to t
 "My crew" and "1099 sub" are the owner's own labels. Nothing reads them, and nothing here decides what someone is.
 Saving moves no money, sends nothing and reads no photo. Real day rates stay in the private cost book (`catalogCosts`).
 
+## Away from the customer page (second draft)
+
+- **Home** asks who's going when work starts today or tomorrow and nobody is picked, and who went when work ended in the last 14 days or a
+  plan was saved for it. "Later" asks again tomorrow. An older finished job is never brought up. It is on the classic Home, under Today;
+  the full-screen layouts don't show it yet.
+- **When a job is moved to finished** and nobody has said who went, one line at the bottom asks. The move has already gone through.
+- **Pay still owed counts as labor** on Job Profit and its one-job view, the profit by lead source, Reports, Money, Analytics, the Expenses
+  list by job, the customer page's cost panel, jobs list and close-out list, the Monday email, commissions and the agent's `job_profit` and `margin_review`.
+  "Just me, no crew" means labor isn't missing. People planned and nobody said who went means it still is.
+- It is worked out as extra rows for the math (`crewRows` in `job-crew-pay-logic.js`), never saved. Money spent, net cash, supplier totals, 1099
+  totals, the year-end package and the job cost checker don't see them: that pay hasn't left the bank.
+- If the saved answers can't be read, a screen shows no margin instead of one with that labor left out. A login that isn't the owner's reads none of it
+  and sees its screens as before.
+- `job-crew-pay-book.js` does the browser half, loaded by `production.js` only with the flag on. `functions/crew-pay-owed.js` does the server
+  half with byte-for-byte copies of the two rule files; with nothing saved it costs one small read.
+
 ## What it does not do yet, in order
 
-1. Ask on the Home screen and when a job is closed, and count pay still owed as labor on the other profit screens, Reports and the Monday
-   email. Today those count payments only, so a job with pay still owed can read too well there.
-2. Notes and several photos on every payment, both ways; one payment split over several jobs.
-3. Totals per person, and a catch-up list for finished 2026 jobs.
-4. Bank match, the phone's Share button, and an optional photo reader that starts off.
-5. Joe's OK first: carry what is in `subJobs` and `crewDays` into this record, then retire those two forms.
+1. Notes and several photos on every payment, both ways; one payment split over several jobs.
+2. Totals per person, and a catch-up list for finished 2026 jobs.
+3. Bank match, the phone's Share button, and an optional photo reader that starts off.
+4. Joe's OK first: carry what is in `subJobs` and `crewDays` into this record, then retire those two forms.
 
-Tests: `tests/job-crew-pay-2026-12-31.test.js`, `tests/job-crew-pay-ui-2026-12-31.test.js`, and the crew pay block in
+Tests: `tests/job-crew-pay-2026-12-31.test.js`, `tests/job-crew-pay-ui-2026-12-31.test.js`, `tests/job-crew-pay-home-2026-12-31.test.js`, and the crew pay block in
 `tests/firestore-rules.sub-jobs.test.js`. Not seen in a real browser or on a phone yet.

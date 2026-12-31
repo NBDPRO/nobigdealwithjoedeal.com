@@ -244,7 +244,8 @@
       const staff = ['company_admin', 'manager', 'admin'].includes(c.role || '') && !!c.companyId;
       const scope = staff ? window.where('companyId', '==', c.companyId) : window.where('userId', '==', window._user.uid);
       const snap = await window.getDocs(window.query(window.collection(window.db, 'expenses'), scope, window.where('leadId', '==', l.id)));
-      _costs = costsByJob(jobs, snap.docs.map((d) => d.data()));
+      const rows = snap.docs.map((d) => d.data());
+      _costs = costsByJob(jobs, window.NBDProduction ? (await window.NBDProduction.crewCosts({ [l.id]: rows }))[l.id] : rows);
       render(l, J().forLead(l.id));
     } catch (_) { /* no costs line */ }
   }

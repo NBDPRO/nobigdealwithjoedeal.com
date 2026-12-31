@@ -152,7 +152,7 @@
     x.GROUPS.forEach(function (g) {
       var items = live.filter(function (e) { return g.got.indexOf(x.A.kindOf(e)) !== -1; }).map(function (e) {
         return { id: e.id || '', label: String(e.supplier || e.vendor || x.A.KIND_LABEL[x.A.kindOf(e)] || 'Cost').slice(0, 80), at: ms(e.date), cents: x.A.centsOf(e),
-          note: [e.entryType === 'credit' ? 'money back' : '', e.estimated === true ? 'a guess, not a bill' : ''].filter(Boolean).join(', '),
+          note: [e.entryType === 'credit' ? 'money back' : '', e.estimated === true ? 'a guess, not a bill' : '', e.crewPay ? 'you still owe this' : ''].filter(Boolean).join(', '),
           path: typeof e.receiptStoragePath === 'string' ? e.receiptStoragePath : '', url: /^https:\/\//.test(e.receiptUrl || '') ? e.receiptUrl : '' };
       }).sort(function (a, b) { return b.at - a.at; });
       var missing = miss.indexOf(g.key === 'crew' ? 'sub' : g.key) !== -1;

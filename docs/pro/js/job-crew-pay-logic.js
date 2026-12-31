@@ -176,6 +176,36 @@
       leftCents: answered && priceCents > 0 ? priceCents - labor - other : null,
     };
   }
+  /**
+   * What the other profit screens add to the costs they read, so a job never looks better than it is before the crew is
+   * paid. Never saved and never an expense: a total of money spent, a 1099 total or a bank match must not see these.
+   *   crewPay 'owed'  what one person earned and hasn't been paid yet, as a direct labor cost
+   *   crewPay 'none'  just the owner went, on every one of the customer's jobs: no labor is missing
+   *   crewPay 'open'  people were planned and nobody has said who went: labor is still missing, whatever is logged
+   * rows, ids = this customer's /expenses rows and their job ids, oldest first (none when they have no jobs listed).
+   */
+  function crewRows(leadId, records, rows, roster, ids) {
+    const recs = (records || []).filter((r) => r && r.leadId === leadId), out = [];
+    const jobs = ids && ids.length ? ids : recs.map((r) => r.jobId || null).filter((j, i, a) => a.indexOf(j) === i);
+    const mine = jobs.map((j) => pick(recs, j, ids)), saved = mine.filter(Boolean);
+    const add = (kind, jobId, more) => out.push(Object.assign({ crewPay: kind, leadId: leadId, jobId: jobId || null, category: 'subcontractor', costType: 'direct', auditKind: 'sub', amountCents: 0, taxCents: 0 }, more));
+    mine.forEach((r, i) => {
+      if (!r || r.didState !== 'people') return;
+      standing(r, rowsForJob(rows, jobs[i], ids), roster, 0).people.forEach((p) => { if (p.owedCents) add('owed', jobs[i], { supplier: p.name, subId: p.subId, amountCents: p.owedCents }); });
+    });
+    if (saved.some((r) => r.planState === 'people' && !r.didState)) add('open', null);
+    else if (saved.length && saved.length === mine.length && saved.every((r) => r.didState === 'none')) add('none', null);
+    return out;
+  }
+  /** Every customer with a saved answer: { leadId: rows } -> the same with crewRows added. Customers with none are untouched. */
+  function withCrewRows(byLead, records, roster, idsOf) {
+    const out = Object.assign({}, byLead);
+    (records || []).map((r) => r.leadId).filter((x, i, a) => x && a.indexOf(x) === i).forEach((id) => {
+      const extra = crewRows(id, records, out[id] || [], roster, (idsOf && idsOf(id)) || []);
+      if (extra.length) out[id] = (out[id] || []).concat(extra);
+    });
+    return out;
+  }
   const pctOf = (part, whole) => (whole > 0 ? Math.round(part / whole * 100) : null);
 
   /**
@@ -232,6 +262,23 @@
     return { ask: ask, later: !!ask && r.askOn > now.today };
   }
 
+  const plusDays = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  /**
+   * What Home asks about. jobs = [{ leadId, jobId, name, stage, lost, start, end, doneYmd }], idsOf(leadId) = their job ids.
+   * Before: work starts today or tomorrow and nobody is picked. After: the work ended in the last HOME_DAYS days, or a plan
+   * was saved for it. An older job is never asked about here, so switching this on doesn't bring up every finished job.
+   */
+  const HOME_DAYS = 14;
+  function homeAsks(jobs, records, idsOf, now) {
+    const from = plusDays(now.today, -HOME_DAYS), soon = plusDays(now.today, 1), out = [];
+    (jobs || []).forEach((j) => {
+      const rec = pick((records || []).filter((r) => r.leadId === j.leadId), j.jobId, (idsOf && idsOf(j.leadId)) || []), d = dueOf(rec, j, now), last = j.end || j.doneYmd || '';
+      if (!d.ask || d.later || !(d.ask === 'before' ? j.start <= soon : (rec && rec.planState) || last >= from)) return;
+      out.push({ ask: d.ask, leadId: j.leadId, jobId: j.jobId || null, name: j.name, day: d.ask === 'before' ? j.start : last, started: j.start < now.today, skips: (rec && rec.skips) || 0 });
+    });
+    return out.sort((a, b) => (a.ask === b.ask ? (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) : a.ask === 'after' ? -1 : 1));
+  }
+
   /** Is there anything to show? Not on a lead that isn't work yet: no dates, not sold, nothing saved and nobody paid. */
   function shows(rec, rows, job, committed, now) {
     const stage = str(job && job.stage).toLowerCase();
@@ -270,7 +317,7 @@
 
   const api = {
     MAX_PEOPLE, MAX_LOG, BASES, ADJUST, HOW, CARDS, LABELS, usd, count, labelIn, docIdFor, jobOf, pick, payOf, sayLine, cleanLine, cleanLines, formOf, blankForm,
-    rememberOf, isLaborPayment, rowsForJob, rosterOf, whoIs, standing, pctOf, alreadyThere, paymentFields, insuranceStop, dueOf, shows, diff, next, money, cents,
+    rememberOf, isLaborPayment, rowsForJob, rosterOf, whoIs, standing, pctOf, alreadyThere, paymentFields, insuranceStop, dueOf, crewRows, withCrewRows, homeAsks, FINISHED, shows, diff, next, money, cents,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDJobCrewPayLogic = api;

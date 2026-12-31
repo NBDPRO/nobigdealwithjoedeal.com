@@ -114,7 +114,7 @@ function fakeDb(over) {
   const w = W.world(), reads = [], writes = [];
   const o = Object.assign({ email: 'owner@example.com', fail: null }, over);
   const other = [{ id: 'z1', firstName: 'Zed', lastName: 'Othercompany', companyId: 'other', userId: 'other', stage: 'closed', confirmedSource: 'yelp', createdAt: W.at(22) }];
-  const DOCS = { leads: w.leads.concat(other), invoices: w.invoices, expenses: w.expenses };
+  const DOCS = Object.assign({ leads: w.leads.concat(other), invoices: w.invoices, expenses: w.expenses }, o.docs);
   const snap = (rows, mk) => ({ docs: rows.map((r) => Object.assign({ id: r.id, data: () => r }, mk && mk(r))) });
   const no = (what) => () => { writes.push(what); throw new Error('no writes'); };
   const q = (name, rows, mk) => ({
@@ -122,6 +122,7 @@ function fakeDb(over) {
       where: (f2, op2, v2) => q(name, rows.filter((r) => r[f2] === v2), mk).where(f, op, v),
       get: async () => { reads.push(name + '.' + f + '=' + v); if (o.fail === name) throw new Error('denied'); return snap(rows.filter((r) => r[f] === v), mk); },
     }),
+    get: async () => { reads.push(name); if (o.fail === name) throw new Error('denied'); return snap(rows, mk); },
     add: no(name), doc: no(name),
   });
   const jobs = [].concat(...Object.keys(w.jobsByLead).map((l) => w.jobsByLead[l].map((j) => Object.assign({ _lead: l }, j))));
@@ -166,6 +167,16 @@ async function go(over, dbOver) {
     ok('the same figures as the rules', sent[0].text === M.render(build()).text);
     ok('every query is held to the owner\'s company', db.reads.filter((x) => x.includes('=')).every((x) => x.endsWith('=' + W.OWNER) || x === 'alert_outbox.companyId=null') && !/Othercompany/.test(sent[0].html), db.reads.join(' '));
     eq('nothing is written', db.writes, []);
+  }
+  {
+    // Pay still owed to the crew (2026-12-31): a cost of the job before it is paid, and unreadable is never "nothing owed".
+    const full = M.build(W.world()).margins.all.find((j) => j.status === 'ok'), co = 'companies/' + W.OWNER;
+    const who = { subId: 's1', name: 'Marco Sample', basis: 'job', payCents: 12300 };
+    const docs = { [co + '/subs']: [{ id: 's1', name: 'Marco Sample' }], [co + '/jobCrewPay']: [{ id: full.id, leadId: full.id, jobId: null, planState: 'people', plan: [who], didState: 'people', did: [who] }] };
+    const got = await RUN._test.gather(fakeDb({ docs }), W.OWNER, W.NOW, logger), then = M.build(got).margins.all.find((j) => j.id === full.id);
+    eq('pay still owed comes off that job\'s profit, and nobody\'s name is in the email', [then.costCents - full.costCents, full.grossProfitCents - then.grossProfitCents, /Marco/.test(M.render(M.build(got)).text)], [12300, 12300, false]);
+    const down = await go({}, { fail: co + '/jobCrewPay' });
+    ok('pay owed unread: no margin is shown', down.sent.length === 1 && /no margin is shown/.test(down.sent[0].text));
   }
   {
     const a = await go({}, { email: 'not an address' });

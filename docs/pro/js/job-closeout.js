@@ -159,12 +159,12 @@
     if (!CA || costs === null) return out;
     var audit = (lead && lead.costAudit) || {};
     var col = out.collectedCents || 0;
-    var all = CA.summarize(col, costs); // the auditor's view: its answers key off these numbers
+    var crew = CA.crewMarks(costs), all = CA.summarize(col, crew.logged); // the auditor's view: its answers key off these numbers
     var own = CA.summarize(col, costs.filter(function (e) { return !(e && NOT_JOB_COST.indexOf(e.category) !== -1); }));
     out.complete = CA.isComplete(audit, all);
     REQUIRED_KINDS.forEach(function (k) {
-      var logged = k.key === 'sub' ? own.hasAnySub : own.hasMaterials;
-      var none = CA.askedAnswer(audit, k.key, all) === 'na';
+      var logged = k.key === 'sub' ? own.hasAnySub && !crew.open : own.hasMaterials;
+      var none = (k.key === 'sub' && crew.none) || !(k.key === 'sub' && crew.open) && CA.askedAnswer(audit, k.key, all) === 'na';
       var cents = k.key === 'sub' ? own.subLaborCents : own.byKind.materials;
       var st = logged ? 'logged' : (none ? 'none' : (out.complete ? 'complete' : 'missing'));
       out.required.push({ key: k.key, label: k.label, noneLabel: k.none, status: st, cents: logged ? cents : 0 });
@@ -373,7 +373,11 @@
     Promise.resolve().then(function () {
       return root.getDocs(root.query(root.collection(db, 'expenses'), scope, root.where('leadId', '==', leadId)));
     }).then(function (snap) {
-      var rows = (snap && snap.docs ? snap.docs : []).map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      var rows = (snap && snap.docs ? snap.docs : []).map(function (d) { return Object.assign({ id: d.id }, d.data()); }), by = {};
+      by[leadId] = rows;
+      return root.NBDProduction && root.NBDProduction.crewCosts ? root.NBDProduction.crewCosts(by) : by;   // pay still owed is a cost too
+    }).then(function (by) {
+      var rows = by[leadId];
       panel.__jcoCosts = { lead: leadId, rows: rows, loading: false, at: Date.now() };
     }, function () {
       // A failed read is "unknown", never "no costs".

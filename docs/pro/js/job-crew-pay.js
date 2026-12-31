@@ -197,6 +197,16 @@
         : panelHtml({ rec: S.rec, job: jobNow(), now: now(), stand: stand(), priceCents: jobNow().priceCents, uid: uid(), voiding: S.voiding, busy: S.busy }))
       + '<div class="pr-msg" aria-live="polite">' + esc(S.said) + '</div>';
     if (root.NBDProofPhotos) root.NBDProofPhotos.hydrate(el);
+    // Home's "Answer" and the line shown when a job is finished come here (job-crew-pay-book.js).
+    if (S.state === 'ready' && root.location.hash === '#crew-pay' && !S.came) { S.came = true; askNow(); }
+  }
+  /** Bring the panel up and open whichever question is waiting. */
+  function askNow() {
+    const el = $('jobCrewPay');
+    if (!el || el.hidden || S.sheet || S.busy || S.state !== 'ready') return;
+    if (el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+    const d = L().dueOf(S.rec, jobNow(), now());
+    if (d.ask) openSheet(d.ask === 'after' ? 'did' : 'plan');
   }
 
   async function load() {
@@ -318,6 +328,7 @@
       err('That didn’t save. Nothing was changed. Check your signal and try again.');
       return false;
     }
+    try { root.dispatchEvent(new CustomEvent('nbd:crew-pay-saved', { detail: { leadId: c.leadId } })); } catch (e) { /* the other screens read again when opened */ }
     if (S.key === key) await load();
     return true;
   }
@@ -491,5 +502,5 @@
     if (ev.shiftKey && (doc.activeElement === first || doc.activeElement === $('jcpTitle'))) { ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && doc.activeElement === last) { ev.preventDefault(); first.focus(); }
   });
 
-  root.NBDJobCrewPay = Object.assign({ render, _s: S }, pure);
+  root.NBDJobCrewPay = Object.assign({ render, ask: askNow, _s: S }, pure);
 })(typeof window !== 'undefined' ? window : null);

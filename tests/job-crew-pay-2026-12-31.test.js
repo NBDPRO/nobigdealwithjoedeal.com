@@ -130,7 +130,8 @@ ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHt
 
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-ok('nothing on the server and no other screen reads it', ['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'crewPeople'/.test(read(d + '/' + f))).join()).join('|') === '|production.js');
+const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));
+ok('one server file reads what people earned, and one screen file loads this', readers.sort().join() === 'crew-pay-owed.js,production.js', readers);
 ok('no lasting link to a photo, no photo reader, nothing sent or paid', !/getDownloadURL|token=|claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(words));
 ok('no word that decides what someone is, and no pay amount in the code', !/employee|payroll|\bwages?\b|our team|in-house|\$\d/i.test(words));
 

@@ -27,6 +27,8 @@ const SystemMail = require('./system-mail'); // [NBD Pro System] label for the o
 const AM = require('./agent-mcp-logic');
 const M = require('./monday-money-logic');
 
+const { withPayOwed } = require('./crew-pay-owed');
+
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -66,7 +68,8 @@ async function gather(db, companyId, nowMs, log) {
   const [jobs, invoices, expenses, spend, alerts, profile] = await Promise.all([
     soft('jobs', jobsByLead(db, companyId)),
     soft('invoices', docsOf(db, 'invoices', companyId, ['companyId', 'createdBy'])),
-    soft('expenses', docsOf(db, 'expenses', companyId, ['companyId', 'userId'])),
+    // Pay still owed to the crew counts as labor (crew-pay-owed.js): unreadable = the margins say so, never "nothing owed".
+    soft('expenses', docsOf(db, 'expenses', companyId, ['companyId', 'userId']).then((e) => withPayOwed({ db, companyId, expenses: e, jobsByLead: () => jobsByLead(db, companyId) }))),
     soft('spend', spendDoc(db, companyId)),
     soft('deliveryAlerts', deliveryAlerts(db, companyId)),
     soft('profile', db.doc('companyProfile/' + companyId).get().then((s) => (s.exists ? s.data() || {} : {}))),

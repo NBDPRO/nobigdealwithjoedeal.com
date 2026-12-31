@@ -46,6 +46,9 @@
       if (!rootEl || mine !== seq || scope() !== who) return;
       var by = {};
       snap.docs.forEach(function (d) { var e = d.data(); if (e && d.id) e = Object.assign({}, e, { id: d.id }); if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
+      return W.NBDProduction ? W.NBDProduction.crewCosts(by) : by;   // pay still owed is a cost too
+    }).then(function (by) {
+      if (!by || !rootEl || mine !== seq || scope() !== who) return;
       S.costs = by; S.costsBad = false; render();
     }, function () { if (rootEl && mine === seq) { S.costs = null; S.costsBad = true; render(); } });
   }
