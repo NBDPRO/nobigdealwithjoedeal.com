@@ -677,8 +677,7 @@ const VERDICTS = {
   signImageUrl: 'read', stormReport: 'public', stripeConnectWebhook: 'public', stripeWebhook: 'public',
   submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', crewPhotoUpload: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
-  submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
-  submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', yardSignScanned: 'public', submitSignature: 'public',
+  yardSignScanned: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
   thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup
