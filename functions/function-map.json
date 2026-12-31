@@ -257,6 +257,7 @@
   "priceLedgerSave": "./price-ledger",
   "priceRetailRefresh": "./price-retail-check",
   "promiseCleanup": "./promise-cleanup",
+  "propertyFacts": "./property-facts",
   "provisionE2ETestUser": "./handlers/auth",
   "publicFunnelAI": "./handlers/ai",
   "publicRoofMeasure": "./integrations/public-measure",
