@@ -62,13 +62,20 @@
       (adj < 0 ? '−' : '') + money(Math.abs(adj)) + '</span></div>';
   }
 
+  // "1.00ea" as saved reads "1 ea"; "24.50 SQ" keeps what it means.
+  function qtyText(q) {
+    return String(q == null ? '' : q).replace(/^\s*(-?[\d,]+)(?:\.(\d*?)0*)?\s*([A-Za-z].*)?$/, function (m, whole, part, unit) {
+      return whole + (part ? '.' + part : '') + (unit ? ' ' + unit : '');
+    });
+  }
+
   function normalize(est) {
     var lines = [];
     if (Array.isArray(est.rows) && est.rows.length) {
       lines = est.rows.map(function (r) {
         return {
           desc: r.desc || r.code || 'Item',
-          qty: r.qty || (r.quantity != null ? r.quantity + ' ' + (r.unit || '') : ''),
+          qty: qtyText(r.qty) || (r.quantity != null ? r.quantity + ' ' + (r.unit || '') : ''),
           total: (r.total != null ? r.total : r.retailTotal)
         };
       });
@@ -100,7 +107,9 @@
       // No tier chip when no tier applies (Job Template estimate, 2026-09-25).
       tier: (window.NBDCustomerEstimateRows && typeof window.NBDCustomerEstimateRows.tierApplies === 'function'
         && window.NBDCustomerEstimateRows.tierApplies(est) === false) ? '' : (est.tier || est.tierName || ''),
-      sq: est.sq != null ? Number(est.sq).toFixed(2) : null,
+      // No roof on the job: no "0.00 SQ".
+      sq: Number(est.sq) > 0 ? Number(est.sq).toFixed(2) : null,
+      options: Array.isArray(est.quoteOptions) && est.quoteOptions.length > 1 ? est.quoteOptions : [],
       status: est.status || '',
       signatureStatus: est.signatureStatus || '',
       leadId: est.leadId || null,
@@ -174,6 +183,16 @@
         '<span class="epx-ffbarlowco-fs14px-w800">TOTAL</span>' +
         '<span class="epx-ffbarlowco-fs28px-w800">' + money(v.total) + '</span></div>';
 
+    // Every option the quote offers, with its own total and terms, not only the one in this total.
+    var optionsHtml = v.options.length
+      ? '<div class="epx-mt10px"><div class="epx-fs12px-cm-mt3px">Options on this quote</div>' + v.options.map(function (o) {
+          return '<div class="epx-dflex-jcspacebet-gap10px"><div class="epx-minw0">' +
+            '<div class="epx-fs13px-w600-ct">' + esc((o.label || 'Option ' + o.n) + ': ' + (o.name || '')) + (o.picked ? ' (in this total)' : '') + '</div>' +
+            (o.terms ? '<div class="epx-fs11px-cm-mt1px">' + esc(o.terms) + '</div>' : '') + '</div>' +
+            '<div class="epx-fs13px-w700-whinowrap">' + money((Number(o.totalCents) || 0) / 100) + '</div></div>';
+        }).join('') + '</div>'
+      : '';
+
     var btn = function (action, label, primary) {
       return '<button type="button" class="ep-btn' + (primary ? ' primary' : '') + '" data-ep-action="' + action + '">' + label + '</button>';
     };
@@ -214,7 +233,7 @@
               '</div>'
             : '') +
           '<div class="epx-mt10px">' + linesHtml + '</div>' +
-          '<div class="epx-m12px010p">' + totalsHtml + '</div>' +
+          '<div class="epx-m12px010p">' + totalsHtml + '</div>' + optionsHtml +
         '</div>' +
         '<div class="ep-actions">' + actions + '</div>' +
       '</div>';
@@ -242,5 +261,5 @@
 
   window.EstimatePreview = { __sentinel: 'nbd-est-preview-v1', open: open, close: close,
     // Test hooks (tests/estimate-rounding-line-2026-09-28.test.js).
-    _normalize: normalize, _adjustmentRow: adjustmentRow, _money: money };
+    _normalize: normalize, _adjustmentRow: adjustmentRow, _money: money, _qtyText: qtyText };
 })();

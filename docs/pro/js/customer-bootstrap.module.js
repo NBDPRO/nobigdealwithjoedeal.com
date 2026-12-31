@@ -162,6 +162,11 @@ function _nextStageFor(lead) {
 // only patches window.alert in PWA standalone mode (`if (!isStandalone)
 // return`), so on desktop these were still blocking dialogs. This module
 // reports through showToast everywhere else; these now match.
+// "$1,234.50", and "$4,100" when there are no cents: toLocaleString() alone printed "$1,234.5".
+function _usd(n) {
+  const v = Math.round((parseFloat(n) || 0) * 100) / 100, d = v % 1 ? 2 : 0;
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 function _cbNotify(msg, kind) {
   if (typeof window.showToast === 'function') { window.showToast(msg, kind || 'info'); return; }
   if (kind === 'error') console.error('[customer]', msg); else console.log('[customer]', msg);
@@ -1049,7 +1054,7 @@ async function loadCustomerData(id) {
     const _jvNum = window.NBDCustomerEstimateRows?.moneyValue
       ? window.NBDCustomerEstimateRows.moneyValue(lead.jobValue)
       : (parseFloat(String(lead.jobValue ?? '').replace(/[^0-9.-]/g, '')) || 0);
-    document.getElementById('infoJobValue').textContent = _jvNum ? `$${_jvNum.toLocaleString()}` : '—';
+    document.getElementById('infoJobValue').textContent = _jvNum ? _usd(_jvNum) : '—';
     document.getElementById('infoDamageType').textContent = lead.damageType || '—';
     document.getElementById('infoSource').textContent = lead.source || '—';
     // Drive folder link (approved additive field, CRM audit 2026-11-06,
@@ -1518,7 +1523,7 @@ async function loadTimeline(leadId, lead) {
           time: est.createdAt?.toDate ? est.createdAt.toDate() : new Date(est.createdAt),
           icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="cbx-ico13"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 3V1.5h6V3"/><path d="M7 8h6M7 11h4"/></svg>',
           title: 'Estimate created',
-          desc: est.amount ? `$${parseFloat(est.amount).toLocaleString()}` : 'Draft',
+          desc: est.amount ? _usd(est.amount) : 'Draft',
           type: 'document'
         });
       }
@@ -2128,7 +2133,7 @@ async function setPrimaryEstimate(estId) {
     // note store (see loadTimeline's comm section); a 'note'-typed entry with an
     // explicit title renders as a proper activity row.
     try {
-      const fmt = (n) => '$' + Number(n || 0).toLocaleString();
+      const fmt = _usd;
       await addDoc(collection(db, 'communications'), {
         leadId,
         userId: auth.currentUser?.uid,
@@ -2144,7 +2149,7 @@ async function setPrimaryEstimate(estId) {
     if (window._currentLead) Object.assign(window._currentLead, { primaryEstimateId: estId, jobValue: newVal });
     if (window._leadDoc) Object.assign(window._leadDoc, { primaryEstimateId: estId, jobValue: newVal });
     const jv = document.getElementById('infoJobValue');
-    if (jv) jv.textContent = newVal ? '$' + newVal.toLocaleString() : '—';
+    if (jv) jv.textContent = newVal ? _usd(newVal) : '—';
     if (window.ProfitTracker && typeof window.ProfitTracker.renderCostPanel === 'function') {
       try { window.ProfitTracker.renderCostPanel('profitPanel', leadId); } catch (e) {}
     }
@@ -2187,7 +2192,7 @@ async function _archiveCustomerEstimate(estimateId) {
     if ('jobValue' in leadPatch) {
       const jv = document.getElementById('infoJobValue');
       const v = Number(leadPatch.jobValue) || 0;
-      if (jv) jv.textContent = v ? '$' + v.toLocaleString() : '—';
+      if (jv) jv.textContent = v ? _usd(v) : '—';
     }
   }
   window._currentEstimateId = null;
@@ -2311,7 +2316,7 @@ async function loadEstimates(leadId) {
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
-            <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
+            <div class="estimate-amount cbx-amount">${est.grandTotal ? _usd(est.grandTotal) : est.amount ? _usd(est.amount) : 'Draft'}</div>
             ${primaryControl}
             <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
             <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
@@ -3789,7 +3794,7 @@ window.viewEstimate = function(estimateId) {
                 ${item.quantity ? `<div class="cbx-m11">Qty: ${esc(item.quantity)} ${esc(item.unit || '')}</div>` : ''}
               </div>
               <div class="cbx-line-amt">
-                ${item.amount ? `$${parseFloat(item.amount).toLocaleString()}` : '—'}
+                ${item.amount ? _usd(item.amount) : '—'}
               </div>
             </div>
           `).join('')}
@@ -3807,18 +3812,18 @@ window.viewEstimate = function(estimateId) {
     <div class="cbx-panel16">
       <div class="cbx-sum-row">
         <div class="cbx-m13">Subtotal</div>
-        <div class="cbx-v14">$${subtotal.toLocaleString()}</div>
+        <div class="cbx-v14">${_usd(subtotal)}</div>
       </div>
       ${tax > 0 ? `
         <div class="cbx-sum-row">
           <div class="cbx-m13">Tax</div>
-          <div class="cbx-v14">$${tax.toLocaleString()}</div>
+          <div class="cbx-v14">${_usd(tax)}</div>
         </div>
       ` : ''}
       <div class="cbx-rule"></div>
       <div class="cbx-between">
         <div class="cbx-total-label">Total</div>
-        <div class="cbx-total">$${total.toLocaleString()}</div>
+        <div class="cbx-total">${_usd(total)}</div>
       </div>
     </div>
   `;

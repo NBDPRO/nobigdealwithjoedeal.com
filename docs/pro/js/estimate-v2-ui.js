@@ -5742,7 +5742,7 @@
             <button class="edit-qty" type="button" data-action="override-qty" title="Edit quantity">✎</button>`}
             <button class="rm" type="button" data-action="remove-from-scope" title="Remove">×</button>
           </div>
-          <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
+          <div class="total">${_fmtTotal(lineRetail(line, estimate.materialMarkupPct))}</div>
           <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : flat.amount > 0 ? 'No cost entered. Tap $ to add it.' : 'Included: no price on the quote.') + '</div>' : ''}
@@ -5777,7 +5777,7 @@
     renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
-      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
+      ? `<br>Tax: <strong>${_fmtTotal(estimate.tax)}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
         : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
@@ -6398,6 +6398,9 @@
   }
   function _markClean() { _baseline = _print(); }
   function _isDirty() { return _baseline !== null && !state._callPrefillClean && _print() !== _baseline; }
+
+  // Would closing a preview lose anything? Not when what is on screen is what was last saved.
+  function _unsavedNow() { return !window._v2SavedEstimateId || _isDirty(); }
 
   // Who an unsaved estimate is for: the name, else the address, else ''.
   function _unsavedLabel(d) {
@@ -7162,6 +7165,7 @@
         title:    'Project Estimate' + (payload.preparedFor && payload.preparedFor.name ? ' — ' + payload.preparedFor.name : ''),
         filename: data.filename || filename,
         onSave:   async () => { await save(); },
+        unsaved:  _unsavedNow(),
       });
     } else {
       window.open(data.url, '_blank', 'noopener');
@@ -8680,7 +8684,8 @@
           // the same Firestore write the Save button in the
           // bottom-left corner of the builder uses.
           await save();
-        }
+        },
+        unsaved: _unsavedNow()
       });
     } else {
       // Fallback: original popup behavior if the viewer isn't loaded.
