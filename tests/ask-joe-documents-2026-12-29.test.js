@@ -188,9 +188,9 @@ const run = async () => {
   ok('a text or markdown file is read; a Word file or a binary one is refused', await ft(file('a.md', '# Hi')) === '# Hi' && /text, markdown or PDF/.test(await refuse(file('a.docx', 'PK'))) && /did not read as text/.test(await refuse(file('a.txt', 'a\u0000b'))) && /over 25 MB/.test(await refuse({ name: 'a.pdf', size: 26 * 1048576 })));
 
   section('F. Rules, switch and page');
-  const rules = kit.read('firestore.rules'), block = rules.slice(rules.indexOf('match /joeDocuments/{docId}'), rules.indexOf('SOCIAL STUDIO (2026-10-04)'));
+  const rules = kit.read('firestore.rules'), at = rules.indexOf('match /joeDocuments/{docId}'), block = rules.slice(at, rules.indexOf('      // ── ', at));
   ok('the rules hold the same caps as the screen', block.includes('d.text.size() <= ' + J.MAX_TEXT) && block.includes('d.title.size() <= ' + J.MAX_TITLE) && block.includes("'^d(0[1-9]|[1-3][0-9]|40)$'"));
-  ok('a managers document reaches only an owner, admin or manager', /allow read: if jdWriter\(\) \|\| jdRole\(\['manager'\]\)\s*\|\| \(isAuth\(\) && request\.auth\.token\.get\('companyId', ''\) == companyId && resource\.data\.audience == 'everyone'\);/.test(block));
+  ok('a managers document reaches only an owner, admin or manager', /allow read: if notCrew\(\) && \(jdWriter\(\) \|\| jdRole\(\['manager'\]\)\s*\|\| \(isAuth\(\) && request\.auth\.token\.get\('companyId', ''\) == companyId && resource\.data\.audience == 'everyone'\)\);/.test(block));
   ok('writes are the owner\'s and the company\'s admins\'', /allow create: if jdDocOk\(\) && jdWriter\(\)/.test(block) && /allow update: if jdDocOk\(\) && jdWriter\(\)/.test(block) && /allow delete: if jdWriter\(\);/.test(block) && !/isAdmin\(\)/.test(block));
   const dash = kit.read('docs/pro/dashboard.html'), dark = kit.read('docs/pro/js/dark-features.js');
   ok('nothing is on the page at boot: the file and its styles come with the switch', !/ask-joe-docs/.test(dash) && /askjoedocs: \['css\/ask-joe-docs\.css\?v=1', 'js\/ask-joe-docs\.js\?v=1'\]/.test(dark) && /askJoeDocuments: 'askjoedocs'/.test(dark));
