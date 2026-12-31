@@ -423,7 +423,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     const head = p.el('rc-result-headline').textContent, detail = p.el('rc-result-detail').textContent;
     ok('the result opens', p.active === 'rc-result');
     ok('verdict headline says the records could not be checked', /couldn.t check storm records/i.test(head), head);
-    ok('verdict body: not a "no storms" result; free inspection is the way to be sure', /not a .no storms. result/i.test(detail) && /free inspection/i.test(detail) && !/Light storm history/.test(detail), detail);
+    ok('verdict body: not a "no storms" result; a Free Roof Check is the way to be sure', /not a .no storms. result/i.test(detail) && /free roof check/i.test(detail) && !/Light storm history/.test(detail), detail);
     ok('no zero stat tiles (0 storm reports / 0 hail / 0″ max hail)', p.el('rc-rep-summary').innerHTML === '', p.el('rc-rep-summary').innerHTML);
     ok('table: one honest row, not "No individual reports on file near this address"', /could(n.t| not) be checked/i.test(p.el('rc-rep-rows').innerHTML) && !/No individual reports/.test(p.el('rc-rep-rows').innerHTML), p.el('rc-rep-rows').innerHTML);
     ok('source line: says the lookup failed, no "Report range: 5 years within 30 miles"', /could not be checked/i.test(p.el('rc-rep-source').textContent) && !/Report range|NWS Local Storm Reports/.test(p.el('rc-rep-source').textContent), p.el('rc-rep-source').textContent);

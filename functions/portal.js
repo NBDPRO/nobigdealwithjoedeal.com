@@ -1035,6 +1035,14 @@ exports.getHomeownerPortalView = onRequest(
       // [{title, scheduledDate|scheduledWeek, scheduleWindow}] — see otherJobsFor.
       otherJobs: [],
     };
+    // Walkthrough videos a person marked "Show the customer" (job-clips-core.js): the silent copy only. No read at
+    // all on a job without one.
+    let clips = [];
+    if (lead.clipsShared === true) {
+      try {
+        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant));
+      } catch (e) { logger.warn('portal clips read failed', { err: e && e.message }); }
+    }
     try {
       const js = await db.collection('leads').doc(tok.leadId).collection('jobs').get();
       progress.otherJobs = otherJobsFor(lead, js.docs.map((d) => Object.assign({ id: d.id }, d.data())));
@@ -1402,6 +1410,7 @@ exports.getHomeownerPortalView = onRequest(
             : (p.uploadedAt && typeof p.uploadedAt.toMillis === 'function') ? p.uploadedAt.toMillis() : null,
         };
       }),
+      clips,
       // D-2.7: auto-pair before/after photos by location. The portal
       // renders a draggable slider per pair; PDFs render side-by-side.
       // Pairing rule: same `location`, one phase='Before' + one

@@ -273,7 +273,8 @@ exports.calcomWebhook = onRequest(
           // re-reminds. Cal.com may reuse the same booking uid, in which case
           // this merge would otherwise keep a stale reminderSentAt and suppress
           // the reminder for the new slot. (See push-functions.js dedup.)
-          ...(trigger === 'BOOKING_RESCHEDULED' ? { reminderSentAt: FieldValue.delete() } : {})
+          // The outcome belongs to the visit that was moved, so the new slot starts without one (2026-12-29).
+          ...(trigger === 'BOOKING_RESCHEDULED' ? { reminderSentAt: FieldValue.delete(), outcome: FieldValue.delete(), outcomeAt: FieldValue.delete(), outcomeBy: FieldValue.delete() } : {})
         }, { merge: true });
 
         // A reschedule that mints a NEW booking uid leaves the ORIGINAL
