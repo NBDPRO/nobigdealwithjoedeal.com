@@ -1734,7 +1734,7 @@ section('D2D photo variants: knock-doc stamping end-to-end (2026-08-17)');
     /image_pipeline_knock_create_owner_mismatch/.test(pipeline)
     && /p\.split\('\/'\)\[1\] !== data\.userId/.test(pipeline));
   assert('heal trigger defers to the Storage trigger when variants are incomplete',
-    /if \(!complete\) continue/.test(pipeline));
+    /if \(!urls\) continue/.test(pipeline));
 
   // Conversion + render legs: variants survive knock→lead conversion and
   // both thumb grids prefer the 200px variant over the full original.

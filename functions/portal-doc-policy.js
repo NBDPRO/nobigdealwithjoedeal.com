@@ -62,4 +62,27 @@ function docTitle(d) {
   return (generated && d.typeName) || d.name || d.filename || d.typeName || 'Document';
 }
 
-module.exports = { SHAREABLE_DOC_TYPES, PRIVATE_REPORT_TEMPLATES, FILED_PDF_SOURCES, isShareableKind, isDocVisibleToHomeowner, docTitle };
+/**
+ * What a signed e-sign document is called on the customer's list (J-128 C5,
+ * 2026-12-30). An uploaded contract's title is often its file name
+ * ("smith_roof_agreement_v3 FINAL.pdf"): the customer reads what it is
+ * instead. A title a person wrote stays.
+ */
+function signedTitle(env) {
+  const raw = String((env && env.title) || '').replace(/\s+/g, ' ').trim();
+  const fileLike = !raw || /\.(pdf|docx?|png|jpe?g|heic|html?)\b/i.test(raw) || raw.indexOf('_') !== -1
+    || (raw.indexOf(' ') === -1 && (/\d/.test(raw) || raw.indexOf('-') !== -1)) || /\b(v\d+|final|copy|scan(?:ned)?|draft)\b/i.test(raw);
+  if (!fileLike) return raw.slice(0, 160);
+  const t = raw.replace(/[_-]+/g, ' ');
+  if (/change ?order/i.test(t)) return 'Signed change order';
+  if (/completion/i.test(t)) return 'Signed completion certificate';
+  // Only a name that says it plainly: "Warranty claim form" is not the warranty, and "Lien notice" waives nothing.
+  const bare = t.replace(/\.(pdf|docx?|png|jpe?g|heic|html?)\b.*$/i, '').replace(/\s+/g, ' ').trim();
+  if (/^(signed )?((limited|workmanship|roof) )*warranty( certificate)?( v?\d+)?$/i.test(bare)) return 'Signed warranty';
+  if (/^(signed )?(lien )?waiver( v?\d+)?$/i.test(bare)) return 'Signed waiver';
+  if (/warranty|\blien\b|waiver|notice/i.test(t)) return 'Signed document';
+  if (/contract|agreement|proposal|estimate/i.test(t)) return 'Signed agreement';
+  return 'Signed document';
+}
+
+module.exports = { SHAREABLE_DOC_TYPES, PRIVATE_REPORT_TEMPLATES, FILED_PDF_SOURCES, isShareableKind, isDocVisibleToHomeowner, docTitle, signedTitle };
