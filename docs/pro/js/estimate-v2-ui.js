@@ -1060,6 +1060,7 @@
       .v2-custom-msg { font-size:12px; color:var(--m,#888); min-height:0; }
       .v2-opt-row { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:13px; }
       .v2-opt-name { flex:1; }
+      .v2-opt-label { width:100%; box-sizing:border-box; margin-bottom:6px; }
       .v2-opt-amt { white-space:nowrap; }
       .v2-opt-rm {
         background:none; border:none; color:var(--m,#888); cursor:pointer;
@@ -2302,6 +2303,10 @@
       // J-021: this estimate's "No overhead & profit" box (ticked = O&P off).
       if (el.dataset.optin) {
         if (ev.type === 'change') setOptIn(el.dataset.optin, !el.checked);   // render() autosaves
+        return;
+      }
+      if (el.dataset.optionname) {
+        if (ev.type === 'change') setOptionName(el.dataset.optionname, el.value);
         return;
       }
       // W142: customer/claim/top-level state inputs
@@ -4459,7 +4464,7 @@
       estimate.quoteOptions = pick.all.map((p, i) => {
         const diff = cents(p) - was;
         const total = base + diff + Math.round((customCents + diff) * rate) - taxNow;
-        return { n: i + 1, name: p.desc || '', picked: p === pick.picked, totalCents: total, diffCents: total - base };
+        return { n: i + 1, label: p.optionName || null, name: p.desc || '', picked: p === pick.picked, totalCents: total, diffCents: total - base };
       });
     }
     const opts = (state.optionalLines || []).filter((o) => o && !o.option && Math.round((Number(o.amount) || 0) * 100) > 0);
@@ -4506,7 +4511,20 @@
     const name = p.desc || 'Service';
     if (!p.option) return name;
     const o = _optionLines();
-    return o.others.length ? 'Option ' + (o.all.indexOf(p) + 1) + ': ' + name : name;
+    return o.others.length ? _optionLabel(p, o.all) + ': ' + name : name;
+  }
+  // "Option 2", or the rep's own name for it ("Wood windows").
+  const OPTION_NAME_MAX = 60;
+  function _optionLabel(p, all) { return p.optionName || 'Option ' + (all.indexOf(p) + 1); }
+  /** Name an option; blank goes back to "Option 1". True when changed. */
+  function setOptionName(code, name) {
+    const p = _optionLines().all.find((o) => o.code === code);
+    const next = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, OPTION_NAME_MAX);
+    if (!p || next === (p.optionName || '')) return false;
+    if (next) p.optionName = next; else delete p.optionName;
+    state._reopenedClean = false;
+    render();
+    return true;
   }
   /** Put another option in the total; the one that was in steps out. True when changed. */
   function pickOption(code) {
@@ -4588,16 +4606,28 @@
         const head = document.createElement('div');
         head.className = 'v2-opt-total';
         head.textContent = pick.others.length
-          ? 'Option ' + (pick.all.indexOf(pick.picked) + 1) + ' is in the total. The quote lists every option with its own total.'
+          ? _optionLabel(pick.picked, pick.all) + ' is in the total. The quote lists every option with its own total, deposit and balance.'
           : 'Option 1 is in the total. Add the next option the same way.';
         list.appendChild(head);
+        // Each option can carry the rep's own name; blank prints "Option 1", "Option 2".
+        if (pick.others.length) pick.all.forEach((o, i) => {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'v2-opt-label';
+          inp.maxLength = OPTION_NAME_MAX;
+          inp.value = o.optionName || '';
+          inp.placeholder = 'Name for option ' + (i + 1) + ' (blank = Option ' + (i + 1) + ')';
+          inp.dataset.optionname = o.code;
+          inp.setAttribute('aria-label', 'Name for option ' + (i + 1));
+          list.appendChild(inp);
+        });
       }
       pick.others.concat((state.optionalLines || []).filter((o) => o && !o.option)).forEach((o) => {
         const row = document.createElement('div');
         row.className = 'v2-opt-row';
         const name = document.createElement('span');
         name.className = 'v2-opt-name';
-        name.textContent = (o.option ? 'Option ' + (pick.all.indexOf(o) + 1) : 'Optional') + ': ' + (o.desc || '');
+        name.textContent = (o.option ? _optionLabel(o, pick.all) : 'Optional') + ': ' + (o.desc || '');
         const amt = document.createElement('span');
         amt.className = 'v2-opt-amt';
         amt.textContent = _fmtTotal(Number(o.amount) || 0);
@@ -4691,6 +4721,14 @@
     const plan = _depositPlanFor(estimate, state.claim, state.jobMode);
     estimate.depositPlan = plan;
     estimate.deposit = plan ? plan.depositCents / 100 : null;
+    // Every option says its own deposit and balance, from the same rule: a homeowner
+    // weighing two prices read only the picked one's terms (2026-12-31).
+    if (Array.isArray(estimate.quoteOptions)) {
+      estimate.quoteOptions = estimate.quoteOptions.map((o) => {
+        const own = !o ? null : o.picked ? plan : _depositPlanFor({ total: o.totalCents / 100, mode: estimate.mode }, state.claim, state.jobMode);
+        return Object.assign({}, o, { terms: (own && own.totalCents > 0 && own.summary) || null });
+      });
+    }
     return estimate;
   }
   // The builder's own deposit line, under the grand total: what the homeowner
@@ -7207,7 +7245,7 @@
     (estimate.lines || []).forEach((l) => {
       if (_ef && typeof _ef.isZeroLine === 'function' && _ef.isZeroLine(l)) return;
       workLineCount++;
-      const description = l.name || l.description || '';
+      const description = (_ef && _ef.scopeLineName) ? _ef.scopeLineName(estimate, l.name || l.description) : l.name || l.description || '';
       const category = l.category || '';
       if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
     });
@@ -7360,7 +7398,7 @@
       summary,
       stats,
       ...(picked ? { lineTable: { qty: picked.show.qty, unit: picked.show.unit, amount: picked.amounts,
-        rows: picked.rows.map((r) => ({ desc: r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
+        rows: picked.rows.map((r) => ({ desc: (_ef && _ef.scopeLineName) ? _ef.scopeLineName(estimate, r.desc) : r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
       tierList,
       totalPayLine,
       financeNote: (_payShown && _EF && _EF.financeNote) ? (_EF.financeNote() || null) : null,
@@ -7790,10 +7828,10 @@
       // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
       // estimate's O&P opt-out (null = the shop's usual pricing).
       optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
-        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {})),
+        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {}, o.optionName ? { optionName: String(o.optionName) } : {})),
       // Options (2026-12-26): which line is the picked one, and every option with
       // the total it makes, for the papers. Always written: null clears old ones.
-      optionPicked: (() => { const p = _optionLines().picked; return p ? { code: String(p.code), option: p.option, desc: String(p.desc || '') } : null; })(),
+      optionPicked: (() => { const p = _optionLines().picked; return p ? Object.assign({ code: String(p.code), option: p.option, desc: String(p.desc || '') }, p.optionName ? { optionName: String(p.optionName) } : {}) : null; })(),
       quoteOptions: estimate.quoteOptions || null,
       // What the flat-price lines cost the company. Internal, like the cost split
       // on the rows: kept off the rows themselves, so nothing that prints a line has it.
@@ -8131,17 +8169,18 @@
     // and the next save loses the fee + understates grandTotal/deposit.
     const lineCosts = _lineCostMap(doc.lineCosts), picked = doc.optionPicked || {};
     const extras = (code) => (lineCosts[code] ? { cost: lineCosts[code] } : {});
+    const _optionNameOf = (o) => (o.optionName ? { optionName: String(o.optionName) } : {});
     state.passThru = (doc.rows || [])
       .filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => Object.assign({ code: r.code, desc: r.desc,
         amount: Number(r.total) || Number(r.unitPrice) || 0,
         source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }, extras(r.code),
       // The row says "Option 1: …"; the line itself keeps the rep's own words.
-      picked.code === r.code && picked.option > 0 ? { option: picked.option, desc: picked.desc } : {}));
+      picked.code === r.code && picked.option > 0 ? Object.assign({ option: picked.option, desc: picked.desc }, _optionNameOf(picked)) : {}));
     // J-021: optional add-ons and this estimate's O&P opt-out.
     state.optionalLines = (Array.isArray(doc.optionalLines) ? doc.optionalLines : [])
       .filter((o) => o && o.code && Number(o.amount) > 0)
-      .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }, o.option > 0 ? { option: o.option } : {}, extras(o.code)));
+      .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }, o.option > 0 ? Object.assign({ option: o.option }, _optionNameOf(o)) : {}, extras(o.code)));
     state.ohpOn = (doc.ohpOn === true || doc.ohpOn === false) ? doc.ohpOn : null;
     // A doc that carries the older taxOn:false (a job template's quote) reopens with no tax.
     if (doc.taxOn === false && doc.noSalesTax !== true) state.noSalesTax = true;
@@ -10473,6 +10512,7 @@
     addCustomLine,
     removeOptionalLine,
     pickOption,
+    setOptionName,
     setOptIn,
     finalize,
     save,

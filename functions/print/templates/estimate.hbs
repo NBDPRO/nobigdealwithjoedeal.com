@@ -26,7 +26,7 @@
       "25% at contract signing" on every server Retail Quote.
     priceRows[]: { name, value }, priceNote (optional, a per-square package with add-ons accepted online)
     lineTable (optional, in place of lines): { qty, unit, amount, rows[]: { desc, qty?, rate?, amount?, sum? } }
-    options: { note, rows[]: { name, value, picked, tag } } (optional, "Option 1 or Option 2")
+    options: { note, rows[]: { name, value, picked, tag, terms } } (optional, "Option 1 or Option 2")
     photos[]: { url } (optional, the photos picked for this estimate)
     coverNote (optional, the approved note to the homeowner, under the summary)
     notes (optional, free-form pre-signature paragraph)
@@ -255,9 +255,10 @@
   <h2>Your Options</h2>
   <div class="kv-grid">
     {{#each options.rows}}
-    <div class="kv">
+    <div class="kv{{#if this.terms}} span-2{{/if}}">
       <div class="kv-label">{{this.value}}{{#if this.tag}} · in this estimate{{/if}}</div>
       <div class="kv-value">{{this.name}}</div>
+      {{#if this.terms}}<div style="line-height:1.5;">{{this.terms}}</div>{{/if}}
     </div>
     {{/each}}
   </div>

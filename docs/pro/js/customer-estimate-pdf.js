@@ -114,6 +114,9 @@
     return String((e.type === 'quick_quote' && e.quickQuote && e.quickQuote.number) || e.estimateNumber || e.number || '').trim() || String(e.id || '').slice(0, 8).toUpperCase();
   }
 
+  // The rep's own name for an option, or "Option 2" (estimate-v2-ui.js quoteOptions).
+  function optionLabel(o) { return o.label || 'Option ' + o.n; }
+
   function dayOf(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
     if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
@@ -241,6 +244,9 @@
 
     // The lines, each description in full
     var printed = printedLines(est, o), list = printed.list, show = printed.show;
+    // The picked option's words are printed under Your Options, once.
+    var opts0 = Array.isArray(est.quoteOptions) && est.quoteOptions.length > 1 ? est.quoteOptions.filter(function (c) { return c && c.picked; })[0] : null;
+    if (opts0) list = list.map(function (r) { return r.desc === optionLabel(opts0) + ': ' + opts0.name ? Object.assign({}, r, { desc: optionLabel(opts0) + ' (described under Your Options)' }) : r; });
     function table(list, show) {
       var COL = { qty: show.rate || !quote ? 139 : 165, rate: 168, desc: show.rate || (show.qty && !quote) ? 104 : show.qty ? 126 : 150 };
       var head = function () {
@@ -292,14 +298,15 @@
       type(11, P.primary, true); pdf.text('Your Options', LEFT, y); y += 6;
       choices.forEach(function (c) {
         type(9, INK, c.picked);
-        var name = pdf.splitTextToSize('Option ' + c.n + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
+        var name = pdf.splitTextToSize(optionLabel(c) + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
         room(Math.min(name.length * LINE_H, BOTTOM - TOP - 10));
         type(9, INK, c.picked);
         pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
         name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
+        if (c.terms) para(c.terms, 9, [60, 60, 60], 140, LINE_H);
         y += 1.6;
       });
-      para('This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
+      para('This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
       y += 2;
     }
 

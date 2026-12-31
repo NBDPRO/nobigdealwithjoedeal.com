@@ -1243,15 +1243,27 @@ ${footer}
   // cards, where each package has its own total, the difference instead. null
   // when there is nothing to choose, so every other quote prints as it did.
   // The itemized insurance copy never calls this.
+  function optionLabel(o) { return o.label || 'Option ' + o.n; }
+  // The picked option's words are under Your Options, so the scope list above
+  // points there instead of printing a long description twice (2026-12-31).
+  function scopeLineName(estimate, name) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.length > 1 && list.find(o => o && o.picked);
+    return on && name === optionLabel(on) + ': ' + on.name ? optionLabel(on) + ' (described under Your Options)' : (name || '');
+  }
   function optionRows(estimate, withPackages) {
     const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
     const on = list.find(o => o && o.picked);
     if (!on || list.length < 2) return null;
     const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    // Beside package cards each option is a difference, and each card says its own deposit.
+    const terms = (o) => (!withPackages && o.terms) || '';
     return {
-      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      note: 'This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.'
+        + (list.every(terms) ? ' The payment terms below are for ' + optionLabel(on) + '. Each option above has its own.' : ''),
       rows: list.map(o => ({
-        name: 'Option ' + o.n + ': ' + o.name,
+        name: optionLabel(o) + ': ' + o.name,
+        terms: terms(o),
         value: !withPackages ? 'Total ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
         picked: !!o.picked,
@@ -1269,12 +1281,12 @@ ${footer}
         <tbody>
           ${o.rows.map(r => `
           <tr>
-            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
-            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}${r.terms ? `<div class="opt-terms">${escapeHtml(r.terms)}</div>` : ''}</td>
+            <td class="num opt-total"><strong>${escapeHtml(r.value)}</strong></td>
           </tr>`).join('')}
         </tbody>
       </table>
-      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
+      <style>.opt-total{white-space:nowrap;}.opt-terms{font-size:12px;color:#444;margin-top:4px;}.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
     `;
   }
 
@@ -1318,7 +1330,7 @@ ${footer}
   // The lines with the numbers the rep chose to show (meta.customerLines, estimate-line-view.js). A number that is
   // off is not in the rows, so its column is not here either. '' when no line carries a number: the list of names
   // below is that paper.
-  function lineTableHtml(picked) {
+  function lineTableHtml(picked, estimate) {
     if (!picked || !picked.numbers) return '';
     const s = picked.show, col = (on, v) => on ? `<td class="num">${escapeHtml(v || '')}</td>` : '';
     const amt = picked.amounts;
@@ -1328,7 +1340,7 @@ ${footer}
         <tbody>
           ${picked.rows.map(r => `
           <tr${r.k === 'line' ? '' : ' class="cat-subtotal"'}>
-            <td>${escapeHtml(r.desc)}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
+            <td>${escapeHtml(scopeLineName(estimate, r.desc))}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
           </tr>`).join('')}
         </tbody>
       </table>
@@ -1368,9 +1380,11 @@ ${footer}
       lines.forEach(l => {
         if (!l.name || seen.has(l.name) || isZeroLine(l)) return;
         seen.add(l.name);
-        bullets.push({ cat: catDef.label, name: l.name, note: l.repNote || '' });
+        bullets.push({ cat: catDef.label, name: scopeLineName(estimate, l.name), note: l.repNote || '' });
       });
     });
+    // Two narrow columns suit product names, not the rep's own sentences.
+    const scopeCols = bullets.some(b => b.name.length > 90) ? '1fr' : '1fr 1fr';
 
     const bulletHtml = bullets.map(b =>
       `<li><span style="font-size:10px;color:#999;text-transform:uppercase;letter-spacing:.1em;">${escapeHtml(b.cat)}</span><br>
@@ -1540,7 +1554,7 @@ ${footer}
       <p style="font-size:11px;color:#666;margin-bottom:12px;">
         This estimate includes everything listed below — no hidden charges.
       </p>
-      ${lineTableHtml(meta.customerLines) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${lineTableHtml(meta.customerLines, estimate) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:${scopeCols};gap:10px;">
         ${bulletHtml}
       </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
@@ -1915,7 +1929,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
-    optionRows,
+    optionRows, optionLabel, scopeLineName,
     packagePriceRows,
     PACKAGE_PRICE_NOTE,
     openInNewWindow,
