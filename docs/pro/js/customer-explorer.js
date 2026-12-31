@@ -101,7 +101,7 @@
     return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: +m[1] === new Date().getFullYear() ? undefined : 'numeric' }) : String(t || '');
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, alsoIn: alsoIn, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, alsoIn: alsoIn, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText, dayText: dayText };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDCustomerExplorer) return;
 
   var w = window, d = document, root = d.documentElement;
