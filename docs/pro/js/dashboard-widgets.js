@@ -29,7 +29,7 @@
 // canonical reader (customer-estimate-rows.js, loaded on this page) with a
 // fallback that mirrors its numFrom so a missing script degrades to the same
 // answer rather than to zero.
-const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e) || '';   // "$9,000 or $1,200" while it waits for a pick
+const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e);   // "$9,000 or $1,200" while it waits for a pick
 function _estVal(e) {
   const api = window.NBDCustomerEstimateRows;
   if (api && typeof api.estimateValue === 'function') return api.estimateValue(e);
@@ -232,7 +232,7 @@ function renderEstimatesList(ests) {
               + '<span class="est-date">' + esc(formatDate(e.createdAt || e.updatedAt)) + '</span>'
             + '</div>'
           + '</div>'
-          + '<div class="est-card-total">' + (_pickPrices(e) ? esc(_pickPrices(e)) : '$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 })) + '</div>'
+          + '<div class="est-card-total">' + esc(_pickPrices(e) || '$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 })) + '</div>'
         + '</div>'
         + '<div class="est-card-actions">'
           + '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>'

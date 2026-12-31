@@ -2305,7 +2305,7 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.note) : ''}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.open ? 'Waiting on their pick' : 'Picked: ' + (pickInfo.name || '')) : ''}</div>
             ${(() => {
               // The valid-through date prints once (J-006 SWP-018): the record
               // flags line under the date shows it, with "(expired)" when past,
