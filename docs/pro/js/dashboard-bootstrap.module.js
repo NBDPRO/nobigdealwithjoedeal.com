@@ -910,7 +910,7 @@
     const estimates = (window._estimates || []).filter(e => e && (e.leadId === leadId || e.customerId === leadId));
     const photoBag = (window._photoCache && window._photoCache[leadId]) || [];
     // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js): the next one is used.
-    const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.pickState?.(e)?.open) || null;
+    const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.openPrices?.(e)) || null;
     // Job Template estimates (2026-09-25) carry a job-type warranty and no
     // tier; null for every other estimate, which keeps its tier wording.
     const _rowsApi = window.NBDCustomerEstimateRows;
@@ -4838,7 +4838,7 @@
       ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents', 'jobLock']
         .forEach((k) => { delete copy[k]; });
       // A quote with two options copies as two options: no pick, no price, never sent (asCopy). Not loaded: no copy is made.
-      if (window.NBDCustomerEstimateRows?.pickState?.(copy)) {
+      if (copy.quickQuote?.twoOptions) {
         await window.ScriptLoader.load('/pro/js/two-option-logic.js?v=1');
         window.NBDTwoOptions.asCopy(copy);
       }
