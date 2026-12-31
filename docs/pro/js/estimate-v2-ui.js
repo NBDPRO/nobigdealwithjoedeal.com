@@ -4754,7 +4754,7 @@
       const words = String(set.workmanshipText || ''), off = set.workmanshipYears != null && words ? R.warrantyConflict(set.workmanshipYears, words) : null;
       if (words && set.workmanshipYears === 0) say(who + 'years is 0, so your warranty words do not print.');
       else if (off != null) say(who + 'your warranty words say ' + yearsOf(off) + ', but the years box says ' + set.workmanshipYears + '. Until they match, every paper ' + prints + '.');
-      if (/life[\s-]*time/i.test(words)) say(who + 'your warranty words say "lifetime". The company rule is a written number of years.');
+      if (/life[\s-]*time/i.test(words)) say(who + 'your words say "lifetime". The company rule is a written number of years.');
       const said = [];
       String(desc || '').replace(/\b(\d{1,2})[\s-]*(?:year|yr)s?\b[^.;]{0,40}\b(?:workmanship|labor)\b|\b(?:workmanship|labor)\b[^.;]{0,40}?\b(\d{1,2})[\s-]*(?:year|yr)s?\b/gi, (m, a, b) => { said.push(Number(a || b)); return m; });
       const other = said.filter((y) => !w || y !== w.years)[0];
