@@ -205,6 +205,8 @@
       '</div>';
     // The guided roof check list (js/roof-check-photos.js), only there with its flag on.
     if (window.NBDRoofCheck) html += window.NBDRoofCheck.card(_leadId);
+    // Walkthrough videos (js/job-clips.js), only there with its flag on.
+    if (window.NBDJobClips) html += window.NBDJobClips.card(_leadId);
 
     // 3. Tag filters — only tags actually present, so the row can't lie.
     var present = {};
@@ -242,6 +244,7 @@
             return '<button type="button" class="cph-tile' + (_openPhotoId === p.id ? ' on' : '') + '" data-cph-act="open" data-cph-id="' + esc(p.id) + '" aria-label="Photo">' +
               (u ? '<img loading="lazy" src="' + esc(u) + '" alt="">' : '') +
               (isCover ? '<span class="cph-tile-star">★</span>' : '') +
+              (p.source === 'crew_link' ? '<span class="crew-tag">Crew</span>' : '') +
               '</button>';
           }).join('') + '</div></div>';
       }).join('');
@@ -263,7 +266,8 @@
             '<div class="cph-desc' + (sel.description ? '' : ' empty') + '">' +
               esc(sel.description || 'No description') + '</div>' +
             '<div class="cph-meta">' + esc(dayLabel(photoTime(sel))) +
-              (sel.quality ? ' · ' + esc(sel.quality) : '') + '</div>' +
+              (sel.quality ? ' · ' + esc(sel.quality) : '') +
+              (sel.source === 'crew_link' ? ' · From the crew' + (sel.crewName ? ': ' + esc(sel.crewName) : '') : '') + '</div>' +
             '<div class="cph-tags">' +
               QUICK_TAGS.map(function (t) {
                 var on = selTags.indexOf(t) !== -1;
