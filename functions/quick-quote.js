@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
+const JOBS = require('./jobs-logic');
 const { flagForUid } = require('./doc-evidence');
 const { costCapCents } = require('./card-cost');
 
@@ -136,11 +137,23 @@ async function loadContext(deps, decoded, quoteId) {
   if (tenantKey && tenantKey !== QQ.NBD_OWNER_UID) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
-  // Kentucky insurance is read from the LEAD on the server, never from what
-  // the browser saved (ky-insurance-law.js, the same test the contract uses).
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
   const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
-  return { quote, lead, tenantKey, profile, kyInsurance, feeCap };
+  return { quote, lead, tenantKey, profile, feeCap, ...(await payerOf(deps, quote.leadId, lead)) };
+}
+
+/**
+ * Insurance is read on the server from the customer's record and their jobs,
+ * never from what the browser saved. Jobs that cannot be read stop the quote:
+ * no cash terms go out on a guess.
+ */
+async function payerOf(deps, leadId, lead) {
+  let jobs = null;
+  try { jobs = (await deps.db.collection(`leads/${leadId}/jobs`).get()).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {
+    deps.logger.warn('quickQuote jobs_unread', { err: e && e.message });
+  }
+  const kind = QQ.customerKind(lead, jobs, deps.KyLaw, JOBS.isOpen);
+  if (kind.unread) throw new QuoteError(503, 'jobs_unread', 'This customer\u2019s jobs could not be checked for insurance, so nothing was made. Try again.');
+  return { kyInsurance: kind.ky, insurance: kind.insurance };
 }
 
 async function loadPhotos(deps, ctx) {
@@ -168,6 +181,7 @@ async function loadPhotos(deps, ctx) {
 function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
+  input.insurance = ctx.insurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
@@ -237,6 +251,7 @@ async function actionPreview(deps, decoded, body) {
     totals: model.totals,
     terms: model.terms,
     kyInsurance: ctx.kyInsurance,
+    insurance: ctx.insurance,
     linkChoices: choices,
     linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
@@ -366,7 +381,7 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, payerOf, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.

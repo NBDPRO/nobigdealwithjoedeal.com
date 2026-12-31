@@ -34,7 +34,7 @@ const saved = (over) => Object.assign({ id: 'abc123def456' }, QQ.toEstimateRecor
 
 function print(est, opts) {
   const pdf = new jsPDF('p', 'mm', 'letter');
-  PDF.draw(pdf, est, Object.assign({ lead: LEAD, brand: NBD, rows: CR, quickQuote: QQ, jurisdiction: LAW }, opts));
+  PDF.draw(pdf, est, Object.assign({ lead: LEAD, brand: NBD, rows: CR, quickQuote: QQ, jurisdiction: LAW, jobs: [] }, opts));
   const raw = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
   const words = [...raw.matchAll(/([\d.]+) ([\d.]+) Td\s*\n?\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), s: m[3].replace(/\\([()\\])/g, '$1') }));
   return { words, all: words.map((w) => w.s).join('\n'), flat: words.map((w) => w.s).join(' ').replace(/\s+/g, ' '), pages: pdf.getNumberOfPages() };
