@@ -289,12 +289,12 @@ IDS.forEach((id) => {
   ok('the edited template still sells at its price', total(w, 'jt_rr_patch_1sq') === PRICE.jt_rr_patch_1sq);
 
   // Company prices: a box for each, only with the switch on.
-  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-900[12]$/.test(l.key)); };   // eslint-disable-line no-new-func
+  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-900[12]$/.test(l.key) && IDS.some((id) => l.key.indexOf(key(id, 900)) === 0)); };   // eslint-disable-line no-new-func
   const on = boxes(boot());
   ok('Company prices has a box for the job and one for each extra, on each of the twelve', on.length === 24 && IDS.every((id) => [9001, 9002].every((n) => on.some((l) => l.key === key(id, n) && l.preset === null))), on.length);
   ok('and none with the switch off', boxes(boot({ on: false })).length === 0);
 }
-ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/900[12]|size: 320|\b240\b|0\.005|\b100\b/g, '')));
+ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/900[123]|size: 320|\b240\b|0\.005|\b100\b/g, '')));
 
 console.log('\nrepair-prices: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

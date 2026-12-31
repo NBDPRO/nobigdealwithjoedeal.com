@@ -51,4 +51,28 @@ hangers, 50 ft of guard reset, one skylight reflash, one chimney reflash, 80 ft 
 1. The company's own prices are typed in Company prices (or none: then nothing changes).
 2. A rep knows that a smaller job asks for a price. Quick Proposal shows "Needs a price" for it.
 
-Tests: `tests/repair-prices-2026-12-30.test.js` (invented prices).
+## Added 2026-12-31: a new skylight, two roof checks and the two Alu-Rex guards
+
+All three stay off until the company turns its switch on and types its own prices. New quotes only.
+
+- **New skylight** (`jt_lf_skylight_replace_curb`, flag `repairJobPrices`): the job's price plus the company's own rate on
+  what the skylight costs it (line 9003, "Added for each $1 the new skylight costs you"), rounded up to the shop's step.
+  The rep types that cost in "Your cost $" on the skylight's line. The customer sees one price, never the cost or the
+  rate. No cost typed, or two skylights: it stops and asks. Both prices blank, or one of them: as before. The cost
+  counts in the margin.
+- **Two roof checks** (`jt_se_storm_inspection`, `jt_mt_roof_certification`, same flag): 0 saved as the job's price means
+  no charge, on cash and insurance work. The customer's line ends "(no charge)". No minimum and no crew day-rate check
+  apply to it, and beside another job it never makes that job's trip free or raises its minimum. Blank = as before. To
+  charge one customer, type the price on its last line.
+- **A full roof beside a skylight or chimney job** no longer charges the flashing that job already does. Other skylights
+  and chimneys on the roof are still charged. Only while the switch is on.
+- **T-Rex and Double Pro in the Upgrades list** (flag `gutterSubPlusV2`): on new gutters they take the place of the
+  one-price Alu-Rex guard, at the company's own prices under Full gutter jobs, with the warranty words that job uses. No
+  price saved = not offered. Gutters already on the house keep the guard made for them, at its price. A job the hired
+  gutter crew hangs keeps the guards on its own lines. Alu-Rex's On/Off and installer name in Upgrade prices cover both.
+  The deal page used to cut a warranty at 240 letters, which would have dropped the T-Rex's limits; it now keeps 800.
+
+Quick Proposal has no box for the skylight's cost, so a new skylight there shows "Needs a price".
+
+Tests: `tests/repair-prices-2026-12-30.test.js`, `tests/job-prices-more-2026-12-31.test.js` and
+`tests/gutter-sub-plus-2026-12-30.test.js` (invented prices).
