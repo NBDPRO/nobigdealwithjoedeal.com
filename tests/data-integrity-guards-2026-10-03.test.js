@@ -257,7 +257,7 @@ function makeDb() {
     ok('won and marked invoiced outside the CRM → no offer (2026-12-12)', r.ret === false && r.toasts.length === 0);
   }
   ok('moveCard offers it after a commit that entered a won stage',
-    /const \{ historyEvent, enteredWon \} = await commitStageChange\(/.test(CP) && /if \(enteredWon\) _offerInvoiceOnWin\(lead\);/.test(CP));
+    /const \{ historyEvent, enteredWon, queued \} = await commitStageChange\(/.test(CP) && /if \(enteredWon\) _offerInvoiceOnWin\(lead\);/.test(CP));
 
   console.log('\n1d. CSV import / new won lead — covered in csv-import-stage-customerid + edit-lead-stage-write tests');
 
