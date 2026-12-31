@@ -484,6 +484,8 @@
       _cp.orders = await loadOrders(id, _cp.lead);
     }
     renderPanel();
+    // Flood zone and city permits on a tap (flag propertyFacts): nothing loads with it off.
+    if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
     // A supplier's bills beside what was ordered: that file draws itself.
     if (window.NBDFlags?.enabled('supplierBillCheck')) window.ScriptLoader.load('/pro/js/supplier-bills.js?v=1');
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
