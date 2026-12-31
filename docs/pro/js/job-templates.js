@@ -356,12 +356,23 @@
     customs.forEach(t => {
       if (t && t.id && !seen[t.id]) merged.push(withUsage(customById[t.id]));
     });
-    return merged;
+    // Full gutter jobs while their switch is on (gutter-sub-plus.js): both sizes,
+    // elbows, a downspout count and the guards, on a copy. Off = as shipped.
+    const GSP = window.NBDGutterSubPlus;
+    return GSP && GSP.on() ? merged.map(t => GSP.dress(t, merged)) : merged;
   }
 
   function get(id) {
     if (!id) return null;
-    return list().find(t => t.id === id) || null;
+    const t = list().find(x => x.id === id) || null, R = window.NBDRepairPrices;
+    // A repair sold at one price for the whole job (repair-prices.js), while its switch is on.
+    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t), jobPrice(t, R.MORE)) : t;
+  }
+
+  // The company's own whole-job price for a repair, or its price for each extra (slot), or null (repair-prices.js).
+  function jobPrice(tpl, slot) {
+    const cc = window.NBDCatalogCosts;
+    return cc && typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, slot || window.NBDRepairPrices.SLOT))) : null;
   }
 
   // This login's own saved copy, or null. For the owner it is the draft.
@@ -525,8 +536,10 @@
     // list() copies that carry them).
     delete clean.useCount;
     delete clean.lastUsedAt;
+    if (window.NBDGutterSubPlus) window.NBDGutterSubPlus.undress(clean);
     keepStarts(clean, clean);
     if (!clean.id) clean.id = genId(clean.name);
+    if (window.NBDRepairPrices) window.NBDRepairPrices.strip(clean);
     // COST DATA NEVER LANDS IN THE TEMPLATE DOC (2026-08-18). Templates are
     // uid-scoped (users/{uid}/jobTemplates); costs are company-scoped
     // (catalogCosts/{companyId}.jtCosts) because a buy price is tenant-wide
@@ -857,7 +870,8 @@
   // changes its prices later never moves an estimate it already saved.
   function fixedRetailTagOf(line) {
     const v = line ? retailOrNull(line.fixedRetail) : null;
-    return v != null ? { fixedRetail: v } : {};
+    // A part of a whole-job repair (repair-prices.js) also keeps which repair it is in.
+    return v != null ? Object.assign({ fixedRetail: v }, line.inRepair ? { inRepair: line.inRepair } : {}) : {};
   }
 
   function retailOrNull(v) {
@@ -1159,6 +1173,29 @@
     return arr.map(s => (typeof s === 'string' ? { templateId: s } : s)).filter(s => s && s.templateId);
   }
 
+  // Repairs sold at one price for the whole job (repair-prices.js), worked out over
+  // everything picked before any line is made. null with the switch off.
+  function repairPlan(picks, opts) {
+    const R = window.NBDRepairPrices, X = window.NBD_XACT_CATALOG;
+    if (!R || !R.on()) return null;
+    const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
+    return R.plan(picks, {
+      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: t => jobPrice(t), more: t => jobPrice(t, R.MORE), step: Number(shopLineItemSettings().roundTo) || 25, packaged: perSqPriced,
+      choice: (p, i) => itemChoice(p.itemChoices, i),
+      included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
+      starts: (t, i) => startsIncluded(t, t.items[i]),
+      qty: (t, i, ch) => {
+        const it = t.items[i];
+        if (ch && ch.qty != null) return Number(ch.qty);
+        const q = measuredQty(it, t.measurements, opts);
+        return q != null ? q : retailOrNull(it.custom ? it.custom.qty : it.qty);
+      },
+      code: (t, p, i, ch) => quotedCode(t, p, t.items[i], ch, opts),
+      name: code => ((X && X.find && X.find(code)) || {}).name || code,
+      once: code => !!SINGLETON_CODES[code]
+    });
+  }
+
   // ─── Tier + workmanship warranty (2026-09-25) ───────────────────────
   // Good/Better/Best priced nothing on any template: tier reaches price only
   // through EstimateLogic.resolveMaterial(materialId, tier), and no template
@@ -1359,7 +1396,11 @@
     if (!t || (t.mode && t.mode !== 'cash')) return off;
     const rates = crewRates();
     if (!rates) return off;
-    const tpls = Array.isArray(tplsIn) ? tplsIn : ((resolved.sourceTemplates || []).map(get).filter(Boolean));
+    // A full gutter job is hung by a hired crew at its own rate, already in the line
+    // costs: no crew of the company's goes out for it (J-133).
+    const hired = resolved.gutterSubPlus || { templates: [], costCents: 0 };
+    const tpls = (Array.isArray(tplsIn) ? tplsIn : ((resolved.sourceTemplates || []).map(get).filter(Boolean)))
+      .filter(tp => hired.templates.indexOf(tp.id) === -1);
     if (!tpls.length) return off;
     let crew = 1, days = 0, short = true;
     tpls.forEach(tp => {
@@ -1376,8 +1417,8 @@
     // internal.materialCost is what the company pays; materialCost is what the price is built on.
     const paid = t.internal && t.internal.materialCost != null ? t.internal.materialCost : t.materialCost;
     const matCents = Math.max(0, Math.round(Number(paid || 0) * 100));
-    const labCents = Math.max(0, Math.round(Number(t.laborCost || 0) * 100));
-    const costCents = matCents + Math.max(labCents, crewCostCents);
+    const labCents = Math.max(0, Math.round(Number(t.laborCost || 0) * 100) - hired.costCents);
+    const costCents = matCents + hired.costCents + Math.max(labCents, crewCostCents);
     const MF = (typeof window !== 'undefined') && window.NBDMarginFloor;
     let floorPct = null;
     try { const st = MF && typeof MF.settingsNow === 'function' ? MF.settingsNow() : null; if (st && st.on) floorPct = st.floorPct; } catch (_) { floorPct = null; }
@@ -1443,6 +1484,7 @@
     if (v == null) return;
     line.fixedRetail = v;
     line.costUnset = false;
+    if (choice.inRepair) line.inRepair = choice.inRepair;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
   }
 
@@ -1526,10 +1568,37 @@
     line.costUnset = false;
   }
 
+  // Full gutter jobs at the company's own all-in prices (J-133, gutter-sub-plus.js),
+  // worked out over everything picked before any line is made, so the order of the
+  // picks never moves the total. null with the switch off and when no such job is
+  // picked. An insurance scope keeps its own lines and prices.
+  function gutterPlan(sel, tplOf, opts) {
+    const GSP = window.NBDGutterSubPlus;
+    if (!GSP || !GSP.on()) return null;
+    const up = ((window._companyProfile && window._companyProfile.pricing) || {}).upgradePrices || {}, mesh = up.leafblaster_pro_micromesh;
+    return GSP.plan(sel.map(e => {
+      const tpl = tplOf(e.templateId) || { items: [] };
+      const choice = i => itemChoice(e.itemChoices, i);
+      return { tpl, choice, included: i => i !== -1 && lineIncluded(tpl, tpl.items[i], choice(i)),
+        picked: i => pickBrandCode(tpl.items[i], choice(i)), measured: i => measuredQty(tpl.items[i], tpl.measurements, opts) };
+    }), { itemized: (opts.jobMode || 'cash') !== 'cash', stories: (opts.measurements || {}).stories, mesh: mesh && Number(mesh.cents) > 0 ? Number(mesh.cents) / 100 : null });
+  }
+  // A line the plan priced or could not price. false = leave the line as it is.
+  function planLine(line, act) {
+    if (!act || !(act.unset || act.price != null)) return false;
+    if (!act.keepCost) { line.materialCost = 0; line.laborCost = act.unset ? 0 : act.cost; }
+    line.costUnset = act.unset === true;
+    line.fixedRetail = act.unset ? null : 0;
+    if (act.unset) return true;
+    line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');   // prints "Included"
+    return true;
+  }
+
   function resolveSelection(selection, opts) {
     opts = opts || {};
-    const sel = normalizeSelection(selection);
-    const warnings = [];
+    const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
+    const sel = repairs ? repairs.picks : picks;
+    const warnings = repairs ? repairs.warnings.slice() : [];
     // Custom items this tenant has no cost book entry for. Surfaced as ONE
     // warning at the end rather than N — job-templates-ui.js truncates the
     // warning list to ~3 lines, and "12 items need a cost" is the actionable
@@ -1556,8 +1625,9 @@
     const garageAsk = garageBesideHouse(sel.map(e => tplOf(e.templateId)).filter(Boolean));
     const garageSized = garageAsk && Number((opts.measurements || {}).garageSqft) > 0;
     let garageM = null;
+    const subPlus = gutterPlan(sel, tplOf, opts);
 
-    sel.forEach(entry => {
+    sel.forEach((entry, pickNo) => {
       // opts.draftTemplate: the template open in the editor, priced before it
       // is saved (2026-12-13 gutter review, bug 5). Same id → the draft wins.
       const tpl = (opts.draftTemplate && opts.draftTemplate.id === entry.templateId)
@@ -1588,20 +1658,24 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = templateMin(tpl);
+      const acts = subPlus ? subPlus.at[pickNo] : null;
+      const tplMin = acts && acts.noMin ? NaN : templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
+      if (subPlus) lineItems.push(...subPlus.lines.filter(l => l.forPick === pickNo));
 
-      const gutters = perSqOn ? gutterRates(tpl, entry.itemChoices,
+      const gutters = perSqOn && !(subPlus && subPlus.jobs.some(j => j.n === pickNo)) ? gutterRates(tpl, entry.itemChoices,
         (opts.measurements && opts.measurements.stories) || measurements.stories) : null;
       let resized = null; // first line that followed a measurement: its size before and after
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (!lineIncluded(tpl, item, choice)) return;
+        const act = acts ? acts.items[i] : null;
+        if (act && act.skip) return;
+        if (!act && !lineIncluded(tpl, item, choice)) return;
         // A typed line quantity wins over the measurement.
-        const measured = (choice && choice.qty != null) ? null
+        const measured = act && act.qty != null ? act.qty : (choice && choice.qty != null) ? null
           : gm ? measuredQty(item, gm, { measurements: gm, measTyped: { rawSqft: gm.rawSqft } }) : measuredQty(item, measurements, opts);
         const own = Number(item.custom ? item.custom.qty : item.qty);
         if (measured != null && !resized && own > 0) resized = { was: own, now: measured };
@@ -1611,7 +1685,7 @@
           const c = item.custom;
           if (!c.name) return;
           const line = customLineItem(c, tpl.id, itemSlot(item, i));
-          const qty = (choice && choice.qty != null) ? Number(choice.qty)
+          const qty = (choice && choice.qty != null && !(act && act.qty != null)) ? Number(choice.qty)
             : (measured != null ? measured : (c.qty != null ? Number(c.qty) : 1));
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
           // adders) starts at qty 0 and only joins the estimate once the rep
@@ -1633,6 +1707,8 @@
             line.costUnset = false;
             line.fixedRetail = null; // the typed price wins over a template fixed price
             warnings.push('Priced manually: ' + line.name);
+          } else if (planLine(line, act)) {
+            /* priced by the gutter plan */
           } else if (inPackage) {
             line.fixedRetail = 0;            // included in the roof package price
             line.includedInPackage = true;
@@ -1645,12 +1721,12 @@
         }
 
         if (!item.code) return;
-        const picked = quotedCode(tpl, entry, item, choice, opts);
+        const picked = (act && act.code) || quotedCode(tpl, entry, item, choice, opts);
         // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
         const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
         const code = permit ? permit.code : picked;
         if (permit) { permitAsk = true; if (noPermit) return; }
-        const rawQty = (choice && choice.qty != null) ? choice.qty
+        const rawQty = (choice && choice.qty != null && !(act && act.qty != null)) ? choice.qty
           : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
@@ -1709,6 +1785,8 @@
           line.laborCost = Number(choice.unitPriceOverride) || 0;
           line.fixedRetail = null; // the typed price wins over a catalog fixed price
           warnings.push('Priced manually: ' + (line.name || code));
+        } else if (planLine(line, act)) {
+          if (act.unset) unpricedLines.push(line.name || code);
         } else if (inPackage && base.sub !== 'decking') {
           // Decking is extra work the per-square rate does not cover (Joe,
           // 2026-12-21, J-052): Full Redeck cost the same as a plain reroof.
@@ -1729,9 +1807,22 @@
         usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
       }
     });
+    if (subPlus) {
+      subPlus.lines.filter(l => l.forPick == null).forEach(l => { lineItems.push(l); unpricedLines.push(l.name); });
+      warnings.push(...subPlus.warnings);
+      // The rep picked the other size: the template's own words follow.
+      subPlus.jobs.forEach(j => {
+        const w = printed[j.tpl.id] || j.tpl, size = t => window.NBDGutterSubPlus.sizeWords(t, j.run.size);
+        if (size(w.name) !== w.name || size(w.description) !== w.description) printed[j.tpl.id] = { name: size(w.name), description: size(w.description) };
+      });
+    }
 
     // The shop's own repair minimum (quick proposal): raises the floor, never lowers it.
     if (Number(opts.minJobCharge) > 0) minJobCharge = Math.max(minJobCharge || 0, Number(opts.minJobCharge));
+    if (repairs) {
+      repairs.finish(lineItems, unpricedLines);
+      if (repairs.only) minJobCharge = null;   // the job price is the price: no minimum on top
+    }
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);
@@ -1835,8 +1926,10 @@
       permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
-      roundTo: settings.roundTo,
+      roundTo: totals.roundTo || settings.roundTo,
       ratesNote,
+      // The full gutter jobs behind the gutter line, for the company's eyes, or absent.
+      ...(subPlus && subPlus.jobs.length ? { gutterSubPlus: { templates: subPlus.templates, costCents: subPlus.costCents || 0, rows: subPlus.rows } } : {}),
       // A house and a garage are picked: is the garage's own roof size still missing?
       garageOpen: garageAsk && !garageSized,
       garageRoof: garageM ? { sqft: Math.round(garageM.rawSqft), pitch: garageM.pitch,
@@ -2139,7 +2232,10 @@
     const U = upgradesApi();
     if (!U || !resolved || !resolved.totals) return [];
     const ctx = upgradeContext(resolved, up);
-    return U.offeredFor(ctx.templateIds, ctx, tenantUpgradeSettings().overrides);
+    const offers = U.offeredFor(ctx.templateIds, ctx, tenantUpgradeSettings().overrides);
+    // A full gutter job picks its size and its Alu-Rex guard on its own lines, at their own prices.
+    const own = resolved.gutterSubPlus && resolved.gutterSubPlus.templates.length;
+    return own ? offers.filter(o => o.id !== 'alurex' && o.id !== 'downspout_3x4_step_up') : offers;
   }
 
   function upgradePickList(up) {
@@ -2415,8 +2511,19 @@
    */
   function insertIntoV2(selection, opts) {
     opts = opts || {};
-    const sel = normalizeSelection(selection);
-    const warnings = [];
+    const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
+    const sel = repairs ? repairs.picks : picks;
+    const warnings = repairs ? repairs.warnings.slice() : [];
+    // The builder prices a line by its code, so a whole-job repair goes in as its one
+    // priced line, carrying the cost of the lines inside it.
+    const wholeJobs = ((repairs && repairs.jobs) || []).map(j => {
+      const inside = (resolveSelection([picks[j.n]], Object.assign({}, opts, { jobMode: 'cash' })).lines || [])
+        .filter(l => (l.tags || []).indexOf('in-roof-package') !== -1);
+      const sum = f => Math.round(inside.reduce((s, l) => s + (Number(l[f]) || 0), 0) * 100) / 100;
+      return { code: j.code, overrides: { qty: 1 }, savedCost: { name: j.name, materialCost: sum('materialTotal'), laborCost: sum('laborTotal'),
+        costUnset: j.ask, fixedRetail: j.ask ? null : j.price } };
+    });
+    if (wholeJobs.length) warnings.push('The whole-job price goes in as one line. For another size, change it in Job Templates and insert it again.');
     const groups = {};        // code → [fixedQty|null, ...]
     const groupOrder = [];
     let measurements = null;
@@ -2425,9 +2532,15 @@
     let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
+    const GSP = window.NBDGutterSubPlus, subPlusOn = !!GSP && GSP.on() && (opts.jobMode || 'cash') === 'cash';
     sel.forEach(entry => {
       const tpl = get(entry.templateId);
       if (!tpl) return;
+      // The builder has no all-in gutter price, so it would sell this job at starter prices.
+      if (subPlusOn && GSP.handles(tpl)) {
+        warnings.push(tpl.name + ' was not added: its price only works in Job Templates. Quote it there.');
+        return;
+      }
       usedIds.push(tpl.id);
       registerCustomItems(tpl);
       // Partial template measurements overlay in selection order; the
@@ -2444,12 +2557,13 @@
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
       (tpl.items || []).forEach((item, i) => {
-        if (!item) return;
+        if (!item || item.gsp) return;   // a full gutter job's own line: Job Templates prices it (gutter-sub-plus.js)
         const choice = itemChoice(entry.itemChoices, i);
         if (!lineIncluded(tpl, item, choice)) {
           if (item.optional) optionalLeftOff++;
           return;
         }
+        if (item.wholeJob || (choice && choice.flatPrice === 0)) return;   // in wholeJobs above, or inside its price
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
@@ -2464,6 +2578,7 @@
           code = quotedCode(tpl, entry, item, choice, opts);
           if (opts.permit === false && /^PRM RES-/.test(code)) return; // the town needs none
           qty = (choice && choice.qty != null) ? choice.qty
+            : item.gspWas ? (/^GTR DSP/.test(code) || measured == null ? item.gspWas.qty : measured)
             : (measured != null ? measured : (item.qty != null ? item.qty : null));
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
@@ -2494,7 +2609,7 @@
       }
       const auto = overrides.qty == null && autoCharge(code);
       return auto ? { code, overrides, auto: true } : { code, overrides };
-    });
+    }).concat(wholeJobs);
 
     if (anyPriceOverride) {
       warnings.push('price overrides do not carry into the builder — adjust there');

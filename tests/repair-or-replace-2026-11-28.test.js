@@ -7,7 +7,7 @@
  *     overrides (soft decking never reads "repair"; 20+ years worn across the
  *     roof reads "replace"; a young roof with one spot reads "repair"), the
  *     storm and leak notes, "nothing specific" dropping out next to a real
- *     sign, every result ending "An inspection confirms it.", and missing or
+ *     sign, every result ending "A Roof Check confirms it.", and missing or
  *     unknown answers refusing to score.
  *  2. The page (parsed, not regex-matched): five fieldsets with legends,
  *     native radio/checkbox inputs inside labels, an aria-live result region,
@@ -32,7 +32,7 @@ const run = (over) => RR.score(Object.assign({}, base, over));
 
 // ── 1. scoring ─────────────────────────────────────────────────────────────
 T.section('scoring');
-ok('the three leans have the agreed labels', RR.LEANS.repair === 'Likely a repair' && RR.LEANS.inspect === 'Worth an inspection to decide' && RR.LEANS.replace === 'Likely nearing replacement');
+ok('the three leans have the agreed labels', RR.LEANS.repair === 'Likely a repair' && RR.LEANS.inspect === 'Worth a Roof Check to decide' && RR.LEANS.replace === 'Likely nearing replacement');
 ok('thresholds: <=2 repair, >=6 replace', RR.REPAIR_MAX === 2 && RR.REPLACE_MIN === 6);
 
 const young = run({ age: 'under-10' });
@@ -49,9 +49,9 @@ for (const age of Object.keys(t.AGE)) for (const s of Object.keys(t.SIGNS)) for 
   for (const repairs of Object.keys(t.REPAIRS)) for (const stay of Object.keys(t.STAY)) {
     combos++;
     const r = RR.score({ age, signs: [s], spread, repairs, stay });
-    if (!RR.LEANS[r.lean] || r.confirm !== 'An inspection confirms it.' || !r.reasons.length) bad.push([age, s, spread, repairs, stay].join('/'));
+    if (!RR.LEANS[r.lean] || r.confirm !== 'A Roof Check confirms it.' || !r.reasons.length) bad.push([age, s, spread, repairs, stay].join('/'));
   }
-ok(`all ${combos} single-sign combinations score to a known lean with reasons and "An inspection confirms it."`, combos === 5 * 7 * 4 * 4 * 4 && bad.length === 0, bad.slice(0, 5));
+ok(`all ${combos} single-sign combinations score to a known lean with reasons and "A Roof Check confirms it."`, combos === 5 * 7 * 4 * 4 * 4 && bad.length === 0, bad.slice(0, 5));
 
 // boundaries: walk points across the thresholds with otherwise neutral answers
 const pts = (o) => run(o).points;
@@ -120,8 +120,8 @@ const ns = doc.$$('noscript').map((n) => n.$('style')).filter(Boolean)[0];
 ok('with JS off a noscript rule hides the form and the empty result', !!ns && ['#rr-form', '#rr-result'].every((sel) => /^none(!important)?$/.test((K.cssRule(ns.html, sel) || {}).display || '')));
 const guide = doc.byId('rr-guide-h') && doc.byId('rr-guide-h').parent;
 const guideText = guide ? guide.text : '';
-ok('the JS-off guide names all three leans', ['Likely a repair', 'Worth an inspection to decide', 'Likely nearing replacement'].every((l) => guide && guide.$$('h3').some((h) => h.text.trim() === l)));
-ok('the guide says an inspection confirms it and links /roof-health-report', /an inspection confirms it/i.test(guideText) && guide.$$('a').some((a) => a.attrs.href === '/roof-health-report'));
+ok('the JS-off guide names all three leans', ['Likely a repair', 'Worth a Roof Check to decide', 'Likely nearing replacement'].every((l) => guide && guide.$$('h3').some((h) => h.text.trim() === l)));
+ok('the guide says a Roof Check confirms it and links /roof-health-report', /a Roof Check confirms it/i.test(guideText) && guide.$$('a').some((a) => a.attrs.href === '/roof-health-report'));
 ok('canonical is /repair-or-replace', doc.$$('link').some((l) => l.attrs.rel === 'canonical' && l.attrs.href === 'https://nobigdealwithjoedeal.com/repair-or-replace'));
 const ld = doc.$$('script').filter((s) => s.attrs.type === 'application/ld+json').map((s) => { try { return JSON.parse(s.html); } catch (e) { return null; } });
 const webpage = ld.find((j) => j && j['@type'] === 'WebPage');
