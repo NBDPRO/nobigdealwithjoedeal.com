@@ -261,7 +261,7 @@
 
     const subject = `How did we do?${brandName() ? ' — ' + brandName() : ''}`;
     const text =
-      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal, Owner\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
+      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
 
     if (preview) return { subject, text };
     const words = opts && typeof opts.text === 'function' ? opts.text(text) : text;

@@ -1,0 +1,60 @@
+# Customer File Explorer (J-132)
+
+2026-12-30. Flag `customerFileExplorer`, off. A second look for the CRM's own customer page (`/pro/customer`), one
+folder or section at a time. Classic Scroll stays, and stays the default for everyone.
+
+Joe approved the mockup on Dec 30 and asked for the build as draft PRs, switched off. The design is in Drive
+(AI/Handoffs, `2026-12-30_J-132_JFK-to-CLAUDE_customer-file-explorer` and its specification). This note says how it is
+built and what is left.
+
+## What Joe chose
+
+1. Classic is the default for everyone; the choice is the person's and is remembered.
+2. Every job has the same standard folders, from code. Custom folders go under Documents.
+3. Calls, recordings and transcripts are internal. No share control anywhere.
+4. Folders are labels on records. No file moves, no migration, no bulk write.
+5. Everything is internal until someone shares it, one item at a time, after a question. Nothing sends itself.
+6. One shared photo set per job, with its own numbers (#3903). Internal numbers never leave.
+7. Combined packets come later.
+
+## How it works
+
+It is a way of showing the page, not a second page. Every panel stays where `customer.html` puts it, with the script
+that fills it. `customer-explorer.js` shows the blocks of the open section and hides the rest, so each Classic tool
+works here too, and a panel added later turns up in Overview by itself.
+
+| File | Does |
+|---|---|
+| `docs/pro/js/customer-phone-order.js` | fetches the switch with the flag on, or on a device last using it |
+| `docs/pro/js/customer-view-switch.js` | the switch, the saved choice, entering and leaving |
+| `docs/pro/js/customer-explorer.js` | the map of sections, the folders, the bar, Back and Forward, the phone drawer |
+| `docs/pro/css/customer-explorer.css` | the look, theme tokens only |
+
+- The choice is `userSettings/{uid}.customerViewMode` (`explorer`, or anything else for Classic). A device also keeps
+  `nbd_customer_view` so the page does not flash Classic first. Neither is tied to the dashboard's layouts, and a
+  company-locked dashboard layout does not change it.
+- The open section is in the address (`?folder=photos`).
+- `Element.prototype.scrollIntoView` is wrapped only while File Explorer is on: code that scrolls to a hidden section
+  opens it first. Leaving puts the browser's own back.
+- With the flag off nothing is fetched. Turning it off later puts Classic back at the next flags read.
+
+## The drafts
+
+1. **The switch and the frame.** Every existing section, one at a time, on desktop and phone.
+2. Documents as folders: Internal, Shared, Reports, Notes, with badges, a preview, All Files, Shared on Portal and
+   Needs Action.
+3. Custom folders under Documents and Move to folder. New Firestore location, with rules and rule tests.
+4. Photos as folders, sharing one at a time. Numbers only once #3903 is in.
+5. Calls with their recording, transcript, summary and promises; Transcripts; Recordings; the filtered timeline.
+6. Search, large jobs and the ten acceptance checks.
+
+## Checks
+
+- `tests/customer-file-explorer-2026-12-30.test.js`: the map against the real page, the address, the counts, the choice.
+- `tests/customer-file-explorer-ui-2026-12-30.test.js`: the real page on the sample account in Chromium, 1440 and 390
+  px, dark and light. It keeps its pictures as the `customer-file-explorer-screens` artifact.
+
+## To turn it on (Joe's call, not done)
+
+`feature_flags/{uid}` with `customerFileExplorer: true` for one person, or `feature_flags/_default` for everyone. Each
+person still starts in Classic.

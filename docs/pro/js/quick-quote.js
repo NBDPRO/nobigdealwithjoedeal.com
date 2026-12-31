@@ -609,7 +609,7 @@
     include.disabled = !link;
     if (link) {
       payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' on a debit card, ' + QQ.fmtCents(link.totalCents) + ' on a credit card' + (link.livemode ? '' : ' (Stripe test mode)')));
-    } else if (p.linkStale && !p.kyInsurance) {
+    } else if (p.linkStale && !p.kyInsurance && (p.linkChoices || []).length) {
       payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
     }
     if (p.kyInsurance) {
@@ -632,6 +632,8 @@
         openSend();
       }));
     }
+    // Ohio's 10% limit over $25,000, or no clear state (quick-quote.js limitText).
+    if (p.linkLimit && p.linkMode && p.linkMode.allowed && !p.kyInsurance) payBox.appendChild(el('div', 'ui-hint qq-warn', p.linkLimit));
     var incLbl = el('label', 'qq-check', 'Put the card link in the email');
     incLbl.setAttribute('for', 'qqIncludeLink');
     var incRow = el('div', 'qq-tax'); incRow.appendChild(include); incRow.appendChild(incLbl);

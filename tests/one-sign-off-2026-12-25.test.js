@@ -6,7 +6,9 @@
  * "The NBD Team" and "Owner & Operator" (template sweep, J-056). Now:
  *   texts   "Joe with No Big Deal Home Solutions" (the name the texts are
  *           registered under)
- *   emails  "Joe Deal, Owner" over "No Big Deal Home Solutions"
+ *   emails  "Joe Deal" over "No Big Deal Home Solutions" ("Owner" came out on
+ *           2026-12-30: Joe, "Take Owner out". Customer emails only: contracts,
+ *           reports and the website keep their own titles.)
  * Another company's messages carry only what that company set.
  *
  * Run: node tests/one-sign-off-2026-12-25.test.js
@@ -19,7 +21,7 @@ const FN = path.join(__dirname, '..', 'functions');
 const TEXT = 'Joe with No Big Deal Home Solutions', NBD_UID = '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const OLD = /Joe from No Big|the NBD team|The NBD Team|Owner (&|&amp;) Operator|(—|&mdash;) Joe(?=['<\\])/;
 const lines = (h) => String(h).replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
-const EMAIL = /Joe Deal, Owner\s*\n\s*No Big Deal Home Solutions/;
+const EMAIL = /Joe Deal\s*\n\s*No Big Deal Home Solutions/;
 
 function page(uid, companyId, displayName) {
   const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, contains: () => false }, appendChild() {}, setAttribute() {}, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null });
@@ -44,13 +46,13 @@ function page(uid, companyId, displayName) {
   await nbd.W.ReviewEngine.sendReviewSMS('L1'); await nbd.W.ReviewEngine.sendReviewEmail('L1');
   ok('the review text', nbd.out.sent[0].includes("it's " + TEXT + '. Thank you'), nbd.out.sent[0]);
   ok('the review email', EMAIL.test(lines(nbd.out.sent[1])), lines(nbd.out.sent[1]).slice(-160));
-  ok('stage emails, whatever name the login carries', nbd.W.emailSystem._repName() === 'Joe Deal, Owner', nbd.W.emailSystem._repName());
+  ok('stage emails, whatever name the login carries', nbd.W.emailSystem._repName() === 'Joe Deal', nbd.W.emailSystem._repName());
   ok('an estimate text', nbd.W.NBDEstimateFollowups.fromLine({ displayName: 'Joe Deal' }, 'No Big Deal') === TEXT);
 
   section('NBD\'s other rep, and other companies');
   ok('another NBD rep signs their own name', page('rep2', NBD_UID, 'Pat Rep').W.emailSystem._repName() === 'Pat Rep');
   const anon = page('rep3', NBD_UID, '').W.emailSystem._repName();
-  ok('a login with no name never signs with its email address', anon === 'Joe Deal, Owner', anon);
+  ok('a login with no name never signs with its email address', anon === 'Joe Deal', anon);
   const oaks = page('oaks1', 'oaks1', 'Sam Oak');
   oaks.W._brand = oaks.W._msgBrand = () => ({ legalName: 'Oaks Roofing LLC', smsSignOff: '', contact: {} });
   await oaks.W.ReviewEngine.sendReviewSMS('L1'); await oaks.W.ReviewEngine.sendReviewEmail('L1');
@@ -76,6 +78,11 @@ function page(uid, companyId, displayName) {
   const files = ['lead-alert.js', 'lead-followup.js', 'estimate-email.js', 'funnel-recovery.js', 'storm-report-email.js', 'storm-tips-logic.js', 'guide-copy-logic.js', 'email-functions.js', 'review-ask-v2-logic.js'];
   const code = files.map((f) => [f, fs.readFileSync(path.join(FN, f), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')]);
   ok('no old sign-off is left in any of them', code.every(([, s]) => !OLD.test(s)), code.filter(([, s]) => OLD.test(s)).map(([f, s]) => f + ': ' + OLD.exec(s)[0]).join(', '));
-  ok('and each signs "Joe Deal, Owner"', code.every(([, s]) => /Joe Deal, Owner/.test(s)), code.filter(([, s]) => !/Joe Deal, Owner/.test(s)).map(([f]) => f).join(', '));
+  const SIGN = /Joe Deal(<br>|\\n|',\s*')(<span[^>]*>)?No Big Deal Home Solutions/;
+  ok('and each signs "Joe Deal" over the company name', code.every(([, s]) => SIGN.test(s)), code.filter(([, s]) => !SIGN.test(s)).map(([f]) => f).join(', '));
+  // Every shipped script, not a list: a new email that brings "Owner" back fails here.
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []));
+  const back = [FN, path.join(__dirname, '..', 'docs/pro/js')].flatMap(walk).filter((f) => /Joe Deal\s*(,|—|–|-|·|<br>|\\n)\s*Owner\b/.test(fs.readFileSync(f, 'utf8').replace(/^\s*(\/\/|\*).*$/gm, ''))).map((f) => path.basename(f));
+  ok('no message in the server code or the CRM signs him as "Owner"', back.length === 0, back.join(', '));
   done();
 })().catch((e) => { console.log('  ✗ crashed: ' + (e && e.stack)); process.exit(1); });
