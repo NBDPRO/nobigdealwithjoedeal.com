@@ -1139,7 +1139,7 @@ window.sendBookingSMS = async function(leadId, phone, firstName) {
   // (or its legalName if unset) — never NBD's name in another company's SMS.
   const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
   const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _b.legalName);
-  const body = encodeURIComponent(`Hey${firstName ? ' ' + firstName : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: ${bookingUrl}`);
+  const body = encodeURIComponent(`Hey${firstName ? ' ' + firstName : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to set up a ${window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'Free Roof Check' : 'free roof inspection'} at your convenience. Pick a time that works for you here: ${bookingUrl}`);
   if (!(await _okToTextFromPhone(leadId, phone))) return;
   window.open(`sms:${cleanPhone}?&body=${body}`, '_self');
 };

@@ -178,13 +178,18 @@ const CASES = [
     summary: 'No deposit. The full $2,000 is due on completion.',
     rows: [['Payment in full', 'On completion', '$2,000']] },
   { name: 'cash $2,000.01', mode: 'cash', total: 2000.01, ohio: true,
-    dep: 100000, bal: 100001, label: 'Due before work begins', value: '$1,000',
-    summary: '50% deposit of $1,000 due before work begins; balance of $1,000.01 due on completion.',
-    rows: [['50% deposit', 'Before work begins', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
+    dep: 100001, bal: 100000, label: 'Due before work begins', value: '$1,000.01',
+    summary: '50% deposit of $1,000.01 due before work begins; balance of $1,000 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$1,000.01'], ['Balance', 'On completion', '$1,000']] },
+  // J-110 (2026-12-30): half, to the cent. It read $1,025 on the nearest-$25 step, $12.50 over half.
+  { name: 'cash $2,025.00 (an odd $25 step)', mode: 'cash', total: 2025, ohio: true,
+    dep: 101250, bal: 101250, label: 'Due before work begins', value: '$1,012.50',
+    summary: '50% deposit of $1,012.50 due before work begins; balance of $1,012.50 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$1,012.50'], ['Balance', 'On completion', '$1,012.50']] },
   { name: 'cash $6,988.13', mode: 'cash', total: 6988.13, ohio: true,
-    dep: 350000, bal: 348813, label: 'Due before work begins', value: '$3,500',
-    summary: '50% deposit of $3,500 due before work begins; balance of $3,488.13 due on completion.',
-    rows: [['50% deposit', 'Before work begins', '$3,500'], ['Balance', 'On completion', '$3,488.13']] },
+    dep: 349407, bal: 349406, label: 'Due before work begins', value: '$3,494.07',
+    summary: '50% deposit of $3,494.07 due before work begins; balance of $3,494.06 due on completion.',
+    rows: [['50% deposit', 'Before work begins', '$3,494.07'], ['Balance', 'On completion', '$3,494.06']] },
   // Ohio insurance (Joe, 2026-12-27): the signed agreement's one schedule. The
   // deductible and the ACV are on file or not; the payments do not move.
   { name: 'insurance, deductible only (ACV not known yet)', mode: 'insurance', total: 12000, deductible: 2000,
@@ -222,9 +227,9 @@ const CASES = [
   { name: 'Ohio cash $27,432.18 (10% cap, $25 step down)', mode: 'cash', total: 27432.18, ohio: true,
     dep: 272500, bal: 2470718, label: 'Due before work begins', value: '$2,725',
     cb: ['Due before work begins', '$2,725'],
-    summary: '10% deposit of $2,725 due before work begins; $11,000 due when your materials are delivered or work begins; balance of $13,707.18 due on completion.',
-    rows: [['10% deposit', 'Before work begins', '$2,725'], ['Second payment', 'When your materials are delivered or work begins', '$11,000'],
-      ['Balance', 'On completion', '$13,707.18']] },
+    summary: '10% deposit of $2,725 due before work begins; $10,975 due when your materials are delivered or work begins; balance of $13,732.18 due on completion.',
+    rows: [['10% deposit', 'Before work begins', '$2,725'], ['Second payment', 'When your materials are delivered or work begins', '$10,975'],
+      ['Balance', 'On completion', '$13,732.18']] },
   // ORC 4722.01(C): the cap reaches contracts "for an amount exceeding"
   // $25,000 (legal cross-check 2026-10-16), so exactly $25,000.00 keeps the
   // ordinary 50% rule on every surface.
@@ -490,9 +495,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('the rule module\'s DEFAULTS equal the config (customer.html loads no config)',
       JSON.stringify(R.DEFAULTS) === JSON.stringify(Object.assign({}, CFG.DEPOSIT_RULE)),
       JSON.stringify(R.DEFAULTS) + ' vs ' + JSON.stringify(CFG.DEPOSIT_RULE));
-    ok('defaults are Jo\'s rule: under $2,000 none, 50%, $25 step',
+    ok('defaults are Joe\'s rule: $2,000 or less none, over it 50% to the cent (never over half, J-110)',
       CFG.DEPOSIT_RULE.CASH_NO_DEPOSIT_UNDER_CENTS === 200000 && CFG.DEPOSIT_RULE.CASH_DEPOSIT_PCT === 50
-        && CFG.DEPOSIT_RULE.CASH_DEPOSIT_ROUND_TO_CENTS === 2500);
+        && CFG.DEPOSIT_RULE.CASH_DEPOSIT_ROUND_TO_CENTS === 1);
     // The loaded config is what the rule reads: a tenant raising the
     // threshold changes the answer (proves the number is not baked in).
     const tenant = makeSandbox({ NBD_ESTIMATE_CONFIG: { DEPOSIT_RULE: { CASH_NO_DEPOSIT_UNDER_CENTS: 300000, CASH_DEPOSIT_PCT: 40, CASH_DEPOSIT_ROUND_TO_CENTS: 100 } } });
@@ -1111,8 +1116,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('sandbox demo, Kentucky insurance job: the rule\'s "Nothing is due at signing" and the deductible after the decision + window',
       !demoErr && /Nothing is due at signing/.test(ky) && /After your insurer’s written coverage decision and the 5-business-day cancellation window/.test(ky)
       && !/Due at signing/.test(ky), (demoErr && demoErr.message) || ky.slice(0, 300));
-    ok('sandbox demo, retail job: the rule\'s deposit ($17,160 → "Due at signing: $8,575"), not a hard-coded figure',
-      !demoErr && /Due at signing: \$8,575/.test(cash) && /50% deposit/.test(cash), (demoErr && demoErr.message) || cash.slice(0, 300));
+    ok('sandbox demo, retail job: the rule\'s deposit ($17,160 → "Due at signing: $8,580"), not a hard-coded figure',
+      !demoErr && /Due at signing: \$8,580/.test(cash) && /50% deposit/.test(cash), (demoErr && demoErr.message) || cash.slice(0, 300));
     const sbHtml = read('docs/pro/sandbox.html');
     ok('sandbox.html loads ky-insurance-law.js and deposit-rule.js (deferred) before the demo', /<script defer src="\/pro\/js\/deposit-rule\.js\?v=\d+"><\/script>/.test(sbHtml)
       && sbHtml.indexOf('js/ky-insurance-law.js') < sbHtml.indexOf('js/sandbox-story.js')
