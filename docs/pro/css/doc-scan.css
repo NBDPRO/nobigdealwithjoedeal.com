@@ -20,4 +20,4 @@
 .dsc-page { margin: 0; padding: 8px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); text-align: center; font-size: 13px; }
 .dsc-page img { display: block; max-width: 100%; max-height: 160px; margin: 0 auto 4px; }
 .dsc-page .dsc-row { margin: 4px 0 0; }
-.dsc-page .btn { min-width: 0; min-height: 44px; padding: 4px; font-size: 12px; }
+.dsc-box .dsc-page .dsc-row .btn { flex: 1 1 100%; min-width: 0; min-height: 44px; padding: 4px; font-size: 12px; letter-spacing: 0; }
