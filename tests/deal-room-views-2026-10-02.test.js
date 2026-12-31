@@ -95,16 +95,17 @@ console.log('D. deal-room.js beacon');
       querySelectorAll: () => [],
       addEventListener: (t, fn) => { (listeners['doc:' + t] = listeners['doc:' + t] || []).push(fn); },
     };
-    let now = 1000000;
+    let now = 1000000; const every = {};
     const win = { addEventListener: (t, fn) => { (listeners['win:' + t] = listeners['win:' + t] || []).push(fn); } };
     const ctx = vm.createContext({
       window: win, document: doc, console, JSON,
       navigator: { sendBeacon: (url, blob) => { beacons.push({ url, body: blob.__text }); return true; } },
       Blob: function (parts) { this.__text = parts.join(''); },
       Date: { now: () => now },
+      setTimeout: () => {}, setInterval: (fn, ms) => { every[ms] = fn; }, // J-129: it also reports while open
     });
     vm.runInContext(read('docs/pro/deal-room.js'), ctx);
-    return { beacons, fire: (k) => (listeners[k] || []).forEach((f) => f()), tick: (ms) => { now += ms; }, doc };
+    return { beacons, fire: (k) => (listeners[k] || []).forEach((f) => f()), tick: (ms) => { now += ms; }, doc, every };
   }
   const t = run({ 'nbd-deal-token': 'TOKEN12345', 'nbd-deal-read': '/api/deal-read' }, 'visible');
   t.tick(95000); t.doc.visibilityState = 'hidden'; t.fire('doc:visibilitychange');
@@ -113,6 +114,8 @@ console.log('D. deal-room.js beacon');
   ok('time while hidden is not counted', t.beacons.length === 1);
   t.doc.visibilityState = 'visible'; t.fire('doc:visibilitychange'); t.tick(30000); t.fire('win:pagehide');
   ok('coming back counts again, and closing reports it', t.beacons.length === 2 && JSON.parse(t.beacons[1].body).seconds === 30);
+  t.tick(45000); t.fire('doc:visibilitychange'); t.tick(45000); t.every[45000](); t.tick(45000); t.every[45000]();
+  ok('left open, it reports every 45 seconds and counts none twice', t.beacons.slice(2).map((b) => JSON.parse(b.body).seconds).join() === '45,45', JSON.stringify(t.beacons));
   const p = run({}, 'visible');
   p.tick(60000); p.fire('win:pagehide');
   ok('the rep\'s in-app preview (no token) reports nothing', p.beacons.length === 0);
