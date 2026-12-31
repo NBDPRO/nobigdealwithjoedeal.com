@@ -2107,7 +2107,7 @@
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       resolved.sqRule === 2 ? 2 : 1,
       deckRule:        1,
-      stateTax:        resolved.stateTax || null,   // the state and rate it was quoted at; null = by county
+      stateTax:        resolved.stateTax || (window.EstimateBuilderV2 && window.EstimateBuilderV2.stateTaxRates && Object.keys(window.EstimateBuilderV2.stateTaxRates()).length ? { state: '' } : null),   // the state and rate it was quoted at; null = by county
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
       qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,

@@ -79,6 +79,10 @@ for (const nbd of [true, false]) for (const mode of ['per-sq', 'line-item']) {
 
   const reopen = (x, d) => { x._estimates = [Object.assign({ id: 'e1' }, d)]; x.EstimateV2UI._test.rehydrateFromSaved('e1'); x.EstimateV2UI.getState()._reopenedClean = false; const s = x.EstimateV2UI.getState(); s.customer = Object.assign({}, s.customer, { address: s.customer && s.customer.address || A.oh }); return save(x); };
   ok(who + 'one saved before the rates were typed keeps its county tax', reopen(boot(RATES, null, nbd), was).taxRate === was.taxRate && reopen(boot(RATES, null, nbd), was).grandTotal === was.grandTotal);
+  // Saved with no state in the address: the rate waits for the state, it does not stick to the county.
+  const nw = boot(RATES, null, nbd); start(nw, A.none, '');
+  const open = save(nw), fixed = (addr, x) => { x._estimates = [Object.assign({ id: 'e1' }, open)]; x.EstimateV2UI._test.rehydrateFromSaved('e1'); const s = x.EstimateV2UI.getState(); s._reopenedClean = false; s.customer = Object.assign({}, s.customer, { address: addr }); return save(x); };
+  ok(who + 'saved with no state, then the address is fixed: that state\'s rate', open.stateTax.state === '' && fixed(A.oh, boot(RATES, null, nbd)).taxRate === OH && fixed(A.ky, boot(RATES, null, nbd)).taxRate === KY && fixed(A.none, boot(RATES, null, nbd)).grandTotal === open.grandTotal, [open.stateTax, fixed(A.oh, boot(RATES, null, nbd)).taxRate]);
   const noStamp = Object.assign({}, was); delete noStamp.stateTax;
   ok(who + 'so does one saved before this existed', reopen(boot(RATES, null, nbd), noStamp).grandTotal === was.grandTotal);
   ok(who + 'one saved with a state rate keeps it when the company changes or clears the rate', [{ OH: 0.09, KY: 0.09 }, null].every((t) => { const r = reopen(boot(t, null, nbd), doc); return r.grandTotal === doc.grandTotal && r.stateTax.rate === OH; }));
