@@ -42,7 +42,7 @@
 (function () {
   'use strict';
 
-  if (window.ScriptLoader && window.ScriptLoader.__sentinel === 'nbd-script-loader-v2') return;
+  if (window.ScriptLoader?.__sentinel === 'nbd-script-loader-v2') return;
 
   const loaded = new Set();
   const pending = new Map();
@@ -58,7 +58,7 @@
       const u = new URL(src, document.baseURI);
       return u.origin + u.pathname;
     } catch (e) {
-      return String(src).split('?')[0].split('#')[0];
+      return String(src).split(/[?#]/)[0];
     }
   }
 
@@ -747,7 +747,7 @@
   }
 
   function load(src) {
-    if (/\.css(\?|#|$)/i.test(String(src))) return loadCss(src);
+    if (/\.css(\?|#|$)/i.test(src)) return loadCss(src);
     const key = cacheKey(src);
     if (loaded.has(key)) return Promise.resolve();
     if (pending.has(key)) return pending.get(key);
@@ -810,7 +810,7 @@
   // Skipped: anything loaded, pending, already warmed, or already on the page as a tag (load() dedupes those too).
   const warmed = new Set();
   function warm(src) {
-    const isCss = /\.css(\?|#|$)/i.test(String(src));
+    const isCss = /\.css(\?|#|$)/i.test(src);
     const key = cacheKey(src);
     if (loaded.has(key) || pending.has(key) || warmed.has(key)) return;
     try {
