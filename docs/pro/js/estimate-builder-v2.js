@@ -793,6 +793,28 @@
     return cp && cp.wholeSquares === true ? 2 : 1;
   }
 
+  // The dumpster and delivery on a big roof, as one price (companyProfile.pricing
+  // .bigRoofHaul { over25, over40 } dollars, Joe 2026-12-31). At 25 squares or fewer,
+  // and wherever a price is blank, the company's two flat fees apply as before. The
+  // squares are the whole job's. The breaks are the dumpster sizes in
+  // estimate-logic-engine.js (30-yard over 25, 40-yard over 40). null = flat fees.
+  function bigRoofHaulFor(squares) {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    const t = (cp && cp.bigRoofHaul) || {}, sq = Math.round(Number(squares) * 100) / 100;
+    const usd = (v) => (v != null && v !== '' && Number(v) > 0 && Number.isFinite(Number(v))) ? Number(v) : null;
+    if (sq > 40 && usd(t.over40) !== null) return usd(t.over40);
+    return sq > 25 ? usd(t.over25) : null;
+  }
+
+  // Chimney and skylight flashing: false = one charge however many there are, true =
+  // the price for each one counted (companyProfile.pricing.flashingEach, Joe
+  // 2026-12-31, as his paper form charges). Saved on the estimate as flashEach, so
+  // one already saved keeps its own rule. Off unless the company ticks it.
+  function flashEachNow() {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    return !!cp && cp.flashingEach === true;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -1208,6 +1230,16 @@
       input.matDeliveryOverride != null ? input.matDeliveryOverride : s.addonPrices.matDelivery
     );
 
+    // A big roof's one price for the two (bigRoofHaulFor), by the whole job's squares:
+    // this roof's and input.otherSq (a garage, a low-slope section). A third layer's
+    // second load is still charged on top. input.bigHaul false = saved before this rule.
+    const bigHaul = (input.bigHaul === false || input.dumpFeeOverride != null || input.matDeliveryOverride != null) ? null
+      : bigRoofHaulFor(sq + (Number(input.otherSq) || 0));
+    if (bigHaul !== null) {
+      addOnsCents.matDelivery = Math.min(addOnsCents.matDelivery, _toCents(bigHaul));
+      addOnsCents.dumpFee = _toCents(bigHaul) - addOnsCents.matDelivery + _toCents(s.dumpFee) * (dumpLoadsFor(input.tearOffLayers) - 1);
+    }
+
     const layers = Math.max(1, Number(input.tearOffLayers) || 1);
     if (layers > 1) {
       addOnsCents.tearOffExtra = _toCents((layers - 1) * sq * Number(s.tearOffExtraPerSq));
@@ -1218,8 +1250,10 @@
       s.addonPrices.extraPipeBoot
     ));
 
-    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge));
-    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash);
+    const flashEach = input.flashEach == null ? flashEachNow() : input.flashEach === true;
+    const howMany = (n) => flashEach ? Math.max(1, Math.floor(Number(n)) || 1) : 1;
+    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge)) * howMany(input.chimneys);
+    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash) * howMany(input.skylights);
 
     if (input.valleyMetalLf) {
       addOnsCents.valleyMetal = _toCents(Number(input.valleyMetalLf) * Number(s.addonPrices.valleyMetalLf));
@@ -1350,6 +1384,7 @@
       measuredSq: g.sq,        // squares measured, waste included
       minSqApplied,
       wholeSq,                 // billed under rule 2
+      flashEach,               // chimney and skylight flashing charged for each one
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1831,6 +1866,8 @@
     chimneyRateFor,
     minHouseSqOf,
     sqRuleNow,
+    bigRoofHaulFor,
+    flashEachNow,
 
     // Calculation
     calcDeposit,

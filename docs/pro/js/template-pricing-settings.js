@@ -11,8 +11,16 @@
  *     round up to a whole square, the house minimum above is not used and the
  *     total is not rounded. Saved estimates keep their own rule. The tick box is
  *     drawn here, so the page's HTML does not grow
+ *   companyProfile.pricing.lowSlopeAllIn (2026-12-31): true = a two-ply low-slope
+ *     roof is priced like the paper form: tear-off in the price, whole squares, one
+ *     dumpster and delivery fee, exact total (job-templates.js). Drawn here too
+ *   companyProfile.pricing.bigRoofHaul { over25, over40 } (2026-12-31): dollars for
+ *     the dumpster and delivery together on a job over 25 and over 40 squares, in
+ *     place of the two flat fees (estimate-builder-v2.js). Drawn here too
  *   companyProfile.pricing.stateTax { OH, KY } (2026-12-31): sales tax by the
  *     job's state, decimals, ahead of the county rates. Drawn here too
+ *   companyProfile.pricing.flashingEach (2026-12-31): true = chimney and skylight
+ *     flashing on a roof package is charged for each one. Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -74,13 +82,27 @@
       + '<input type="number" id="' + taxBox(k) + '" min="0" max="25" step="any" placeholder="By county" inputmode="decimal"></div>').join('') + '</div>'
       + '<p class="meta-12-mb16">A rate here is used on every new estimate in that state, by the job\'s address, in place of the county rates. Blank = by county. Estimates already saved keep their tax.</p>');
   }
-  const WHOLE = 'cp_pricing_wholeSquares';
-  function drawWhole() {
+  // Yes-or-no rules, stored only once ticked: [box, pricing key, words].
+  const TICKS = [
+    ['cp_pricing_wholeSquares', 'wholeSquares', 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
+      + 'The small-roof minimum price still applies. Estimates already saved keep their price.'],
+    ['cp_pricing_lowSlopeAllIn', 'lowSlopeAllIn', 'New two-ply low-slope roofs: our price per square includes taking off the old roof, squares round up to a whole square, '
+      + 'the dumpster and delivery cost the same as on a shingle roof, and the total is not rounded. Estimates already saved keep their price.'],
+    ['cp_pricing_flashingEach', 'flashingEach', 'New roofs: charge chimney and skylight flashing for each one, not once. Their prices are with the add-on prices in the estimate settings. '
+      + 'Estimates already saved keep one charge.']
+  ];
+  function drawTicks() {
     const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
-    if (!row || box(WHOLE)) return;
-    row.insertAdjacentHTML('afterend', '<p class="meta-12-mb16"><label for="' + WHOLE + '"><input type="checkbox" id="' + WHOLE + '"> '
-      + 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
-      + 'The small-roof minimum price still applies. Estimates already saved keep their price.</label></p>');
+    if (!row || box(TICKS[0][0])) return;
+    row.insertAdjacentHTML('afterend', TICKS.map(([id, , words]) => '<p class="meta-12-mb16"><label for="' + id + '"><input type="checkbox" id="' + id + '"> ' + words + '</label></p>').join(''));
+  }
+  const HAUL = [['cp_pricing_bigRoofHaul_over25', 'over25', 'over 25 squares'], ['cp_pricing_bigRoofHaul_over40', 'over40', 'over 40 squares']];
+  function drawHaul() {
+    const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
+    if (!row || box(HAUL[0][0])) return;
+    row.insertAdjacentHTML('afterend', '<div class="sf-row">' + HAUL.map(([id, , words]) => '<div class="sf"><label for="' + id + '">Dumpster and delivery, ' + words + ' ($)</label>'
+      + '<input type="number" id="' + id + '" min="0" step="any" placeholder="Flat fees" inputmode="decimal"></div>').join('') + '</div>'
+      + '<p class="meta-12-mb16">One price for the whole job, by its total squares. Blank = your flat dump fee and delivery fee. Estimates already saved keep their price.</p>');
   }
   const subLines = (C) => (C && C.SUB_RATE_LINES) || [];
   const subBox = (k) => 'cp_sub_' + k;
@@ -106,10 +128,12 @@
     const sr = pr.smallRoofMinimum || {};
     SR.forEach(([id, k]) => put(id, sr[k]));
     put('cp_pricing_minHouseSq', pr.minHouseSq);
-    drawWhole();
+    drawHaul();
+    HAUL.forEach(([id, k]) => put(id, (pr.bigRoofHaul || {})[k]));
+    drawTicks();
+    TICKS.forEach(([id, k]) => { if (box(id)) box(id).checked = pr[k] === true; });
     drawTax();
     TAX.forEach(([k]) => { const r = (pr.stateTax || {})[k]; put(taxBox(k), r == null ? null : Math.round(Number(r) * 100000) / 1000); });
-    if (box(WHOLE)) box(WHOLE).checked = pr.wholeSquares === true;
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
     CREW.map(([id]) => id).concat(subLines(costBook()).map(([k]) => subBox(k))).forEach((id) => { const el = box(id); if (el) delete el.dataset.touched; });
@@ -127,8 +151,10 @@
     if (on || now.smallRoofMinimum) out.smallRoofMinimum = { underSq: on ? v[0] : null, amount: on ? v[1] : null };
     const sq = box('cp_pricing_minHouseSq') ? num('cp_pricing_minHouseSq', 1, 1000) : null;
     if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
-    const whole = !!(box(WHOLE) && box(WHOLE).checked);
-    if (box(WHOLE) && (whole || now.wholeSquares)) out.wholeSquares = whole;
+    TICKS.forEach(([id, k]) => { const el = box(id); if (el && (el.checked || now[k])) out[k] = !!el.checked; });
+    const bh = {};
+    HAUL.forEach(([id, k]) => { bh[k] = box(id) ? num(id, 1, 100000) : null; });
+    if (box(HAUL[0][0]) && (now.bigRoofHaul || HAUL.some(([, k]) => bh[k] !== null))) out.bigRoofHaul = bh;
     if (box(taxBox('OH'))) {
       const st = {};
       TAX.forEach(([k]) => { const p = num(taxBox(k), 0, 25); st[k] = p === null ? null : Math.round(p * 1000) / 100000; });

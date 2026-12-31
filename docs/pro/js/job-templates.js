@@ -1196,6 +1196,59 @@
     });
   }
 
+  // ─── A low-slope roof priced like the paper form (Joe, 2026-12-31) ───
+  // companyProfile.pricing.lowSlopeAllIn, off until a company ticks it. For a NEW
+  // two-ply low-slope roof on a cash job:
+  //   - the membrane's price covers taking off the old roof. The tear-off line stays,
+  //     says it is included and costs nothing, unless somebody typed a price on it
+  //   - the membrane is billed up to the next whole square (line.wholeSq, rounded in
+  //     estimate-logic-engine.js), and the total is not rounded
+  //   - the dumpster and the delivery are one line, at the two fees a shingle package
+  //     charges for them. Only when nothing else on the quote brings a dumpster or a
+  //     delivery, and nobody typed a price or a count on those lines
+  //   - beside a shingle package there is one dumpster: the package's fee pays for it,
+  //     so this job adds none (it charged a second). The delivery was already once
+  // A saved estimate keeps the price it was saved at.
+  const LOW_SLOPE_ROOF = 'RFG MOD-BIT', LOW_SLOPE_TEAROFF = 'Tear off existing low-slope roofing', HAUL = 'JT HAUL';
+  const isHaul = code => code === 'MAT DEL' || (window.EstimateLogic.DUMPSTERS || []).indexOf(code) !== -1;
+  function lowSlopeAllIn(sel, opts, sharedHaul) {
+    const pr = (window._companyProfile && window._companyProfile.pricing) || {};
+    if (pr.lowSlopeAllIn !== true || (opts.jobMode || 'cash') !== 'cash') return sel;
+    const rows = sel.map(e => {
+      const tpl = (opts.draftTemplate && opts.draftTemplate.id === e.templateId ? opts.draftTemplate : get(e.templateId)) || { items: [] };
+      return (tpl.items || []).map((it, i) => {
+        const c = itemChoice(e.itemChoices, i);
+        return { i, c, pkg: perSqPriced(tpl), name: it && it.custom && it.custom.name, on: !!it && lineIncluded(tpl, it, c), code: it && it.code && pickBrandCode(it, c), priced: !!c && (c.unitPriceOverride != null || c.flatPrice != null) };
+      });
+    });
+    return sel.map((e, n) => {
+      const mine = rows[n], roof = mine.find(r => r.on && r.code === LOW_SLOPE_ROOF), off = mine.find(r => r.name === LOW_SLOPE_TEAROFF);
+      if (!roof || !off) return e;
+      const to = Object.assign({}, e.itemChoices), put = (r, x) => { to[r.i] = Object.assign({}, r.c, x); };
+      put(roof, { wholeSq: true });
+      if (off.on && !off.priced) put(off, { flatPrice: 0, says: ', included with the new roof' });
+      const haul = mine.filter(r => r.on && isHaul(r.code)), by = haul.find(r => r.code === 'MAT DEL');
+      if (perSqEngine() && !haul.some(r => r.priced || (r.c && r.c.qty != null))) {
+        if (rows.some(o => o.some(r => r.pkg))) haul.filter(r => r !== by).forEach(r => put(r, { haul: 'package' }));
+        else if (by && haul.length > 1 && !sharedHaul && !rows.some((o, k) => k !== n && o.some(r => r.on && isHaul(r.code)))) haul.forEach(r => put(r, { haul: 'one' }));
+      }
+      return Object.assign({}, e, { itemChoices: to });
+    });
+  }
+  // The one dumpster and delivery line: the company's two fees, and what the two cost it.
+  function haulLine(m, squares) {
+    // rawSqft 0: the squares billed are the low-slope lines' own, passed as otherSq.
+    const X = window.NBD_XACT_CATALOG, fees = perSqEngine().calculatePerSq({ tier: 'better', mode: 'cash', noPermit: true, rawSqft: 0, otherSq: squares, tearOffLayers: m.tearOffLayers }).addOns;
+    const cost = k => [window.EstimateLogic.dumpsterCode(m), 'MAT DEL'].reduce((s, c) => s + (Number((X.find(c) || {})[k]) || 0), 0);
+    return { code: HAUL, name: 'Dumpster and delivery', desc: 'Dumpster on site, hauled away, and delivery of the materials.', category: 'disposal', unit: 'JOB', qtyOverride: 1,
+      materialCost: cost('materialCost'), laborCost: cost('laborCost'), costUnset: false, fixedRetail: Math.round((fees.dumpFee + fees.matDelivery) * 100) / 100, tier: 'any', source: 'job-template', tags: [] };
+  }
+
+  // The low-slope squares on a quote, as billed (lowSlopeAllIn's whole squares).
+  function lowSlopeSq(lines, m) {
+    return (lines || []).filter(l => l && l.wholeSq === true).reduce((s, l) => s + (Number(window.EstimateLogic.resolveLineItem(l, m).quantity) || 0), 0);
+  }
+
   // ─── Tier + workmanship warranty (2026-09-25) ───────────────────────
   // Good/Better/Best priced nothing on any template: tier reaches price only
   // through EstimateLogic.resolveMaterial(materialId, tier), and no template
@@ -1241,8 +1294,10 @@
   // makes the whole estimate 'roof' (its wording is the unchanged roofing
   // wording); otherwise one shared kind, or 'mixed' with the per-template parts
   // NBDCustomerEstimateRows.estimateWarranty() names in the sentence.
-  function selectionWarranty(tpls) {
-    const parts = tpls.map(t => ({ name: String(t.name || ''), kind: warrantyKindOf(t) }));
+  // lowSlope: ids of the templates priced by lowSlopeAllIn. That section has its own
+  // years (Joe, 2026-12-31), not the shingle package's.
+  function selectionWarranty(tpls, lowSlope) {
+    const parts = tpls.map(t => ({ name: String(t.name || ''), kind: lowSlope && lowSlope.indexOf(t.id) !== -1 ? 'low_slope' : warrantyKindOf(t) }));
     let kind = null;
     if (parts.some(p => p.kind === 'roof')) kind = 'roof';
     else if (parts.length) kind = parts.every(p => p.kind === parts[0].kind) ? parts[0].kind : 'mixed';
@@ -1487,6 +1542,7 @@
     line.fixedRetail = v;
     line.costUnset = false;
     if (choice.inRepair) line.inRepair = choice.inRepair;
+    if (choice.says) line.name += choice.says;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
   }
 
@@ -1605,7 +1661,7 @@
   function _resolve(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
-    const sel = repairs ? repairs.picks : picks;
+    const sel = lowSlopeAllIn(repairs ? repairs.picks : picks, opts);
     const warnings = repairs ? repairs.warnings.slice() : [];
     // Custom items this tenant has no cost book entry for. Surfaced as ONE
     // warning at the end rather than N — job-templates-ui.js truncates the
@@ -1627,7 +1683,8 @@
     // charge it; false = no; null = asked and not answered yet, so nothing is charged
     // and createEstimate refuses. Left out (a price range, the editor) = as before.
     const noPermit = opts.permit === false || opts.permit === null;
-    let permitAsk = false;
+    let permitAsk = false, hasHaul = false;
+    const lowSlope = [];   // lowSlopeAllIn: the templates it priced
     const tplOf = id => (opts.draftTemplate && opts.draftTemplate.id === id) ? opts.draftTemplate : get(id);
     // A house and a garage on one quote: is the garage's own size typed yet?
     const garageAsk = garageBesideHouse(sel.map(e => tplOf(e.templateId)).filter(Boolean));
@@ -1771,6 +1828,7 @@
           return;
         }
 
+        if (choice && choice.haul) { hasHaul = hasHaul || choice.haul === 'one'; return; }   // one line for the dumpster and the delivery, below
         const base = xact && typeof xact.find === 'function' ? xact.find(code) : null;
         if (!base) {
           warnings.push('Unknown catalog code: ' + code + ' (template ' + tpl.id + ')');
@@ -1805,6 +1863,7 @@
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
         if (!inPackage) flatPrice(line, choice);
+        if (choice && choice.wholeSq) { line.wholeSq = true; lowSlope.push(tpl.id); }
         if (gutters && !(choice && (choice.flatPrice != null || choice.unitPriceOverride != null))) gutterPrice(line, item, gutters);
         if (SINGLETON_CODES[code]) {
           seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1, own: base.fixedRetail };
@@ -1838,6 +1897,7 @@
       Object.assign(measurements, opts.measurements);
     }
     measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
+    if (hasHaul) lineItems.push(haulLine(measurements, lowSlopeSq(lineItems, measurements)));
 
     // ONE warning, naming the action. A tenant with no cost book still gets a
     // complete scope of work — name, qty, unit, description — with no price on
@@ -1853,7 +1913,11 @@
     // Tier + warranty travel with the resolve so buildEstimatePayload can
     // record them: whether a tier applies at all, and the job-type warranty.
     const tierApplies = usedTpls.some(t => t && t.tierPriced === true);
-    const warranty = selectionWarranty(usedTpls);
+    const warranty = selectionWarranty(usedTpls, lowSlope);
+    // Beside a shingle package the paper prints the package's warranty, so the low-slope line says its own.
+    const lowYears = lowSlope.length && warranty.kind === 'roof' && !(window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false)
+      && ((window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.WORKMANSHIP_WARRANTY) || {}).low_slope;
+    if (lowYears) lineItems.forEach(l => { if (l.wholeSq) l.name += ', ' + lowYears.years + '-year workmanship warranty on this section'; });
 
     if (!window.EstimateLogic || typeof window.EstimateLogic.resolveEstimate !== 'function') {
       warnings.push('EstimateLogic not loaded — cannot resolve');
@@ -1887,6 +1951,13 @@
       const eng = perSqEngine();
       const typedWaste = Number(m.waste);
       const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
+      if (garageM) {
+        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
+          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
+          smallBuilding: true, besideHouse: true });
+        garageSq.garage = true;
+        lineItems.unshift(packageLine(garageSq, settings.tier));
+      }
       perSq = eng.calculatePerSq({
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
         tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
@@ -1895,15 +1966,9 @@
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
         chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
-        hasSkylightFlash: Number(m.skylights) > 0
+        hasSkylightFlash: Number(m.skylights) > 0, chimneys: m.chimneys, skylights: m.skylights,
+        otherSq: lowSlopeSq(lineItems, m) + (garageSq ? garageSq.sq : 0)
       });
-      if (garageM) {
-        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
-          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
-          smallBuilding: true, besideHouse: true });
-        garageSq.garage = true;
-        lineItems.unshift(packageLine(garageSq, settings.tier));
-      }
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
       else warnings.push('Roof package price could not be worked out (check the roof measurements).');
     }
@@ -1913,7 +1978,7 @@
     // 25 / 10 / 10 and $25 whatever Settings said, so the same scope priced
     // lower here than in the V2 builder. Same reader as the builder.
     Object.assign(settings, shopLineItemSettings());
-    if (perSq && perSq.wholeSq) settings.roundTo = 0.01;   // sqRuleNow rule 2: a roof's total is not rounded
+    if (perSq ? perSq.wholeSq : lineItems.some(l => l.wholeSq)) settings.roundTo = 0.01;   // sqRuleNow rule 2, or lowSlopeAllIn: a roof's total is not rounded
     // Sales tax off (2026-12-14, J-021): the Job Templates screen sends
     // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
     // no tax line by default. Any other caller (no taxOn) prices as before.
@@ -1963,6 +2028,7 @@
       garageBilledSq: garageSq ? Math.round(garageSq.sq * 100) / 100 : null,
       sqRule: perSq && perSq.wholeSq ? 2 : 1,
       stateTax,
+      flashEach: !!perSq && perSq.flashEach === true,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
@@ -2120,6 +2186,7 @@
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       resolved.sqRule === 2 ? 2 : 1,
+      flashEach:       resolved.flashEach === true,
       deckRule:        1,
       stateTax:        resolved.stateTax || (window.EstimateBuilderV2 && window.EstimateBuilderV2.stateTaxRates && Object.keys(window.EstimateBuilderV2.stateTaxRates()).length ? { state: '' } : null),   // the state and rate it was quoted at; null = by county
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
@@ -2155,7 +2222,7 @@
           laborCostPerUnit:    num(line.laborCostPerUnit),
           unitPrice:           num(line.unitPrice),
           qtyOverride:         line.qtyOverridden ? num(line.quantity) : null
-        }, fixedRetailTagOf(line));
+        }, fixedRetailTagOf(line), line.wholeSq ? { wholeSq: true } : {});
       }),
       // Totals — grandTotal is the canonical customer total (RETAIL after
       // markup + OH&P + tax/minimum rules).
@@ -2543,7 +2610,8 @@
   function insertIntoV2(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
-    const sel = repairs ? repairs.picks : picks;
+    const open = window.EstimateV2UI && typeof window.EstimateV2UI.getState === 'function' ? window.EstimateV2UI.getState().scope || [] : [];
+    const sel = lowSlopeAllIn(repairs ? repairs.picks : picks, opts, open.some(s => isHaul(s.code) || /^JT (PKG-|HAUL$)/.test(s.code)));
     const warnings = repairs ? repairs.warnings.slice() : [];
     // The builder prices a line by its code, so a whole-job repair goes in as its one
     // priced line, carrying the cost of the lines inside it.
@@ -2560,6 +2628,7 @@
     let measurements = null;
     let minJobCharge = null;
     let anyPriceOverride = false;
+    let hasHaul = false, wholeSq = false;   // lowSlopeAllIn
     let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
@@ -2594,7 +2663,12 @@
           if (item.optional) optionalLeftOff++;
           return;
         }
-        if (item.wholeJob || (choice && choice.flatPrice === 0)) return;   // in wholeJobs above, or inside its price
+        if (item.wholeJob || (choice && choice.flatPrice === 0)) {   // in wholeJobs above, or inside its price
+          if (choice && choice.says && item.custom && item.custom.name === LOW_SLOPE_TEAROFF) warnings.push('Tear-off is inside your low-slope price, so it has no line of its own in the builder.');
+          return;
+        }
+        if (choice && choice.haul) { hasHaul = hasHaul || choice.haul === 'one'; return; }
+        if (choice && choice.wholeSq) wholeSq = true;
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
@@ -2639,7 +2713,7 @@
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
       const auto = overrides.qty == null && autoCharge(code);
-      return auto ? { code, overrides, auto: true } : { code, overrides };
+      return auto ? { code, overrides, auto: true } : wholeSq && code === LOW_SLOPE_ROOF ? { code, overrides, savedCost: { wholeSq: true } } : { code, overrides };
     }).concat(wholeJobs);
 
     if (anyPriceOverride) {
@@ -2648,6 +2722,13 @@
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       measurements = Object.assign(measurements || {}, opts.measurements);
+    }
+    if (hasHaul) {
+      const m = Object.assign({}, DEFAULT_MEASUREMENTS, measurements);
+      const roofs = entries.filter(e => e.savedCost && e.savedCost.wholeSq).map(e => Object.assign({}, window.NBD_XACT_CATALOG.find(e.code), { wholeSq: true }, e.overrides.qty != null ? { qtyOverride: e.overrides.qty } : {}));
+      const line = haulLine(m, lowSlopeSq(roofs, m));
+      window.NBD_XACT_CATALOG.byCode[HAUL] = line;   // findable by its code, like registerCustomItems
+      entries.push({ code: HAUL, overrides: { qty: 1 } });
     }
     if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
     // The builder holds one roof, so a garage typed here does not go with it.

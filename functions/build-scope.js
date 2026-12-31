@@ -74,7 +74,7 @@
     [/^RFG (RIDG-VNT|HIP-VNT|BFL)/, 5, ['Cut the slot to the vent maker\'s size. Check that the soffit intake is open.'], ['Slot cut', 'Vent on']],
     [/^RFG (BOX|VNT|TURB|PWR|SOLAR|SFT|SMT|GBL|CUP)|^CUP VNT/, 5, ['Check that the soffit intake is open.'], ['Each one, finished']],
     [/^RFG (RIDG|HIPC)|^LAB INST-RC/, 5, ['Goes on last.'], ['Finished ridge']],
-    [/^DSP|^LAB CLN/, 7, (f) => ['Magnet over the yard, the driveway and around the foundation' + f.sweeps + '.'], ['Yard and driveway, clean']],
+    [/^DSP|^JT HAUL$|^LAB CLN/, 7, (f) => ['Magnet over the yard, the driveway and around the foundation' + f.sweeps + '.'], ['Yard and driveway, clean']],
     [/^LAB WATR/, 0, ['Covered before anyone leaves.'], ['Tarp on']],
   ];
 

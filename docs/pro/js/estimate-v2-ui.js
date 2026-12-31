@@ -3146,7 +3146,9 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.bigHaul;
     delete state.measurements.stateTax;
+    delete state.measurements.flashEach;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
     state.presetExtras = null;
@@ -3706,6 +3708,14 @@
     return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
   }
 
+  // Is the dumpster on a big roof priced by size? The saved estimate's own answer,
+  // else whether the company has typed such a price (EstimateBuilderV2.bigRoofHaulFor).
+  function _bigHaul(st) {
+    const saved = ((st && st.measurements) || {}).bigHaul, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.bigRoofHaulFor && B.bigRoofHaulFor(1000) !== null);
+  }
+
   // The state whose sales tax this estimate charges, and its rate (EstimateBuilderV2
   // stateTaxFor), or null = by county. One saved by county (null) stays by county.
   function _stateTax(st) {
@@ -3718,6 +3728,14 @@
     const R = window.NBDDepositRule, T = window.NBDTenantRules;
     const now = T && T.isPlatformTenant && T.isPlatformTenant() && R && R.heldTaxRate ? R.heldTaxRate({ address: address || '', lead: _linkedLeadForDeposit() }) : null;
     return now ? { state: now.state, rate: B.stateTaxRates()[now.state] != null ? B.stateTaxRates()[now.state] : now.rate } : null;
+  }
+
+  // Chimney and skylight flashing charged for each one? The saved estimate's own
+  // answer, else the company's today (EstimateBuilderV2.flashEachNow).
+  function _flashEach(st) {
+    const saved = ((st && st.measurements) || {}).flashEach, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.flashEachNow && B.flashEachNow());
   }
 
   // Shared per-SQ engine input. Used both for the retail-quote tier
@@ -3750,6 +3768,10 @@
       // Whole squares are for a new roof; a repair stays at its own size.
       minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
+      bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
+      chimneys:         m.chimneys,
+      skylights:        m.skylights,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
@@ -3981,9 +4003,11 @@
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
     return _exactRoofTotal(out);
   }
-  // A Job Templates roof package saved under rule 2 keeps its total to the cent.
+  // A Job Templates roof package saved under rule 2 keeps its total to the cent. So does a
+  // low-slope roof billed by the whole square (job-templates.js lowSlopeAllIn).
   function _exactRoofTotal(rates) {
-    if (_sqRule(state) === 2 && (state.scope || []).some((s) => /^JT PKG-/.test(String(s.code)))) rates.roundTo = 0.01;
+    const scope = state.scope || [];
+    if (scope.some((s) => /^JT PKG-/.test(String(s.code))) ? _sqRule(state) === 2 : scope.some((s) => s.savedCost && s.savedCost.wholeSq === true)) rates.roundTo = 0.01;
     return rates;
   }
 
@@ -4928,6 +4952,8 @@
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
       minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
+      bigHaul:         doc.bigHaul === true,
+      flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
       taxHeld:         doc.taxToConfirm === true,
       // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
@@ -7568,7 +7594,7 @@
       qtyOverride:         (own?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                (own?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
+      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line), line.wholeSq ? { wholeSq: true } : {});
     });
   }
 
@@ -7754,6 +7780,8 @@
       smallBuilding:    state.measurements.smallBuilding === true,
       // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
       minSqRule:        _sqRule(state),
+      bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
@@ -8193,7 +8221,8 @@
           ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
               laborCost:    Number(r.laborCostPerUnit) },
             // A garage's line (job-templates.js) shares its code with the house's: keep its name.
-            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {},
+            r.wholeSq === true ? { wholeSq: true } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
