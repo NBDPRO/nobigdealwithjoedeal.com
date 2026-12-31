@@ -108,7 +108,9 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm,
     ok('decode happens BEFORE the quota slot is reserved (a bad file never burns one of the ten)', iDec > 0 && iTx > iDec, iDec + ',' + iTx);
     ok('an undecodable file is a 400, not a 500', /catch \(decodeErr\)[\s\S]{0,200}res\.status\(400\)/.test(body));
     ok('storage path shape is unchanged', body.includes('const path = `homeowner-uploads/${tok.ownerUid}/${tok.leadId}/${ts}.${ext}`;'));
-    ok('response shape is unchanged', /res\.status\(200\)\.json\(\{\s*ok: true,\s*photoId: photoRef\.id,\s*url,\s*remainingToday:/.test(body));
+    // J-127 item 5: `url` is the page's own address for the photo, never a Storage link.
+    ok('the response still carries ok, photoId, url and remainingToday, and url is the page\'s own address',
+      /res\.status\(200\)\.json\(\{\s*ok: true,\s*photoId: photoRef\.id,\s*url: PF\.photoUrls\(token, photoRef\.id\)\.med,\s*urls: PF\.photoUrls\(token, photoRef\.id\),\s*remainingToday:/.test(body));
     ok('memory budget fits a sharp decode (1GiB, like uploadPublicLeadPhoto)', /memory: '1GiB'/.test(body));
   }
 
