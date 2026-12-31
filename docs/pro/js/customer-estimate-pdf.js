@@ -7,6 +7,7 @@
  *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, lineView, tenantRules, now })
  *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
  *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *   NBDCustomerEstimatePdf.numberOf(est)      -> the number, as printed
  *   NBDCustomerEstimatePdf.checked(pdf, est, opts) -> draws, then the estimate check (J-104): false = do not save it
  *
  * Why it was rewritten: a logged estimate saves each line's price as `amount`,
@@ -103,6 +104,16 @@
     return addr ? 'Estimate for ' + addr : 'Estimate';
   }
 
+  /**
+   * The number on the paper and in the file's name. A Quick Quote has its own,
+   * the one in its heading, its email and the customer's page; this paper used
+   * to print a piece of the record's id instead (J-135 A11, 2026-12-30).
+   */
+  function numberOf(est) {
+    var e = est || {};
+    return String((e.type === 'quick_quote' && e.quickQuote && e.quickQuote.number) || e.estimateNumber || e.number || '').trim() || String(e.id || '').slice(0, 8).toUpperCase();
+  }
+
   function dayOf(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
     if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
@@ -155,13 +166,16 @@
     return QQ.buildModel(input);
   }
   // A quote has one price for each line, so it prints once: no "1" under QTY
-  // and the same amount under PRICE and TOTAL.
+  // and the same amount under PRICE and TOTAL. A quantity the rep typed gets
+  // the QTY column (J-135 A7); its price for each foot is never printed.
+  function anyQty(lines) { return lines.some(function (l) { return l.qty > 0; }); }
+  function qtyCell(l) { return l.qty > 0 ? qtyText(l.qty) + (l.unit ? ' ' + l.unit : '') : '1 lot'; }
   function quoteLines(m) {
-    var t = m.totals, jobs = m.paper ? m.paper.jobs : [];
+    var t = m.totals, jobs = m.paper ? m.paper.jobs : [], qty = anyQty(t.lines);
     var list = t.lines.map(function (l, i) {
-      return { desc: l.text + (jobs[i] && jobs[i].text ? '\n' + jobs[i].text : ''), qty: '', rate: '', cents: l.cents };
+      return { desc: l.text + (jobs[i] && jobs[i].text ? '\n' + jobs[i].text : ''), qty: qty ? qtyCell(l) : '', rate: '', cents: l.cents };
     });
-    return { list: list.concat(taxLine(t.taxPct, t.baseTaxCents)), show: { qty: false, rate: false, total: true } };
+    return { list: list.concat(taxLine(t.taxPct, t.baseTaxCents)), show: { qty: qty, rate: false, total: true } };
   }
   function taxLine(pct, cents) { return cents > 0 ? [{ desc: 'Sales tax (' + pct + '%)', qty: '', rate: '', cents: cents }] : []; }
 
@@ -196,7 +210,7 @@
     }
 
     // Header band
-    var number = String(est.estimateNumber || est.number || '').trim() || String(est.id || '').slice(0, 8).toUpperCase();
+    var number = numberOf(est);
     var made = dayOf(quote ? quote.quoteDate : est.estimateDate) || dayOf(est.createdAt) || o.now || new Date();
     pdf.setFillColor(P.primary[0], P.primary[1], P.primary[2]);
     pdf.rect(0, 0, pw, 28, 'F');
@@ -228,7 +242,7 @@
     // The lines, each description in full
     var printed = printedLines(est, o), list = printed.list, show = printed.show;
     function table(list, show) {
-      var COL = { qty: 139, rate: 168, desc: show.qty || show.rate ? 104 : 150 };
+      var COL = { qty: show.rate || !quote ? 139 : 165, rate: 168, desc: show.rate || (show.qty && !quote) ? 104 : show.qty ? 126 : 150 };
       var head = function () {
         type(9, GREY);
         pdf.text('DESCRIPTION', LEFT, y);
@@ -247,7 +261,7 @@
         var text = pdf.splitTextToSize(r.desc, COL.desc);
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
-        if (show.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
+        if (show.qty && r.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
         if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
         if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
@@ -297,7 +311,8 @@
         y += 2; room(24);
         type(11, P.primary, true); pdf.text('Optional add-ons', LEFT, y); y += 5;
         para('Not included in the total above.', 9, GREY, wide, LINE_H); y += 2;
-        table(qt.options.map(function (l) { return { desc: l.text, cents: l.cents }; }).concat(taxLine(qt.taxPct, qt.optionTaxCents)), { total: true });
+        var optQty = anyQty(qt.options);
+        table(qt.options.map(function (l) { return { desc: l.text, qty: optQty ? qtyCell(l) : '', cents: l.cents }; }).concat(taxLine(qt.taxPct, qt.optionTaxCents)), { qty: optQty, total: true });
         room(8);
         type(11, P.primary, true); pdf.text('Total with option' + (qt.options.length > 1 ? 's' : '') + ': ' + money(qt.totalWithOptionCents), right, y, { align: 'right' });
         y += 8;
@@ -372,7 +387,7 @@
     });
   }
 
-  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, money: money, party: party };
+  var api = { draw: draw, lines: lines, checked: checked, titleOf: titleOf, numberOf: numberOf, money: money, party: party };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDCustomerEstimatePdf = api;
 })(typeof window !== 'undefined' ? window : null);
