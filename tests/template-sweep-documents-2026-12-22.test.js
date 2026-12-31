@@ -161,7 +161,7 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   ok('Ohio $30,000: 10% at signing, then delivery, then the balance (was 50%)', oh.terms.depositCents === 300000
     && oh.terms.text === '10% deposit ($3,000.00) to schedule the work. $12,000.00 is due when your materials are delivered or work begins. The balance ($15,000.00) is due at completion.', oh.terms);
   ok('the PDF prints the 10% and no 50%', /10% deposit \(\$3,000\.00\)/.test(QQ.renderHtml(oh)) && !/50% deposit/.test(QQ.renderHtml(oh)));
-  const link = QQ.paymentLinkPlan(oh.totals, { kind: oh.terms.kind, depositCents: oh.terms.depositCents });
+  const link = QQ.paymentLinkPlan(oh.totals, oh.terms);
   ok('a deposit card link asks for the same $3,000', link.ok && link.choice === 'deposit' && link.amountCents === 300000, link);
   ok('Ohio $25,000 exactly: unchanged, exact 50%', quote(25000).terms.text === '50% deposit ($12,500.00) to schedule the work. The balance ($12,500.00) is due at completion.');
   ok('NBD\'s deposit stays an exact half, not rounded to $25', quote(5333.33).terms.depositCents === 266667, quote(5333.33).terms);
