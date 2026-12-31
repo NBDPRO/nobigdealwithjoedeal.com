@@ -60,8 +60,8 @@ MIRRORS.forEach(([name, R]) => {
     at.summary === 'No deposit. The full $2,000 is due on completion.', at.summary);
 
   const over = R.compute({ totalCents: 200001, mode: 'cash' });
-  ok(name + ': $2,000.01 → 50% deposit ($1,000 on the $25 step), balance $1,000.01',
-    over.rule === 'cash-percent' && over.depositCents === 100000 && over.balanceCents === 100001,
+  ok(name + ': $2,000.01 → 50% deposit to the cent ($1,000.01), balance $1,000',
+    over.rule === 'cash-percent' && over.depositCents === 100001 && over.balanceCents === 100000,
     JSON.stringify([over.rule, over.depositCents, over.balanceCents]));
 });
 
