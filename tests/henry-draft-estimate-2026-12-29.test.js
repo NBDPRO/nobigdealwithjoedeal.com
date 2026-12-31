@@ -17,6 +17,8 @@
  *   G. every other key, and every company's own bots, are as they were
  *   H. the owner's screens: Agent inbox row, opening it in the builder, the switch on the key row
  *   I. wiring: deploy copy, deploy decision, template, rewrites
+ *   J. Henry's first draft (2026-12-30): any insurance job on the customer stops it; the owner sees how the price was
+ *      worked out; "50%" is never more than half
  *
  * Run: node tests/henry-draft-estimate-2026-12-29.test.js   (needs functions/node_modules)
  */
@@ -66,7 +68,9 @@ function fakeDb() {
   function coll(cp) {
     const depth = cp.split('/').length + 1;
     const next = () => 'auto' + String(++auto).padStart(10, '0');
-    return Object.assign(query(() => [...docs.keys()].filter((k) => k.startsWith(cp + '/') && k.split('/').length === depth), [], null), {
+    const all = query(() => [...docs.keys()].filter((k) => k.startsWith(cp + '/') && k.split('/').length === depth), [], null);
+    return Object.assign({}, all, {
+      get: async () => { if (DOWN.some((d) => cp.startsWith(d))) throw new Error('unavailable'); return all.get(); },
       doc: (id) => mk(cp + '/' + (id || next())), add: async (v) => { const r = mk(cp + '/' + next()); await r.set(v); return r; },
     });
   }
@@ -464,6 +468,56 @@ function browserPrices(o) {
   ok('the draft paper has no signature line and says it is not an offer', /not an offer/.test(draftBlock) && !/sig-line/.test(draftBlock) && /sig-line/.test(hbs.slice(hbs.indexOf(draftBlock) + draftBlock.length)));
   const src = ['estimate-draft.js', 'estimate-draft-logic.js', 'estimate-engine.js', 'estimate-draft-pdf.js'].map((f) => read('functions/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
   ok('none of the new server files deletes, sends or writes an estimate, a customer, a price or a setting', !/\.delete\(|sendMail|resend|twilio|messages\.create|tx\.set\(|\.add\(|\.set\((?!')/i.test(src), (src.match(/.{30}(\.delete\(|sendMail|resend|twilio|messages\.create|tx\.set\(|\.add\(|\.set\((?!')).{10}/i) || [])[0]);
+
+  console.log('J. what the first real draft showed (2026-12-30)');
+  // The record it was made on: "cash" on the customer, and a job called "Insurance". It got through.
+  const job = (o) => S('leads/lead1/jobs/j9', Object.assign({ companyId: NBD, userId: NBD, title: 'Roof', stage: 'new', jobType: 'cash' }, o));
+  const stopped = async (label, prep, re) => { seed(); prep(); const r = await make(); ok('no draft: ' + label, r.isError && re.test(r.text) && drafts().length === 0, r.text); };
+  await stopped('a cash customer with a job titled "Insurance"', () => job({ title: 'Insurance' }), /job titled "Insurance", so it may be an insurance job/);
+  for (const [what, o] of [['typed insurance', { jobType: 'insurance' }], ['paid by an insurance claim', { fundingType: 'insurance_claim' }], ['paid by insurance plus an upgrade', { fundingType: 'insurance_plus_upgrade' }],
+    ['with a carrier', { insCarrier: 'Sample Mutual' }], ['with a claim number', { claimNumber: 'C-9' }], ['with a claim status', { claimStatus: 'Filed' }], ['at an insurance stage', { stage: 'claim_filed' }], ['finished, but an insurance job', { stage: 'closed', jobType: 'insurance' }]]) {
+    await stopped('a cash customer whose other job is ' + what, () => job(o), /has an insurance job/);
+  }
+  await stopped('a cash customer with a claim on file', () => S('leads/lead1', Object.assign({}, at('leads/lead1'), { claimNumber: 'C-7' })), /has an insurance job/);
+  await stopped('the jobs cannot be read', () => { DOWN = ['leads/lead1/jobs']; }, /could not be ruled out and nothing was drafted/);
+  seed(); job({ jobType: 'insurance', deleted: true });
+  ok('a deleted job does not count, and plain cash jobs still draft', !(await make()).isError);
+  seed(); const j1 = await make({}, Object.assign({ county: 'kenton-ky', pipes: 3 }, ROOF)); const jid = j1.json.draft_id;
+  job({ claimNumber: 'C-9' });
+  const chg = await tool(HENRY, 'draft_estimate', { work: 'full_roof_replacement', draft_id: jid, roof: { pipes: 4 } }), prv = await tool(HENRY, 'draft_estimate_pdf', { draft_id: jid });
+  ok('a job that turns into insurance while the draft waits stops its changes and its PDF', chg.isError && prv.isError && /insurance job/.test(chg.text + prv.text) && at('agent_inbox/' + jid).estimate.inputs.pipes === 3);
+
+  const saved = at('agent_inbox/' + jid), mm = saved.estimate.math, cts = (v) => Math.round(v * 100);
+  ok('the draft keeps how its price was worked out: squares after waste at the saved rate', mm.roofSqft === 2400 && mm.wastePct > 0 && mm.squares === Math.round(2400 * (1 + mm.wastePct / 100)) / 100 && mm.perSquare === RATES.better && cts(mm.charges[0].amount) === Math.round(mm.squares * RATES.better * 100), mm);
+  const adds = (m) => m.charges.reduce((n, x) => n + cts(x.amount), 0) === cts(m.subtotal) && cts(m.tax) === Math.round(cts(m.subtotal) * m.taxRate) && cts(m.subtotal) + cts(m.tax) + cts(m.rounding) === cts(m.total);
+  ok('charges add up to the subtotal; subtotal + tax + rounding is the total', adds(mm) && mm.total === saved.estimate.total && mm.taxRate > 0, mm);
+  ok('its scope is the lines the PDF counts', String(mm.scope.length) === (await Engine.priceDraft(Object.assign({}, base, { profile: PROFILE, inputs: saved.estimate.inputs }))).payload.stats[0].value && mm.scope.every((l) => l.name && l.qty > 0));
+  for (const [pname, profile, settings] of profiles) {
+    const all7 = []; for (const [, inputs] of roofs) all7.push((await Engine.priceDraft(Object.assign({}, base, { profile, settings, inputs }))));
+    ok(pname + ': it adds up on every roof above, each charge named', all7.every((r) => adds(r.math) && r.math.total === r.total && r.math.charges.every((x) => /^[A-Z]/.test(x.label) && x.label !== 'Other charges')), all7.map((r) => r.math.charges));
+  }
+  ok('no cost or margin in it, and the bot is not told the rate', !/cost|margin|profit|markup/i.test(JSON.stringify(mm)) && !/perSquare|charges|"scope"/.test(j1.text));
+  const jrow = inbox.ui.rowHtml(Object.assign({ id: 'd7' }, saved), 'Pat');
+  ok('the owner\'s row shows squares billed, every charge, the tax rate and amount, and the scope lines', /Squares billed:<\/b> [\d.]+ \(2,400 sq ft plus \d+% waste\)/.test(jrow) && /Charges:<\/b> Roof package \$/.test(jrow) && /Tax:<\/b> 6%, \$[\d,.]+/.test(jrow) && new RegExp('Scope, ' + mm.scope.length + ' lines:').test(jrow), jrow);
+  ok('a draft saved before this shows as it did', !/Squares billed/.test(inbox.ui.rowHtml(Object.assign({}, evil, { estimate: Object.assign({}, evil.estimate, { math: undefined }) }), 'Pat')));
+  // The owner's own check, when the row is drawn and again when the draft is opened.
+  vm.runInNewContext(read('docs/pro/js/estimate-agent-draft.js'), { window: inbox.w });
+  inbox.w.NBDJurisdiction = require(path.join(ROOT, 'functions', 'ky-insurance-law.js'));
+  let jobsNow = [{ id: 'j1', title: 'Insurance', jobType: 'cash' }]; inbox.w.NBDJobs = { loadLead: async () => jobsNow };
+  ok('the owner is told when the customer has an insurance job', /job titled "Insurance"/.test(await inbox.ui.insuranceNote('lead1')));
+  let asked = ''; inbox.w.nbdConfirm = async (m) => { asked = m; return false; };
+  inbox.ui.rowHtml(Object.assign({ id: 'd7' }, saved), 'Pat');
+  ok('…and asked before the draft opens; no means it stays closed', (await inbox.ui.openEstimate('d7')) === false && /may be an insurance job.*cash estimate/.test(asked), asked);
+  jobsNow = [{ id: 'j1', title: 'Roof', jobType: 'cash' }];
+  ok('…and a cash customer gets no warning', (await inbox.ui.insuranceNote('lead1')) === '');
+
+  const DR = require(path.join(ROOT, 'functions', 'deposit-rule.js'));
+  let over = 0, n = 0;
+  for (const p of (await Promise.all(roofs.map(([, inputs]) => Engine.priceDraft(Object.assign({}, base, { profile: PROFILE, inputs }))))).flatMap((r) => r.packages)) {
+    const d = DR.compute({ total: p.total, mode: 'cash', address: '1 Example St, Covington, KY 41011' }); n++;
+    if (d.depositCents * 2 > d.totalCents || d.depositCents + d.balanceCents !== d.totalCents) over++;
+  }
+  ok('no package\'s "50%" deposit is more than half, and deposit + balance is the total', n === 35 && over === 0, over);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
