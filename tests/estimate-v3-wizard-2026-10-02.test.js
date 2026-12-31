@@ -106,5 +106,37 @@ console.log('E. loader');
   ok('V3 has no inline handlers or inline style attributes', !/\son[a-z]+=/.test(v3src) && !/style="/.test(v3src));
 }
 
+console.log('F. gutters, siding and other work (J-135 A8, 2026-12-30)');
+{
+  const T = load({});
+  const gutter = { notes: 'Water behind the wall\nService: Gutter Repair & Replacement\n⚠ No address given — ask for it' };
+  ok('a website gutter lead is work the roof steps do not price', T.isSideWork(gutter) === true);
+  ok('so is a card whose damage type is siding', T.isSideWork({ damageType: 'Siding' }) === true);
+  ok('a roof lead is not, nor one that names both', !T.isSideWork({ notes: 'Service: Roof Replacement' }) && !T.isSideWork({ damageType: 'Roof & Gutters' }));
+  ok('the word in a free note is not enough', !T.isSideWork({ notes: 'Check the gutters while you are there' }) && !T.isSideWork(null) && !T.isSideWork({}));
+
+  const events = [];
+  const st = { jobMode: 'insurance', leadId: 'L1', customer: { name: 'Sam Sample', address: '1 Test St, Dayton, OH 45402', leadId: 'L1' } };
+  const window = {
+    _leads: [Object.assign({ id: 'L1' }, gutter)],
+    EstimateV2UI: { getState: () => st, close: () => events.push('close') },
+    JobTemplatesUI: { openPicker: (o) => events.push(JSON.stringify(o)) },
+  };
+  const sb = { window, console, document: { getElementById: (id) => (id === 'v2jobCash' ? { click: () => { st.jobMode = 'cash'; } } : null) } };
+  vm.createContext(sb);
+  vm.runInContext(read('docs/pro/js/ky-insurance-law.js'), sb);
+  vm.runInContext(v3src, sb);
+  const V = window.EstimateV3._test;
+  V.ui.step = 'job';
+  ok('it opens on the Customer & Job step, on Cash', V.maybeSkipJob() === true && V.ui.step === 'job' && st.jobMode === 'cash');
+  window._leads[0].insCarrier = 'Sample Mutual'; window._leads[0].claimNumber = 'S-1';
+  ok('with a claim on file it is still Insurance', window.EstimateV3.modeOf(window._leads[0]) === 'insurance');
+  V.openTemplates();
+  ok('the other-job button closes the builder and opens the templates for the same customer', events.join() === 'close,{"leadId":"L1"}');
+  window.JobTemplatesUI = null; events.length = 0;
+  V.openTemplates();
+  ok('templates not loaded yet: the builder stays open', events.length === 0);
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

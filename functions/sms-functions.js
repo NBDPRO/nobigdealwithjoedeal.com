@@ -142,11 +142,11 @@ const D2D_SMS_TEMPLATES = {
   },
   appointment: {
     label: 'Appointment Confirmation',
-    body: 'Hi {name}! {rep} from No Big Deal Home Solutions confirming our upcoming roof inspection on {appointmentDate} at {appointmentTime}. Looking forward to it!'
+    body: 'Hi {name}! {rep} from No Big Deal Home Solutions confirming your Free Roof Check on {appointmentDate} at {appointmentTime}. Looking forward to it!'
   },
   storm_damage: {
     label: 'Storm Damage Alert',
-    body: 'Hi {name}, {rep} from No Big Deal Home Solutions. I noticed some storm damage on your roof today. I offer free inspections — would you like me to come take a closer look?'
+    body: 'Hi {name}, {rep} from No Big Deal Home Solutions. I noticed some storm damage on your roof today. I offer a Free Roof Check — would you like me to come take a closer look?'
   },
   ins_has_claim: {
     label: 'Insurance Claim Alert',
@@ -162,7 +162,7 @@ const D2D_SMS_TEMPLATES = {
   },
   not_home: {
     label: 'Not Home Follow-Up',
-    body: 'Hi {name}! {rep} from No Big Deal Home Solutions — I stopped by but didn\'t catch you home. Would love to chat about your roof. Free inspection — no pressure. Hit me back!'
+    body: 'Hi {name}! {rep} from No Big Deal Home Solutions — I stopped by but didn\'t catch you home. Would love to chat about your roof. Free Roof Check, no pressure. Hit me back!'
   }
 };
 
@@ -1594,6 +1594,8 @@ exports.sendD2DSMS = onRequest(
       // half-match the '\bNBD\b' rule. NBD tenants skip this entirely
       // (tenantName '').
       if (tenantName) {
+        // "Free Roof Check" is NBD's name for the visit (Joe, 2026-12-29).
+        body = body.replace('your Free Roof Check on', 'our upcoming roof inspection on').replace('a Free Roof Check', 'free inspections').replace('Free Roof Check, no pressure', 'Free inspection — no pressure');
         body = body.replace(/No Big Deal Home Solutions/g, tenantName).replace(/NBD Home Solutions/g, tenantName).replace(/\bNBD\b/g, tenantName);
       }
 
