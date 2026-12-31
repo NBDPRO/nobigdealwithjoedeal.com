@@ -469,7 +469,7 @@
     if (!x || !x.can) return;
     var on = x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
     var ask = on ? 'Stop sharing ' + what + '?\n\nIt comes off the customer’s portal. A copy they already saved stays with them.'
-      : 'Share ' + what + ' with the customer?\n\nOnly this ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. No email or text goes out.';
+      : 'Share ' + what + ' with the customer?\n\nThis one ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. Nothing else changes, and no email or text goes out.';
     Promise.resolve(window.nbdConfirm ? window.nbdConfirm(ask, { confirmText: on ? 'Stop sharing' : 'Share' }) : w.confirm(ask)).then(function (yes) {
       if (yes !== true) { if (b.isConnected) b.focus({ preventScroll: true }); return; }
       if (!isDoc) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }
