@@ -1772,6 +1772,8 @@ window.NBDDocGen = {
       return out;
     } catch (e) {
       console.warn('recordInPersonSignature failed:', e && e.message);
+      // A two-option quote (two-option-gate.js): the paper has the wrong price or none, so moving the card by hand is not the fix.
+      if (e && e.details && e.details.twoOptions) { if (typeof showToast === 'function') showToast(e.message + ' The card did not move.', 'error'); return null; }
       if (!opts.evidenceOnly && typeof showToast === 'function') showToast('Contract saved — but the card did not move. Move it to Contract Signed by hand.', 'warning');
       return null;
     }

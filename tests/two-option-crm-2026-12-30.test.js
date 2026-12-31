@@ -80,6 +80,14 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     ok('generate() asks it before anything is drawn', /const _unpicked = await this\._pickGate\(type, data\);\s*if \(_unpicked\)[^\n]*return; \}/.test(src));
   }
 
+  // ── signed on the phone, on the wrong paper ──────────────────────────────
+  {
+    const src = K.read('docs/pro/js/document-generator.js'), i = src.indexOf('async _recordInPersonSignature('), body = src.slice(i, src.indexOf('\n  },', i) + 4), said = [];
+    const sign = async (err) => { said.length = 0; await vm.runInNewContext('({' + body + '})', { window: { _functions: {}, _httpsCallable: () => async () => { throw err; } }, showToast: (m) => said.push(m), console: { warn() {} } })._recordInPersonSignature('L1', 'd1', {}); return said.join('|'); };
+    ok('the wrong paper: it says why, and never to move the card by hand', await sign(Object.assign(new Error(TO.NOT_PICKED), { details: { twoOptions: true } })) === TO.NOT_PICKED + ' The card did not move.');
+    ok('any other failure says what it always said', /Move it to Contract Signed by hand/.test(await sign(new Error('down'))));
+  }
+
   // ── a copy ───────────────────────────────────────────────────────────────
   {
     const src = K.read('docs/pro/js/dashboard-bootstrap.module.js'), i = src.indexOf('window._duplicateEstimate = async'), body = src.slice(i, src.indexOf('\n  };', i) + 5);
@@ -100,7 +108,7 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     const w = { NBDTwoOptions: TO, NBDQuickQuote: QQ };
     vm.runInNewContext(K.read('docs/pro/js/two-option-editor.js'), { window: w, document: { createElement: el }, Date });
     const all = (n, out) => { out.push(n); n.kids.forEach((k) => all(k, out)); return out; };
-    const panel = (est, signed, main) => { const rec = []; const box = w.NBDTwoOptionEditor.pickPanel(TO.read(est), { signed, main: main !== false, record: (o, words) => rec.push([o.id, o.cents, words]) }); return { text: box.textContent, buttons: all(box, []).filter((n) => n.tag === 'button'), rec }; };
+    const panel = (est, signed, main, ranOut) => { const rec = []; const box = w.NBDTwoOptionEditor.pickPanel(TO.read(est), { signed, main: main !== false, ranOut, record: (o, words) => rec.push([o.id, o.cents, words]) }); return { text: box.textContent, buttons: all(box, []).filter((n) => n.tag === 'button'), rec }; };
     let p = panel(open());
     p.buttons[1].on.click();
     ok('waiting: one button for each option, with its price', /Waiting on their pick/.test(p.text) && p.buttons.length === 2 && /They picked Roof repair, \$1,200\.50/.test(p.buttons[1]._t) && p.rec[0][0] === 'b' && p.rec[0][1] === 120050 && /job value/.test(p.rec[0][2]), p.text);
@@ -108,6 +116,9 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
     ok('picked: who, when, the price, the one not picked, and a way to switch', /Picked, not signed/.test(p.text) && /Roof repair, \$1,200\.50\. Picked by the customer on/.test(p.text) && /Not picked: Full roof replacement/.test(p.text) && p.buttons.length === 1 && /Switch to Full roof replacement/.test(p.buttons[0]._t), p.text);
     ok('picked, but the job runs on another estimate: it says to make this one primary first', /Make it primary before you send a contract/.test(panel(picked('b'), false, false).text) && !/Make it primary/.test(p.text));
     p = panel(picked('b'), true);
+    const late = panel(open(), false, true, 'January 29, 2027'), sw = panel(picked('b'), false, true, 'January 29, 2027');
+    late.buttons[1].on.click(); sw.buttons[0].on.click();
+    ok('prices past their last day: it says so on the sheet and again in the question, for a pick and for a switch', [late, sw].every((x) => /ran out on January 29, 2027\. Record a pick only if you still stand by them/.test(x.text) && /^These prices ran out on January 29, 2027\. /.test(x.rec[0][2])) && !/ran out/.test(panel(open()).text) && !/ran out/.test(panel(picked('b'), true, true, 'January 29, 2027').text), [late.text, late.rec, sw.text]);
     ok('signed: no switching', /Picked and signed/.test(p.text) && p.buttons.length === 0);
   }
   t.done();

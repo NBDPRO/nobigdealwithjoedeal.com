@@ -263,7 +263,7 @@
 
     var TOE = window.NBDTwoOptionEditor;
     // Saved with two options: who picked what, or the buttons to record a pick told by phone.
-    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, main: String(s.lead.primaryEstimateId || '') === String(s.estId), record: recordPick }));
+    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, main: String(s.lead.primaryEstimateId || '') === String(s.estId), ranOut: s.validThrough && s.validThrough < QQ.defaultDates().quoteDate ? QQ.longDate(s.validThrough) : '', record: recordPick }));
     if (TOE && !s.picked && (s.two || twoFlag()) && !(s.paidCents > 0)) {
       body.appendChild(TOE.kindSwitch(!!s.two, function (two) {
         if (two && s.out) { toast('This quote is signed or out to be signed, so it stays at one price. Make a new quote for two options.', 'warn'); return; }

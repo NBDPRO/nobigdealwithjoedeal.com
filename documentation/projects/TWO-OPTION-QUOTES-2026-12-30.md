@@ -21,7 +21,7 @@ every total, the house payment terms for that price, and what is included on the
 | `docs/pro/js/two-option-editor.js` | the "Two options" side of the Quick Quote sheet; loaded only with the switch on, or for a quote that has two options |
 | `functions/quick-quote.js` | preview and send, and the checks that count: switch, insurance, prices, last day, wording |
 | `functions/two-option-pick.js` | the pick: one transaction, for the customer (`submitPick`) or a phone call (`staffPick`), and what the customer's page draws (`pageView`) |
-| `functions/two-option-gate.js` | no contract while a quote is unpicked; asked by `remote-signing.js`, `esign-envelope.js` and `deal-acceptance.js` |
+| `functions/two-option-gate.js` | no contract while a quote is unpicked; asked by `remote-signing.js`, `esign-envelope.js` (built and uploaded contracts), `in-person-signing-logic.js` and `deal-acceptance.js` |
 | `docs/pro/js/two-option-page.js` | the two options on the customer's quote page (`estimate-view.html`) |
 | `tests/two-option-quotes-2026-12-30.test.js` | setup, paper and price checks |
 | `tests/two-option-pick-2026-12-30.test.js` | the pick, the contract block, the page, the email |
@@ -59,6 +59,9 @@ The project page shows "$X or $Y" until then. With the switch off, a quote alrea
   (`quickQuote` action `pick`) at the price on the button. Before signing, "Switch to ..." changes it.
 - **Papers:** the contract, proposal and work authorization stop with the reason while nothing is picked. A page opened before the
   pick is told to reload, because it still holds the old price. Other papers use the customer's next estimate.
+- **Paper from before the pick**, or with no date on it, is refused when it is sent, resent or signed in person. An uploaded PDF counts
+  as the contract by its title, the same test that moves the job to Contract Signed (`envelopeIsContract`).
+- **Prices past their last day:** the customer can't pick. Staff still can, on purpose, and the sheet says the prices ran out first.
 
 ## Choices made
 
@@ -89,4 +92,5 @@ The project page shows "$X or $Y" until then. With the switch off, a quote alrea
 - "These prices have run out. For an updated quote, call Joe at ..." and "To tell us which one you want, call Joe at ..."
 - Project page: "Open it to see what each one includes and pick the one you want. Picking isn't signing or paying." and, after
   the pick, "Nothing is signed yet. Go over the details with Joe, then you get the contract to read and sign."
+- The email signs off "Joe Deal / No Big Deal Home Solutions" (Joe, 2026-12-30). The PDF and contracts keep the LLC name.
 - Payment terms and the card fee line come from Quick Quote unchanged.
