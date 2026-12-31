@@ -577,7 +577,7 @@
         return '<div class="cw-chip" role="button" tabindex="0" data-lead="' + esc(t.leadId) + '" data-cw-drag="tray">' +
           '<span class="cw-grip" aria-hidden="true">&#8942;&#8942;</span><b>' + esc(t.name) + '</b><small>' +
           esc(t.week ? (t.weekPassed ? 'Week of ' + shortDate(t.week) + ' passed' : 'Week of ' + shortDate(t.week)) : stageLabel(t.stage)) + '</small></div>';
-      }).join('') + '</div><p class="cw-hint">Drag a job onto a crew and a day, or tap it to open. Nothing is blocked; warnings show what to check.</p>'
+      }).join('') + '</div><p class="cw-hint">Drag a job onto a crew and a day, or tap it to open. Warnings show what to check.</p>'
         : '<p class="cw-hint"' + (W._leadsLoaded === true ? '>Every signed job has a day.' : ' role="status">Loading your jobs...') + '</p>') + '</section>';
     var noSubs = DATA.subs.length ? ''
       : subsState === 'loading' ? '<p class="cw-hint" role="status">Loading your crews...</p>'
