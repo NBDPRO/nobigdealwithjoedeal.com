@@ -70,6 +70,8 @@
     return got;
   }
   function start(w) {
+    var sl = w.ScriptLoader;
+    if (sl && sl.bundles && !sl.bundles.taproof) sl.bundles.taproof = ['css/tap-roof.css?v=1', 'js/tap-roof.js?v=1'];   // here, not in script-loader.js: that file is start-up weight
     var go = function () { keep(w); };
     if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 15000 }); else w.setTimeout(go, 8000);
   }

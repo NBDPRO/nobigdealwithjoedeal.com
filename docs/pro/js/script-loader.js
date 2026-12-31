@@ -401,8 +401,6 @@
       'js/upgrade-pricing.js?v=3',
       'js/upgrade-price-settings.js?v=3'
     ],
-    // Tap the roof (2026-12-29, flag tapRoofLines): estimate-v2-ui.js asks for it when the builder is open.
-    taproof: ['css/tap-roof.css?v=1', 'js/tap-roof.js?v=1'],
     // Photo + inspection engine (PR 2d). Camera capture / gallery / lightbox /
     // bulk-analyze (photo-engine), the photo-report doc (photo-report), and the
     // inspection report builder (inspection-report-engine). ~200 KB off boot.

@@ -2864,7 +2864,8 @@
     const F = window.NBDFlags, SL = window.ScriptLoader;
     if (_tapRoofAsked === _openCount || !F || !F.enabled || !F.enabled('tapRoofLines') || !SL || !SL.loadBundle) return;
     _tapRoofAsked = _openCount;
-    SL.loadBundle('taproof').then(() => { if (window.NBDTapRoof) window.NBDTapRoof.onRender(); }).catch(() => {});
+    // estimate-keep.js names the drawing's files (they stay out of script-loader.js, which is start-up weight).
+    SL.loadBundle('estimatekeep').then(() => SL.loadBundle('taproof')).then(() => { if (window.NBDTapRoof) window.NBDTapRoof.onRender(); }).catch(() => {});
   }
 
   // Undo for a removed line (phone audit 2026-09-25, estimate#6). × sat 4px
