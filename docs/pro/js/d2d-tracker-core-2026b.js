@@ -246,8 +246,15 @@
   // Substitutes the shared tokens. Used by the send paths AND by the template
   // picker preview, so the rep reads the message his customer will actually get
   // rather than a raw {company} token.
+  // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); same swap as functions/sms-functions.js.
+  function _visitWords(body) {
+    return body.replace('our upcoming roof inspection', 'your upcoming Free Roof Check')
+      .replace('I offer free inspections', 'I offer a Free Roof Check')
+      .replace('Free inspection — no pressure', 'Free Roof Check, no pressure');
+  }
   function _fillTemplate(body, vars) {
-    return String(body || '')
+    const own = ((vars && vars.company) || _d2dCompany()) === 'No Big Deal Home Solutions';
+    return (own ? _visitWords(String(body || '')) : String(body || ''))
       .replace(/\{company\}/g, (vars && vars.company) || _d2dCompany())
       .replace(/\{name\}/g, (vars && vars.name) || 'there')
       .replace(/\{rep\}/g, (vars && vars.rep) || '')
