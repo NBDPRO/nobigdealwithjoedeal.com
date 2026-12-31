@@ -149,6 +149,7 @@
   "invoiceOverdueSweep": "./invoice-overdue",
   "invoiceWebhook": "./stripe",
   "jobLockOnJobWrite": "./job-lock",
+  "jobCommissions": "./job-commissions",
   "jobsMirrorOnLead": "./jobs-mirror",
   "jobsOnJobWrite": "./jobs-mirror",
   "leadAlertAttachedThumbtack": "./marketplace-alert",

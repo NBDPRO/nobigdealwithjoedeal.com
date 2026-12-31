@@ -408,6 +408,8 @@ const CASES = [
   { fn: 'supplementDraft', file: 'supplement-writer.js', kind: 'call', data: { leadId: 'lead-1', lines: [{ name: 'Ridge cap' }] } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
+  // 2026-12-29: commissions (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'jobCommissions', file: 'job-commissions.js', kind: 'call', data: { action: 'mine' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
@@ -468,6 +470,7 @@ const VERDICTS = {
   // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
   setJobLock: 'role-gated',
   yearEndPackage: 'refused',
+  jobCommissions: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',

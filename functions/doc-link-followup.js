@@ -19,6 +19,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const L = require('./doc-link-logic');
 const EVA = require('./estimate-view-alert');
+const FollowUpGuard = require('./follow-up-guard');
 
 const isAlreadyExists = (e) => !!e && (e.code === 6 || /already exists/i.test(String(e.message || '')));
 
@@ -45,6 +46,15 @@ async function runSweep({ db, nowMs, live }) {
     if (dec.action === 'file') {
       out.due++;
       if (!live) continue;
+      // Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off = no change).
+      // Answered, won, lost or do not contact: this reminder is over. Over the limit: it comes back on the first free day.
+      const g = await FollowUpGuard.check(db, { lead, leadId: tok.leadId, companyId: tok.companyId, kind: 'doc', nowMs, startMs: L.ms(tok.firstOpenedAt) || undefined });
+      if (!g.ok) {
+        out.held = (out.held || 0) + 1;
+        if (g.stop) await d.ref.update({ followUpDueAtMs: null, followUpSkippedReason: 'guard_' + g.code }).catch(() => {});
+        else if (g.nextAtMs) await d.ref.update({ followUpDueAtMs: g.nextAtMs }).catch(() => {});
+        continue;
+      }
       const id = d.id.slice(0, 10);
       const c = L.reminderCopy({
         name: EVA.leadName(lead), docLabel: tok.docLabel || tok.filename, openCount: tok.openCount,
