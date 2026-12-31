@@ -120,7 +120,7 @@
     if (!w.DocPreflight && w.ScriptLoader) w.ScriptLoader.loadBundle('docgen').then(run, run); else run();
   }
   // What the first one's customer did with it is not the copy's.
-  const FRESH = { acceptedTier: null, acceptedPrice: null, acceptedAt: null, acceptedDealId: null, acceptedAddOns: null, sharedWithHomeowner: false };
+  const FRESH = { acceptedTier: null, acceptedPrice: null, acceptedAt: null, acceptedDealId: null, acceptedAddOns: null, sharedWithHomeowner: false, customerHidden: false, separateWork: false };
   /** An older or amount-only estimate: a stored copy on the same customer, opened. */
   async function storedCopy(est) {
     if (!canWrite()) return;
