@@ -42,6 +42,7 @@ const FEATURES = {
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
+  reportsPage: ['reportspage', 'docs/pro/js/reports-page.js'], // 2026-12-29: tabs over the Reports page, and saved views
   jobCommissions: ['commissions', 'docs/pro/js/commissions.js'], // 2026-12-29: commissions on an approved job profit sheet
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
   jobBoardMonth: ['jobboard30', 'docs/pro/js/job-board-30.js'], // 2026-12-29: the next 30 days of jobs in lanes, and the job card badges

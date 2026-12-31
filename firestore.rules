@@ -4368,6 +4368,59 @@ service cloud.firestore {
         allow delete: if jdWriter();
       }
 
+      // ── SAVED REPORT VIEWS (2026-12-29, flag reportsPage) ──
+      // companies/{companyId}/reportViews/{viewId}: a saved question for Reports -> My views (js/report-views.js): which
+      // list, which columns, which filters. It never holds a customer or a number, and it opens no record: whoever
+      // opens it reads the records with their own login.
+      //   - private to the login that made it, or shared: every login of the company reads it. A viewer never writes.
+      //   - `cost` true = it asks for costs, profit or the expense list. Only the company's owner saves, lists or opens
+      //     one (the uid the company is keyed by, the uid the company doc names, or this company's own 'admin' role:
+      //     the Job Profit screen's gate). A view saved with `cost` false may name only the lists and columns below, so
+      //     the word can't be a lie. The three lists are report-views-logic.js SAFE_DATASETS / SAFE_COLUMNS /
+      //     SAFE_GROUPS (tests/report-views-2026-12-29.test.js keeps them equal).
+      match /reportViews/{viewId} {
+        function rvMember() {
+          return ownsTenantByUid(companyId)
+            || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        }
+        function rvOwner() {
+          return notViewer()
+            && (ownsTenantByUid(companyId)
+                || (isAdmin() && request.auth.token.get('companyId', '') == companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function rvNoCost(s) {
+          return s.dataset in ['jobs', 'estimates', 'invoices', 'payments']
+            && s.columns.hasOnly(['customer', 'address', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'created', 'sold', 'lost', 'value', 'collected', 'owed', 'estimate', 'sent', 'signed', 'total', 'invoice', 'paid', 'kind', 'amount'])
+            && s.measure in ['', 'customer', 'address', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'created', 'sold', 'lost', 'value', 'collected', 'owed', 'estimate', 'sent', 'signed', 'total', 'invoice', 'paid', 'kind', 'amount']
+            && s.groupBy in ['', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'lost', 'month', 'kind'];
+        }
+        function rvDocOk() {
+          let d = request.resource.data;
+          return viewId.size() <= 60
+            && d.keys().hasOnly(['name', 'ownerUid', 'shared', 'cost', 'spec', 'createdAt', 'updatedAt'])
+            && d.keys().hasAll(['name', 'ownerUid', 'shared', 'cost', 'spec', 'createdAt', 'updatedAt'])
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+            && d.ownerUid == request.auth.uid
+            && d.shared is bool && d.cost is bool && d.updatedAt == request.time
+            && d.spec is map
+            && d.spec.keys().hasOnly(['v', 'dataset', 'columns', 'range', 'from', 'to', 'filters', 'groupBy', 'fn', 'measure'])
+            && d.spec.columns is list && d.spec.columns.size() <= 17
+            && d.spec.filters is map && d.spec.filters.keys().hasOnly(['stage', 'rep', 'source', 'package', 'pay'])
+            && (d.cost ? rvOwner() : rvNoCost(d.spec));
+        }
+        allow read: if notCrew() && rvMember()
+          && (resource.data.ownerUid == request.auth.uid || resource.data.shared == true)
+          && (resource.data.cost == false || rvOwner());
+        allow create: if rvMember() && notViewer() && rvDocOk() && request.resource.data.createdAt == request.time;
+        allow update: if rvMember() && notViewer() && rvDocOk()
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        // Whoever made it, or the owner for one the whole company sees.
+        allow delete: if rvMember() && notViewer()
+          && (resource.data.ownerUid == request.auth.uid || (resource.data.shared == true && rvOwner()));
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.
