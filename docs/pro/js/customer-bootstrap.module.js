@@ -974,9 +974,11 @@ async function loadCustomerData(id) {
       // Audit CC: String() coerces non-string firstName before .trim().
       const custName = String(lead.firstName || '').trim();
       const suggested = window.NBDBooking.suggest(lead);
-      const initialKind = bookingOptions.some((o) => o.kind === suggested)
-        ? suggested
-        : bookingOptions[0].kind;
+      const offers = (k) => bookingOptions.some((o) => o.kind === k);
+      // The visit picked for this job last time wins (J-135 A14); the customer's page offers the same one.
+      const pickedKind = window.NBDBooking.picked(lead);
+      const initialKind = offers(pickedKind) ? pickedKind
+        : (offers(suggested) ? suggested : bookingOptions[0].kind);
 
       const smsBtn = document.getElementById('smsBookingLink');
       const smsLabel = document.getElementById('smsBookingLabel');
@@ -1036,7 +1038,7 @@ async function loadCustomerData(id) {
         });
         kindSel.style.display = '';
         // CSP: script-src-attr 'none' — listener, never an on* attribute.
-        kindSel.addEventListener('change', () => applyBookingKind(kindSel.value));
+        window.NBDBooking.keep(kindSel, () => window._currentLead || lead, window._customerId, applyBookingKind);
       }
 
       applyBookingKind(initialKind);
