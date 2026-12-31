@@ -212,7 +212,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
 
     // A photo report's "Share link" puts the report on the portal, so it is asked about as well.
     await s.store('put', 'leads/' + PAT + '/documents/cfe-doc-6', { userId: 'demo-owner', companyId: 'demo-owner', leadId: PAT, name: 'Sample photo report', source: 'photo_report', url: O + '/pro/demo-sdk/media/test-square.svg', storagePath: 'documents/demo-owner/sample-photo-report.pdf', createdAt: '2026-12-16T15:00:00Z' });
-    await s.pg.evaluate(() => { window.linked = []; window.realLink = window.NBDDocOpen.share; window.NBDDocOpen.share = (id) => { window.linked.push(id); }; return window.NBDCustomerDocs.refresh(); });
+    await s.pg.evaluate(() => { window.linked = []; window.realOpen = window.NBDDocOpen; window.NBDDocOpen = { share: (id) => { window.linked.push(id); } }; return window.NBDCustomerDocs.refresh(); });
     await s.pg.waitForFunction(() => document.querySelector('[data-doc-share="cfe-doc-6"]'));
     await s.pg.waitForTimeout(300);
     const press = (sel) => s.pg.evaluate((q) => document.querySelector(q).click(), sel);
@@ -243,7 +243,7 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     ok('until the lists are here, a share button waits: nothing is shared unasked', (await linked()) === 'cfe-doc-6' && !(await on(2)) && !(await s.pg.locator('#nbd-dialog').isVisible()));
     await s.pg.evaluate(async () => {
       window.putBack();
-      window.NBDDocOpen.share = window.realLink;
+      window.NBDDocOpen = window.realOpen;           // not there yet on this page: it is fetched on the first tap
       await window.NBDCustomerView.choose('classic');
       const real = window.auth;
       window.auth = { currentUser: null };
