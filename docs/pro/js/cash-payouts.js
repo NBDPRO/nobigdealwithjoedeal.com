@@ -248,11 +248,20 @@
         '<label class="cp-lab" for="cpJob">Job</label><select id="cpJob" class="cp-in">' + jobOptions(row ? row.leadId : '') + '</select>' +
         '<label class="cp-lab" for="cpDate">Date</label><input id="cpDate" class="cp-in" type="date" value="' + esc(ymd(d || new Date())) + '">' +
         '<label class="cp-lab" for="cpMemo">Note (optional)</label><input id="cpMemo" class="cp-in" type="text" maxlength="500" autocomplete="off" value="' + esc(row ? row.note : '') + '">' +
+        (mode === 'add' ? '<div id="cpTray"></div>' : '') +
         (mode === 'edit' ? '<label class="cp-lab" for="cpNote">What changed and why? (required)</label><input id="cpNote" class="cp-in" type="text" maxlength="300" autocomplete="off">' : '');
     }
     h += '<div class="cp-err" id="cpErr" role="alert"></div><div class="cp-actions"><button type="button" class="cp-btn cp-primary" data-cp-action="save">' +
       (isVoid ? 'Void payout' : 'Save payout') + '</button><button type="button" class="cp-btn" data-cp-action="close">Cancel</button></div></div>';
     overlay().innerHTML = h;
+    // Photos with the payout itself (flag jobCrewPay, pay-photos.js): nothing loads with it off.
+    if (mode === 'add' && w.NBDFlags && w.NBDFlags.enabled('jobCrewPay') && w.ScriptLoader) {
+      const at = S;
+      w.ScriptLoader.load('/pro/js/pay-photos.js?v=1').then(() => w.NBDPayPhotos.ready()).then(() => {
+        const host = document.getElementById('cpTray');
+        if (S === at && host) at.tray = w.NBDPayPhotos.tray(host, w.NBDPayPhotos.MAX, () => { at.paths = null; });
+      }).catch(() => {});
+    }
     const first = document.getElementById(isVoid ? 'cpNote' : 'cpAmount');
     if (first && typeof first.focus === 'function') first.focus();
   }
@@ -289,7 +298,15 @@
           }));
           toast('Payout updated', 'ok');
         } else {
-          await w.addDoc(w.collection(w.db, 'expenses'), Object.assign({}, built.fields, {
+          const at = S, files = at.tray ? at.tray.files() : [];
+          if (at.saving) return;
+          at.saving = true;
+          if (files.length && !at.paths) {
+            showErr('Uploading the photo…');
+            try { at.paths = (await w.NBDPayPhotos.send(files, w.NBDPayPhotos.costFolder())).map((x) => x.path); } catch (e) { at.saving = false; showErr('The photo didn’t upload. Nothing was saved. Take it off or try again.'); return; }
+            if (S !== at) return; // closed while the photo was going up
+          }
+          await w.addDoc(w.collection(w.db, 'expenses'), Object.assign(files.length ? { proofPaths: at.paths } : {}, built.fields, {
             userId: me,
             companyId: claims().companyId || me,
             source: SOURCE,
@@ -304,6 +321,7 @@
       }
     } catch (e) {
       console.warn('[cash-payouts] save failed', e && e.code);
+      if (S) S.saving = false;
       showErr('Could not save. Nothing changed.');
       return;
     }

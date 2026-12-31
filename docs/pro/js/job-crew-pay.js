@@ -41,7 +41,7 @@
       + (e.note ? '<div class="pr-muted">' + esc(e.note) + '</div>' : '') + (PP && PP.thumbsHtml ? PP.thumbsHtml(paths) : '')
       + (e.userId !== v.uid ? '' : open
         ? '<div class="pr-edit"><label class="pr-field pr-field-wide">Why cross it out?<input id="jcpWhy" type="text" maxlength="200" autocomplete="off" value="' + esc(v.voiding.why) + '"></label>' + act('void-yes', 'Cross it out', 'btn-orange', ' data-id="' + esc(e.id) + '"') + act('void-no', 'Keep it') + '</div>'
-        : '<div class="pr-row">' + (paths.length < 6 ? act('proof', 'Add a photo', '', ' data-id="' + esc(e.id) + '"') : '') + act('void', 'Cross out', '', ' data-id="' + esc(e.id) + '"') + '</div>') + '</div>';
+        : '<div class="pr-row">' + act('proof', paths.length || e.note ? 'Note and photos' : 'Add a note or photo', '', ' data-id="' + esc(e.id) + '"') + act('void', 'Cross out', '', ' data-id="' + esc(e.id) + '"') + '</div>') + '</div>';
   }
 
   /** The panel on the customer page. v: { rec, job, now, stand, priceCents, uid, voiding, said, busy } */
@@ -150,7 +150,7 @@
     const r = String(claims().role || '');
     return !!(root.NBDFlags && root.NBDFlags.enabled('jobCrewPay')) && !!uid() && (tenant() === uid() ? r !== 'viewer' && r !== 'crew' : r === 'admin' || r === 'company_admin');
   };
-  const NEEDS = ['/pro/css/job-crew-pay.css?v=1', '/pro/css/proof-photos.css?v=1', '/pro/js/sub-payments-logic.js?v=2', '/pro/js/proof-photos.js?v=1', '/pro/js/job-crew-pay-logic.js?v=1'];
+  const NEEDS = ['/pro/css/job-crew-pay.css?v=1', '/pro/css/proof-photos.css?v=1', '/pro/js/sub-payments-logic.js?v=2', '/pro/js/proof-photos.js?v=1', '/pro/js/job-crew-pay-logic.js?v=1', '/pro/js/pay-photos.js?v=1', '/pro/js/job-payments.js?v=1'];
   const S = { key: '', state: 'loading', jobs: [], rec: null, recId: '', rows: [], people: {}, rates: null, sheet: null, busy: false, voiding: null, said: '' };
 
   const col = (...p) => root.collection(root.db, ...p);
@@ -188,7 +188,7 @@
       paint(); load();
     }
     const P = root.NBDProductionLogic || {}, quiet = S.state === 'ready' && !L().shows(S.rec, S.rows, jobNow(), P.COMMITTED, now());
-    if (!allowed() || S.state === 'hidden' || S.state === 'loading' || quiet) { if (el) el.hidden = true; return; }
+    if (!allowed() || S.state === 'hidden' || S.state === 'loading' || quiet) { if (el) el.hidden = true; payments(el || host, quiet); return; }
     if (!el) { el = doc.createElement('div'); el.className = 'panel'; el.id = 'jobCrewPay'; host.parentNode.insertBefore(el, host.nextSibling); }
     el.hidden = false;
     const G = L();
@@ -197,10 +197,19 @@
         : panelHtml({ rec: S.rec, job: jobNow(), now: now(), stand: stand(), priceCents: jobNow().priceCents, uid: uid(), voiding: S.voiding, busy: S.busy }))
       + '<div class="pr-msg" aria-live="polite">' + esc(S.said) + '</div>';
     if (root.NBDProofPhotos) root.NBDProofPhotos.hydrate(el);
+    payments(el, false);
     // Home's "Answer" and the line shown when a job is finished come here (job-crew-pay-book.js).
     const from = /^#crew-pay-(did|plan)$/.exec(root.location.hash || ''), want = /[?&]job=([^&]+)/.exec(root.location.search || '');
     // The link can name another of their jobs: wait until that one is on the page, so an answer never lands on the wrong job.
     if (S.state === 'ready' && from && !S.came && (!want || decodeURIComponent(want[1]) === jobNow().jobId)) { S.came = true; askNow(from[1]); }
+  }
+  /** What the homeowner and the suppliers were paid sits right under this panel (job-payments.js), for the same login. */
+  function payments(after, quiet) {
+    const JP = root.NBDJobPayments;
+    // Still reading this job: don't leave the last one's payments under its name.
+    if (!JP || S.state === 'loading') { const x = $('jobPayments'); if (x) x.hidden = true; return; }
+    if (!allowed() || S.state !== 'ready') { JP.hide(); return; }
+    JP.render({ after: after, quiet: quiet, leadId: cp().leadId, jobId: jobNow().jobId, jobs: S.jobs, rows: S.rows, uid: uid(), companyId: claims().companyId || '', today: now().today, fresh: fresh, mine: mine, reload: load });
   }
   /** Bring the panel up and open the question, unless it has been answered since. */
   function askNow(mode) {
@@ -408,7 +417,7 @@
     });
   }
 
-  /** A change to one payment that is already saved: cross it out with a reason, or add photos. */
+  /** A change to one payment that is already saved: cross it out with a reason. Its note and photos are pay-photos.js. */
   async function patchPayment(id, patchOf, done) {
     if (!S.rows.some((x) => x.id === id && x.userId === uid())) return;
     await run(async () => {
@@ -436,13 +445,7 @@
     if (a === 'void') { S.voiding = { id: id, why: '' }; render(); if ($('jcpWhy')) $('jcpWhy').focus(); return; }
     if (a === 'void-no') { S.voiding = null; render(); return; }
     if (a === 'void-yes') { const why = $('jcpWhy') ? $('jcpWhy').value : ''; patchPayment(id, (e) => root.NBDSubPaymentsLogic.voidPatch(e, why, uid(), Date.now()), 'Crossed out. It no longer counts.'); return; }
-    if (a === 'proof') {
-      root.NBDProofPhotos.choose((files) => patchPayment(id, async (e) => {
-        const room = 6 - (e.proofPaths || []).length, got = await root.NBDProofPhotos.upload(files.slice(0, room), (n, base, ext) => 'receipts/' + uid() + '/sub-proofs/' + Date.now() + '_' + n + '_' + base + '.' + ext);
-        return root.NBDSubPaymentsLogic.proofPatch(e, got.map((x) => x.path), uid(), Date.now());
-      }, 'Photo added.'));
-      return;
-    }
+    if (a === 'proof') { root.NBDPayPhotos.openCost(id, load); return; }
     if (!sh) return;
     if (a === 'close') { closeSheet(); return; }
     if (a === 'save') { save(); return; }

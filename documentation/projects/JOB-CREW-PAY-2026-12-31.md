@@ -59,12 +59,25 @@ Saving moves no money, sends nothing and reads no photo. Real day rates stay in 
 - `job-crew-pay-book.js` does the browser half, loaded by `production.js` only with the flag on. `functions/crew-pay-owed.js` does the server
   half with byte-for-byte copies of the two rule files; with nothing saved it costs one small read.
 
+## Notes and photos on every payment (third draft)
+
+- One screen, "Note and photos" (`pay-photos.js`), holds a note and up to six photos or PDFs on a payment that is already saved: a homeowner's payment
+  (invoice history, customer page), and any cost (Expenses list, crew panel, customer page). An older note is kept when it is changed.
+- **Record payment** gets a note and several photos; it had neither. The invoice's own form takes several photos instead of one. A new cash payout takes photos too.
+  A photo that won't upload never holds back a homeowner's payment: it is saved without the photo and says so.
+- **Payments on this job** (`job-payments.js`) sits under "Crew and pay" on the customer page, for the owner's login only: what the homeowner paid, what suppliers
+  and others were paid, and a "+ Payment" button for each. A supplier payment asks first when the same total is already on the books within five days.
+- Nothing new is stored. Money in stays on the invoice's `payments[]` (`note`, `proofStoragePath`, `proofPaths`, and `noteLog` for older notes). Money out stays an
+  `/expenses` row (`note`, `receiptStoragePath`, `proofPaths`, `editLog`). No rule changed.
+- Files go to the folders payment proofs already use. Only the login that added one can open it, and with the switch on, a receipt opens inside the app
+  instead of through a permanent link. The portal sends out a payment's date, amount, method and invoice number only (`paymentsFor`).
+- An online card payment keeps its Stripe receipt and takes no note or photo here.
+
 ## What it does not do yet, in order
 
-1. Notes and several photos on every payment, both ways; one payment split over several jobs.
-2. Totals per person, and a catch-up list for finished 2026 jobs.
-3. Bank match, the phone's Share button, and an optional photo reader that starts off.
-4. Joe's OK first: carry what is in `subJobs` and `crewDays` into this record, then retire those two forms.
+1. One payment split over several jobs, totals per person, and a catch-up list for finished 2026 jobs.
+2. Bank match, the phone's Share button, and an optional photo reader that starts off.
+3. Joe's OK first: carry what is in `subJobs` and `crewDays` into this record, then retire those two forms.
 
-Tests: `tests/job-crew-pay-2026-12-31.test.js`, `tests/job-crew-pay-ui-2026-12-31.test.js`, `tests/job-crew-pay-home-2026-12-31.test.js`, and the crew pay block in
+Tests: `tests/job-crew-pay-2026-12-31.test.js`, `tests/job-crew-pay-ui-2026-12-31.test.js`, `tests/job-crew-pay-home-2026-12-31.test.js`, `tests/pay-photos-2026-12-31.test.js`, and the crew pay block in
 `tests/firestore-rules.sub-jobs.test.js`. Not seen in a real browser or on a phone yet.

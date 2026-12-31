@@ -132,7 +132,10 @@ ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHt
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));
-ok('on the server only the math and a merge of two customers read it, and one screen file loads this', readers.sort().join() === 'crew-pay-owed.js,customer-merge.js,production.js', readers);
+// The payment forms and Expenses ask the same switch before they load pay-photos.js; none of them reads who went or anyone's pay.
+const forms = ['cash-payouts.js', 'expenses.js', 'invoice-pipeline.js'];
+ok('on the server only the math and a merge of two customers read it, and one screen file loads this', readers.filter((f) => forms.indexOf(f) === -1).sort().join() === 'crew-pay-owed.js,customer-merge.js,production.js', readers);
+ok('the payment forms never read the pay records', !forms.some((f) => /NBDJobCrewPay|crewPeople|'jobCrewPay'\s*[,)]\s*(?:,|window\.where)|collection\([^)]*jobCrewPay/.test(read('docs/pro/js/' + f))));
 ok('no lasting link to a photo, no photo reader, nothing sent or paid', !/getDownloadURL|token=|claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(words));
 ok('no word that decides what someone is, and no pay amount in the code', !/employee|payroll|\bwages?\b|our team|in-house|\$\d/i.test(words));
 

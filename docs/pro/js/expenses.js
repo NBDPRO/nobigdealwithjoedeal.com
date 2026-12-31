@@ -740,6 +740,13 @@
     }
   }
 
+  // Flag jobCrewPay: one "Note and photos" screen for every cost (pay-photos.js), opened inside the app, never through a link.
+  var payMore = function () { return !!(window.NBDFlags && window.NBDFlags.enabled('jobCrewPay')); };
+  function openMore(id) {
+    window.ScriptLoader.load('/pro/js/pay-photos.js?v=1').then(function () {
+      window.NBDPayPhotos.openCost(id, function (patch) { _expenses.forEach(function (e) { if (e.id === id) Object.assign(e, patch); }); render(); });
+    }, function () { toast('That did not load. Check your connection and try again.', 'error'); });
+  }
   async function openReceipt(path) {
     if (!path || !window.getDownloadURL || !window.ref) return;
     try {
@@ -1175,6 +1182,7 @@
       window.NBDExpenseEdit.open(id);
     } catch (e) { toast('The edit form did not load. Check your connection and press it again.', 'error'); }
   }
+  function photoCount(e) { return (e.receiptStoragePath ? 1 : 0) + (Array.isArray(e.proofPaths) ? e.proofPaths.length : 0); }
   function rowHtml(e) {
     var lead = e.leadId ? leadById(e.leadId) : null;
     return '<div class="ui-list-row exp-row">' +
@@ -1185,7 +1193,8 @@
         (window.NBDReceiptHealth && window.NBDReceiptHealth.isUnsorted(e) ? ' <span class="rh-chip">UNSORTED</span>' : '') + '</div>' +
         '<div class="ui-note">' + esc(fmtDate(e.date)) + (lead ? ' · ' + esc(leadName(lead)) : '') + (e.reason ? ' · ' + esc(e.reason) : '') + (e.note ? ' · ' + esc(e.note) : '') + (wasEdited(e) ? ' · edited' : '') + (e.source === 'ocr' ? ' · scanned' : e.source === 'import_homedepot' ? ' · Home Depot import' : '') + '</div></div>' +
         (e.needsReview ? '<span title="AI scan — review the amount/vendor" class="exx-cgold-fs13px">⚠</span>' : '') +
-        (e.receiptStoragePath
+        (payMore() ? '<button type="button" class="btn btn-ghost btn-sm" data-exp-action="more" data-exp-id="' + esc(e.id) + '">📎 ' + (photoCount(e) ? 'Note and photos (' + photoCount(e) + ')' : 'Add a note or photo') + '</button>'
+          : e.receiptStoragePath
           ? '<button data-exp-action="receipt" data-exp-path="' + esc(e.receiptStoragePath) + '" title="View receipt" class="exx-bgnone-bdnone-curpointer">📎</button>'
           // No receipt yet — recommended, never required (Jo, 2026-09-29).
           : '<button data-exp-action="attach" data-exp-id="' + esc(e.id) + '" title="Attach a receipt (photo or PDF)" class="exx-bgnone-bd1pxdashe-r6px">📎 Add receipt</button>') +
@@ -1878,6 +1887,7 @@
       else if (a === 'scan') scanReceipt(t);
       else if (a === 'save') saveFromForm(t);
       else if (a === 'receipt') openReceipt(t.dataset.expPath);
+      else if (a === 'more') openMore(t.dataset.expId);
       else if (a === 'attach') attachReceipt(t.dataset.expId);
       else if (a === 'edit') openEdit(t.dataset.expId);
       else if (a === 'find-more') { _find.shown += LIST_PAGE; drawList(); }
