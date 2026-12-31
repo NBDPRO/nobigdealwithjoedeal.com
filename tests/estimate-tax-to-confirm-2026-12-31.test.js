@@ -44,6 +44,14 @@ function page(files) {
 const BASE = ['estimate-config', 'ky-insurance-law', 'deposit-rule', 'product-data', 'roofivent-catalog', 'estimate-labor-catalog', 'estimate-builder-v2', 'estimate-catalog-xactimate', 'estimate-logic-engine'];
 const W = page(BASE.concat(['job-templates-data', 'job-templates', 'customer-estimate-rows', 'invoice-pipeline', 'upgrade-library', 'upgrade-pricing', 'estimate-scope-standard', 'estimate-finalization', 'estimate-v2-ui']));
 const V2 = W.EstimateV2UI._test, FIN = W.EstimateFinalization;
+// The PDF the server makes, drawn from its own template.
+function downloaded(e, meta) {
+  const H = require(path.join(FN, 'node_modules/handlebars')), R = require(path.join(FN, 'render-pdf.js'));
+  R._registerPartialsOnce(); R._registerHelpersOnce();
+  const tiers = Object.fromEntries(Object.entries(e.prices || {}).map(([k, v]) => [k, { total: v }]));
+  return H.compile(fs.readFileSync(path.join(FN, 'print/templates/estimate.hbs'), 'utf8'))(Object.assign({}, V2.buildEstimatePayload('retail-quote', e, Object.assign({}, meta, { tiers })),
+    { company: { isNbd: false, footerName: 'Test Co', name: 'Test Co', seal: 'TC', affiliates: [] } }));
+}
 const row = (code, desc, q, unit) => ({ code, desc, quantity: q, unit, qty: q.toFixed(2) + unit, total: 0, materialCostPerUnit: 300, laborCostPerUnit: 300 });
 const SEED = { builder: 'v2', mode: 'cash', priceMode: 'per-sq', tier: 'better', selectedTier: 'better', leadId: 'L1', owner: 'Pat Sample', county: 'hamilton-oh', raw: 2600, wf: 1.17, pl: '6/12', eave: 120, ridge: 40, pipes: 2, stories: 1, tearOffLayers: 1, materialMarkupPct: 0.25,
   rows: [row('RFG 240-GAF-HDZ', 'Shingles', 30, 'SQ'), row('LAB TO1', 'Tear off', 30, 'SQ')] };
@@ -128,10 +136,7 @@ reopen(GOOD); ok('an estimate saved with its tax reopens as saved', now().total 
 t.section('What the customer reads');
 {
   const meta = { customer: { name: 'Pat Sample', address: MIXED }, estimate: { number: 'T-1' }, measurements: { rawSqft: 2600 } };
-  const H = require(path.join(FN, 'node_modules/handlebars')), PDFR = require(path.join(FN, 'render-pdf.js'));
-  PDFR._registerPartialsOnce(); PDFR._registerHelpersOnce();
-  const make = H.compile(fs.readFileSync(path.join(FN, 'print/templates/estimate.hbs'), 'utf8'));
-  const pdfOf = (e) => words(make(Object.assign({}, V2.buildEstimatePayload('retail-quote', e, Object.assign({}, meta, { tiers: Object.fromEntries(Object.entries(e.prices).map(([k, v]) => [k, { total: v }])) })), { company: { isNbd: false, footerName: 'Test Co', name: 'Test Co', seal: 'TC', affiliates: [] } })));
+  const pdfOf = (e) => words(downloaded(e, meta));
   const tax = clear.tax.toLocaleString('en-US', { minimumFractionDigits: 2 });
   for (const f of ['formatRetailQuote', 'formatSingleQuote', 'formatInsuranceScope']) {
     const print = (addr) => { const e = live(addr); return words(FIN[f](e, meta).html); };
@@ -160,8 +165,7 @@ t.section('Nothing to sign on any paper until then');
   const LINE = /Signature|By signing below|Acceptance|sig-line/i;
   const meta = { customer: { name: 'Pat Sample', address: MIXED }, estimate: { number: 'T-1' }, measurements: { rawSqft: 2600 } };
   ok('the words are the Quick Quote\'s own', DR.SIGN_LATER === LATER && QQ.buildModel({ lines: [{ text: 'Roof', price: '30000' }], lead: { address: NONE } }).signLater === LATER);
-  const H = require(path.join(FN, 'node_modules/handlebars')), tpl = H.compile(fs.readFileSync(path.join(FN, 'print/templates/estimate.hbs'), 'utf8'));
-  const pdfOf = (e) => tpl(Object.assign({}, V2.buildEstimatePayload('retail-quote', e, meta), { company: { isNbd: false, footerName: 'Test Co', name: 'Test Co', seal: 'TC', affiliates: [] } }));
+  const pdfOf = (e) => downloaded(e, meta);
   const body = (h) => String(h).replace(/<style>[\s\S]*?<\/style>/g, '');
   for (const [why, over] of [['with its tax held', {}], ['with sales tax off, its terms held', { noSalesTax: true }]]) {
     for (const f of ['formatRetailQuote', 'formatSingleQuote', 'formatInsuranceScope']) {
