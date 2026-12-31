@@ -145,11 +145,11 @@
   }
 
   // NBD's quote saved with its tax to be confirmed: once the address is clear, the
-  // state's rate goes in the tax box (deposit-rule.js heldTaxRate). The rep can change it.
+  // state's rate goes in the tax box (held-tax.js). The rep can change it.
   function correctHeldTax(s) {
-    var R = window.NBDDepositRule, key = tenantKey();
-    if (!s.taxHeld || !s.taxOn || (key && key !== QQ.NBD_OWNER_UID) || !R || !R.heldTaxRate) return;
-    var now = R.heldTaxRate({ address: QQ.customerFromLead(s.lead).address, lead: s.lead });
+    var H = window.NBDHeldTax, key = tenantKey();
+    if (!s.taxHeld || !s.taxOn || (key && key !== QQ.NBD_OWNER_UID) || !H) return;
+    var now = H.rateFor(QQ.customerFromLead(s.lead).address, s.lead);
     if (now) { s.taxPct = String(Math.round(now.rate * 100000) / 1000); s.taxHeld = false; if ($('qqTaxPct')) $('qqTaxPct').value = s.taxPct; }
   }
 
@@ -628,7 +628,14 @@
     if (opening) return;
     opening = true;
     var kind, who = window._customerId;
-    try { kind = await kindFor(lead); } finally { opening = false; }
+    try {
+      kind = await kindFor(lead);
+      if (rec && rec.taxToConfirm === true && !window.NBDHeldTax && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/held-tax.js?v=1');
+    } catch (e) {
+      if (!kind) throw e;
+      toast('Quick Quote did not load. Refresh the page.', 'error');   // never at the old rate
+      return;
+    } finally { opening = false; }
     if (window._customerId !== who) return;   // the page moved to another customer meanwhile
     var d = QQ.defaultDates();
     var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', color: '', scope: '', termsText: '', termsEdited: false, number: '', photos: {} };

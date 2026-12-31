@@ -19,14 +19,21 @@ const JS = path.join(__dirname, '..', 'docs/pro/js');
 const DR = require(path.join(JS, 'deposit-rule.js')), LAW = require(path.join(JS, 'ky-insurance-law.js')), QQ = require(path.join(JS, 'quick-quote-logic.js'));
 const t = K.suite('A corrected address: the state\'s sales tax rate on what was waiting for it'), ok = t.ok;
 const OH = '1 Test St, Milford, OH 45150', KY = '1 Test St, Covington, KY 41011', MIXED = '1 Test St, Milford, KY 45150', NONE = '1 Test St', IN = '1 Test St, Lawrenceburg, IN 47025';
+const HELD_SRC = fs.readFileSync(path.join(JS, 'held-tax.js'), 'utf8');
+const addHeld = (w) => { vm.runInNewContext(HELD_SRC, { window: w }); return w; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 t.section('The rate');
 {
-  const r = (address, lead) => { const x = DR.heldTaxRate({ address, lead }); return x && x.state + x.rate; };
+  const H = addHeld({ NBDDepositRule: DR, NBDJurisdiction: LAW }).NBDHeldTax;
+  const r = (address, lead) => { const x = H.rateFor(address, lead); return x && x.state + x.rate; };
   ok('6.5% in Ohio, 6% in Kentucky', r(OH) === 'OH0.065' && r(KY) === 'KY0.06', [r(OH), r(KY)]);
   ok('none while the address is not clear, or in another state', r(MIXED) === null && r(NONE) === null && r('') === null && r(OH, { state: 'KY' }) === null && r(IN) === null);
   ok('the state on the customer record is enough', r(NONE, { state: 'OH' }) === 'OH0.065');
+  ok('the customer record\'s address counts when the paper has none, and its ZIP too', r('', { address: OH }) === 'OH0.065' && r('1 Test St, Milford, OH', { zip: '41011' }) === null, [r('', { address: OH }), r('1 Test St, Milford, OH', { zip: '41011' })]);
+  ok('no rate without the address rules on the page', addHeld({}).NBDHeldTax.rateFor(OH) === null);
+  const L = fs.readFileSync(path.join(JS, 'script-loader.js'), 'utf8');
+  ok('the estimate builder loads it before itself', L.indexOf("'js/held-tax.js?v=1'") > 0 && L.indexOf("'js/held-tax.js?v=1'") < L.indexOf("'js/estimate-v2-ui.js?v="));
   ok('both copies of the rule are the same file', fs.readFileSync(path.join(JS, 'deposit-rule.js'), 'utf8').replace(/\r/g, '') === fs.readFileSync(path.join(__dirname, '../functions/deposit-rule.js'), 'utf8').replace(/\r/g, ''));
 }
 
@@ -35,7 +42,7 @@ function boot(nbd, stateTax) {
   const w = world(nbd);
   w._companyProfile = Object.assign({}, w._companyProfile, { pricing: Object.assign({ tierRates: { economy: 300, good: 900, better: 950, best: 1000, beyond: 1100 }, countyTax: { 'hamilton-oh': 0.09 } }, stateTax ? { stateTax } : {}) });
   w._companyProfileLoaded = true; w.NBDJurisdiction = LAW; w.NBDDepositRule = DR;
-  return w;
+  return addHeld(w);
 }
 const doc = (w) => { const T = w.EstimateV2UI._test; return clone(T.buildSavePayload(T.effectiveEstimate(), w.EstimateV2UI.getState())); };
 function made(w, address, county, more) {
@@ -74,13 +81,15 @@ function reopen(w, saved, address) {
 
 (async () => {
   t.section('Quick Quotes');
+  let loader = null;
   const open = async (address, over, company) => {
     const dom = K.makeDom(), W = { _customerId: 'L1', _currentLead: { firstName: 'Pat', lastName: 'Sample', address, jobType: 'cash' }, _customerPhotos: [], nbdModal: { open() {}, close() {} }, NBDJurisdiction: LAW, NBDDepositRule: DR, NBDQuickQuote: QQ,
       _userClaims: { companyId: company || QQ.NBD_OWNER_UID }, db: {}, collection: () => 'c', getDocs: async () => ({ forEach() {} }) };
+    if (loader) W.ScriptLoader = { load: (src) => loader(src, W) }; else addHeld(W);
     vm.runInNewContext(fs.readFileSync(path.join(JS, 'quick-quote.js'), 'utf8'), { window: W, document: dom.document, location: { hostname: 'x' }, console, setTimeout, clearTimeout });
     await W.openQuickQuote(Object.assign({ type: 'quick_quote', id: 'q1', taxToConfirm: true, quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: true, taxPct: 7 } }, over));
     const $ = (id) => dom.document.getElementById(id);
-    return { dom, box: $('qqTaxPct'), text: () => $('qqTotals').textContent };
+    return { dom, box: $('qqTaxPct'), text: () => ($('qqTotals') || {}).textContent };
   };
   const oh = await open(OH), ky = await open(KY);
   ok('corrected to Ohio: the box and the price say 6.5%, not the 7% typed before', oh.box.value === '6.5' && /\(6\.5%\)\$1,950\.00/.test(oh.text()), [oh.box.value, oh.text()]);
@@ -96,5 +105,14 @@ function reopen(w, saved, address) {
   ok('another company\'s keeps the rate typed', theirs.box.value === '7');
   const off = await open(OH, { quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: false, taxPct: 7 } });
   ok('a quote with tax off stays off', !/Sales tax/.test(off.text()), off.text());
+  const asked = [];
+  loader = async (src, W) => { asked.push(src); addHeld(W); };
+  const lazy = await open(OH);
+  ok('it loads the rate itself when it opens a held one', asked.join() === '/pro/js/held-tax.js?v=1' && lazy.box.value === '6.5', asked);
+  await open(OH, { taxToConfirm: false });
+  ok('and asks for nothing on any other quote', asked.length === 1, asked);
+  loader = async () => { throw new Error('offline'); };
+  const down = await open(OH);
+  ok('if the rate can not load, the quote does not open at the old rate', !down.box, down.text());
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

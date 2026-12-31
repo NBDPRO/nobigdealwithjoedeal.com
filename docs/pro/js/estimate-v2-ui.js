@@ -3724,9 +3724,9 @@
     if ((saved === null && !held) || !B || typeof B.stateTaxFor !== 'function') return null;
     const address = ((st && st.customer) || {}).address, own = B.stateTaxFor(address, st && st.county, saved);
     if (own || !held) return own;
-    // Saved with its tax to be confirmed, and the address is clear now (deposit-rule.js heldTaxRate).
-    const R = window.NBDDepositRule, T = window.NBDTenantRules;
-    const now = T && T.isPlatformTenant && T.isPlatformTenant() && R && R.heldTaxRate ? R.heldTaxRate({ address: address || '', lead: _linkedLeadForDeposit() }) : null;
+    // Saved with its tax to be confirmed, and the address is clear now (held-tax.js).
+    const H = window.NBDHeldTax, T = window.NBDTenantRules;
+    const now = T && T.isPlatformTenant && T.isPlatformTenant() && H ? H.rateFor(address, _linkedLeadForDeposit()) : null;
     return now ? { state: now.state, rate: B.stateTaxRates()[now.state] != null ? B.stateTaxRates()[now.state] : now.rate } : null;
   }
 
