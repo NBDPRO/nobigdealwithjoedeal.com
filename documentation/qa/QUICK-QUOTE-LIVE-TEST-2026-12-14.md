@@ -311,3 +311,15 @@ and the "(3%)" beside the fee on a receipt line (`receiptFeeLine`, and `quoteLin
 - **Unchanged.** The printed terms, other states, and every job at $25,000.00 or less.
 - **For the attorney.** Whether the card fee counts toward the 10%, and whether an Ohio
   insurance job may take a card payment before work at all. The fee is on top today.
+
+## Payment terms when the address disagrees (Joe 2026-12-30)
+
+- **The gap.** An address that says Ohio beside a state or ZIP that says Kentucky is read as
+  Kentucky, so a quote over $25,000 printed a 50% deposit on what may be an Ohio job.
+- **Now.** Over $25,000 (tax and open options included), when the address, state and ZIP
+  disagree about Ohio, the quote prints no payment terms and no card fee line on the PDF, the
+  email or the customer page. The rep sees why in the editor, on the send screen and in Quick
+  Proposal. The quote can still be sent. The terms come back once the record is corrected.
+- **Unchanged.** A possible Kentucky insurance job keeps "Nothing is due at signing", which is
+  inside both states' rules. A job over $25,000 with no state at all still prints 50% and warns
+  the rep. Other papers read the address as before.

@@ -254,20 +254,24 @@
   function _limitOf(p) { return { capCents: p.ohio && p.ohio.applies ? p.ohio.limitCents : null, unknown: !!p.stateWarning }; }
   // Does one part of the address read Ohio and another a different state? The
   // record is read as Kentucky then, which is right for the claim rules but
-  // would lift Ohio's limit, so a card link treats the state as not known.
+  // would lift Ohio's limit, so a card link treats the state as not known and,
+  // over $25,000, the quote prints no payment terms until it is corrected
+  // (Joe, 2026-12-30). null = the law file is not here to ask.
+  var MIXED_ADDRESS = 'This job is over $25,000 and its address, state and ZIP don\u2019t agree on the state, so the quote prints no payment terms. Correct them on the customer\u2019s record.';
+  function _stateWord(v) { var m = /^\s*(oh|ohio|ky|kentucky|in|indiana)\s*$/i.exec(v || ''); return m ? { o: 'OH', k: 'KY', i: 'IN' }[m[1].charAt(0).toLowerCase()] : ''; }
   function _ohioMixed(o) {
     var J = typeof window !== 'undefined' && window.NBDJurisdiction;
     if (!J && typeof require === 'function') { try { J = require('./ky-insurance-law'); } catch (_) { /* browser / sandbox */ } }
-    if (!J || typeof J.classify !== 'function') return true;
+    if (!J || typeof J.classify !== 'function') return null;
     var c = J.classify({ address: o.address || '', zip: o.zip || '', state: o.state || '' });
-    var signs = [c.state, c.addressState, c.zipState, /^\s*(oh|ohio)\s*$/i.test(o.state || '') ? 'OH' : ''].filter(Boolean);
+    var signs = [c.state, c.addressState, c.zipState, _stateWord(o.state)].filter(Boolean);
     return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; });
   }
   // The two together. The option is not chosen yet, so the lower limit holds.
   function _linkLimit(base, withOption, o) {
     if (!base || withOption === undefined) return null;
     var caps = [base.capCents, withOption && withOption.capCents].filter(function (c) { return typeof c === 'number'; });
-    return { capCents: caps.length ? Math.min.apply(null, caps) : null, unknown: base.unknown || !!(withOption && withOption.unknown) || _ohioMixed(o),
+    return { capCents: caps.length ? Math.min.apply(null, caps) : null, unknown: base.unknown || !!(withOption && withOption.unknown) || _ohioMixed(o) !== false,
       byOption: base.capCents === null && !base.unknown };
   }
   // -> { depositCents, pct, laterCents, warning, limit } for one total.
@@ -313,6 +317,9 @@
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
+    if ((o.hasOption ? withOpt : total) > LINK_CHECK_OVER_CENTS && _ohioMixed(o) === true) {
+      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
+    }
     if (o.insurance === true) {
       var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
       return { kind: s.kind, depositCents: s.depositCents, dueNowCents: s.depositCents, warning: s.warning || '', linkLimit: _linkLimit(s.limit, more ? more.limit : null, o),
@@ -380,6 +387,8 @@
     var t = totals || {}, tm = terms || {};
     // Nothing is due at signing on a Kentucky insurance job, so its quote never carries a link.
     if (kyInsurance === true) return { ok: false, reason: 'KY_INSURANCE' };
+    var unclear = { ok: false, reason: 'STATE_UNKNOWN', byOption: !((t.baseTotalCents || 0) > LINK_CHECK_OVER_CENTS) };
+    if (tm.kind === 'unclear') return unclear;
     var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
@@ -393,7 +402,7 @@
     }
     if (!(amount > 0)) return { ok: false, reason: 'ZERO' };
     var lim = tm.linkLimit, most = Math.max(t.baseTotalCents || 0, t.optionTotalCents > 0 ? t.totalWithOptionCents || 0 : 0);
-    if (most > LINK_CHECK_OVER_CENTS && (!lim || lim.unknown)) return { ok: false, reason: 'STATE_UNKNOWN', byOption: !((t.baseTotalCents || 0) > LINK_CHECK_OVER_CENTS) };
+    if (most > LINK_CHECK_OVER_CENTS && (!lim || lim.unknown)) return unclear;
     if (lim && typeof lim.capCents === 'number' && amount > lim.capCents) return { ok: false, reason: 'OHIO_LIMIT', byOption: lim.byOption === true };
     var fee = cardFeeCents(amount, kyInsurance);
     return { ok: true, choice: c, amountCents: amount, feeCents: fee, totalCents: amount + fee, label: label };
@@ -687,7 +696,7 @@
       h.push('</tbody></table><div class="tots"><div class="g"><span>With options</span><span>' + fmtCents(t.totalWithOptionCents) + '</span></div></div>');
     }
     if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
-    h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
+    if (m.terms && m.terms.text) h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
     h.push('<p class="small">Pricing reflects the selected scope and is valid through ' + esc(longDate(m.validThrough)) + '. Final invoice follows the signed agreement.</p>');
     h.push('<div class="accept"><h2>Acceptance</h2><div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the options for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
@@ -737,9 +746,11 @@
       h.push('</tbody></table>');
       h.push('<div class="withopt">Total with option' + (t.options.length > 1 ? 's' : '') + ': ' + fmtCents(t.totalWithOptionCents) + '</div>');
     }
-    h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms && m.terms.text));
-    if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
-    h.push('</div>');
+    if (m.terms && m.terms.text) {
+      h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms.text));
+      if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
+      h.push('</div>');
+    }
     h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');

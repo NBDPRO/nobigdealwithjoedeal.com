@@ -339,6 +339,7 @@
     }
     S.html = QQ.renderHtml(S.model);
     S.step = 'paper';
+    if (S.model.terms.kind === 'unclear') S.err = S.model.terms.warning;
     if (!S.shownAt) S.shownAt = Date.now();
     paint();
     prepare();
