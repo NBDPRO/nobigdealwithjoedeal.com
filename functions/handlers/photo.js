@@ -25,6 +25,7 @@ const { CORS_ORIGINS } = require('./_shared');
 
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const { recordAiSpend, rowFromAnthropic } = require('../ai-spend');
+const { withoutHitCounts } = require('../photo-caption-safety');
 // analyzeRoofPhoto's model (2026-10-04: claude-sonnet-4-6 → claude-sonnet-5-5).
 const ROOF_ANALYSIS_MODEL = 'claude-sonnet-5-5';
 
@@ -416,8 +417,9 @@ exports.analyzeRoofPhoto = onRequest(
         damageDetected: !!analysis.damageDetected,
         severity: validSeverity.includes(analysis.severity) ? analysis.severity : 'none',
         materials: Array.isArray(analysis.materials) ? analysis.materials.slice(0, 5).map(String) : [],
-        observations: Array.isArray(analysis.observations) ? analysis.observations.slice(0, 5).map(String) : [],
-        recommendations: Array.isArray(analysis.recommendations) ? analysis.recommendations.slice(0, 5).map(String) : [],
+        // The AI never says how many hits there are (photo-caption-safety.js, 2026-12-29).
+        observations: Array.isArray(analysis.observations) ? analysis.observations.slice(0, 5).map(String).map(withoutHitCounts).filter(Boolean) : [],
+        recommendations: Array.isArray(analysis.recommendations) ? analysis.recommendations.slice(0, 5).map(String).map(withoutHitCounts).filter(Boolean) : [],
         confidence: validConfidence.includes(analysis.confidence) ? analysis.confidence : 'low',
         notRoof: !!analysis.notRoof,
         analyzedAt: FieldValue.serverTimestamp(),

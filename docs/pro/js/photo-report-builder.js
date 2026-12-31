@@ -220,6 +220,9 @@
       + (pick || (photos.length < 2 ? '<p class="prx-note">Add at least two photos to pair them.</p>' : '<div class="prx-row">' + btn('pair', 'Pair two photos', { off: x.pairs.length >= MAX_PAIRS }) + '</div>'))
       + (x.pairs.length || pick ? '' : '<p class="prx-note">Pick none and the report pairs them itself while “Before / after pairs” is ticked.</p>') + '</div>';
   }
+  /** "Use my visit notes" (photo-report-visit-notes.js), once its file is here. */
+  const visits = () => (W && W.NBDReportVisitNotes) || null;
+  const visitsHtml = (st) => (visits() ? visits().html(st) : '');
   /** The setup the screen shows now, in the shape that is saved. */
   const setupOf = (st) => cleanSetup({ mode: st.mode, title: view(st).title, order: st.order, off: Object.keys(st.disabled).filter((k) => st.disabled[k]), titles: st.titles, options: st.options });
   /** Put a setup on the screen. options: photo-report.js's merger, so the kind's own defaults fill the rest. */
@@ -233,6 +236,7 @@
   function onInput(st, t) {
     const what = t.getAttribute && t.getAttribute('data-prx-in'), x = view(st);
     if (!what) return false;
+    if (visits() && visits().owns(t)) { visits().onInput(st, t); return true; }
     if (what === 'title') x.title = t.value;
     else if (what === 'caption') { const i = t.closest('[data-prx-pair]').getAttribute('data-prx-pair'); if (x.pairs[i]) x.pairs[i].caption = t.value; }
     else if (what === 'name') x.name = t.value;
@@ -241,6 +245,7 @@
   /** A press, or a setup picked from the list. api: { render(), options }. True = ours, handled. */
   async function onPress(st, t, api) {
     const act = t.getAttribute('data-prx') || (t.getAttribute('data-prx-in') === 'setup' ? 'setup' : ''), id = t.getAttribute('data-prx-id'), x = view(st);
+    if (visits() && visits().owns(t)) { await visits().onPress(st, t, api); return true; }
     if (!act || x.busy) return !!act;
     const run = async (work, said) => { x.busy = true; api.render(); try { await work(); toast(said, 'success'); } catch (e) { toast('Not saved: ' + ((e && e.message) || 'try again'), 'error'); } x.busy = false; };
     if (act === 'setup') { const s = BUILT_IN.concat(saved).find((v) => v.id === t.value); if (s) apply(st, s, api.options); else x.setup = ''; }
@@ -262,8 +267,8 @@
     return true;
   }
   /** What the picker adds to the report it asks for. */
-  const build = (st) => ({ title: line(view(st).title, MAX_TITLE), pairPicks: view(st).pairs.slice() });
+  const build = (st) => Object.assign({ title: line(view(st).title, MAX_TITLE), pairPicks: view(st).pairs.slice() }, visits() ? { captions: visits().captions(st) } : null);
 
   return { FLAG, SWITCHES, BUILT_IN, NEVER_MATCHING, NEVER_INSPECTION, on, defaults, details, words, leftOut, isStripped, strippedUrl, direction, when, only, pairs, autoPairs, gallery, cleanSetup, canEdit, load, save, takeOff,
-    fresh, setupsHtml, switchesHtml, pairsHtml, apply, onInput, onPress, build, _state: () => ({ saved, loaded }) };
+    fresh, setupsHtml, switchesHtml, pairsHtml, visitsHtml, kit: { esc, toast, btn, allPhotos, thumb }, apply, onInput, onPress, build, _state: () => ({ saved, loaded }) };
 });

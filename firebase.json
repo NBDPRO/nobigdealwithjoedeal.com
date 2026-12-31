@@ -167,6 +167,8 @@
         "source": "/share/**", "function": { "functionId": "shareSSR", "region": "us-central1" } },
       { "_comment": "Deal packet photos (2026-10-04). /deal/<token>/photo/<n> streams one inspection photo of a FULL packet, re-encoded server-side (EXIF/GPS stripped) and token-checked on every load, so it dies with the deal link. MUST sit before /deal/** (first matching rewrite wins). See functions/deal-packet-logic.js.",
         "source": "/deal/*/photo/*", "function": { "functionId": "getDealPhoto", "region": "us-central1" } },
+      { "_comment": "Photos and files on the customer's page (2026-12-30). /portal-file/<token>/... is checked on every load: the link must be live and the item shared right now, so turning the link off or unsharing stops it. Photos are never the original file (EXIF/GPS stripped). See functions/portal-files.js.",
+        "source": "/portal-file/**", "function": { "functionId": "getPortalFile", "region": "us-central1" } },
       { "_comment": "Close Board deal acceptance (1a). /deal/<token> serves the interactive deal-room HTML FIRST-PARTY so the homeowner's ACCEPT POST to /api/deal-accept is same-origin (a raw Storage URL would CORS-block it). Token-authed, no login. See functions/deal-acceptance.js.",
         "source": "/deal/**", "function": { "functionId": "getDealRoom", "region": "us-central1" } },
       { "source": "/api/deal-accept", "function": { "functionId": "submitDealAcceptance", "region": "us-central1" } },
@@ -425,6 +427,13 @@
         "source": "/pro/register",
         "headers": [
           { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" }
+        ]
+      },
+      {
+        "_comment": "The customer's pages carry their link in the address (2026-12-30). No page they go on to (Google, the booking page, a payment page) may be told that address, not even its origin. After '**' so last-match-wins. Guard: tests/portal-files-2026-12-30.test.js.",
+        "source": "/pro/@(portal|estimate-view|sign|esign)",
+        "headers": [
+          { "key": "Referrer-Policy", "value": "no-referrer" }
         ]
       },
       {
