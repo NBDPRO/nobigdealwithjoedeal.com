@@ -3274,6 +3274,14 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     }
   }
 
+  // A payment is never kept for later (2026-12-29): the balance it is taken off lives on the server. Said before
+  // anything is written; the sheet stays open with what was typed.
+  function needSignalToPay() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('No signal, so the payment was not recorded. Try again when you have signal.');
+    }
+  }
+
   /**
    * Mark invoice as paid
    * @param {string} invoiceId
@@ -3283,6 +3291,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    *   proofStoragePath, proofName } — all optional; `at` defaults to now.
    */
   async function markPaid(invoiceId, amount, method, details) {
+    needSignalToPay();
     await ensureDepositedToFlag();
     const db = getDb();
     details = details || {};
@@ -4899,6 +4908,7 @@ td:first-child { word-break: break-word; }
           saveBtn.disabled = false;
           if (!yes) return;
         }
+        try { needSignalToPay(); } catch (e) { _toast(e.message, 'error'); return; }
         const details = { at, reference: $('#nbd-mp-ref').value, note: $('#nbd-mp-note').value };
         const depSel = $('#nbd-mp-dep');
         if (depSel && depSel.value) details.depositedTo = depSel.value;
@@ -5101,6 +5111,7 @@ td:first-child { word-break: break-word; }
    */
   async function recordPaymentCommit(o) {
     o = o || {};
+    needSignalToPay();   // before it makes an invoice for the payment
     const db = getDb();
     const target = o.target || {};
     let invoiceId;
