@@ -95,6 +95,7 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     }
     if (manualToday.length) html += _renderManualScheduled(manualToday);
     host.innerHTML = html;
+    _outcomeButtons(host);
 
     // Rain-day chips land after the first paint — the schedule must never
     // wait on weather.gov, and a forecast failure is a missing chip, nothing
@@ -158,7 +159,8 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const lead = a.leadId || a._leadId;
       const open = lead ? '<button type="button" class="sc-outcome-open" data-sc-action="openCardDetail" data-sc-id="' + _esc(lead) + '">Open lead →</button>' : '';
       return '<div class="sc-outcome-row"><div class="sc-outcome-main"><div class="sc-outcome-title">' + _esc(title) + '</div>' +
-        '<div class="sc-outcome-when">' + _esc(when) + ' · still booked</div></div>' + open + '</div>';
+        '<div class="sc-outcome-when">' + _esc(when) + ' · still booked</div></div>' + open +
+        '<div class="sc-outcome-slot" data-sc-outcome="' + _esc(a.id) + '"></div></div>';
     }).join('');
     return '<div class="sc-outcome-list" data-sc-outcome-list><div class="sc-outcome-head">⚠ ' + list.length +
       ' past appointment' + (list.length === 1 ? '' : 's') + ' need' + (list.length === 1 ? 's' : '') + ' an outcome</div>' + rows + '</div>';
@@ -169,6 +171,13 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     const list = await _fetchPastNeedingOutcome(uid);
     if (!list.length || host.dataset.scSeq !== paintSeq || !host.isConnected) return;
     host.insertAdjacentHTML('afterbegin', _renderNeedsOutcome(list));
+    _outcomeButtons(host);
+  }
+
+  // The one-tap buttons (js/appt-outcome.js) load only when a visit is waiting on an outcome.
+  function _outcomeButtons(host) {
+    if (!host.querySelector('[data-sc-outcome]') || !window.ScriptLoader) return;
+    window.ScriptLoader.load('/pro/js/appt-outcome.js?v=1').then(() => { if (window.NBDApptOutcome) window.NBDApptOutcome.fill(host); });
   }
 
   // ── Google busy blocks ──────────────────────────────────────
@@ -561,7 +570,7 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     const title = a.title || a.attendeeName || 'Appointment';
     const where = a.location || a._leadAddress || '';
     const valueBadge = _renderValueBadge(a._leadValue);
-    const outcomeFlag = _apptNeedsOutcome(a) ? '<span class="sc-outcome-chip">Needs an outcome</span>' : '';
+    const outcomeFlag = _apptNeedsOutcome(a) ? `<div data-sc-outcome="${_esc(a.id)}"><span class="sc-outcome-chip">Needs an outcome</span></div>` : '';
     const leadLink = a._leadId
       ? `<button type="button" class="sc-lead-open" data-sc-action="openCardDetail" data-sc-id="${_esc(a._leadId)}">Open lead →</button>`
       : '';
