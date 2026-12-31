@@ -263,7 +263,7 @@ async function actionPreview(deps, decoded, body) {
     kyInsurance: ctx.kyInsurance,
     insurance: ctx.insurance,
     linkChoices: choices,
-    linkLimit: limit ? limit.text : null,
+    linkLimit: limit ? model.terms.saveAgain || limit.text : null,
     linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
     linkStale: !!(saved && !link),
@@ -279,7 +279,7 @@ async function actionLink(deps, decoded, body) {
   checkWording(QQ.customerText(model));
   const plan = linkPlan(model, body.choice, ctx.kyInsurance, ctx.feeCap);
   const limit = limitText(plan);
-  if (limit) throw new QuoteError(422, 'link_limit', limit.text);
+  if (limit) throw new QuoteError(422, 'link_limit', model.terms.saveAgain || limit.text);
   if (!plan.ok) throw new QuoteError(422, 'bad_choice', 'That payment amount does not apply to this quote.');
   const quoteId = body.quoteId;
   // The link is our own page, not a Stripe Payment Link: a Payment Link has one

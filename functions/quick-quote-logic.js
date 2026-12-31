@@ -326,6 +326,12 @@
       : ', state and ZIP don\u2019t agree on the state, so sales tax prints as to be confirmed. Correct them') + ' on the customer\u2019s record.';
   }
   var TAX_TO_CONFIRM = 'Sales tax: to be confirmed once the address is fixed';
+  // Saved while the tax was held, it stays held until it is saved again, so its
+  // papers, its saved price and a contract made from it always say the same.
+  var SAVE_AGAIN = 'This quote was saved with its sales tax still to be confirmed. Check the address on the customer\u2019s record, then open the quote and save it again.';
+  // Nothing on a held quote is signed: no acceptance boxes and no signature lines
+  // until it is fixed and saved again (Joe, 2026-12-31).
+  var SIGN_LATER = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
   function _withoutTax(t) {
     return Object.assign({}, t, { taxNote: TAX_TO_CONFIRM, baseTaxCents: 0, baseTotalCents: t.baseSubtotalCents,
       optionTaxCents: 0, optionTotalCents: t.optionSubtotalCents, totalWithOptionCents: t.baseSubtotalCents + t.optionSubtotalCents });
@@ -383,8 +389,8 @@
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     var problem = _overProblem(o, total, withOpt);
-    if (problem) {
-      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: problem === 'none' ? NO_STATE : MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
+    if (problem || o.taxToConfirm === true) {
+      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: !problem ? SAVE_AGAIN : problem === 'none' ? NO_STATE : MIXED_ADDRESS, saveAgain: problem ? '' : SAVE_AGAIN, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
     }
     if (o.insurance === true) {
       var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
@@ -607,9 +613,10 @@
     var where = q.lead || {};
     var job = { totalCents: totals.baseTotalCents, kyInsurance: ky, insurance: ins, hasOption: totals.options.length > 0,
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
-      depositConfig: q.depositConfig };
+      depositConfig: q.depositConfig, taxToConfirm: totals.taxPct > 0 && q.taxToConfirm === true };
     var terms = defaultTerms(job);
-    var taxHeld = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents);
+    var taxProblem = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents);
+    var taxHeld = taxProblem || job.taxToConfirm;
     ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
     // An insurance job keeps its own wording whatever was typed: the statute's
@@ -631,10 +638,11 @@
       intro: [_note(q.intro), _text(q.color) ? 'Color: ' + _text(q.color) : '', _note(q.scope) ? 'Scope: ' + _note(q.scope) : ''].filter(Boolean).join('\n'),
       note: _note(q.intro), color: _text(q.color), scope: _note(q.scope),
       totals: taxHeld ? _withoutTax(totals) : totals,   // what a customer reads
+      signLater: terms.kind === 'unclear' || taxHeld ? SIGN_LATER : '',
       typedTotals: totals,                              // what is saved, with the typed tax
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : terms.warning ? ' Sales tax prints as to be confirmed until then.' : _taxWarning(taxHeld)), locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : !taxProblem ? (terms.warning ? '' : SAVE_AGAIN) : terms.warning ? ' Sales tax prints as to be confirmed until then.' : _taxWarning(taxProblem)), saveAgain: terms.saveAgain || '', locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
       kyInsurance: ky,
       insurance: ins,
       feeCap: feeCap,
@@ -773,11 +781,14 @@
     if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
     if (m.terms && m.terms.text) h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
     h.push('<p class="small">Pricing reflects the selected scope and is valid through ' + esc(longDate(m.validThrough)) + '. Final invoice follows the signed agreement.</p>');
+    if (m.signLater) h.push('<div class="accept"><p class="small">' + m.signLater + '</p></div>');
+    else {
     h.push('<div class="accept"><h2>Acceptance</h2><div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + _beforeTax(t) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the options for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + _beforeTax(t) + ').</span></div>');
     h.push('<p class="small">' + FINAL_CONTRACT + '</p>');
     h.push('<div class="sig"><div>Customer signature</div><div class="d">Date</div></div>');
     h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div class="d">Date</div></div></div>');
+    }
     if (m.photos && m.photos.length) {
       h.push('<div class="pics"><h2>Photos</h2>');
       m.photos.forEach(function (x) { h.push('<div class="pic"><img alt="' + esc(x.caption || 'Photo') + '" src="' + esc(x.src) + '">' + (x.caption ? '<div class="small">' + esc(x.caption) + '</div>' : '') + '</div>'); });
@@ -817,7 +828,7 @@
     h.push('<tr class="grand"><td>Total' + _beforeTax(t) + '</td>' + cell(lq, '') + '<td class="amt">' + fmtCents(t.baseTotalCents) + '</td></tr></tbody></table>');
     if (t.options.length) {
       h.push('<h2>Optional add-on' + (t.options.length > 1 ? 's' : '') + '</h2>');
-      h.push('<p class="optnote">Not included in the total above. Tick the box below to add ' + (t.options.length > 1 ? 'them' : 'it') + '.</p>');
+      h.push('<p class="optnote">Not included in the total above.' + (m.signLater ? '' : ' Tick the box below to add ' + (t.options.length > 1 ? 'them' : 'it') + '.') + '</p>');
       h.push('<table class="opt"><thead><tr><th>Option</th>' + (oq ? '<th class="qty">Quantity</th>' : '') + '<th class="amt">Price</th></tr></thead><tbody>');
       t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td>' + cell(oq, qtyCell(l)) + '<td class="amt">' + fmtCents(l.cents) + '</td></tr>'); });
       if (t.optionTaxCents > 0) h.push('<tr><td>Sales tax (' + esc(String(t.taxPct)) + '%)</td>' + cell(oq, '') + '<td class="amt">' + fmtCents(t.optionTaxCents) + '</td></tr>');
@@ -830,12 +841,15 @@
       h.push('</div>');
     }
     h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
+    if (m.signLater) h.push('<div class="accept"><div class="small">' + m.signLater + '</div></div>');
+    else {
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + _beforeTax(t) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the option' + (t.options.length > 1 ? 's' : '') + ' for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + _beforeTax(t) + ').</span></div>');
     h.push('<div class="small">' + FINAL_CONTRACT + '</div>');
     h.push('<div class="sig"><div>Customer signature</div><div style="flex:0 0 140px">Date</div></div>');
     h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
+    }
     if (m.photos && m.photos.length) {
       h.push('<div class="photos"><h2>Photos</h2><div class="pgrid">');
       m.photos.forEach(function (p) {
@@ -865,7 +879,7 @@
         : ' A credit card adds a ' + CARD_FEE_PCT + '% card processing fee of ' + fmtCents(link.feeCents) + '.'));
     }
     lines.push('');
-    lines.push('To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
+    lines.push(m.signLater ? m.signLater + ' Reply to this email with any questions.' : 'To accept, sign the acceptance section and send it back, or reply to this email with any questions.');
     lines.push('');
     lines.push(c.signoff || '');
     lines.push(c.name || '');
@@ -892,6 +906,9 @@
   function toEstimateRecord(model, extra) {
     var m = model || {}, t = m.typedTotals || m.totals || computeTotals({});
     var x = extra || {};
+    // Tax held: the saved price is before tax, as the paper says, and is marked. The
+    // typed rate and the figures with it stay in quickQuote.
+    var held = !!(m.totals && m.totals.taxNote), top = held ? m.totals : t;
     return {
       type: 'quick_quote',
       source: 'quick_quote',
@@ -900,10 +917,11 @@
         return { description: lineWords(l), qty: 1, quantity: 1, unit: 'ea', rate: l.cents / 100, unitPrice: l.cents / 100, total: l.cents / 100, amount: l.cents / 100 };
       }),
       subtotal: t.baseSubtotalCents / 100,
-      taxAmount: t.baseTaxCents / 100,
-      taxRate: t.taxPct ? t.taxPct / 100 : 0,
-      grandTotal: t.baseTotalCents / 100,
-      amount: t.baseTotalCents / 100,
+      taxAmount: top.baseTaxCents / 100,
+      taxRate: t.taxPct && !held ? t.taxPct / 100 : 0,
+      grandTotal: top.baseTotalCents / 100,
+      amount: top.baseTotalCents / 100,
+      taxToConfirm: held,
       status: x.status || 'Draft',
       validUntil: m.validThrough,
       validThrough: m.validThrough, // the name the estimate link and the proposal read
@@ -974,7 +992,8 @@
       kyInsurance: qq.kyInsurance === true,
       insurance: qq.insurance === true,
       number: qq.number,
-      paper: qq.paper
+      paper: qq.paper,
+      taxToConfirm: !!rec && rec.taxToConfirm === true
     };
   }
 

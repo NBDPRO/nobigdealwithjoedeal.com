@@ -296,7 +296,7 @@
         var name = pdf.splitTextToSize('Option ' + c.n + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
         room(Math.min(name.length * LINE_H, BOTTOM - TOP - 10));
         type(9, INK, c.picked);
-        pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
+        pdf.text('Total' + beforeTax + ' ' + money(c.totalCents), right, y, { align: 'right' });
         name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 1.6;
       });
@@ -336,6 +336,11 @@
       para(est.notes, 9, [60, 60, 60], wide, LINE_H);
     }
 
+    // Nothing to sign while the price or its terms wait for the address (Joe, 2026-12-31).
+    var DR = o.depositRule || (root || {}).NBDDepositRule;
+    var later = quote ? quote.signLater : DR && DR.signLater ? DR.signLater(est, lead) : '';
+    if (later) { y += 6; para(later, 9, [60, 60, 60], wide, LINE_H); }
+    else {
     // Acceptance: the same sentence the builder's own estimate PDF prints
     // (functions/print/templates/estimate.hbs), so the two papers agree.
     y += 6;
@@ -353,6 +358,7 @@
     type(8, GREY);
     pdf.text('Homeowner signature' + (who ? ' (' + who + ')' : ''), LEFT, y);
     pdf.text('Date', 134, y);
+    }
 
     // Footer on every page
     var pages = pdf.getNumberOfPages();

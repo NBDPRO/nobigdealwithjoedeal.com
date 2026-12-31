@@ -26,7 +26,7 @@ const SAYS = 'We are confirming your property address. Your payment terms will b
 const PAGE_MARK = 'Added once we confirm the property address';
 
 function holdOver(o) {
-  if (o.taxWaiting === true || [o.est, (o.room || {}).depositBasis].some((x) => x && x.taxToConfirm === true)) return 1;   // a cent: every package
+  if (o.taxWaiting === true || [o.est, (o.room || {}).depositBasis].some((x) => x && DR.taxHeld(x, o.lead, o.depositConfig))) return 1;   // a cent: every package
   const cfg = DR.config(o.depositConfig);
   if (!cfg.OH_CAP_ENABLED) return null;
   const room = o.room || {};
@@ -45,7 +45,8 @@ function holdOver(o) {
   if (plans.some((p) => p.kyHold)) return null;
   const states = new Set(written.map((a) => KyLaw.stateFromAddress(a) || KyLaw.stateFromZip(KyLaw.zipOf(a))).filter(Boolean));
   const held = o.waiting === true || plans.some((p) => p.addressHold) || (states.has('OH') && states.size > 1);
-  return held ? cfg.OH_CAP_MIN_CENTS : null;
+  // A Quick Quote whose options put it over is held whole: its papers print no terms.
+  return !held ? null : DR.topCents(est) > cfg.OH_CAP_MIN_CENTS ? 1 : cfg.OH_CAP_MIN_CENTS;
 }
 
 /** The same for one link: `reader.get` is a transaction's get or a plain one, `est` the deal's estimate or null. */

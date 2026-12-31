@@ -691,6 +691,11 @@
   }
 
   // The total of an estimate whose sales tax waits for the address (deposit-rule.js taxWaits).
+  // No signature lines while the price or its terms wait for the address (deposit-rule.js signLater).
+  function _signLater(estimate) {
+    const R = window.NBDDepositRule, p = estimate.depositPlan;
+    return R && R.signLater && (estimate.taxToConfirm === true || (p && p.addressHold)) ? R.signLater(estimate) : '';
+  }
   function _beforeTax(estimate) { return estimate.taxToConfirm === true ? ' BEFORE SALES TAX' : ''; }
 
   // The scope-standard CONTENT, as data. One source for the client HTML below and
@@ -747,7 +752,7 @@
     const cover = _scopeCss(acc) + `
       <div class="scope-cover">
         <div class="sc-line">${escapeHtml(D.oneLine)}</div>
-        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
+        <div class="sc-total">Customer Total${_beforeTax(estimate).toLowerCase()}: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
         <div class="sc-fine">${escapeHtml(D.minimumNote)}</div>` : ''}
         <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
@@ -1146,7 +1151,9 @@
 
     // Footer / signatures / terms. The claim version is documentation, not an
     // agreement: no signature block.
-    const signatures = claimVersion ? '' : `
+    const later = _signLater(estimate);
+    const signatures = claimVersion ? '' : later ? `
+      <p>${escapeHtml(later)}</p>` : `
       <h2>Signatures</h2>
       <div class="sig-block">
         <div>
@@ -1256,7 +1263,7 @@ ${footer}
       note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
       rows: list.map(o => ({
         name: 'Option ' + o.n + ': ' + o.name,
-        value: !withPackages ? 'Total ' + abs(o.totalCents)
+        value: !withPackages ? 'Total' + _beforeTax(estimate).toLowerCase() + ' ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
         picked: !!o.picked,
         // Beside package cards the value already says "In this estimate".
@@ -1522,7 +1529,7 @@ ${footer}
           <div class="doc-title">Estimate</div>
           <div class="doc-date">${fmtDate(est.date)}</div>
           <div class="doc-date">Estimate #${escapeHtml(est.number || (_b.docPrefix ? _b.docPrefix + '-' : '') + Date.now())}</div>
-          <div class="doc-total-lbl">Your Investment</div>
+          <div class="doc-total-lbl">Your Investment${_beforeTax(estimate).toLowerCase()}</div>
           <div class="doc-total-val">${fmtMoneyBig(estimate.total)}</div>
         </div>
       </div>
@@ -1549,7 +1556,9 @@ ${footer}
       </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
 
-    const footer = `
+    const later = _signLater(estimate);
+    const footer = `${later ? `
+      <p>${escapeHtml(later)}</p>` : `
       <h2>Acceptance</h2>
       <div class="sig-block">
         <div>
@@ -1564,7 +1573,7 @@ ${footer}
                ${escapeHtml(company.name)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
-      </div>
+      </div>`}
 
       <div class="terms">
         <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
@@ -1719,7 +1728,7 @@ ${footer}
 <h2>Margin Analysis</h2>
 <div class="cost-grid">
   <div class="cost-card">
-    <div class="lbl">Customer Total</div>
+    <div class="lbl">Customer Total${_beforeTax(estimate).toLowerCase()}</div>
     <div class="val">${fmtMoneyBig(estimate.total)}</div>
   </div>
   <div class="cost-card">

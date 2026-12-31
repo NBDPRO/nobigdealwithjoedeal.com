@@ -4314,11 +4314,16 @@
     const est = _priceEstimate();
     if (!est || !(Number(est.tax) > 0) || !(_taxHold === null ? _taxWaits(est) : _taxHold)) return est;
     state.noSalesTax = true;
-    try { return _stampDeposit(Object.assign(_priceEstimate(), { taxToConfirm: true })); } finally { state.noSalesTax = false; }
+    try { return _stampDeposit(Object.assign(_withTaxHold({ taxToConfirm: true }, _priceEstimate), { taxToConfirm: true })); } finally { state.noSalesTax = false; }
   }
   function _taxWaits(est) {
     const R = window.NBDDepositRule;
-    return !!(R && R.taxWaits && est) && R.taxWaits({ total: est.total, tax: est.tax, address: (state.customer && state.customer.address) || '', lead: _linkedLeadForDeposit() });
+    return !!(R && R.taxWaits && est) && R.taxWaits({ total: Math.max(est.total, (est.topCents || 0) / 100), tax: est.tax, address: (state.customer && state.customer.address) || '', lead: _linkedLeadForDeposit() });
+  }
+  // While the address is not clear: the dearest package or option this estimate offers.
+  function _topOf(est) {
+    if (!_taxWaits({ total: 1e9, tax: 1 })) return 0;
+    return window.NBDDepositRule.topCents(Object.assign({}, est, { topCents: 0, grandTotal: est.total, prices: _taxHold === null ? triTierTotals(est) : null }));
   }
   function _withTaxHold(estimate, price) {
     const was = _taxHold;
@@ -4759,7 +4764,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
-      taxToConfirm: estimate.taxToConfirm === true,
+      taxToConfirm: estimate.taxToConfirm === true, topCents: estimate.topCents,
       stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
@@ -4786,6 +4791,7 @@
   }
   function _stampDeposit(estimate) {
     if (!estimate) return estimate;
+    estimate.topCents = _topOf(estimate);
     const plan = _depositPlanFor(estimate, state.claim, state.jobMode);
     estimate.depositPlan = plan;
     estimate.deposit = plan ? plan.depositCents / 100 : null;
@@ -7208,7 +7214,7 @@
         // Terms section's deposit is the selected tier's, so a homeowner
         // weighing Good against Best otherwise saw a dollar deposit for a
         // price they were not choosing.
-        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode, taxToConfirm: estimate.taxToConfirm },
+        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode, taxToConfirm: estimate.taxToConfirm, topCents: estimate.topCents },
           meta.claim || state.claim, estimate.mode || state.jobMode || null);
         return {
           name,
@@ -7382,7 +7388,7 @@
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
-      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: 'incl. tax' },
+      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: estimate.taxToConfirm === true ? 'before sales tax' : 'incl. tax' },
     ].filter(Boolean);
 
     // (isSingleQuote defined above, before the tier block.) Zeroing the lines
@@ -7476,6 +7482,7 @@
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
       ...(estimate.taxToConfirm === true ? { taxNote: window.NBDCustomerEstimateRows.TAX_TO_CONFIRM + '.' } : {}),
+      ...(estimate.taxToConfirm === true || (_dp && _dp.addressHold) ? { signLater: window.NBDDepositRule.SIGN_LATER } : {}),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
       // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.
@@ -10358,6 +10365,7 @@
       constructionLoan: state.constructionLoan === true,
       depositStamp: estimate.depositPlan || null,
       ...(estimate.taxToConfirm === true ? { taxToConfirm: true } : {}),
+      topCents: estimate.topCents,
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,

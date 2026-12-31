@@ -44,6 +44,14 @@ function page(files) {
 const BASE = ['estimate-config', 'ky-insurance-law', 'deposit-rule', 'product-data', 'roofivent-catalog', 'estimate-labor-catalog', 'estimate-builder-v2', 'estimate-catalog-xactimate', 'estimate-logic-engine'];
 const W = page(BASE.concat(['job-templates-data', 'job-templates', 'customer-estimate-rows', 'invoice-pipeline', 'upgrade-library', 'upgrade-pricing', 'estimate-scope-standard', 'estimate-finalization', 'estimate-v2-ui']));
 const V2 = W.EstimateV2UI._test, FIN = W.EstimateFinalization;
+// The PDF the server makes, drawn from its own template.
+function downloaded(e, meta) {
+  const H = require(path.join(FN, 'node_modules/handlebars')), R = require(path.join(FN, 'render-pdf.js'));
+  R._registerPartialsOnce(); R._registerHelpersOnce();
+  const tiers = Object.fromEntries(Object.entries(e.prices || {}).map(([k, v]) => [k, { total: v }]));
+  return H.compile(fs.readFileSync(path.join(FN, 'print/templates/estimate.hbs'), 'utf8'))(Object.assign({}, V2.buildEstimatePayload('retail-quote', e, Object.assign({}, meta, { tiers })),
+    { company: { isNbd: false, footerName: 'Test Co', name: 'Test Co', seal: 'TC', affiliates: [] } }));
+}
 const row = (code, desc, q, unit) => ({ code, desc, quantity: q, unit, qty: q.toFixed(2) + unit, total: 0, materialCostPerUnit: 300, laborCostPerUnit: 300 });
 const SEED = { builder: 'v2', mode: 'cash', priceMode: 'per-sq', tier: 'better', selectedTier: 'better', leadId: 'L1', owner: 'Pat Sample', county: 'hamilton-oh', raw: 2600, wf: 1.17, pl: '6/12', eave: 120, ridge: 40, pipes: 2, stories: 1, tearOffLayers: 1, materialMarkupPct: 0.25,
   rows: [row('RFG 240-GAF-HDZ', 'Shingles', 30, 'SQ'), row('LAB TO1', 'Tear off', 30, 'SQ')] };
@@ -72,9 +80,10 @@ ok('a clear address is priced as before', !clear.taxToConfirm && !('taxToConfirm
   const small = live(MIXED, { raw: 1500 });
   ok('not at $25,000 or less', small.total <= 25000 && small.tax > 0 && !small.taxToConfirm, [small.total, small.tax]);
   // A few dollars either side of the limit: the tax takes it over, and its terms still wait.
+  const TOP = { tier: 'beyond', selectedTier: 'beyond' };
   let e = null, raw = 0;
-  for (raw = 1500; raw < 2600; raw += 10) { e = live(MIXED, { raw }); if (e.taxToConfirm) break; }
-  ok('over only with its tax: held, and its payment terms wait though the price now reads less', e.total <= 25000 && e.depositPlan.rule === 'address-hold' && live(OH, { raw }).total > 25000, [raw, e.total]);
+  for (raw = 1500; raw < 2600; raw += 10) { e = live(MIXED, Object.assign({ raw }, TOP)); if (e.taxToConfirm) break; }
+  ok('over only with its tax: held, and its payment terms wait though the price now reads less', e.total <= 25000 && e.depositPlan.rule === 'address-hold' && live(OH, Object.assign({ raw }, TOP)).total > 25000, [raw, e.total]);
   const off = live(MIXED, { noSalesTax: true });
   ok('not with sales tax off', !off.taxToConfirm && !(off.tax > 0));
   ok('not on an insurance job', !live(MIXED, { mode: 'insurance', priceMode: 'line-item' }).taxToConfirm);
@@ -95,6 +104,24 @@ t.section('Every package on it is priced the same way');
   ok('line by line: the other packages\' saved rows too', rows.length > 0 && rows.length === taxed.length && doc.taxToConfirm && taxed.some((x) => x.grandTotal < 25000) && rows.every((x) => !(x.tax > 0)) && taxed.every((x) => x.tax > 0), [doc.grandTotal, was.grandTotal, rows.length, taxed.length]);
 }
 
+t.section('One package or option over $25,000 holds the whole estimate');
+{
+  const raw = 2050, e = live(MIXED, { raw }), doc = save(), clean = (live(OH, { raw }), save());
+  ok('(the picked package is under, a dearer one is over)', clean.grandTotal < 25000 && clean.prices.beyond > 25000, clean.prices);
+  ok('no tax in any package, and no payment terms on any', held(e) && e.total < clean.grandTotal && e.depositPlan.rule === 'address-hold' && Object.keys(clean.prices).every((k) => doc.prices[k] < clean.prices[k]), [e.total, doc.prices]);
+  ok('…the builder says why', /offers a price over \$25,000 and its address/.test(e.depositPlan.repNote), e.depositPlan.repNote);
+  const off = live(MIXED, { raw, noSalesTax: true }), offDoc = save();
+  ok('with sales tax off its terms wait the same way', !off.taxToConfirm && off.depositPlan.rule === 'address-hold' && off.depositPlan.depositCents === 0);
+  ok('…and the saved one reads the same on the server, on the deal page and for a contract', DR.fromEstimate(offDoc, {}).addressHold === true && HOLD.holdOver({ est: offDoc, lead: {}, room: {} }) === 1 && /address/.test(VIEW.noTermsReason(offDoc, {}, cents(offDoc.grandTotal))));
+  ok('…until it is signed: then its own price is the only one', !DR.fromEstimate(Object.assign({ signedPrice: { v: 1 } }, offDoc), {}).addressHold);
+  ok('a clear address: every package keeps its tax and its terms', clean.tax > 0 && !clean.taxToConfirm && clean.depositPlan.rule !== 'address-hold');
+  ok('all of them at $25,000 or less: nothing changes', live(MIXED, { raw: 1500 }).depositPlan.rule !== 'address-hold');
+  const line = live(MIXED, { priceMode: 'line-item', raw: 600 }), n0 = line.total, S = V2.getState();
+  S.optionalLines = [{ code: 'X1', desc: 'Test add-on', amount: 26000 }];
+  const added = now();
+  ok('an add-on that takes it over counts too', n0 < 25000 && !line.taxToConfirm && held(added) && added.depositPlan.rule === 'address-hold', [n0, added.total]);
+}
+
 t.section('Saved, reopened, corrected');
 const HELD = (live(MIXED), save()), GOOD = (live(OH), save());
 ok('saved with no tax and the mark, and the rep\'s own tax box as it was', HELD.taxToConfirm === true && HELD.tax === 0 && HELD.noSalesTax === false && GOOD.taxToConfirm === false && GOOD.tax > 0, [HELD.tax, HELD.noSalesTax]);
@@ -109,10 +136,7 @@ reopen(GOOD); ok('an estimate saved with its tax reopens as saved', now().total 
 t.section('What the customer reads');
 {
   const meta = { customer: { name: 'Pat Sample', address: MIXED }, estimate: { number: 'T-1' }, measurements: { rawSqft: 2600 } };
-  const H = require(path.join(FN, 'node_modules/handlebars')), PDFR = require(path.join(FN, 'render-pdf.js'));
-  PDFR._registerPartialsOnce(); PDFR._registerHelpersOnce();
-  const make = H.compile(fs.readFileSync(path.join(FN, 'print/templates/estimate.hbs'), 'utf8'));
-  const pdfOf = (e) => words(make(Object.assign({}, V2.buildEstimatePayload('retail-quote', e, meta), { company: { isNbd: false, footerName: 'Test Co', name: 'Test Co', seal: 'TC', affiliates: [] } })));
+  const pdfOf = (e) => words(downloaded(e, meta));
   const tax = clear.tax.toLocaleString('en-US', { minimumFractionDigits: 2 });
   for (const f of ['formatRetailQuote', 'formatSingleQuote', 'formatInsuranceScope']) {
     const print = (addr) => { const e = live(addr); return words(FIN[f](e, meta).html); };
@@ -122,11 +146,43 @@ t.section('What the customer reads');
   }
   const pdf = pdfOf(live(MIXED));
   ok('the downloaded PDF', pdf.includes(NOTE) && /Project Total before sales tax/.test(pdf), pdf.slice(-600));
+  ok('…every other total on it as well', !/incl\. tax/.test(pdf) && /The prices here are before sales tax/.test(pdf) && /Customer Total before sales tax:/.test(pdf) && /incl\. tax/.test(pdfOf(live(OH))), pdf.slice(0, 900));
+  const first = (addr) => { const e = live(addr); return words(FIN.formatRetailQuote(e, meta).html) + words(FIN.formatSingleQuote(e, meta).html); };
+  ok('the total at the top of the printed quote', /Customer Total before sales tax:/.test(first(MIXED)) || /Your Investment before sales tax/.test(first(MIXED)), first(MIXED).slice(0, 600));
+  const opt = { taxToConfirm: true, quoteOptions: [{ n: 1, name: 'A', picked: true, totalCents: 2600000, diffCents: 0 }, { n: 2, name: 'B', picked: false, totalCents: 2700000, diffCents: 100000 }] };
+  ok('each option\'s total', FIN.optionRows(opt).rows.every((r) => /^Total before sales tax \$2[67],000/.test(r.value)) && /^Total \$26,000/.test(FIN.optionRows(Object.assign({}, opt, { taxToConfirm: false })).rows[0].value), FIN.optionRows(opt).rows);
   ok('…not on a clear address', !/before sales tax|to be confirmed/.test(pdfOf(live(OH))));
   const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js'));
   const draw = (doc) => { const p = new jsPDF('p', 'mm', 'letter'); require(path.join(JS, 'customer-estimate-pdf.js')).draw(p, doc, { lead: { firstName: 'Pat' }, brand: { legalName: 'No Big Deal Home Solutions', contact: {} }, rows: CER, quickQuote: QQ, jobs: [] }); return Buffer.from(p.output('arraybuffer')).toString('latin1'); };
   ok('the estimate list\'s PDF', /Total before sales tax: /.test(draw(HELD)) && draw(HELD).includes('Sales tax: to be confirmed') && !/before sales tax/.test(draw(GOOD)));
+  ok('…and the options on it', /Total before sales tax \\?\$26,000/.test(draw(Object.assign({}, HELD, { quoteOptions: [{ n: 1, name: 'A', picked: true, totalCents: 2600000 }, { n: 2, name: 'B', totalCents: 2700000 }] }))));
   ok('the words are the Quick Quote\'s own', CER.TAX_TO_CONFIRM === NOTE && QQ.buildModel({ lines: [{ text: 'Roof', price: '30000' }], taxOn: true, taxPct: '7', lead: { address: MIXED } }).totals.taxNote === NOTE);
+}
+
+t.section('Nothing to sign on any paper until then');
+{
+  const LATER = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
+  const LINE = /Signature|By signing below|Acceptance|sig-line/i;
+  const meta = { customer: { name: 'Pat Sample', address: MIXED }, estimate: { number: 'T-1' }, measurements: { rawSqft: 2600 } };
+  ok('the words are the Quick Quote\'s own', DR.SIGN_LATER === LATER && QQ.buildModel({ lines: [{ text: 'Roof', price: '30000' }], lead: { address: NONE } }).signLater === LATER);
+  const pdfOf = (e) => downloaded(e, meta);
+  const body = (h) => String(h).replace(/<style>[\s\S]*?<\/style>/g, '');
+  for (const [why, over] of [['with its tax held', {}], ['with sales tax off, its terms held', { noSalesTax: true }]]) {
+    for (const f of ['formatRetailQuote', 'formatSingleQuote', 'formatInsuranceScope']) {
+      const bad = body(FIN[f](live(MIXED, over), meta).html), good = body(FIN[f](live(OH, over), meta).html);
+      ok(f + ' ' + why, bad.includes(LATER) && !LINE.test(bad) && LINE.test(good) && !good.includes(LATER), words(bad).slice(-900));
+    }
+    const bad = body(pdfOf(live(MIXED, over))), good = body(pdfOf(live(OH, over)));
+    ok('the downloaded PDF ' + why, bad.includes(LATER) && !/By signing below|Homeowner Signature/.test(bad) && /By signing below/.test(good) && !good.includes(LATER));
+  }
+  const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js'));
+  const draw = (doc) => { const p = new jsPDF('p', 'mm', 'letter'); require(path.join(JS, 'customer-estimate-pdf.js')).draw(p, doc, { lead: { firstName: 'Pat' }, brand: { legalName: 'No Big Deal Home Solutions', contact: {} }, rows: CER, quickQuote: QQ, depositRule: DR, jobs: [] }); return Buffer.from(p.output('arraybuffer')).toString('latin1'); };
+  ok('the estimate list\'s PDF', /nothing to sign yet/.test(draw(HELD)) && !/By signing below|Homeowner signature/.test(draw(HELD)) && /Homeowner signature/.test(draw(GOOD)));
+  const gen = page(['estimate-config', 'ky-insurance-law', 'deposit-rule', 'customer-estimate-rows', 'document-generator', 'document-generator-templates', 'document-generator-library']).NBDDocGen;
+  const prop = (o) => body(gen.renderProposal(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, totalPrice: '$30,000.00' }, o))), opts = (o) => body(gen.renderProposalOptions(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, tierPrices: { good: 24000, better: 30000 } }, o)));
+  const held = { taxNote: CER.taxNote(HELD), signLater: LATER };
+  ok('the proposal', prop(held).includes(LATER) && !/class="signature-block"/.test(prop(held)) && /TOTAL PROJECT COST BEFORE SALES TAX/.test(prop(held)) && /class="signature-block"/.test(prop({ address: OH })) && !/BEFORE SALES TAX/.test(prop({ address: OH })));
+  ok('the package comparison: no initials, and the tax is to be confirmed', opts(held).includes(LATER) && opts(held).includes(NOTE) && !/Initials/.test(opts(held)) && /Initials/.test(opts({ address: OH })) && !/nothing to sign/.test(opts({ address: OH })), words(opts(held)));
 }
 
 t.section('Nothing is signed or billed at a price with no tax');
