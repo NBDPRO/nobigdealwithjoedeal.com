@@ -17,6 +17,8 @@
  *   companyProfile.pricing.bigRoofHaul { over25, over40 } (2026-12-31): dollars for
  *     the dumpster and delivery together on a job over 25 and over 40 squares, in
  *     place of the two flat fees (estimate-builder-v2.js). Drawn here too
+ *   companyProfile.pricing.stateTax { OH, KY } (2026-12-31): sales tax by the
+ *     job's state, decimals, ahead of the county rates. Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -70,6 +72,14 @@
     const t = e.target;
     if (t && (CREW.some(([id]) => id === t.id) || /^cp_sub_/.test(t.id))) t.dataset.touched = '1';
   });
+  const TAX = [['OH', 'Ohio'], ['KY', 'Kentucky']], taxBox = (k) => 'cp_pricing_stateTax_' + k;
+  function drawTax() {
+    const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
+    if (!row || box(taxBox('OH'))) return;
+    row.insertAdjacentHTML('afterend', '<div class="sf-row">' + TAX.map(([k, name]) => '<div class="sf"><label for="' + taxBox(k) + '">Sales tax on ' + name + ' jobs (%)</label>'
+      + '<input type="number" id="' + taxBox(k) + '" min="0" max="25" step="any" placeholder="By county" inputmode="decimal"></div>').join('') + '</div>'
+      + '<p class="meta-12-mb16">A rate here is used on every new estimate in that state, by the job\'s address, in place of the county rates. Blank = by county. Estimates already saved keep their tax.</p>');
+  }
   // Yes-or-no rules, stored only once ticked: [box, pricing key, words].
   const TICKS = [
     ['cp_pricing_wholeSquares', 'wholeSquares', 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
@@ -118,6 +128,8 @@
     HAUL.forEach(([id, k]) => put(id, (pr.bigRoofHaul || {})[k]));
     drawTicks();
     TICKS.forEach(([id, k]) => { if (box(id)) box(id).checked = pr[k] === true; });
+    drawTax();
+    TAX.forEach(([k]) => { const r = (pr.stateTax || {})[k]; put(taxBox(k), r == null ? null : Math.round(Number(r) * 100000) / 1000); });
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
     CREW.map(([id]) => id).concat(subLines(costBook()).map(([k]) => subBox(k))).forEach((id) => { const el = box(id); if (el) delete el.dataset.touched; });
@@ -139,6 +151,11 @@
     const bh = {};
     HAUL.forEach(([id, k]) => { bh[k] = box(id) ? num(id, 1, 100000) : null; });
     if (box(HAUL[0][0]) && (now.bigRoofHaul || HAUL.some(([, k]) => bh[k] !== null))) out.bigRoofHaul = bh;
+    if (box(taxBox('OH'))) {
+      const st = {};
+      TAX.forEach(([k]) => { const p = num(taxBox(k), 0, 25); st[k] = p === null ? null : Math.round(p * 1000) / 100000; });
+      if (now.stateTax || TAX.some(([k]) => st[k] !== null)) out.stateTax = st;
+    }
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;

@@ -1024,6 +1024,27 @@
     return _withTenantCounties(loadSettings()).countyTax;
   }
 
+  // Sales tax by the state the job is in (Joe, 2026-12-31): companyProfile.pricing.stateTax
+  // { OH, KY }, decimals. Once a company sets a state's rate, a new estimate charges it on
+  // every job there, ahead of every county, jurisdiction, fallback and device rate. The
+  // address decides; with no state in it, the county picked does. null = no rate set for
+  // this job, so the county rates apply as before.
+  // saved: { state, rate } off a saved estimate, which keeps its rate while the job stays
+  // in that state.
+  const STATE_TAX = ['OH', 'KY'];
+  function stateTaxFor(address, county, saved) {
+    const J = (typeof window !== 'undefined' && window.NBDJurisdiction) || null;
+    const st = (J && J.stateFromAddress && J.stateFromAddress(address)) || ((/-(oh|ky)$/.exec(String(county || '')) || [])[1] || '').toUpperCase();
+    if (saved && saved.state && (!st || st === saved.state)) return { state: saved.state, rate: Number(saved.rate) };
+    const rate = stateTaxRates()[st];
+    return rate == null ? null : { state: st, rate: rate };
+  }
+  function stateTaxRates() {
+    const own = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.stateTax) || {}, out = {};
+    STATE_TAX.forEach((k) => { const v = own[k], n = Number(v); if (v != null && v !== '' && Number.isFinite(n) && n >= 0 && n <= 0.25) out[k] = n; });
+    return out;
+  }
+
   // The tenant-overlaid settings the SETTINGS PANEL should display: county
   // policy is company-wide now, so the 14 permit/tax inputs must show what the
   // company uses, not whatever this device last saved. Everything else is
@@ -1284,6 +1305,7 @@
     const subtotalCents = baseTotalCents + addOnsTotalCents;
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
@@ -1582,6 +1604,7 @@
     // estimate's own choice — 2026-12-17, off by default)
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
@@ -1820,6 +1843,8 @@
     saveSettings,
     updateSettings,
     getCountyTaxMap,
+    stateTaxFor,
+    stateTaxRates,
     getResolvedCountySettings,
     getFallbackTaxRate,
     effectiveTierRates,
