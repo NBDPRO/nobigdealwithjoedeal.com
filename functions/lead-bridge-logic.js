@@ -28,6 +28,7 @@
 'use strict';
 
 const { phoneDigits10 } = require('./phone-utils');
+const { stateFromAddress } = require('./ky-insurance-law');
 
 // Public kinds that become CRM pipeline leads. contact / estimate / inspect /
 // free_roof bridge UNCONDITIONALLY. storm bridges CONDITIONALLY — only the
@@ -238,6 +239,32 @@ function intakeNoteLines(data) {
   return out;
 }
 
+// What a typed address is missing (J-135 A10, 2026-12-30): the forms ask for a
+// "Street address" and take one with no city, state or ZIP. Nothing is guessed
+// or rewritten; the card just says what to ask for. A ZIP settles city and state.
+// Any words after the ZIP are read as a country, however it is spelled (Lincoln,
+// 2026-12-31), unless they name a street or a state: then it is a house number.
+const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?(?=[\s,;.]|$)([^\d]*)$/;
+const TWO_ZIPS = /[\s,](\d{5})(?:-\d{4})?(?=[\s,;.])([^\d]*),\s*(\d{5})(?:-\d{4})?$/;
+const NOT_A_COUNTRY = /\b(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|ct|court|blvd|way|pike|pkwy|parkway|cir|circle|pl|place|ter|terrace|trl|trail|hwy|highway|route|loop|run|square|OH|Ohio|KY|Kentucky|IN|Indiana)\b/i;
+function addressNote(address) {
+  const a = String(address || '').trim();
+  const two = TWO_ZIPS.exec(a), end = ADDRESS_ZIP.exec(a);
+  if (two && two[1] !== two[3] && !NOT_A_COUNTRY.test(two[2])) return '⚠ Two ZIP codes given. Ask which one is right';
+  if (!a || (end && !NOT_A_COUNTRY.test(end[1])) || /^\d{5}$/.test(a)) return '';
+  const missing = [];
+  if (a.indexOf(',') === -1) missing.push('city');
+  if (!stateFromAddress(a)) missing.push('state');
+  missing.push('ZIP');
+  return '⚠ Address looks incomplete. Ask for the ' + missing.join(', ').replace(/, ([^,]*)$/, ' and $1');
+}
+/** The address as they typed it; a ZIP they gave in its own box is kept after it. */
+function typedAddress(data) {
+  const a = String(data.address || '').trim(), z = String(data.zip || '').trim();
+  if (!a) return z;
+  return /^\d{5}(-\d{4})?$/.test(z) && a.indexOf(z.slice(0, 5)) === -1 ? a + ', ' + z : String(data.address);
+}
+
 // Map a public-form submission onto a CRM `leads` doc (minus the
 // serverTimestamp fields, which the trigger adds so this stays pure).
 function mapPublicLeadToLead(args) {
@@ -273,6 +300,8 @@ function mapPublicLeadToLead(args) {
   // Intake answers (2026-09-30).
   notesParts.push(...intakeNoteLines(data));
   if (data.missingAddress) notesParts.push('⚠ No address given — ask for it');
+  const incomplete = data.address ? addressNote(typedAddress(data)) : '';
+  if (incomplete) notesParts.push(incomplete);
   // Intake guard (2026-10-15, public-lead-guard.js): same phone already sent a
   // lead in the last 24h, so this one paged nobody.
   if (data.duplicateLead === true) notesParts.push('⚠ Repeat submission — same phone within 24h (no alert sent)');
@@ -289,7 +318,7 @@ function mapPublicLeadToLead(args) {
     companyId: args.companyId,
     firstName: firstName,
     lastName: lastName,
-    address: String(data.address || data.zip || ''),
+    address: typedAddress(data),
     phone: String(data.phone || ''),
     // Normalized match key so an inbound SMS from this homeowner ties back
     // to this lead (incomingSMS queries leads by phoneDigits). See

@@ -33,14 +33,52 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  // The property's state: an explicit lead.state wins, then ", OH 45xxx" / ", KY" in the address.
-  function stateOf(lead) {
-    const direct = String((lead && (lead.state || lead.propertyState)) || '').trim().toUpperCase();
-    if (direct === 'OH' || direct === 'KY') return direct;
-    const m = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(String((lead && lead.address) || ''));
-    if (!m) return '';
-    return /^k/i.test(m[1]) ? 'KY' : 'OH';
+  const NAMES = { OH: 'Ohio', KY: 'Kentucky' };
+  const CONFLICT = 'The state and ZIP on this property do not agree. Check the property address before using this clock.';
+
+  // The ZIPs that end an address: "Florence OH 41042, 45202". Any words after the
+  // last one are read as a country, however it is spelled (Lincoln, 2026-12-31):
+  // "OH 41042, United States of America". Words that name a street, or that follow
+  // the number an address opens with, make it a house number instead.
+  const ZIP_END = /(^|[\s,;.])(\d{5})(?:-\d{4})?(?=[\s,;.]|$)([^\d]*)$/;
+  const COUNTRY = /^(?:[\s,;.]|U\.?S\.?A?\b|United States(?: of America)?\b)*$/i;
+  const STREET = /\b(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|ct|court|blvd|way|pike|pkwy|parkway|cir|circle|pl|place|ter|terrace|trl|trail|hwy|highway|route|loop|run|square)\b/i;
+  function endZips(value) {
+    const out = [];
+    for (let s = String(value || ''), m; (m = ZIP_END.exec(s)); s = s.slice(0, m.index)) {
+      if (!COUNTRY.test(m[3]) && (out.length || !m[1] || STREET.test(m[3]))) break;
+      out.push(m[2]);
+    }
+    return out;
   }
+
+  /**
+   * The property's state and where it was read: { state, fromZip, conflict }.
+   * The saved state, the state written in the address and the ZIP must all agree. A
+   * wrong state gives a wrong lien date, so a disagreement gives no state at all
+   * (Lincoln, 2026-12-30). The address reader is the one the contracts use
+   * (js/ky-insurance-law.js): "Goshen OH 45122" with no comma, or a ZIP alone.
+   */
+  function readState(lead) {
+    const l = lead || {}, J = root.NBDJurisdiction || {}, a = String(l.address || '');
+    const saved = [l.state, l.propertyState].map(function (v) {
+      const s = String(v || '').trim().toUpperCase();
+      return s === 'OHIO' ? 'OH' : s === 'KENTUCKY' ? 'KY' : /^[A-Z]{2}$/.test(s) ? s : '';
+    });
+    const comma = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(a);
+    const written = (typeof J.stateFromAddress === 'function' && J.stateFromAddress(a)) || (comma ? (/^k/i.test(comma[1]) ? 'KY' : 'OH') : '');
+    const ends = endZips(l.zip).concat(endZips(l.zipCode), endZips(a));
+    const zips = typeof J.stateFromZip !== 'function' ? [] : ends.map(function (z) { return { state: J.stateFromZip(z) }; });
+    const said = saved.concat(written).filter(Boolean);
+    const state = said[0] || (zips[0] && zips[0].state) || '';
+    // stateFromZip knows every Ohio and Kentucky ZIP, so '' beside either one is a disagreement too.
+    const works = state === 'OH' || state === 'KY';
+    const conflict = said.some(function (v) { return v !== state; })
+      || zips.some(function (z) { return z.state ? z.state !== state : works; });
+    return { state: conflict ? '' : state, fromZip: !conflict && !!state && !said.length, conflict: conflict };
+  }
+
+  function stateOf(lead) { return readState(lead).state; }
 
   // Same test the customer page uses for its insurance panel (customer-bootstrap.module.js).
   function isInsuranceJob(lead) {
@@ -61,14 +99,15 @@
     if (!opts.flagOn || !lead) return null;
     const LC = opts.LienClock || root.NBDLienClock;
     if (!LC) return null;
-    const state = stateOf(lead);
+    const read = readState(lead), state = read.state;
     const last = DATE_RE.test(String(lead.lienLastWorkDate || '')) ? lead.lienLastWorkDate : '';
     const filed = DATE_RE.test(String(lead.lienFiledDate || '')) ? lead.lienFiledDate : '';
     const clock = LC.compute({
       state: state, lastWorkDate: last, filedDate: filed,
       isInsurance: isInsuranceJob(lead), today: todayStr(opts.now)
     });
-    return { state: state, last: last, filed: filed, clock: clock, disclaimer: LC.DISCLAIMER };
+    if (read.conflict) clock.reason = CONFLICT;
+    return { state: state, fromZip: read.fromZip, last: last, filed: filed, clock: clock, disclaimer: LC.DISCLAIMER };
   }
 
   const CSS = ''
@@ -92,6 +131,7 @@
     if (!c.supported) {
       return h + '<div class="nlc-note">' + esc(c.reason || 'Add the property state to this customer to use the clock.') + '</div>';
     }
+    h += '<div class="nlc-note">State used: ' + esc(NAMES[m.state]) + (m.fromZip ? ' (from ZIP)' : '') + '</div>';
     if (c.suppressed) {
       return h + '<div class="nlc-note">' + esc(c.reason) + '</div>';
     }
