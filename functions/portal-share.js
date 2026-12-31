@@ -33,7 +33,9 @@ const PAS = require('./portal-after-signing');
 const SWK = require('./signed-work');
 const ProductionFlow = require('./production-flow-logic');
 const { resolveHomeownerProgress } = require('./homeowner-progress');
-const { signedTitle } = require('./portal-doc-policy');
+const { signedTitle, isDocVisibleToHomeowner } = require('./portal-doc-policy');
+const PortalBooking = require('./portal-booking');
+const KyLaw = require('./ky-insurance-law');
 
 const READ_LIMIT = 200;
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -46,6 +48,7 @@ const WARN = Object.freeze({
   day_passed: 'The scheduled day has passed and the stage has not moved. Set the new day, or move the stage.',
   scheduled: 'A work day is set, but the stage is still before Scheduled. Move the stage, or clear the day.',
   signed: 'The customer has signed, but the stage is still before Signed. Move the stage.',
+  quoted: 'An estimate is on their page, but the stage is still before Estimate. Their page moves on to Estimate by itself. Move the stage so the CRM agrees.',
   billed: 'An invoice is out, but the stage is still early. Move the stage.',
   unsigned: 'Nothing on file shows this customer signed. Their page does not mark the job signed.',
 });
@@ -64,7 +67,7 @@ function linkState(tokens, lead, nowMs) {
 /** Pure. Every estimate on the record: can the customer open it, and where does it show? */
 function estimateStates(d) {
   const byNewest = d.estimates.slice().sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
-  const main = PAS.pickPortalEstimate(byNewest, SWK.isShared, d.deals);
+  const main = PAS.pickPortalEstimate(byNewest, SWK.isShared, d.deals, d.lead && d.lead.primaryEstimateId);
   const beside = new Set(PAS.estimatesBeside(byNewest, SWK.isShared, main, d.deals).slice(0, PAS.BESIDE_MAX).map((e) => e.id));
   const replaced = SWK.replacedIds(d, d.jobStartMs);
   const accepted = new Set(d.deals.filter(PAS.dealIsAccepted).map((x) => x.estimateId).filter(Boolean));
@@ -98,6 +101,19 @@ function warningsFor(hp) {
   return out;
 }
 
+/**
+ * Pure. The rep's primary estimate is not shared while another one is on the page: say which one the customer
+ * reads (J-135 A2, 2026-12-30: a newer quote was primary and the page still showed the older one).
+ */
+function otherEstimateShown(d, states) {
+  const pid = d.lead && d.lead.primaryEstimateId;
+  const main = d.estimates.find((e) => states[e.id] && states[e.id].place === 'main');
+  const primary = pid && d.estimates.find((e) => e.id === pid && e.deleted !== true);
+  if (!main || !primary || main.id === pid || states[pid].shown || states[main.id].signed) return null;
+  const usd = (e) => (priceOf(e) > 0 ? '$' + priceOf(e).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' : '');
+  return { kind: 'other_estimate', text: `Their page shows the ${usd(main)}estimate. Your primary ${usd(primary)}estimate isn’t shared with them yet. Press Show to customer on it when it’s ready.` };
+}
+
 /** Pure. Photos picked on a shared estimate that are not shared: the online estimate leaves them out (portal-files.js). */
 function unsharedPicks(estimates, sharedIds) {
   const picks = new Set();
@@ -127,15 +143,20 @@ const OPTS = { region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true,
 exports.getPortalStatus = onCall(OPTS, async (request) => {
   const { db, leadId, lead } = await caller(request, 'getPortalStatus');
   const tenant = portalTenant({ ownerUid: lead.userId, companyId: lead.companyId || null }, lead);
-  const [d, toks, invs, photos] = await Promise.all([
+  const [d, toks, invs, photos, appts, docs] = await Promise.all([
     SWK.load(db, (x) => x.get(), leadId, lead, lead.userId),
     db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get(),
     db.collection('invoices').where('leadId', '==', leadId).limit(READ_LIMIT).get(),
     db.collection('photos').where('leadId', '==', leadId).where('sharedWithHomeowner', '==', true).limit(READ_LIMIT).get(),
+    db.collection('appointments').where('leadId', '==', leadId).limit(READ_LIMIT).get(),
+    db.collection(`leads/${leadId}/documents`).where('sharedWithHomeowner', '==', true).limit(READ_LIMIT).get(),
   ]);
   const estimates = estimateStates(d);
   const mainId = Object.keys(estimates).find((id) => estimates[id].place === 'main');
+  const claim = KyLaw.claimPanelMode(lead);
   const hp = resolveHomeownerProgress(lead, {
+    quoted: PortalBooking.quoteOnPage({ estimate: d.estimates.find((e) => e.id === mainId) || null, docs: docs.docs.map((x) => x.data() || {}).filter(isDocVisibleToHomeowner), insurance: claim === 'full' || claim === 'summary', jobStartMs: d.jobStartMs }),
+    visited: PortalBooking.visitHappened(appts.docs.map((x) => x.data() || {}).filter((a) => recordInPortalTenant(a, ['userId', 'repUid'], tenant)), Date.now(), d.jobStartMs),
     invoices: invs.docs.map((x) => x.data() || {}).filter((i) => recordInPortalTenant(i, ['createdBy'], tenant)),
     repName: '', today: ProductionFlow.nyDate(Date.now()), estimate: d.estimates.find((e) => e.id === mainId) || null,
     signed: PAS.jobIsSigned({ lead, estimates: d.estimates, deals: d.deals, envelopes: d.envelopes, documents: d.documents }),
@@ -147,7 +168,7 @@ exports.getPortalStatus = onCall(OPTS, async (request) => {
     estimates,
     papers: signedPapers(d.envelopes),
     step: hp.currentLabel,
-    warnings: warningsFor(hp).concat(left ? [{ kind: 'estimate_photos', text: (left === 1 ? '1 photo picked on their estimate isn’t shared with them, so their online estimate leaves it out.' : left + ' photos picked on their estimates aren’t shared with them, so their online estimates leave them out.') + ' Share ' + (left === 1 ? 'it' : 'them') + ' in Photos to show ' + (left === 1 ? 'it' : 'them') + '.' }] : []),
+    warnings: warningsFor(hp).concat([otherEstimateShown(d, estimates)].filter(Boolean), left ? [{ kind: 'estimate_photos', text: (left === 1 ? '1 photo picked on their estimate isn’t shared with them, so their online estimate leaves it out.' : left + ' photos picked on their estimates aren’t shared with them, so their online estimates leave them out.') + ' Share ' + (left === 1 ? 'it' : 'them') + ' in Photos to show ' + (left === 1 ? 'it' : 'them') + '.' }] : []),
     // `waiting`: no stripped copy on file ten minutes after it came in (portal-files.js makes one on the fly when it can).
     photos: { shared: shared.length, waiting: shared.filter((p) => p.source !== 'homeowner' && !(p.urls && p.urls.full) && Date.now() - (ms(p.createdAt) || ms(p.uploadedAt)) > 600_000).length },
   };
@@ -211,4 +232,4 @@ exports.setPortalVisibility = onCall(OPTS, async (request) => {
 });
 
 // For the suites; not deployed (index.js takes the two callables by name).
-exports._logic = { linkState, estimateStates, signedPapers, warningsFor, unsharedPicks, WARN };
+exports._logic = { linkState, estimateStates, signedPapers, warningsFor, otherEstimateShown, unsharedPicks, WARN };

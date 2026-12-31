@@ -66,7 +66,7 @@
       if (!t || !t.id || !Array.isArray(t.items)) return;
       t.items.forEach(function (it, i) {
         const c = it && it.custom;
-        if (!c || !c.name) return;
+        if (!c || !c.name || it.gsp) return;   // a full gutter job's own line has its own private price (gutter-sub-plus.js)
         const preset = presetOf(c);
         if (presetOnly && preset == null) return;
         out.push({
@@ -298,9 +298,25 @@
       '<div class="cp-msg' + (ui.msgKind ? ' cp-msg-' + ui.msgKind : '') + '" id="cpMsg" role="status">' + esc(ui.msg) + '</div>' +
       '<div class="cp-actions">' +
         '<button type="button" class="cp-btn" data-cp-action="close">Close</button>' +
+        (editable && gutterJobs() ? '<button type="button" class="cp-btn" data-cp-action="gutter-jobs">Full gutter jobs</button>' : '') +
         (toCopy ? '<button type="button" class="cp-btn" data-cp-action="copy-presets"' + (ui.busy ? ' disabled' : '') + '>Copy preset prices (' + toCopy + ')</button>' : '') +
         (editable ? '<button type="button" class="cp-btn cp-btn-primary" data-cp-action="save"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Saving…' : 'Save prices') + '</button>' : '') +
       '</div>';
+  }
+
+  // Full gutter jobs (J-133) have their own private list. Offered once their switch is on, and to
+  // the company that runs the app before that, so its prices are in when the switch goes on.
+  function gutterJobs() {
+    const G = window.NBDGutterSubPlus, T = window.NBDTenantRules;
+    return !!G && (G.on() || !!(T && typeof T.isPlatformTenant === 'function' && T.isPlatformTenant()));
+  }
+  function openGutterJobs() {
+    const SL = window.ScriptLoader;
+    if (window.NBDGutterSubPlusSettings) { closeEditor(); window.NBDGutterSubPlusSettings.open(); return; }
+    if (!SL || typeof SL.load !== 'function') return;
+    Promise.resolve(SL.load('/pro/js/gutter-sub-plus-settings.js?v=1'))
+      .then(function () { closeEditor(); window.NBDGutterSubPlusSettings.open(); })
+      .catch(function () { setMsg('That list did not load. Check your connection and tap again.', 'err'); });
   }
 
   function overlay() { return document.getElementById('cpOverlay'); }
@@ -376,6 +392,7 @@
     if (a === 'close') closeEditor();
     else if (a === 'save') save();
     else if (a === 'copy-presets') copyNow();
+    else if (a === 'gutter-jobs') openGutterJobs();
   }
   function onChange(e) {
     const t = e.target;

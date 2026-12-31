@@ -313,7 +313,7 @@ group('One constant: no tracker wording anywhere else', () => {
    ══════════════════════════════════════════════════════════════════ */
 group('Server wiring', () => {
   const fn = code(PORTAL_FN);
-  assert('the view sends the copy and the step states', /copy:\s+Object\.assign\(\{\}, HOMEOWNER_PROGRESS_COPY\.ui, \{ bookLink: hp\.work\.visit\.book \}\),/.test(fn) && /milestones:\s+hp\.steps,/.test(fn));
+  assert('the view sends the copy and the step states', /copy:\s+Object\.assign\(\{\}, HOMEOWNER_PROGRESS_COPY\.ui, \{ bookLink: \(_bookingOffer && _bookingOffer\.title\) \|\| hp\.work\.visit\.book \}\),/.test(fn) && /milestones:\s+hp\.steps,/.test(fn));
   assert('the pay link is the EXISTING rep-sent link, only on an unpaid Final payment step',
     // each card (2026-11-04) is _balance with portal-pay.js extras: a bank
     // payment in flight blanks the link, so the step cannot offer it either.
