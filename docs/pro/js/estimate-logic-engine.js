@@ -1015,6 +1015,10 @@
     } else {
       quantity = calcQuantity(formula, context);
     }
+    // Billed by the whole square (job-templates.js lowSlopeAllIn, Joe 2026-12-31): up to
+    // the next one, and the line says so. A hundredth of a square is measuring noise.
+    const own = Math.round(quantity * 100) / 100;
+    if (item.wholeSq === true && own > 0) quantity = Math.ceil(own);
 
     // 2. Material cost — explicit cost wins, otherwise lookup via materialId
     let matCostPerUnit;
@@ -1064,7 +1068,7 @@
 
     return Object.assign({
       code:           item.code,
-      name:           item.name,
+      name:           item.wholeSq === true && quantity !== own ? item.name + ', rounded up from ' + own + ' squares' : item.name,
       description:    item.description || item.desc || '',
       category:       item.category,
       subcategory:    item.sub,
@@ -1101,7 +1105,7 @@
       fixedRetail:    (item.fixedRetail != null && item.fixedRetail !== '' && Number.isFinite(Number(item.fixedRetail)) && Number(item.fixedRetail) >= 0)
         ? Number(item.fixedRetail) : null,
       tags:           item.tags || []
-    }, item.inRepair ? { inRepair: item.inRepair } : {}, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
+    }, item.wholeSq === true ? { wholeSq: true } : {}, item.inRepair ? { inRepair: item.inRepair } : {}, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
   }
 
   // ═════════════════════════════════════════════════════════

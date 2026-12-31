@@ -3877,9 +3877,11 @@
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
     return _exactRoofTotal(out);
   }
-  // A Job Templates roof package saved under rule 2 keeps its total to the cent.
+  // A Job Templates roof package saved under rule 2 keeps its total to the cent. So does a
+  // low-slope roof billed by the whole square (job-templates.js lowSlopeAllIn).
   function _exactRoofTotal(rates) {
-    if (_sqRule(state) === 2 && (state.scope || []).some((s) => /^JT PKG-/.test(String(s.code)))) rates.roundTo = 0.01;
+    const scope = state.scope || [];
+    if (scope.some((s) => /^JT PKG-/.test(String(s.code))) ? _sqRule(state) === 2 : scope.some((s) => s.savedCost && s.savedCost.wholeSq === true)) rates.roundTo = 0.01;
     return rates;
   }
 
@@ -7418,7 +7420,7 @@
       qtyOverride:         (own?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                (own?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
+      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line), line.wholeSq ? { wholeSq: true } : {});
     });
   }
 
@@ -8029,7 +8031,8 @@
           ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
               laborCost:    Number(r.laborCostPerUnit) },
             // A garage's line (job-templates.js) shares its code with the house's: keep its name.
-            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {},
+            r.wholeSq === true ? { wholeSq: true } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),

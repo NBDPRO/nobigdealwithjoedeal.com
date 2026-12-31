@@ -11,9 +11,9 @@
  *     round up to a whole square, the house minimum above is not used and the
  *     total is not rounded. Saved estimates keep their own rule. The tick box is
  *     drawn here, so the page's HTML does not grow
- *   companyProfile.pricing.lowSlopeTearOff (2026-12-31): true = the company's price
- *     for a two-ply low-slope roof includes the tear-off (job-templates.js
- *     lowSlopeAllIn). Drawn here too
+ *   companyProfile.pricing.lowSlopeAllIn (2026-12-31): true = a two-ply low-slope
+ *     roof is priced like the paper form: tear-off in the price, whole squares, one
+ *     dumpster and delivery fee, exact total (job-templates.js). Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -71,8 +71,8 @@
   const TICKS = [
     ['cp_pricing_wholeSquares', 'wholeSquares', 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
       + 'The small-roof minimum price still applies. Estimates already saved keep their price.'],
-    ['cp_pricing_lowSlopeTearOff', 'lowSlopeTearOff', 'New two-ply low-slope roofs: our price per square includes taking off the old roof, so the tear-off line says it is included. '
-      + 'Estimates already saved keep their price.']
+    ['cp_pricing_lowSlopeAllIn', 'lowSlopeAllIn', 'New two-ply low-slope roofs: our price per square includes taking off the old roof, squares round up to a whole square, '
+      + 'the dumpster and delivery cost the same as on a shingle roof, and the total is not rounded. Estimates already saved keep their price.']
   ];
   function drawTicks() {
     const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
