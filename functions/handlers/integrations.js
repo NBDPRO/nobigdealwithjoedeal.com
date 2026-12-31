@@ -201,6 +201,7 @@ exports.integrationAvailability = onCall(
     if (!request.auth || !request.auth.uid) {
       throw new HttpsError('unauthenticated', 'Sign in required');
     }
+    require('../crew-guard').assertNotCrew(request.auth.token);
     // No role check by design — this is the point of the callable: every
     // authenticated rep, not just admin/company_admin, needs this to light
     // up their own Auto-measure / parcel-lookup buttons.

@@ -1824,6 +1824,8 @@ function renderCustomerPhotoStrip() {
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
          // Sent in through a crew photo link (functions/crew-photo-link.js).
          + (photo.source === 'crew_link' ? '<span class="crew-tag" title="From the crew' + (photo.crewName ? ': ' + esc(photo.crewName) : '') + '">Crew</span>' : '')
+         // Filed by a crew login (functions/crew-login.js): who took it.
+         + (photo.source === 'crew_login' ? '<span class="crew-by">' + esc(photo.crewName || 'Crew') + '</span>' : '')
          + '</div>';
   }
   html += '</div>';

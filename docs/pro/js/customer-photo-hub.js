@@ -267,6 +267,8 @@
               esc(sel.description || 'No description') + '</div>' +
             '<div class="cph-meta">' + esc(dayLabel(photoTime(sel))) +
               (sel.quality ? ' · ' + esc(sel.quality) : '') +
+              // Filed by a crew login (functions/crew-login.js): who took it.
+              (sel.source === 'crew_login' ? ' · Taken by ' + esc(sel.crewName || 'the crew') : '') +
               (sel.source === 'crew_link' ? ' · From the crew' + (sel.crewName ? ': ' + esc(sel.crewName) : '') : '') + '</div>' +
             '<div class="cph-tags">' +
               QUICK_TAGS.map(function (t) {
