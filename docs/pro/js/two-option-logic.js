@@ -284,9 +284,14 @@
       'Both are on the attached PDF, with what each one includes. The prices are good through ' + L.longDate(m.validThrough) + '.',
       'Picking one tells ' + (m.who || 'us') + ' your choice. It isn\u2019t a signature or a payment. ' + FINAL_CONTRACT,
       ASK,
-      [String(c.signoff || '').replace(/,\s*Owner$/, ''), c.name, [c.phone, c.email].filter(Boolean).join(' | ')].filter(Boolean).join('\n')
+      [String(c.signoff || '').replace(/,\s*Owner$/, ''), c.mailName || c.name, [c.phone, c.email].filter(Boolean).join(' | ')].filter(Boolean).join('\n')
     ].join('\n\n');
     return { subject: m.title + ' from ' + (c.name || 'us') + ': two options' + (m.number ? ' (' + m.number + ')' : ''), text: text };
+  }
+  /** An email's words for the wording check: that check keeps the everyday name off papers, and the closing line may carry it. */
+  function mailWords(text, m) {
+    var n = ((m || {}).company || {}).mailName;
+    return n ? String(text || '').split('\n').filter(function (l) { return l.trim() !== n; }).join('\n') : String(text || '');
   }
   /** The email with the customer's own page on it, above the closing line (at the end when that line was edited out). */
   function withLink(text, url) {
@@ -301,6 +306,6 @@
     itemsOf: itemsOf, normalize: normalize, read: read, isOpen: isOpen, isPicked: isPicked, validate: validate, insuranceJob: insuranceJob,
     priceWords: priceWords, whoFor: whoFor, buildModel: buildModel, customerText: customerText, version: version,
     toEstimateRecord: toEstimateRecord, updatePatch: updatePatch, scopeOnLine: scopeOnLine, pickedRecord: pickedRecord,
-    renderHtml: renderHtml, buildEmail: buildEmail, withLink: withLink
+    renderHtml: renderHtml, buildEmail: buildEmail, withLink: withLink, mailWords: mailWords
   };
 });
