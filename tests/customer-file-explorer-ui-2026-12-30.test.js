@@ -140,6 +140,8 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
       ok(x.label + ' runs off no side', !run, run);
       if (['docs-tools', 'photos-tools', 'invoices'].includes(x.id)) await shot(s.pg, 'desktop-2-' + x.id);
     }
+    const inLine = await s.pg.evaluate(() => { window.NBDCustomerExplorer.open('invoices'); const p = Array.from(document.querySelectorAll('.container .panel')).find((e) => e.offsetHeight); return Math.round(p.getBoundingClientRect().left - document.querySelector('.cfe-title').getBoundingClientRect().left); });
+    ok('a section starts in line with its title', Math.abs(inLine) < 2, inLine + 'px off');
     ok('the folders and the customer stay put while the middle scrolls', await s.pg.evaluate(async () => { window.NBDCustomerExplorer.open('docs-tools'); window.scrollTo(0, 900); await new Promise((r) => setTimeout(r, 100)); const b = document.getElementById('cfeBar').getBoundingClientRect(), t = document.getElementById('cfeTree').getBoundingClientRect(); return scrollY > 200 && Math.abs(b.top) < 2 && Math.abs(t.top - b.bottom) < 2 && t.bottom <= innerHeight + 2; }));
     await s.pg.locator('.cfe-up summary').click();
     ok('Upload offers photos and documents, each the page\'s own', await s.pg.locator('.cfe-menu [data-action="openUploadModal"]').isVisible() && await s.pg.locator('.cfe-menu [data-action="openDocUploadModal"]').isVisible());

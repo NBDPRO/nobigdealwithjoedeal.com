@@ -79,6 +79,7 @@ ok('the unsorted ones are one line in Needs Action, and no file anywhere', lists
 section('The counts');
 ok('they are the page\'s own numbers', X.countText('16') === '16' && X.countText(' 99+ ') === '99+' && X.countText('Notes (4)', true) === '4' && X.countText('Invoices & Payments (12)', true) === '12');
 ok('nothing instead of a zero or a word', ['', '0', 'Photos', null].every((t) => X.countText(t) === '') && X.countText('Notes', true) === '' && X.countText('Files (0)', true) === '');
+ok('a date reads the way people say it, and other words are left alone', X.dayText('2020-03-05') === 'Mar 5, 2020' && X.dayText(new Date().getFullYear() + '-12-31') === 'Dec 31' && X.dayText('Tomorrow') === 'Tomorrow' && X.dayText('') === '');
 
 section('It shows the page and changes no record');
 const code = ['customer-explorer', 'customer-explorer-files', 'customer-view-switch'].map((f) => blankComments(read('docs/pro/js/' + f + '.js'))).join('\n');
