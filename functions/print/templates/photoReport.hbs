@@ -27,7 +27,8 @@
   }
   notes { coverLetter, summaryBody, closing }   — rep-authored prose
   sections[] { id, title, blurb, note, photos[] }
-  photos[]   { url, n, caption, location, damageType, severity, dateLabel, scaleNote }
+  photos[]   { url, n, caption, location, damageType, severity, dateLabel, scaleNote, factLines }
+             factLines: soft metal and test square, one line each; printed in 'adjuster' mode only.
              dateLabel reads "Uploaded <date>" when only the upload day is known.
              `n` is precomputed by the caller so numbering stays one
              decision made in one place, not re-derived per section here.
@@ -188,6 +189,8 @@
         {{!-- The rep's scale reference ("chalk circle = 1 test square"),
              2026-12-17. Printed whenever it is set. --}}
         {{#if this.scaleNote}}<div class="photo-loc pr-scale">Scale: {{this.scaleNote}}</div>{{/if}}{{#if this.direction}}<div class="photo-loc">Facing {{this.direction}}</div>{{/if}}
+        {{!-- What a person wrote on the photo: soft metal, test square and who counted (2026-12-29). --}}
+        {{#if (eq ../../mode "adjuster")}}{{#each this.factLines}}<div class="photo-loc pr-fact">{{this}}</div>{{/each}}{{/if}}
         <div class="pr-tile-foot">
           {{#if this.severity}}{{#unless (eq ../../opts.showSeverity false)}}
             <span class="sev {{severityClass this.severity}}" style="font-size:7pt;padding:1pt 5pt;">{{this.severity}}</span>

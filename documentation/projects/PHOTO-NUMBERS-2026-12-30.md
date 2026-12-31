@@ -85,6 +85,8 @@ else the customer's current job (`j1` when it has no record yet). So a new curre
 ## Known limits
 
 - A photo moved to another job gets new numbers there, and its old number is left empty.
+- A caption picked from visit notes for one report (#3883, its own switch, off) prints on that report only, so that report
+  can say something the other papers don't. Settle that before both switches are on.
 - A caption that the claim wording rules refuse is dropped, on the customer page as on the papers, so a caption can be missing there.
 - Marking up a photo keeps its number, and papers that show the clean picture are not listed as out of date.
 - A shared photo the homeowner sent prints on papers, but a report's link page leaves it to the PDF, and says so.
