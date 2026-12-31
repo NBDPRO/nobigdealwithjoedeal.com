@@ -407,14 +407,18 @@
     };
   } catch (_) {}
 
-  if (window.navigation && typeof window.navigation.addEventListener === 'function') {
-    window.navigation.addEventListener('navigate', function (e) {
+  var nav = window.navigation;
+  if (nav && typeof nav.addEventListener === 'function') {
+    nav.addEventListener('navigate', function (e) {
       if (!e.cancelable || e.hashChange || e.downloadRequest) return;
-      var to = remap(e.destination && e.destination.url);
+      var d = e.destination, to = remap(d && d.url);
       if (to === null) return;
       e.preventDefault();
-      if (to === '') { stayNotice(); return; }
-      setTimeout(function () { location.assign(to); }, 0);
+      if (to === '') stayNotice();
+      // The page tidying its own address (history.replaceState) is not a trip:
+      // loading it again closed whatever the link had just opened, like Build Estimate.
+      else if (d.sameDocument && e.navigationType === 'replace') history.replaceState(history.state, '', to);
+      else setTimeout(function () { location.assign(to); }, 0);
     });
   }
 

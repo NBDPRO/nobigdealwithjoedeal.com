@@ -458,6 +458,8 @@ exports.yearEndPackage = require('./year-end-package').yearEndPackage;
 exports.jobCommissions = require('./job-commissions').jobCommissions;
 // Billing stages on a job (2026-12-29, flag progressBills): one draft invoice per stage, never past the contract price. By name only: it also exports _test.
 exports.progressBills = require('./progress-bills').progressBills;
+// One page of an insurer's scanned estimate, copied by AI for the owner's private comparison (2026-12-29, flag carrierScopeCheck). Owner only; stores no paper. By name only: it also exports _internal.
+exports.carrierPageRead = require('./carrier-page-read').carrierPageRead;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;

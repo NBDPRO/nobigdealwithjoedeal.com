@@ -103,6 +103,8 @@ const ROUTES = {
     source: 'functions/receipt-inbox.js', modelExport: 'functions/receipt-inbox.js#_MODEL', notes: 'Receipt inbox (emailed receipts).' },
   'price-doc-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/price-doc-read.js', modelExport: 'functions/price-doc-read.js#_internal.MODEL', notes: 'Supplier price document reader.' },
+  'carrier-page-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
+    source: 'functions/carrier-page-read.js', modelExport: 'functions/carrier-page-read.js#_internal.MODEL', notes: 'One page of an insurer\'s scanned estimate, owner only, nothing stored.' },
   'reel-vision': { model: MODELS.HAIKU_4_5, maxTokens: 1500, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/reel-studio.js', modelExport: 'functions/reel-studio.js#_test.VISION_MODEL', notes: 'Reel studio frame check.' },
   'voice-analysis': { model: MODELS.HAIKU_4_5, maxTokens: 1200, timeoutMs: 60000, tier: 'internal', client: 'fetch',
