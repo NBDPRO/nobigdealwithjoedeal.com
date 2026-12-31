@@ -504,6 +504,7 @@
     "function-orphans.test.js",
     "funnel-recovery-hardening.test.js",
     "pricing-cards-current-rules-2026-12-29.test.js",
+    "estimate-itemized-no-ohp-2026-12-31.test.js",
     "canary-one-shot-sweeps-2026-11-14.test.js",
     "background-job-reliability-2026-10-03.test.js",
     "ga4-landing-coverage.test.js",

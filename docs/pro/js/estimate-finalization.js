@@ -332,6 +332,23 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
+  // Overhead and profit are the company's own figures (Joe, 2026-12-14). A homeowner's
+  // itemized copy carries them in the line prices, as the PDF payload does, so the
+  // lines still add up to the same Subtotal (2026-12-31). A flat price stays as typed.
+  function _ohpInLines(estimate, markup) {
+    const R = window.NBDCustomerEstimateRows;
+    const c = (v) => Math.round((Number(v) || 0) * 100);
+    const lines = estimate.lines || [], base = lines.map(l => c(lineRetailTotal(l, markup)));
+    const open = lines.map((l, i) => i).filter(i => !isIncludedRow(lines[i], markup));
+    const own = open.filter(i => !R.isFaceValueRow(lines[i]));
+    const take = own.length ? own : open;
+    const ohp = c(estimate.overhead) + c(estimate.profit), left = c(estimate.subtotal) - base.reduce((a, b) => a + b, 0);
+    // The figures are rounded one by one, so the last cents come from the Subtotal.
+    const spread = R.spreadCents(take.map(i => base[i]), Math.abs(left - ohp) <= lines.length + 2 ? left : ohp);
+    const out = lines.slice();
+    take.forEach((i, k) => { out[i] = Object.assign({}, lines[i], { retailTotal: spread[k] / 100, lineTotal: spread[k] / 100 }); });
+    return Object.assign({}, estimate, { lines: out });
+  }
   // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
   // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
   function isIncludedRow(l, markup) {
@@ -854,8 +871,6 @@
       license: 'Insured'
     });
 
-    const groups = groupByCategory(estimate.lines || []);
-
     // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
     // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
@@ -865,13 +880,20 @@
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
+    // The Overhead and Profit rows are for an insurance scope (2026-12-31). A homeowner's copy carries them in the
+    // line prices, and an estimate of flat prices only has none: it printed "Overhead (10%)" beside a dash.
+    const hasOhp = estimate.overhead != null || estimate.profit != null;
+    if (!insurance && !claimVersion && !byPackage && (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0) > 0) {
+      estimate = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
+    }
+    const groups = groupByCategory(estimate.lines || []);
     // No forced Overhead & Profit line (2026-12-17): an estimate that carries
     // its O&P in the line prices (ohpInPrices), or a company whose overhead
     // and profit rates are both 0%, prints no Overhead / Profit rows, no
     // "(before O&P)" and no "calculated at" sentence. Every other estimate
     // prints them exactly as before (an unset rate still reads 10%).
     const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
-    const showOhp = !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
+    const showOhp = (insurance || claimVersion) && hasOhp && !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
