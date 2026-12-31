@@ -642,7 +642,7 @@
     } else {
       points.push({
         type: 'opener',
-        text: `Hi, I\'m with ${_co}. We\'re offering free storm damage inspections to homeowners in the area after the recent severe weather. Would you like us to take a look?`
+        text: `Hi, I\'m with ${_co}. We\'re offering ${_co === 'No Big Deal Home Solutions' ? 'a Free Roof Check' : 'free storm damage inspections'} to homeowners in the area after the recent severe weather. Would you like us to take a look?`
       });
     }
 

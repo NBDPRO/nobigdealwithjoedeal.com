@@ -84,7 +84,7 @@ const POSTS = [
     tag: "Planning",
     title: "Planning a Spring Roof Replacement",
     meta: "By Joe Deal · January 2027 · 5 min read",
-    excerpt: "How to use January and February to get a spring roof planned: the inspection, a written quote, picking the shingle, and getting a date on the calendar.",
+    excerpt: "How to use January and February to get a spring roof planned: the Roof Check, a written quote, picking the shingle, and getting a date on the calendar.",
     published: "2027-01-19",
   },
   {
@@ -340,7 +340,7 @@ const POSTS = [
     tag: "Roofing",
     title: "Signs Your Roof Needs Replacement vs. Repair",
     meta: "By Joe Deal · April 2026 · 6 min read",
-    excerpt: "The honest guide from a Cincinnati roofer: when to repair, when to replace, and what actually matters. Joe Deal explains what he looks for on every inspection.",
+    excerpt: "The honest guide from a Cincinnati roofer: when to repair, when to replace, and what actually matters. Joe Deal explains what he looks for on every Roof Check.",
     published: "2026-04-14",
   },
   {

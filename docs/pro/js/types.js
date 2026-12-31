@@ -204,6 +204,11 @@
  *   Set by the customer page when it is open on another job, otherwise the
  *   customer's current job, by the image pipeline. Missing on older photos.
  *
+ * @property {string=} source
+ *   Set by the server only, and only on a photo no signed-in person took:
+ *   'homeowner' (their project page) or 'crew_link' (a crew photo link,
+ *   functions/crew-photo-link.js, with `crewName` and `crewLinkId`).
+ *
  * @property {string=} filename
  *   Original filename for display + report captions.
  *
@@ -246,6 +251,11 @@
  *   The light and contrast drawn into the marked-up picture at its last save.
  *   The editor reopens the clean original with them (2026-12-29); they are not
  *   to be applied to `url`, which already has them.
+ *
+ * @property {{part: string, seen: string[], by: string, byName: string, at: *}=} softMetal
+ * @property {{marks: number, slope: string, widthFt: number, heightFt: number, by: string, byName: string, at: *}=} testSquare
+ *   Written by a person only (photo-soft-metal.js, flag photoSoftMetal; firestore.rules pins `by` and `at`).
+ *   Insurance photo report only.
  *
  * @property {boolean=} sharedWithHomeowner
  *   When true, the photo is exposed to the homeowner-facing

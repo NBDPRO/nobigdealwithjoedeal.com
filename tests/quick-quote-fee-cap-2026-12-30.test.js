@@ -42,7 +42,7 @@ function world(o) {
   const deps = {
     docs, calls, sent, env: o.env || {}, now: () => 1798500000000, logger: { info() {}, warn() {}, error() {} }, bucket: null,
     db: { collection: () => ({ get: async () => ({ docs: [] }) }), doc: (p) => ({ path: p, get: () => get(p), set: (v) => set(p, v) }), runTransaction: (fn) => fn({ get: (r) => r.get(), set: (r, v) => set(r.path, v) }) },
-    KyLaw: require('../functions/ky-insurance-law'),
+    KyLaw: require(path.join(FN, 'ky-insurance-law.js')),
     isPlatformTenant: () => true, SendGuard: { callerCanAccessLead: () => true, leadIsDoNotContact: () => false },
     stripeKey: () => o.key || 'sk_' + 'test_abc', isValidEmail: () => true, rateLimit: async () => {}, serverTimestamp: () => 'TS',
     MessagingControls: { guardEmail: async (_d, msg) => ({ send: true, msg }) }, resendRejected: () => false, logEmail: async () => {},

@@ -46,7 +46,7 @@ const LINK_MIN_LIFE_MS = 7 * 86_400_000;
 // ALL customer-facing wording. Edit here, nowhere else.
 const MOMENT_COPY = Object.freeze({
   booked: Object.freeze({
-    subject: 'Your inspection is booked: here is your project page',
+    subject: 'Your Roof Check is booked: here is your project page',
     // Any other Cal.com event (a question call, an estimate walkthrough, 2026-12-22).
     subjectOther: 'Your appointment is booked: here is your project page',
     lines: Object.freeze([
@@ -116,7 +116,7 @@ function momentFromAppointment(appt, nowMs) {
   if (x.source !== 'calcom' || x.status !== 'booked' || typeof x.leadId !== 'string' || !x.leadId) return null;
   if (!(start > nowMs)) return null;
   return { moment: 'booked', key: String(x.bookingId || 'booking').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'booking',
-    inspection: /\binspection\b/i.test(String(x.title || '')) };
+    inspection: /\b(inspection|roof check)\b/i.test(String(x.title || '')) };
 }
 
 /** Pure. { subject, html, text } for a moment. */

@@ -518,6 +518,9 @@
     if (newRepPhotos.length) {
       events.push({ kind: 'photos', delta: newRepPhotos.length, msg: `📸 ${newRepPhotos.length} new photo${newRepPhotos.length === 1 ? '' : 's'} from your rep` });
     }
+    const pClips = new Set((prev.clips || []).map(c => c.id));
+    const newClips = (next.clips || []).filter(c => !pClips.has(c.id)).length;
+    if (newClips) events.push({ kind: 'clips', msg: `🎥 ${newClips === 1 ? 'A new video' : newClips + ' new videos'} from your rep` });
     // (Removed dead "new message" banner: getHomeownerPortalView never returns
     // a `messages` field, so this never fired. Rep replies are surfaced by the
     // messaging card's own 30s poll instead.)
@@ -567,6 +570,23 @@
       events.push({ kind: 'paid', msg: `💳 Your balance was updated` });
     }
     return events.length ? events : null;
+  }
+
+  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy on a signed
+  // link. One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
+  function _clipsHtml(clips) {
+    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && /^https:\/\//.test(c.url || ''));
+    if (!list.length) return '';
+    return '<div class="card" id="portalClipCard"><div class="card-label">Project Videos</div><div class="card-title">' + list.length + ' video' + (list.length === 1 ? '' : 's') + ' from your project</div>' +
+      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (/^https:\/\//.test(c.posterUrl || '') ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
+        esc((c.atMs ? new Date(c.atMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. ' : '') + 'This video has no sound.') + '</figcaption></figure>').join('') + '</div>';
+  }
+  function _dropGoneClips(view) {
+    const left = new Set((view.clips || []).map((c) => c.id));
+    document.querySelectorAll('#portalClipCard [data-clip]').forEach((el) => { if (!left.has(el.getAttribute('data-clip'))) el.remove(); });
+    const card = document.getElementById('portalClipCard'), n = card ? card.querySelectorAll('[data-clip]').length : 0;
+    if (card && !n) card.remove();
+    else if (card) card.querySelector('.card-title').textContent = n + ' video' + (n === 1 ? '' : 's') + ' from your project';
   }
 
   // ─── Banner UI ──────────────────────────────────────────────────
@@ -712,6 +732,7 @@
       if (!res.ok) return; // transient failure — try again on next tick
       const view = await res.json();
       const events = _diffView(_lastView, view);
+      _dropGoneClips(view);
 
       _lastView = view;
       if (events) {
@@ -1873,6 +1894,9 @@
         '</div>'
       );
     }
+
+    const clipCard = _clipsHtml(view.clips);
+    if (clipCard) parts.push(clipCard);
 
     // ── Wave 118: Customer photo upload card ──
     // The portal's biggest close-the-loop opportunity: let the
