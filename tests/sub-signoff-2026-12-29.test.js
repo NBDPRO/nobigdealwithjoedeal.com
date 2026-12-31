@@ -72,6 +72,7 @@ async function post(body, method) {
 const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
 
 (async () => {
+  let r;
   section('The office makes a link');
   world();
   const T = (await call({ action: 'create', days: 3 })).token;
@@ -112,8 +113,27 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   const OWNER = require('../functions/tenant-ops-logic.js').NBD_OWNER_UID;
   Object.assign(W['leads/lead-1'], { companyId: OWNER }); W['companies/' + OWNER + '/subs/s1'] = { name: 'Sample Crew' }; W['companyProfile/' + OWNER] = { brand: { legalName: 'Some Legal Name LLC' } };
   ok('the owner\'s own company shows its public name', (await post({ action: 'open', token: (await call({ action: 'create' }, REP, { companyId: OWNER })).token })).body.company === 'No Big Deal Home Solutions');
+
+  section('Insurance that has ended');
   world();
-  const T4 = (await call({ action: 'create' })).token;
+  const roster = 'companies/' + CO + '/subs/s1', day = (n) => new Date(Date.now() + n * L.DAY_MS).toISOString().slice(0, 10), clean = Object.assign({}, W[roster]);
+  const papers = (f) => { W[roster] = Object.assign({}, clean, f); }, ENDED = 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.';
+  papers({ insuranceExpiry: day(40), wcExpiry: day(40) });
+  const I = (await call({ action: 'create' })).token;
+  for (const [what, f] of [['liability', { insuranceExpiry: day(-3) }], ['liability in the tracker alone', { glExpiry: day(-3) }], ['workers\' comp', { glExpiry: day(40), wcExpiry: day(-3) }]]) {
+    papers(f);
+    ok(what + ' ended: no link, and the office is told', await why(call({ action: 'create' })) === ENDED && (await call({ action: 'status' })).lapsed === true);
+  }
+  r = await post({ action: 'open', token: I });
+  ok('...a link already out stops, and says nothing about insurance', r.body.code === 'ended' && !/insur|certif/i.test(JSON.stringify(r.body)));
+  ok('...and it can still be turned off', (await call({ action: 'revoke' })).revoked === 1);
+  papers({ glExpiry: day(5), wcExpiry: day(-3), wcExempt: true, licenseRequired: true, licenseExpiry: day(-3) });
+  ok('ending soon, exempt from workers\' comp, or another paper: a link, as before', (await call({ action: 'status' })).lapsed === false && !!(await call({ action: 'create' })).token);
+  papers({});
+  ok('nothing on file is a warning, not a stop', (await call({ action: 'status' })).lapsed === false && !!(await call({ action: 'create' })).token);
+  papers({ glExpiry: day(-3), insuranceExpiry: day(300) });
+  ok('a current certificate typed on the roster opens it again', !!(await call({ action: 'create' })).token);
+  world(); const T5 = (await call({ action: 'create' })).token;
 
   section('Who may');
   ok('signed out, a viewer, a teammate who is not an admin, another company', await code(call({ action: 'create' }, null)) === 'unauthenticated'
@@ -122,12 +142,12 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
     && await code(call({ action: 'create' }, 'x', { companyId: 'co-2', role: 'company_admin' })) === 'permission-denied');
   ok('App Check on the office side', C.subSignoffLink.__opts.enforceAppCheck === true);
   W['feature_flags/' + REP] = {};
-  ok('switch off: no new link, one already out refuses, and it can still be turned off', await code(call({ action: 'create' })) === 'failed-precondition' && (await post({ action: 'open', token: T4 })).body.code === 'ended' && (await call({ action: 'revoke' })).revoked === 1);
+  ok('switch off: no new link, one already out refuses, and it can still be turned off', await code(call({ action: 'create' })) === 'failed-precondition' && (await post({ action: 'open', token: T5 })).body.code === 'ended' && (await call({ action: 'revoke' })).revoked === 1);
 
   section('The sub reads and confirms');
   world();
   const G = (await call({ action: 'create' })).token;
-  let r = await post({ action: 'open', token: G });
+  r = await post({ action: 'open', token: G });
   ok('company, sub, sheet, the one line and when it ends: nothing else of the job', Object.keys(r.body).sort().join() === 'company,expiresAt,line,ok,sheet,signed,sub,textHash' && r.body.sheet === SHEET && r.body.company === 'Test Roofing Co' && !/0199|1000|"Pat"/.test(JSON.stringify(r.body)) && r.headers['Cache-Control'] === 'no-store');
   ok('the line is a plain receipt', r.body.line === 'I read this job sheet.');
   ok('the hash is of exactly what is shown', r.body.textHash === L.sha256(SHEET + '\n\nI read this job sheet.'));
@@ -189,6 +209,10 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   ok('no sub picked: says so', /Pick a sub/.test(O.bodyHtml(Object.assign({}, base, { sub: null }))));
   let h = O.bodyHtml(Object.assign({}, base, { papers: O.paperLine(PW.chipsFor({ w9Status: 'none' }, '2027-01-01')) }));
   ok('missing papers warn, and the button is still there', /W-9: Missing/.test(h) && /Check with your insurance agent before they work\./.test(h) && /data-sso-act="make">/.test(h));
+  const chips = PW.chipsFor({ w9Status: 'requested', glExpiry: '2026-12-30', wcExpiry: '2027-01-10', licenseRequired: true, licenseExpiry: '2026-12-01' }, '2027-01-01');
+  ok('the line names what is missing, asked for or ending soon; ended insurance has its own', O.paperLine(chips) === 'Sub paperwork to sort out. W-9: Requested, not back yet. Workers\' comp: Ends Jan 10, 2027. License: Expired Dec 1, 2026. Check with your insurance agent before they work.');
+  h = O.bodyHtml(Object.assign({}, base, { lapsed: true, link: { state: 'on', expiresAt: at }, sheet: SHEET }));
+  ok('ended insurance: the rule in words, no button to make a link', /Sub insurance has ended\. This sub can&#39;t work until a current certificate is on file\./.test(h) && !/data-sso-act="make"/.test(h) && /data-sso-act="off"/.test(h));
   ok('...and nothing ever says the sub can be used', !/can still use/i.test(h + read('docs/pro/js/sub-signoff.js')));
   h = O.bodyHtml(Object.assign({}, base, { sheet: 'JOB SHEET <b>', access: true }));
   ok('the saved sheet, and the access note warning, come before the button', h.indexOf('JOB SHEET &lt;b&gt;') > 0 && h.indexOf('JOB SHEET') < h.indexOf('data-sso-act="make"') && /includes the saved access notes/.test(h) && h.indexOf('saved access notes') < h.indexOf('data-sso-act="make"'));
@@ -208,9 +232,9 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
     const els = {}, asks = []; let made = 0, text = SHEET, clicked = null, status = () => ({ link: null, signed: { name: 'Sam', at, changed: false } });
     const el = (id) => ({ id, set innerHTML(v) { this._h = v; }, get innerHTML() { return this._h || ''; }, hidden: false });
     els.productionPanel = Object.assign(el('productionPanel'), { parentNode: { insertBefore: (n) => { els[n.id] = n; } } });
-    const lead = { subId: 's1', activeJobId: 'j1', accessNotes: '' };
+    const lead = { subId: 's1', activeJobId: 'j1', accessNotes: '' }; let crew = { id: 's1', name: 'Sample Crew' };
     const win = { document: { getElementById: (id) => els[id] || null, createElement: () => el(''), addEventListener: (n, f) => { clicked = f; }, querySelector: () => null }, _userClaims: {}, _functions: {}, location: { origin: 'https://x.test' },
-      NBDFlags: { enabled: (f) => f === 'subSignoff' }, NBDProduction: { _state: { leadId: 'lead-1', lead, orders: [] }, subById: (id) => (id ? { id, name: 'Sample Crew' } : null), jobSheetText: async () => text } };
+      NBDFlags: { enabled: (f) => f === 'subSignoff' }, NBDProduction: { _state: { leadId: 'lead-1', lead, orders: [] }, subById: (id) => (id ? crew : null), jobSheetText: async () => text } };
     win._httpsCallable = () => async (d) => { asks.push(d); if (d.action === 'create') { made++; return { data: { token: 'TOK', link: { state: 'on', expiresAt: at } } }; } return { data: status() }; };
     let now = at; class D extends Date { static now() { return now; } }
     vm.runInNewContext(read('docs/pro/js/sub-signoff.js'), { window: win, Date: D, URLSearchParams, console });
@@ -224,6 +248,9 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
     ok('a sheet edited later is asked about at once, and the change warning shows', asks.length === 2 && asks[1].sheet === text && /has changed since then/.test(els.subSignoff.innerHTML));
     now += 6000; S.render(); await settle();
     ok('...and so is any redraw a few seconds on', asks.length === 3);
+    crew = Object.assign({}, crew); status = () => ({ lapsed: true, link: null, signed: null }); S.render(); await settle();
+    ok('the roster read again is asked about at once, and ended insurance takes the button away', asks.length === 4 && /insurance has ended/.test(els.subSignoff.innerHTML) && !/data-sso-act="make"/.test(els.subSignoff.innerHTML));
+    crew = Object.assign({}, crew); status = () => ({ lapsed: false, link: null, signed: null }); S.render(); await settle();
     text += '\nGate: left'; await tap('make');
     ok('a sheet edited since it was shown is shown again, not sent', made === 0 && /Read it again, then make the link/.test(els.subSignoff.innerHTML) && /Gate: left/.test(els.subSignoff.innerHTML));
     await tap('make');

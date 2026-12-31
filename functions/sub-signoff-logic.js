@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const SR = require('./stage-roles');
 const J = require('./jobs-logic');
 const { leadIsGone } = require('./portal-authz');
+const PW = require('./sub-paperwork-logic');
 
 const FLAG = 'subSignoff';
 const COLLECTION = 'sub_signoff_links';
@@ -73,6 +74,18 @@ function cleanSheet(v, lead) {
 /** The hash of exactly what the page shows: the sheet and the line under it. */
 const textHash = (sheet, line) => sha256(sheet + '\n\n' + line);
 
+/** The company's own rule: no sub works with insurance that has ended. */
+const LAPSED = 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.';
+/** true = a liability or workers' comp certificate on file ended before today. A missing one only warns. */
+function insuranceEnded(sub, nowMs, tz) {
+  const today = PW.ymdInZone(nowMs, tz || PW.DEFAULT_TZ);
+  // The paperwork tracker saves the liability date under both names; the Production roster form saves insuranceExpiry alone,
+  // so when the two differ that one was typed last.
+  const s = Object.assign({}, sub);
+  if (s.insuranceExpiry) s.glExpiry = s.insuranceExpiry;
+  return PW.datedPapers(s).some((p) => p.kind !== 'license' && /^\d{4}-\d{2}-\d{2}$/.test(p.expiry) && p.expiry < today);
+}
+
 /** The job on the customer's card: the one the job sheet, its sub and its orders belong to. */
 const currentJob = (lead) => (lead && typeof lead.activeJobId === 'string' && JOB_RE.test(lead.activeJobId) ? lead.activeJobId : J.FIRST_JOB_ID);
 /** The job a link names, as its own record: the live card for the current job, else the job's own fields. null = no such job. */
@@ -88,7 +101,7 @@ const REFUSE = Object.freeze({
   unknown: { status: 404, code: 'unknown', error: 'This link does not work. Check that you have the whole link, or ask the office for a new one.' },
   off: { status: 410, code: 'off', error: 'This link was turned off. Ask the office for a new one.' },
   expired: { status: 410, code: 'expired', error: 'This link has run out. Ask the office for a new one.' },
-  // Job closed, customer gone, switch off: one answer, so the link says nothing about the job.
+  // Job closed, customer gone, switch off, insurance ended: one answer, so the link says nothing about the job or the sub.
   ended: { status: 410, code: 'ended', error: 'This link is no longer in use. Ask the office if you still need it.' },
   name: { status: 400, code: 'name', error: 'Type your name first.' },
   reload: { status: 409, code: 'reload', error: 'Reload the page and read the sheet again.' },
@@ -125,6 +138,6 @@ function officeView(links, sheetNow, nowMs, lead) {
 }
 
 module.exports = {
-  FLAG, COLLECTION, LINE, DAY_MS, DAY_CHOICES, DEFAULT_DAYS, MAX_SHEET, TOKEN_RE, ID_RE, JOB_RE, REFUSE,
-  sha256, ms, tenantOf, cleanName, hasPrivate, cleanSheet, textHash, currentJob, jobRecord, jobClosed, linkRefusal, jobRefusal, signedView, officeView,
+  FLAG, COLLECTION, LINE, DAY_MS, DAY_CHOICES, DEFAULT_DAYS, MAX_SHEET, TOKEN_RE, ID_RE, JOB_RE, REFUSE, LAPSED,
+  sha256, ms, tenantOf, cleanName, hasPrivate, cleanSheet, textHash, insuranceEnded, currentJob, jobRecord, jobClosed, linkRefusal, jobRefusal, signedView, officeView,
 };

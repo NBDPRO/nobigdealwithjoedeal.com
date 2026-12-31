@@ -21,8 +21,11 @@ ADD-07: a link the office hands to one sub, no login, to read one job's sheet an
   The first name stands. Turning the link off keeps it. The panel says when today's sheet reads differently.
 - Works for 1, 3, 7 (default) or 14 days. One link per sub per job: a new one turns the old one off. It also stops when the
   job closes, another sub is put on the job or the customer is in the trash.
-- Copy only. The app sends nothing. Missing sub paperwork is a warning in the panel; nothing is blocked. The warning says
+- Copy only. The app sends nothing. Missing sub paperwork is a warning in the panel. The warning says
   what is missing and to check with the insurance agent, never that the sub can be used (Lincoln, 2026-12-31).
+- One paper does stop it: a liability or workers' comp certificate that has ended. No link is made and one already out stops
+  working until a current certificate is on file (Joe's rule as Lincoln relayed it, 2026-12-31). A certificate that was never
+  entered only warns. Picking that sub for a job and "Send the job sheet" from the phone are live screens and still only warn.
 - Material orders that did not load: the panel says so and offers no link.
 
 ## The files half of ADD-07 was already built

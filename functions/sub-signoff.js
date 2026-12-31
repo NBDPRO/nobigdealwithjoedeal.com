@@ -14,7 +14,8 @@
  * Only the SHA-256 of the token is stored. A browser cannot send App Check to the page's door, as on the homeowner
  * upload (portal.js): the token, the per-IP limit and the link's own state are the gate.
  * Switch: feature_flags subSignoff, per login, read here too. Off for the person who made a link = that link refuses.
- * Nothing is sent to anyone, and nothing here stops a sub from being put on a job.
+ * Nothing is sent to anyone. A sub whose liability or workers' comp certificate has ended gets no link, and one already out
+ * stops, until a current certificate is on file. Nothing here changes who is on the job.
  */
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
@@ -63,7 +64,9 @@ async function handleCall(db, request) {
   const mine = (snap) => snap.docs.filter((s) => { const r = s.data(); return r.jobId === jobId && r.subId === subId && r.companyId === companyId; });
   const nowMs = Date.now();
 
-  if (d.action === 'status') return Object.assign({ jobId }, L.officeView(mine(await all.get()).map((s) => s.data()), jobId === current ? d.sheet : '', nowMs, lead));
+  const subDoc = () => db.doc(`companies/${companyId}/subs/${subId}`).get().then(dataOf);
+
+  if (d.action === 'status') return Object.assign({ jobId, lapsed: L.insuranceEnded(await subDoc(), nowMs) }, L.officeView(mine(await all.get()).map((s) => s.data()), jobId === current ? d.sheet : '', nowMs, lead));
 
   // A confirmation already given stays on the record when its link is turned off.
   const turnOff = { revokedAt: Timestamp.fromMillis(nowMs), revokedBy: uid };
@@ -81,9 +84,10 @@ async function handleCall(db, request) {
   if (!String(lead.address || '').trim()) throw new HttpsError('failed-precondition', 'This job has no address yet. Add it before you make a link.');
   const c = L.cleanSheet(d.sheet, lead);
   if (!c.ok) throw new HttpsError('invalid-argument', c.error);
-  const sub = dataOf(await db.doc(`companies/${companyId}/subs/${subId}`).get());
+  const sub = await subDoc();
   const subName = L.cleanName(sub && sub.name);
   if (!subName) throw new HttpsError('failed-precondition', 'That sub is not on your roster.');
+  if (L.insuranceEnded(sub, nowMs)) throw new HttpsError('failed-precondition', L.LAPSED);
   const job = dataOf(await jobRef(db, leadId, jobId).get());
   if (leadIsGone(lead) || !lead.userId || L.jobClosed(L.jobRecord(lead, jobId, job))) throw new HttpsError('failed-precondition', 'This job is closed. A job sheet link needs an open job.');
   const company = await companyName(db, companyId);
@@ -112,7 +116,7 @@ exports.subSignoffLink = onCall(
 /** A refusal thrown out of a transaction, as { status, code, error }. */
 function refuse(r) { const e = new Error(r.code); e.refusal = r; return e; }
 
-/** The link, checked whole: its own state, then the switch, then the customer and job as they are now. */
+/** The link, checked whole: its own state, then the switch, then the customer, job and sub as they are now. */
 async function readLink(db, get, hash) {
   const link = dataOf(await get(linkRef(db, hash)));
   const bad = L.linkRefusal(link, Date.now());
@@ -120,6 +124,8 @@ async function readLink(db, get, hash) {
   if (!(await switchedOn(db, link.createdBy))) throw refuse(L.REFUSE.ended);
   const over = L.jobRefusal(link, dataOf(await get(db.doc(`leads/${link.leadId}`))), dataOf(await get(jobRef(db, link.leadId, link.jobId))));
   if (over) throw refuse(over);
+  const sub = dataOf(await get(db.doc(`companies/${link.companyId}/subs/${link.subId}`)));
+  if (!sub || L.insuranceEnded(sub, Date.now())) throw refuse(L.REFUSE.ended);
   return link;
 }
 
