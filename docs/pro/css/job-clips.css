@@ -1,0 +1,33 @@
+/* job-clips.css: walkthrough videos on a job's Photos tab, and the window one opens in (js/job-clips.js,
+   2026-12-29, flag jobClips). Theme tokens only. */
+.jc-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); }
+.jc-t { font-size: 14px; }
+.jc-cap { display: flex; flex-wrap: wrap; gap: 8px; }
+.jc-cap .cph-btn { flex: 1 1 150px; min-height: 44px; }
+.jc-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--m); }
+.jc-note.is-bad, .jc-stat.is-bad { color: var(--red); }
+.jc-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.jc-list { list-style: none; margin: 0; padding: 0; }
+.jc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--br); }
+.jc-what { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.jc-stat { font-size: 13px; line-height: 1.4; color: var(--m); overflow-wrap: anywhere; }
+.jc-stat.is-shown { color: var(--green); }
+.jc-bar { flex: 1 1 100%; width: 100%; height: 8px; accent-color: var(--orange); }
+.jc-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.jc-btns .btn, .jc-acts .btn { min-height: 44px; }
+.jc-trash > summary { min-height: 44px; display: flex; align-items: center; font-size: 13px; color: var(--m); cursor: pointer; }
+.jc-file { position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.modal.jc-modal { max-width: 620px; padding: 22px 20px; color: var(--t); }
+.jc-title { margin: 0 44px 12px 0; font-size: 18px; line-height: 1.25; color: var(--t); }
+.jc-player { display: flex; align-items: center; justify-content: center; min-height: 180px; border-radius: 10px; background: #000; overflow: hidden; }
+.jc-player .jc-note { padding: 20px; color: #fff; }
+.jc-video { display: block; width: 100%; max-height: 56vh; max-height: 56dvh; }
+.jc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.jc-show { flex: 1 1 100%; display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding-top: 10px; border-top: 1px solid var(--br); font-size: 15px; cursor: pointer; }
+.jc-show input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--orange); }
+.jc-show b, .jc-show small { display: block; }
+.jc-show small { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--m); }
+.jc-draft { margin-top: 14px; }
+.jc-draft label { display: block; margin-bottom: 6px; font-size: 13px; line-height: 1.4; color: var(--m); }
+.jc-draft textarea { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 10px; border: 1px solid var(--br); border-radius: 8px; background: var(--s); color: var(--t); font: inherit; font-size: 16px; line-height: 1.45; }

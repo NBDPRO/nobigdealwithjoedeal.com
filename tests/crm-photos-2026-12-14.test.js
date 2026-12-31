@@ -227,7 +227,36 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('...and marks that button pressed', S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,true,false');
     S.win._photoFilter = 'all';
     vm.runInContext('window.openUploadModal();', S.win);
-    ok('opening it on All picks During', S.win._uploadPhase === 'During', S.win._uploadPhase);
+    ok('opening it on All with a stage nobody knows picks During', S.win._uploadPhase === 'During', S.win._uploadPhase);
+    // J-135 A9 (2026-12-30): the job's stage picks it, by the camera's own stage list.
+    const engine = fs.readFileSync(path.join(ROOT, 'docs/pro/js/photo-engine.js'), 'utf8').replace(/\r\n/g, '\n');
+    const table = engine.slice(engine.indexOf('const _PHASE_DURING ='), engine.indexOf('/** The phase a rep\'s TAGS name'));
+    const phaseForStage = vm.runInNewContext(table + ';phaseForStage');
+    const byStage = (stage) => { S.win._currentLead = { stage }; vm.runInContext('window.openUploadModal();', S.win); return S.win._uploadPhase; };
+    S.win.PhotoEngine = { _capture: { phaseForStage } };
+    ok('a new lead starts on Before, an install under way on During, a finished job on After',
+      [byStage('new'), byStage('New Lead'), byStage('install_in_progress'), byStage('install_complete')].join() === 'Before,Before,During,After');
+    // First open of the page: the photo tools are still loading.
+    let land;
+    S.win.PhotoEngine = undefined;
+    S.win.ScriptLoader = { loadBundle: () => new Promise((r) => { land = () => { S.win.PhotoEngine = { _capture: { phaseForStage } }; r(); }; }) };
+    byStage('new'); land(); await new Promise((r) => setTimeout(r, 5));
+    ok('...also when the photo tools finish loading after the box opened', S.win._uploadPhase === 'Before', S.win._uploadPhase);
+    S.win.PhotoEngine = undefined;
+    byStage('new'); vm.runInContext('window.setUploadPhase("After");', S.win); land(); await new Promise((r) => setTimeout(r, 5));
+    ok('...and never over a phase the person tapped meanwhile', S.win._uploadPhase === 'After', S.win._uploadPhase);
+    delete S.win.ScriptLoader; delete S.win._currentLead;
+    // Photos handed straight to the file box, without openUploadModal: the picker used to stay empty.
+    {
+      const drawn = [], T = sandbox({ win: { _uploadPhase: '', _currentLead: { stage: 'new' }, PhotoEngine: { _capture: { phaseForStage } }, nbdModal: { open() {}, close() {} } } });
+      Object.assign(T.els.uploadPhasePicker, { querySelectorAll: () => drawn.slice(), appendChild: (e) => drawn.push(e) });
+      T.win.document.createElement = () => makeEl({});
+      T.win.document.querySelector = (q) => (q === '#uploadPhasePicker button' ? drawn[0] || null : null);
+      T.els.uploadModal = { classList: { contains: () => false } };
+      T.win.isSupportedImageFile = () => true;
+      vm.runInContext('addFilesToQueue(__f);', Object.assign(T.win, { __f: files(1) }));
+      ok('photos dropped into a closed box open it with the phase buttons drawn, on Before', drawn.length === 4 && T.win._uploadPhase === 'Before', drawn.length + ' ' + T.win._uploadPhase);
+    }
     vm.runInContext('window.setUploadPhase("Before");', S.win);
     ok('tapping Before picks Before', S.win._uploadPhase === 'Before' && S.phaseBtns[0].getAttribute('aria-pressed') === 'true');
     vm.runInContext('window.setUploadPhase("Bogus");', S.win);

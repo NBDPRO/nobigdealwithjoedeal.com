@@ -127,8 +127,8 @@ ok('V2 exposes calcDeposit', typeof V2.calcDeposit === 'function');
 {
   // Cash default: 50%, amount rounded to the $25 step.
   const cash = V2.calcDeposit(16375, 'cash', {});
-  ok('D-5 cash 50% of $16,375 rounds to $8,200 (not $8,187.50)', cash.pct === 50 && cash.amount === 8200);
-  ok('D-5 remainder = total − amount', near(cash.remainder, 16375 - 8200));
+  ok('D-5 cash 50% of $16,375 is $8,187.50, never more than half (was $8,200 until J-110)', cash.pct === 50 && cash.amount === 8187.5);
+  ok('D-5 remainder = total − amount', near(cash.remainder, 16375 - 8187.5));
   // Insurance outside Kentucky (2026-12-27): the contract's exact 50%, with
   // or without a deductible on file.
   const ins = V2.calcDeposit(16375, 'insurance', {});

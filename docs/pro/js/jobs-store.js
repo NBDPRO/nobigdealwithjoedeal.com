@@ -48,6 +48,7 @@
     'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
     'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
     'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
+    'bookingKind', 'bookingKindStage',
     'installCompletedAt', 'warrantyReg',
     'externalInvoice',
   ];
@@ -80,6 +81,8 @@
       c._jobId = j.id;
       c._cardKey = lead.id + ':' + j.id;
       c._jobTitle = j.title || null;
+      // The lead's own mark is its current job's; this card shows this job's (stage-outbox.js).
+      if (j._stageWaiting) c._stageWaiting = true; else delete c._stageWaiting;
       return c;
     };
     // Jo (2026-12-12 live test) replaces J3's "hide the finished job": after
@@ -163,6 +166,8 @@
       arr.push(Object.assign({ id: d.id }, d.data()));
       byLead.set(leadId, arr);
     });
+    // A move still waiting for signal shows over what was read.
+    if (w.NBDStageOutbox) byLead.forEach((arr, leadId) => w.NBDStageOutbox.overlayJobs(leadId, arr));
     loadedAt = Date.now();
     // Tell the screens that total MONEY (recordsFor counts every job) that the jobs are in: the Island
     // hero painted its in-play headline on the leads alone and had nothing to repaint on until now
@@ -178,6 +183,7 @@
     const snap = await w.getDocs(w.collection(w.db, 'leads', String(leadId), 'jobs'));
     const arr = [];
     snap.forEach((d) => arr.push(Object.assign({ id: d.id }, d.data())));
+    if (w.NBDStageOutbox) w.NBDStageOutbox.overlayJobs(String(leadId), arr);
     byLead.set(String(leadId), arr);
     return forLead(String(leadId));
   }
@@ -216,7 +222,12 @@
     // null != '' would deny the create.
     if (lead.userId) job.userId = lead.userId;
     if (lead.companyId) job.companyId = lead.companyId;
-    await w.setDoc(w.doc(w.db, 'leads', lead.id, 'jobs', id), job);
+    const write = w.setDoc(w.doc(w.db, 'leads', lead.id, 'jobs', id), job);
+    // No signal: the new job is in Firestore's on-phone queue. Waiting for the server would never end, and the job
+    // would not show, so the person would start it again.
+    const S = w.NBDOfflineSync;
+    if (S && typeof S.settle === 'function' && typeof navigator !== 'undefined' && navigator.onLine === false) await S.settle(write);
+    else await write;
     const arr = byLead.get(lead.id) || [];
     arr.push(Object.assign({ id }, job, { createdAt: Date.now() }));
     byLead.set(lead.id, arr);
