@@ -250,6 +250,7 @@ async function drawnOk(db, uid, o) {
   return { method: 'drawn', keyMadeAtMs: row.key.madeAtMs };
 }
 
-const signerStamp = onCall({ region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true, timeoutSeconds: 20, memory: '256MiB' }, handle);
+// Written as exports.<name> = onCall(...): the deploy finds functions by that line (firebase-deploy.yml).
+exports.signerStamp = onCall({ region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true, timeoutSeconds: 20, memory: '256MiB' }, handle);
 
-module.exports = { signerStamp, stampFor, drawnOk, paperOk, SAVED_PAPERS, FLAG };
+Object.assign(exports, { stampFor, drawnOk, paperOk, SAVED_PAPERS, FLAG });
