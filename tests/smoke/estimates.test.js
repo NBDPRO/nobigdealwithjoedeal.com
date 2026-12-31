@@ -509,7 +509,7 @@ section('F9: Feature flags');
     /feature_flags.*_default[\s\S]{0,400}window\._user\.uid/.test(cli));
   const rules = read(path.join(ROOT, 'firestore.rules'));
   assert('_default readable by authed users',
-    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if isAuth\(\)/.test(rules));
+    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if notCrew\(\) && isAuth\(\)/.test(rules));
   assert('platform admin is the only writer',
     /match \/feature_flags\/_default[\s\S]{0,300}allow write: if isAdmin\(\)/.test(rules));
 }
