@@ -1450,10 +1450,10 @@ window.NBDDocGen = {
     const R = window.NBDDepositRule;
     const est = ['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type)
       && [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === lead.primaryEstimateId);
-    if (R && R.taxHeld && est && est.signatureStatus !== 'signed') {
+    if (R && est && est.signatureStatus !== 'signed') {
       const plan = R.fromEstimate(est, { lead });
-      const held = plan.signHold || (R.taxHeld(est, lead) ? R.TAX_SAVE_AGAIN
-        : (est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
+      const held = plan.signHold
+        || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
       if (held) return { held, opts: { leadId, docLabel: typeName, docType: type } };
     }
     const consent = this._inPersonConsentFor(type, signers);
