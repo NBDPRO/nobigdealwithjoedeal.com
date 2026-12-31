@@ -721,7 +721,8 @@ async function run() {
     ok('P: control — the tenant\'s own token shows its estimate, balance and signed document',
       va.status === 200 && va.body.estimate && va.body.estimate.grandTotal === 18450
       && va.body.balance && va.body.balance.amountCents === 922500
-      && vaDocs.includes('ZZ_QA change order (signed)'));
+      // The customer reads the kind of paper, not its file name (portal-doc-policy.js signedTitle, J-128 C5).
+      && vaDocs.join() === 'Signed change order');
 
     // Hard delete; a stranger of another tenant re-creates the id and mints
     // a link for it (createPortalToken would allow it: canManageLead passes).
@@ -734,7 +735,7 @@ async function run() {
     ok('P: the re-creator\'s view opens (their own lead)', vb.status === 200);
     ok('P: ...with none of the old tenant\'s estimate', !(vb.body && vb.body.estimate));
     ok('P: ...none of its unpaid invoice or Stripe link', !(vb.body && vb.body.balance));
-    ok('P: ...and none of its signed e-sign PDF', !vbDocs.includes('ZZ_QA change order (signed)'));
+    ok('P: ...and none of its signed e-sign PDF', vbDocs.length === 0);
     const ea = await call(portal.getEstimateForView, { token: TB, estimateId: `${RUN}_estA` });
     ok('P: getEstimateForView refuses the old tenant\'s estimate by id', ea.status === 403);
     // The old tenant's link must not open the new tenant's lead (until the

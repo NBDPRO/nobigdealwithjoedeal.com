@@ -58,7 +58,7 @@ const crypto = require('crypto');
 const { withSentry } = require('./integrations/sentry');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { safeCaption } = require('./photo-caption-safety');
+const { safeCaption, withoutHitCounts } = require('./photo-caption-safety');
 
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 
@@ -147,10 +147,29 @@ const SYSTEM_PROMPT = [
   'coverage, deductibles, or what anyone will pay or approve.'
 ].join('\n');
 
+// ─── Soft metal suggestion (flag photoSoftMetal, off; 2026-12-29) ──
+// For a login with the flag on, the AI may also say which metal part a photo
+// shows and whether marks can be seen on it. That is a suggestion the person
+// accepts, edits or ignores on the photo (docs/pro/js/photo-soft-metal.js);
+// nothing here writes the photo's softMetal or testSquare fields.
+const SOFT_METAL_FLAG = 'photoSoftMetal';
+const METAL_PARTS = new Set(['gutter', 'downspout', 'vent_cap', 'pipe_flashing', 'chimney_cap', 'ac_fins', 'window_wrap', 'drip_edge']);
+const SOFT_METAL_PROMPT = [
+  'Also add these two keys to the JSON:',
+  '  "softMetalPart": "gutter" | "downspout" | "vent_cap" | "pipe_flashing" | "chimney_cap" | "ac_fins" | "window_wrap" | "drip_edge" | null,',
+  '  "marksVisible":  true | false',
+  '- "softMetalPart" is set only when that metal part is the main subject of the photo.',
+  '- "marksVisible" is true only when dents, scrapes or spatter marks can be seen on that part.',
+  'For a photo of a metal part, never say what caused the marks (never "hail" or "hit"), and never give a size.',
+  'In every photo, never count hits, dents or marks, and never give a number of them.',
+].join('\n');
+const CAUSE_WORDS = /\b(?:hail\w*|hits?|strikes?|struck|impacts?|wind|storms?|caused)\b/i;
+
 // ─── Suggestion validator ──────────────────────────────────────────
 // Anthropic occasionally returns markdown-wrapped JSON or extra fluff.
 // Re-clamp every field to the allowed set; never trust raw output.
-function sanitizeSuggestion(raw) {
+// opts.softMetal: the login has the soft metal flag on.
+function sanitizeSuggestion(raw, opts) {
   const out = {
     phase: null,
     damageType: 'other',
@@ -163,9 +182,20 @@ function sanitizeSuggestion(raw) {
     if (ALLOWED_DAMAGE.has(raw.damageType)) out.damageType = raw.damageType;
     if (ALLOWED_SEVERITY.has(raw.severity)) out.severity = raw.severity;
     // Claim talk is dropped sentence by sentence (photo-caption-safety.js).
-    if (typeof raw.caption === 'string')   out.caption = safeCaption(raw.caption.slice(0, 200).trim());
+    // So is any sentence that counts hits, always: only a person may count them.
+    if (typeof raw.caption === 'string')   out.caption = safeCaption(withoutHitCounts(raw.caption).slice(0, 200).trim());
     if (typeof raw.confidence === 'number' && !isNaN(raw.confidence)) {
       out.confidence = Math.max(0, Math.min(1, raw.confidence));
+    }
+    // A fresh answer has softMetalPart; a cached one has the cleaned softMetal.
+    const kept = raw.softMetal || {};
+    const part = raw.softMetalPart || kept.part;
+    if (opts && opts.softMetal && METAL_PARTS.has(part)) {
+      const marks = raw.marksVisible === true || kept.marks === true;
+      out.softMetal = { part, marks };
+      // Reports print an AI caption and damage type nobody has accepted yet, so on a
+      // metal part with marks (or a named cause) the only thing said is the suggestion.
+      if (marks || CAUSE_WORDS.test(out.caption) || out.damageType === 'hail' || out.damageType === 'wind') { out.caption = ''; out.damageType = null; out.severity = null; }
     }
   }
   return out;
@@ -290,6 +320,9 @@ async function classifyPhoto(args) {
       return { skipped: true, reason: 'company-cap', companyUsd, cap: companyMonthlyCap };
     }
 
+    // An unreadable flag reads off.
+    const softMetal = await require('./doc-evidence').flagForUid(db, uid, { flag: SOFT_METAL_FLAG });
+
     // ── Cache check ──
     // Prefer the med variant (~600px) if the image pipeline has produced
     // it. Falls back to the original URL when the trigger hasn't fired
@@ -306,7 +339,7 @@ async function classifyPhoto(args) {
     if (cacheSnap.exists) {
       // Re-sanitized on the way out: a suggestion cached before the caption
       // filter existed must not reach a report unfiltered.
-      const cachedSuggestion = sanitizeSuggestion(cacheSnap.data().suggestion);
+      const cachedSuggestion = sanitizeSuggestion(cacheSnap.data().suggestion, { softMetal });
       await photoRef.update({
         aiSuggestion: cachedSuggestion,
         aiSuggestionAt: FieldValue.serverTimestamp(),
@@ -339,7 +372,7 @@ async function classifyPhoto(args) {
     const body = {
       model: MODEL,
       max_tokens: MAX_TOKENS,
-      system: SYSTEM_PROMPT,
+      system: softMetal ? SYSTEM_PROMPT + '\n\n' + SOFT_METAL_PROMPT : SYSTEM_PROMPT,
       messages: [{
         role: 'user',
         content: [
@@ -389,7 +422,7 @@ async function classifyPhoto(args) {
       logger.warn('photo-vision.unparseable', { snippet: text.slice(0, 200), source });
       throw new HttpsError('internal', 'AI returned unparseable response');
     }
-    const suggestion = sanitizeSuggestion(rawSuggestion);
+    const suggestion = sanitizeSuggestion(rawSuggestion, { softMetal });
 
     // ── Compute actual cost from usage block ──
     const usage = data.usage || {};
@@ -559,4 +592,4 @@ exports.onPhotoCreatedClassify = onDocumentCreated({
 });
 
 // Export the sanitizer + core for unit testing.
-exports._test = { sanitizeSuggestion, classifyPhoto, handlePhotoCreated, triggerSkipReason, CLAIM_TTL_MS, MODEL };
+exports._test = { sanitizeSuggestion, classifyPhoto, handlePhotoCreated, triggerSkipReason, CLAIM_TTL_MS, MODEL, SOFT_METAL_FLAG, METAL_PARTS };
