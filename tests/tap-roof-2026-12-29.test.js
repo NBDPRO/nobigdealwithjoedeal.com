@@ -183,8 +183,10 @@ console.log('\n5. Loaded only when asked for');
   o.NBDFlags = { enabled: (f) => f === 'tapRoofLines' }; o.EstimateV2UI.addToScope('LAB WALK'); o.EstimateV2UI.addToScope('LAB CLN-M');
   ok('flag on: asked for once per open, not on every redraw', asked.join() === 'estimatekeep', asked);
 }
+// estimate-keep.js, started for real on a page whose loader has no such bundle yet
+const named = (() => { const w = { ScriptLoader: { bundles: {} }, addEventListener() {}, setTimeout() {} }; K.start(w); return (w.ScriptLoader.bundles.taproof || []).map((f) => f.replace(/\?v=\d+$/, '')); })();
 const LOADER = read('docs/pro/js/script-loader.js'), DARK = read('docs/pro/js/dark-features.js');
-ok('it is a bundle of its own, in no page’s start-up scripts', /taproof = \['css\/tap-roof\.css\?v=\d+', 'js\/tap-roof\.js\?v=\d+'\]/.test(read('docs/pro/js/estimate-keep.js')) && !/taproof/.test(LOADER) && /loadBundle\('estimatekeep'\)\.then\(\(\) => SL\.loadBundle\('taproof'\)\)/.test(read('docs/pro/js/estimate-v2-ui.js')) && !['dashboard', 'customer'].some((p) => /tap-roof|estimate-keep/.test(read('docs/pro/' + p + '.html'))));
+ok('it is a bundle of its own, in no page’s start-up scripts', named.join() === 'css/tap-roof.css,js/tap-roof.js' && !/taproof/.test(LOADER) && /loadBundle\('estimatekeep'\)\.then\(\(\) => SL\.loadBundle\('taproof'\)\)/.test(read('docs/pro/js/estimate-v2-ui.js')) && !['dashboard', 'customer'].some((p) => /tap-roof|estimate-keep/.test(read('docs/pro/' + p + '.html'))));
 
 (async () => {
   console.log('\n6. The builder’s files stay on the phone');
