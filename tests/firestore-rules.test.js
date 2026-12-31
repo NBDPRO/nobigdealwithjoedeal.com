@@ -2041,6 +2041,20 @@ async function run() {
     { name: 'nope.pdf', url: 'https://x/n.pdf', uploadedBy: 'mob' }));
   await assertFails(setDoc(doc(mgrB, 'leads/leadA2/drawings/xt-draw'),
     { userId: 'mob', shapes: [] }));
+  // Walkthrough videos (2026-12-29): read like the drawings, written by the server only. A client that could write
+  // one could show a homeowner a clip nobody marked, or aim the server's delete at another file.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'leads/leadA2/clips/AbCdEfGh12345678'), { leadId: 'leadA2', companyId: 'co-a', userId: 'alice', status: 'ready', customerVisible: false });
+  });
+  const clipA = 'leads/leadA2/clips/AbCdEfGh12345678';
+  await assertSucceeds(getDoc(doc(alice, clipA)));                                              // whose customer it is
+  await assertSucceeds(getDocs(collection(mgrA, 'leads/leadA2/clips')));                        // their manager
+  await assertFails(getDoc(doc(mgrB, clipA)));                                                  // another company
+  await assertFails(getDoc(doc(anon, clipA)));
+  await assertFails(updateDoc(doc(alice, clipA), { customerVisible: true }));                   // even the owner goes through jobClip
+  await assertFails(updateDoc(doc(coAdmin, clipA), { uploadPath: 'documents/bob/x/y.html' }));
+  await assertFails(deleteDoc(doc(alice, clipA)));
+  await assertFails(setDoc(doc(alice, 'leads/leadA2/clips/ZbCdEfGh12345678'), { status: 'queued', userId: 'alice' }));
   await assertFails(setDoc(doc(mgrA, 'leads/leadA2/activity/mgr-webhook-forge'),
     { userId: 'mia', type: 'note', source: 'rep', note: 'x', stripeInvoiceId: 'in_123' }));
 
