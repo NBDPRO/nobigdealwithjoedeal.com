@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-nbd-brand="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Add job photos</title>
+<link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+<!-- A crew photo link opens here, no login (functions/crew-photo-link.js, 2026-12-29). The token is in the
+     address after the #. Nothing on this page comes from another site, so no other site ever sees the visit. -->
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="css/nbd-brand.css">
+<link rel="stylesheet" href="css/crew-photos.css?v=1">
+<script defer src="js/pages/crew-photos.js?v=1"></script>
+</head>
+<body class="nbd-brand">
+<main class="cw">
+  <header class="cw-head">
+    <p class="cw-co" id="cwCompany" hidden></p>
+    <h1>Add job photos</h1>
+    <p class="cw-street" id="cwStreet" hidden></p>
+  </header>
+
+  <p class="cw-msg" id="cwMsg" role="status">Opening the link…</p>
+  <button type="button" class="cw-btn" id="cwReload" hidden>Try again</button>
+  <noscript><p class="cw-msg">This page needs JavaScript turned on.</p></noscript>
+
+  <div id="cwForm" hidden>
+    <fieldset class="cw-phase">
+      <legend>When are these from?</legend>
+      <label><input type="radio" name="cwPhase" value="before"><span>Before</span></label>
+      <label><input type="radio" name="cwPhase" value="during" checked><span>During</span></label>
+      <label><input type="radio" name="cwPhase" value="after"><span>After</span></label>
+    </fieldset>
+    <div class="cw-pick">
+      <label class="cw-btn cw-main">Take a photo<input type="file" id="cwCamera" accept="image/*" capture="environment"></label>
+      <label class="cw-btn">Pick photos<input type="file" id="cwFiles" accept="image/*" multiple></label>
+    </div>
+  </div>
+
+  <section class="cw-sent" id="cwSent" aria-label="Photos from this phone" hidden>
+    <p class="cw-count" id="cwCount" role="status"></p>
+    <progress id="cwBar" max="1" value="0" aria-label="Photos sent"></progress>
+    <button type="button" class="cw-btn" id="cwRetry" hidden>Try again</button>
+    <ul class="cw-grid" id="cwGrid"></ul>
+  </section>
+
+  <p class="cw-foot" id="cwFoot" hidden></p>
+</main>
+</body>
+</html>

@@ -143,7 +143,7 @@ const ROWS = {
   PORTAL_MOMENT_EMAILS_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/PORTAL-MOMENT-EMAILS.md',
     meaning: 'Drafts the homeowner\'s project-page link email in Docs to review at inspection booked, build day set and job done. A person sends it. Also needs automations portalMomentEmail. NBD only. Off = no drafts.' },
   PORTAL_LINK_JOB_LIFE_ENABLED: { group: 'Customer follow-ups', kind: 'enabled', file: 'portal-link-life.js', dark: true, doc: 'documentation/runbooks/PORTAL-LINK-LIFE.md',
-    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = each tap makes a new link that lasts 30 days.' },
+    meaning: 'One project page link per customer, good until 90 days after the job closes (two years at most). Off = still one link, good for 30 days from the last time it was shared.' },
   DORMANT_NUDGE_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
     meaning: 'Nudges dormant leads to wake them up. Off = dry run, logs only.' },
   ANNIVERSARY_TOUCH_ENABLED: { group: 'Customer follow-ups', doc: 'documentation/runbooks/SPEND_KILLSWITCH.md',
@@ -337,6 +337,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Job PDFs on the customer page: the crew sheet (no prices or contacts) and a packet for each saved supplement (photos by place, photo log, storm record), saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
   { name: 'supplementWriter', default: false, dark: true, file: 'supplement-writer.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
     meaning: 'Supplement window: a box for the words on each line and an opening, and "Draft the words" (AI on the server, every sentence checked). Off = no boxes, and the server refuses. Per person. Nothing is saved or sent by itself.' },
+  { name: 'jobClips', default: false, dark: true, file: 'job-clips-logic.js', doc: 'documentation/projects/WALKTHROUGH-VIDEO-2026-12-29.md',
+    meaning: 'Walkthrough videos on a job: upload, conversion, the silent copy a customer sees when a person marks it. Off = no card, every call refused, nothing converted or shown. Per person.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

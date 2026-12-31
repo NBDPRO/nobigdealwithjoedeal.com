@@ -165,6 +165,8 @@
         "source": "/share/**", "function": { "functionId": "shareSSR", "region": "us-central1" } },
       { "_comment": "Deal packet photos (2026-10-04). /deal/<token>/photo/<n> streams one inspection photo of a FULL packet, re-encoded server-side (EXIF/GPS stripped) and token-checked on every load, so it dies with the deal link. MUST sit before /deal/** (first matching rewrite wins). See functions/deal-packet-logic.js.",
         "source": "/deal/*/photo/*", "function": { "functionId": "getDealPhoto", "region": "us-central1" } },
+      { "_comment": "Photos and files on the customer's page (2026-12-30). /portal-file/<token>/... is checked on every load: the link must be live and the item shared right now, so turning the link off or unsharing stops it. Photos are never the original file (EXIF/GPS stripped). See functions/portal-files.js.",
+        "source": "/portal-file/**", "function": { "functionId": "getPortalFile", "region": "us-central1" } },
       { "_comment": "Close Board deal acceptance (1a). /deal/<token> serves the interactive deal-room HTML FIRST-PARTY so the homeowner's ACCEPT POST to /api/deal-accept is same-origin (a raw Storage URL would CORS-block it). Token-authed, no login. See functions/deal-acceptance.js.",
         "source": "/deal/**", "function": { "functionId": "getDealRoom", "region": "us-central1" } },
       { "source": "/api/deal-accept", "function": { "functionId": "submitDealAcceptance", "region": "us-central1" } },
@@ -173,6 +175,8 @@
         "source": "/api/draft-estimate-pdf", "function": { "functionId": "draftEstimatePdf", "region": "us-central1" } },
       { "source": "/api/deal-read", "function": { "functionId": "dealRoomReadPing", "region": "us-central1" } },
       { "source": "/api/doc-link-ping", "function": { "functionId": "docLinkPing", "region": "us-central1" } },
+      { "_comment": "Crew photo link (2026-12-29): the no-login page /pro/crew-photos posts one job's photos here, same origin, so its CSP allows no other host. See functions/crew-photo-link.js.",
+        "source": "/api/crew-photos", "function": { "functionId": "crewPhotoUpload", "region": "us-central1" } },
       { "source": "/api/quote-question", "function": { "functionId": "sendPortalMessage", "region": "us-central1" } },
       { "source": "/api/deal-prequal", "function": { "functionId": "dealPrequalStarted", "region": "us-central1" } },
       { "_comment": "NBD's Twilio line (2026-10-06, functions/twilio-line.js). Twilio posts here once the number's Messaging + Voice webhooks are pointed at these URLs (runbook documentation/runbooks/TWILIO-LINE-GO-LIVE.md). Every request is X-Twilio-Signature verified; DARK until TWILIO_INBOUND_ENABLED=true (fixed TwiML, nothing written). Exact sources, no wildcard.",
@@ -426,6 +430,13 @@
         ]
       },
       {
+        "_comment": "The customer's pages carry their link in the address (2026-12-30). No page they go on to (Google, the booking page, a payment page) may be told that address, not even its origin. After '**' so last-match-wins. Guard: tests/portal-files-2026-12-30.test.js.",
+        "source": "/pro/@(portal|estimate-view|sign|esign)",
+        "headers": [
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
         "_comment": "The rest of /pro/sw.js's NO_CACHE_HTML set (2026-11-17 sweep #28). The SW stopped intercepting navigations (INFRA-1), so the never-cache promise for these pages rests on this header; until now they rode the '**' default public, max-age=300, so a security fix to e.g. /pro/portal could be served stale for 5 minutes from the CDN or browser. After '**' so last-match-wins gives no-store; no later block sets Cache-Control on these paths. tests/sw-sweep-lows-2026-11-17.test.js checks every path in NO_CACHE_HTML.",
         "source": "/pro/@(portal|estimate-view|analytics|leaderboard|ask-joe|ai-tree|ai-tool-finder|understand|project-codex|stripe-success|account-erasure)",
         "headers": [
@@ -594,6 +605,16 @@
         "source": "/admin",
         "headers": [
           { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; font-src 'self'; style-src 'self'; script-src 'self' https://www.gstatic.com; script-src-attr 'none'; script-src-elem 'self' https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:;" }
+        ]
+      },
+      {
+        "_comment": "The crew photo page (2026-12-29): a no-login link for one job. Its token is in the address after #, which no server or referrer ever gets; it loads and posts to this site only, is never cached and never indexed. MUST stay after the /pro CSP blocks (last match wins). tests/crew-photo-link-2026-12-29.test.js.",
+        "source": "/pro/crew-photos",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Content-Security-Policy", "value": "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:; font-src 'self'; style-src 'self'; script-src 'self'; script-src-attr 'none'; connect-src 'self'; worker-src 'self'; report-uri /cspReport; report-to csp-endpoint;" }
         ]
       },
       {
