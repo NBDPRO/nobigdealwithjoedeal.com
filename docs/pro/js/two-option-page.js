@@ -89,7 +89,7 @@
       c.setAttribute('aria-label', x.name);
       add(c, [x.recommended ? el('div', 'ev-opt-tag', two.recommendLabel) : null, el('h3', 'ev-tier-name', x.name), el('div', 'ev-tier-total', money(x.cents)), list(x.items),
         el('p', 'ev-pay-terms', x.terms)]);
-      if (can) { const b = button('Pick this one', 'ev-opt-btn', function () { if (!busy) confirm(x, b); }); b.setAttribute('aria-pressed', 'false'); buttons.push(b); c.appendChild(b); }
+      if (can) { const b = button('Pick this one', 'ev-opt-btn', function () { if (!busy) askFirst(x, b); }); b.setAttribute('aria-pressed', 'false'); buttons.push(b); c.appendChild(b); }
       cards.appendChild(c);
     });
     add(o.box, [cards, ask]);
@@ -98,7 +98,7 @@
     function mark(b) {
       buttons.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); x.textContent = x === b ? 'Confirm below' : 'Pick this one'; });
     }
-    function confirm(x, b) {
+    function askFirst(x, b) {
       mark(b);
       ask.textContent = '';
       const box = el('div', 'ev-two-ask'), h = el('h2', '', x.name + ', ' + money(x.cents)), msg = el('p', ''), row = el('div', 'ev-cta-row');
