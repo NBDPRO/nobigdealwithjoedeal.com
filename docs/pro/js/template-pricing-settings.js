@@ -14,6 +14,9 @@
  *   companyProfile.pricing.lowSlopeAllIn (2026-12-31): true = a two-ply low-slope
  *     roof is priced like the paper form: tear-off in the price, whole squares, one
  *     dumpster and delivery fee, exact total (job-templates.js). Drawn here too
+ *   companyProfile.pricing.bigRoofHaul { over25, over40 } (2026-12-31): dollars for
+ *     the dumpster and delivery together on a job over 25 and over 40 squares, in
+ *     place of the two flat fees (estimate-builder-v2.js). Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -79,6 +82,14 @@
     if (!row || box(TICKS[0][0])) return;
     row.insertAdjacentHTML('afterend', TICKS.map(([id, , words]) => '<p class="meta-12-mb16"><label for="' + id + '"><input type="checkbox" id="' + id + '"> ' + words + '</label></p>').join(''));
   }
+  const HAUL = [['cp_pricing_bigRoofHaul_over25', 'over25', 'over 25 squares'], ['cp_pricing_bigRoofHaul_over40', 'over40', 'over 40 squares']];
+  function drawHaul() {
+    const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
+    if (!row || box(HAUL[0][0])) return;
+    row.insertAdjacentHTML('afterend', '<div class="sf-row">' + HAUL.map(([id, , words]) => '<div class="sf"><label for="' + id + '">Dumpster and delivery, ' + words + ' ($)</label>'
+      + '<input type="number" id="' + id + '" min="0" step="any" placeholder="Flat fees" inputmode="decimal"></div>').join('') + '</div>'
+      + '<p class="meta-12-mb16">One price for the whole job, by its total squares. Blank = your flat dump fee and delivery fee. Estimates already saved keep their price.</p>');
+  }
   const subLines = (C) => (C && C.SUB_RATE_LINES) || [];
   const subBox = (k) => 'cp_sub_' + k;
   function drawSub(C) {
@@ -103,6 +114,8 @@
     const sr = pr.smallRoofMinimum || {};
     SR.forEach(([id, k]) => put(id, sr[k]));
     put('cp_pricing_minHouseSq', pr.minHouseSq);
+    drawHaul();
+    HAUL.forEach(([id, k]) => put(id, (pr.bigRoofHaul || {})[k]));
     drawTicks();
     TICKS.forEach(([id, k]) => { if (box(id)) box(id).checked = pr[k] === true; });
     const lr = pr.lineItemRates || {};
@@ -123,6 +136,9 @@
     const sq = box('cp_pricing_minHouseSq') ? num('cp_pricing_minHouseSq', 1, 1000) : null;
     if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
     TICKS.forEach(([id, k]) => { const el = box(id); if (el && (el.checked || now[k])) out[k] = !!el.checked; });
+    const bh = {};
+    HAUL.forEach(([id, k]) => { bh[k] = box(id) ? num(id, 1, 100000) : null; });
+    if (box(HAUL[0][0]) && (now.bigRoofHaul || HAUL.some(([, k]) => bh[k] !== null))) out.bigRoofHaul = bh;
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;

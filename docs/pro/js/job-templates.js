@@ -1236,11 +1236,17 @@
     });
   }
   // The one dumpster and delivery line: the company's two fees, and what the two cost it.
-  function haulLine(m) {
-    const X = window.NBD_XACT_CATALOG, fees = perSqEngine().calculatePerSq({ tier: 'better', mode: 'cash', noPermit: true, rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', tearOffLayers: m.tearOffLayers }).addOns;
+  function haulLine(m, squares) {
+    // rawSqft 0: the squares billed are the low-slope lines' own, passed as otherSq.
+    const X = window.NBD_XACT_CATALOG, fees = perSqEngine().calculatePerSq({ tier: 'better', mode: 'cash', noPermit: true, rawSqft: 0, otherSq: squares, tearOffLayers: m.tearOffLayers }).addOns;
     const cost = k => [window.EstimateLogic.dumpsterCode(m), 'MAT DEL'].reduce((s, c) => s + (Number((X.find(c) || {})[k]) || 0), 0);
     return { code: HAUL, name: 'Dumpster and delivery', desc: 'Dumpster on site, hauled away, and delivery of the materials.', category: 'disposal', unit: 'JOB', qtyOverride: 1,
       materialCost: cost('materialCost'), laborCost: cost('laborCost'), costUnset: false, fixedRetail: Math.round((fees.dumpFee + fees.matDelivery) * 100) / 100, tier: 'any', source: 'job-template', tags: [] };
+  }
+
+  // The low-slope squares on a quote, as billed (lowSlopeAllIn's whole squares).
+  function lowSlopeSq(lines, m) {
+    return (lines || []).filter(l => l && l.wholeSq === true).reduce((s, l) => s + (Number(window.EstimateLogic.resolveLineItem(l, m).quantity) || 0), 0);
   }
 
   // ─── Tier + workmanship warranty (2026-09-25) ───────────────────────
@@ -1877,7 +1883,7 @@
       Object.assign(measurements, opts.measurements);
     }
     measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
-    if (hasHaul) lineItems.push(haulLine(measurements));
+    if (hasHaul) lineItems.push(haulLine(measurements, lowSlopeSq(lineItems, measurements)));
 
     // ONE warning, naming the action. A tenant with no cost book still gets a
     // complete scope of work — name, qty, unit, description — with no price on
@@ -1926,6 +1932,13 @@
       const eng = perSqEngine();
       const typedWaste = Number(m.waste);
       const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
+      if (garageM) {
+        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
+          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
+          smallBuilding: true, besideHouse: true });
+        garageSq.garage = true;
+        lineItems.unshift(packageLine(garageSq, settings.tier));
+      }
       perSq = eng.calculatePerSq({
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
         tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
@@ -1934,15 +1947,9 @@
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
         chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
-        hasSkylightFlash: Number(m.skylights) > 0
+        hasSkylightFlash: Number(m.skylights) > 0,
+        otherSq: lowSlopeSq(lineItems, m) + (garageSq ? garageSq.sq : 0)
       });
-      if (garageM) {
-        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
-          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
-          smallBuilding: true, besideHouse: true });
-        garageSq.garage = true;
-        lineItems.unshift(packageLine(garageSq, settings.tier));
-      }
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
       else warnings.push('Roof package price could not be worked out (check the roof measurements).');
     }
@@ -2680,7 +2687,9 @@
       measurements = Object.assign(measurements || {}, opts.measurements);
     }
     if (hasHaul) {
-      const line = haulLine(Object.assign({}, DEFAULT_MEASUREMENTS, measurements));
+      const m = Object.assign({}, DEFAULT_MEASUREMENTS, measurements);
+      const roofs = entries.filter(e => e.savedCost && e.savedCost.wholeSq).map(e => Object.assign({}, window.NBD_XACT_CATALOG.find(e.code), { wholeSq: true }, e.overrides.qty != null ? { qtyOverride: e.overrides.qty } : {}));
+      const line = haulLine(m, lowSlopeSq(roofs, m));
       window.NBD_XACT_CATALOG.byCode[HAUL] = line;   // findable by its code, like registerCustomItems
       entries.push({ code: HAUL, overrides: { qty: 1 } });
     }

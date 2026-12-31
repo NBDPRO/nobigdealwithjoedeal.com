@@ -793,6 +793,19 @@
     return cp && cp.wholeSquares === true ? 2 : 1;
   }
 
+  // The dumpster and delivery on a big roof, as one price (companyProfile.pricing
+  // .bigRoofHaul { over25, over40 } dollars, Joe 2026-12-31). At 25 squares or fewer,
+  // and wherever a price is blank, the company's two flat fees apply as before. The
+  // squares are the whole job's. The breaks are the dumpster sizes in
+  // estimate-logic-engine.js (30-yard over 25, 40-yard over 40). null = flat fees.
+  function bigRoofHaulFor(squares) {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    const t = (cp && cp.bigRoofHaul) || {}, sq = Math.round(Number(squares) * 100) / 100;
+    const usd = (v) => (v != null && v !== '' && Number(v) > 0 && Number.isFinite(Number(v))) ? Number(v) : null;
+    if (sq > 40 && usd(t.over40) !== null) return usd(t.over40);
+    return sq > 25 ? usd(t.over25) : null;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -1186,6 +1199,16 @@
     addOnsCents.matDelivery = _toCents(
       input.matDeliveryOverride != null ? input.matDeliveryOverride : s.addonPrices.matDelivery
     );
+
+    // A big roof's one price for the two (bigRoofHaulFor), by the whole job's squares:
+    // this roof's and input.otherSq (a garage, a low-slope section). A third layer's
+    // second load is still charged on top. input.bigHaul false = saved before this rule.
+    const bigHaul = (input.bigHaul === false || input.dumpFeeOverride != null || input.matDeliveryOverride != null) ? null
+      : bigRoofHaulFor(sq + (Number(input.otherSq) || 0));
+    if (bigHaul !== null) {
+      addOnsCents.matDelivery = Math.min(addOnsCents.matDelivery, _toCents(bigHaul));
+      addOnsCents.dumpFee = _toCents(bigHaul) - addOnsCents.matDelivery + _toCents(s.dumpFee) * (dumpLoadsFor(input.tearOffLayers) - 1);
+    }
 
     const layers = Math.max(1, Number(input.tearOffLayers) || 1);
     if (layers > 1) {
@@ -1806,6 +1829,7 @@
     chimneyRateFor,
     minHouseSqOf,
     sqRuleNow,
+    bigRoofHaulFor,
 
     // Calculation
     calcDeposit,
