@@ -20,14 +20,14 @@ function ok(name, cond, got) {
 }
 const words = (h) => h.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<br\s*\/?>|<\/p>|<\/td>/g, '\n').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const nbd = R.brandOf(NBD_OWNER_UID, null);
-const MSG = "Hi Jane,\n\nYour project page is ready:\n\nhttps://nobigdealwithjoedeal.com/pro/portal.html?token=abc123\n\nBookmark it. Questions? Call (859) 420-7382 or write info@nobigdealwithjoedeal.com.\n\nJoe Deal, Owner\nNo Big Deal Home Solutions";
+const MSG = "Hi Jane,\n\nYour project page is ready:\n\nhttps://nobigdealwithjoedeal.com/pro/portal.html?token=abc123\n\nBookmark it. Questions? Call (859) 420-7382 or write info@nobigdealwithjoedeal.com.\n\nJoe Deal\nNo Big Deal Home Solutions";
 const h = R.render(MSG, nbd);
 
 console.log('\n1. The words');
 const kept = MSG.split(/\s+/).every((w) => words(h).indexOf(w) !== -1);
 ok('every word the rep wrote is there', kept);
 ok('nothing is added but the company name and the button label', words(h).replace(/\s+/g, ' ').trim() === ('No Big Deal Home Solutions ' + MSG.replace('https://', 'Open your project page https://')).replace(/\s+/g, ' ').trim(), words(h));
-ok('line breaks and paragraphs hold', /Joe Deal, Owner<br>No Big Deal Home Solutions/.test(h) && (h.match(/<p /g) || []).length === 5, (h.match(/<p /g) || []).length);
+ok('line breaks and paragraphs hold', /Joe Deal<br>No Big Deal Home Solutions/.test(h) && (h.match(/<p /g) || []).length === 5, (h.match(/<p /g) || []).length);
 
 console.log('\n2. Tappable');
 ok('a link on its own line is a button, with the address under it', (h.match(/href="https:\/\/nobigdealwithjoedeal\.com\/pro\/portal\.html\?token=abc123"/g) || []).length === 2 && /padding:14px 24px/.test(h));
