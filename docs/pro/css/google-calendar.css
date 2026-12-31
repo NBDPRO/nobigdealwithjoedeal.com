@@ -57,11 +57,20 @@
 .sc-outcome-chip { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--gold, #f59e0b); border: 1px solid currentColor; border-radius: 4px; padding: 2px 6px; }
 .sc-outcome-list { margin-bottom: 14px; text-align: left; border: 1px solid var(--gold, #f59e0b); border-radius: 8px; padding: 8px 12px; background: var(--s2); }
 .sc-outcome-head { font-size: 12px; font-weight: 700; color: var(--gold, #f59e0b); margin-bottom: 2px; }
-.sc-outcome-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--br); }
+.sc-outcome-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--br); }
 .sc-outcome-main { min-width: 0; }
 .sc-outcome-title { font-size: 13px; font-weight: 600; color: var(--t); overflow-wrap: anywhere; }
 .sc-outcome-when { font-size: 11px; color: var(--m); }
 .sc-outcome-open { background: none; border: none; color: var(--orange); font-size: 12px; cursor: pointer; padding: 6px 0; text-decoration: underline; white-space: nowrap; min-height: 32px; }
+
+.sc-outcome-main { flex: 1 1 0; }
+.sc-outcome-slot { flex: 1 1 100%; }
+.sc-outcome-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sc-outcome-btn { font: inherit; font-size: 12px; font-weight: 600; min-height: 36px; padding: 6px 12px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); cursor: pointer; }
+.sc-outcome-btn:hover { border-color: var(--orange); }
+.sc-outcome-btn:disabled { opacity: .5; cursor: default; }
+.sc-outcome-note:empty { display: none; }
+.sc-outcome-note, .sc-outcome-saved { font-size: 12px; color: var(--t); margin-top: 6px; }
 
 /* Schedule tap targets (2026-10-13, phone audit 2026-10-07 #8): "Back to CRM"
    and "Open lead" were 12px tall, "Show all open leads" a 13px box, the lead
@@ -71,7 +80,7 @@
 .sched-inline-link { color: var(--ui-accent-text, var(--orange)); text-decoration: underline; }
 @media (max-width: 768px) {
   #view-schedule .sched-back { min-height: 44px; padding-right: 12px; }
-  #view-schedule .sc-outcome-open { min-height: 44px; }
+  #view-schedule .sc-outcome-open, #view-schedule .sc-outcome-btn { min-height: 44px; }
   #view-schedule .sc-lead-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 13px; }
   #view-schedule .sched-inline-link { display: inline-flex; align-items: center; min-height: 44px; }
   #view-schedule .btn, #view-schedule .sp-save, #view-schedule .sp-clear { min-height: 44px; }

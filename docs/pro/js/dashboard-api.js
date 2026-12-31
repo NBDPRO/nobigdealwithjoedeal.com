@@ -436,7 +436,7 @@ window._gdprRequestErasure = async function () {
 window._revokePortalLink = async function (leadId) {
   if (!leadId) return;
   const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
-  if (!(await ask('Revoke all active portal links for this lead and mint a new one?\n\nThe old URL stops working immediately.'))) return;
+  if (!(await ask('Replace this customer’s link?\n\nThe link they have stops working right away and a new one is made for you to send. To turn it off without a new one, use Turn off link on the customer page.'))) return;
   try {
     const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
     const fns = mod.getFunctions();
@@ -504,7 +504,7 @@ window._sharePortalLink = async function (leadId) {
       const first = lead.firstName || lead.fname || '';
       const body = encodeURIComponent(
         `Hi${first ? ' ' + first : ''}, here\'s your project page: ` + url +
-        ` — you can see your estimate, sign the contract, or book an inspection time.`
+        ` — you can see your estimate, sign the contract, or ${window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'pick a time for your Free Roof Check' : 'book an inspection time'}.`
       );
       window.open('sms:' + cleanPhone + '?&body=' + body, '_self');
       usedChannel = 'sms';

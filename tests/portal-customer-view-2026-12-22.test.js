@@ -281,8 +281,9 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const by = (id) => v.documents.find((d) => d.id === id) || {};
     ok('a generated document is listed by what it is, an upload by its file name', by('contract').name === 'Contract name' && by('upload').name === 'Photo ID.pdf', JSON.stringify(v.documents.map((d) => d.name)));
     ok('a shared generated document opens in the viewer', by('contract').viaHtml === true && by('contract').url === null);
-    ok('a shared filed PDF carries a signed link that expires within a day', /inv1\.pdf$/.test(by('inv1').url || '')
-      && W.signed.length === 1 && W.signed[0].expires <= Date.now() + DAY, JSON.stringify(W.signed));
+    // J-127 item 5: the page's own address, checked on every load (portal-files.test covers the load).
+    ok('a shared filed PDF opens at the page\'s own address, and no Storage link is made for it', by('inv1').url === '/portal-file/' + TOK + '/doc/inv1'
+      && W.signed.length === 0, JSON.stringify([by('inv1').url, W.signed]));
     const open1 = await post('getPortalDocumentHtml', { token: TOK, docId: 'contract' });
     ok('…and its content is returned', open1.statusCode === 200 && open1.body.html === '<p>contract</p>', JSON.stringify(open1.body));
     for (const id of ['unshared', 'flagged', 'lien', 'carrier', 'carrier2', 'costs', 'untyped', 'binned']) {
@@ -424,8 +425,10 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('every teammate\'s shared photo shows, newest first; private and other companies\' do not', v.photos.map((p) => p.id).join() === 'mate,mine,mateOld,theirs,planted', v.photos.map((p) => p.id).join());
     ok('no note leaves with it', !JSON.stringify(v.photos).includes('internal words'));
     const url = (id) => v.photos.find((p) => p.id === id).url;
-    ok('the customer\'s own upload keeps working after the lead changed hands', /homeowner-uploads\/uOwner\/lead-1\/1\.jpg$/.test(url('theirs')), url('theirs'));
-    ok('nothing outside that folder is signed', url('planted') === 'https://files.example.invalid/p' && W.signed.length === 1, JSON.stringify(W.signed));
+    ok('the customer\'s own upload keeps working after the lead changed hands', url('theirs') === '/portal-file/' + TOK + '/photo/theirs/f', url('theirs'));
+    // The planted one gets an address that answers "not found" (portal-files.test), never a link to the object it names.
+    ok('nothing outside that folder is signed, and no stored link leaves', !W.signed.some((s) => /uStranger/.test(s.path))
+      && !/https?:\/\//.test(JSON.stringify(v.photos)), JSON.stringify([W.signed, v.photos.map((p) => p.url)]));
   }
 
   console.log('\n6. The newest item is never the one dropped');
@@ -547,7 +550,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const seed = {
       'estimates/roof': signed,
       'estimates/gutters': est({ grandTotal: 2300, createdAt: ago(2), sharedAt: ago(2), internalNotes: 'secret words', rows: [{ desc: 'Gutters', qty: '1', cost: 777, retailTotal: 2300, total: 2300 }] }),
-      'estimates/siding': est({ grandTotal: 4000, createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
+      'estimates/siding': est({ grandTotal: 4000, rows: [{ desc: 'Vinyl siding', qty: '1', retailTotal: 4000, total: 4000 }], createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
       'esign_envelopes/env-siding': env,
       'esign_tokens/SIGNTOKEN12345': { envelopeId: 'env-siding', status: 'pending', signerId: 'signer', expiresAt: Timestamp.fromMillis(Date.now() + DAY) },
       'estimates/optionB': est({ grandTotal: 11000, createdAt: ago(7), sharedAt: ago(7) }),
@@ -569,20 +572,20 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
       && v.otherEstimates.map((o) => o.id + ':' + o.signatureStatus + ':' + o.grandTotal).join() === 'gutters:none:2300,roof:signed:9000', JSON.stringify(v.otherEstimates));
     // Two out for signature: the older one is beside, with its own link.
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }));
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }));
     v = await view();
     const siding = v.otherEstimates.find((o) => o.id === 'siding');
     ok('a second one out for signature carries its own signing link', v.estimate.id === 'late' && /t=SIGNTOKEN12345$/.test((siding || {}).signUrl || ''), JSON.stringify(v.otherEstimates));
     const PJSsign = /const signLink = \(u\) => \{[\s\S]*?\n  \};/.exec(PJS)[0];
     const sb = { getToken: () => TOK, encodeURIComponent, URL, location: { origin: 'https://nobigdealwithjoedeal.com' } }; vm.createContext(sb);
     vm.runInContext([/const esc = \(s\) => [\s\S]*?\);\n/, /const safeUrl = \(u\) => \{[\s\S]*?\n  \};/].map((re) => re.exec(PJS)[0]).join('\n') + PJSsign
-      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
+      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'nextStepHtml', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
       + '\nthis.card = otherEstimateCardHtml;', sb);
     const c = [siding, gutters].map((o) => sb.card(o));
     ok('the cards: total, status, scope link, and Sign only where it waits on them', /4,000/.test(c[0]) && /Awaiting signature/.test(text(c[0])) && /t=SIGNTOKEN12345/.test(c[0])
       && /2,300/.test(c[1]) && /Sent to you/.test(text(c[1])) && !/sign →/.test(text(c[1])) && /estimateId=gutters/.test(c[1]), c.map(text).join(' | '));
     ok('that scope page opens', (await post('getEstimateForView', { token: TOK, estimateId: 'gutters' })).statusCode === 200);
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }), {}, { purpose: 'preview' });
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }), {}, { purpose: 'preview' });
     ok('a preview carries no signing link', (v = await view()).otherEstimates.length === 3 && v.otherEstimates.every((o) => o.signUrl === null));
     world({ 'estimates/a': est({ createdAt: ago(3) }), 'estimates/b': est({ createdAt: ago(1) }) });
     v = await view();
@@ -599,6 +602,13 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
         profile ? { ['companyProfile/' + company]: profile } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
       return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).quote || {};
     };
+    {
+      // One quote number everywhere (J-135 A11): on the page before signing and after it.
+      const rec = Object.assign(QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'Gutters', price: '1350' }], number: 'NBD-0000-Q261230-X7K2' }), {}), { userId: REP, companyId: NBD, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) });
+      const numberOn = async (over) => { world({ 'estimates/q': Object.assign({}, rec, over) }, { companyId: NBD, stage: 'new' }, { companyId: NBD }); return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).number; };
+      const signed = { signedAt: ago(1), signedPrice: { at: ago(1), grandTotal: 1350, lineItems: rec.lineItems } };
+      ok('the page says the quote number, unsigned and signed', (await numberOn({})) === 'NBD-0000-Q261230-X7K2' && (await numberOn(signed)) === 'NBD-0000-Q261230-X7K2', [await numberOn({}), await numberOn(signed)]);
+    }
     const OH = { address: '1 Test St, Cincinnati, OH 45202', state: 'OH' };
     let q = await page(30000, OH, NBD);
     ok('NBD, Ohio, over $25,000: the 10% deposit, not half', /10% deposit \(\$3,000\.00\)/.test(q.terms) && !/50%/.test(q.terms), q.terms);

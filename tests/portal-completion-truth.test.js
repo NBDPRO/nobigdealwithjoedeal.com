@@ -194,8 +194,8 @@ group('Only homeowner uploads with a storage path are touched', () => {
   assert('the fresh URL is written back so the REP gallery sees it too',
     /d\.ref\.update\(\{ url, urlExpiresAt: expires \}\)/.test(SRC),
     'the rep customer-page gallery reads the same doc and does not call this');
-  assert('the view prefers a freshly-signed URL over the stored one',
-    /url:\s+_freshUrls\.get\(d\.id\) \|\| safePhotoUrl\(p\)/.test(SRC));
+  assert('the customer gets the page’s own address for it, never the stored one (portal-files.js, 2026-12-30)',
+    /url:\s+PF\.photoUrls\(token, d\.id\)\.full/.test(SRC));
   assert('upload now stamps urlExpiresAt so staleness is knowable',
     /urlExpiresAt: expiresAt,/.test(SRC));
 });

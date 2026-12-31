@@ -1101,7 +1101,7 @@
       fixedRetail:    (item.fixedRetail != null && item.fixedRetail !== '' && Number.isFinite(Number(item.fixedRetail)) && Number(item.fixedRetail) >= 0)
         ? Number(item.fixedRetail) : null,
       tags:           item.tags || []
-    }, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
+    }, item.inRepair ? { inRepair: item.inRepair } : {}, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
   }
 
   // ═════════════════════════════════════════════════════════

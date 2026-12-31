@@ -1,0 +1,25 @@
+/* customer-share-panel.js: what the customer can see (2026-12-30). */
+.csp { margin: 10px 0 0; padding: 12px 14px; background: var(--s2); border: 1px solid var(--br); border-radius: var(--ui-radius-lg, 12px); font-size: var(--ui-fs-body-sm, 13px); line-height: 1.45; color: var(--t); }
+.csp:empty { display: none; }
+.csp p { margin: 6px 0 0; }
+.csp-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.csp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--m); flex: none; }
+.csp-dot.is-live { background: var(--green); }
+.csp-btn.csp-btn { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.csp-link .csp-btn { margin-left: auto; }
+.csp-note, .csp-was { color: var(--m); }
+.csp-warn { padding: 8px 10px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); color: var(--ui-warn-text, var(--t)); }
+.csp .csp-head { margin-top: 10px; font-weight: 700; }
+.csp-papers { list-style: none; margin: 4px 0 0; padding: 0; }
+.csp-papers li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.csp-papers li span { min-width: 0; overflow-wrap: anywhere; }
+.csp-est { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.csp-chip { padding: 1px 8px; border: 1px solid var(--br); border-radius: var(--ui-radius-pill, 999px); color: var(--m); font-weight: 700; white-space: nowrap; }
+.csp-chip.is-on { border-color: var(--green); color: var(--ui-success-text, var(--green)); }
+.csp-where { color: var(--m); }
+/* On a phone it comes after Invoices & Payments (js place(); the order is customer-phone-order.css's). */
+@media (max-width: 900px) { .cpo-overview #custSharePanel { order: 8; margin: 0 0 16px; } }
+@media (max-width: 640px) {
+  .csp-btn.csp-btn, .csp-est .cbx-mini.cbx-mini { min-height: 40px; }
+  .csp-link .csp-btn { margin-left: 0; }
+}

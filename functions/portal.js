@@ -35,15 +35,11 @@
 // portal used to loop good/better/best only, dropping the other two prices.
 const PORTAL_TIERS = ['economy', 'good', 'better', 'best', 'beyond'];
 
-// "The rep meant the homeowner to see this estimate" — the portal card's
-// gate (getHomeownerPortalView, where the full rationale lives) and, since
-// 2026-11-14 (review M2), getEstimateForView's too: a token holder who knows
-// an estimate id can no longer read an unshared draft.
-const SHARED_SIG = ['sent', 'viewed', 'signed', 'declined', 'expired'];
-const isSharedEstimate = (e) =>
-  e.sharedWithHomeowner === true
-  || SHARED_SIG.includes(e.signatureStatus)
-  || !!e.sentAt;
+// "The rep meant the homeowner to see this estimate": the portal card's gate
+// (getHomeownerPortalView, where the full rationale lives), getEstimateForView's
+// too since 2026-11-14 (review M2), and the CRM's sharing panel (portal-share.js).
+// One copy, in signing-records.js, so none of the three can disagree.
+const isSharedEstimate = require('./signing-records').isShared;
 
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
@@ -67,7 +63,7 @@ const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const VK = require('./viewer-kind');
 const { reencodePhoto } = require('./photo-reencode');
-const { safePhotoUrl, swapEstimatePhotos } = require('./customer-photo-url');
+const PF = require('./portal-files');   // every photo and file the customer opens, checked on each load
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
 // of docs/pro/js/customer-estimate-rows.js (Functions deploys only functions/;
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
@@ -118,6 +114,9 @@ const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
 const LinkLife = require('./portal-link-life');
+const ProductionFlow = require('./production-flow-logic');
+const SWK = require('./signed-work');
+const NextStep = require('./estimate-next-step');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 // getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
@@ -218,8 +217,8 @@ function _pairBeforeAfter(photos) {
     if (slot.before && slot.after) {
       pairs.push({
         location: loc,
-        before: { url: safePhotoUrl(slot.before), urls: slot.before.urls || null },
-        after:  { url: safePhotoUrl(slot.after),  urls: slot.after.urls  || null },
+        before: { url: slot.before.urls.full, urls: slot.before.urls },
+        after:  { url: slot.after.urls.full,  urls: slot.after.urls },
       });
     }
   }
@@ -266,15 +265,14 @@ exports.createPortalToken = onCall(
       throw new HttpsError('permission-denied', 'Not your lead');
     }
 
-    // One link per customer (flag PORTAL_LINK_JOB_LIFE_ENABLED, portal-link-life.js): the live one they
-    // already hold, not another. The rep's own preview is still a link of its own.
-    if (LinkLife.on() && request.data?.purpose !== 'preview') {
+    // One link per customer (portal-link-life.js linkFor, J-127 item 4): the live one they already hold, not
+    // another. The rep's own preview is still a link of its own.
+    if (request.data?.purpose !== 'preview') {
       const one = await LinkLife.linkFor(db, leadId, lead, uid, request.data?.ttlDays);
       return { token: one.token, expiresAt: one.expiresAt.toMillis() };
     }
 
-    // 30-day default TTL (1-90) — rep can force re-mint anytime. The write is
-    // shared with the key-moment emails (portal-token-mint.js).
+    // A preview lives one day (portal-token-mint.js).
     const { token, expiresAt } = await require('./portal-token-mint')
       .writePortalToken(db, leadId, lead, uid, request.data?.ttlDays, request.data?.purpose);
     return { token, expiresAt: expiresAt.toMillis() };
@@ -500,7 +498,7 @@ exports.revokePortalToken = onCall(
 // (via paidInFullFor) and nothing else, and 2026-10-03 moved the gate itself
 // from "final photos taken" to "paid in full".
 const {
-  HOMEOWNER_PROGRESS_COPY, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
+  HOMEOWNER_PROGRESS_COPY, STEP_KEYS, resolveHomeownerProgress, paidInFullFor, milestoneDatesFor, invoiceOwes,
 } = require('./homeowner-progress');
 // What the portal says once the job is signed (status line, payments) —
 // homeowner money audit 2026-10-07 M1/M3. Pure; see the module header.
@@ -519,31 +517,7 @@ function _tenantInvoices(invDocs, tenant) {
 // getPortalDocumentHtml to re-check a specific docId before returning bytes —
 // the exact "two gates for one invariant" drift the progress-milestone comment
 // above describes, avoided by having one function.
-const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle } = require('./portal-doc-policy');
-
-// A filed PDF (money-paper.js invoice / receipt) stores a path and no URL. The
-// row is client-writable and the signature is the admin SDK's, so the path
-// gets the check document-view.js getDocumentPdfUrl makes: this lead's own
-// documents/ folder (or that of a customer merged into it), under somebody in
-// this lead's company. Anything else signs nothing.
-const PORTAL_PDF_URL_TTL_MS = 24 * 60 * 60 * 1000;
-async function _signedPdfUrl(db, row, leadId, lead) {
-  const p = typeof row.pdfPath === 'string' ? row.pdfPath : '';
-  if (!p) return null;
-  try {
-    const owner = await PO.ownerForClientRow(db, row, leadId, lead, p,
-      (id) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(p) && p.split('/')[2] === id);
-    if (!owner || !(await PO.pathUidInTenant(db, p.split('/')[1], lead))) {
-      logger.warn('portal pdf path outside this lead', { leadId, docId: row.id });
-      return null;
-    }
-    const [url] = await getStorage().bucket().file(p).getSignedUrl({ action: 'read', expires: Date.now() + PORTAL_PDF_URL_TTL_MS });
-    return url || null;
-  } catch (e) {
-    logger.warn('portal pdf link failed', { leadId, docId: row.id, err: e && e.message });
-    return null;
-  }
-}
+const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle, signedTitle } = require('./portal-doc-policy');
 
 // ── Homeowner-upload signed-URL refresh ─────────────────────────────
 // uploadHomeownerPhoto bakes a signed URL into the photo doc with a 7-day
@@ -632,12 +606,7 @@ async function _companyPhotos(db, docs, tok, lead, tenant) {
   const keep = [];
   for (const d of docs) {
     const p = d.data();
-    let ok = p.userId === tok.ownerUid || recordInPortalTenant(p, ['userId'], tenant);
-    if (!ok && !p.companyId && p.userId) {
-      if (!onTeam.has(p.userId)) onTeam.set(p.userId, await PO.pathUidInTenant(db, p.userId, lead));
-      ok = onTeam.get(p.userId);
-    }
-    if (ok) keep.push(d);
+    if (p.deleted !== true && await PF.photoIsOurs(db, p, tok, lead, tenant, onTeam)) keep.push(d);
   }
   return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, PORTAL_PHOTO_CAP);
 }
@@ -949,45 +918,37 @@ exports.getHomeownerPortalView = onRequest(
     // Only while it is the FIRST signer's turn: the portal token is the
     // homeowner's, and handing it a co-owner's link would let one person
     // sign for both. A co-owner signs from their own email.
+    const _isMyEnvelope = (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant);
+    // One estimate's links and what the customer does with it next (estimate-next-step.js).
+    const _replaced = SWK.replacedIds({ estimates, deals: _deals, links: [], documents: docSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      envelopes: envSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(_isMyEnvelope) }, await SWK.jobStart(db, (x) => x.get(), tok.leadId, lead).catch(() => 0));
+    const _isPreview = tok.purpose === 'preview';
     const _envelopeLinks = async (est) => {
-      let signUrl = null;
-      let signedEnvelopeUrl = null;
-      if (est && est.signatureProvider === 'nbd-esign'
-          && typeof est.signatureEnvelopeId === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(est.signatureEnvelopeId)) {
+      let signUrl = null, cosigner = false, signedEnvelopeUrl = null, dealUrl = null;
+      const replaced = !!est && _replaced.has(est.id);
+      const signed = !!est && (PAS.estimateIsSigned(est) || _deals.some((d) => PAS.dealIsAccepted(d) && d.estimateId === est.id));
+      if (est) {
         try {
-          const oneEnv = await db.doc(`esign_envelopes/${est.signatureEnvelopeId}`).get();
-          const e = oneEnv.exists ? (oneEnv.data() || {}) : null;
-          if (e && e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant)) {
-            const firstId = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
-            if ((e.status === 'sent' || e.status === 'viewed') && (e.currentSignerId || firstId) === firstId) {
-              const now = Date.now();
-              const toks = await db.collection('esign_tokens')
-                .where('envelopeId', '==', est.signatureEnvelopeId).where('status', '==', 'pending').get();
-              toks.forEach((d) => {
-                const t = d.data() || {};
-                const exp = t.expiresAt && t.expiresAt.toMillis ? t.expiresAt.toMillis() : 0;
-                if (!signUrl && exp > now && (t.signerId || 'signer') === firstId && /^[A-Za-z0-9]{10,64}$/.test(d.id)) {
-                  signUrl = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=' + d.id;
-                }
-              });
-            } else if (e.status === 'completed' && typeof e.signedPath === 'string' && e.signedPath) {
-              [signedEnvelopeUrl] = await getStorage().bucket().file(e.signedPath).getSignedUrl({
-                action: 'read', expires: Date.now() + HOMEOWNER_URL_TTL_MS,
-              });
-            }
+          const l = await NextStep.envelopeLink(db, est, _isMyEnvelope, Date.now());
+          signUrl = replaced ? null : l.signUrl; cosigner = l.cosigner;
+          const e = l.envelope && l.envelope.data;
+          if (e && e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
+            signedEnvelopeUrl = PF.paperUrl(token, l.envelope.id);
           }
+          if (!signUrl && !signed && !replaced) dealUrl = await NextStep.dealLink(db, tok, est.id, Date.now());
         } catch (err) {
           logger.warn('portal in-house sign link failed', { err: err && err.message });
         }
       }
+      const next = est ? NextStep.nextStep({ est, signed, replaced, signUrl, dealUrl, cosigner, preview: _isPreview, repName, nowMs: Date.now(), timeZone: kyTz }) : null;
       // A rep's Preview is not the homeowner: esign.html marks the envelope
       // 'viewed' (with the opener's IP) the moment it loads, and the signing
       // certificate prints that as the signer's first view. So the preview never
       // carries the live single-use link; the card falls back to "Check your email".
-      if (tok.purpose === 'preview') signUrl = null;
-      return { signUrl, signedEnvelopeUrl };
+      if (_isPreview) signUrl = null;
+      return { signUrl, signedEnvelopeUrl, next };
     };
-    const { signUrl, signedEnvelopeUrl } = await _envelopeLinks(latest);
+    const { signUrl, signedEnvelopeUrl, next: _nextStep } = await _envelopeLinks(latest);
 
     // Project progress — see ./homeowner-progress.js. This view and
     // submitCustomerRating both resolve through it, so the rating card can
@@ -996,7 +957,12 @@ exports.getHomeownerPortalView = onRequest(
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
       repName,
+      signed: PAS.jobIsSigned({ lead, estimates, deals: _deals, envelopes: envSnap.docs.map((d) => d.data() || {}).filter((e) => recordInPortalTenant(e, ['ownerUid'], tenant)), documents: docSnap.docs.map((d) => d.data() || {}) }),
+      today: ProductionFlow.nyDate(Date.now()),
+      estimate: latest,
     });
+    // "Book a time" only while there is something to book (portal-booking.js).
+    const _bookingOffer = PortalBooking.bookingOffer(hp, !!latest && !PAS.estimateIsSigned(latest));
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
       // from HOMEOWNER_PROGRESS_COPY; the client renders, it never words.
@@ -1016,7 +982,11 @@ exports.getHomeownerPortalView = onRequest(
       // Set below, once the balance is known: the existing rep-sent Stripe
       // link, and ONLY while the current step is an unpaid Final payment.
       payLink:       null,
-      copy:          HOMEOWNER_PROGRESS_COPY.ui,
+      copy:          Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: hp.work.visit.book }),
+      // The job ran past its day, or is finished: the date is history, not a plan
+      // ("Scheduled for ..." on a finished job, J-128 C4).
+      // Billed early is neither: only the day itself says so.
+      datePassed:    hp.behind === 'billed' ? hp.dayPassed : hp.behind === 'finished' || hp.behind === 'day_passed' || (hp.currentIndex > STEP_KEYS.indexOf('build') && !hp.laterDay),
       // The install date. crm-stages.js requires scheduledDate on EVERY track
       // to reach CREW_SCHEDULED (tests/crm-required-fields.test.js guards it),
       // so from that stage on this is a real commitment a rep typed, not a
@@ -1048,6 +1018,14 @@ exports.getHomeownerPortalView = onRequest(
       // [{title, scheduledDate|scheduledWeek, scheduleWindow}] — see otherJobsFor.
       otherJobs: [],
     };
+    // Walkthrough videos a person marked "Show the customer" (job-clips-core.js): the silent copy only. No read at
+    // all on a job without one.
+    let clips = [];
+    if (lead.clipsShared === true) {
+      try {
+        clips = await require('./job-clips-core').forCustomer(require('./job-clips')._deps({ db }), tok.leadId, lead, (c) => recordInPortalTenant(c, ['userId'], tenant));
+      } catch (e) { logger.warn('portal clips read failed', { err: e && e.message }); }
+    }
     try {
       const js = await db.collection('leads').doc(tok.leadId).collection('jobs').get();
       progress.otherJobs = otherJobsFor(lead, js.docs.map((d) => Object.assign({ id: d.id }, d.data())));
@@ -1055,16 +1033,13 @@ exports.getHomeownerPortalView = onRequest(
       logger.warn('portal other-jobs read failed', { err: e && e.message });   // the main card still renders
     }
 
-    // Refresh any homeowner-upload URL that is dead or nearly dead before
-    // it reaches the gallery. Rep-uploaded photos carry permanent variant
-    // URLs in `urls` and are untouched.
+    // Refresh any homeowner-upload URL that is dead or nearly dead: the rep's
+    // gallery reads it. The customer's page gets its own addresses (portal-files.js).
     // A homeowner upload sits under the rep who held the lead that day; only
     // the server writes those rows, so each row's own userId names its folder.
     const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant);
-    const _freshUrls = new Map();
     for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
-      const fresh = await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
-      fresh.forEach((url, id) => _freshUrls.set(id, url));
+      await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
     }
 
     // Documents shelf (2026-09-16). One visibility rule on
@@ -1082,25 +1057,24 @@ exports.getHomeownerPortalView = onRequest(
     // a client can't widen its own access by guessing a docId that wasn't in
     // the list it was handed.
     //
-    // An uploaded row already carries a plain `url` (getDownloadURL, written
-    // by customer-signed-doc-upload.js / customer-dnd-upload.js) — the SAME
-    // field the rep-facing customer.html already links directly, so surfacing
-    // it here is not a new privacy exposure, just the same link reaching the
-    // person the document is about.
+    // An uploaded row carries its Storage link, which works for ever for anyone
+    // holding it. The customer gets an address of ours instead, checked on every
+    // load (portal-files.js); the rep's own link in the CRM is untouched.
     const _visibleDocRows = docSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(_isDocVisibleToHomeowner);
     const _generatedDocs = (await Promise.all(_visibleDocRows.map(async (d) => {
-      const url = (typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url : null)
-        || await _signedPdfUrl(db, d, tok.leadId, lead);
+      const file = typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url : '';
       return {
         id: d.id,
         name: docTitle(d),
         date: d.uploadedAt?.toDate?.()?.toISOString()
           || d.createdAt?.toDate?.()?.toISOString()
           || (typeof d.date === 'string' ? d.date : null),
-        url,
-        viaHtml: !url && typeof d.htmlPath === 'string' && !!d.htmlPath,
+        // Our own file: an address that dies with the link. A link the rep saved to another site is as it was.
+        url: file ? (/^https:\/\/firebasestorage\.googleapis\.com\//i.test(file) ? PF.docUrl(token, d.id) : file)
+          : (await PF.filedPdfIsOurs(db, d, tok.leadId, lead).catch(() => false) ? PF.docUrl(token, d.id) : null),
+        viaHtml: !file && !d.pdfPath && typeof d.htmlPath === 'string' && !!d.htmlPath,
       };
     }))).filter(d => d.url || d.viaHtml); // nothing safe to show → drop it
 
@@ -1111,26 +1085,13 @@ exports.getHomeownerPortalView = onRequest(
     // _refreshHomeownerPhotoUrls above.
     const _signedMs = (d) => d.data().signedAt?.toMillis?.() || 0;
     const _newestSigned = envSnap.docs.slice().sort((a, b) => _signedMs(b) - _signedMs(a)).slice(0, 20);
-    const _esignDocs = (await Promise.all(_newestSigned.map(async (d) => {
+    const _esignDocs = _newestSigned.map((d) => {
       const e = d.data();
       if (!recordInPortalTenant(e, ['ownerUid'], tenant)) return null;
       if (typeof e.signedPath !== 'string' || !e.signedPath) return null;
-      try {
-        const [url] = await getStorage().bucket().file(e.signedPath).getSignedUrl({
-          action: 'read', expires: Date.now() + HOMEOWNER_URL_TTL_MS,
-        });
-        return {
-          id: d.id,
-          name: e.title || 'Signed document',
-          date: e.signedAt?.toDate?.()?.toISOString() || null,
-          url,
-          viaHtml: false,
-        };
-      } catch (err) {
-        logger.warn('esign envelope signed-url mint failed', { envelopeId: d.id, err: err && err.message });
-        return null;
-      }
-    }))).filter(Boolean);
+      if (e.customerHidden === true) return null;   // the rep took this signed paper off the page (portal-share.js)
+      return { id: d.id, name: signedTitle(e), date: e.signedAt?.toDate?.()?.toISOString() || null, url: PF.paperUrl(token, d.id), viaHtml: false };
+    }).filter(Boolean);
 
     // Reports Jo shared with "Share link" (CUSTOMER-PORTAL-PLAN Phase 4):
     // shown only once shared, only while the share is live, only as a
@@ -1267,21 +1228,23 @@ exports.getHomeownerPortalView = onRequest(
     }
 
     // The estimates beside the card once one is signed (an add-on), newest first.
-    const _otherEstimates = await Promise.all(PAS.estimatesBeside(estimates, isSharedEstimate, latest, _deals).slice(0, 5).map(async (e) => {
+    const _otherEstimates = await Promise.all(PAS.estimatesBeside(estimates, isSharedEstimate, latest, _deals).slice(0, PAS.BESIDE_MAX).map(async (e) => {
       const priced = portalPriced(e);
+      const links = await _envelopeLinks(e);
       return {
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
         grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
         signatureStatus: e.signatureStatus || 'none',
-        signUrl: (await _envelopeLinks(e)).signUrl,
+        signUrl: links.signUrl,
+        nextStep: links.next,
         createdAt: e.createdAt?.toDate?.()?.toISOString() || null,
       };
     }));
 
     const view = {
       // The words travel with the data (portal-today.js TODAY_COPY is the one copy).
-      today: _today ? Object.assign({ copy: PortalToday.TODAY_COPY }, _today) : null,
+      today: _today ? Object.assign({ copy: PortalToday.copyFor(hp.work) }, _today) : null,
       homeowner: {
         firstName: lead.firstName || '',
         lastName:  lead.lastName || '',
@@ -1394,6 +1357,9 @@ exports.getHomeownerPortalView = onRequest(
         // webhook's URL (kept readable); in-house ones get a fresh signed URL.
         signedDocumentUrl: latest.signedDocumentUrl || signedEnvelopeUrl || null,
         signUrl:         signUrl,
+        // What to do with it: sign, wait, ask for a new one, or nothing (estimate-next-step.js).
+        nextStep:        _signedVia && _nextStep && _nextStep.kind !== 'sign' && _nextStep.kind !== 'email' && _nextStep.kind !== 'cosigner' && _nextStep.kind !== 'preview'
+          ? NextStep.nextStep({ est: {}, signed: true }) : _nextStep,
         lineCount: Array.isArray(latest.lines) ? latest.lines.length : null,
         // What is due at signing, in the rule's own words (deposit-rule.js via
         // the saved stamp, 2026-09-25) — the same sentence the homeowner's
@@ -1402,16 +1368,15 @@ exports.getHomeownerPortalView = onRequest(
         createdAt: latest.createdAt?.toDate?.()?.toISOString() || null
       } : null,
       otherEstimates: _otherEstimates,
-      bookingUrl: rep.calcomUsername
+      // What the booking card offers: { mode: visit|estimate|talk, kind, title } or null = no card.
+      bookingOffer: _bookingOffer,
+      bookingUrl: rep.calcomUsername && _bookingOffer
         ? ('https://cal.com/' + rep.calcomUsername + '/' + (rep.calcomEventSlug || 'roof-inspection'))
         : null,
       // Project photos the rep flipped to sharedWithHomeowner.
-      // We only emit the responsive variant URLs (`urls`) so the
-      // homeowner page renders 200/600/1600 px WebP via <img
-      // srcset> instead of pulling 3-5 MB iPhone originals over
-      // their phone connection. Photos without `urls` (legacy,
-      // pre-image-pipeline) fall back to the original `url`. The
-      // redaction here matches the rest of this view: NO internal
+      // `urls` is always our own three sizes (200/600/1600 px,
+      // portal-files.js), so the page never pulls a 3-5 MB iPhone
+      // original over a phone connection. The redaction here matches the rest of this view: NO internal
       // notes, damageType, severity, location, tags — homeowner
       // only sees the picture, the phase, and an optional
       // homeowner-facing caption.
@@ -1419,10 +1384,10 @@ exports.getHomeownerPortalView = onRequest(
         const p = d.data();
         return {
           id: d.id,
-          urls: p.urls || null,
-          // Never the original file when a stripped copy exists: it can carry the
-          // house's GPS position (customer-photo-url.js, 2026-12-29).
-          url:  _freshUrls.get(d.id) || safePhotoUrl(p),
+          // Never a Storage address, and never the original file: it can carry the
+          // house's GPS position, and it outlives this link (portal-files.js, 2026-12-30).
+          urls: PF.photoUrls(token, d.id),
+          url:  PF.photoUrls(token, d.id).full,
           phase: p.phase || 'During',
           caption: p.homeownerCaption || '',
           // 2026-09-16 (photo self-announce fix): source, not exposed for
@@ -1438,11 +1403,12 @@ exports.getHomeownerPortalView = onRequest(
             : (p.uploadedAt && typeof p.uploadedAt.toMillis === 'function') ? p.uploadedAt.toMillis() : null,
         };
       }),
+      clips,
       // D-2.7: auto-pair before/after photos by location. The portal
       // renders a draggable slider per pair; PDFs render side-by-side.
       // Pairing rule: same `location`, one phase='Before' + one
       // phase='After', most-recent of each wins. Empty when no pairs.
-      photoPairs: _pairBeforeAfter(photoDocs.map(d => ({ id: d.id, ...d.data() }))),
+      photoPairs: _pairBeforeAfter(photoDocs.map(d => ({ ...d.data(), id: d.id, urls: PF.photoUrls(token, d.id) }))),
       // Contract/estimate/invoice/warranty/etc + any rep-shared upload +
       // signed ancillary (esign) paperwork — see the build above.
       documents: _portalDocuments,
@@ -1880,7 +1846,8 @@ exports.uploadHomeownerPhoto = onRequest(
       res.status(200).json({
         ok: true,
         photoId: photoRef.id,
-        url,
+        url: PF.photoUrls(token, photoRef.id).med,
+        urls: PF.photoUrls(token, photoRef.id),
         remainingToday: 10 - (tok.todayCount + 1),
       });
     } catch (err) {
@@ -2827,10 +2794,15 @@ async function estimatePricePending(db, tok, lead, est) {
     const mine = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => recordInPortalTenant(r, ['userId'], tenant));
     const byLead = (name) => db.collection(name).where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
     const deals = mine(await byLead('deal_rooms'));
-    const progress = resolveHomeownerProgress(lead || {}, {});
-    if (progress.currentIndex < 2 && !deals.some(PAS.dealIsAccepted)) return false;
     const all = mine(await byLead('estimates')).filter((e) => e.deleted !== true)
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const envs = await db.collection('esign_envelopes').where('leadId', '==', tok.leadId).where('status', '==', 'completed').limit(PORTAL_READ_LIMIT).get();
+    const docs = await db.doc(`leads/${tok.leadId}`).collection('documents').get();
+    const progress = resolveHomeownerProgress(lead || {}, {
+      today: ProductionFlow.nyDate(Date.now()),
+      signed: PAS.jobIsSigned({ lead, estimates: all, deals, envelopes: envs.docs.map((d) => d.data() || {}).filter((e) => recordInPortalTenant(e, ['ownerUid'], tenant)), documents: docs.docs.map((d) => d.data() || {}) }),
+    });
+    if ((progress.currentIndex < 2 || progress.unsigned) && !deals.some(PAS.dealIsAccepted)) return false;
     // One beside the card keeps its amount there, so it does here.
     const card = PAS.pickPortalEstimate(all, isSharedEstimate, deals);
     if (!card || card.id !== est.id) return false;
@@ -2841,6 +2813,32 @@ async function estimatePricePending(db, tok, lead, est) {
   } catch (e) {
     logger.warn('[getEstimateForView] signed price check failed', { msg: e && e.message });
     return false;
+  }
+}
+
+// What the customer does with this estimate next: the project page's own rule
+// (estimate-next-step.js), worked out here from the same records. null = the
+// page says nothing rather than something wrong.
+async function estimatePageNextStep(db, o) {
+  const { tok, lead, est } = o;
+  try {
+    const all = await SWK.load(db, (x) => x.get(), tok.leadId, lead || {}, tok.ownerUid);
+    const replaced = SWK.replacedIds(all, all.jobStartMs).has(est.id);
+    const signed = o.pricePending === true || PAS.estimateIsSigned(est) || SWK.signedOn(all).some((s) => s.estimateId === est.id);
+    const tenant = portalTenant(tok, lead);
+    const now = Date.now();
+    const l = replaced ? { signUrl: null, cosigner: false }
+      : await NextStep.envelopeLink(db, est, (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant), now);
+    const rs = await db.doc(`users/${tok.ownerUid}`).get();
+    const { name } = await PRep.portalRepFor(db, tok, lead || {}, rs.exists ? rs.data() : {});
+    return NextStep.nextStep({
+      est, signed, replaced, signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
+      dealUrl: !l.signUrl && !signed && !replaced ? await NextStep.dealLink(db, tok, est.id, now) : null,
+      repName: name, nowMs: now, timeZone: KyLaw.resolveTimeZone(o.profile || null),
+    });
+  } catch (e) {
+    logger.warn('[getEstimateForView] next step failed', { msg: e && e.message });
+    return null;
   }
 }
 
@@ -3054,7 +3052,7 @@ exports.getEstimateForView = onRequest(
       addr:        est.addr || est.address || evLeadText(tokLead && tokLead.address, 200) || null,
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
-      number:      est.number || null,
+      number:      est.number || (est.type === 'quick_quote' && est.quickQuote && est.quickQuote.number) || null,
       // CRM-046 follow-up (2026-12-14): the saved valid-through date
       // ('YYYY-MM-DD' only), so estimate-view.js states it.
       validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
@@ -3069,10 +3067,9 @@ exports.getEstimateForView = onRequest(
       // Photo embeds (2026-07): the rep-selected photos ride the shared
       // view. URL-only pass-through — {url} per entry, ids and any other
       // photo-doc fields stay server-side.
-      // The stripped copy's link when the photo has one (2026-12-29).
-      photos:      await swapEstimatePhotos(est.photos,
-        async (ids) => (await db.getAll(...ids.map((id) => db.doc(`photos/${id}`)))).filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() })),
-        (p) => p.leadId === tok.leadId && recordInPortalTenant(p, ['userId'], portalTenant(tok, tokLead))),
+      // Each one an address that dies with this link, and never the file as the
+      // phone wrote it (portal-files.js, 2026-12-30).
+      photos:      await PF.estimatePhotos(db, token, tok, tokLead || {}, estSnap.id, est.photos),
     };
     if (withAddOns && !safeEstimate.pricePending) safeEstimate.priceLines = displayRows.map(r => ({ name: r.desc, quantity: r.qty || null, unit: '', lineTotal: r.total }));
     // "See what's included" on an estimate priced per square (2026-12-22): its
@@ -3103,11 +3100,13 @@ exports.getEstimateForView = onRequest(
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
         kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
+        // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
+        feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),
       }));
       const t = m.totals;
-      const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
+      const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';
-      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents))
+      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents, l))
         .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
       safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
       safeEstimate.number = m.number || safeEstimate.number;
@@ -3115,7 +3114,7 @@ exports.getEstimateForView = onRequest(
       safeEstimate.validThrough = m.validThrough;
       safeEstimate.quote = {
         intro: m.intro,
-        options: t.options.map(l => line(l.text, l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
+        options: t.options.map(l => line(QQ.lineWords(l), l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
         optionCount: t.options.length,
         totalWithOption: t.totalWithOptionCents / 100,
         terms: m.terms.text,
@@ -3193,6 +3192,7 @@ exports.getEstimateForView = onRequest(
     const _evMail = _evStr(_evCt.email, 120);
     company.phone = _evStr(_evCt.phone, 40) || (_evIsNbd ? '(859) 420-7382' : '');
     company.email = (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(_evMail) ? _evMail : '') || (_evIsNbd ? 'info@nobigdealwithjoedeal.com' : '');
+    safeEstimate.nextStep = await estimatePageNextStep(db, { tok, lead: tokLead, est: { ...est, id: estSnap.id }, pricePending: safeEstimate.pricePending, profile: _evProfile });
     res.status(200).json({ estimate: safeEstimate, company });
   }
 );
