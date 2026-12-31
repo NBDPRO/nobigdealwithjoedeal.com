@@ -45,6 +45,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // ── flat prices only: the estimate has no overhead or profit at all ────────
 {
   const b = builder('cash');
+  b.V2.getState().noSalesTax = true;   // the rep's tick: these amounts are the prices as typed
   b.V2.addCustomLine({ desc: 'Two new windows', amount: '3400' });
   const p = paper(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
   ok('a flat-price estimate says nothing about overhead or profit', !ROWS.test(p.text), p.text.match(ROWS));

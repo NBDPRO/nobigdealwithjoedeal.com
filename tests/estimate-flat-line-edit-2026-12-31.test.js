@@ -29,6 +29,7 @@ function builder() {
   const V2 = W.EstimateV2UI;
   V2.open({ leadId: 'L1' });
   V2.setJobMode('cash');
+  V2.getState().noSalesTax = true;   // the rep's tick: these amounts are the prices as typed
   const est = () => V2._test.effectiveEstimate();
   // Type into the open row editor and press Save, through the builder's own code.
   const edit = (code, text) => {

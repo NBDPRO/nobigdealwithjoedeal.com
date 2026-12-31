@@ -524,8 +524,8 @@
     optionalLines: [],
     // Overhead & profit, per estimate. null = as before (the shop's O&P
     // rates); false = no O&P (the "No overhead & profit" box); true = on. The
-    // first custom line on a NEW estimate (empty catalog scope) sets it false
-    // and noSalesTax true; the rep can untick either (addCustomLine / setOptIn).
+    // first custom line on a NEW estimate (empty catalog scope) sets it false;
+    // the rep can untick it (addCustomLine / setOptIn). Sales tax stays on (2026-12-31).
     // Sales tax is #3523's noSalesTax box (Joe 2026-12-19: keep #3523's switches).
     ohpOn: null,
     // Upgrades & Add-ons rows (stage 2, 2026-09-25): the homeowner's picks
@@ -4491,8 +4491,7 @@
 
   // Custom lines (J-021, 2026-12-14). The base lines are already in the total
   // at face (the passThru loop above). Here: sales tax on them whenever this
-  // estimate charges tax ("Add sales tax" ticked; a new custom-line estimate
-  // starts unticked) on a cash, line-item estimate, at the rate the engine
+  // estimate charges tax ("No sales tax" not ticked) on a cash, line-item estimate, at the rate the engine
   // resolves for this job; and the optional add-ons,
   // listed with their price and a "total with option", never in the total.
   // Cents throughout; the deposit is stamped on the base total after this.
@@ -4635,15 +4634,13 @@
     const free = opts.pick !== true && opts.optional !== true && /^\$?\s*0+(\.0{1,2})?$/.test(String(opts.amount == null ? '' : opts.amount).trim());
     const cents = free ? 0 : _customCents(opts.amount);
     if (!desc || cents == null) return false;
-    // A new estimate built from custom lines starts with no O&P and no sales tax.
+    // A new estimate built from custom lines starts with no O&P. Sales tax stays on, as on
+    // every new estimate (Joe, 2026-12-31: "Start with tax on"; J-021 used to turn it off).
     // An estimate that already has catalog lines (or was reopened) keeps
     // whatever it priced with.
     const isNew = !(state.scope || []).length && !_stateFromSavedDoc
       && !(state.passThru || []).some((p) => p && p.source === 'custom') && !(state.optionalLines || []).length;
-    if (isNew) {
-      if (state.ohpOn == null) state.ohpOn = false;
-      state.noSalesTax = true;
-    }
+    if (isNew && state.ohpOn == null) state.ohpOn = false;
     const line = { code: _nextCustomCode(), desc: desc, amount: cents / 100 };
     const costCents = _customCents(opts.cost);
     if (costCents != null) line.cost = costCents / 100;
@@ -4706,8 +4703,8 @@
     hint.textContent = (off.length ? 'A description you typed says ' + off[0] + (off[0] === 1 ? ' year' : ' years') + ' of workmanship, but the Warranty section says '
       + (now.text ? now.text.replace(/\.$/, '') : 'nothing about it') + '. Make them match. ' : '') + 'Prints in the Warranty section, the printed contract and the certificate.';
   }
-  // A first flat-price line ticks "No sales tax" and "No overhead & profit" by itself
-  // (J-021). Say so beside the lines, for as long as it is so (2026-12-31).
+  // A first flat-price line ticks "No overhead & profit" by itself (J-021), and a rep can
+  // tick "No sales tax". Say so beside the lines, for as long as it is so (2026-12-31).
   function _flatOffNote() {
     if (state.jobMode === 'insurance' || !(state.passThru || []).concat(state.optionalLines || []).some((p) => p && (p.source === 'custom' || /^SVC CUSTOM-/.test(p.code)))) return '';
     return [state.noSalesTax === true ? 'Sales tax is off on this estimate, so flat prices go out as typed. To add it, untick "No sales tax" below.' : '',
@@ -5778,8 +5775,8 @@
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>${_fmtTotal(estimate.tax)}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
-      : (state.noSalesTax === true && state.jobMode !== 'insurance')
-        ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
+      : state.jobMode !== 'insurance'   // "No sales tax on this estimate" ticked, or no rate for this company or county
+        ? '<br>Tax: <strong>' + (state.noSalesTax === true ? 'Off' : '$0.00') + '</strong>' + (state.noSalesTax === true ? '' : ' (0.00%)')
         : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).

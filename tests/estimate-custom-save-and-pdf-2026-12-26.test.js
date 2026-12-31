@@ -73,9 +73,9 @@ function builder(platform) {
   b.V2.addCustomLine({ desc: 'Second coat of paint', amount: '90', optional: true });
   const taxed = b.save();
   ok('taxed, with an option: still whole numbers all the way down', badPaths(taxed, '').length === 0 && taxed.tax > 0 && taxed.taxRate > 0, badPaths(taxed, ''));
-  b.V2.getState().noSalesTax = true;
+  b.V2.getState().noSalesTax = p.noSalesTax = true;
 
-  // Reopen what was saved, then save it again.
+  // Reopen what was saved with tax off, then save it again.
   const doc = Object.assign({ id: 'e1' }, JSON.parse(JSON.stringify(p)));
   b.W._estimates = [doc];
   ok('control: the saved estimate reopens (by its id)', b.V2._test.rehydrateFromSaved('e1') !== false);

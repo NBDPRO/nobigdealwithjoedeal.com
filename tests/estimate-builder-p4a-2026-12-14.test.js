@@ -222,7 +222,8 @@ function runDeepLink(search) {
     V2.addCustomLine({ desc: 'Seal and flash the wall joint', amount: '220.10' });
     V2.addCustomLine({ desc: 'New gutter run on the garage', amount: '375', optional: true });
     // Sales tax is #3523's "No sales tax on this estimate" box (Joe 2026-12-19: keep #3523's switches).
-    ok('first custom line on a new estimate turns O&P off and ticks No sales tax', st().ohpOn === false && st().noSalesTax === true);
+    ok('first custom line on a new estimate turns O&P off and leaves sales tax on (Joe, 2026-12-31)', st().ohpOn === false && st().noSalesTax === false);
+    st().noSalesTax = true;   // the rep ticks "No sales tax"; the taxed totals are further down
     const custom = st().passThru.filter((p) => p.source === 'custom');
     ok('base lines ride the flat-fee list with their own codes', custom.length === 3 && custom.every((p) => /^SVC CUSTOM-\d+$/.test(p.code)) && new Set(custom.map((p) => p.code)).size === 3, custom);
     ok('the optional add-on is kept apart', st().optionalLines.length === 1 && st().optionalLines[0].desc === 'New gutter run on the garage' && st().optionalLines[0].amount === 375, st().optionalLines);

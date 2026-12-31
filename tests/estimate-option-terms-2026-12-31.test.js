@@ -31,6 +31,7 @@ function builder(address) {
   const V2 = W.EstimateV2UI;
   V2.open({ leadId: 'L1' });
   V2.setJobMode('cash');
+  V2.getState().noSalesTax = true;   // the rep's tick: these amounts are the prices as typed
   const est = () => V2._test.effectiveEstimate();
   return { W, V2, st: () => V2.getState(), est, save: () => copy(V2._test.buildSavePayload(est(), V2.getState())) };
 }
