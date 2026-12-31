@@ -269,7 +269,7 @@ section('F. getEstimateForView + estimate-view.js — the shared estimate link')
     } }; } };
     const safeEstimate = { tier, tiers: tiers ? JSON.parse(J(tiers)) : null };
     const sb = { db, tok: { leadId: 'L1', ownerUid: NBD_UID }, tokLead: { companyId: NBD_UID }, PORTAL_NBD_OWNER_UID: NBD_UID,
-      PORTAL_TIERS: FIVE, logger: { warn() {} }, String, RegExp, safeEstimate,
+      PORTAL_TIERS: FIVE, logger: { warn() {} }, String, RegExp, safeEstimate, est: {}, estSnap: { id: 'e1' }, estimatePageNextStep: async () => null,
       require: (m) => (m === './tenant-ops-logic' ? TOPS : (() => { throw new Error('unexpected require ' + m); })()) };
     await vm.runInNewContext('(async () => {\n' + slice + '\n})()', sb, { filename: 'portal-getEstimateForView-tiers.js' });
     return safeEstimate;

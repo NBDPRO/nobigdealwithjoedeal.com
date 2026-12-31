@@ -18,7 +18,7 @@
     const t = (e) => (e.createdAt && e.createdAt.toMillis ? e.createdAt.toMillis() : 0);
     const mine = (window._estimates || []).filter((e) => e && e.leadId === lead.id && e.deleted !== true).sort((a, b) => t(b) - t(a));
     const e = mine[0];
-    if (!e || e.sharedWithHomeowner === true || e.sentAt || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(e.signatureStatus) >= 0) return null;
+    if (!e || (e.customerHidden !== true && (e.sharedWithHomeowner === true || e.sentAt || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(e.signatureStatus) >= 0))) return null;
     return e;
   }
 
@@ -38,8 +38,8 @@
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
-        await window.updateDoc(window.doc(window.db, 'estimates', est.id), { sharedWithHomeowner: true, sharedAt: window.serverTimestamp() });
-        est.sharedWithHomeowner = true;
+        await window.updateDoc(window.doc(window.db, 'estimates', est.id), { sharedWithHomeowner: true, customerHidden: false, sharedAt: window.serverTimestamp() });
+        est.sharedWithHomeowner = true; est.customerHidden = false;
         bar.remove();
         if (iframe) iframe.src = iframe.src;
         _toast('Estimate shared with homeowner', 'success');

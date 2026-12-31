@@ -216,6 +216,7 @@ function load(db, storage, extraStubs) {
     './esign-logic': require(path.join(FN, 'esign-logic.js')),
     './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
     './path-owner': require(path.join(FN, 'path-owner.js')),
+    './signed-work': require(path.join(FN, 'signed-work.js')),
     './quote-floor': require(path.join(FN, 'quote-floor.js')),
     './estimate-esign-pdf': require(path.join(FN, 'estimate-esign-pdf.js')),
     './ky-insurance-law': require(path.join(FN, 'ky-insurance-law.js')),
@@ -691,6 +692,7 @@ const tokenFor = (db, envelopeId, signerId) => {
       './viewer-kind': require(path.join(FN, 'viewer-kind.js')),
       './await-briefly': require(path.join(FN, 'await-briefly.js')),
       './portal-after-signing': require(path.join(FN, 'portal-after-signing.js')),
+      './signed-work': require(path.join(FN, 'signed-work.js')),
       './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
     };
     const mod = { exports: {} };
