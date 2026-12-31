@@ -27,9 +27,9 @@ const REPOINT_COLLECTIONS = Object.freeze([
 // Subcollections under leads/{id} copied onto the record kept (jobs are
 // handled on their own so each gets a fresh id).
 const SUB_COLLECTIONS = Object.freeze([
-  'explorerFolders', 'explorerPlaces', 'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
+  'photoSets', 'photoPapers', 'explorerFolders', 'explorerPlaces', 'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
   'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
-  'ai_drafts', 'signatures', 'clips', 'photoSets', 'photoPapers',
+  'ai_drafts', 'signatures', 'clips',
 ]);
 
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,
