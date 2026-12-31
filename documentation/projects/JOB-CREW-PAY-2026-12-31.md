@@ -75,6 +75,7 @@ Saving moves no money, sends nothing and reads no photo. Real day rates stay in 
 - **One payment over several jobs**: "+ Payment to crew or a sub" can cover up to four more jobs that person is on. It is saved as one `/expenses` row per job for
   that job's part, tied by `splitId`, with the whole amount in `splitCents`, all in one step. The repeat check looks at the whole amount too. A note or photo added
   later goes on every part, and crossing it out takes it off every job.
+  Expenses, Sub payments and the job cost checker won't delete, void or re-price one part alone, and the bank import and receipt checks know the whole amount.
 
 ## What it does not do yet, in order
 

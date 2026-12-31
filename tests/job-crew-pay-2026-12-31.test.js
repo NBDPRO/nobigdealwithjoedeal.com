@@ -135,7 +135,7 @@ ok('no job picked, no amount, or nothing left here: refused', [[{ name: 'x', amo
 ok('the whole amount is what a repeat is checked against', !!G.alreadyThere({ rows: [pay({ amountCents: 20000, splitCents: 50000, leadId: 'oak' })], roster: [{ id: 'marco', name: 'Marco' }], subId: 'marco', name: 'Marco', cents: 50000, date: '2026-12-10', owedCents: 0 }));
 
 const EI = require('../docs/pro/js/expense-import-logic.js'), halves = [30000, 20000].map((c, i) => pay({ id: 's' + i, amountCents: c, splitId: 'sp_1', splitCents: 50000, date: '2026-12-10', leadId: 'l' + i }));
-const look = (rows) => EI.classify([{ line: 2, date: '2026-12-10', vendor: 'Marco', entryType: 'cost', amountCents: 50000, taxCents: 0, category: 'subcontractor', paidFrom: 'other', receiptUrl: '', supplier: '', note: '', job: '', errors: [] }], { ledger: rows.map((e) => EI.ledgerRow(e.id, e, (d) => d)), leads: [] })[0];
+const look = (rows) => EI.classify([Object.assign(Object.fromEntries(Object.keys(EI.LIMIT).map((k) => [k, ''])), { line: 2, date: '2026-12-10', vendor: 'Marco', entryType: 'cost', costType: '', job: 'overhead', cents: 50000, taxCents: 0, category: 'subcontractor', paidFrom: 'other', errors: [] })], { ledger: rows.map((e) => EI.ledgerRow(e.id, e, (d) => d)), leads: [] })[0];
 ok('a bank line for the whole payment finds its parts, instead of adding it again', look(halves).matched === true && !look(halves.map((e) => Object.assign({}, e, { splitCents: 0 }))).matched, look(halves));
 
 console.log('J. where it is, and where it is not');
