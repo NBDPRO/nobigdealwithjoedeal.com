@@ -304,17 +304,18 @@
     if (key && key !== laneKeyOf(lead, subs)) {
       var cf = crewFieldsFor(key, subs, c.legacyNames);
       if (!cf) return { ok: false, message: 'That crew is not on the roster.' };
-      if (cf.subId && PL().insuranceEnded(subOfLane(key, subs), c.today)) return { ok: false, message: PL().LAPSED };
       fields.subId = cf.subId;
       fields.crew = cf.crew;
     }
     if (!Object.keys(fields).length) return { ok: false, message: '', noop: true };
 
     var after = Object.assign({}, lead, fields);
+    var stop = PL().insuranceStop(subOfLane(laneKeyOf(after, subs), subs), lead, fields, c.today);
+    if (stop) return { ok: false, message: stop };
     return { ok: true, fields: fields, range: rangeOf(after), warnings: warningsFor(after, c) };
   }
 
-  /** Every reason to look twice at `lead` as it stands. Only a new pick of a sub whose insurance ended is refused (planMove). */
+  /** Every reason to look twice at `lead` as it stands. A new pick or a new day the sub's insurance doesn't cover is refused (planMove). */
   function warningsFor(lead, ctx) {
     var c = ctx || {};
     var subs = c.subs || [];
@@ -338,7 +339,7 @@
     if (sub) {
       var cert = PL().certStatus(sub, r.start);
       if (PL().insuranceEnded(sub, today)) out.push(PL().LAPSED);
-      else if (cert.state === 'expired') out.push(cert.label + ' — get a current certificate before they work.');
+      else if (cert.state === 'expired') out.push(PL().ENDS_FIRST);
       else if (cert.state === 'none') out.push(sub.name + ' has no insurance certificate on file.');
       else if (cert.state === 'soon') out.push(cert.label + '.');
     }
@@ -860,13 +861,14 @@
     // keep a set length (minutes) when the day and start did not change
     if (str(l.scheduledDurationMin) && date === str(l.scheduledDate) && start === str(l.scheduledStart) && Number(days) === 1) fields.scheduledDurationMin = l.scheduledDurationMin;
     if (crew !== laneKeyOf(l, DATA.subs)) {
-      if (PL().insuranceEnded(subOfLane(crew, DATA.subs), todayYmd())) { if (msg) msg.textContent = PL().LAPSED; return; }
       var cf = crewFieldsFor(crew, DATA.subs, ctx().legacyNames);
       if (cf) { fields.subId = cf.subId; fields.crew = cf.crew; }
     }
     var chk = SW().check(fields);
     if (!chk.ok) { if (msg) msg.textContent = (SW().ERRORS && SW().ERRORS[chk.error]) || 'Check the date and time.'; return; }
     var after = Object.assign({}, l, fields);
+    var stop = PL().insuranceStop(subOfLane(laneKeyOf(after, DATA.subs), DATA.subs), l, fields, todayYmd());
+    if (stop) { if (msg) msg.textContent = stop; return; }
     var plan = { fields: fields, range: rangeOf(after), warnings: warningsFor(after, ctx()) };
     var prev = previous(l, fields);
     saving[id] = true;

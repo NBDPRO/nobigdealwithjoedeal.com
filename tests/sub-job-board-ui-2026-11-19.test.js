@@ -65,7 +65,7 @@ function makeEnv(opts) {
   sb.window = sb;
   sb.addEventListener = (t, fn) => { (winL[t] = winL[t] || []).push(fn); };
   vm.createContext(sb);
-  (o.hours ? ['sub-payments-logic.js', 'sub-job-board-logic.js', 'production-logic.js', 'labor-hours-logic.js', 'job-hours-logic.js', 'sub-job-board.js'] : ['sub-payments-logic.js', 'sub-job-board-logic.js', 'production-logic.js', 'sub-job-board.js']).forEach((f) => {
+  (o.hours ? ['sub-payments-logic.js', 'sub-job-board-logic.js', 'schedule-window.js', 'production-logic.js', 'labor-hours-logic.js', 'job-hours-logic.js', 'sub-job-board.js'] : ['sub-payments-logic.js', 'sub-job-board-logic.js', 'schedule-window.js', 'production-logic.js', 'sub-job-board.js']).forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
   });
   const fire = (t) => (winL[t] || []).forEach((fn) => fn({}));

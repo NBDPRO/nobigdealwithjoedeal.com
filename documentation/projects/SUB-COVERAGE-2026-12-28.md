@@ -37,3 +37,8 @@ certificate on file that ended before today (workers' comp is skipped for an exe
 on the customer page, the customer form, Plan Jobs, the Crew Calendar or the Sub job board, and can't be sent the job
 sheet. No certificate on file, or one that ends before the job's day but not yet, still only warns. The sub already on a
 job stays on it, with the warning. Suite: `tests/ended-insurance-2026-12-31.test.js`.
+
+Same day, from the compliance check: the stop also covers work days (`insuranceStop` in `production-logic.js`). A sub
+whose insurance has ended, or ends before the job's last day, can't be picked for those days, and the job can't be set or
+moved to them: customer form, customer page, job schedule box, stage sheet, Plan Jobs, Crew Calendar, Sub job board and
+the rain day push (which moves the other jobs). Clearing the day, taking the sub off and finished jobs always go through.

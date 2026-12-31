@@ -387,6 +387,9 @@ window.saveEvent = async function() {
     if (sEl && sEl.checked && window.NBDLeadEvents && typeof window.NBDLeadEvents.scheduleFields === 'function') {
       const sf = window.NBDLeadEvents.scheduleFields(when, endV || null);
       if (!sf) { _taskNotify('Pick a date and time', 'warning'); return; }
+      const PR = window.NBDProduction;   // the sub on the job has to be insured to its last day (2026-12-31)
+      const no = PR && typeof PR.dateRefusal === 'function' ? await PR.dateRefusal(window._currentLead || window._leadDoc, sf) : '';
+      if (no) { _taskNotify(no, 'error'); return; }
       const sync = await _taskSettle(window.updateDoc(window.doc(window.db, 'leads', window._customerId), Object.assign({}, sf, { updatedAt: window.serverTimestamp() })));
       [window._currentLead, window._leadDoc].forEach((o, i, arr) => { if (o && arr.indexOf(o) === i) Object.assign(o, sf); });
       window.closeEventModal();

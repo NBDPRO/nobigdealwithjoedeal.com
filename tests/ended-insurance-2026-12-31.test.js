@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * tests/ended-insurance-2026-12-31.test.js: a sub whose insurance has ended can't be picked for a job or sent the job
- * sheet (Joe, 2026-12-31). No certificate on file still only warns, and a sub already on the job stays on it.
+ * sheet (Joe, 2026-12-31), nor given work days the insurance doesn't cover (Lincoln, the same day). No certificate on file still
+ * only warns, a sub already on the job stays on it, and a finished job is left alone.
  *
  * Behaviour, not source shape: the real production-logic.js, production.js run in a vm
  * against a tiny fake page and a fake Firestore. Every name is made up. The Crew Calendar's half is in
@@ -62,6 +63,15 @@ const optionOf = (html, id) => (html.match(new RegExp('<option value="' + id + '
   ok('junk dates never read as ended', !PL.insuranceEnded({ insuranceExpiry: 'soon', wcExpiry: 7 }, T));
   ok('the words are Lincoln\'s', PL.LAPSED === 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.');
   ok('the warning list says it once; no certificate still only asks for one', PL.subWarnings(SUBS[3], null, [], 'x', T).join() === '⚠ ' + PL.LAPSED && /ask Paperless Crew for one/.test(PL.subWarnings(SUBS[2], null, [], 'x', T).join()));
+  const stop = (id, l, f) => PL.insuranceStop(SUBS.find((s) => s.id === id) || { insuranceExpiry: day(5), wcExpiry: day(90) }, l, f, T);
+  const onIt = { subId: 'x', stage: 'crew_scheduled', scheduledDate: day(2) };
+  ok('a job that runs past the insurance is refused in Lincoln\'s words, on a pick or a new day, first day or last', stop('x', { stage: 'crew_scheduled', scheduledDate: day(6) }, { subId: 'x' }) === PL.ENDS_FIRST && stop('x', onIt, { scheduledDate: day(6) }) === PL.ENDS_FIRST
+    && stop('x', onIt, { scheduledDate: day(4), scheduledEndDate: day(6) }) === PL.ENDS_FIRST && PL.ENDS_FIRST === 'Sub insurance ends before this job is finished. Put a current certificate on file or pick another sub before scheduling.');
+  ok('a job done by the day it ends is fine, and so is one with no certificate on file', stop('x', onIt, { scheduledDate: day(5) }) === '' && stop('none', onIt, { scheduledDate: day(50) }) === '');
+  ok('ended insurance: no new day, no new week', stop('gl', onIt, { scheduledDate: day(3) }) === PL.LAPSED && stop('wc', onIt, { scheduledDate: '', scheduledWeek: '2030-01-07' }) === PL.LAPSED);
+  ok('...but clearing the day, a save that moves nothing, a finished job and a lost one all go through', ['', null].every((v) => stop('gl', onIt, { scheduledDate: v }) === '') && stop('gl', onIt, { scheduledDate: day(2), scheduledEndDate: null }) === ''
+    && stop('gl', Object.assign({}, onIt, { stage: 'install_complete' }), { scheduledDate: day(-2) }) === '' && stop('gl', Object.assign({}, onIt, { _stageKey: 'closed' }), { scheduledDate: day(-2) }) === '' && stop('gl', Object.assign({}, onIt, { stage: 'lost' }), { scheduledDate: day(3) }) === '');
+  ok('a finished job that goes back to work is asked again', stop('gl', Object.assign({}, onIt, { stage: 'closed', _stageKey: 'closed' }), { stage: 'warranty_scheduled', scheduledDate: day(3) }) === PL.LAPSED);
   ok('the strip says it for workers\' comp too', PL.stripSteps({}, [], SUBS[4], T).find((s) => s.key === 'sub').warn === '⚠ Insurance ended');
 
   console.log('2. the sub picker');
@@ -91,8 +101,20 @@ const optionOf = (html, id) => (html.match(new RegExp('<option value="' + id + '
 
   console.log('4. the other places a sub is picked');
   const pl = read('schedule-planner.js'), crm = read('crm-leads.js');
-  ok('Plan Jobs asks before it writes', pl.indexOf('window.NBDProduction.subRefusal(subPatch.subId, leadNow)') > 0 && pl.indexOf('window.NBDProduction.subRefusal(subPatch.subId, leadNow)') < pl.indexOf("await window.updateDoc(window.doc(window.db, 'leads', id), out.fields)"));
+  const before = (src, a, b) => src.indexOf(a) > 0 && src.indexOf(a) < src.indexOf(b, src.indexOf(a));
+  ok('Plan Jobs asks before it writes, about the sub already on the job too', before(pl, 'window.NBDProduction.subRefusal(subId, leadNow, out.fields)', "await window.updateDoc(window.doc(window.db, 'leads', id), out.fields)") && pl.includes("'subId' in subPatch ? subPatch.subId : leadNow && leadNow.subId"));
+  ok('the customer page form, the job schedule box and the stage sheet ask before they save', before(read('customer-edit-modal.js'), '_PR.dateRefusal(', 'window.updateDoc(') && before(read('customer-tasks-ui.js'), 'PR.dateRefusal(', 'window.updateDoc(') && before(read('stage-gate-sheet.js'), 'PR.dateRefusal(', 'await o.save(res.patch)'));
+  const q = page({ leads: [{ id: 'r1', subId: 'gl', stage: 'crew_scheduled', scheduledDate: day(2) }] });
+  ok('those screens get the answer for the sub on the job, once the roster is in; no sub on it is never stopped', await q.sb.NBDProduction.dateRefusal({ subId: 'gl', stage: 'crew_scheduled', scheduledDate: day(2) }, { scheduledDate: day(3) }) === PL.LAPSED && await q.sb.NBDProduction.dateRefusal({}, { scheduledDate: day(3) }) === '');
   ok('the customer form asks before it saves', crm.indexOf('window.NBDProduction.subRefusal(_subEl.value') > 0 && crm.indexOf('window.NBDProduction.subRefusal(_subEl.value') < crm.indexOf('saveLead._inFlight = true'));
+
+
+  console.log('5. a rain day');
+  const rl = [{ id: 'a', lastName: 'Covered', subId: 'good', stage: 'crew_scheduled', scheduledDate: day(1) }, { id: 'b', lastName: 'Ended', subId: 'gl', stage: 'crew_scheduled', scheduledDate: day(1) }];
+  const rp = page({ leads: rl, ids: ['prRainSheet'] }); rp.sb.document.body = { appendChild() {} }; await rp.sb.NBDProduction.loadSubs();
+  rp.els.prRainSheet.remove = () => {}; rp.sb.NBDProduction.openRainPush('a'); await tick();
+  const sheet = (rp.els.x && rp.els.x.innerHTML) || rp.els.prRainSheet.innerHTML;
+  ok('it moves the covered job only, and says why the other stays', /Move 1 job</.test(sheet) && (sheet.match(/Not moved\. Sub insurance has ended/g) || []).length === 1, sheet.slice(0, 900));
 
   console.log(passed + ' passed, ' + fails.length + ' failed');
   if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

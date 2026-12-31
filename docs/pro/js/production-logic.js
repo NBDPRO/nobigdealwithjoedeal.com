@@ -193,13 +193,33 @@
     return { state: 'ok', days, label: 'Insured through ' + shortDate(exp) };
   }
 
-  // Joe's rule (2026-12-31): a sub whose insurance has ended gets no new job and no job sheet. Lincoln's words. No
-  // certificate on file still only warns, and a sub already on the job stays on it.
+  // Joe's rule (2026-12-31): a sub whose insurance has ended gets no new job, no job sheet and no new work day, and
+  // none past the day the insurance ends. Lincoln's words. No certificate on file still only warns, a sub already on
+  // the job stays on it, and a finished job is left alone.
   const LAPSED = 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.';
+  const ENDS_FIRST = 'Sub insurance ends before this job is finished. Put a current certificate on file or pick another sub before scheduling.';
+  const WORK_DONE = ['install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment', 'collections', 'closed', 'warranty_repaired'];
+  const insuranceDates = (sub) => {
+    const s = sub || {};
+    return [str(s.insuranceExpiry) || str(s.glExpiry), s.wcExempt === true ? '' : str(s.wcExpiry)].filter((d) => /^\d{4}-\d\d-\d\d$/.test(d));
+  };
   /** true = a liability or workers' comp certificate on file ended before today. insuranceExpiry is the date typed last. */
   function insuranceEnded(sub, todayYmd) {
-    const s = sub || {};
-    return [str(s.insuranceExpiry) || str(s.glExpiry), s.wcExempt === true ? '' : str(s.wcExpiry)].some((d) => /^\d{4}-\d\d-\d\d$/.test(d) && d < todayYmd);
+    return insuranceDates(sub).some((d) => d < todayYmd);
+  }
+  /**
+   * Why `fields` can't be saved on `lead` with `sub` on the job, or ''. Asked only when they put this sub on it or set
+   * or move its work days (a week plan counts from its Monday); clearing the days or the sub is always fine.
+   */
+  function insuranceStop(sub, lead, fields, todayYmd) {
+    const b = lead || {}, f = fields || {}, a = Object.assign({}, b, f);
+    if ('stage' in f) { delete a._stageKey; delete a._stageRole; }
+    if (!sub || WORK_DONE.indexOf(stageOf(a)) !== -1 || isLostLead(a)) return '';
+    const r = jobRange(a), end = r ? r.end : (W().mondayOf(str(a.scheduledWeek)) || '');
+    const days = (l) => [l.scheduledDate, l.scheduledEndDate, l.scheduledWeek].map(str).join('|');
+    if (str(a.subId) === str(b.subId) && !(end && days(a) !== days(b))) return '';
+    if (insuranceEnded(sub, todayYmd)) return LAPSED;
+    return end && insuranceDates(sub).some((d) => d < end) ? ENDS_FIRST : '';
   }
 
   /** Lead fields for a picked sub (or none). `crew` keeps the name every older reader shows. */
@@ -230,7 +250,7 @@
     const on = (range && range.start) || todayYmd;
     const c = certStatus(sub, on);
     if (insuranceEnded(sub, todayYmd)) out.push('⚠ ' + LAPSED);
-    else if (c.state === 'expired') out.push('⚠ ' + c.label + (range ? ' — before this job starts' : '') + '. Get a current certificate before they work.');
+    else if (range && insuranceDates(sub).some((d) => d < range.end)) out.push('⚠ ' + ENDS_FIRST);
     else if (c.state === 'none') out.push('⚠ ' + c.label + ' — ask ' + sub.name + ' for one.');
     else if (c.state === 'soon') out.push(c.label + '.');
     const hits = subConflicts(leads, sub.id, range, excludeLeadId);
@@ -645,7 +665,7 @@
 
   const api = {
     COMMITTED, JOB_STAGES, TRADES, STORES, ORDER_STATUS, AFTER_CHECKLIST, STRIP_FIRST_HOUR, STRIP_LAST_HOUR,
-    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, LAPSED, insuranceEnded, subFieldsFor, subConflicts, subWarnings, crewMigration,
+    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, LAPSED, ENDS_FIRST, insuranceEnded, insuranceStop, subFieldsFor, subConflicts, subWarnings, crewMigration,
     permitState, permitPatch, orderItemsFromList, hdSkusForLead, cleanOrder, deliveryWarning, summarizeOrders,
     stripSteps, jobSheet, addWorkingDays, rainPushPlan, showAfterChecklist, finalPhotosWarning,
     crewEmailFields, reminderText, tomorrowInstalls, needsWeek, busyStrip,

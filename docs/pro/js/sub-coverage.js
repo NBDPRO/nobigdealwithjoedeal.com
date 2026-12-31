@@ -194,7 +194,7 @@
       return head + (list.length ? '<ul class="scv-list"><li>' + list.join('</li><li>') + '</li></ul>' : '<div class="spw-sub">Nothing set, so no sub is checked. If a program or your insurer asks for a limit or a name on the policy, put it here.</div>') +
         (said ? '<div class="spw-sub" role="status">' + esc(said) + '</div>' : '') + (canWrite() ? '<button type="button" class="spw-btn" data-scv-act="edit">' + (list.length ? 'Change' : 'Set it up') + '</button>' : '') + '</div>';
     }
-    return head + '<p class="spw-hint">Copy these from the agreement that asks for them. A sub who falls short gets a warning on the job. Nothing is blocked and nobody is messaged.</p>' +
+    return head + '<p class="spw-hint">Copy these from the agreement that asks for them. A sub who falls short gets a warning on the job. These coverage checks only warn. Ended insurance is stopped separately. Nobody is messaged.</p>' +
       field('Liability limit, each occurrence', '<input class="spw-in" id="scvAskLimit" inputmode="decimal" autocomplete="off" maxlength="16" value="' + esc(amount(ask.glLimitCents)) + '">') +
       field('Who must be named on the policy, one on each line', '<textarea class="spw-in spw-ta" id="scvAskNamed" rows="3" maxlength="330">' + esc(ask.named.join('\n')) + '</textarea>') +
       check('id="scvAskWaiver"', 'Ask for a waiver of subrogation', ask.waiver, '') + check('id="scvAskWc"', "Ask every sub for workers' comp, exempt or not", ask.workersComp, '') +

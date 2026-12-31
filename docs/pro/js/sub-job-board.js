@@ -195,6 +195,9 @@
     const row = LG().rowsFor(input()).rows.find((r) => r.leadId === leadId) || {};
     const ended = !none && row.phase !== 'finished' && PL().insuranceEnded(S.roster.find((s) => s.id === subId), today());
     if (ended && subId !== ((S.subJobs[leadId] || {}).subId || row.subId)) { say(form, PL().LAPSED); return; }
+    const onJob = leadById(leadId), stop = !none && row.phase !== 'finished' && onJob
+      ? PL().insuranceStop(S.roster.find((s) => s.id === subId), Object.assign({}, onJob, { subId: (S.subJobs[leadId] || {}).subId || row.subId || null }), { subId }, today()) : '';
+    if (stop) { say(form, stop); return; }
     if (qty != null && !(qty >= 0 && qty <= 100000)) { say(form, 'Quantity must be a number from 0 to 100,000.'); return; }
     if (rateCents > 9999999 || agreedCents > 99999999) { say(form, 'That amount is over the limit. Check the dollars.'); return; }
     const d = { noSubNeeded: none, updatedAt: w.serverTimestamp(), updatedBy: uid() };
