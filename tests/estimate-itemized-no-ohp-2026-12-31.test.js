@@ -32,7 +32,7 @@ function builder(mode) {
 const META = { customer: { name: 'Pat Sample', address: '100 Example St, Dayton, OH 45402' }, estimate: { number: 'T-1', date: '2026-12-31' } };
 const cents = (s) => Math.round(Number(String(s).replace(/[$,]/g, '')) * 100);
 const lastMoney = (s) => { const m = s.match(/\$[\d,.]+/g); return m ? cents(m[m.length - 1]) : null; };
-const read = (html) => {
+const paper = (html) => {
   const doc = K.parseTags(html);
   const rows = doc.$$('tr').map((r) => r.text.replace(/\s+/g, ' ').trim());
   const of = (label) => { const r = rows.find((x) => x.indexOf(label) === 0); return r ? lastMoney(r) : null; };
@@ -46,11 +46,11 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 {
   const b = builder('cash');
   b.V2.addCustomLine({ desc: 'Two new windows', amount: '3400' });
-  const p = read(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
+  const p = paper(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
   ok('a flat-price estimate says nothing about overhead or profit', !ROWS.test(p.text), p.text.match(ROWS));
   ok('…and still adds up', p.of('Line Item Total') === 340000 && p.of('Subtotal') === 340000 && p.of('ESTIMATE TOTAL') === 340000);
   b.V2.setJobMode('insurance');
-  const i = read(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
+  const i = paper(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
   ok('priced as an insurance job it claims no 10% it never charged', !/Overhead \(|Profit \(|calculated at/.test(i.text), i.text.match(/.{20}Overhead.{40}/));
 }
 // ── a catalog job, with overhead and profit in its price ───────────────────
@@ -58,7 +58,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   const b = builder('cash');
   b.V2.loadPreset('small-repair');
   const e = b.est(), before = JSON.stringify(e);
-  const p = read(b.EF.formatEstimate(e, 'insurance-scope', META).html);
+  const p = paper(b.EF.formatEstimate(e, 'insurance-scope', META).html);
   ok('control: this estimate does carry overhead and profit', e.overhead > 0 && e.profit > 0);
   ok('a cash copy prints no overhead or profit row, and no sentence', !ROWS.test(p.text), p.text.match(ROWS));
   ok('its lines add up to the same Subtotal, to the cent', p.lines.length > 1 && sum(p.lines) === Math.round(e.subtotal * 100)
@@ -67,7 +67,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   ok('the estimate itself is not changed by printing it', JSON.stringify(e) === before);
 
   b.V2.addCustomLine({ desc: 'Haul away', amount: '75' });
-  const f = read(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
+  const f = paper(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
   ok('a flat price beside them prints as typed, and the lines still foot', f.lines.indexOf(7500) !== -1 && sum(f.lines) === f.of('Subtotal'), [f.lines, f.of('Subtotal')]);
 
   const scope = b.EF.formatEstimate(Object.assign({}, e, { mode: 'insurance' }), 'insurance-scope', META).html;

@@ -355,6 +355,7 @@
   // lines still add up to the same Subtotal (2026-12-31). A flat price stays as typed.
   function _ohpInLines(estimate, markup) {
     const R = window.NBDCustomerEstimateRows;
+    if (!R || !R.spreadCents) return null;   // cannot spread it: the caller keeps the two rows, so the page still adds up
     const c = (v) => Math.round((Number(v) || 0) * 100);
     const lines = estimate.lines || [], base = lines.map(l => c(lineRetailTotal(l, markup)));
     const open = lines.map((l, i) => i).filter(i => !isIncludedRow(lines[i], markup));
@@ -903,8 +904,11 @@
     // The Overhead and Profit rows are for an insurance scope (2026-12-31). A homeowner's copy carries them in the
     // line prices, and an estimate of flat prices only has none: it printed "Overhead (10%)" beside a dash.
     const hasOhp = estimate.overhead != null || estimate.profit != null;
+    let ohpCarried = !insurance && !claimVersion;
     if (!insurance && !claimVersion && !byPackage && (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0) > 0) {
-      estimate = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
+      const carried = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
+      ohpCarried = !!carried;
+      estimate = carried || estimate;
     }
     const groups = groupByCategory(estimate.lines || []);
     // No forced Overhead & Profit line (2026-12-17): an estimate that carries
@@ -913,7 +917,7 @@
     // "(before O&P)" and no "calculated at" sentence. Every other estimate
     // prints them exactly as before (an unset rate still reads 10%).
     const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
-    const showOhp = (insurance || claimVersion) && hasOhp && !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
+    const showOhp = !ohpCarried && hasOhp && !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),

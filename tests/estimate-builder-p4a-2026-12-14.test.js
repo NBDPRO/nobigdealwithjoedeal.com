@@ -215,7 +215,8 @@ function runDeepLink(search) {
     V2.setJobMode('cash');
     ok('a fresh estimate leaves O&P at the shop default (null) and sales tax on', st().ohpOn === null && st().noSalesTax === false);
     ok('a blank description is refused', V2.addCustomLine({ desc: '  ', amount: '100' }) === false && st().passThru.length === 0);
-    ok('a zero or bad price is refused', V2.addCustomLine({ desc: 'X', amount: '0' }) === false && V2.addCustomLine({ desc: 'X', amount: 'abc' }) === false);
+    // A plain line may be $0 since 2026-12-31 (it prints "Included"); an add-on still needs a price.
+    ok('a missing, negative or bad price is refused', ['', '-5', 'abc'].every((amount) => V2.addCustomLine({ desc: 'X', amount }) === false) && V2.addCustomLine({ desc: 'X', amount: '0', optional: true }) === false && st().passThru.length === 0);
     ok('a custom line is added', V2.addCustomLine({ desc: 'Remove and replace damaged decking at the garage leak', amount: '650' }) === true);
     V2.addCustomLine({ desc: 'Underlayment and shingles over the repair', amount: '$480.00' });
     V2.addCustomLine({ desc: 'Seal and flash the wall joint', amount: '220.10' });
