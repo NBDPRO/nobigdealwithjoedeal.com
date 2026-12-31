@@ -577,6 +577,8 @@
         if (!PL) throw new Error('Scheduling is still loading — try again.');
         const out = PL.fieldsFor({ date: $('prDate').value, start: $('prTime').value, days: $('prDays').value, week: $('prWeek').value });
         if (!out.ok) { msg(out.message); return; }
+        const no = await dateRefusal(l, out.fields);
+        if (no) { msg(no); return; }
         await patchLead(out.fields);
         _cp.open = null; toast('Start saved ✓', 'success'); renderPanel();
         return;

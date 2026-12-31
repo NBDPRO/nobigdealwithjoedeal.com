@@ -89,6 +89,14 @@ const optionOf = (html, id) => (html.match(new RegExp('<option value="' + id + '
   ok('Save sub writes nothing and says why', c.calls.update.length === 0 && c.els.prMsg.textContent === PL.LAPSED, JSON.stringify([c.calls.update, c.els.prMsg.textContent]));
   c.els.prSubSel.value = 'none'; await c.press('save-sub');
   ok('control: a sub with no certificate still saves', c.calls.update.length === 1 && c.calls.update[0][1].subId === 'none');
+  // Lincoln's second look, the same day: this panel's own Save start wrote the new days unasked.
+  const start = async (subId, from, days) => { const x = await customer({ subId, crew: 'Any Crew' }); Object.assign(x.els, { prDate: { value: from }, prTime: { value: '' }, prDays: { value: days }, prWeek: { value: '' } }); await x.press('save-start'); return x; };
+  let st = await start('gl', day(5), '2');
+  ok('Save start: ended insurance writes nothing and says why', st.calls.update.length === 0 && st.els.prMsg.textContent === PL.LAPSED, JSON.stringify([st.calls.update, st.els.prMsg.textContent]));
+  st = await start('today', day(5), '2');
+  ok('Save start: insurance that ends before the last day is refused too', st.calls.update.length === 0 && st.els.prMsg.textContent === PL.ENDS_FIRST, JSON.stringify([st.calls.update, st.els.prMsg.textContent]));
+  st = await start('good', day(5), '2');
+  ok('control: an insured sub gets the new days', st.calls.update.length === 1 && st.calls.update[0][1].scheduledDate === day(5), JSON.stringify(st.calls.update));
   await c.press('sheet');
   ok('control: that sub still gets the Send button', /data-pr-action="send-sheet"/.test(c.els.productionPanel.innerHTML));
   c = await customer({ subId: 'gl', crew: 'Lapsed Crew' });
@@ -106,7 +114,7 @@ const optionOf = (html, id) => (html.match(new RegExp('<option value="' + id + '
   ok('the customer page form, the job schedule box and the stage sheet ask before they save', before(read('customer-edit-modal.js'), '_PR.dateRefusal(', 'window.updateDoc(') && before(read('customer-tasks-ui.js'), 'PR.dateRefusal(', 'window.updateDoc(') && before(read('stage-gate-sheet.js'), 'PR.dateRefusal(', 'await o.save(res.patch)'));
   const q = page({ leads: [{ id: 'r1', subId: 'gl', stage: 'crew_scheduled', scheduledDate: day(2) }] });
   ok('those screens get the answer for the sub on the job, once the roster is in; no sub on it is never stopped', await q.sb.NBDProduction.dateRefusal({ subId: 'gl', stage: 'crew_scheduled', scheduledDate: day(2) }, { scheduledDate: day(3) }) === PL.LAPSED && await q.sb.NBDProduction.dateRefusal({}, { scheduledDate: day(3) }) === '');
-  ok('the customer form asks before it saves', crm.indexOf('window.NBDProduction.subRefusal(_subEl.value') > 0 && crm.indexOf('window.NBDProduction.subRefusal(_subEl.value') < crm.indexOf('saveLead._inFlight = true'));
+  ok('the customer form asks before it saves', crm.indexOf('window.NBDProduction.subRefusal(_subEl.dataset.prLoaded') > 0 && crm.indexOf('window.NBDProduction.subRefusal(_subEl.dataset.prLoaded') < crm.indexOf('saveLead._inFlight = true'));
 
 
   console.log('5. a rain day');

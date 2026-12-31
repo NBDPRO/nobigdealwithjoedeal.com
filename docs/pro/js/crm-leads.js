@@ -406,8 +406,10 @@ async function saveLead(){
   if (_schedWinErr) { showFormError(_schedWinErr, document.getElementById('lSchedStart')); return; }
   // A sub whose insurance has ended, or ends before the job does, can't be picked or given these days (2026-12-31).
   const _subEl = document.getElementById('lSubId');
+  const _onLead = (window._leads || []).find((l) => l && l.id === document.getElementById('lEditId')?.value);
   const _subNo = _subEl && window.NBDProduction && typeof window.NBDProduction.subRefusal === 'function'
-    ? window.NBDProduction.subRefusal(_subEl.value, (window._leads || []).find((l) => l && l.id === document.getElementById('lEditId')?.value),
+    // A picker that never filled saves the sub already on the job, so that one is asked about.
+    ? window.NBDProduction.subRefusal(_subEl.dataset.prLoaded === '1' ? _subEl.value : _onLead && _onLead.subId, _onLead,
       Object.assign({ stage: document.getElementById('lStage')?.value || '' , scheduledDate: document.getElementById('lScheduledDate')?.value || '' }, _schedWinUI ? _schedWinUI.read('l') : {}, _weekPatch)) : '';
   if (_subNo) { showFormError(_subNo, _subEl); return; }
 
