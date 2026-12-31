@@ -242,10 +242,10 @@ function intakeNoteLines(data) {
 // What a typed address is missing (J-135 A10, 2026-12-30): the forms ask for a
 // "Street address" and take one with no city, state or ZIP. Nothing is guessed
 // or rewritten; the card just says what to ask for. A ZIP settles city and state.
-const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?\s*(?:,?\s*(?:USA|United States))?$/i;
+const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?[\s,;.]*(?:U\.?S\.?A?|United States)?[\s;.]*$/i;
 function addressNote(address) {
   const a = String(address || '').trim();
-  const two = /\b(\d{5})(?:-\d{4})?,\s*(\d{5})(?:-\d{4})?$/.exec(a);
+  const two = /\b(\d{5})(?:-\d{4})?\.?(?:,?\s*(?:USA?|U\.S\.A?|United States)\.?)?,\s*(\d{5})(?:-\d{4})?$/i.exec(a);
   if (two && two[1] !== two[2]) return '⚠ Two ZIP codes given. Ask which one is right';
   if (!a || ADDRESS_ZIP.test(a) || /^\d{5}$/.test(a)) return '';
   const missing = [];

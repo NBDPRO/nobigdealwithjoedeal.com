@@ -36,6 +36,10 @@
   const NAMES = { OH: 'Ohio', KY: 'Kentucky' };
   const CONFLICT = 'The state and ZIP on this property do not agree. Check the property address before using this clock.';
 
+  // The ZIPs that end an address, past a country name or a final period:
+  // "Florence OH 41042, USA" (Lincoln, 2026-12-30). A house number is never at the end.
+  const ZIP_END = /(?:(?:^|[\s,;.])\d{5}(?:-\d{4})?(?=[\s,;.]|$)(?:[\s,;.]|U\.?S\.?A?\b|United States)*)+$/i;
+
   /**
    * The property's state and where it was read: { state, fromZip, conflict }.
    * The saved state, the state written in the address and the ZIP must all agree. A
@@ -51,10 +55,8 @@
     });
     const comma = /,\s*(OH|KY|Ohio|Kentucky)\b/i.exec(a);
     const written = (typeof J.stateFromAddress === 'function' && J.stateFromAddress(a)) || (comma ? (/^k/i.test(comma[1]) ? 'KY' : 'OH') : '');
-    const zips = [l.zip || l.zipCode, (/(?:^|[\s,])(\d{5}(?:-\d{4})?)\s*$/.exec(a) || [])[1]].map(function (v) {
-      const m = /^\s*(\d{5})(?:-\d{4})?\s*$/.exec(String(v || ''));
-      return m && typeof J.stateFromZip === 'function' ? { state: J.stateFromZip(m[1]) } : null;
-    }).filter(Boolean);
+    const ends = [String(l.zip || ''), String(l.zipCode || ''), a].map(function (v) { return (ZIP_END.exec(v) || [''])[0]; }).join(' ');
+    const zips = typeof J.stateFromZip !== 'function' ? [] : (ends.match(/\b\d{5}\b/g) || []).map(function (z) { return { state: J.stateFromZip(z) }; });
     const said = saved.concat(written).filter(Boolean);
     const state = said[0] || (zips[0] && zips[0].state) || '';
     // stateFromZip knows every Ohio and Kentucky ZIP, so '' beside either one is a disagreement too.
