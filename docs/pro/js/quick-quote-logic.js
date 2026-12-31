@@ -318,10 +318,13 @@
   }
   // The same question for a whole quote: only over $25,000, counting an option.
   function _overProblem(o, total, withOpt) { return (o.hasOption ? withOpt : total) > LINK_CHECK_OVER_CENTS ? _stateProblem(o) : ''; }
-  // The rate depends on the state, so while the two disagree a quote prints no
+  // The rate depends on the state, so while it is not clear a quote prints no
   // tax figure, and its totals are before tax (Joe, 2026-12-31). The typed rate
   // is saved, and prints once the address is corrected.
-  var TAX_WARNING = 'This job is over $25,000 and its address, state and ZIP don\u2019t agree on the state, so sales tax prints as to be confirmed. Correct them on the customer\u2019s record.';
+  function _taxWarning(problem) {
+    return 'This job is over $25,000 and its address' + (problem === 'none' ? ' has no state, so sales tax prints as to be confirmed. Add the state, like OH or KY,'
+      : ', state and ZIP don\u2019t agree on the state, so sales tax prints as to be confirmed. Correct them') + ' on the customer\u2019s record.';
+  }
   var TAX_TO_CONFIRM = 'Sales tax: to be confirmed once the address is fixed';
   function _withoutTax(t) {
     return Object.assign({}, t, { taxNote: TAX_TO_CONFIRM, baseTaxCents: 0, baseTotalCents: t.baseSubtotalCents,
@@ -606,7 +609,7 @@
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
       depositConfig: q.depositConfig };
     var terms = defaultTerms(job);
-    var taxHeld = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents) === 'mixed';
+    var taxHeld = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents);
     ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
     // An insurance job keeps its own wording whatever was typed: the statute's
@@ -631,7 +634,7 @@
       typedTotals: totals,                              // what is saved, with the typed tax
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : terms.warning ? ' Sales tax prints as to be confirmed until then.' : TAX_WARNING), locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : terms.warning ? ' Sales tax prints as to be confirmed until then.' : _taxWarning(taxHeld)), locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
       kyInsurance: ky,
       insurance: ins,
       feeCap: feeCap,

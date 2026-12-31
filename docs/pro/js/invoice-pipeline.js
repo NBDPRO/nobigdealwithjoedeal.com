@@ -2338,6 +2338,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // re-signs, however it was edited since (review R6-2-2, Jo 2026-10-07;
       // customer-estimate-rows.js signedView — the server drafts do the same).
       const est = _signedViewOf(estSaved);
+      if (est.taxToConfirm === true) throw new Error('No invoice made. ' + window.NBDDepositRule.TAX_SAVE_AGAIN);
       await _lineViewReady(est);
 
       // Build invoice from estimate — invoiceTotalsFromEstimate (above, shared

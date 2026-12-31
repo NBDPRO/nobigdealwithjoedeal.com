@@ -2405,6 +2405,7 @@
     if (state.type === 'contract' || state.type === 'payment_agreement') {
       var held = currentDepositPlan();
       if (held && held.addressHold) return [{ level: 'block', message: held.repNote }];
+      if (state.estimate && state.estimate.taxToConfirm === true) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
     }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];
     var j = legalJurisdiction();
@@ -3980,6 +3981,7 @@
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
     }
+    if (state.type === 'proposal' && _est && _est.taxToConfirm === true) data.taxNote = window.NBDCustomerEstimateRows.taxNote(_est);
     // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
     // saved valid-through date (YYYY-MM-DD), not a second "date + 30".
     if (state.type === 'proposal' && data.validThrough == null && _est && /^\d{4}-\d{2}-\d{2}$/.test(String(_est.validThrough || ''))) {

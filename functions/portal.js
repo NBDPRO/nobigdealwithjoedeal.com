@@ -69,7 +69,7 @@ const PF = require('./portal-files');   // every photo and file the customer ope
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, taxNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -907,6 +907,7 @@ exports.getHomeownerPortalView = onRequest(
     // typed tax in it, so the card shows no amount. The quote itself shows the
     // price before tax (quick-quote-logic.js taxNote).
     const _taxWaits = (e) => {
+      if (e && e.taxToConfirm === true && !hasSignedPrice(e)) return true;   // saved with no tax yet (deposit-rule.js taxWaits)
       if (!e || e.type !== 'quick_quote' || !e.quickQuote || hasSignedPrice(e)) return false;
       const QQ = require('./quick-quote-logic');
       return !!QQ.buildModel(Object.assign(QQ.inputFromRecord(e), { lead })).totals.taxNote;
@@ -3076,6 +3077,7 @@ exports.getEstimateForView = onRequest(
       tiers:       safeTiers,
       // The squares billed and the roof's own size, when the company's minimum applied.
       roofMinNote: minRoofNote(priced) || null,
+      taxNote: taxNote(priced) || null,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see
       // functions/deposit-plan-view.js. Per-SQ docs stamp the selected tier's
       // total, so this is that tier's deposit.
@@ -3198,7 +3200,7 @@ exports.getEstimateForView = onRequest(
     // No amount means none anywhere: not in the lines, the packages or the terms.
     if (safeEstimate.pricePending) {
       Object.assign(safeEstimate, {
-        grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
+        grandTotal: null, total: null, tiers: null, roofMinNote: null, taxNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
         lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });

@@ -41,7 +41,7 @@ t.section('When');
   ok('not at $25,000.00, tax and option counted, and yes a cent over', plain(m(MIXED[0], { taxPct: '10', lines: [{ text: 'New roof', price: '21727.27' }] })) && m(MIXED[0], { options: [], taxPct: '10', lines: [{ text: 'New roof', price: '22727.28' }] }).totals.taxNote === NOTE
     && plain(m(MIXED[0], { options: [], taxPct: '10', lines: [{ text: 'New roof', price: '22727.27' }] })));
   ok('not with tax off: no tax line is added', plain(m(MIXED[0], { taxOn: false })) && !/tax/i.test(text(QQ.renderHtml(m(MIXED[0], { taxOn: false })))));
-  ok('a missing state is as it was', plain(m(lead('1 Test St'))) && m(lead('1 Test St')).terms.kind === 'unclear');
+  ok('no state on file is held the same way', held(m(lead('1 Test St'))) && m(lead('1 Test St')).terms.kind === 'unclear');
 }
 
 t.section('What the customer reads');

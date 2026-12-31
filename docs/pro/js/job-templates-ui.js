@@ -784,7 +784,13 @@
   function resolveCurrent() {
     var JT = engine();
     if (!JT || typeof JT.resolveSelection !== 'function') return null;
-    try { return JT.resolveSelection(buildSelection(), resolveOpts()); }
+    try {
+      var opts = resolveOpts(), res = JT.resolveSelection(buildSelection(), opts);
+      // The picked upgrades can take a job over the limit where its tax waits for the address (createEstimate asks the same).
+      var up = res && !res.taxToConfirm && state.taxOn === true && JT.taxWaits ? upgModel(res) : null;
+      if (!up || !up.pv || !up.pv.applied || !JT.taxWaits(up.pv.payload, opts)) return res;
+      return JT.resolveSelection(buildSelection(), Object.assign(opts, { holdTax: up.pv.payload.taxRate }));
+    }
     catch (e) { console.error('[job-templates-ui] resolveSelection failed:', e); return null; }
   }
 
@@ -3122,7 +3128,8 @@
       if (totals.subtotal != null) totsHtml += '<div class="r"><span>Subtotal</span><span>' + esc(money(totals.subtotal)) + '</span></div>';
       if (totals.tax != null && totals.tax > 0) totsHtml += '<div class="r"><span>Tax</span><span>' + esc(money(totals.tax)) + '</span></div>';
       totsHtml += totalsAdjustmentRow(totals);
-      totsHtml += '<div class="r g"><span>Total</span><span>' + esc(totals.total != null ? money(totals.total) : '—') + '</span></div>';
+      if (res.taxToConfirm) totsHtml += '<div class="r"><span>' + esc(window.NBDCustomerEstimateRows.TAX_TO_CONFIRM) + '</span></div>';
+      totsHtml += '<div class="r g"><span>Total' + (res.taxToConfirm ? ' before sales tax' : '') + '</span><span>' + esc(totals.total != null ? money(totals.total) : '—') + '</span></div>';
     } else {
       totsHtml = '<div class="r g"><span>Total</span><span>—</span></div>';
     }
@@ -4021,7 +4028,9 @@
     var big = lines.reduce(function (b, l) { return l.cents > b.cents ? l : b; }, lines[0]);
     big.cents += targetC - sum;
     if (big.cents <= 0) return null;
-    var rt = state.lastResolved && state.lastResolved.totals ? Number(state.lastResolved.totals.taxRate) : 0;
+    // Tax held for the address: the quote gets the rate, and holds the tax itself (quick-quote-logic.js).
+    var held = Number((state.lastResolved || {}).heldTaxRate) || 0;
+    var rt = held || (state.lastResolved && state.lastResolved.totals ? Number(state.lastResolved.totals.taxRate) : 0);
     var intro = state.selected.map(function (tid) {
       var tpl = printedTpl(tid, state.lastResolved);
       return tpl && tpl.description ? String(tpl.description) : '';
@@ -4035,8 +4044,8 @@
       quickQuote: {
         lines: lines,
         options: [],
-        taxOn: taxC > 0,
-        taxPct: taxC > 0 && rt > 0 ? Math.round(rt * 100000) / 1000 : 0,
+        taxOn: taxC > 0 || held > 0,
+        taxPct: (taxC > 0 || held > 0) && rt > 0 ? Math.round(rt * 100000) / 1000 : 0,
         intro: intro
       }
     };

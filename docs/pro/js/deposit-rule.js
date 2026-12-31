@@ -850,6 +850,15 @@
     if (!signs.length) return 'none';
     return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
   }
+  // Does the sales tax wait for the address too? Its rate goes by the state, so
+  // an estimate that charges tax and is over the threshold prints none while the
+  // state is not clear (Joe, 2026-12-31). input: as compute, plus total and tax.
+  // The estimate is saved with no tax and taxToConfirm: true, and nothing is
+  // signed or billed from it until it is saved again with the address right.
+  function taxWaits(input) {
+    return toCents(input.tax) > 0 && _addressProblem(input, toCents(input.total)) !== '';
+  }
+  var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address on the customer\u2019s record and on the estimate, then open the estimate and save it again.';
   function _addressPlan(base, problem, input) {
     var over = 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address';
     var fix = ' on the customer’s record and on the estimate, then save the estimate again.';
@@ -857,7 +866,7 @@
       deductibleCents: base.deductibleCents, acvValueCents: base.acvValueCents, acvCheckCents: base.acvCheckCents,
       label: 'Payment terms', valueText: 'Added once we confirm the property address',
       summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], override: base.override,
-      repNote: problem === 'none'
+      repNote: problem === 'tax' ? TAX_SAVE_AGAIN : problem === 'none'
         ? over + ' has no state, so no payment terms print. Add the state, like OH or KY,' + fix
         : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix });
     plan.addressHold = true;
@@ -874,7 +883,9 @@
   function compute(input) {
     input = input || {};
     var base = _computeBase(input);
-    var problem = base.kyHold ? '' : _addressProblem(input, base.totalCents);
+    // Without its tax a price can fall under the threshold: it is still held.
+    var problem = base.kyHold ? '' : input.taxToConfirm !== true ? _addressProblem(input, base.totalCents)
+      : _addressProblem(input, Infinity) || 'tax';
     if (problem) return _addressPlan(base, problem, input);
     return _cashDates(_ohioAdjust(base, input), input);
   }
@@ -993,6 +1004,7 @@
       config: opts.config, roundToCents: opts.roundToCents, stamp: est.depositStamp || est.depositPlan || null,
       priorInsuranceTerms: keepsPriorInsuranceTerms(est),
       priorCashTerms: keepsPriorCashTerms(est),
+      taxToConfirm: est.taxToConfirm === true,
       // The job's location, for the Kentucky hold (2026-09-27): always
       // passed from here, so an insurance estimate with no readable state is
       // held like the contract treats it (fail closed).
@@ -1240,6 +1252,8 @@
     DEFAULTS: DEFAULTS,
     config: config,
     compute: compute,
+    taxWaits: taxWaits,
+    TAX_SAVE_AGAIN: TAX_SAVE_AGAIN,
     fromEstimate: fromEstimate,
     toStored: toStored,
     invoiceDeposit: invoiceDeposit,

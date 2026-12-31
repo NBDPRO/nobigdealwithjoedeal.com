@@ -278,7 +278,7 @@
     var total = R && typeof R.estimateValue === 'function' ? R.estimateValue(est)
       : num(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount);
     // A Quick Quote's total is the sum of the lines printed above, as on its other papers.
-    var beforeTax = quote && quote.totals.taxNote ? ' before sales tax' : '';   // the address and the state don't agree
+    var beforeTax = (quote ? quote.totals.taxNote : est.taxToConfirm === true) ? ' before sales tax' : '';   // the address and the state don't agree
     pdf.text('Total' + beforeTax + ': ' + money(quote ? quote.totals.baseTotalCents : centsOf(total)), right, y, { align: 'right' });
     y += 8;
     // Billed at the company's minimum squares: said here only when no line above says it.

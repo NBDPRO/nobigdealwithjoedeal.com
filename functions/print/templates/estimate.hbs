@@ -232,8 +232,9 @@
 </section>
 {{/if}}
 <section class="avoid-break total-block">
-  <div class="total-eyebrow">Project Total</div>
+  <div class="total-eyebrow">Project Total{{#if taxNote}} before sales tax{{/if}}</div>
   <div class="total-amount">{{money total}}</div>
+  {{#if taxNote}}<div class="total-validity">{{taxNote}}</div>{{/if}}
   {{#if terms.validityDays}}
     <div class="total-validity">Estimate valid for {{terms.validityDays}} days from the date above.</div>
   {{/if}}

@@ -425,9 +425,11 @@
     }
 
     html += '<div class="ev-grand">';
-    html +=   '<span class="ev-grand-lbl">Project Total' + (quote && quote.beforeTax ? ' before sales tax' : '') + '</span>';
+    html +=   '<span class="ev-grand-lbl">Project Total' + ((quote && quote.beforeTax) || est.taxNote ? ' before sales tax' : '') + '</span>';
     html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
+
+    if (est.taxNote && !est.tiers) html += '<p class="ev-pay-terms">' + escHtml(est.taxNote) + '</p>';
 
     if (quote) {
       const many = quote.optionCount > 1 ? 's' : '';

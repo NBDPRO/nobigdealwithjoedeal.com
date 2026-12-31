@@ -690,6 +690,9 @@
     return !(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
   }
 
+  // The total of an estimate whose sales tax waits for the address (deposit-rule.js taxWaits).
+  function _beforeTax(estimate) { return estimate.taxToConfirm === true ? ' BEFORE SALES TAX' : ''; }
+
   // The scope-standard CONTENT, as data. One source for the client HTML below and
   // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
   // two cannot drift. null when it does not apply: the module is not loaded, or
@@ -1060,6 +1063,7 @@
       ['Line Item Total', fmtMoney(scopeGrand)],
       ['Subtotal', fmtMoney(estimate.subtotal)]
     ];
+    if (estimate.taxToConfirm === true) summaryRows.push([_R.TAX_TO_CONFIRM, '']);
     if (estimate.taxRate && estimate.taxRate > 0) {
       summaryRows.push(['Sales Tax (' + (estimate.taxRate * 100).toFixed(2) + '%)', fmtMoney(estimate.tax)]);
     }
@@ -1072,7 +1076,7 @@
       const label = (estimate.minJobApplied && adj > 0) ? 'Minimum Job Charge Adjustment' : 'Rounding';
       summaryRows.push([label, (adj < 0 ? '−' : '') + fmtMoney(Math.abs(adj))]);
     }
-    summaryRows.push([insurance ? 'REPLACEMENT COST VALUE (RCV)' : 'ESTIMATE TOTAL', fmtMoneyBig(rcv), 'grand']);
+    summaryRows.push([insurance ? 'REPLACEMENT COST VALUE (RCV)' : 'ESTIMATE TOTAL' + _beforeTax(estimate), fmtMoneyBig(rcv), 'grand']);
     if (insurance && acv) {
       summaryRows.push(['Actual Cash Value (ACV)', fmtMoneyBig(acv)]);
       summaryRows.push(['Recoverable Depreciation', fmtMoneyBig(depreciation || (rcv - acv))]);
@@ -1300,7 +1304,7 @@ ${footer}
             <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
           </tr>`).join('')}
           <tr class="grand-row">
-            <td><strong>PROJECT TOTAL</strong></td>
+            <td><strong>PROJECT TOTAL${_beforeTax(estimate)}</strong></td>
             <td class="num"><strong>${fmtMoneyBig(estimate.total)}</strong></td>
           </tr>
         </tbody>
@@ -1468,7 +1472,7 @@ ${footer}
             <td class="num"><strong>${r.amountCents != null ? fmtMoneyBig(r.amountCents / 100) : escapeHtml(r.amountText)}</strong></td>
           </tr>`).join('') : ''}
           <tr class="grand-row">
-            <td><strong>PROJECT TOTAL</strong></td>
+            <td><strong>PROJECT TOTAL${_beforeTax(estimate)}</strong></td>
             <td class="num"><strong>${fmtMoneyBig(estimate.total)}</strong></td>
           </tr>
         </tbody>

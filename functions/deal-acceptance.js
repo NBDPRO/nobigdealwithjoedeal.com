@@ -513,6 +513,7 @@ async function mintDealLink(db, o) {
     pageSha256, pageArchivePath, pageArchiveReason,
     // Made while the address held its payment terms: it prints none, so it is never signed (deal-terms-hold.js).
     ...(pbuf && pbuf.includes(require('./deal-terms-hold').PAGE_MARK) ? { termsWaiting: true } : {}),
+    ...(pbuf && pbuf.includes(require('./customer-estimate-rows').TAX_TO_CONFIRM) ? { taxWaiting: true } : {}),
     ...(clauseSetV1 ? { clauseSetV1 } : {}),
     tierPrices,
     estimateId,

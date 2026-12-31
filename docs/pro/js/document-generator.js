@@ -3587,7 +3587,7 @@ window.NBDDocGen = {
     const termsHTML = `
       ${repNoteHTML}
       <div style="font-size: 10px; line-height: 1.4; color: #555;">
-        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}
+        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}${merged.taxNote ? ' ' + this._escHtml(merged.taxNote) : ''}
         <br/><br/>
         <strong>Change Orders:</strong> ${this._escClause(cp.changeOrderClauseShort)}
         <br/><br/>

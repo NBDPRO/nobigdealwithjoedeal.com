@@ -4161,7 +4161,27 @@
     }).filter((x) => { const c = x && x.code; if (/^PRM RES-/.test(c)) { if (seen[c]) return false; seen[c] = true; } return true; });
     if (changed) state.scope = next;
   }
+  // While the job's state is not clear, an estimate over $25,000 is priced with no
+  // sales tax and says it is to be confirmed (deposit-rule.js taxWaits). The rep's
+  // own tax box is left as it is, so the tax comes back when the address is right.
+  // _taxHold: the chosen package's answer, while the other packages are priced beside it.
+  let _taxHold = null;
   function getCurrentEstimate() {
+    const est = _priceEstimate();
+    if (!est || !(Number(est.tax) > 0) || !(_taxHold === null ? _taxWaits(est) : _taxHold)) return est;
+    state.noSalesTax = true;
+    try { return _stampDeposit(Object.assign(_priceEstimate(), { taxToConfirm: true })); } finally { state.noSalesTax = false; }
+  }
+  function _taxWaits(est) {
+    const R = window.NBDDepositRule;
+    return !!(R && R.taxWaits && est) && R.taxWaits({ total: est.total, tax: est.tax, address: (state.customer && state.customer.address) || '', lead: _linkedLeadForDeposit() });
+  }
+  function _withTaxHold(estimate, price) {
+    const was = _taxHold;
+    _taxHold = !!estimate && estimate.taxToConfirm === true;
+    try { return price(); } finally { _taxHold = was; }
+  }
+  function _priceEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
     _v2SyncPermit();
@@ -4581,6 +4601,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
+      taxToConfirm: estimate.taxToConfirm === true,
       stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
@@ -4976,7 +4997,7 @@
       try {
         state.scope = _v2ScopeForTier(origScope, t);
         state.tier = t;
-        const e = getCurrentEstimate();
+        const e = _withTaxHold(current, getCurrentEstimate);
         out[t] = e ? e.total : null;
       } catch (err) {
         out[t] = null;
@@ -5516,7 +5537,7 @@
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
-        : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
+        : '<br>Tax: <strong>' + (estimate.taxToConfirm === true ? 'To be confirmed</strong>, the address has no clear state' : 'Insurance mode (no tax)</strong>');
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
     const ivBtn = document.querySelector ? document.querySelector('[data-action="finalize"][data-arg="internal-view"]') : null;
@@ -7020,7 +7041,7 @@
         // Terms section's deposit is the selected tier's, so a homeowner
         // weighing Good against Best otherwise saw a dollar deposit for a
         // price they were not choosing.
-        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode },
+        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode, taxToConfirm: estimate.taxToConfirm },
           meta.claim || state.claim, estimate.mode || state.jobMode || null);
         return {
           name,
@@ -7287,6 +7308,7 @@
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
+      ...(estimate.taxToConfirm === true ? { taxNote: window.NBDCustomerEstimateRows.TAX_TO_CONFIRM + '.' } : {}),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
       // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.
@@ -7455,7 +7477,7 @@
         const tierScope = _v2ScopeForTier(origScope, t);
         state.scope = tierScope;
         state.tier = t;
-        const e = getCurrentEstimate();
+        const e = _withTaxHold(estimate, getCurrentEstimate);
         state.tier = orig;
         state.scope = origScope;
         if (!e || Math.round(Number(e.total) * 100) !== Math.round(Number(offered[t]) * 100)) return;
@@ -7687,6 +7709,7 @@
       ohpInPrices:       state.ohpInPrices === true,
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
+      taxToConfirm:      estimate.taxToConfirm === true,
       ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
@@ -7844,6 +7867,7 @@
       overhead: n(doc.overhead), overheadPct: n(doc.overheadPct),
       profit: n(doc.profit), profitPct: n(doc.profitPct),
       subtotal: n(doc.subtotal), tax: n(doc.tax), taxRate: n(doc.taxRate),
+      ...(doc.taxToConfirm === true ? { taxToConfirm: true } : {}),
       // The O&P a doc carried in its line prices (Internal View; 2026-12-17).
       ohpInPrices: doc.ohpInPrices === true, ohpInPricesAmount: n(doc.ohpInPricesAmount),
       // Read the persisted flag rather than hardcoding false — a saved
@@ -8125,6 +8149,9 @@
   // The estimate to render/save RIGHT NOW: on a clean reopen of a 3A-capable
   // doc, replay the saved numbers faithfully; otherwise re-resolve live.
   function effectiveEstimate() {
+    // Saved with its tax held, and the address is right now: priced again, with the tax (any job over the limit asks).
+    if (state._reopenedClean && state._reopenedDoc && state._reopenedDoc.taxToConfirm === true
+      && !_taxWaits({ total: 1e9, tax: 1 })) state._reopenedClean = false;
     if (state._reopenedClean && state._reopenedDoc) {
       const replay = _reconstructEstimateFromSaved(state._reopenedDoc);
       // The replay carries the doc's SAVED deposit, which may predate the
@@ -10042,11 +10069,12 @@
   function _roofMinNoteOf(estimate) {
     const R = window.NBDCustomerEstimateRows;
     const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
-    if (own) return own;
+    const tax = own && R.taxNote ? R.taxNote(estimate) : '';
+    if (own !== tax) return own;
     const said = ((estimate && estimate.lines) || []).filter((x) => x && / — (Garage roof\. )?Roof size used for this estimate/.test(String(x.name || '')))
       .map((l) => String(l.name).split(' — ').slice(1).join(' — '));
     const unit = ' One roofing square = 100 square feet.';   // said once, at the end
-    return said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : (said[0] || '');
+    return [tax, said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : said[0]].filter(Boolean).join(' ');
   }
 
   let _dealBusy = false;
@@ -10134,6 +10162,7 @@
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan: state.constructionLoan === true,
       depositStamp: estimate.depositPlan || null,
+      ...(estimate.taxToConfirm === true ? { taxToConfirm: true } : {}),
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,
