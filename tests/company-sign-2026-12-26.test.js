@@ -75,9 +75,9 @@ function load(db, storage) {
     './integrations/_shared': { secretOr: (_s, d) => d },
     './messaging-controls': {}, './resend-guard': {}, './job-spine': {},
   };
-  const mod = { exports: {} };
-  new Function('module', 'exports', 'require', src('functions/remote-signing.js'))(mod, mod.exports, (id) => stubs[id] || real(id));
-  return mod.exports;
+  const run = (file) => { const mod = { exports: {} }; new Function('module', 'exports', 'require', src('functions/' + file))(mod, mod.exports, (id) => stubs[id] || real(id)); return mod.exports; };
+  stubs['./signer-stamp'] = run('signer-stamp.js'); // the real one: its switch is off here, so drawing works as it always did
+  return run('remote-signing.js');
 }
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

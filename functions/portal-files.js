@@ -15,6 +15,7 @@
  *   /portal-file/<token>/est/<estimateId>/<n>/<size>  photo n of a shared estimate, when it is shared too
  *   /portal-file/<token>/doc/<documentId>             a shared document
  *   /portal-file/<token>/paper/<envelopeId>           a signed e-sign paper
+ *   /portal-file/<token>/clip/<clipId>/<v|p>          a walkthrough video shown to the customer, or its picture
  *
  * getPortalFile checks on EVERY load that the link is live (the whole check the
  * page itself makes, portal-authz.js), that the record is this customer's and
@@ -27,6 +28,10 @@
  * there is one, else the picture is re-encoded here (photo-reencode.js drops
  * EXIF and GPS). One that cannot be decoded is a 404, and the page shows a
  * placeholder.
+ *
+ * A video is checked the same way, then sent on to a Storage link that works for half an hour: a phone asks for a
+ * video in pieces and jumps around in it, which Storage answers and this function does not. It is the silent copy made
+ * for the customer (job-clips-core.js), so its own link dies at once when the video is taken back.
  *
  * WHICH OBJECT. The admin SDK can read any object in the bucket and these
  * records are written by browsers, so a path is believed only when it names the
@@ -49,6 +54,7 @@ const { isShared } = require('./signing-records');
 
 const SIZES = { t: { name: 'thumb', edge: 200 }, m: { name: 'med', edge: 600 }, f: { name: 'full', edge: 1600 } };
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+const CLIP_LINK_MS = 30 * 60000;   // long enough to watch a 3 minute video a few times
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const plain = (p) => typeof p === 'string' && p.length > 0 && p.length <= 600 && p.indexOf('\\') === -1 && p.indexOf('\0') === -1
   && p.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
@@ -57,6 +63,7 @@ const plain = (p) => typeof p === 'string' && p.length > 0 && p.length <= 600 &&
 const base = (token) => '/portal-file/' + token;
 const photoUrls = (token, id) => ({ thumb: `${base(token)}/photo/${id}/t`, med: `${base(token)}/photo/${id}/m`, full: `${base(token)}/photo/${id}/f` });
 const docUrl = (token, id) => `${base(token)}/doc/${id}`;
+const clipUrls = (token) => (id) => ({ video: `${base(token)}/clip/${id}/v`, poster: `${base(token)}/clip/${id}/p` });
 const paperUrl = (token, id) => `${base(token)}/paper/${id}`;
 
 /**
@@ -167,8 +174,8 @@ async function filedPdfIsOurs(db, d, leadId, lead) {
   return !!owner && !!(await PO.pathUidInTenant(db, p.split('/')[1], lead));
 }
 
-/** What this address stands for, or null. → { photo: path } | { path, name } */
-async function resolve(db, bucket, tok, lead, kind, id, n) {
+/** What this address stands for, or null. → { photo: path } | { path, name } | { video: path } */
+async function resolve(db, bucket, tok, lead, kind, id, n, part) {
   const tenant = portalTenant(tok, lead);
   const read = async (p) => { const s = await db.doc(p).get(); return s.exists ? (s.data() || {}) : null; };
 
@@ -204,6 +211,13 @@ async function resolve(db, bucket, tok, lead, kind, id, n) {
     // esign_envelopes is server-written, signedPath with it.
     return plain(e.signedPath) ? { path: e.signedPath, name: signedTitle(e) } : null;
   }
+
+  if (kind === 'clip') {
+    const f = await require('./job-clips-core').customerClip(require('./job-clips')._deps({ db, bucket }), tok.leadId, lead, id, (c) => recordInPortalTenant(c, ['userId'], tenant));
+    if (!f) return null;
+    if (part === 'v') return { video: f.video };
+    return f.poster ? { photo: f.poster } : null;
+  }
   return null;
 }
 
@@ -219,11 +233,11 @@ async function serve(req, res) {
       .send(code === 429 ? 'Too many requests right now. Give it a minute and try again.' : 'This file isn’t available here anymore. Ask your rep to share it again.');
   };
   if (req.method !== 'GET' && req.method !== 'HEAD') { send(405); return; }
-  const m = String(req.path || '').match(/^\/portal-file\/([A-Za-z0-9]{10,64})\/(?:(photo)\/([A-Za-z0-9_-]{1,128})\/([tmf])|(est)\/([A-Za-z0-9_-]{1,128})\/(\d{1,3})\/([tmf])|(doc|paper)\/([A-Za-z0-9_-]{1,128}))\/?$/);
+  const m = String(req.path || '').match(/^\/portal-file\/([A-Za-z0-9]{10,64})\/(?:(photo)\/([A-Za-z0-9_-]{1,128})\/([tmf])|(est)\/([A-Za-z0-9_-]{1,128})\/(\d{1,3})\/([tmf])|(doc|paper)\/([A-Za-z0-9_-]{1,128})|(clip)\/([A-Za-z0-9]{16,32})\/([vp]))\/?$/);
   if (!m) { send(404); return; }
   // A long gallery is up to 50 photos in three sizes, opened again a few times.
   if (!(await httpRateLimit(req, res, 'portal-file:ip', 600, 60_000))) return;
-  const token = m[1], kind = m[2] || m[5] || m[9], id = m[3] || m[6] || m[10], size = m[4] || m[8] || 'f';
+  const token = m[1], kind = m[2] || m[5] || m[9] || m[11], id = m[3] || m[6] || m[10] || m[12], size = m[4] || m[8] || 'f';
 
   const ts = await db.doc(`portal_tokens/${token}`).get();
   const tok = ts.exists ? ts.data() : null;
@@ -237,8 +251,13 @@ async function serve(req, res) {
   if (refusal) { send(refusal.status === 429 ? 429 : 404); return; }
 
   try {
-    const hit = await resolve(db, bucket, tok, lead, kind, id, Number(m[7]));
+    const hit = await resolve(db, bucket, tok, lead, kind, id, Number(m[7]), m[13]);
     if (!hit) { send(404); return; }
+    if (hit.video) {
+      const [url] = await bucket.file(hit.video).getSignedUrl({ action: 'read', expires: Date.now() + CLIP_LINK_MS });
+      res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex, nofollow').set('Referrer-Policy', 'no-referrer').redirect(302, url);
+      return;
+    }
     const path = hit.photo || hit.path;
     const [meta] = await bucket.file(path).getMetadata();
     const type = String((meta && meta.contentType) || '').split(';')[0].trim().toLowerCase();
@@ -282,4 +301,4 @@ exports.getPortalFile = onRequest(
   serve
 );
 
-module.exports = { getPortalFile: exports.getPortalFile, photoUrls, docUrl, paperUrl, estimatePhotos, photoIsOurs, filedPdfIsOurs, fromDownloadUrl };
+module.exports = { getPortalFile: exports.getPortalFile, photoUrls, docUrl, paperUrl, clipUrls, estimatePhotos, photoIsOurs, filedPdfIsOurs, fromDownloadUrl };

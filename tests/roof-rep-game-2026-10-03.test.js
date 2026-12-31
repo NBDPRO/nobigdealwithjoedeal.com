@@ -139,7 +139,7 @@ ok('challenge bar width classes exist for every 5% step', [0, 25, 50, 75, 100].e
 ok('no claude.ai runtime left in the CRM build', !/window\.claude|claude\.use\(/.test(SRC));
 const rules = read('firestore.rules');
 const block = (name) => { const i = rules.indexOf('match /' + name + '/{uid}'); return i < 0 ? '' : rules.slice(i, rules.indexOf('\n    }', i)); };
-ok('roofRep/{uid} is owner-only', /allow read, write: if isOwner\(uid\);/.test(block('roofRep')));
+ok('roofRep/{uid} is owner-only', /allow read, write: if notCrew\(\) && isOwner\(uid\);/.test(block('roofRep')));
 ok('roofRepScores reads are owner or SAME company only', /resource\.data\.companyId == request\.auth\.token\.get\('companyId', null\)/.test(block('roofRepScores')));
 ok('roofRepScores writes are the owner, stamped with their own company, board fields only',
   /isOwner\(uid\)\s*&& request\.resource\.data\.companyId == request\.auth\.token\.get\('companyId', null\)\s*&& request\.resource\.data\.keys\(\)\.hasOnly/.test(block('roofRepScores')));

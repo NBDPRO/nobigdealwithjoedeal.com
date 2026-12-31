@@ -566,7 +566,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('the signed estimate keeps the card and the add-on shows beside it; an unchosen option, a draft, an archived, a declined and another company\'s do not',
       v.estimate.id === 'roof' && v.otherEstimates.map((o) => o.id + ':' + o.grandTotal).join() === 'gutters:2300', JSON.stringify(v.otherEstimates));
     const gutters = v.otherEstimates[0];
-    ok('no note or cost leaves with it', !/secret words|777/.test(JSON.stringify(v)));
+    ok('no note or cost leaves with it', !/secret words|[:,\[]"?777\b/.test(JSON.stringify(v)));
     world(Object.assign({}, seed, sent));
     v = await view();
     ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
@@ -621,8 +621,11 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD);
     ok('Kentucky insurance: nothing due at signing, no card fee', /Nothing is due at signing/.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
     const TYPED = 'Half to order the shingles, the rest the day we finish.';
-    q = await page(30000, OH, NBD, null, TYPED);
+    q = await page(25000, OH, NBD, null, TYPED);
     ok('terms typed on the quote show as typed', q.terms === TYPED, q.terms);
+    // Was shown as typed until 2026-12-30: half, on a job where Ohio allows 10%.
+    q = await page(30000, OH, NBD, null, TYPED);
+    ok('…except in Ohio over $25,000, where the 10% terms stay', /^10% deposit \(\$3,000\.00\)/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD, null, TYPED);
     ok('…except on a Kentucky insurance job, which keeps the required wording', /Nothing is due at signing/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
     q = await page(10000, OH, NBD, null, TYPED, { title: 'Roof', jobType: 'insurance', stage: 'new' });

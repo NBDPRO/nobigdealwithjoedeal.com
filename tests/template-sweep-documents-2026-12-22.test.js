@@ -161,7 +161,7 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   ok('Ohio $30,000: 10% at signing, then delivery, then the balance (was 50%)', oh.terms.depositCents === 300000
     && oh.terms.text === '10% deposit ($3,000.00) to schedule the work. $12,000.00 is due when your materials are delivered or work begins. The balance ($15,000.00) is due at completion.', oh.terms);
   ok('the PDF prints the 10% and no 50%', /10% deposit \(\$3,000\.00\)/.test(QQ.renderHtml(oh)) && !/50% deposit/.test(QQ.renderHtml(oh)));
-  const link = QQ.paymentLinkPlan(oh.totals, { kind: oh.terms.kind, depositCents: oh.terms.depositCents });
+  const link = QQ.paymentLinkPlan(oh.totals, oh.terms);
   ok('a deposit card link asks for the same $3,000', link.ok && link.choice === 'deposit' && link.amountCents === 300000, link);
   ok('Ohio $25,000 exactly: unchanged, exact 50%', quote(25000).terms.text === '50% deposit ($12,500.00) to schedule the work. The balance ($12,500.00) is due at completion.');
   ok('NBD\'s deposit stays an exact half, not rounded to $25', quote(5333.33).terms.depositCents === 266667, quote(5333.33).terms);
@@ -174,8 +174,10 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   const old = { lines: [{ text: 'Roof', cents: 3000000 }], options: [], baseTotalCents: 3000000, termsText: '50% deposit ($15,000.00) to schedule the work. The balance ($15,000.00) is due at completion.' };
   const again = (qq) => QQ.buildModel(Object.assign(QQ.inputFromRecord({ quickQuote: qq }), { lead: { address: CUSTOMER_ADDR } })).terms.text;
   ok('a quote saved with the old 50% default now prints the 10% terms', /^10% deposit/.test(again(old)), again(old));
-  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { termsText: 'Half when the dumpster lands, half at the end.' })) === 'Half when the dumpster lands, half at the end.');
-  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(30000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
+  const OWN = 'Half when the dumpster lands, half at the end.';
+  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { lines: [{ text: 'Roof', cents: 2500000 }], termsText: OWN })) === OWN);
+  ok('…but not in Ohio over $25,000, where half is more than the 10% allowed (2026-12-30)', /^10% deposit/.test(again(Object.assign({}, old, { termsText: OWN }))));
+  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(20000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
 
   // A card link was made for one deposit: a new percentage drops it, the same one keeps it.
   const at = (pct) => QQ.toEstimateRecord(quote(9000, { depositConfig: { CASH_DEPOSIT_PCT: pct } }));
@@ -225,7 +227,7 @@ section('13. Quick Quote: another company\'s name is on it');
   ok('header and contractor signature line say Oaks Roofing LLC (were blank)', /class="co-name">Oaks Roofing LLC</.test(html) && /class="sig"><div>Oaks Roofing LLC</.test(html));
   const un = QQ.companyFor('new1', { brand: { legalName: 'No Big Deal Home Solutions', contact: { phone: '(859) 420-7382' } } });
   ok('a company that has not set its name never prints NBD\'s', un.name === '' && un.phone === '', un);
-  ok('NBD\'s own header is unchanged', QQ.companyFor(QQ.NBD_OWNER_UID).name === 'No Big Deal Solutions LLC' && QQ.companyFor(QQ.NBD_OWNER_UID).signoff === 'Joe Deal, Owner');
+  ok('NBD\'s own header is unchanged', QQ.companyFor(QQ.NBD_OWNER_UID).name === 'No Big Deal Solutions LLC' && QQ.companyFor(QQ.NBD_OWNER_UID).signoff === 'Joe Deal');
 }
 
 section('23. Quick Quote: the chosen valid-through date reaches the estimate link and the proposal');

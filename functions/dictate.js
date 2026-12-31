@@ -234,6 +234,7 @@ exports.dictate = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('./crew-guard').assertNotCrew(request.auth.token);
 
     // Global AI kill-switch (Audit #4) — emergency halt without a deploy.
     // dictate spends both Groq (transcription) and Anthropic (cleanup) per

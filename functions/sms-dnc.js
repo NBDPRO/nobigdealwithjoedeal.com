@@ -89,6 +89,7 @@ async function ownSenderState(db, companyId) {
 
 async function handleManageSmsCompliance(request) {
   const caller = callerOf(request);
+  require('./crew-guard').assertNotCrew(request.auth.token);
   const data = request.data || {};
   const action = typeof data.action === 'string' ? data.action : '';
   const db = getFirestore();

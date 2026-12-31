@@ -640,6 +640,7 @@ exports.activateInvitedRep = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Not authenticated');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     const companyId = request.auth.token.companyId;
     const role = request.auth.token.role;
@@ -862,6 +863,7 @@ exports.revokeMySessions = onCall(
   guardCallable('revokeMySessions', async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     // Self-scoped BY CONSTRUCTION: the uid comes from the verified token,
     // never from request.data. There is deliberately no target parameter —

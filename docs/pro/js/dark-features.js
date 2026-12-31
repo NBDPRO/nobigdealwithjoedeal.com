@@ -96,6 +96,10 @@
  *                                              job near you, and picked photos sorted by where they were taken,
  *                                              2026-12-29; the customer page loads it from its photo picker)
  *
+ *   savedSignature      → savedsignature      (css/saved-signature.css, js/saved-signature.js: your own signature and
+ *                                              initials in Settings > Profile, 2026-12-30; the customer page loads the
+ *                                              script from customer-doc-open.js)
+ *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
  * for it is fetched. NBDFlags fires `nbd:flags-loaded` on every load, so a
@@ -152,7 +156,8 @@
     subcoverage: ['js/sub-coverage.js?v=2'],
     estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
     servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1'],
-    photofast: ['js/photo-fast.js?v=1']
+    photofast: ['js/photo-fast.js?v=1'],
+    savedsignature: ['css/saved-signature.css?v=1', 'js/saved-signature.js?v=1']
   };
   var FLAG_BUNDLES = {
     photoSoftMetal: 'softmetal',
@@ -186,7 +191,8 @@
     subCoverage: 'subcoverage',
     estimateRecord: 'estimaterecord',
     serviceAreaAndWindows: 'servicearea',
-    fasterPhotos: 'photofast'
+    fasterPhotos: 'photofast',
+    savedSignature: 'savedsignature'
   };
   var requested = {};
 

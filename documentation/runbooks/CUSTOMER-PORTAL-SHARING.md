@@ -15,6 +15,8 @@ to NBD Pro, is never recorded as the customer's.
 The page is given no Storage address. Each photo, document and signed paper is `/portal-file/<link>/…`, served by
 `getPortalFile`, which checks on every load that the link is live and the item is this customer's, this company's and
 shared at that moment. Turn the link off, unshare the photo or hide the paper, and the address stops.
+A walkthrough video (flag `jobClips`, off) has the same kind of address. Once it is checked, the player is sent to a
+Storage link good for half an hour, because a phone asks for a video in pieces.
 
 A photo is never sent as it was stored, because the file a phone wrote can carry the house's GPS position. The stripped copy goes out
 when there is one; without one the picture is re-encoded on the way. One that can't be converted (some HEIC files) is
