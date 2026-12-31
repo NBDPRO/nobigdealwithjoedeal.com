@@ -11,6 +11,9 @@
  * NBDFlags reports its flag on:
  *
  *   bulkCloseStaleLeads → staleleads          (js/stale-leads-cleanup.js)
+ *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
+ *                                              test square counted by hand, on the photo itself, 2026-12-29; the
+ *                                              photo editor and the photo report load it on the customer page)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   reputationLoop      → reputation          (js/reputation.js)
@@ -20,6 +23,8 @@
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
  *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
  *                                              the customer page loads it from customer-calls.js)
+ *   jobCommissions      → commissions         (js/commissions.js: commissions on an approved job profit sheet, and each
+ *                                              person's own statement, on Settings > Profile, 2026-12-29)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
@@ -33,6 +38,11 @@
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
  *                                              needs supplierPricing)
+ *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
+ *                                              follow-up when the customer answered or already got this week's
+ *                                              most; js/follow-up-approve.js: every waiting follow-up in one
+ *                                              list on the Follow-up board, 2026-12-29; the customer page loads
+ *                                              the first two from customer-smart-followup-panel.js)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -98,12 +108,14 @@
   // opportunities cards extend it. estimate-followups.js (the Home card both
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
+    softmetal: ['js/photo-soft-metal.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
+    commissions: ['js/commissions.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
@@ -116,6 +128,7 @@
       'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
+    followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
@@ -135,16 +148,19 @@
     photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
+    photoSoftMetal: 'softmetal',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     speedToLead: 'speedtolead',
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
+    jobCommissions: 'commissions',
     estimateFollowBoard: 'estimatefollowboard',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
+    followUpGuard: 'followupguard',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
