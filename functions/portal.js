@@ -1340,7 +1340,7 @@ exports.getHomeownerPortalView = onRequest(
       estimate: latest ? {
         id:              latest.id,
         builder:         latest.builder || 'classic',
-        grandTotal:      _pricePending || _taxWaits(latest) ? null : (latestPriced.grandTotal ?? latestPriced.total ?? null),
+        grandTotal:      _pricePending ? null : (latestPriced.grandTotal ?? latestPriced.total ?? null),
         pricePending:    _pricePending,
         // V2 estimate builder persists only the tier KEY (good/better/best),
         // not tierName, so the portal's tier-label line was dropped for all V2
@@ -1469,6 +1469,7 @@ exports.getHomeownerPortalView = onRequest(
         googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(rep.googleReviewUrl, _portalIsNbd, _approvedTenant),
       },
     };
+    if (_taxWaits(latest)) view.estimate.grandTotal = null;
 
     // Bump use counter on a counted open only (fire-and-forget; don't fail
     // the response). Polls inside a session just refresh lastSeenAt so they
