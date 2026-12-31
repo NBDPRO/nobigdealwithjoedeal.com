@@ -330,7 +330,7 @@ const FIRESTORE_FLAGS = [
   { name: 'docCardFeeV1', default: false, dark: true, file: 'card-fee.js', doc: 'documentation/projects/CARD-FEE-V1-2026-11-18.md',
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
   { name: 'quickQuoteFeeCap', default: false, dark: true, file: 'quick-quote-logic.js', doc: 'documentation/qa/QUICK-QUOTE-LIVE-TEST-2026-12-14.md',
-    meaning: 'Quick Quote credit card fee held to what the card costs, never above 3% (needs the private cost setting cardFeeConfig). Off = a flat 3%, and live card links are refused. Set it on the NBD owner, or for everyone.' },
+    meaning: 'Quick Quote credit card fee held to what the card costs, never above 3% (needs the private cost setting cardFeeConfig). NBD invoices and receipts say the same. Off = a flat 3%, and live card links are refused. Set it on the NBD owner, or for everyone.' },
   { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
     meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
   { name: 'crewSupplementPdfs', default: false, dark: true, file: 'job-paper-pdf.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
