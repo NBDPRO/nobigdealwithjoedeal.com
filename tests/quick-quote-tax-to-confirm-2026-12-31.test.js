@@ -5,7 +5,12 @@
  * address, tax says "to be confirmed"). The tax rate depends on the state, so
  * while the address, state and ZIP disagree a Quick Quote printed a tax figure,
  * and totals with it, that could be the wrong state's. Nothing a customer reads
- * shows either until the address is right. What is saved is unchanged.
+ * shows either until the address is right.
+ *
+ * Lincoln, 2026-12-31: the saved record kept the typed tax, so a contract could be
+ * made at $32,100 from a quote that said $30,000 before tax. It is now saved
+ * before tax and marked taxToConfirm, and no contract, deal page signature or
+ * invoice is made from it until it is saved again with the address right.
  *
  * Every name, address and price here is made up. Zero deps, no network.
  * Run: node tests/quick-quote-tax-to-confirm-2026-12-31.test.js
@@ -70,8 +75,40 @@ t.section('What the customer reads');
 t.section('What is saved');
 {
   const bad = QQ.toEstimateRecord(m(MIXED[0])), good = QQ.toEstimateRecord(m(lead(OH)));
-  ok('the typed rate and its figures, so nothing is lost and a later contract is not short the tax', bad.taxRate === 0.07 && ['subtotal', 'taxAmount', 'grandTotal', 'amount'].every((k) => bad[k] === good[k]) && bad.grandTotal === 32100 && bad.quickQuote.taxOn === true && bad.quickQuote.baseTotalCents === 3210000);
-  ok('corrected, the same quote prints its tax again', GUESS.test(QQ.renderHtml(QQ.buildModel(Object.assign(QQ.inputFromRecord(bad), { lead: lead(OH) })))));
+  ok('the price the paper shows, marked', bad.taxToConfirm === true && bad.grandTotal === 30000 && bad.amount === 30000 && bad.subtotal === 30000 && bad.taxAmount === 0 && bad.taxRate === 0, bad);
+  ok('the typed rate is kept with the quote', bad.quickQuote.taxOn === true && bad.quickQuote.taxPct === 7);
+  ok('a clear address: saved as before, unmarked', good.taxToConfirm === false && good.grandTotal === 32100 && good.taxAmount === 2100 && good.taxRate === 0.07);
+  const again = QQ.buildModel(Object.assign(QQ.inputFromRecord(bad), { lead: lead(OH) })), h = text(QQ.renderHtml(again));
+  ok('the address corrected but not saved again: its papers still say the same, with no payment terms', h.includes(NOTE) && !GUESS.test(h) && !/Payment terms/i.test(h) && again.terms.text === '' && /open the quote and save it again\.$/.test(again.terms.warning), [h, again.terms]);
+  ok('…and it gets no card link', ['deposit', 'base', 'withOption'].every((c) => QQ.paymentLinkPlan(again.totals, again.terms, c, false).ok !== true));
+  const saved = QQ.toEstimateRecord(m(lead(OH)));
+  ok('saved again, the tax and the terms are back', saved.taxToConfirm === false && GUESS.test(text(QQ.renderHtml(QQ.buildModel(Object.assign(QQ.inputFromRecord(saved), { lead: lead(OH) }))))));
+  ok('a Kentucky insurance job keeps "Nothing is due at signing"', /^Nothing is due at signing/.test(QQ.buildModel(Object.assign(QQ.inputFromRecord(bad), { lead: lead(OH), kyInsurance: true, insurance: true })).terms.text));
+}
+
+t.section('No contract, signature or invoice from it');
+{
+  const DR = require(path.join(JS, 'deposit-rule.js')), { noTermsReason } = require(PW.fnPath('deposit-plan-view.js')), { holdOver } = require(PW.fnPath('deal-terms-hold.js'));
+  const why = (rec, l) => noTermsReason(rec, l, Math.round(rec.grandTotal * 100)), over = (rec, l) => holdOver({ est: rec, lead: l, room: {} });
+  const KYI = { jobType: 'insurance', claimNumber: 'C1', insCarrier: 'Sample Mutual' };
+  const ins = lead(KY, Object.assign({ state: 'OH' }, KYI)), insRec = QQ.toEstimateRecord(m(ins, { kyInsurance: true, insurance: true }));
+  ok('a possible Kentucky insurance quote: no contract and no deal page signature', why(insRec, ins) === DR.TAX_SAVE_AGAIN && over(insRec, ins) === 1, [why(insRec, ins), over(insRec, ins)]);
+  const old = Object.assign({}, insRec, { taxToConfirm: undefined, taxAmount: 2100, grandTotal: 32100 }); delete old.taxToConfirm;
+  ok('…also one saved before the mark', why(old, ins) === DR.TAX_SAVE_AGAIN && over(old, ins) === 1);
+  const fixed = lead(KY, KYI);
+  ok('…until it is saved again, then it goes', why(insRec, fixed) === DR.TAX_SAVE_AGAIN && why(QQ.toEstimateRecord(m(fixed, { kyInsurance: true, insurance: true })), fixed) === '');
+  // $20,000 with an $8,000 option: the option puts the quote over, so it prints no terms.
+  const small = { lines: [{ text: 'New roof', price: '20000' }], options: [{ text: 'Gutters', price: '8000' }] };
+  for (const [name, more] of [['tax on', {}], ['tax off', { taxOn: false }]]) {
+    const bad = QQ.toEstimateRecord(m(MIXED[0], Object.assign({}, small, more))), good = QQ.toEstimateRecord(m(lead(OH), Object.assign({}, small, more)));
+    ok('an option that puts the quote over $25,000 holds the contract, ' + name, !!why(bad, MIXED[0]) && over(bad, MIXED[0]) === 1 && DR.fromEstimate(bad, { lead: MIXED[0] }).rule === 'address-hold', why(bad, MIXED[0]));
+    ok('…and not with a clear address', why(good, lead(OH)) === '' && over(good, lead(OH)) === null && DR.fromEstimate(good, { lead: lead(OH) }).depositCents > 0);
+  }
+  const under = QQ.toEstimateRecord(m(MIXED[0], { lines: [{ text: 'New roof', price: '10000' }] }));
+  ok('a quote under $25,000 is not held', under.taxToConfirm === false && why(under, MIXED[0]) === '');
+  let said = '';
+  try { require(PW.fnPath('supplement-invoice.js')).planSupplementInvoice({ est: insRec, lead: ins }); } catch (e) { said = e.message; }
+  ok('no invoice', said === 'Invoice not made. ' + DR.TAX_SAVE_AGAIN, said);
 }
 
 (async () => {

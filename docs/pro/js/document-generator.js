@@ -3541,12 +3541,12 @@ window.NBDDocGen = {
 
     lineItemsHTML += `
       <tr class="total-row">
-        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
+        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST${merged.taxNote ? ' BEFORE SALES TAX' : ''}</td>
         <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
     if (merged.customerLines) {
-      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST', html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
+      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST' + (merged.taxNote ? ' BEFORE SALES TAX' : ''), html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
     }
 
     // Build scope list

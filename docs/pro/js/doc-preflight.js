@@ -2405,7 +2405,7 @@
     if (state.type === 'contract' || state.type === 'payment_agreement') {
       var held = currentDepositPlan();
       if (held && held.addressHold) return [{ level: 'block', message: held.repNote }];
-      if (state.estimate && state.estimate.taxToConfirm === true) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
+      if (window.NBDDepositRule && window.NBDDepositRule.taxHeld(state.estimate, (state.deposit && state.deposit.ctx.lead) || window._leadDoc)) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
     }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];
     var j = legalJurisdiction();

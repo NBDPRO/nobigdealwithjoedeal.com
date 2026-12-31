@@ -296,7 +296,7 @@
         var name = pdf.splitTextToSize('Option ' + c.n + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
         room(Math.min(name.length * LINE_H, BOTTOM - TOP - 10));
         type(9, INK, c.picked);
-        pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
+        pdf.text('Total' + beforeTax + ' ' + money(c.totalCents), right, y, { align: 'right' });
         name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 1.6;
       });

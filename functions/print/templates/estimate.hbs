@@ -60,7 +60,7 @@
   {{#if scope}}
   <div class="scope-box avoid-break">
     <div class="scope-box-line">{{scope.oneLine}}</div>
-    <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    <div class="scope-box-total">Customer Total{{#if taxNote}} before sales tax{{/if}}: <strong>{{scope.customerTotal}}</strong></div>
     {{#if scope.minimumNote}}<div class="scope-box-fine">{{scope.minimumNote}}</div>{{/if}}
     <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
   </div>
@@ -93,6 +93,7 @@
        per tier on the cards, not here. --}}
   <p class="meta" style="margin-bottom: var(--s-4);">Your options for this job — same crew, same standards on every one. Materials and warranty coverage differ by tier, as listed on each option. Our recommendation is flagged below.</p>
 
+  {{#if taxNote}}<p style="margin-bottom: var(--s-3);">The prices here are before sales tax.</p>{{/if}}
   <div class="tier-grid">
     {{#each tierList}}
     <div class="tier-card{{#if this.isRecommended}} tier-card--recommended{{/if}}">

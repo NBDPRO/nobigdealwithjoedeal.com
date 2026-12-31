@@ -772,6 +772,7 @@
       specialOrderAmount: _num(src.specialOrderAmount),
       constructionLoan: src.constructionLoan === true,
       ...(src.taxToConfirm === true ? { taxToConfirm: true } : {}),   // no sales tax in these prices yet (deposit-rule.js taxWaits)
+      ...(DR && DR.topCents && DR.topCents(src) > 0 ? { topCents: DR.topCents(src) } : {}),
     };
     const any = basis.mode || basis.claim.deductible != null || basis.claim.acv != null || basis.depositPlan || basis.depositPctOverride != null;
     if (!any) return null;

@@ -747,7 +747,7 @@
     const cover = _scopeCss(acc) + `
       <div class="scope-cover">
         <div class="sc-line">${escapeHtml(D.oneLine)}</div>
-        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
+        <div class="sc-total">Customer Total${_beforeTax(estimate).toLowerCase()}: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
         <div class="sc-fine">${escapeHtml(D.minimumNote)}</div>` : ''}
         <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
@@ -1256,7 +1256,7 @@ ${footer}
       note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
       rows: list.map(o => ({
         name: 'Option ' + o.n + ': ' + o.name,
-        value: !withPackages ? 'Total ' + abs(o.totalCents)
+        value: !withPackages ? 'Total' + _beforeTax(estimate).toLowerCase() + ' ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
         picked: !!o.picked,
         // Beside package cards the value already says "In this estimate".
@@ -1522,7 +1522,7 @@ ${footer}
           <div class="doc-title">Estimate</div>
           <div class="doc-date">${fmtDate(est.date)}</div>
           <div class="doc-date">Estimate #${escapeHtml(est.number || (_b.docPrefix ? _b.docPrefix + '-' : '') + Date.now())}</div>
-          <div class="doc-total-lbl">Your Investment</div>
+          <div class="doc-total-lbl">Your Investment${_beforeTax(estimate).toLowerCase()}</div>
           <div class="doc-total-val">${fmtMoneyBig(estimate.total)}</div>
         </div>
       </div>
@@ -1719,7 +1719,7 @@ ${footer}
 <h2>Margin Analysis</h2>
 <div class="cost-grid">
   <div class="cost-card">
-    <div class="lbl">Customer Total</div>
+    <div class="lbl">Customer Total${_beforeTax(estimate).toLowerCase()}</div>
     <div class="val">${fmtMoneyBig(estimate.total)}</div>
   </div>
   <div class="cost-card">
