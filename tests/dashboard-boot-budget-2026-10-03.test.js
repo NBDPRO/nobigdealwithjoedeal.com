@@ -373,6 +373,9 @@ SHIPPED_CEILING.localBytes += 4 * 1024;
 // +2 KB shipped local, deliberate (2026-12-27, needs Joe's OK with the merge): #3760, the customers saved on the device show
 // first, and Edit waits for the server's copy (dashboard-bootstrap.module.js, crm-portal-bridge.js). 1,423 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +1 KB dashboard, deliberate (2026-12-31, Joe OK in chat 2:22 PM ET, for #3865 only): #3865, the check that holds Economy
+// contracts (customer-estimate-rows.js). It adds 1,344 B and main had 1,163 B left, both measured in CI. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 // +2 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): a paid job is not billed
 // again (invoice-pipeline.js) and a new copy of an estimate is not hidden (customer-estimate-rows.js). Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
