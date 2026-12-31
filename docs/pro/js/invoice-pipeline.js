@@ -989,13 +989,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         acct = `<label class="ipx-m11 ipx-mt2">Deposited to <select class="fi ipx-field" data-ip-deposit data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>${depositedToOptionsHtml(r.depositedTo)}</select></label>`;
       }
       let proof = '';
-      if (typeof window !== 'undefined' && _payMoreOn() && (r.canAttach || r.proofStoragePath)) {
-        const n = (r.proofStoragePath ? 1 : 0) + (((inv.payments || [])[r.index] || {}).proofPaths || []).length;
-        proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="attachProof" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>📎 Note and photos${n ? ` (${n})` : ''}</button>`;
-      } else if (r.proofStoragePath) {
+      const more = _payMoreOn(), n = (r.proofStoragePath ? 1 : 0) + (((inv.payments || [])[r.index] || {}).proofPaths || []).length;
+      if (r.proofStoragePath && !more) {
         proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="viewProof" data-ip-id="${id}" data-ip-idx="${r.index}" title="${escHtml(r.proofName || 'Proof')}">📎 View</button>`;
-      } else if (r.canAttach) {
-        proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="attachProof" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>📎 Attach proof</button>`;
+      } else if (r.canAttach || r.proofStoragePath) {
+        proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="attachProof" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>📎 ${!more ? 'Attach proof' : 'Note and photos' + (n ? ` (${n})` : '')}</button>`;
       }
       // The receipt draft for this payment: one tap sends it (2026-10-04).
       const p = (inv.payments || [])[r.index];
@@ -4473,7 +4471,7 @@ td:first-child { word-break: break-word; }
   }
 
   // A note and several photos on any payment (flag jobCrewPay, pay-photos.js): nothing loads with it off.
-  const _payMoreOn = () => !!(window.NBDFlags && window.NBDFlags.enabled('jobCrewPay') && window.ScriptLoader);
+  const _payMoreOn = () => !!(typeof window !== 'undefined' && window.NBDFlags && window.NBDFlags.enabled('jobCrewPay') && window.ScriptLoader);
   const _payMore = (use) => window.ScriptLoader.load('/pro/js/pay-photos.js?v=1').then(() => use(window.NBDPayPhotos)).catch(() => null);
 
   // Upload one proof file to payment-proofs/{uid}/{invoiceId}/{ts}_{name}.
