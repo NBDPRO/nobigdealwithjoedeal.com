@@ -6,7 +6,7 @@ const I = frame([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
 export function stormChecklist() {
   const svg = new Svg({
     id: 'chk', scale: 1.38, origin: [120, 650],
-    title: 'What Joe checks on a storm inspection',
+    title: 'What Joe looks at on a storm Roof Check',
     desc: 'A house with numbered spots showing what gets checked after a storm: the shingles on every slope for hail hits, creases and missing pieces; the ridge cap and roof vents; pipe boots and the flashing at chimneys, walls and valleys; gutters and downspouts; soft metals like vents and the air-conditioner fins, which show hail size; siding and window trim for dents and cracks; fascia and soffit; and the attic from inside when the homeowner is home, for stains, daylight and ventilation. Every finding is photographed.',
   });
   const W = 288, WALL = 108, OH = 16, D = 300, P = 0.5;
@@ -79,9 +79,9 @@ export function stormChecklist() {
     svg.top(`<g class="lst"><circle cx="${lx}" cy="${y}" r="15" fill="${C.orange}" stroke="#fff" stroke-width="2.5"/><text class="lstn" x="${lx}" y="${y + 6}" text-anchor="middle" fill="#fff">${i + 1}</text></g>`);
     svg.top(`<text class="lbl" x="${lx + 26}" y="${y + 1}">${esc(t)}</text><text class="sub" x="${lx + 26}" y="${y + 21}">${esc(sub)}</text>`);
   });
-  svg.top(svg.note(lx - 15, 735, ['Every finding gets photographed.', 'Free inspection; a written photo', 'report is available on request.']));
+  svg.top(svg.note(lx - 15, 735, ['Every finding gets photographed.', 'Free Roof Check; a written photo', 'report is available on request.']));
   return svg.render({
     eyebrow: 'How it works · After a storm', heading: 'What I check after a storm.',
-    footnote: 'NBD storm inspection, 45–60 minutes',
+    footnote: 'NBD storm Roof Check, 45–60 minutes',
   });
 }
