@@ -75,6 +75,41 @@ works here too, and a panel added later turns up in Overview by itself.
 - `tests/customer-file-explorer-ui-2026-12-30.test.js`: the real page on the sample account in Chromium, 1440 and 390
   px, dark and light. It keeps its pictures as the `customer-file-explorer-screens` artifact.
 
+## The ten acceptance checks
+
+| # | Check | How it was checked |
+|---|---|---|
+| 1 | Off is unchanged; on starts in Classic; the choice holds | walk, sections 1, 2 and 2b |
+| 2 | Every section opens alone, no sideways scroll, Back returns to the spot | walk, sections 3 and 4, both sizes |
+| 3 | Standard folders on every job; own folders hold after a reload; moving never shares; opening writes nothing | walk, sections 3 and 6b; rule tests |
+| 4 | Internal first; one question, one item; Cancel changes nothing; nothing sent | walk, sections 6 and 6c |
+| 5 | The portal answers as before | no portal file is touched; badges compared with the server's own policy in the node test |
+| 6 | Viewers, other companies, signed-out people and homeowners | rule tests for the two new locations; every other list asks the questions the page already asked |
+| 7 | Search past what is drawn, says where, clear when empty | walk, section 6e |
+| 8 | Large jobs | 300 photos: a drawn grid in about 1.2 s, a search in about 0.2 s, on GitHub's machine |
+| 9 | Keyboard, focus, names, words on badges, reduced motion | walk, sections 5 and 6. Contrast was judged from the pictures, not measured |
+| 10 | Nothing else broke | the repo's full check run |
+
+Not covered: a real phone, a real customer's data, and Safari (the walk runs in Chromium only).
+
+## A second look (2026-12-30)
+
+A reviewer who had not worked on it read all six pieces. Four things were fixed:
+
+- "Share link" on a photo report puts the report on the portal, and was not asked about. It is now.
+- On a phone, a file shared or unshared from a list it then left kept its old badge until it was closed.
+- Opened on a device that last used it, before the sign-in was done, it did not read notes, own folders or recorded visits.
+- Share buttons worked without the question until the file lists had loaded. They now wait.
+
+Its three objections, for Joe:
+
+1. "Internal" is both a badge and a folder. Moving a shared paper to Internal does not hide it. The message now says the
+   customer can still see it.
+2. The badges are worked out in the browser from a copy of the portal's rules. A change to `functions/portal-doc-policy.js`
+   has to be made in both; the node test compares the main cases, not every one.
+3. It is a second look to keep working on every later change to the customer page, and there is no date to decide whether to
+   keep both.
+
 ## To turn it on (Joe's call, not done)
 
 `feature_flags/{uid}` with `customerFileExplorer: true` for one person, or `feature_flags/_default` for everyone. Each
