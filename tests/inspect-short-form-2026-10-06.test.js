@@ -57,7 +57,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     ok('the home-preferred-not-required line is on the page (Jo, 2026-10-14)', HTML.includes('Being home is preferred so Joe can check the attic, but it&rsquo;s not required.'));
     ok('the moved fields live on the thank-you screen', /id="insDetails" hidden/.test(SUCCESS) && ['f-story', 'f-email', 'f-referral', 'insXIntake', 'insDetailsSave', 'insDetailsStatus'].every((id) => SUCCESS.includes('id="' + id + '"')));
     ok('the default thank-you headline matches the badge promise: within 24 hours, usually the same day (2026-11-17)', /<h3 id="insThanksTitle">Joe will reply within 24 hours, usually the same day<\/h3>/.test(SUCCESS) && !/within the hour/.test(SUCCESS));
-    ok('Pick My Time is a plain link, hidden until a calendar choice', /<a class="ins-pick-time" id="insPickTime" href="https:\/\/cal\.com\/nobigdeal\/roof-inspection" target="_blank" rel="noopener" hidden>Pick My Time<\/a>/.test(SUCCESS) && /\.ins-pick-time\[hidden\]\{display:none\}/.test(HTML));
+    ok('Pick My Time is a plain link, hidden until a calendar choice', /<a class="ins-pick-time" id="insPickTime" href="https:\/\/cal\.com\/nobigdeal\/roof-inspection" hidden>Pick My Time<\/a>/.test(SUCCESS) && /\.ins-pick-time\[hidden\]\{display:none\}/.test(HTML));
     ok('no inline handlers', !/\son[a-z]+=/i.test(FORM + SUCCESS));
     ok('cache-busters bumped', /intake-extras\.js\?v=(?:[4-9]|[1-9]\d)\b/.test(HTML) && /inspect-form\.js\?v=(?:[4-9]|[1-9]\d)\b/.test(HTML));
   }
@@ -67,9 +67,9 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
   function loadIntake() {
     const opened = [];
     const mk = () => { const e = { _html: '', children: [], appendChild(c) { this.children.push(c); return c; }, querySelector: () => null, setAttribute() {} }; Object.defineProperty(e, 'innerHTML', { get() { return this._html; }, set(v) { this._html = String(v); } }); return e; };
-    const window = { open: (u) => { opened.push(u); return null; } };
+    const window = { open: (u) => { opened.push('popup ' + u); return null; }, location: { assign: (u) => { opened.push(u); } } };
     const document = { readyState: 'complete', querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, addEventListener() {}, createElement: mk, head: { appendChild() {} } };
-    vm.runInNewContext(IE, { window, document, URLSearchParams, console });
+    vm.runInNewContext(IE, { window, document, URLSearchParams, console, setTimeout: (f) => f() });
     return { NBD: window.NBDIntake, opened, mk };
   }
   {
@@ -92,7 +92,7 @@ const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id=
     ok('ownCalendar → no popup and no second calendar button', opened.length === 0 && !/nbd-intake-cal/.test(box.children[0]._html), box.children[0]._html);
     box = mk();
     await NBD.afterSubmit(box, { fields: { scheduling: 'calendar' }, files: [] });
-    ok('without it (the other forms) the calendar button + popup behave as before', opened.length === 1 && /nbd-intake-cal/.test(box.children[0]._html));
+    ok('without it (the other forms) the calendar button, and on to the calendar in this tab', opened.length === 1 && /^https:\/\/cal\.com\//.test(opened[0]) && /nbd-intake-cal/.test(box.children[0]._html));
   }
 
   console.log('\n3. inspect-form.js, executed: submit, thank-you, add details');

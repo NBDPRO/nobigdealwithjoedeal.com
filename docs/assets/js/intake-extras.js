@@ -167,7 +167,7 @@
     // ownCalendar: the host page renders its own Pick My Time button (/inspect,
     // 2026-10-06), so no second button and no popup here.
     if (i.fields && i.fields.scheduling === 'calendar' && !i.ownCalendar) {
-      parts.push('<p><a class="nbd-intake-cal" href="' + esc(cal()) + '" target="_blank" rel="noopener">📅 Pick your date &amp; time →</a></p>');
+      parts.push('<p><a class="nbd-intake-cal" href="' + esc(cal()) + '">📅 Pick your date &amp; time →</a></p>');
     } else if (i.fields && i.fields.scheduling === 'contact_me' && !i.quietContact) {
       // quietContact: the host page's own success text already says who
       // will reach out (/inspect), so don't say it twice.
@@ -176,16 +176,19 @@
     const files = i.files || [];
     if (files.length) parts.push('<p class="nbd-intake-note" data-nbd-photo-status>Sending your photos… 0 of ' + files.length + '</p>');
     wrap.innerHTML = parts.join('');
-    // Book-now: open the calendar straight away (a new tab keeps the
-    // confirmation on screen); the button stays as the fallback if blocked.
-    if (i.fields && i.fields.scheduling === 'calendar' && !i.ownCalendar) {
-      try { window.open(cal(), '_blank', 'noopener'); } catch (_) { /* button remains */ }
-    }
-    if (!files.length) return;
+    // Book-now: go on to the calendar in this same tab (Joe, 2026-12-31: booking
+    // must not open another one). The short wait lets the confirmation be seen and
+    // the page's own "lead sent" tracking leave. With photos it waits for the
+    // uploads, which leaving would cut off, and stays put if one failed.
+    const goToCalendar = () => {
+      if (!(i.fields && i.fields.scheduling === 'calendar' && !i.ownCalendar && !i.stay)) return;
+      setTimeout(() => { window.location.assign(cal()); }, 1200);
+    };
+    if (!files.length) { goToCalendar(); return; }
     const status = wrap.querySelector('[data-nbd-photo-status]');
     if (!i.photoToken) { status.innerHTML = 'Your request is in, but the photos could not be attached. ' + TEXT_LINE; return; }
     const r = await uploadPhotos(i.photoToken, files, (n, t) => { status.textContent = 'Sending your photos… ' + n + ' of ' + t; });
-    if (!r.failed) status.textContent = '✓ ' + r.sent + ' photo' + (r.sent === 1 ? '' : 's') + ' attached to your request.';
+    if (!r.failed) { status.textContent = '✓ ' + r.sent + ' photo' + (r.sent === 1 ? '' : 's') + ' attached to your request.'; goToCalendar(); }
     else status.innerHTML = esc((r.sent ? r.sent + ' photo' + (r.sent === 1 ? '' : 's') + ' attached; ' : '') + r.failed + ' did not upload' + (r.lastError ? ' (' + r.lastError + ')' : '') + '. ') + TEXT_LINE;
   }
 

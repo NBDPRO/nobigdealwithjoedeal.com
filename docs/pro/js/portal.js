@@ -1756,8 +1756,8 @@
           '<p class="progress-schedule-note">' + esc(t1 ? t0 + ' to ' + t1 : t0) + (bk.title ? ' · ' + esc(bk.title) : '') + '</p>' +
           (rs && cx
             ? '<div class="appt-actions">' +
-                '<a class="btn" data-metric="reschedule" href="' + esc(rs) + '" target="_blank" rel="noopener">Pick a new time</a>' +
-                '<a class="btn btn-ghost" data-metric="cancel" href="' + esc(cx) + '" target="_blank" rel="noopener">Cancel</a>' +
+                '<a class="btn" data-metric="reschedule" href="' + esc(rs) + '">Pick a new time</a>' +
+                '<a class="btn btn-ghost" data-metric="cancel" href="' + esc(cx) + '">Cancel</a>' +
               '</div>' +
               '<p class="portal-pay-note">Changes happen on Cal.com’s page and show up here.</p>'
             : '<p class="portal-pay-note"><a href="#pm-card">Need to change it? Send ' + esc(repName) + ' a message below.</a></p>') +
@@ -1822,7 +1822,7 @@
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
-              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.publicLabel || o.label) + '</a>'
+              '<a href="' + esc(safeUrl(o.url)) + '">' + esc(o.publicLabel || o.label) + '</a>'
             ).join('') +
           '</details>'
         : '';
@@ -1837,7 +1837,7 @@
           // where the button below is the booking path (phone audit,
           // 2026-09-25 — see the .cal-embed rule there).
           '<iframe class="cal-embed" data-embed="booking" src="' + esc(embedSrc) + '" title="Schedule" loading="lazy" referrerpolicy="no-referrer"></iframe>' +
-          '<div style="margin-top:10px;"><a class="btn" href="' + esc(safeUrl(primary.url)) + '" target="_blank" rel="noopener">Open Booking Page →</a></div>' +
+          '<div style="margin-top:10px;"><a class="btn" href="' + esc(safeUrl(primary.url)) + '">Open Booking Page →</a></div>' +
           othersHtml +
         '</div>'
       );
