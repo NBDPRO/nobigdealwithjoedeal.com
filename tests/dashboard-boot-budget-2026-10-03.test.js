@@ -392,7 +392,7 @@ SHIPPED_CEILING.localBytes += 4 * 1024;
 // +0.75 KB shipped, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. The window itself
 // (send-term.js) loads with the builder, not at boot. CI measured 266 B over. Own line.
 SHIPPED_CEILING.localBytes += 768;
-// +3 KB dashboard, deliberate (2026-12-31, needs Joe's OK with the merge): #3972, no payment terms over $25,000 until the
+// +3 KB dashboard, deliberate (2026-12-31, Joe OK in chat 9:57 AM ET: "Yes, that's right"): #3972, no payment terms over $25,000 until the
 // address is right (deposit-rule.js, invoice-pipeline.js). CI measured 838 B over, and #3926 merges ahead of it with
 // about 1.7 KB of its own. Own line.
 SHIPPED_CEILING.localBytes += 3 * 1024;
