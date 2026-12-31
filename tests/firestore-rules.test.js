@@ -222,6 +222,18 @@ async function run() {
   // 6. user cannot write rate_limits/*
   await assertFails(setDoc(doc(alice, 'rate_limits/alice'), { count: 0, windowStart: 0 }));
 
+  // 6a. signer_stamps/{uid} (2026-12-30): a saved signature and its passkey. No browser reads, writes or deletes it: not
+  //     its owner's, a coworker's, another company's, a company admin's or a platform admin's.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'signer_stamps/alice'), { signature: { savedAtMs: 1 } });
+  });
+  for (const who of [alice, bob, coAdmin, admin, viewer, anon]) {
+    await assertFails(getDoc(doc(who, 'signer_stamps/alice')));
+    await assertFails(setDoc(doc(who, 'signer_stamps/alice'), { key: null }, { merge: true }));
+    await assertFails(deleteDoc(doc(who, 'signer_stamps/alice')));
+  }
+  await assertFails(setDoc(doc(bob, 'signer_stamps/bob'), { signature: { savedAtMs: 1 } }));
+
   // 6b. catalogCosts/{companyId} is a tenant's OWN wholesale cost + labor/
   //     margin model — the half that used to ship inside
   //     docs/pro/js/product-data.js, where it was readable by anyone with a
@@ -2255,6 +2267,29 @@ async function run() {
   await assertSucceeds(getDoc(doc(admin, 'users/alice/jobTemplates/jt_custom_deck_x1')));
   // ✅ owner delete (JobTemplates.remove() cloud cleanup path)
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/jobTemplates/jt_custom_deck_x1')));
+  // 29f. THE COVER NOTE on an estimate (2026-12-29): a note may be added, changed and taken off until the
+  //      estimate is signed or has gone out; after that it stays. A save that does not touch it always passes.
+  {
+    const E = (id) => doc(alice, 'estimates/' + id), note = { text: 'Hi Pat.', key: 'k', who: 'Pat', v: 'p1' };
+    const marks = { cnPlain: {}, cnDup: { coverNoteSentId: 'someOther' }, cnSigned: { signedPrice: { fields: {} } }, cnSent: { sentAt: 1 }, cnShared: { sharedWithHomeowner: true }, cnOut: { signatureStatus: 'viewed' }, cnLink: { coverNoteSentId: 'cnLink' } };
+    await env.withSecurityRulesDisabled(async (c) => {
+      for (const id of Object.keys(marks)) await setDoc(doc(c.firestore(), 'estimates/' + id), Object.assign({ userId: 'alice', grandTotal: 1, coverNote: note }, marks[id]));
+      await setDoc(doc(c.firestore(), 'estimates/cnBare'), { userId: 'alice', grandTotal: 1, signedPrice: { fields: {} } });
+    });
+    for (const id of ['cnPlain', 'cnDup']) {
+      await assertSucceeds(updateDoc(E(id), { coverNote: Object.assign({}, note, { text: 'Hello.' }) }));
+      await assertSucceeds(updateDoc(E(id), { coverNote: null }));
+    }
+    for (const id of ['cnSigned', 'cnSent', 'cnShared', 'cnOut', 'cnLink']) {
+      await assertFails(updateDoc(E(id), { coverNote: Object.assign({}, note, { text: 'Hello.' }) }));
+      await assertFails(updateDoc(E(id), { coverNote: null }));
+      await assertSucceeds(updateDoc(E(id), { grandTotal: 2 }));
+    }
+    await assertSucceeds(updateDoc(E('cnBare'), { grandTotal: 2 }));                     // no note, signed: as before
+    await assertFails(updateDoc(E('cnPlain'), { coverNote: { text: 'x'.repeat(901) } }));
+    await assertFails(updateDoc(E('cnPlain'), { coverNote: { text: 'x', price: 5 } }));
+    await assertFails(updateDoc(E('cnPlain'), { coverNoteSentId: 'cnPlain' }));          // the server's
+  }
   // 29c. CARRIER COMPARISON (2026-12-26, J-060): companies/{cid}/carrierScopes/{leadId}.
   //      The owner alone reads and writes it: not a company admin, a rep or the platform admin.
   {

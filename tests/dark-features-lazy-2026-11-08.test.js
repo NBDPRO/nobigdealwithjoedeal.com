@@ -66,6 +66,7 @@ const FEATURES = {
   subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
   estimateRecord: ['estimaterecord', 'docs/pro/js/estimate-record.js'], // 2026-12-29: a signed estimate opens locked, and estimates keep a change log
   fasterPhotos: ['photofast', 'docs/pro/js/photo-fast.js'], // 2026-12-29: picks that stay, GPS pill, nearby job, picked photos sorted by place
+  savedSignature: ['savedsignature', 'docs/pro/js/saved-signature.js'], // 2026-12-30: your own signature and initials in Settings, one tap to stamp a paper
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────

@@ -917,6 +917,7 @@ exports.thursdayCallerLookup = onRequest(
 
 async function loadCallForCaller(request, opts) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  require('../crew-guard').assertNotCrew(request.auth.token);
   const callId = String((request.data && request.data.callId) || '');
   if (!T.isValidCallId(callId)) throw new HttpsError('invalid-argument', 'Bad call id.');
   const ref = db().doc('thursday_calls/' + T.callDocId(callId));
