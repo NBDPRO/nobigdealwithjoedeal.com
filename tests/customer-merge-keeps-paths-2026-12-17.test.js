@@ -2177,6 +2177,8 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   // The rep card and every homeowner action (callback, message, upload, rating) went to the link's owner then, on purpose: they were one rep. Round 7b moved the actions to the
   // kept customer's owner (31) and round 7c the card (33), so the card below is the kept rep's.
   const galleryOf = async (token) => { const res = await hit('POST', '/portalview', { token }); return { code: res.code, urls: ((res.json && res.json.photos) || []).map((x) => x.url).sort(), rep: res.json && res.json.rep && res.json.rep.displayName }; };
+  // Each photo is an address of ours that carries the link that was opened (portal-files.js, 2026-12-30).
+  const at30 = (token, ...ids) => ids.map((id) => '/portal-file/' + token + '/photo/' + id + '/f').join();
   const photoRow = (leadId, uid, name, extra) => Object.assign({ leadId, userId: uid, companyId: uid === OTHER ? OTHER : OWNER, sharedWithHomeowner: true, url: 'https://example.test/' + name + '.jpg', phase: 'During' }, extra || {});
   async function photoWorld(opts) {
     const o = opts || {};
@@ -2195,20 +2197,20 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   }
   let pw = await photoWorld({ noMerge: true });
   let g = await galleryOf(pw);
-  ok('control (no merge): rep B\'s link shows the photos shared on rep B\'s own customer', g.code === 200 && g.urls.join() === 'https://example.test/dup.jpg', JSON.stringify(g));
+  ok('control (no merge): rep B\'s link shows the photos shared on rep B\'s own customer', g.code === 200 && g.urls.join() === at30(pw, 'pDup'), JSON.stringify(g));
   pw = await photoWorld();
   ok('premise: the merge moved rep B\'s portal link and every photo onto the kept customer', isMoved(rowAt('portal_tokens', pw), 'keepL', 'dupL') && ['pDup', 'pKeep'].every((id) => rowAt('photos', id).leadId === 'keepL'));
   g = await galleryOf(pw);
   ok('the moved link opens', g.code === 200, JSON.stringify(g));
-  ok('...and its gallery has rep B\'s photo AND the kept customer\'s own shared photo', g.urls.indexOf('https://example.test/dup.jpg') !== -1 && g.urls.indexOf('https://example.test/keep.jpg') !== -1, JSON.stringify(g.urls));
-  const TEAM30 = 'https://example.test/dup.jpg,https://example.test/keep.jpg,https://example.test/repc.jpg';
+  ok('...and its gallery has rep B\'s photo AND the kept customer\'s own shared photo', g.urls.includes(at30(pw, 'pDup')) && g.urls.includes(at30(pw, 'pKeep')), JSON.stringify(g.urls));
+  const TEAM30 = at30(pw, 'pDup', 'pKeep', 'pRepC');
   ok('...with a third teammate\'s, and nothing else: not a photo that is not shared, not another company\'s', g.urls.join() === TEAM30, JSON.stringify(g.urls));
   ok('the rep card is the kept customer\'s rep (round 7c, Joe 2026-12-25: the one who now receives a callback or a message from this page)', g.rep === 'Owner Oh', String(g.rep));
   // the homeowner's own upload through the KEPT customer's own link is one of the kept customer's shared photos: it shows too
   pw = await photoWorld();
   put('photos/pUp', photoRow('keepL', OWNER, 'up', { source: 'homeowner', path: 'homeowner-uploads/' + OWNER + '/keepL/1.jpg', url: 'https://example.test/up.jpg', urlExpiresAt: Date.now() + 10 * 86400000 }));
   g = await galleryOf(pw);
-  ok('a homeowner upload of the kept customer\'s own shows in the gallery (its URL is only re-signed through the link that uploaded it, as before)', g.urls.indexOf('https://example.test/up.jpg') !== -1, JSON.stringify(g.urls));
+  ok('a homeowner upload of the kept customer\'s own shows in the gallery', g.urls.includes(at30(pw, 'pUp')), JSON.stringify(g.urls));
   // a legacy link (no company on it): the merge trail is the proof
   pw = await photoWorld({ legacy: true });
   ok('premise: the legacy link names no company and the merge still moved it', rowAt('portal_tokens', pw).companyId === null && isMoved(rowAt('portal_tokens', pw), 'keepL', 'dupL'), JSON.stringify(rowAt('portal_tokens', pw)));
@@ -2229,7 +2231,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   pw = await photoWorld({ noMerge: true });
   put('portal_tokens/PORTALPLAINTOKEN', { leadId: 'keepL', ownerUid: REPB, companyId: OWNER, maxUses: 100, uses: 0 });
   g = await galleryOf('PORTALPLAINTOKEN');
-  ok('a link carrying no merge stamp, on another rep\'s customer: the company\'s shared photos of that customer', g.code === 200 && g.urls.join() === 'https://example.test/keep.jpg,https://example.test/repc.jpg', JSON.stringify(g));
+  ok('a link carrying no merge stamp, on another rep\'s customer: the company\'s shared photos of that customer', g.code === 200 && g.urls.join() === at30('PORTALPLAINTOKEN', 'pKeep', 'pRepC'), JSON.stringify(g));
 
   // ══════════════════════════════════════════════════════════════════════════
   console.log('\n31. what the homeowner does on a moved portal link is told to the KEPT customer\'s owner (Joe, round 7b)');
