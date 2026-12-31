@@ -36,7 +36,7 @@ assert('sentAt: no banner', run([{ id: 'a', leadId: 'L1', createdAt: ts(1), sent
 assert('other lead / archived ignored', run([{ id: 'a', leadId: 'L2', createdAt: ts(1) }, { id: 'b', leadId: 'L1', createdAt: ts(2), deleted: true }]) === null);
 
 // The gate it mirrors must stay what the server uses.
-const server = read('functions/portal.js');
+const server = read('functions/signing-records.js');
 assert('mirrors server share signals', /SHARED_SIG = \['sent', 'viewed', 'signed', 'declined', 'expired'\]/.test(server));
 
 // ── Two-story adder is a per-SQ dollar rate, not a percentage ──
