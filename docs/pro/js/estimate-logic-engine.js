@@ -1068,7 +1068,7 @@
 
     return Object.assign({
       code:           item.code,
-      name:           item.wholeSq === true && quantity !== own ? item.name + ', rounded up from ' + own + ' squares' : item.name,
+      name:           item.wholeSq === true && quantity !== own ? item.name + ', rounded up from ' + own + ' squares including waste' : item.name,
       description:    item.description || item.desc || '',
       category:       item.category,
       subcategory:    item.sub,

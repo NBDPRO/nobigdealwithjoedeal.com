@@ -63,7 +63,7 @@ ok('only a real yes turns it on', ['yes', 1, 'true', null, false].every((v) => {
 ok('a price typed on the tear-off still counts', cents(price(on, { [OFF]: { include: true, unitPriceOverride: TYPED } }).totals.subtotal - price(on).totals.subtotal) > 0);
 {
   const roof = (r) => r.lines.filter((l) => l.code === 'RFG MOD-BIT')[0], items = on.JobTemplates.get(ID).items, at = (c) => items.findIndex((it) => it.code === c);
-  ok('the membrane says it was rounded up, and an even roof does not', roof(price(on)).name === 'Modified Bitumen 2-Ply, rounded up from 11.5 squares' && roof(price(on, null, { measurements: { rawSqft: 2000 }, measTyped: { rawSqft: 2000 } })).name === 'Modified Bitumen 2-Ply');
+  ok('the membrane says it was rounded up, and an even roof does not', roof(price(on)).name === 'Modified Bitumen 2-Ply, rounded up from 11.5 squares including waste' && roof(price(on, null, { measurements: { rawSqft: 2000 }, measTyped: { rawSqft: 2000 } })).name === 'Modified Bitumen 2-Ply');
   ok('squares typed on the line round up too', roof(price(on, { [ROOF]: { include: true, qty: 2.5 } })).quantity === 3 && roof(price(on, { [ROOF]: { include: true, qty: 3 } })).quantity === 3);
   const taxed = price(on, null, { taxOn: true, county: 'warren-oh' }).totals;
   ok('with tax the total is the subtotal plus tax, to the cent', taxed.tax > 0 && cents(taxed.total) === cents(taxed.subtotal) + cents(taxed.tax), taxed.total);

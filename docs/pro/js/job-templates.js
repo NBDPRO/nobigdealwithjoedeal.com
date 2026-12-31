@@ -1505,7 +1505,7 @@
     const squares = sq + (sq === 1 ? ' roofing square' : ' roofing squares');
     const garage = perSq.garage === true;
     const own = Math.round(Number(perSq.measuredSq) * 100) / 100;
-    const up = perSq.wholeSq && own !== sq ? ', rounded up from ' + own : '';
+    const up = perSq.wholeSq && own !== sq ? ', rounded up from ' + own + ' including waste' : '';
     return {
       code: 'JT PKG-' + String(tier).toUpperCase() + (garage ? '-GARAGE' : ''),
       // A house billed at the company's minimum says both sizes on this line (Lincoln,
