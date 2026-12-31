@@ -204,7 +204,7 @@ test.describe.serial('phone production flow at 390px, installed app @shard3', ()
     await expect(page.locator('#productionPanel .pr-step').nth(2).locator('.pr-step-warn'), 'Delivery warns on the strip').toContainText('after the start day');
   });
 
-  test('2. sub roster + picker: an expired certificate warns; "Send to sub" shares the job sheet', async () => {
+  test('2. sub roster + picker: an ended certificate stops the pick, a current one lets it through; "Send to sub" shares the job sheet', async () => {
     expect(leadA).toBeTruthy();
     const subName = '[E2E] Ridge Bros ' + String(stamp).slice(-5);
     seededSubs.push(subName);
@@ -222,8 +222,21 @@ test.describe.serial('phone production flow at 390px, installed app @shard3', ()
     await page.locator('[data-pr-step="sub"]').tap();
     const subId = await safeEvaluate(page, (n) => (window.NBDProduction.subs().find((s) => s.name === n) || {}).id, subName);
     expect(subId, 'the sub is on the roster').toBeTruthy();
+    // Insurance that has ended: the sub is listed but can't be picked (Joe, 2026-12-31).
+    const opt = page.locator(`#prSubSel option[value="${subId}"]`);
+    await expect(opt, 'an ended certificate can\'t be picked').toHaveJSProperty('disabled', true);
+    expect((await readLead(page, leadA)).subId || '', 'nobody is on the job yet').toBe('');
+    // The new certificate goes in, and the same sub can be picked.
+    await page.locator('[data-pr-action="roster"]').tap();
+    await page.locator(`[data-pr-action="edit-sub"][data-pr-sub="${subId}"]`).tap();
+    const next = new Date(); next.setDate(next.getDate() + 300);
+    await page.locator('#prSubExp').fill(ymd(next));
+    await page.locator('[data-pr-action="save-roster"]').tap();
+    await expect(page.locator('#productionPanel .pr-sub', { hasText: subName }).locator('.pr-cert')).not.toContainText('expired', { timeout: 10_000 });
+    await dismissToasts(page);
+    await page.locator('[data-pr-step="sub"]').tap();
+    await expect(opt).toHaveJSProperty('disabled', false);
     await page.locator('#prSubSel').selectOption(subId);
-    await expect(page.locator('#prSubWarn')).toContainText('expired', { timeout: 10_000 });
     await page.locator('[data-pr-action="save-sub"]').tap();
     await expect.poll(async () => (await readLead(page, leadA)).subId, { timeout: 10_000 }).toBe(subId);
     expect((await readLead(page, leadA)).crew, 'the sub\'s name rides in crew').toBe(subName);
