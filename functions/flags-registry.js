@@ -329,6 +329,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Sign-link panel: Send for Signature shows a QR, Text link, Copy link, Email it and Make a new link; a link can be made with no email and lasts 14 days, or 30 for a contract. Off = the old prompt and 7-day email link. Per person.' },
   { name: 'docCardFeeV1', default: false, dark: true, file: 'card-fee.js', doc: 'documentation/projects/CARD-FEE-V1-2026-11-18.md',
     meaning: 'Credit-card fee rules (3% credit only, never debit or prepaid, none on Kentucky insurance), the fee line on receipt and invoice, the pay-page sentence. Off = nothing changes. No fee is charged yet: no funding-aware charge path exists.' },
+  { name: 'quickQuoteFeeCap', default: false, dark: true, file: 'quick-quote-logic.js', doc: 'documentation/qa/QUICK-QUOTE-LIVE-TEST-2026-12-14.md',
+    meaning: 'Quick Quote credit card fee held to what the card costs, never above 3% (needs the private cost setting cardFeeConfig). NBD invoices and receipts say the same. Off = a flat 3%, and live card links are refused. Set it on the NBD owner, or for everyone.' },
   { name: 'jobLock', default: false, dark: true, file: 'job-lock.js', doc: 'documentation/projects/JOB-LOCK-2026-12-29.md',
     meaning: 'Finished-job lock: a job that becomes closed and paid has its photos, reports, checklists, estimate, invoices and papers locked; an owner or manager unlocks in one logged tap. Off = no job locks. Jobs finished before it is on stay as they are.' },
   { name: 'photoNumbers', default: false, dark: true, file: 'photo-set.js', doc: 'documentation/projects/PHOTO-NUMBERS-2026-12-30.md',
@@ -337,6 +339,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Job PDFs on the customer page: the crew sheet (no prices or contacts) and a packet for each saved supplement (photos by place, photo log, storm record), saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
   { name: 'supplementWriter', default: false, dark: true, file: 'supplement-writer.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
     meaning: 'Supplement window: a box for the words on each line and an opening, and "Draft the words" (AI on the server, every sentence checked). Off = no boxes, and the server refuses. Per person. Nothing is saved or sent by itself.' },
+  { name: 'jobClips', default: false, dark: true, file: 'job-clips-logic.js', doc: 'documentation/projects/WALKTHROUGH-VIDEO-2026-12-29.md',
+    meaning: 'Walkthrough videos on a job: upload, conversion, the silent copy a customer sees when a person marks it. Off = no card, every call refused, nothing converted or shown. Per person.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

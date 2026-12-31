@@ -818,7 +818,7 @@ window.copyBookingLink = function() {
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording
   // for any surface that sets _bookingUrl without a kind.
-  const ask = window._bookingAsk || 'set up a free roof inspection';
+  const ask = window._bookingAsk || (window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection');
   const text = `Hey${name ? ' ' + name : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copyBookingBtn');

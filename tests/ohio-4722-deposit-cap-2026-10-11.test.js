@@ -65,7 +65,7 @@ section('1. Ohio cash job — the $25,000 boundary');
   invariants('$24,999.99', below); invariants('$25,000.00', at); invariants('$25,000.01', over);
   const odd = R.compute({ total: 27432.18, address: OH });
   ok('$27,432.18: signing $2,725 (10% = $2,743.21, down to the $25 step)', cents(odd) === 272500, cents(odd));
-  ok('$27,432.18: second payment $11,000 (50% target $13,725 less the signing deposit)', rowOf(odd, 'milestone').amountCents === 1100000);
+  ok('$27,432.18: second payment $10,975 (50% target $13,700, down to the $25 step, less the signing deposit)', rowOf(odd, 'milestone').amountCents === 1097500);
   invariants('$27,432.18', odd);
   ok('plan.kind says ohio-cap', odd.kind === 'ohio-cap' && odd.ohio && odd.ohio.applies === true && odd.ohio.reduced === true);
   ok('the customer summary names the due-on-delivery payment and the signing deposit', /10% deposit of \$2,725 due before work begins/.test(odd.summary) && /due when your materials are delivered or work begins/.test(odd.summary), odd.summary);

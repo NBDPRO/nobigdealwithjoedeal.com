@@ -220,11 +220,11 @@ function loadIIFE(file, pre) {
     Number.isFinite(captured.depositAmount) && captured.depositAmount === 0);
   ok('classic deposit OBJECT → balanceDue finite (= full total 537.5, deposit unpaid)', Number.isFinite(captured.balanceDue) && near(captured.balanceDue, 537.5));
   // The classic builder's Override % IS a rep choice — honored and labelled:
-  // 40% of $537.50 = $215, on the rule's $25 step → $225.
+  // 40% of $537.50 = $215, to the cent (J-110; was $225 on the $25 step).
   EST.depositPctOverride = 40;
   await IP.createInvoiceFromEstimate('est1');
-  ok('classic rep override (40%) is honored on the invoice ($225)', near(captured.depositAmount, 225)
-    && /^Net 7\. 40% deposit of \$225 due before work begins; balance of \$312\.50 due on completion\.$/.test(captured.terms));
+  ok('classic rep override (40%) is honored on the invoice ($215)', near(captured.depositAmount, 215)
+    && /^Net 7\. 40% deposit of \$215 due before work begins; balance of \$322\.50 due on completion\.$/.test(captured.terms));
   delete EST.depositPctOverride;
   delete EST.deposit;
 

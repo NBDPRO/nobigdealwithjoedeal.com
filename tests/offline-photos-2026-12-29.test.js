@@ -82,6 +82,8 @@ function page(W, o) {
     firestore: {
       doc: (_db, c, id) => ({ path: c + '/' + id }), serverTimestamp: () => ({ __ts: true }),
       getDoc: async (r) => { down(); return { exists: () => !!W.docs[r.path], data: () => W.docs[r.path], metadata: { hasPendingWrites: !!W.unconfirmed } }; },
+      collection: (_db, c) => ({ c }), where: (f, _op, v) => ({ f, v }), query: (c, ...w) => ({ c: c.c, w }),
+      getDocs: async (q) => { down(); return { docs: Object.keys(W.docs).filter((k) => k.indexOf(q.c + '/') === 0 && q.w.every((x) => W.docs[k][x.f] === x.v)).map((k) => ({ id: k.slice(q.c.length + 1), data: () => W.docs[k], metadata: {} })) }; },
       setDoc: set, updateDoc: async (r, d) => { down(); if (!W.docs[r.path]) throw new Error('not-found'); Object.assign(W.docs[r.path], d); },
     },
     functions: { getFunctions: () => ({}), httpsCallable: () => async () => ({ data: {} }) },
@@ -113,7 +115,7 @@ function page(W, o) {
     Image: function () { const s = this; s.width = s.height = 10; Object.defineProperty(s, 'src', { set() { setTimeout(() => s.onload && s.onload(), 0); } }); },
     CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
     addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }, removeEventListener() {}, dispatchEvent: (e) => { (listeners[e.type] || []).forEach((f) => f(e)); return true; },
-    storage: {}, db: {}, auth: { currentUser: { uid: 'u1' } }, _user: { uid: 'u1' }, _userClaims: { companyId: 'c1' },
+    crypto: o.noCrypto ? undefined : crypto.webcrypto, Uint8Array, storage: {}, db: {}, auth: { currentUser: { uid: 'u1' } }, _user: { uid: 'u1' }, _userClaims: { companyId: 'c1' },
     _customerId: 'L1', _currentLead: { id: 'L1', stage: 'inspected' }, _leads: [{ id: 'L1', stage: 'inspected' }],
     ref: fb.storage.ref, uploadBytesResumable: resumable, uploadBytes: put, getDownloadURL: url,
     collection: (_db, c) => ({ path: c }), serverTimestamp: () => ({ __ts: true }),
@@ -226,6 +228,53 @@ function gate() { const g = {}; g.promise = new Promise((r) => { g.open = r; });
     const before = W.sends.length;
     const q = page(W); await q.PE().flushUploadQueue(); await until(() => !W.rows.length);
     ok('a record the server has not confirmed is not proof: the photo is sent again, onto the same record', W.sends.length > before && photoDocs(W).length === 1 && mains(W).length === 1, { sends: W.sends.length - before, docs: photoDocs(W).length });
+  });
+
+  console.log('\n1b. picking the same photo again after "not uploaded" (J-135 A15)');
+  await guard(async () => {
+    const W = world(), p = page(W);
+    W.hold = gate();
+    const first = await p.win.__send({ file: PIC(1), phase: 'Before' }, 0);
+    ok('the first try stalls and is reported as not up yet', first.held === true && W.rows.length === 1, first);
+    const again = await p.win.__send({ file: PIC(1), phase: 'Before' }, 0);
+    ok('the same photo picked again waits as the same one', again.already === true && again.id === first.id && W.rows.length === 1, { again, rows: W.rows.length });
+    W.hold.open(); W.hold = null;
+    await until(() => photoDocs(W).length >= 1); await p.PE().flushUploadQueue(); await until(() => !W.rows.length); await tick(20);
+    ok('the first try finishes late: one photo, one file', photoDocs(W).length === 1 && mains(W).length === 1, { docs: photoDocs(W).length, files: mains(W) });
+    const third = await p.PE().uploadFiles('L1', [PIC(1), PIC(2)]);
+    ok('picked once more after it landed: the saved one is used and the other photo still goes up', photoDocs(W).length === 2 && third.already === 1 && third.photos.length === 2 && third.photos[0].id === first.id, third);
+    ok('...and it says so', third.text === '1 photo uploaded. 1 photo was already added or still uploading. No second copy was made.' && third.kind === 'success', third.text);
+  });
+  await guard(async () => {
+    const W = world(), p = page(W);
+    W.online = false;
+    await p.win.__send({ file: PIC(1), phase: 'Before' }, 0); p.close();
+    W.online = true; W.dead = true;                  // the app is opened again, still no luck
+    const q = page(W);
+    const r = await q.PE().uploadFiles('L1', [PIC(1)]);
+    ok('picked again after the app was reopened: still one photo on the phone', W.rows.length === 1, { r, rows: W.rows.length });
+    W.dead = false; await q.PE().flushUploadQueue(); await until(() => !W.rows.length);
+    ok('...and one on the server', photoDocs(W).length === 1 && mains(W).length === 1, photoDocs(W).length);
+  });
+  await guard(async () => {
+    const W = world(), p = page(W), other = page(W);  // a second page or phone: its queue is not this one's
+    W.docs['photos/old'] = { id: 'old', leadId: 'L1', userId: 'u1', storagePath: 'photos/u1/L1/old.jpg', originalSha256: await sha(PIC(5)) };
+    const r = await p.PE().uploadFiles('L1', [PIC(5)]);
+    ok('an older photo is known by the server\'s own fingerprint', photoDocs(W).length === 1 && r.already === 1 && r.kind === 'info', r);
+    W.docs['photos/else'] = { id: 'else', leadId: 'L2', userId: 'u1', storagePath: 'x', pickSha256: await sha(PIC(6)) };
+    await other.PE().uploadFiles('L1', [PIC(6)]);
+    ok('the same file on another customer does not count', photoDocs(W).length === 3, photoDocs(W).length);
+    p.win._focusJobId = 'j2'; W.docs['photos/old'].jobId = 'j1';
+    await p.win.__send({ file: PIC(5), phase: 'Before' }, 0);
+    ok('...nor on this customer\'s other job', photoDocs(W).length === 4, photoDocs(W).length);
+    delete W.docs['photos/old']; p.win._focusJobId = null;
+    const twice = await other.PE().uploadFiles('L1', [PIC(7), PIC(7)]);
+    ok('one file picked twice in one go is one photo', twice.already === 1 && photoDocs(W).filter((d) => d.pickSha256).length === 4, twice);
+  });
+  await guard(async () => {
+    const W = world(), p = page(W, { noCrypto: true });
+    await p.PE().uploadFiles('L1', [PIC(1), PIC(2)]);
+    ok('a browser that cannot fingerprint still uploads every photo', photoDocs(W).length === 2, photoDocs(W).length);
   });
 
   console.log('\n2. every other picker: the photo box, the photo tab, the estimate, the + menu');

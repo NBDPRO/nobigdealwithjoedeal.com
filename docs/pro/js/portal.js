@@ -101,7 +101,7 @@
         '<a class="ph-viewer-full" target="_blank" rel="noopener">Open full size</a>' +
         '<button type="button" class="ph-viewer-close" aria-label="Close">✕</button>' +
       '</div>' +
-      '<div class="ph-viewer-stage"><img class="ph-viewer-img" alt=""></div>' +
+      '<div class="ph-viewer-stage"><p class="ph-viewer-wait" role="status">Loading photo…</p><p class="ph-viewer-bad">This photo isn’t available right now.</p></div>' +
       '<p class="ph-viewer-cap" hidden></p>' +
       '<div class="ph-viewer-nav">' +
         '<button type="button" class="ph-viewer-prev" aria-label="Previous photo">‹</button>' +
@@ -126,6 +126,21 @@
     return dlg;
   }
   let _photoIdx = 0;
+  // One picture under one counter (J-135 A18, 2026-12-30: the last photo stayed up under the next one's number, and
+  // the first opened on black). The old picture goes at once; the new one shows when it, and not a later one, is in.
+  function _photoLoad(dlg, href, alt) {
+    const stage = dlg.querySelector('.ph-viewer-stage');
+    const old = stage.querySelector('.ph-viewer-img');
+    const img = document.createElement('img');
+    img.className = 'ph-viewer-img';
+    img.alt = alt;
+    const say = function (state) { if (img.parentNode === stage) stage.setAttribute('data-photo', state); };
+    img.addEventListener('load', function () { say('shown'); });
+    img.addEventListener('error', function () { say('failed'); });
+    if (old) old.replaceWith(img); else stage.insertBefore(img, stage.firstChild);
+    stage.setAttribute('data-photo', 'loading');
+    img.src = href;
+  }
   function _photoTiles() { return Array.prototype.slice.call(document.querySelectorAll('#portalPhotoGrid .ph-tile')); }
   function _photoShow(i) {
     const tiles = _photoTiles();
@@ -133,9 +148,8 @@
     _photoIdx = (i + tiles.length) % tiles.length;
     const t = tiles[_photoIdx];
     const dlg = _photoViewer();
-    const img = dlg.querySelector('.ph-viewer-img');
-    img.src = t.getAttribute('href');
-    img.alt = t.getAttribute('aria-label') || 'Project photo';
+    _photoLoad(dlg, t.getAttribute('href'), t.getAttribute('aria-label') || 'Project photo');
+    [1, -1].forEach(function (d) { if (tiles.length > 1) new Image().src = tiles[(_photoIdx + d + tiles.length) % tiles.length].getAttribute('href'); });
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
     dlg.querySelector('.ph-viewer-count').textContent = t.dataset.n ? 'Photo ' + t.dataset.n : (_photoIdx + 1) + ' of ' + tiles.length;
     // The words that go with a shared photo, the same as on its reports (flag photoNumbers).
@@ -268,12 +282,26 @@
   // An estimate beside the one on the main card (portal-after-signing.js
   // estimatesBeside): its total, its status, its scope page, and the signing
   // link while it waits on the homeowner.
+  // What to do with this estimate, in the server's words (functions/estimate-next-step.js).
+  // The button here is only for the package page; an e-sign link has its own card.
+  function nextStepHtml(ns, signShown) {
+    if (!ns || !ns.text) return '';
+    const url = !signShown && ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
+    return '<div class="est-next" data-next="' + esc(ns.kind) + '">' +
+        '<div class="kv-key">What to do next</div>' +
+        '<div class="kv-val"><strong>' + esc(ns.title) + '</strong></div>' +
+        '<p class="portal-pay-note">' + esc(ns.text) + '</p>' +
+        (url ? '<a class="btn" data-metric="sign" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(ns.button || 'Review and sign') + '</a>' : '') +
+      '</div>';
+  }
+
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
     const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
-        '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
+        '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
+        nextStepHtml(o.nextStep, sign) +
         '<div class="progress-actions">' +
           (sign ? '<a class="btn" href="' + esc(sign) + '" target="_blank" rel="noopener">Review &amp; sign →</a>' : '') +
           '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
@@ -494,6 +522,9 @@
     if (newRepPhotos.length) {
       events.push({ kind: 'photos', delta: newRepPhotos.length, msg: `📸 ${newRepPhotos.length} new photo${newRepPhotos.length === 1 ? '' : 's'} from your rep` });
     }
+    const pClips = new Set((prev.clips || []).map(c => c.id));
+    const newClips = (next.clips || []).filter(c => !pClips.has(c.id)).length;
+    if (newClips) events.push({ kind: 'clips', msg: `🎥 ${newClips === 1 ? 'A new video' : newClips + ' new videos'} from your rep` });
     // (Removed dead "new message" banner: getHomeownerPortalView never returns
     // a `messages` field, so this never fired. Rep replies are surfaced by the
     // messaging card's own 30s poll instead.)
@@ -545,6 +576,23 @@
     return events.length ? events : null;
   }
 
+  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy on a signed
+  // link. One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
+  function _clipsHtml(clips) {
+    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && /^https:\/\//.test(c.url || ''));
+    if (!list.length) return '';
+    return '<div class="card" id="portalClipCard"><div class="card-label">Project Videos</div><div class="card-title">' + list.length + ' video' + (list.length === 1 ? '' : 's') + ' from your project</div>' +
+      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (/^https:\/\//.test(c.posterUrl || '') ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
+        esc((c.atMs ? new Date(c.atMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. ' : '') + 'This video has no sound.') + '</figcaption></figure>').join('') + '</div>';
+  }
+  function _dropGoneClips(view) {
+    const left = new Set((view.clips || []).map((c) => c.id));
+    document.querySelectorAll('#portalClipCard [data-clip]').forEach((el) => { if (!left.has(el.getAttribute('data-clip'))) el.remove(); });
+    const card = document.getElementById('portalClipCard'), n = card ? card.querySelectorAll('[data-clip]').length : 0;
+    if (card && !n) card.remove();
+    else if (card) card.querySelector('.card-title').textContent = n + ' video' + (n === 1 ? '' : 's') + ' from your project';
+  }
+
   // ─── Banner UI ──────────────────────────────────────────────────
   // One banner at a time, slides in from the top of the page. Auto-
   // dismisses after 8s; clicking it dismisses immediately.
@@ -580,29 +628,17 @@
     }, 8000);
   }
 
-  // Tiny "🟢 Live" indicator pinned to the page corner so the homeowner
+  // Tiny "🟢 Live" indicator beside the company name so the homeowner
   // sees this is current data, not a snapshot. Gently pulses when a
   // poll fires so they get visual confirmation the page is alive.
-  //
-  // Phone audit (2026-09-25): it is a label, not a control, but it was
-  // pointer-events:auto at z-index 9998 — so on a phone, whatever scrolled
-  // under the bottom-right corner (the right end of "Choose a photo", the
-  // warranty box, Send) ignored taps there, and it sat undimmed ON TOP of
-  // the document viewer (.doc-modal-overlay was z-index 1000). Now taps pass
-  // through it, and it sits on the rep side's z ladder (dashboard-app.css):
-  // --z-fab, "floating — always UNDER overlays", with the viewer at
-  // --z-overlay and the update banner at --z-toast. That stylesheet is not
-  // loaded here, so the fallbacks carry the same numbers.
+  // It floated in the page corner until 2026-12-30 (J-135 A21): whatever it
+  // floats over, it covers. In the header it covers nothing.
   function _showLivePill() {
     if (document.getElementById('livePill')) return;
     const pill = document.createElement('div');
     pill.id = 'livePill';
-    // On a phone it floats over the cards' text, so it says "Live" and steps back
-    // (portal.html .live-quiet).
-    setTimeout(() => pill.classList.add('live-quiet'), 4000);
-    pill.style.cssText = 'position:fixed;bottom:calc(14px + var(--jump-bottom, 0px));right:14px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:6px 10px;border-radius:999px;font-weight:500;letter-spacing:.04em;backdrop-filter:blur(6px);z-index:var(--z-fab, 9900);pointer-events:none;display:flex;align-items:center;gap:6px;';
     pill.innerHTML = '<span id="livePillDot" style="width:6px;height:6px;border-radius:50%;background:#2ecc8a;display:inline-block;transition:transform .2s;"></span><span>Live</span>';
-    document.body.appendChild(pill);
+    (document.querySelector('#heroWrap .hero-mark') || document.body).appendChild(pill);
   }
   function _pulseLivePill() {
     const dot = document.getElementById('livePillDot');
@@ -610,6 +646,26 @@
     dot.style.transform = 'scale(1.8)';
     setTimeout(() => { dot.style.transform = 'scale(1)'; }, 220);
   }
+
+  // ─── The booking calendar's height ───
+  // Cal.com's page tells the frame around it how tall it is (its own embed script listens for the same message).
+  // Nothing listened here, so a 1,445px calendar sat in a 680px frame, cut off in the middle of the month
+  // (J-135 A17, 2026-12-30). Kept for the next live refresh, which draws the frame again.
+  let _calHeight = 0;
+  function _fitCalendar() {
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    if (f && _calHeight) f.style.height = _calHeight + 'px';
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://cal.com' && e.origin !== 'https://app.cal.com') return;
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    const d = e.data;
+    if (!f || e.source !== f.contentWindow || !d || d.originator !== 'CAL' || d.type !== '__dimensionChanged') return;
+    const h = Math.ceil(Number(d.data && d.data.iframeHeight));
+    if (!(h > 0)) return;
+    _calHeight = Math.min(2600, Math.max(560, h));
+    _fitCalendar();
+  });
 
   // ─── Poll loop ──────────────────────────────────────────────────
   function _startLivePolling() {
@@ -680,6 +736,7 @@
       if (!res.ok) return; // transient failure — try again on next tick
       const view = await res.json();
       const events = _diffView(_lastView, view);
+      _dropGoneClips(view);
 
       _lastView = view;
       if (events) {
@@ -802,7 +859,7 @@
     const late = ['walkthrough', 'payment', 'warranty', 'review'].indexOf(p.currentKey) !== -1;
     return late
       ? { label: 'Send Us a Photo', title: 'Send us a photo', text: 'Anything you want us to see? Add a photo here and your rep gets it.' }
-      : { label: 'Show Us What You See', title: 'Upload a photo', text: 'Spotted damage? Mid-job concern? Snap a photo — your rep gets it in seconds.' };
+      : { label: 'Show Us What You See', title: 'Upload a photo', text: 'Something you want us to look at? Take a photo and your rep gets it.' };
   }
 
   // ─── The install date ───────────────────────────────────────────
@@ -1432,7 +1489,9 @@
     // primary CTA. When it's AWAITING signature, the embedded signer
     // goes first. When neither, only the booking card shows.
     const estStatus = (view.estimate && view.estimate.signatureStatus) || 'none';
-    const awaitingSign = estStatus === 'sent' || estStatus === 'viewed';
+    // Not once the same work is signed on another estimate: there is nothing left to sign on this one.
+    const _next = (view.estimate && view.estimate.nextStep) || {};
+    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired';
     const signedNow = estStatus === 'signed';
 
     // ── Estimate summary ──
@@ -1513,6 +1572,7 @@
               signedPdf +
             '</div>' +
           '</div>' +
+          nextStepHtml(e.nextStep, signLink(e.signUrl)) +
         '</div>'
       );
     }
@@ -1760,7 +1820,8 @@
       }
 
       // Anything else this rep offers, as plain links under the embed.
-      const others = primary ? bookOpts.filter((o) => o.url !== primary.url) : [];
+      // The adjuster meeting is for an insurance job (J-135 A20: a gutter customer's "Meeting at Your Home" was one).
+      const others = primary ? bookOpts.filter((o) => o.url !== primary.url && (o.kind !== 'adjuster' || offer.insurance === true)) : [];
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
@@ -1846,6 +1907,9 @@
         '</div>'
       );
     }
+
+    const clipCard = _clipsHtml(view.clips);
+    if (clipCard) parts.push(clipCard);
 
     // ── Wave 118: Customer photo upload card ──
     // The portal's biggest close-the-loop opportunity: let the
@@ -2211,6 +2275,7 @@
     const inUse = _cardsInUse();
     const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
     if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
+    _fitCalendar();
 
     // Each card's label is a heading a screen reader can jump to (the page had
     // only its h1).

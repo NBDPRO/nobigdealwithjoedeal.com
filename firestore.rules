@@ -1702,6 +1702,17 @@ service cloud.firestore {
         }
       }
 
+      // ── WALKTHROUGH VIDEOS (2026-12-29, flag jobClips) ───────────
+      // Read like the job's drawings. Server-only write (functions/job-clips.js):
+      // the row names Storage objects the server signs and deletes, and says
+      // whether the homeowner sees the clip, so no client may write one.
+      match /clips/{clipId} {
+        allow read:  if isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+        allow write: if false;
+      }
+
       // ── DRAWINGS (roof measurements, sketches) ────────
       // Persistent maps.js drawings keyed under the lead. Same
       // owner-or-admin auth pattern. Default-deny was hiding every
@@ -2589,7 +2600,9 @@ service cloud.firestore {
       // source + path are frozen too, and a client may never CREATE a
       // source:'homeowner' photo: getHomeownerPortalView signs a homeowner
       // photo's `path` with the admin SDK (review R3-3, 2026-10-06). Only the
-      // portal upload (admin SDK) writes those photos.
+      // portal upload (admin SDK) writes those photos. source:'crew_link' is the
+      // same: only crewPhotoUpload (admin SDK, 2026-12-29) files a crew's photo,
+      // and nobody can rename the crew on it afterwards.
       // Object-path fields (2026-10-06, follow-up to R3-2/R3-3): storagePath,
       // thumbStoragePath and path are read by admin-SDK servers that sign,
       // download or delete the object (reel/social studio, money-paper plate,
@@ -2618,7 +2631,7 @@ service cloud.firestore {
       // jobLock: the finished-job lock (recordUnlocked). A locked photo can still be shared with or hidden from the
       // homeowner. A NEW photo on a locked job is a create, which carries no stamp, so it is never held up here.
       allow update: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin())
-        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes', 'jobLock'])
+        && didNotChange(['userId', 'companyId', 'source', 'path', 'originalSha256', 'originalBytes', 'crewName', 'crewLinkId', 'jobLock'])
         && (recordUnlocked() || lockedRecordTouchOk())
         && writeOnce('originalUrl') && writeOnce('originalStoragePath')
         && leadIdStable()
@@ -2637,6 +2650,7 @@ service cloud.firestore {
       // still passes, as before.
       allow create: if isAuth() && notViewer() && request.resource.data.userId == request.auth.uid
         && request.resource.data.get('source', '') != 'homeowner'
+        && request.resource.data.get('source', '') != 'crew_link'
         && request.resource.data.get('originalSha256', null) == null
         && request.resource.data.get('originalBytes', null) == null
         && !('jobLock' in request.resource.data)
@@ -5181,6 +5195,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── CREW PHOTO LINKS (admin-SDK only) ──────────────
+    // functions/crew-photo-link.js (2026-12-29): the doc id is the SHA-256 of a
+    // no-login link's token. The office page asks the crewPhotoLink callable.
+    match /crew_photo_links/{tokenHash} {
+      allow read, write: if false;
+    }
+
     // ── REMOTE-SIGNING TOKENS (admin-SDK only) ─────────
     // Signatures PR4/5. createSignRequest mints these; the homeowner
     // signs via the public getSignDocument / submitSignature endpoints
@@ -5355,10 +5376,16 @@ service cloud.firestore {
     }
 
     // ── APPOINTMENTS (Cal.com webhook output) ──────────
-    // Written by calcomWebhook, read by the owning rep.
+    // Written by calcomWebhook, read by the owning rep. The one client write (2026-12-29, js/appt-outcome.js):
+    // whoever may read the appointment, except a viewer, says how the visit went. Those three fields only.
     match /appointments/{bookingId} {
       allow read: if isOwner(resource.data.userId) || isAdmin();
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if (isOwner(resource.data.userId) || isAdmin()) && notViewer()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcome', 'outcomeAt', 'outcomeBy'])
+        && request.resource.data.outcome in ['no_decision', 'estimate_given', 'signed', 'not_home', 'rescheduled', 'cancelled']
+        && request.resource.data.outcomeAt == request.time
+        && request.resource.data.outcomeBy == request.auth.uid;
     }
 
     // ── ACCOUNT ERASURE REQUESTS (admin-SDK only) ──────

@@ -113,7 +113,8 @@ function countiesOf(win) {
 
 /**
  * Facts → the draft, or { error }.
- * → { inputs, total, package, prices, packages: [{ key, name, total }], deposit, county, assumed, payload }
+ * → { inputs, total, package, prices, packages: [{ key, name, total }], deposit, county, assumed, math, payload }
+ *   math: how the picked package's price was worked out (estimate-agent-draft.js math), for the owner's screen
  *   payload: what the builder itself would send to the PDF renderer for this quote. Customer prices only.
  */
 async function priceDraft(o) {
@@ -145,6 +146,7 @@ async function priceDraft(o) {
     deposit: String(((payload.terms || {}).deposit || {}).summary || ''),
     county: c.inputs.county ? counties[c.inputs.county] : '',
     assumed: D.assumptions(c.inputs),
+    math: r.math,
     payload,
   }));
 }

@@ -32,3 +32,14 @@ saved them.
 The page reads the job's records (signatures, schedule, invoices, completion) as well as its stage
 (`functions/homeowner-progress.js`), so a finished job never offers a visit and an unsigned one is never called signed.
 When the two disagree the panel says so in a sentence; it changes no stage by itself.
+
+## Which visit, and which step (2026-12-30, J-135)
+
+- **The visit** picked in the scheduler on the customer page is saved on the customer (`bookingKind`, with the stage it was
+  picked at) and the page offers it. A pick made before the estimate stops counting once the job is at the estimate; after
+  signing the page offers a call whatever was picked. With no pick the page goes by the job's trades.
+- **The step** moves to Estimate once a quote is on the page (a shared estimate, or a shared PDF called a proposal, estimate
+  or quote on a job that isn't insurance), even if nobody moved the card. The inspection is ticked only when a visit on the
+  calendar has been and gone, and is left out otherwise.
+- **The estimate shown** is the signed one, then the one out for signature, then the primary one if it is shared, then the
+  newest shared one. The panel says so when the primary one isn't what the customer sees.

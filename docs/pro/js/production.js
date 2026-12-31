@@ -497,6 +497,8 @@
       ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
         .reduce((p, s) => p.then(() => window.ScriptLoader.load(s)), Promise.resolve()).then(() => window.NBDApprovedSheet.render());
     }
+    // A link for the crew to add photos to this job, no login (flag crewPhotoLink).
+    if (canWrite() && window.NBDFlags?.enabled('crewPhotoLink')) window.ScriptLoader.load('/pro/js/crew-photo-link.js?v=1').then(() => window.NBDCrewPhotoLink.render(), () => {});
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
     if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
