@@ -267,7 +267,7 @@
     m.options.forEach(function (o) {
       h.push('<div class="card' + (o.recommended ? ' rec' : '') + '">' + (o.recommended ? '<div class="tag">' + e(m.recommendLabel) + '</div>' : '')
         + '<h2>' + e(o.name) + '</h2><div class="price">' + L.fmtCents(o.cents) + '</div><ul>'
-        + o.items.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul><div class="pay"><b>Payment terms</b>' + para(o.terms) + '</div></div>');
+        + o.items.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' + (o.terms ? '<div class="pay"><b>Payment terms</b>' + para(o.terms) + '</div>' : '') + '</div>');
     });
     h.push('</div><div class="next"><h2>How to pick</h2><p>Use the link in our email, or call ' + e(m.who || 'us') + (c.phone ? ' at ' + e(c.phone) : '') + '. ' + e(pickMeans(m.who)) + '</p><p>' + FINAL_CONTRACT + '</p></div>');
     if (m.cardFeeNote) h.push('<p class="small">' + e(m.cardFeeNote) + '</p>');
