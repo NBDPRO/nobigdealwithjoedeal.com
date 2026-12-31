@@ -120,6 +120,7 @@ const TOP_LEVEL = [
   { name: 'portal_tokens', sweep: true, alwaysStrict: true, note: 'a live homeowner link' },
   { name: 'doc_sign_tokens', sweep: true, alwaysStrict: true, note: 'a live signing link' },
   { name: 'crew_photo_links', sweep: true, alwaysStrict: true, note: 'a live crew photo link' },
+  { name: 'sub_signoff_links', sweep: true, alwaysStrict: true, note: 'a live job sheet link for a sub' },
   { name: 'appointments', sweep: true, note: 'owner-read only' },
   { name: 'estimates', sweep: false, note: 'kept (financial); portal scoped to tenant' },
   { name: 'invoices', sweep: false, note: 'kept (financial); portal scoped to tenant' },
