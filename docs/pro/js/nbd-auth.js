@@ -898,6 +898,9 @@ export const NBDAuth = {
         // so they come back when that person signs in again. Pruned below. The one autosave slot
         // (nbd_v2_draft_v1) is not kept: its owner's server copy is offered back instead.
         'nbd_v2_kept_drafts_v1',
+        // Stage moves made with no signal and not sent yet (stage-outbox.js). Work, not a cache: each
+        // entry carries the uid of the person who made it, and only their session shows or sends it.
+        'nbd_stage_moves_v1',
       ]);
       const drop = [];
       for (let i = 0; i < localStorage.length; i++) {

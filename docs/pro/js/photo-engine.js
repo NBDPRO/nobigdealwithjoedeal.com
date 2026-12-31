@@ -3113,6 +3113,8 @@
       } catch (e) {
         console.warn('[PhotoEngine] AI inject failed', e);
       }
+      // Soft metal and test square (photo-soft-metal.js), only there with its flag on.
+      if (window.NBDSoftMetal) window.NBDSoftMetal.mount(lightbox.querySelector('.pe-lightbox-metadata'), { leadId, ...photo, id: photoId });
     } catch (err) {
       showToast('Failed to load photo', 'error');
       console.error(err);

@@ -76,6 +76,10 @@
 
   function rowHtml(r, showRehash) {
     var id = esc(r.leadId), dis = st.busy[r.leadId] ? ' disabled' : '';
+    // Follow-up guard (follow-up-guard.js, flag followUpGuard, off): answered since, or this week's most already went.
+    var g = w.NBDFollowUpGuard, hold = g ? g.hold((w._leads || []).filter(function (l) { return l && l.id === r.leadId; })[0], 'estimate') : null;
+    // A lost lead is what a rehash is for, so "lost" alone does not hold it here.
+    if (hold && hold.code === 'lost') hold = null;
     var h = '<li class="fub-row" data-urh-row="' + id + '"><div class="fub-top">'
       + '<a class="fub-name" href="/pro/customer.html?id=' + encodeURIComponent(r.leadId) + '">' + esc(r.name) + '</a>'
       + '<span class="fub-val">' + (r.estimateCents ? esc(money(r.estimateCents)) + ' <span class="fub-proj">estimate, internal</span>' : 'No estimate') + '</span></div>'
@@ -84,8 +88,9 @@
       + '<span>' + esc(r.milestoneLabel) + '</span><span>' + esc(r.lastTouch) + '</span></div>';
     var waiting = r.draftWaiting || st.drafted[r.leadId];
     if (waiting) h += '<div class="fub-note">Draft waiting in your Agent inbox. Edit it there and send it yourself.</div>';
+    if (hold) h += '<div class="opp-flag">' + esc(hold.why) + '</div>';
     h += '<div class="fub-acts">';
-    if (r.canRecap && !waiting) h += '<button type="button" class="fub-btn fub-go" data-urh-act="recap" data-urh-id="' + id + '"' + dis + '>Draft recap ' + (r.recapChannel === 'email' ? 'email' : 'text') + '</button>';
+    if (r.canRecap && !waiting) h += '<button type="button" class="fub-btn' + (hold ? '' : ' fub-go') + '" data-urh-act="recap" data-urh-id="' + id + '"' + dis + '>' + (hold ? 'Write anyway: ' : '') + 'Draft recap ' + (r.recapChannel === 'email' ? 'email' : 'text') + '</button>';
     else if (!waiting && r.recapEligible) h += '<span class="fub-chan">No text consent or email on file: call</span>';
     return h + '</div></li>';
   }
