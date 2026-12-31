@@ -74,6 +74,8 @@ t.section('Every paper');
   K.fire(dom, $('qqSaveSend'), 'click');
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
   ok('the send screen says so again, and the quote can still go', $('qqBody').textContent.includes(model.terms.warning) && /Send to b@example\.com/.test($('qqBody').textContent), $('qqBody').textContent);
-  ok('Quick Proposal says so beside its Email button', /if \(S\.model\.terms\.kind === 'unclear'\) S\.err = S\.model\.terms\.warning;/.test(fs.readFileSync(path.join(JS, 'quick-proposal.js'), 'utf8')));
+  // The customer is looking at that screen, so it gets one plain sentence, never the rep's line (Lincoln, 2026-12-31).
+  const qp = fs.readFileSync(path.join(JS, 'quick-proposal.js'), 'utf8');
+  ok('Quick Proposal, which the customer reads, gives one plain sentence instead', /if \(S\.model\.terms\.kind === 'unclear'\) S\.err = 'Payment terms will be added once we confirm the property address\.';/.test(qp) && !/terms\.warning/.test(qp));
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

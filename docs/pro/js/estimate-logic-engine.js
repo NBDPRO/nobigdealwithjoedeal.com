@@ -1319,7 +1319,7 @@
     // A full gutter job at the company's all-in prices (gutter-sub-plus.js) is the sum of
     // its lines, to the cent, while nothing but gutter work is priced beside it (Lincoln, 2026-12-30).
     const onlyGutterJob = resolved.some(l => /^JT GUTTER-JOB/.test(l.code || ''))
-      && resolved.every(l => /^(JT GUTTER-JOB|GTR |DSP |RFG GAPR)/.test(l.code || '') || !(Number(l.retailTotal) > 0));
+      && resolved.every(l => /^(JT GUTTER-(JOB|MIN)|GTR |DSP |RFG GAPR)/.test(l.code || '') || !(Number(l.retailTotal) > 0));
     const roundToCents = onlyGutterJob ? 1 : Math.round(roundTo * 100) || 2500;
     let total = (Math.ceil((subtotalCents + taxCents) / roundToCents) * roundToCents) / 100;
 
