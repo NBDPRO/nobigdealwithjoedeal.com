@@ -398,7 +398,7 @@
         icon:    '📄',
         title:   est.viewedAt ? 'Estimate viewed, no response' : 'Estimate awaiting reply',
         // grandTotal first — estimates store it there, so this read "$0 estimate".
-        text:    ((window.NBDCustomerEstimateRows?.pickState?.(est) || {}).prices || `$${Number(est.grandTotal || est.total || est.amount || 0).toLocaleString()}`) + ' estimate',
+        text:    (window.NBDCustomerEstimateRows?.openPrices?.(est) || `$${Number(est.grandTotal || est.total || est.amount || 0).toLocaleString()}`) + ' estimate',
         sub:     leadName(lead) + ' · sent ' + relativeTime(sentAt),
         ts:      sentAt,
         href:    `/pro/dashboard.html?tab=estimates&est=${encodeURIComponent(est.id)}`,

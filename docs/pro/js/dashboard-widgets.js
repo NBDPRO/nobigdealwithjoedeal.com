@@ -29,10 +29,7 @@
 // canonical reader (customer-estimate-rows.js, loaded on this page) with a
 // fallback that mirrors its numFrom so a missing script degrades to the same
 // answer rather than to zero.
-function _pickPrices(e) {   // "$9,000 or $1,200" while a two-option quote waits for a pick, else ''
-  const api = window.NBDCustomerEstimateRows;
-  return ((api && typeof api.pickState === 'function' && api.pickState(e)) || {}).prices || '';
-}
+const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e) || '';   // "$9,000 or $1,200" while it waits for a pick
 function _estVal(e) {
   const api = window.NBDCustomerEstimateRows;
   if (api && typeof api.estimateValue === 'function') return api.estimateValue(e);
