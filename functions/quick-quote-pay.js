@@ -62,11 +62,13 @@ const message = (status, title, text) => out(status, title, '<h1>' + esc(title) 
 const invalid = () => message(404, 'This payment link isn’t working', 'It may have been replaced by a newer one. Ask us for a new link. ' + OTHER_WAYS);
 const paidPage = () => message(200, 'Payment received', 'Thank you. There is nothing more to pay on this link.');
 const changed = () => message(409, 'This quote has changed', 'The amount is not the same as when this link was made. Ask us for a new link.');
+// Ohio's 10% limit, or a state that isn't clear. Never "pay another way": the limit is on every payment before work begins.
+const refusedPage = (r) => message(409, 'This link can’t take a payment', (r.reason === 'OHIO_LIMIT' ? r.text : 'We need to check this quote before it can take a payment.') + ' Nothing was charged. Ask us about your payment.');
 const unavailable = () => message(503, 'Card payment isn’t available right now', 'Open your link again in a few minutes. ' + OTHER_WAYS);
 
 function choicePage(link, model, note) {
   const f = QQ.fmtCents;
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, false);
+  const plan = QQ.paymentLinkPlan(model.totals, model.terms, link.choice, false);
   const form = (card, label) => '<form method="post"><input type="hidden" name="card" value="' + card + '"><button type="submit">' + esc(label) + '</button></form>';
   return out(note ? 400 : 200, 'Choose your card',
     '<h1>Choose your card</h1><p>' + esc(plan.label) + (model.number ? ', ' + esc(model.number) : '') + ': <strong>' + f(link.amountCents) + '</strong></p>'
@@ -108,6 +110,8 @@ async function load(deps, at) {
   const payer = await Quote.payerOf(deps, quote.leadId, lead);
   const feeCap = await Quote.feeCapFor(deps.db);
   const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, feeCap, ...payer }, []);
+  const refused = Quote.limitText(Quote.linkPlan(model, link.choice, payer.kyInsurance, feeCap));
+  if (refused) return { page: refusedPage(refused) };
   if (!Quote.linkMatches(link, model, payer.kyInsurance, feeCap)) return { page: changed() };
   const mode = Quote.linkModeFor(deps.stripeKey(), deps.env, feeCap);
   if (!mode.allowed || mode.livemode !== (link.livemode === true)) return { page: unavailable() };
@@ -162,7 +166,7 @@ async function start(deps, at, ctx, card) {
       await stripe.checkout.sessions.expire(prior.id, {}, API);
     }
   }
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, false);
+  const plan = QQ.paymentLinkPlan(model.totals, model.terms, link.choice, false);
   const made = await stripe.checkout.sessions.create(sessionParams({
     link, card, quoteId: at.quoteId, leadId: quote.leadId, userId: quote.userId, label: plan.label, number: model.number, nowMs: deps.now(), feeCap: model.feeCap,
   }), API);
