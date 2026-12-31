@@ -135,7 +135,7 @@ console.log('\n3d. the homeowner portal says "the week of…" until there is a d
   ok('junk → nothing', f('2026-02-30', '2026-01-01') === null && f(null, '2026-01-01') === null);
   const srv = fs.readFileSync(path.join(ROOT, 'functions', 'portal.js'), 'utf8');
   ok('the server sends scheduledWeek only while there is no exact date', /scheduledWeek: \(!\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(String\(lead\.scheduledDate/.test(srv));
-  ok('the page shows the week line only when there is no date line', /const week = sched \? null : _weekLine\(p\.scheduledWeek/.test(src));
+  ok('the page shows the week line only when there is no date line', /const week = sched \|\| p\.datePassed \? null : _weekLine\(p\.scheduledWeek/.test(src));
   const rules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
   ok('rules shape-check scheduledWeek like the other schedule dates', /&& _ymdOk\('scheduledWeek'\)/.test(rules));
 }

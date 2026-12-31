@@ -45,11 +45,11 @@ async function view({ est, tokLead, profile }) {
   const db = { doc(p) { return { get: async () => (p.startsWith('companyProfile/')
     ? { exists: !!profile, data: () => profile } : { exists: !!tokLead, data: () => tokLead }) }; } };
   const sb = {
-    db, tok, tokLead, est, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: NBD_UID, PORTAL_TIERS: ['good', 'better'], logger: { warn() {} },
+    db, tok, token: 'T', tokLead, est, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: NBD_UID, PORTAL_TIERS: ['good', 'better'], logger: { warn() {} },
     portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false, minRoofNote: require('../functions/customer-estimate-rows').minRoofNote, packageAddOns: () => null,
     safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require: (m) => require(m.replace(/^\.\//, '../functions/')),
   };
-  sb.swapEstimatePhotos = require('../functions/customer-photo-url').swapEstimatePhotos;
+  sb.PF = { estimatePhotos: () => [] };   // portal-files-2026-12-30.test.js runs the real one
   sb.estimatePricePending = async () => false;   // portal-page-polish-2026-12-22.test.js runs the real one
   return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + tail + '\nreturn { safeEstimate, company };\n})()', sb, { filename: 'getEstimateForView-tail.js' });
 }

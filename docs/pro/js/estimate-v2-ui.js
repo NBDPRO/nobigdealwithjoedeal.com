@@ -4881,8 +4881,8 @@
     }
     const selected = new Set((state.photos || []).map(p => p.id || p.url));
     if (hint) hint.textContent = (state.photos || []).length
-      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation, printed quote, and shared link.')
-      : 'Tap photos to include them on this estimate — they show in the homeowner presentation, the printed quote, and the shared link.';
+      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation and printed quote, and the shared link for each photo you’ve shared with the customer.')
+      : 'Tap photos to include them on this estimate — they show in the homeowner presentation and the printed quote, and in the shared link once the photo is shared with the customer.';
     grid.innerHTML = photos.map(p => {
       const on = selected.has(p.id) || selected.has(p.url);
       return '<button type="button" data-action="toggle-photo" data-arg="' + escP(p.id) + '"' +
