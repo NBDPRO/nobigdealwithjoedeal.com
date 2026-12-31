@@ -754,7 +754,7 @@ function inspectionItems(t) {
       ? `NOAA logged 1-inch-plus hail on ${s.hailDays === 1 ? 'one day' : s.hailDays + ' days'} within about ${r} miles since 2019. I chalk-mark and photograph every bruise I find.`
       : `NOAA shows no 1-inch hail within about ${r} miles since 2019; wind is the record here, so I check for creased tabs and loose ridge caps.`],
     gutters: ['Gutters and fascia', trees ? 'With the tree cover here, I check what the valleys and gutters are holding and the fascia behind them.' : 'Checked on the same visit, including the fascia behind them.'],
-    report: ['A straight answer, and a report if you want one', 'Repair, replace, or nothing yet, the same day. The written report with photos is available on request, with the price given beforehand.'],
+    report: ['A straight answer, and a report if you want one', 'Repair, replace, or nothing yet, the same day. The written report with photos is free too, on request.'],
   };
   const lf = localFact(t);
   if (lf) it.local = [`Local to ${esc(t.town)}`, `${esc(lf.text).replace(/[.]$/, '')} (${ext(lf.url, 'source')}). ${LOCAL_BRIDGE[lf.cat] || ''}`.trim()];
@@ -1035,7 +1035,7 @@ function svcFaqGeneric(t, service) {
   const L = CORE[service];
   const G = {
     'roof-inspection': [
-      ['How long does a Roof Check take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is available on request, with the price given beforehand.`],
+      ['How long does a Roof Check take?', `Most take 45 minutes to an hour, depending on size, pitch and how many penetrations there are. You get a straight verbal assessment on the spot; a written report with photos is free too, on request.`],
       ['What does the Roof Check report include?', `Photos of every finding, shingle condition and remaining life, flashing and ventilation notes, gutters, and a plain recommendation: repair, replace, or check back later. More on the <a href="${L}">Roof Check page</a>.`],
     ],
     'siding-replacement': [
