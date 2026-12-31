@@ -118,6 +118,8 @@ If you add a new export, list it here so the next audit doesn't have to re-deriv
 | `getSubscriptionStatus` | onRequest | Reads caller's Stripe subscription status (ID-token verified) |
 | `createStripePaymentLink` | onRequest | Stripe payment link for invoices (ID-token verified). Since 2026-09-29 the PLATFORM tenant gets a real, finalized Stripe Invoice instead (stripe-crm-invoice.js — tagged for the Stripe ledger, not emailed by Stripe; off switch `NBD_CRM_STRIPE_INVOICES=off`); Connect tenants still get the destination-charge link |
 | `jobClip` | onCall | whoever the customer belongs to, or company staff on their own company's customers (viewer refused); flag jobClips (off) | Walkthrough videos on a job: `op` start (an upload place in `photos/{uid}/{lead}/clips/{clip}/original`), link (signed for an hour), share (makes or deletes the customer's silent copy), trash, restore, remove, retry, voice (the sound, for `transcribeVoiceMemo`). 120 an hour, 40 new videos a day per person (functions/job-clips.js) |
+| `crewPortal` | onCall | Crew logins, crew side (off with `crewLogin`). Caller: a crew login, its own `crew_logins` record re-read on every call. `join` an invite; `jobs`, `job`, `photo`: only the jobs in `crew_job_access` that name it, only the fields `crew-login-logic.js` names. Never a price, contact detail, estimate, invoice, claim or note |
+| `crewPhotoAdd` | onCall | Caller: as `crewPortal`. One photo onto one of their jobs: re-encoded, `source: 'crew_login'` with `crewName`, not shared with the homeowner, 200 a day |
 
 ## PUBLIC (no Firebase auth, compensating controls)
 
@@ -243,6 +245,7 @@ Verified by the smoke test "every admin function in FUNCTIONS_INDEX has a role/a
 | `rotateAccessCodes` | onCall | `requireTeamAdmin` | Access-code rotation |
 | `createTeamMember` | onCall | `requireTeamAdmin` (admin / company_admin / owner) | Team management |
 | `createTeamInvite` | onCall | `requireTeamAdmin` | Pillar 4 — server-side invite create so plan seat limits hold |
+| `crewLogins` | onCall | `requireTeamAdmin` | Crew logins, office side (`crew-login.js`, off behind the flag `crewLogin` on the company's owner, 2026-12-29): `list` / `invite` / `assign` / `remove`. A crew login is not a team member: its token is `{ role: 'crew', crewCompanyId }` with no `companyId`, and every other function refuses it (`crew-guard.js`, `tests/crew-login-refusals-2026-12-29.test.js`). Nothing is sent to anyone |
 | `updateUserRole` | onCall | `requireTeamAdmin` | Team management |
 | `deactivateUser` | onCall | `requireTeamAdmin` | Team management |
 | `removeMember` | onCall | `requireTeamAdmin` + `callerMayManageTarget` | Removes roster doc AND strips companyId/role claims + revokes tokens (fixes claim-persistence hole of client-side delete). Removing a FORMER OWNER (uid == company id) also disables their login: the uid-key fallbacks would otherwise read an enabled claim-less account as the owner |

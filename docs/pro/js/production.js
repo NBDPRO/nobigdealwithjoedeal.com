@@ -487,6 +487,8 @@
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
+    // Who has a crew login, and who can open this job with one (flag crewLogin; the owner and admins only, the panel checks).
+    if (window.NBDFlags?.enabled('crewLogin')) window.ScriptLoader.load('/pro/js/crew-logins.js?v=1').then(() => window.NBDCrewLogins.render(), () => {});
     // The signed estimate's lock, its change log and "What was approved" (flag estimateRecord).
     if (window.NBDFlags?.enabled('estimateRecord')) {
       ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
