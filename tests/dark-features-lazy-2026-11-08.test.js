@@ -37,18 +37,20 @@ const FEATURES = {
   photoSoftMetal: ['softmetal', 'docs/pro/js/photo-soft-metal.js'], // 2026-12-29: soft metal and a hand-counted test square on a photo
   bulkCloseStaleLeads: ['staleleads', 'docs/pro/js/stale-leads-cleanup.js'],
   leadSourceFixer: ['leadsourcefixer', 'docs/pro/js/lead-source-fixer.js'],
+  jobClips: ['jobclips', 'docs/pro/js/job-clips.js'], // 2026-12-29: walkthrough videos on a job's Photos tab
   speedToLead: ['speedtolead', 'docs/pro/js/speed-to-lead.js'],
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
   jobCommissions: ['commissions', 'docs/pro/js/commissions.js'], // 2026-12-29: commissions on an approved job profit sheet
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
+  jobBoardMonth: ['jobboard30', 'docs/pro/js/job-board-30.js'], // 2026-12-29: the next 30 days of jobs in lanes, and the job card badges
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
+  yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   followUpGuard: ['followupguard', 'docs/pro/js/follow-up-guard.js'], // 2026-12-29: hold a follow-up when the customer answered or got this week's most
-  yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
   weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board

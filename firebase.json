@@ -177,6 +177,8 @@
         "source": "/api/draft-estimate-pdf", "function": { "functionId": "draftEstimatePdf", "region": "us-central1" } },
       { "source": "/api/deal-read", "function": { "functionId": "dealRoomReadPing", "region": "us-central1" } },
       { "source": "/api/doc-link-ping", "function": { "functionId": "docLinkPing", "region": "us-central1" } },
+      { "_comment": "Crew photo link (2026-12-29): the no-login page /pro/crew-photos posts one job's photos here, same origin, so its CSP allows no other host. See functions/crew-photo-link.js.",
+        "source": "/api/crew-photos", "function": { "functionId": "crewPhotoUpload", "region": "us-central1" } },
       { "source": "/api/quote-question", "function": { "functionId": "sendPortalMessage", "region": "us-central1" } },
       { "source": "/api/deal-prequal", "function": { "functionId": "dealPrequalStarted", "region": "us-central1" } },
       { "_comment": "NBD's Twilio line (2026-10-06, functions/twilio-line.js). Twilio posts here once the number's Messaging + Voice webhooks are pointed at these URLs (runbook documentation/runbooks/TWILIO-LINE-GO-LIVE.md). Every request is X-Twilio-Signature verified; DARK until TWILIO_INBOUND_ENABLED=true (fixed TwiML, nothing written). Exact sources, no wildcard.",
@@ -605,6 +607,16 @@
         "source": "/admin",
         "headers": [
           { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; font-src 'self'; style-src 'self'; script-src 'self' https://www.gstatic.com; script-src-attr 'none'; script-src-elem 'self' https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; worker-src 'self' blob:;" }
+        ]
+      },
+      {
+        "_comment": "The crew photo page (2026-12-29): a no-login link for one job. Its token is in the address after #, which no server or referrer ever gets; it loads and posts to this site only, is never cached and never indexed. MUST stay after the /pro CSP blocks (last match wins). tests/crew-photo-link-2026-12-29.test.js.",
+        "source": "/pro/crew-photos",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Content-Security-Policy", "value": "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:; font-src 'self'; style-src 'self'; script-src 'self'; script-src-attr 'none'; connect-src 'self'; worker-src 'self'; report-uri /cspReport; report-to csp-endpoint;" }
         ]
       },
       {
