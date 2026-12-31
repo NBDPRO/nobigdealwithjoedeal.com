@@ -132,7 +132,8 @@ const answers = (over) => (name, d) => { const k = name === 'crewPhotoAdd' ? 'ad
   ok('sign-in sends a crew login to its page', /claims\.role === 'crew'/.test(login) && /\(await isCrewLogin\(\)\) \? '\/pro\/crew' : POST_LOGIN_DEST/.test(login));
   const gate = auth.indexOf("if (_claims.role === 'crew')");
   ok('the CRM refuses one before it shows or reads anything', gate > 0 && gate < auth.indexOf('_showPage();', gate) && gate < auth.indexOf("getDoc(doc(_db, 'users', user.uid))") && /window\.location\.replace\('\/pro\/crew'\); return;/.test(auth.slice(gate, gate + 90)));
-  ok('someone invited makes a login without starting a company', /invite === 'crew'\) inviteDest = '\/pro\/crew'/.test(reg) && /inviteIntent = invite === '1' \|\| invite === 'crew'/.test(reg));
+  ok('someone invited makes a login without starting a company', /crewInvite = q\.get\('invite'\) === 'crew'/.test(reg) && /inviteIntent = q\.get\('invite'\) === '1' \|\| crewInvite/.test(reg)
+    && /if \(crewInvite\) \{ markSignedIn\(\); window\.location\.replace\('\/pro\/crew'\); return; \}/.test(reg) && /if \(crewInvite\) dest = '\/pro\/crew';/.test(reg));
   const w = {}; new Function('window', read('docs/pro/js/login-return.js'))(w);
   ok('the login page knows the way back, by name only', w.NBDLoginReturn.dest('?redirect=crew') === '/pro/crew' && w.NBDLoginReturn.dest('?redirect=/pro/crew') === null);
   ok('the page has no inline script or handler, and is not indexed', !/<script(?![^>]*\bsrc=)/.test(HTML) && !/ on[a-z]+="| style="/.test(HTML) && /name="robots" content="noindex/.test(HTML));
