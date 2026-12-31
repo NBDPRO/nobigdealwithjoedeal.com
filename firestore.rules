@@ -4199,17 +4199,63 @@ service cloud.firestore {
             && (ownsTenantByUid(companyId)
                 || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
         }
-        function ccDocOk() {
-          let d = request.resource.data;
-          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'updatedAt', 'updatedBy'])
-            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
-            && d.leadId == leadId && leadId.size() <= 200
+        // One paper: its lines and its own totals, and who saved it when. Rules cannot walk a list, so a single
+        // line is not checked; the count is.
+        function ccPaperOk(d) {
+          return d.leadId == leadId && leadId.size() <= 200
             && d.lines is list && d.lines.size() <= 400
-            && d.totals is map && d.moves is list && d.moves.size() <= 200
+            && d.totals is map && d.totals.keys().hasOnly(['lines', 'lineFigures', 'overhead', 'profit', 'tax', 'rcv', 'depreciation', 'acv', 'deductible', 'net'])
+            && d.get('skipped', 0) is number && d.get('how', 'pdf') in ['pdf', 'paste', 'hand', 'ai']
             && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
         }
+        // The document itself is the FIRST SCOPE (2026-12-29), with how the owner sorted the lines beside it.
+        function ccDocOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'sorts', 'how', 'readAt', 'firstRev', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
+            && ccPaperOk(d)
+            && d.moves is list && d.moves.size() <= 200
+            && d.get('sorts', []) is list && d.get('sorts', []).size() <= 200
+            && d.get('firstRev', 0) is int;
+        }
+        // The day it was read stays. A record from before 2026-12-29 has none: the day it was last saved becomes it.
+        function ccReadAtKept() {
+          let d = request.resource.data; let was = resource.data;
+          return ('readAt' in was) ? d.get('readAt', null) == was.readAt : d.get('readAt', was.updatedAt) == was.updatedAt;
+        }
+        // A write that is only sorting leaves the first scope exactly as it was.
+        function ccFirstKept() {
+          let d = request.resource.data; let was = resource.data;
+          return d.lines == was.lines && d.totals == was.totals && d.get('skipped', 0) == was.get('skipped', 0)
+            && d.get('how', '') == was.get('how', '') && d.get('firstRev', 0) == was.get('firstRev', 0) && ccReadAtKept();
+        }
+        // Changing it has to say so: firstRev goes up by exactly one. An old screen, or a second device that has not
+        // seen the last change, cannot write over it. It is a guard against accidents, not against the owner, who
+        // may delete the record.
+        function ccFirstCorrected() {
+          return request.resource.data.get('firstRev', 0) == resource.data.get('firstRev', 0) + 1
+            && (ccReadAtKept() || request.resource.data.get('readAt', null) == request.time);
+        }
         allow read, delete: if ccOwner();
-        allow create, update: if ccDocOk() && ccOwner();
+        allow create: if ccDocOk() && ccOwner()
+          && request.resource.data.get('readAt', request.time) == request.time && request.resource.data.get('firstRev', 0) == 0;
+        allow update: if ccDocOk() && ccOwner() && (ccFirstKept() || ccFirstCorrected());
+
+        // Papers read after the first, eight at most: the slot names are the cap. One never exists without a first
+        // scope, and a correction keeps the day it was read.
+        match /revisions/{slot} {
+          function ccRevOk() {
+            let d = request.resource.data;
+            return slot.matches('r[0-7]')
+              && d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'how', 'readAt', 'updatedAt', 'updatedBy'])
+              && d.keys().hasAll(['leadId', 'lines', 'totals', 'how', 'readAt', 'updatedAt', 'updatedBy'])
+              && ccPaperOk(d)
+              && (d.readAt == request.time || (resource != null && d.readAt == resource.data.readAt))
+              && exists(/databases/$(database)/documents/companies/$(companyId)/carrierScopes/$(leadId));
+          }
+          allow read, delete: if ccOwner();
+          allow create, update: if ccRevOk() && ccOwner();
+        }
       }
 
       // ── PROOF OF TEXT CONSENT (2026-12-27, J-058) ──
