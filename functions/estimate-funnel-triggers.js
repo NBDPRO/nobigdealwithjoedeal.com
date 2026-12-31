@@ -9,9 +9,11 @@
  *
  *   leadAlertEstimateFinished — started → completed: tell Joe they finished
  *     (and, on the OTP-skip path, that they asked for a call). Never a
- *     homeowner message (ack:false); a lead the intake guard marked duplicate
- *     or over the daily cap stays quiet. No retry: a redelivery must not page
- *     Joe twice.
+ *     homeowner ack (ack:false); a lead the intake guard marked duplicate
+ *     or over the daily cap stays quiet. The one homeowner text is the
+ *     "you're subscribed" confirmation when they left the texting box ticked
+ *     (lead-alert.js, off until switched on; not past the daily cap). No
+ *     retry: a redelivery must not page Joe twice.
  *   leadBridgeEstimateUpdate — re-apply the CRM-card patch submitPublicLead
  *     made inline (consent changes, contact fields, the finish), so a failed
  *     inline write still reaches the card the CRM's send gates read. The patch
@@ -45,8 +47,10 @@ exports.leadAlertEstimateFinished = onDocumentUpdated(
     const leadId = event.params && event.params.leadId;
     const plan = EstimateFunnel.finishAlertPlan(before, after);
     if (!plan) return;
-    if (!plan.alert) { logger.info('leadAlertEstimateFinished: suppressed at intake', { leadId, reason: plan.reason }); return; }
-    await require('./lead-alert')._internal.alertJoe('estimate_leads', after, leadId, plan.opts);
+    const LeadAlert = require('./lead-alert')._internal;
+    if (plan.alert) await LeadAlert.alertJoe('estimate_leads', after, leadId, plan.opts);
+    else logger.info('leadAlertEstimateFinished: suppressed at intake', { leadId, reason: plan.reason });
+    if (plan.reason !== 'volume') await LeadAlert.confirmFormOptIn('estimate_leads', after, leadId);
   }
 );
 

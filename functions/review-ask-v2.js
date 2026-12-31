@@ -20,6 +20,8 @@
  * Every text body passes V2.smsContentOk (Google review link only, the STOP
  * line, <= 320 chars) right before the send; a body that fails is not sent.
  * Every send writes a review_requests row with triggeredBy.
+ * Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off =
+ * unchanged): checked after the send window and before any claim, so a held ask is still owed.
  */
 
 const crypto = require('crypto');
@@ -36,6 +38,7 @@ const TextingGate = require('./sms-texting-gate');
 const ConsentDeclined = require('./sms-consent-declined');
 const SendWindow = require('./send-window');
 const Health = require('./review-ask-health');
+const FollowUpGuard = require('./follow-up-guard');
 
 // v1's claim / settle / recordSent and NBD's sender, read at call time (review-ask-auto.js requires this file).
 const A = () => require('./review-ask-auto')._test;
@@ -181,6 +184,8 @@ async function askOneV2(db, entry, uid, deps) {
     if (!el.ok) return { sent: false, reason: el.reason };
     const win = typeof d.sendWindow === 'function' ? d.sendWindow(entry, nowMs) : SendWindow.check(nowMs, entry, d.companyProfile || null);
     if (!win.ok) return { sent: false, reason: 'outside_send_window' };
+    const fg = await FollowUpGuard.check(db, { lead: entry, leadId: entry.id, companyId: RA.NBD_OWNER_UID, kind: 'review', nowMs });
+    if (!fg.ok) return { sent: false, reason: 'follow_up_' + fg.code };
     const url = V2.reviewUrlFor(d.repUrl);
     const reminderDueMs = nowMs + V2.REMINDER_DAYS * V2.DAY_MS;
     const audit = { triggeredBy: TRIGGERED_BY, v2: true };
@@ -303,6 +308,9 @@ async function runReminders(db, deps) {
       if (!paid) { await closeReminder(db, lead.id, 'skipped', { reason: 'not_paid' }, nowMs); out('not_paid'); continue; }
       const win = typeof d.sendWindow === 'function' ? d.sendWindow(lead, nowMs) : SendWindow.check(nowMs, lead, d.companyProfile || null);
       if (!win.ok) { out('outside_send_window'); continue; }
+      // They answered the ask: the reminder is over. Over the week's limit: it stays owed until its own expiry.
+      const fg = await FollowUpGuard.check(db, { lead, leadId: lead.id, companyId: RA.NBD_OWNER_UID, kind: 'review', nowMs });
+      if (!fg.ok) { if (fg.stop) await closeReminder(db, lead.id, 'skipped', { reason: 'follow_up_' + fg.code }, nowMs); out('follow_up_' + fg.code); continue; }
       const uid = String(lead.userId || '');
       if (d.repUrl == null && !repUrls.has(uid)) {
         let u = '';
