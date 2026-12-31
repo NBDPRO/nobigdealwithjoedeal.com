@@ -35,6 +35,13 @@ t.section('When the terms are left off');
   ok('$25,000.00 and under prints as before', m(25000, MIXED[0]).terms.kind === 'deposit50' && m(9000, MIXED[2]).terms.depositCents === 450000);
   ok('an address that agrees prints as before, Ohio at 10% and Kentucky at 50%', m(30000, lead(OH, { state: 'OH' })).terms.depositCents === 300000 && m(30000, lead(OH, { state: 'Ohio' })).terms.depositCents === 300000 && m(30000, lead(KY, { state: 'Kentucky' })).terms.depositCents === 1500000);
   ok('a possible Kentucky insurance job keeps "Nothing is due at signing", which fits both states', m(30000, MIXED[0], { kyInsurance: true, insurance: true }).terms.kind === 'ky' && /^Nothing is due at signing/.test(m(30000, MIXED[0], { kyInsurance: true, insurance: true }).terms.text));
+  // Lincoln, 2026-12-31: the shared reader (ky-insurance-law.js) dropped a state written before some of these.
+  for (const c of ['USA', 'U.S.A.', 'US', 'U.S.', 'United States', 'United States of America', 'America']) {
+    const kyJob = Object.assign({ address: '12 Test St, Florence, Kentucky, ' + c, zip: '45202' }, { jobType: 'insurance' });
+    ok('"' + c + '" after the address changes nothing', blank(m(30000, lead('12 Test St, Florence, Ohio 41042, ' + c))) && blank(m(30000, lead('12 Test St, Florence, Ohio, ' + c, { zip: '41042' })))
+      && m(30000, lead('12 Test St, Dayton, Ohio 45402, ' + c)).terms.depositCents === 300000 && m(30000, lead('12 Test St, Florence, Kentucky 41042, ' + c)).terms.depositCents === 1500000
+      && ((k) => k.kyInsurance && m(30000, lead('', kyJob), { kyInsurance: k.kyInsurance, insurance: true }).terms.kind === 'ky')(LAW.classifyLead(kyJob)));
+  }
   ok('no card link for any amount', ['deposit', 'base'].every((c) => !QQ.paymentLinkPlan(m(30000, MIXED[1]).totals, m(30000, MIXED[1]).terms, c, false).ok));
   const saved = QQ.toEstimateRecord(m(30000, MIXED[0]));
   ok('saved that way, the 10% terms come back once the address is corrected', saved.quickQuote.termsText === '' && /^10% deposit \(\$3,000\.00\)/.test(QQ.buildModel(Object.assign(QQ.inputFromRecord(saved), { lead: lead(OH) })).terms.text));
