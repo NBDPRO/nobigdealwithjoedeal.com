@@ -336,6 +336,7 @@
       return String(t || '').split(/\n{2,}/).filter(Boolean).map(function (p) { return '<p class="ev-pay-terms">' + escHtml(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
     };
     if (quote && quote.intro) html += paras(quote.intro);
+    if (est.coverNote) html += paras(est.coverNote);   // the approved cover note (2026-12-29)
 
     if (two) html += '<div id="evTwo"><p class="ev-pay-terms">Your options did not load. Reload the page, or call us.</p></div>';
 

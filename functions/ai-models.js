@@ -120,6 +120,9 @@ const ROUTES = {
   // customer-facing: last (drafts a customer reads, or answers on the website)
   'ai-texting': { model: MODELS.HAIKU_4_5, maxTokens: 280, timeoutMs: null, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai-texting.js', notes: 'Smart text reply drafts (owner approves before send).' },
+  'estimate-cover-note': { model: MODELS.HAIKU_4_5, maxTokens: 400, timeoutMs: 25000, tier: 'customer', client: 'fetch',
+    source: 'functions/estimate-cover-note.js', modelExport: 'functions/estimate-cover-note-logic.js#MODEL',
+    notes: 'The cover note on an estimate (dark, flag estimateCoverNote). Post-checked; a person approves it before it prints.' },
   'claude-proxy': { model: MODELS.HAIKU_4_5, maxTokens: 500, timeoutMs: 50000, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai.js',
     notes: 'claudeProxy: the browser picks Haiku 4.5 or Sonnet 5.5 (handlers/_shared.js ALLOWED_CLAUDE_MODELS) and may send '
