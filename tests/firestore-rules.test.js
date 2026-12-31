@@ -222,6 +222,18 @@ async function run() {
   // 6. user cannot write rate_limits/*
   await assertFails(setDoc(doc(alice, 'rate_limits/alice'), { count: 0, windowStart: 0 }));
 
+  // 6a. signer_stamps/{uid} (2026-12-30): a saved signature and its passkey. No browser reads, writes or deletes it: not
+  //     its owner's, a coworker's, another company's, a company admin's or a platform admin's.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'signer_stamps/alice'), { signature: { savedAtMs: 1 } });
+  });
+  for (const who of [alice, bob, coAdmin, admin, viewer, anon]) {
+    await assertFails(getDoc(doc(who, 'signer_stamps/alice')));
+    await assertFails(setDoc(doc(who, 'signer_stamps/alice'), { key: null }, { merge: true }));
+    await assertFails(deleteDoc(doc(who, 'signer_stamps/alice')));
+  }
+  await assertFails(setDoc(doc(bob, 'signer_stamps/bob'), { signature: { savedAtMs: 1 } }));
+
   // 6b. catalogCosts/{companyId} is a tenant's OWN wholesale cost + labor/
   //     margin model — the half that used to ship inside
   //     docs/pro/js/product-data.js, where it was readable by anyone with a

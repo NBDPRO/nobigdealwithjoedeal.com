@@ -38,8 +38,9 @@ without the person's own check, made for that one paper.
   comes back when its owner signs in to that account.
 - **A computer with no face or fingerprint check:** the browser shows a code to scan, and the phone answers. A key that one computer
   keeps to itself is refused, because it would be lost with it.
-- **Phone and account both gone:** Settings, Profile, "Start over". It needs a sign-in from the last 10 minutes and waits a day.
-  Using the old key once stops it. After the day it clears the saved signature and the key, and a new phone sets them up.
+- **Phone and account both gone:** Settings, Profile, "Start over". It needs a sign-in from the last 10 minutes and starts a day's
+  wait; nothing is cleared yet. After the day, another fresh sign-in and "Finish starting over" clear the saved signature and the
+  key, and a new phone sets them up. Not finished within a week, it has to be started again. Using the old key once stops it.
 - **Meanwhile:** sign in person, or on paper and upload it. An admin can also turn the switch off for that person.
 
 ## Which papers
@@ -64,6 +65,8 @@ Completion is off because it says the warranty is active.
 
 - A signed paper shows its signature to anyone who can open it. A picture copied from one can't be sent back on a paper signed by
   link, because drawn ones ask for the check too. In-person signing is still open to it (see above).
+- The nightly backup (`functions/firestore-backup.js`) copies every collection and is kept for 30 days, so a saved signature can
+  stay in backups for about 30 days after it is removed or the account is erased.
 - Whoever signs in first after the switch goes on sets the check up, so its owner should do it the same day.
 - A bot that also knows the password could start over and wait out the day. `audit_log` keeps a line no browser can delete for
   each save, removal and start-over, and a signed paper records how old the key was (`keyMadeAtMs`).
@@ -86,6 +89,9 @@ can't tell a supplement from a contract in an uploaded file.
 The two papers above are OK for the design. Invoices and supplements stay off. Contracts, change orders, liens, notices and the
 Certificate of Completion are on hold for Ohio counsel. Never an automatic stamp, a bulk stamp, or one put on by an assistant.
 Lincoln rechecks storage and who can sign once the draft PR exists.
+
+Recheck of draft PR #3937 (Dec 31): FIX, one line. The words under "Lost your phone?" said the signature clears by itself after a
+day; it takes a second tap. Fixed, with the lines around it. The backup limit above and a rules test were asked for and are in.
 
 ## Switching it on
 

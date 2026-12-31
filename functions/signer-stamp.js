@@ -124,7 +124,9 @@ async function tellThem(db, uid, what, newKey, message) {
 
 const summary = (row, on) => {
   const one = (k) => (row[k] ? { savedAtMs: row[k].savedAtMs } : null);
-  return { on, signature: one('signature'), initials: one('initials'), keyId: row.key ? row.key.id : null, startOverAtMs: row.reset ? row.reset.dueAtMs : null, papers: SAVED_PAPERS.slice() };
+  // Not finished within the week: startOver begins a new wait, so the page is told there is none.
+  const waiting = row.reset && Date.now() < row.reset.dueAtMs + RESET_OPEN_MS;
+  return { on, signature: one('signature'), initials: one('initials'), keyId: row.key ? row.key.id : null, startOverAtMs: waiting ? row.reset.dueAtMs : null, papers: SAVED_PAPERS.slice() };
 };
 
 async function handle(request) {

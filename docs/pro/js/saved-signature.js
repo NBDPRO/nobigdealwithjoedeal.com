@@ -137,9 +137,9 @@
     if (!S.me.keyId) return '';
     var due = S.me.startOverAtMs, now = Date.now();
     var when = due ? new Date(due).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-    return '<div class="ss-lost"><div class="ss-name">Lost your phone?</div><p class="ss-note">' + (!due ? 'Sign in to the same Apple or Google account on your new phone and the check comes back by itself. If it does not, start over: sign out, sign in again, tap the button, and after a day your saved signature and the old check are cleared, so you can set them up again. Until then you can still sign in person or on paper.'
-      : due > now ? 'Starting over on ' + esc(when) + '. Didn’t ask for this? Tap Show it above, or sign one paper, and it stops.'
-        : 'The day’s wait is over. Sign out, sign in again, then finish. It clears your saved signature and the old check, and you set them up again.') + '</p>'
+    return '<div class="ss-lost"><div class="ss-name">Lost your phone?</div><p class="ss-note">' + (!due ? 'Sign in to the same Apple or Google account on your new phone and the check comes back by itself. If it does not, start over: sign out, sign in again, tap the button. After a day, sign out, sign in again and tap "Finish starting over" within a week. That clears your saved signature and the old check, so you can set them up again. Until then you can still sign in person or on paper.'
+      : due > now ? 'You can finish starting over from ' + esc(when) + ', for a week. Nothing is cleared before you do. Didn’t ask for this? Tap Show it above, or sign one paper, and it stops.'
+        : 'The day’s wait is over. Sign out, sign in again and tap "Finish starting over" within a week of ' + esc(when) + '. That clears your saved signature and the old check, so you can set them up again.') + '</p>'
       + (due > now ? '' : '<div class="ss-row">' + btn('startOver', '', due ? 'Finish starting over' : 'Start over') + '</div>') + '</div>';
   }
   function html() {
@@ -212,10 +212,10 @@
         S.open[what] = false; S.shown[what] = png; known = Promise.resolve(S.me);
         toast(NAMES[what] + ' saved.', 'success');
       } else if (name === 'startOver') {
-        if (await ask(S.me.startOverAtMs ? 'Clear your saved signature and the old check?\n\nPapers you already signed keep their signature.' : 'Start over after a day?\n\nOnly do this if your phone is gone and the check did not come back on the new one.')) {
+        if (await ask(S.me.startOverAtMs ? 'Clear your saved signature and the old check?\n\nPapers you already signed keep their signature.' : 'Start over?\n\nThis starts a day’s wait. You come back to finish it, and nothing is cleared before that. Only do this if your phone is gone and the check did not come back on the new one.')) {
           S.me = await call('signerStamp', { action: 'startOver' });
           S.shown = {}; known = Promise.resolve(S.me);
-          toast(S.me.startOverAtMs ? 'Starting over in a day.' : 'Cleared. Save your signature again to set the check up.', 'success');
+          toast(S.me.startOverAtMs ? 'Come back in a day to finish starting over.' : 'Cleared. Save your signature again to set the check up.', 'success');
         }
       } else if (name === 'remove') {
         if (await ask('Remove your saved ' + what + '?\n\nPapers you already signed keep their signature.')) {

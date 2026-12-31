@@ -284,6 +284,11 @@ function world(o) {
       r = await w.draw(REP, phone().make((await w.askDraw(REP, 'd2')).challenge), 'd2');
       ok('... and a new phone signs', r.v && r.v.ok && !!w.mine().key, r);
       await w.own(fresh(REP), { action: 'startOver' });
+      const due = w.mine().reset.dueAtMs, page = async () => (await w.own(fresh(REP), { action: 'get' })).v.startOverAtMs;
+      Date.now = () => due + 7 * 86400e3 - 1000;
+      const last = await page();
+      Date.now = () => due + 7 * 86400e3;
+      ok('the week to finish: Settings offers it to the end, then Start over again', last === due && (await page()) === null, last);
       Date.now = () => at + 20 * 86400e3;
       r = await w.own(fresh(REP), { action: 'startOver' });
       ok('left for two weeks, it waits a day again', r.v && r.v.startOverAtMs > Date.now() && !!w.mine().key, r);
