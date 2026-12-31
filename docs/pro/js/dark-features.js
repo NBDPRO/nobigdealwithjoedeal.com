@@ -48,6 +48,8 @@
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
  *                                              list on the Follow-up board, 2026-12-29; the customer page loads
  *                                              the first two from customer-smart-followup-panel.js)
+ *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
+ *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -140,6 +142,7 @@
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
+    dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
@@ -175,6 +178,7 @@
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     followUpGuard: 'followupguard',
+    dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
