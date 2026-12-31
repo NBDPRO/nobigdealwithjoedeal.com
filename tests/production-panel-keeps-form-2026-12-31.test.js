@@ -14,20 +14,21 @@ const ok = (n, c, d) => { if (c) { passed++; console.log('  ✓ ' + n); } else {
 const tick = () => new Promise((r) => setTimeout(r, 15));
 
 /** The form fields a browser would make from the panel's HTML. */
-function fieldsOf(html, changed) {
+function fieldsOf(html) {
   const tree = K.parseTags(html);
   return tree.all.filter((e) => ['input', 'select', 'textarea'].includes(e.tag)).map((e) => {
     const type = e.tag === 'input' ? e.attrs.type || 'text' : e.tag;
-    const f = { id: e.attrs.id || '', name: e.attrs.name || '', type, tagName: e.tag.toUpperCase(), focus() { f.focused = true; }, dispatchEvent: (ev) => { changed.push(f.id + ' ' + ev.type); } };
-    f.defaultValue = f.value = e.attrs.value || '';
-    f.defaultChecked = f.checked = 'checked' in e.attrs;
+    const f = { id: e.attrs.id || '', name: e.attrs.name || '', type, closest: (s) => (/#productionPanel \.pr-edit/.test(s) ? f : null) };
+    f.value = e.attrs.value || '';
+    f.checked = 'checked' in e.attrs;
     return f;
   });
 }
 
 function page(lead) {
-  const W = {}, L = {}, changed = [], els = {};
-  const panel = { hidden: false, fields: [], set innerHTML(h) { panel.fields = fieldsOf(h, changed); }, querySelectorAll: () => panel.fields };
+  const W = {}, L = {}, els = {};
+  const strip = { set outerHTML(h) { panel.strips.push(h); } };
+  const panel = { hidden: false, fields: [], strips: [], set innerHTML(h) { panel.fields = fieldsOf(h); }, querySelector: (s) => (s === '.pr-strip' && panel.fields.length ? strip : null) };
   els.productionPanel = panel;
   const sb = { console, setTimeout, clearTimeout, Date, Event: function (t) { this.type = t; }, CustomEvent: function (t) { this.type = t; }, location: { hash: '' }, navigator: {},
     document: { readyState: 'complete', activeElement: null, getElementById: (id) => els[id] || panel.fields.find((f) => f.id === id) || null, querySelector: (s) => (/prPermit.*:checked/.test(s) ? panel.fields.find((f) => f.name === 'prPermit' && f.checked) : null) || null, querySelectorAll: () => [], addEventListener: (t, f) => { (L[t] = L[t] || []).push(f); } },
@@ -41,7 +42,8 @@ function page(lead) {
   const news = async (t) => { (W[t] || []).forEach((f) => f({ type: t })); await tick(); };
   const f = (id) => panel.fields.find((x) => x.id === id), radio = (v) => panel.fields.find((x) => x.name === 'prPermit' && x.value === v);
   const pick = (v) => panel.fields.filter((x) => x.name === 'prPermit').forEach((x) => { x.checked = x.value === v; });
-  return { sb, panel, press, news, f, radio, pick, changed };
+  const typed = (x) => (L.input || []).forEach((g) => g({ target: x }));   // what a browser sends as someone types or picks
+  return { sb, panel, press, news, f, radio, pick, typed };
 }
 
 (async () => {
@@ -51,12 +53,11 @@ function page(lead) {
     await tick(); await p.news('nbd:data-refreshed');
     await p.press({ prAction: 'open', prStep: 'permit' });
     ok(event + ': the permit form is open on "To do"', p.radio('none') && !p.radio('none').checked && p.f('prPermitCity').value === '', p.panel.fields.length);
-    p.pick('none'); p.f('prPermitCity').value = 'Mason'; p.sb.document.activeElement = p.f('prPermitCity');
-    const old = p.f('prPermitCity');
+    p.pick('none'); p.typed(p.radio('none')); p.f('prPermitCity').value = 'Mason'; p.typed(p.f('prPermitCity'));
+    const old = p.f('prPermitCity'), strips = p.panel.strips.length;
     await p.news(event);
-    ok(event + ': the panel did redraw (control)', p.f('prPermitCity') && p.f('prPermitCity') !== old);
-    ok(event + ': the pick, the typed city and the cursor stay', p.radio('none').checked && p.f('prPermitCity').value === 'Mason' && p.f('prPermitCity').focused === true, p.panel.fields.map((x) => [x.id || x.value, x.value, x.checked]));
-    ok(event + ': a kept field says it changed, so its warning line comes back', p.changed.includes('prPermitCity change'));
+    ok(event + ': the five steps above the form did redraw (control)', p.panel.strips.length > strips);
+    ok(event + ': the form is the same one, with the pick and the typed city', p.f('prPermitCity') === old && old.value === 'Mason' && p.radio('none').checked, p.panel.fields.map((x) => [x.id || x.value, x.value, x.checked]));
     p.panel.fields.filter((x) => x.name === 'prPermit' && x.value !== 'none').forEach((x) => { x.checked = false; });   // a browser's radio group
     await p.press({ prAction: 'save-permit' });
     ok(event + ': Save writes what is on screen', p.sb.saved.length === 1 && p.sb.saved[0].permitNotRequired === true && p.sb.saved[0].permitCity === 'Mason', p.sb.saved);
@@ -67,7 +68,12 @@ function page(lead) {
     await p.press({ prAction: 'open', prStep: 'permit' });
     p.sb._leadDoc = Object.assign({}, p.sb._leadDoc, { permitCity: 'Loveland' });
     await p.news('nbd:data-refreshed');
-    ok('a field nobody touched shows the new data', p.f('prPermitCity').value === 'Loveland', p.f('prPermitCity').value);
+    ok('a form nobody touched shows the new data', p.f('prPermitCity').value === 'Loveland', p.f('prPermitCity').value);
+    p.f('prPermitCity').value = 'Mason'; p.typed(p.f('prPermitCity'));
+    await p.press({ prAction: 'save-permit' }); await p.press({ prAction: 'open', prStep: 'permit' });
+    p.sb._leadDoc = Object.assign({}, p.sb._leadDoc, { permitCity: 'Milford' });
+    await p.news('nbd:data-refreshed');
+    ok('after a save, a form opened again follows the new data', p.f('prPermitCity').value === 'Milford', p.f('prPermitCity').value);
   }
   {
     // The Schedule page's 7-day strip: a first look that answers late must not wipe the newer one's busy times.
