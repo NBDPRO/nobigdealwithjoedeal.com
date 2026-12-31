@@ -177,6 +177,14 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
       ok('Ohio before "' + c + '" and a Kentucky ZIP in its own box: no date', r.m.clock.steps.length === 0 && r.h.includes(BAD), r.h);
       ok('...and Ohio is still read when they agree', J.stateFromAddress('12 Test Street Dayton OH, ' + c) === 'OH' && show({ address: '12 Test Street Dayton OH, ' + c, zip: '45402' }).m.clock.steps.length > 0);
     }
+    // ...and before stray punctuation, with or without a country, or between the state and its ZIP.
+    const ENDS = [',', ';', '!', '..', ' -', '"', ', USA', 'USA,', ', USA;', ', U.S.A.,', ' (USA)', ', (United States).', ', United States of America,', ' - United States', '; America!', ', U. S. A.'].map((e) => (/^[A-Z]/.test(e) ? ' ' + e : e));
+    for (const end of ENDS) {
+      ok('Ohio before ' + JSON.stringify(end) + ' and a Kentucky ZIP in its own box: no date', show({ address: '12 Test Street Dayton OH' + end, zip: '41042' }).m.clock.steps.length === 0
+        && ['12 Test St, Dayton OH', '12 Test St, Dayton, Ohio', '12 Test St, Dayton, Ohio 45402', '12 Test St, Dayton, OH 45402-1234'].every((a) => J.stateFromAddress(a + end) === 'OH'));
+    }
+    ok('a state set off from its ZIP is read', ['Kentucky, 41042', 'KY, 41042', 'Kentucky - 41042', 'KY-41042', 'Kentucky; 41042, United States', 'Kentucky\n41042,'].every((a) => J.stateFromAddress('12 Test St, Florence, ' + a) === 'KY'));
+    ok('a street or a town is still not a state', ['12 Oak Ct, 45202', '12 Oak Ct 45202;', '7 Ohio Pike, Covington,', '41042 US Highway 42', '12 Main St, Columbus', '8 America Ln,'].every((a) => J.stateFromAddress(a) === ''));
     ok('when they agree the date is as before, and the state is named', show({ state: 'Ohio', address: '12 Test St, Dayton, OH 45402', zip: '45402-1234' }).m.clock.steps[0].deadline === '2027-01-30' && /State used: Ohio /.test(show({ address: '12 Test St, Dayton, OH 45402' }).h));
     for (const end of [', USA', '.', ';', ' U.S.A.', ', United States', '-1234, US.', ', United States of America', ', America']) ok('"45402' + end + '" is read, and agrees', show({ address: '12 Test St, Dayton, OH 45402' + end }).m.clock.steps[0].deadline === '2027-01-30' && /Kentucky \(from ZIP\)/.test(show({ address: '12 Test St 41011' + end }).h));
     ok('a house number is still not a ZIP', show({ address: '41042 Test St, Dayton, OH' }).m.state === 'OH' && show({ address: '41042 US Highway 42, Dayton, OH 45402' }).m.state === 'OH');
