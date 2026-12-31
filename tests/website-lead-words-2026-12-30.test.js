@@ -171,6 +171,12 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
       const r = show(lead);
       ok('no date when they disagree: ' + JSON.stringify(lead), r.m.clock.steps.length === 0 && r.m.clock.supported === false && r.h.includes(BAD) && !/State used/.test(r.h), r.h);
     }
+    // Lincoln, 2026-12-31: the shared reader (ky-insurance-law.js) dropped a state written before these endings.
+    for (const c of ['USA', 'U.S.A.', 'US', 'U.S.', 'United States', 'United States of America', 'America']) {
+      const r = show({ address: '12 Test Street Dayton OH, ' + c, zip: '41042' });
+      ok('Ohio before "' + c + '" and a Kentucky ZIP in its own box: no date', r.m.clock.steps.length === 0 && r.h.includes(BAD), r.h);
+      ok('...and Ohio is still read when they agree', J.stateFromAddress('12 Test Street Dayton OH, ' + c) === 'OH' && show({ address: '12 Test Street Dayton OH, ' + c, zip: '45402' }).m.clock.steps.length > 0);
+    }
     ok('when they agree the date is as before, and the state is named', show({ state: 'Ohio', address: '12 Test St, Dayton, OH 45402', zip: '45402-1234' }).m.clock.steps[0].deadline === '2027-01-30' && /State used: Ohio /.test(show({ address: '12 Test St, Dayton, OH 45402' }).h));
     for (const end of [', USA', '.', ';', ' U.S.A.', ', United States', '-1234, US.', ', United States of America', ', America']) ok('"45402' + end + '" is read, and agrees', show({ address: '12 Test St, Dayton, OH 45402' + end }).m.clock.steps[0].deadline === '2027-01-30' && /Kentucky \(from ZIP\)/.test(show({ address: '12 Test St 41011' + end }).h));
     ok('a house number is still not a ZIP', show({ address: '41042 Test St, Dayton, OH' }).m.state === 'OH' && show({ address: '41042 US Highway 42, Dayton, OH 45402' }).m.state === 'OH');
