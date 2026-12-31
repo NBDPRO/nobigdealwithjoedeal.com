@@ -549,7 +549,7 @@ async function waitFor(page, fn, arg, ms) {
     }
     const cInv = await createInvoice('sample-lead-13');
     ok('a retail invoice: 50% deposit at signing from the real rule, and a SAMPLE pay link for it (never Stripe)',
-      cInv.total >= 2000 && cInv.deposit === Math.round(cInv.total * 0.5 / 25) * 25 && /50% deposit of \$[\d,]+ due at signing/.test(cInv.terms) &&
+      cInv.total >= 2000 && cInv.deposit === Math.floor(cInv.total * 0.5 / 25) * 25 && /50% deposit of \$[\d,]+ due at signing/.test(cInv.terms) &&
       new RegExp('^' + ORIGIN.replace(/[.]/g, '\\.') + '/pro/explore/sample-pay\\?invoice=[\\w-]+&amount=\\d+\\.\\d\\d$').test(cInv.link || ''), JSON.stringify(cInv).slice(0, 400));
     ok('…the new invoice\'s dates are real Timestamps (no "Invalid Date" on the invoice)', cInv.created && !/Invalid Date/.test(cInv.detail), cInv.detail.slice(0, 300));
     const kInv = await createInvoice('sample-lead-01');

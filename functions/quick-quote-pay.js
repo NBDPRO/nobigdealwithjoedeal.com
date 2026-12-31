@@ -107,7 +107,7 @@ async function load(deps, at) {
   if (!lead) return { page: invalid() };
   const payer = await Quote.payerOf(deps, quote.leadId, lead);
   const feeCap = await Quote.feeCapFor(deps.db);
-  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, ...payer, feeCap }, []);
+  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, feeCap, ...payer }, []);
   if (!Quote.linkMatches(link, model, payer.kyInsurance, feeCap)) return { page: changed() };
   const mode = Quote.linkModeFor(deps.stripeKey(), deps.env, feeCap);
   if (!mode.allowed || mode.livemode !== (link.livemode === true)) return { page: unavailable() };

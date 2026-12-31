@@ -32,9 +32,9 @@ const TO = require('./two-option-logic');
 const { lapsed } = require('./two-option-gate');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
+const JOBS = require('./jobs-logic');
 const { flagForUid } = require('./doc-evidence');
 const { costCapCents } = require('./card-cost');
-const JOBS = require('./jobs-logic');
 
 const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
@@ -140,7 +140,7 @@ async function loadContext(deps, decoded, quoteId) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
   const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
-  return { quote, lead, tenantKey, profile, ...(await payerOf(deps, quote.leadId, lead)), feeCap };
+  return { quote, lead, tenantKey, profile, feeCap, ...(await payerOf(deps, quote.leadId, lead)) };
 }
 
 /**

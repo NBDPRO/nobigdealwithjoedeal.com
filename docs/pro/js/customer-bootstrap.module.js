@@ -28,6 +28,7 @@ import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stag
 import { archiveEstimateAndSyncLead } from "./estimate-lead-sync.js";
 import { stageHistoryRow as _stageHistoryRow, stageHistoryTimeText as _stageHistoryTimeText } from "./stage-history-view.js";
 import "./customer-estimate-log.js"; // window.NBDEstimateLog (CRM-004): Log Estimate's extra fields + unlogged-PDF strip
+import "./stage-outbox.js"; // window.NBDStageOutbox: stage moves made with no signal
 import "./job-close-prompts.js"; // window.NBDJobClosePrompts (CRM-006): paid in full → ask to close; closed → ask about reminders
 // dashboard-bootstrap.module.js exposes these identically; mirrored here so
 // stage-checklist.js's auto-task generator (window.StageChecklist, a plain
@@ -500,6 +501,7 @@ function _revalidateLeadInBackground(id, hydratedLead) {
       ]);
       if (!fetched || !fetched.exists?.()) return;
       const fresh = { id: fetched.id, ...fetched.data() };
+      window.NBDStageOutbox?.overlay(fresh);   // a move still waiting for signal
       const _toMs = (v) => {
         if (!v) return 0;
         if (typeof v.toMillis === 'function') return v.toMillis();
@@ -628,6 +630,8 @@ async function loadCustomerData(id) {
       lead = { id: leadSnap.id, ...leadSnap.data() };
     }
 
+
+    window.NBDStageOutbox?.overlay(lead);   // a move still waiting for signal shows over what was read
 
     // CRITICAL: Populate window._leads so external modules can find this lead
     window._leads = [lead];
@@ -777,6 +781,7 @@ async function loadCustomerData(id) {
     stageBadge.textContent = window.stageLabel(stage) || stage;
     stageBadge.className = 'stage-badge stage-' + stage.toLowerCase().replace(/[_\s]+/g, '-');
     _renderCancelWindowChip(lead);
+    _paintStageWait();
 
     // ── Days-in-stage badge ──
     // Spec gap closed: shows how many days the lead has sat at the
@@ -987,14 +992,15 @@ async function loadCustomerData(id) {
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
+      const _visitAsk = window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection';
       const ASK = {
-        inspection: 'set up a free roof inspection',
+        inspection: _visitAsk,
         question:   'answer your roofing questions on a quick 15-minute call',
         adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
         interior:   'get you an interior repair estimate',
-        lexington:  'set up a free roof inspection'
+        lexington:  _visitAsk
       };
 
       const applyBookingKind = (kind) => {
@@ -1816,6 +1822,8 @@ function renderCustomerPhotoStrip() {
     })(photo, esc, { sizes: '160px' });
     html += '<div class="photo-item nbd-photo-item" draggable="true" data-photo-id="' + esc(photo.id) + '" data-photo-idx="' + i + '">'
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
+         // Sent in through a crew photo link (functions/crew-photo-link.js).
+         + (photo.source === 'crew_link' ? '<span class="crew-tag" title="From the crew' + (photo.crewName ? ': ' + esc(photo.crewName) : '') + '">Crew</span>' : '')
          + '</div>';
   }
   html += '</div>';
@@ -2779,7 +2787,8 @@ window.progressStage = async function(target, opts) {
         labelFor: _requiredFieldLabel,
         missingFn: _missingRequiredFields,
         save: async (patch) => {
-          await updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          const write = updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          if (window.NBDOfflineSync?.settle) await window.NBDOfflineSync.settle(write); else await write;
           [window._currentLead, window._leadDoc, lead].forEach((o) => { if (o) Object.assign(o, patch); });
         },
       });
@@ -2803,6 +2812,11 @@ window.progressStage = async function(target, opts) {
   // needs the identical gate or a customer-page move could open/leave a
   // claim un-tracked. See moveCard()'s own comment for the full rationale;
   // canceling either prompt cancels the whole move.
+  if (window.NBDStageOutbox?.offline() && ((nextStage === 'warranty_claim' && current !== 'warranty_claim')
+      || (current === 'warranty_claim' && nextStage !== 'warranty_claim' && lead.openWarrantyClaimId))) {
+    if (window.showToast) window.showToast('No signal. A warranty claim can only be opened or settled with signal. Nothing was moved.', 'warning');
+    return;
+  }
   if (nextStage === 'warranty_claim' && current !== 'warranty_claim') {
     if (!(window.WarrantyClaim && typeof window.WarrantyClaim.promptIntake === 'function')) {
       if (window.showToast) window.showToast('Warranty claim tool not loaded — reload and try again', 'warning');
@@ -2831,18 +2845,19 @@ window.progressStage = async function(target, opts) {
 
   const oldStage = current;
   try {
-    await _commitStageChange(window._customerId, nextStage, oldStage, {
+    const done = await _commitStageChange(window._customerId, nextStage, oldStage, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
       ...((_destRole === 'lost' || nextStage === 'lost') && o.lostReason ? { isLostMove: true, lostReason: o.lostReason } : {}),
     });
 
     // In-place update — no reload (see _applyStageOnPage).
     _applyStageOnPage(lead, nextStage, label);
+    const waits = !!(done && done.queued);   // no signal: kept on this phone, made once when it is back
 
     // Closed with reminders still open → ask to close them or keep them
     // (CRM-006). After the stage toast, never before the write.
-    if (window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
+    if (!waits && window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
       setTimeout(() => { window.NBDJobClosePrompts.afterClose(window._customerId).catch(() => {}); }, 0);
     }
 
@@ -2851,11 +2866,11 @@ window.progressStage = async function(target, opts) {
         // Undo = the same guarded write back (STAGE_RACE_* if another tab
         // moved it meanwhile — then refresh rather than clobber).
         window.showToast({
-          message: '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
+          message: waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
           undoAction: () => _undoStageMove(lead, oldStage, nextStage, o.onUndone),
         });
       } else {
-        window.showToast('✓ Stage moved to ' + label, 'success');
+        window.showToast(waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, 'success');
       }
     }
     return true;
@@ -2940,6 +2955,43 @@ function _applyStageOnPage(lead, stage, label) {
   try { const _id = window._customerId; if (_id) { if (typeof window.loadNotes === 'function') window.loadNotes(_id); loadTimeline(_id, window._leadDoc || lead); } } catch (_) {}
 }
 
+// "Move waiting to send" beside the stage while a move made with no signal is
+// still on this phone (2026-12-29, stage-outbox.js).
+function _paintStageWait() {
+  const badge = document.getElementById('customerStage');
+  const box = window.NBDStageOutbox;
+  if (!badge || !box || !window._customerId) return;
+  let el = document.getElementById('customerStageWait');
+  if (!box.waiting(window._customerId, window._focusJobId || null).length) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('span');
+  el.id = 'customerStageWait';
+  el.className = 'nbd-stage-wait';
+  el.textContent = 'Move waiting to send';
+  badge.insertAdjacentElement('afterend', el);
+}
+window.addEventListener('nbd:stage-outbox', _paintStageWait);
+// It went through, or was dropped because the record had moved on (the one
+// notice says why): the page shows the stage the record really has.
+window.addEventListener('nbd:stage-move', (ev) => {
+  const d = ev.detail || {};
+  const lead = window._currentLead;
+  if (!lead || d.leadId !== window._customerId || d.jobId) return;
+  if (d.kind === 'kept') {
+    if (d.now) _applyStageOnPage(lead, d.now, window.stageLabel(d.now) || d.now);
+    return;
+  }
+  if (!d.historyEvent) return;
+  [lead, window._leadDoc].forEach((o, i, arr) => {
+    if (!o || arr.indexOf(o) !== i) return;
+    const h = Array.isArray(o.stageHistory) ? o.stageHistory : [];
+    if (!h.some((x) => x && x.timestamp === d.historyEvent.timestamp && x.to === d.historyEvent.to)) o.stageHistory = h.concat(d.historyEvent);
+  });
+  try { window.loadNotes?.(d.leadId); loadTimeline(d.leadId, window._leadDoc || lead); } catch (_) { /* repainted on the next load */ }
+  const J = window.NBDJobClosePrompts;
+  if (J && J.isClosedStage(d.to) && window._currentStage === d.to) J.afterClose(d.leadId).catch(() => {});
+});
+
 // Undo a one-tap stage move (2026-10-08): the same transaction-guarded write
 // back to the stage it came from. Not a delete — the history keeps both
 // entries, the honest record of what happened.
@@ -2951,7 +3003,7 @@ async function _undoStageMove(lead, fromStage, movedTo, onUndone) {
   try {
     await _commitStageChange(window._customerId, fromStage, movedTo, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
     });
     const back = (typeof window.stageLabel === 'function' && window.stageLabel(fromStage)) || fromStage;
     _applyStageOnPage(lead, fromStage, back);
@@ -3075,9 +3127,8 @@ window.openUploadModal = function() {
   // twice: nothing sends a failed tile.
   _resetUploadQueue(true);
   // A fresh open starts the phase picker on the photo tab the rep is looking
-  // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
-  window.setUploadPhase(_defaultUploadPhase());
-  window.ScriptLoader?.loadBundle?.('photos');   // now, while there may be signal: holding a pick needs them
+  // at, else the job's stage. Mid-batch opens (above) keep it.
+  _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 };
 
@@ -3092,11 +3143,26 @@ window.openUploadModal = function() {
 const UPLOAD_PHASES = ['Before', 'During', 'After'];
 const UPLOAD_SORT_LATER = 'Sort later';
 function _defaultUploadPhase() {
-  return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
+  if (UPLOAD_PHASES.indexOf(window._photoFilter) >= 0) return window._photoFilter;
+  // A new lead's photos are Before photos (J-135, 2026-12-30). The camera's own list says which stage is which.
+  const lead = window._currentLead || {};
+  return window.PhotoEngine?._capture?.phaseForStage(lead._stageKey || lead.stage) || 'During';
+}
+let _phaseTouched = false;
+function _startUploadPhase() {
+  window.setUploadPhase(_defaultUploadPhase());
+  _phaseTouched = false;
+  // Load the photo tools now, while there may be signal: holding a pick needs them, and so does the stage above.
+  window.ScriptLoader?.loadBundle?.('photos')?.then?.(() => {
+    if (_phaseTouched || _uploadBatchRunning) return;
+    window.setUploadPhase(_defaultUploadPhase());
+    _phaseTouched = false;
+  }, () => {});
 }
 window.setUploadPhase = function(phase) {
   if (UPLOAD_PHASES.indexOf(phase) < 0 && phase !== UPLOAD_SORT_LATER) return;
   window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
+  _phaseTouched = true;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
   let btns = picker.querySelectorAll('button[data-arg]');
@@ -3262,6 +3328,8 @@ function _showStagedPhotos() {
   if (_uploadBatchRunning || !window.nbdModal) return;
   const modal = document.getElementById('uploadModal');
   if (!modal || modal.classList.contains('open')) return;
+  // Photos handed straight to the file box: openUploadModal never ran, so the phase picker was empty.
+  if (!document.querySelector('#uploadPhasePicker button')) _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 }
 
@@ -3526,7 +3594,7 @@ window.uploadPhotos = async function() {
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
   window.addEventListener('beforeunload', _photoUploadBeforeUnload);
-  let uploaded = 0, held = 0, memory = false, failed = 0, firstError = null;
+  let uploaded = 0, held = 0, already = 0, memory = false, failed = 0, firstError = null;
   let cursor = 0;
 
   const worker = async () => {
@@ -3549,7 +3617,8 @@ window.uploadPhotos = async function() {
         const r = await uploadSinglePhoto(item, i);
         item.progress = 100;
         item.done = true;
-        if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
+        if (r && r.already) already++;   // this file was here before: no second copy (J-135)
+        else if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
       } catch (error) {
         console.error('Upload error:', error);
         item.failed = true;
@@ -3585,8 +3654,8 @@ window.uploadPhotos = async function() {
   // snapshot of the queue taken BEFORE the loop, so a batch cut short still
   // toasted "✓ Uploaded 3 photos" over one saved photo.
   const attempted = uploaded + failed;
-  if (held > 0) {
-    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, memory, failed, error: firstError });
+  if (held > 0 || already > 0) {
+    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, already, memory, failed, error: firstError });
     if (window.showToast) window.showToast(m.text, m.kind);
     _resetUploadQueue(failed > 0);
     if (!failed) closeUploadModal();
@@ -3612,7 +3681,7 @@ window.uploadPhotos = async function() {
     closeUploadModal();
   }
 
-  if (uploaded > 0) {
+  if (uploaded > 0 || already > 0) {
     window.PhotoEngine?.flushUploadQueue?.({ quiet: true });   // there is signal: send anything older too
     // One shared fetch feeds both grids instead of two sequential,
     // independent getDocs() calls for the same just-uploaded lead's photos.
@@ -3879,7 +3948,8 @@ window.exportCustomerEstimate = async function(estimateId) {
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules }))) return;
+    const _o = { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules };
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, _o))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
@@ -3904,8 +3974,14 @@ window.exportCustomerEstimate = async function(estimateId) {
     try {
       if (window._tenantFilePrefix) _estResolved = await window._tenantFilePrefix();
     } catch (_) { _estResolved = ''; }
-    pdf.save(`${_estResolved || _estSync}_${_estBase}`);
-    if (typeof showToast === 'function') showToast('Estimate PDF exported', 'ok');
+    const _name = `${_estResolved || _estSync}_${_estBase}`;
+    pdf.save(_name);
+    // The same PDF goes in the customer's Files (J-135 A5). A failure here never costs the download.
+    if (!window.NBDEstimatePdfFile && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-pdf-file.js?v=1').catch(() => {});
+    const _file = window.NBDEstimatePdfFile;
+    const _said = _file ? _file.said(await _file.file({ pdf, est, leadId: window._customerId, filename: _name,
+      blank: () => new jsPDF('p', 'mm', 'letter'), draw: (p, now) => window.NBDCustomerEstimatePdf.draw(p, est, { ..._o, now }) })) : ['Estimate PDF exported', 'ok'];
+    if (typeof showToast === 'function') showToast(_said[0], _said[1]);
   } catch (e) {
     console.error('Estimate export failed:', e);
     if (typeof showToast === 'function') showToast('Export failed — ' + e.message, 'error');

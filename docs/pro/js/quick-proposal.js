@@ -57,12 +57,16 @@
     var c = p && p.leafblaster_pro_micromesh;
     return c && Number(c.cents) > 0 ? Number(c.cents) / 100 : 0;
   }
+  // The all-in gutter prices, while their switch is on and this is not an insurance job.
+  function subPlus() { var G = window.NBDGutterSubPlus; return G && G.on() && S && S.pay !== 'insurance' ? G : null; }
+  L.useSubPlus(subPlus);
   function paperFor(ids) {
     var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf'),
       downspoutEach: gutterPerFoot('downspoutEach'), guardPerFoot: guardPerFoot() });
     if (!sel.picks.length) return null;
     var work = L.workOf(sel.picks.map(function (p) { return tpl(p.id); }));
-    var p = window.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
+    var G = subPlus(), price = function (o) { return G && sel.gutters ? G.withPicks(sel.gutters, function () { return window.JobTemplatesUI.quickPaper(o); }) : window.JobTemplatesUI.quickPaper(o); };
+    var p = price({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
       jobMode: S.pay === 'insurance' ? 'insurance' : 'cash', leadId: S.cust.id || null, address: S.cust.address, permit: S.permit,
       minJobCharge: work.repairOnly ? Number(shopSettings().minRepairCharge) || 0 : 0 });
     return p ? { paper: p, sel: sel, work: work } : null;

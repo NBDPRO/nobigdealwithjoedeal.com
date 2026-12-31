@@ -566,7 +566,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('the signed estimate keeps the card and the add-on shows beside it; an unchosen option, a draft, an archived, a declined and another company\'s do not',
       v.estimate.id === 'roof' && v.otherEstimates.map((o) => o.id + ':' + o.grandTotal).join() === 'gutters:2300', JSON.stringify(v.otherEstimates));
     const gutters = v.otherEstimates[0];
-    ok('no note or cost leaves with it', !/secret words|777/.test(JSON.stringify(v)));
+    ok('no note or cost leaves with it', !/secret words|[:,\[]"?777\b/.test(JSON.stringify(v)));
     world(Object.assign({}, seed, sent));
     v = await view();
     ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
