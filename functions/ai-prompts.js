@@ -34,6 +34,8 @@
  * (docs/pro/js/demo-mode.js, docs/pro/demo-sdk/) need the same switch. (The
  * switch itself REMOVES prompt text from the shipped scripts, so the
  * dashboard's shipped-bytes budget is not what holds it back.)
+ * A prompt marked byId is the other way round: its page (`source`) sends only the
+ * promptId and never holds the prompt text (daily-log, 2026-12-29).
  * FREE_FORM_CALLERS lists every browser caller and why it is still free-form.
  */
 
@@ -81,6 +83,25 @@ const PROMPTS = Object.freeze({
     source: 'docs/pro/js/maps-routing.js',
     system: 'Extract roofing measurements from this report text. Return ONLY a JSON object with these fields (numbers only, no units): totalArea, ridgeLF, hipLF, valleyLF, eaveLF, rakeLF, perimLF, pitch, squares, facets. If a field is not found, omit it.',
     vars: Object.freeze({}),
+  }),
+  // docs/pro/js/daily-log.js (feature 'daily-log', flag dailyLog): sorts what someone said at the end of a job day into
+  // three boxes. The person edits before saving, and the page checks every number, day and promise against the
+  // transcript itself (daily-log.js checkFill), so these rules are not the only guard.
+  'daily-log': Object.freeze({
+    serverOnly: true,
+    source: 'docs/pro/js/daily-log.js',
+    system: 'You sort a roofing foreman\'s spoken end-of-day update into a job log for the office. The speech was turned into text by a machine and may be in English or Spanish. ' + FENCE_CLAUSE + '\n\n'
+      + '<untrusted_transcript>\n{{transcript}}\n</untrusted_transcript>\n\n'
+      + 'Return ONLY a JSON object: {"done": "", "tomorrow": "", "blockers": "", "crew": null}\n'
+      + 'done: work finished today. tomorrow: what is needed or planned next. blockers: what is stopping or slowing the job. crew: how many people worked today.\n'
+      + 'Rules:\n'
+      + '1. Write in plain, short English sentences, whatever language was spoken.\n'
+      + '2. Use only what was said. Leave a box "" when nothing was said about it.\n'
+      + '3. Never add a number, quantity, date, day, time, price or name that was not said.\n'
+      + '4. crew is a whole number only if the speaker said how many people worked. Never count names or guess. Otherwise null.\n'
+      + '5. Keep doubt as doubt: "maybe Friday" stays "maybe Friday". Never turn a plan or a hope into a promise.\n'
+      + '6. If a word is unclear, leave it out. No comments, no advice, nothing outside the JSON.',
+    vars: Object.freeze({ transcript: Object.freeze({ maxLen: 6000 }) }),
   }),
 });
 
