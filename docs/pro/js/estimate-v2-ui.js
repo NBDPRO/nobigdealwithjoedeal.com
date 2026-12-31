@@ -3067,6 +3067,7 @@
     delete state.measurements.minSqRule;
     delete state.measurements.bigHaul;
     delete state.measurements.stateTax;
+    delete state.measurements.flashEach;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
     state.presetExtras = null;
@@ -3642,6 +3643,14 @@
     return B.stateTaxFor(((st && st.customer) || {}).address, st && st.county, saved);
   }
 
+  // Chimney and skylight flashing charged for each one? The saved estimate's own
+  // answer, else the company's today (EstimateBuilderV2.flashEachNow).
+  function _flashEach(st) {
+    const saved = ((st && st.measurements) || {}).flashEach, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.flashEachNow && B.flashEachNow());
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3673,6 +3682,9 @@
       minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
       bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
+      chimneys:         m.chimneys,
+      skylights:        m.skylights,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
@@ -4833,6 +4845,7 @@
       smallBuilding:   doc.smallBuilding === true,
       minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
       bigHaul:         doc.bigHaul === true,
+      flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
       stateTax:        doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
       hasSkylightFlash: !!doc.hasSkylightFlash,
@@ -7653,6 +7666,7 @@
       // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
       minSqRule:        _sqRule(state),
       bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       // The state and rate its sales tax was quoted at (2026-12-31); null = by county.

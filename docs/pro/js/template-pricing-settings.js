@@ -19,6 +19,8 @@
  *     place of the two flat fees (estimate-builder-v2.js). Drawn here too
  *   companyProfile.pricing.stateTax { OH, KY } (2026-12-31): sales tax by the
  *     job's state, decimals, ahead of the county rates. Drawn here too
+ *   companyProfile.pricing.flashingEach (2026-12-31): true = chimney and skylight
+ *     flashing on a roof package is charged for each one. Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -85,7 +87,9 @@
     ['cp_pricing_wholeSquares', 'wholeSquares', 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
       + 'The small-roof minimum price still applies. Estimates already saved keep their price.'],
     ['cp_pricing_lowSlopeAllIn', 'lowSlopeAllIn', 'New two-ply low-slope roofs: our price per square includes taking off the old roof, squares round up to a whole square, '
-      + 'the dumpster and delivery cost the same as on a shingle roof, and the total is not rounded. Estimates already saved keep their price.']
+      + 'the dumpster and delivery cost the same as on a shingle roof, and the total is not rounded. Estimates already saved keep their price.'],
+    ['cp_pricing_flashingEach', 'flashingEach', 'New roofs: charge chimney and skylight flashing for each one, not once. Their prices are with the add-on prices in the estimate settings. '
+      + 'Estimates already saved keep one charge.']
   ];
   function drawTicks() {
     const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
