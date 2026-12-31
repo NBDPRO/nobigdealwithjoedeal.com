@@ -1356,6 +1356,12 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('Quick Quote holds exactly the same jobs', LEADS.every((l) => (QQ.buildModel({ lines: [{ text: 'Roof', price: '30000' }], lead: l }).terms.kind === 'unclear') === holds(planOf(l))));
     ok('$25,000.00 is as before; a cent more is held', planOf(LEADS[0], 25000).depositCents === 1250000 && holds(planOf(LEADS[0], 25000.01)));
     ok('a typed deposit does not bring terms back, and is kept for when the address is right', holds(planOf(LEADS[0], 30000, { depositPctOverride: 5 })) && planOf({ address: KYA }, 30000, { depositPlan: R.toStored(planOf(LEADS[0], 30000, { depositPctOverride: 5 })) }).depositCents === 150000);
+    ok('a country after the address changes nothing', ['USA', 'U.S.A.', 'US', 'U.S.', 'United States', 'United States of America', 'America'].every((c) => {
+      const plan = (address, lead) => R.fromEstimate({ mode: 'cash', grandTotal: 30000 }, { address: address + ', ' + c, lead: lead || {} });
+      return plan('1 Elm St, Florence, Ohio 41042').addressHold === true && plan('1 Elm St, Florence, Ohio', { zip: '41042' }).addressHold === true
+        && plan('1 Elm St, Dayton, Ohio 45402').depositCents === 300000 && plan('1 Elm St, Florence, Kentucky 41042').depositCents === 1500000
+        && plan('1 Elm St, Florence, Kentucky', { zip: '45202', claimNumber: 'CLM-1' }).depositCents === 0 && plan('1 Elm St, Florence, Kentucky', { zip: '45202', claimNumber: 'CLM-1' }).kyHold === true;
+    }));
     ok('the rep is told what to fix', /has no state/.test(planOf(LEADS[0]).repNote) && /don’t agree on the state/.test(planOf(LEADS[1]).repNote) && !/ORC|10%/.test(planOf(LEADS[1]).repNote));
     ok('a job that may be Kentucky insurance keeps "Nothing is due at signing"', LEADS.slice(0, 2).every((l) => /^Nothing is due at signing\./.test(planOf(Object.assign({ claimNumber: 'CLM-1' }, l)).summary)));
     ok('Ohio beside Indiana on an insurance job is held', holds(planOf({ address: OHA, state: 'IN' }, 30000, { mode: 'insurance' })));
