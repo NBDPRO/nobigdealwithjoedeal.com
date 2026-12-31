@@ -137,6 +137,8 @@ function loadRevokeHandler(opts) {
     // 2026-10-06 (review R3-2): cleanupE2ETestData's path confinement. Pure,
     // firebase-free, so the real module is used.
     '../lead-artifact-paths': require('../functions/lead-artifact-paths'),
+    // 2026-12-29: refuses a crew login's token. Pure, so the real module is used.
+    '../crew-guard': require('../functions/crew-guard'),
   };
 
   const requireStub = (id) => {

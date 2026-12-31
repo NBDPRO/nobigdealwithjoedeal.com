@@ -21,6 +21,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const logger = require('firebase-functions/logger');
+const { CREW_ROLE, assertNotCrew } = require('../crew-guard');
 
 // ── CORS origins — exact match, no startsWith, no wildcards. ─────────
 const CORS_ORIGINS = [
@@ -217,7 +218,9 @@ const TEAM_ROLES = ['company_admin', 'manager', 'sales_rep', 'viewer'];
 // solo-owner fallback can mistake them for the owner of companies/{uid}.
 // `member` is the access-code-only role (not in TEAM_ROLES) and is included
 // here explicitly. `company_admin`/`admin` are deliberately absent.
-const SUBORDINATE_ROLES = new Set(['member', 'manager', 'sales_rep', 'viewer']);
+// `crew` (2026-12-29) is not a team role either: a crew login lives in crew_logins (crew-login.js), never in
+// TEAM_ROLES or INVITE_ALLOWED_ROLES, so no invite or role change can hand it out.
+const SUBORDINATE_ROLES = new Set(['member', 'manager', 'sales_rep', 'viewer', CREW_ROLE]);
 
 // Legacy access codes (handlers/admin.js → rotateAccessCodes)
 // 'DEMO' is NOT here (Jo, 2026-11-17): it is the public "Launch Demo
@@ -274,6 +277,7 @@ async function requireTeamAdmin(request, targetCompanyId = null, opts = null) {
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
 
   const claims = request.auth.token || {};
+  assertNotCrew(claims);
   const isGlobalAdmin = claims.role === 'admin';
 
   // SECURITY: a caller carrying a subordinate role (member/manager/sales_rep/

@@ -243,6 +243,12 @@ exports.claimInvite = inviteHandlers.claimInvite;
 exports.teamInviteEmail = inviteHandlers.teamInviteEmail;
 // Pillar 4 — invites create server-side so plan seat limits hold.
 exports.createTeamInvite = inviteHandlers.createTeamInvite;
+// Crew logins (2026-12-29, plan 4.3a, off behind the flag crewLogin on the company's owner): a login that opens only the
+// jobs it is put on. Not team members: no companyId claim, and refused by every other function (crew-guard.js).
+const crewLogin = require('./crew-login');
+exports.crewLogins = crewLogin.crewLogins;
+exports.crewPortal = crewLogin.crewPortal;
+exports.crewPhotoAdd = crewLogin.crewPhotoAdd;
 // Seat picker — owner/admin chooses which reps hold the plan's limited seats
 // when over-capacity (cap-enforced; benches the rest).
 exports.assignSeats = inviteHandlers.assignSeats;
@@ -440,6 +446,10 @@ exports.getPortalFile = require('./portal-files').getPortalFile;
 // homeowner endpoints). Same token-auth model as portal.js.
 const remoteSigningFunctions = require('./remote-signing');
 Object.assign(exports, remoteSigningFunctions);
+
+// A person's own saved signature and initials (2026-12-30, flag savedSignature, OFF). By name only: signer-stamp.js also
+// exports what countersignDocument needs.
+exports.signerStamp = require('./signer-stamp').signerStamp;
 
 // In-person signing (2026-10-03): the rep's doc viewer saves the signed
 // contract from the browser, then calls this so the job spine moves the card
@@ -1031,6 +1041,9 @@ exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
 // The supplement writer (2026-12-29): a first draft of the letter's own words, for the edit boxes; every sentence is
 // checked in code. Switch supplementWriter, off (functions/supplement-writer.js).
 exports.supplementDraft = require('./supplement-writer').supplementDraft;
+// "Write a cover note" on an estimate (2026-12-29, switch estimateCoverNote, off): a short note to the homeowner to read and
+// approve; no price goes in and none may come out (functions/estimate-cover-note.js).
+exports.estimateCoverNote = require('./estimate-cover-note').estimateCoverNote;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill
