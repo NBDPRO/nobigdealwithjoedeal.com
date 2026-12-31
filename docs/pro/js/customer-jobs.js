@@ -249,7 +249,7 @@
       render(l, J().forLead(l.id));
     } catch (_) { _costs = null; /* no costs line */ }
   }
-  window.addEventListener('nbd:crew-pay-saved', () => { if (_done && lead() && J()) loadCosts(lead(), J().forLead(lead().id)); });
+  window.addEventListener?.('nbd:crew-pay-saved', () => { if (_done && lead() && J()) loadCosts(lead(), J().forLead(lead().id)); });
   let tries = 0;
   const timer = setInterval(() => {
     tries++;
