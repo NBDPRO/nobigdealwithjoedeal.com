@@ -120,11 +120,16 @@ ok('a rain-forecast day saves and warns', /Rain in the forecast Wed Oct 14/.test
 ok('a "watch" day says showers possible', /Showers possible/.test(warn(lead('r2', { scheduledDate: '2026-10-13' }), { date: '2026-10-14' }, { leads: [], rain: { '2026-10-14': { level: 'watch', label: '40% chance' } } })));
 ok('a day that has passed warns', /already passed/.test(warn(lead('p', { scheduledDate: '2026-10-14' }), { date: '2026-10-09' }, { leads: [] })));
 ok('a crew already on another job those days is named', /Bravo Roofing is already on multi/.test(warn(lead('c', { scheduledDate: '2026-10-12' }), { date: '2026-10-14', laneKey: 'sub:sB' })));
-ok('an expired insurance certificate warns when a sub is picked', /expired/.test(warn(lead('e', { scheduledDate: '2026-10-14' }), { laneKey: 'sub:sA' }, { leads: [] })));
+// Joe, 2026-12-31: a sub whose insurance has ended can't be picked. A certificate that ends before the job's day still warns.
+ok('a sub whose insurance has ended is refused, on a drop and on a crew move', /^REFUSED Sub insurance has ended/.test(warn(lead('e', { scheduledDate: '2026-10-14' }), { laneKey: 'sub:sA' }, { leads: [] }))
+  && /^REFUSED/.test(warn(lead('e2', { scheduledDate: '' }), { date: '2026-10-16', laneKey: 'sub:sA' }, { leads: [] })));
+ok('...but the job that sub is already on can still change day, with the warning', /Sub insurance has ended/.test(warn(lead('e3', { scheduledDate: '2026-10-14', subId: 'sA', crew: 'Alpha Crew' }), { date: '2026-10-15' }, { leads: [] })) && !/REFUSED/.test(warn(lead('e3', { scheduledDate: '2026-10-14', subId: 'sA', crew: 'Alpha Crew' }), { date: '2026-10-15' }, { leads: [] })));
+const soonSubs = subs.concat([{ id: 'sE', name: 'Echo Crew', active: true, insuranceExpiry: '2026-10-13' }]);
+ok('a certificate that is good today and ends before the job warns and still saves', /certificate expired/.test(warn(lead('e4', { scheduledDate: '2026-10-14' }), { laneKey: 'sub:sE' }, { leads: [], subs: soonSubs })) && !/REFUSED/.test(warn(lead('e4', { scheduledDate: '2026-10-14' }), { laneKey: 'sub:sE' }, { leads: [], subs: soonSubs })));
 ok('an unfiled permit warns on committed work', /No permit filed/.test(warn(lead('np', { scheduledDate: '2026-10-14', permitNotRequired: false }), { date: '2026-10-15' }, { leads: [] })));
 ok('a material delivery after the start day warns', /Delivery .* is after the start day/.test(warn(lead('dl', { scheduledDate: '2026-10-14' }), { date: '2026-10-13' }, { leads: [], orders: [{ leadId: 'dl', status: 'ordered', deliveryDate: '2026-10-15' }] })));
 ok('control: a clean move to an open weekday has no warnings', warn(lead('ok', { scheduledDate: '2026-10-14' }), { date: '2026-10-15' }, { leads: [], orders: [] }) === '');
-const worst = C.planMove(lead('all', { scheduledDate: '2026-10-14', permitNotRequired: false }), { date: '2026-10-17', laneKey: 'sub:sA' }, ctx({ leads: [], rain: { '2026-10-17': { level: 'warn', label: 'Storms' } } }));
+const worst = C.planMove(lead('all', { scheduledDate: '2026-10-14', permitNotRequired: false }), { date: '2026-10-17', laneKey: 'sub:sE' }, ctx({ leads: [], subs: soonSubs, rain: { '2026-10-17': { level: 'warn', label: 'Storms' } } }));
 ok('every warning at once still SAVES (ok true, fields present)', worst.ok === true && worst.warnings.length >= 4 && worst.fields.scheduledDate === '2026-10-17');
 
 console.log('\n4. rain');

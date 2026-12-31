@@ -193,6 +193,15 @@
     return { state: 'ok', days, label: 'Insured through ' + shortDate(exp) };
   }
 
+  // Joe's rule (2026-12-31): a sub whose insurance has ended gets no new job and no job sheet. Lincoln's words. No
+  // certificate on file still only warns, and a sub already on the job stays on it.
+  const LAPSED = 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.';
+  /** true = a liability or workers' comp certificate on file ended before today. insuranceExpiry is the date typed last. */
+  function insuranceEnded(sub, todayYmd) {
+    const s = sub || {};
+    return [str(s.insuranceExpiry) || str(s.glExpiry), s.wcExempt === true ? '' : str(s.wcExpiry)].some((d) => /^\d{4}-\d\d-\d\d$/.test(d) && d < todayYmd);
+  }
+
   /** Lead fields for a picked sub (or none). `crew` keeps the name every older reader shows. */
   function subFieldsFor(sub) {
     if (!sub) return { subId: null, crew: '' };
@@ -212,15 +221,16 @@
   }
 
   /**
-   * Every warning for putting `sub` on a job over `range` (warn, never block):
-   * the certificate (as of the job's first day) and double-booking.
+   * Every warning for putting `sub` on a job over `range`: the certificate (as
+   * of the job's first day; insurance already ended also stops the pick) and double-booking.
    */
   function subWarnings(sub, range, leads, excludeLeadId, todayYmd) {
     if (!sub) return [];
     const out = [];
     const on = (range && range.start) || todayYmd;
     const c = certStatus(sub, on);
-    if (c.state === 'expired') out.push('⚠ ' + c.label + (range ? ' — before this job starts' : '') + '. Get a current certificate before they work.');
+    if (insuranceEnded(sub, todayYmd)) out.push('⚠ ' + LAPSED);
+    else if (c.state === 'expired') out.push('⚠ ' + c.label + (range ? ' — before this job starts' : '') + '. Get a current certificate before they work.');
     else if (c.state === 'none') out.push('⚠ ' + c.label + ' — ask ' + sub.name + ' for one.');
     else if (c.state === 'soon') out.push(c.label + '.');
     const hits = subConflicts(leads, sub.id, range, excludeLeadId);
@@ -378,7 +388,7 @@
     const cert = sub ? certStatus(sub, (r && r.start) || todayYmd) : null;
     steps.push({ key: 'sub', label: 'Sub', done: !!sub,
       value: sub ? sub.name : (str(l.crew) ? str(l.crew) + ' (not on roster)' : 'Not picked'),
-      warn: cert && (cert.state === 'expired' || cert.state === 'none') ? '⚠ ' + cert.label : '' });
+      warn: insuranceEnded(sub, todayYmd) ? '⚠ Insurance ended' : cert && (cert.state === 'expired' || cert.state === 'none') ? '⚠ ' + cert.label : '' });
     steps.push({ key: 'start', label: 'Start', done: !!r,
       value: r ? W().formatWindow(l, todayYmd) : (W().mondayOf(str(l.scheduledWeek)) ? 'Week of ' + shortDate(W().mondayOf(str(l.scheduledWeek))) : 'No date'), warn: '' });
     return steps;
@@ -635,7 +645,7 @@
 
   const api = {
     COMMITTED, JOB_STAGES, TRADES, STORES, ORDER_STATUS, AFTER_CHECKLIST, STRIP_FIRST_HOUR, STRIP_LAST_HOUR,
-    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, subFieldsFor, subConflicts, subWarnings, crewMigration,
+    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, LAPSED, insuranceEnded, subFieldsFor, subConflicts, subWarnings, crewMigration,
     permitState, permitPatch, orderItemsFromList, hdSkusForLead, cleanOrder, deliveryWarning, summarizeOrders,
     stripSteps, jobSheet, addWorkingDays, rainPushPlan, showAfterChecklist, finalPhotosWarning,
     crewEmailFields, reminderText, tomorrowInstalls, needsWeek, busyStrip,

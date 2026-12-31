@@ -310,6 +310,9 @@
     // The row's sub (production flow, 2026-10-04): {} when it didn't change.
     const leadNow = (window._leads || []).find((l) => l && l.id === id);
     const subPatch = !clear && window.NBDProduction && typeof window.NBDProduction.rowSubPatch === 'function' ? window.NBDProduction.rowSubPatch(row, leadNow) : {};
+    // Insurance ended: that sub can't be put on a job (production.js subRefusal; the sub already on it stays).
+    const noSub = subPatch.subId && typeof window.NBDProduction.subRefusal === 'function' ? window.NBDProduction.subRefusal(subPatch.subId, leadNow) : '';
+    if (noSub) { msg.textContent = noSub; return; }
     const subOnly = !clear && !input.date && !input.week && Object.keys(subPatch).length > 0;
     if (!clear && !input.date && !input.week && !subOnly) { msg.textContent = 'Pick a week or a day first.'; return; }
     const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input, leadNow);

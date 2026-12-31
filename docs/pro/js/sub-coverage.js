@@ -10,7 +10,8 @@
  *   Sub paperwork (js/sub-paperwork.js)   the form fields, the chip on each sub, and what the company asks for
  *   Production    (js/production.js)      the same list beside the certificate warning, wherever a sub is picked
  *
- * It WARNS and never blocks: a sub can still be picked, scheduled and paid. Nothing is sent to anyone.
+ * It WARNS and never blocks: a sub can still be picked, scheduled and paid (only insurance that has ENDED stops a pick,
+ * and that is production-logic.js insuranceEnded, not this file). Nothing is sent to anyone.
  * window.NBDSubCoverage; module.exports for tests.
  */
 (function (root) {

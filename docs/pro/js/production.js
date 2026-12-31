@@ -25,7 +25,8 @@
  *
  * Nothing here sends anything: the job sheet and the homeowner reminders go
  * out from Jo's own phone (NBDPhoneShare / sms: / mailto:), and only when he
- * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29).
+ * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29), except one: a sub
+ * whose insurance has ended can't be picked or sent the job sheet (Joe, 2026-12-31).
  * Crews are independent subcontractors — never "employees" or "our team".
  * CSP: delegated listeners, no inline handlers, no style attributes.
  */
@@ -106,7 +107,8 @@
     if (sel && sel.active === false) list.push(sel);
     for (const s of list) {
       const c = P().certStatus(s, todayYmd());
-      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (c.state === 'expired' ? ' — cert expired' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
+      const ended = P().insuranceEnded(s, todayYmd());
+      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : ended ? ' disabled' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (ended ? ' — insurance ended' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
     }
     // The old free-text Crew value (no roster sub behind it) stays selectable,
     // so opening and re-saving a lead never wipes it.
@@ -130,6 +132,10 @@
     if (!val) return P().subFieldsFor(null);
     const s = subById(val);
     return s ? P().subFieldsFor(s) : {};
+  }
+  /** Why the sub picked in a <select> can't go on `lead` ('' = it can): its insurance has ended. The sub already on the job stays. */
+  function subRefusal(v, lead) {
+    return v && v !== (lead && lead.subId) && P().insuranceEnded(subById(v), todayYmd()) ? P().LAPSED : '';
   }
   function subFieldsFromSelect(selectId) {
     const el = $(selectId);
@@ -422,6 +428,10 @@
 
   function sheetEditor(l) {
     const sub = subById(l.subId);
+    if (P().insuranceEnded(sub, todayYmd())) {
+      return '<div class="pr-edit" data-pr-edit="sheet"><div class="pr-h">Send the job sheet to ' + esc(sub.name) + '</div><div class="pr-warn">⚠ ' + esc(P().LAPSED) + '</div>' +
+        '<div class="pr-row"><button type="button" class="btn btn-ghost pr-small" data-pr-action="roster">Manage subs</button></div></div>';
+    }
     if (wantsEs(sub) && !window.NBDCrewSpanish) loadSpanish(sub).then(paintSheet);
     const sheet = sheetOf(l, _cp.orders, sub);
     return '<div class="pr-edit" data-pr-edit="sheet">' +
@@ -547,6 +557,8 @@
         return;
       }
       if (act === 'save-sub') {
+        const no = subRefusal($('prSubSel').value, l);
+        if (no) { msg(no); return; }
         const f = subFieldsFromValue($('prSubSel').value);
         await patchLead(f);
         toast(f.crew ? f.crew + ' is on this job ✓' : 'Sub cleared', 'success');
@@ -603,6 +615,7 @@
   /** The job sheet out of Jo's own phone (share sheet; sms: to the sub on a desktop). */
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
+    if (P().insuranceEnded(sub, todayYmd())) { toast(P().LAPSED, 'error'); return { shared: false }; }
     await loadSpanish(sub);
     const text = sheetOf(lead, orders || [], sub).text;
     const share = window.NBDPhoneShare;
@@ -960,7 +973,7 @@
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
 
   window.NBDProduction = {
-    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
+    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subRefusal, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
     openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,

@@ -404,6 +404,11 @@ async function saveLead(){
   };
   const _schedWinErr = _schedWinUI ? _schedWinUI.validate('l') : null;
   if (_schedWinErr) { showFormError(_schedWinErr, document.getElementById('lSchedStart')); return; }
+  // A sub whose insurance has ended can't be picked (2026-12-31); the sub already on the job stays.
+  const _subEl = document.getElementById('lSubId');
+  const _subNo = _subEl && window.NBDProduction && typeof window.NBDProduction.subRefusal === 'function'
+    ? window.NBDProduction.subRefusal(_subEl.value, (window._leads || []).find((l) => l && l.id === document.getElementById('lEditId')?.value)) : '';
+  if (_subNo) { showFormError(_subNo, _subEl); return; }
 
   // Prevent double-submit. Two buttons call saveLead: the bottom "Save lead"
   // (.msave) and the header bar's "Save lead" (#leadModalSave), labelled the

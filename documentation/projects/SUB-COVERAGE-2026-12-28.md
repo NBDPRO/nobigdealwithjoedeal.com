@@ -30,3 +30,10 @@ Both flags, on one login's `feature_flags/{uid}` first: `subPaperwork` (the scre
 - The subcontractor agreement's wording is untouched. Whether it should require these terms is an attorney question.
 - Commercial auto and completed-operations terms: add them if a program asks and the certificate shows them.
 - The daily paperwork watch (`functions/sub-paperwork-watch.js`) still watches dates only.
+
+**2026-12-31 (Joe):** falling short of what the company asks still only warns, but insurance that has ENDED now stops
+the pick. `insuranceEnded` in `docs/pro/js/production-logic.js` is the one rule: a liability or workers' comp
+certificate on file that ended before today (workers' comp is skipped for an exempt sub). That sub can't be newly picked
+on the customer page, the customer form, Plan Jobs, the Crew Calendar or the Sub job board, and can't be sent the job
+sheet. No certificate on file, or one that ends before the job's day but not yet, still only warns. The sub already on a
+job stays on it, with the warning. Suite: `tests/ended-insurance-2026-12-31.test.js`.

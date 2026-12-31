@@ -84,8 +84,9 @@
     const subId = sj.subId || row.subId || '';
     const sub = S.roster.find((s) => s.id === subId);
     const rates = (sub && Array.isArray(sub.rates)) ? sub.rates : [];
+    const ended = (s) => s.id !== subId && row.phase !== 'finished' && PL().insuranceEnded(s, today());
     const opts = '<option value="">— No sub yet —</option>' + S.roster.filter((s) => s.active !== false || s.id === subId)
-      .map((s) => '<option value="' + esc(s.id) + '"' + (s.id === subId ? ' selected' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '')) + '</option>').join('');
+      .map((s) => '<option value="' + esc(s.id) + '"' + (s.id === subId ? ' selected' : ended(s) ? ' disabled' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (ended(s) ? ' — insurance ended' : '')) + '</option>').join('');
     const rateOpts = rateOptionsHtml(rates);
     const basisOpts = BASES.map((b) => '<option value="' + b[0] + '"' + ((sj.basis || 'sq') === b[0] ? ' selected' : '') + '>' + b[1] + '</option>').join('');
     const dollars = (c) => (c ? (c / 100).toFixed(2) : '');
@@ -190,6 +191,10 @@
     const qtyRaw = field(form, 'qty').value.trim();
     const qty = qtyRaw === '' ? null : Number(qtyRaw);
     if (!none && !subId) { say(form, 'Pick a sub, or tick "No sub needed".'); return; }
+    // Insurance ended: not a new pick, on a job that isn't finished yet. Pay for the sub already on it, or for work already done, still saves.
+    const row = LG().rowsFor(input()).rows.find((r) => r.leadId === leadId) || {};
+    const ended = !none && row.phase !== 'finished' && PL().insuranceEnded(S.roster.find((s) => s.id === subId), today());
+    if (ended && subId !== ((S.subJobs[leadId] || {}).subId || row.subId)) { say(form, PL().LAPSED); return; }
     if (qty != null && !(qty >= 0 && qty <= 100000)) { say(form, 'Quantity must be a number from 0 to 100,000.'); return; }
     if (rateCents > 9999999 || agreedCents > 99999999) { say(form, 'That amount is over the limit. Check the dollars.'); return; }
     const d = { noSubNeeded: none, updatedAt: w.serverTimestamp(), updatedBy: uid() };
@@ -214,7 +219,7 @@
     S.subJobs[leadId] = Object.assign({}, d, { id: leadId, updatedAt: null });
     // Put the sub on the lead too, so the calendar lanes and double-booking warnings see it.
     const lead = leadById(leadId), sub = S.roster.find((s) => s.id === subId);
-    if (!none && lead && sub && lead.subId !== sub.id && w.updateDoc) {
+    if (!none && !ended && lead && sub && lead.subId !== sub.id && w.updateDoc) {
       const f = PL().subFieldsFor(sub);
       try { await w.updateDoc(w.doc(w.db, 'leads', leadId), Object.assign({}, f, { updatedAt: w.serverTimestamp() })); Object.assign(lead, f); }
       catch (e) { toast('Pay saved, but the sub could not be put on the job card.', 'error'); }
