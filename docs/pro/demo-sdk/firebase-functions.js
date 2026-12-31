@@ -214,6 +214,7 @@ const WOULD = {
   stormTipsAdmin: 'send storm-season tips email to guide subscribers',
   workoutCoachRead: 'ask the AI coach for a read of your workout log',
   supplementDraft: 'draft the words on this supplement',
+  estimateCoverNote: 'write a cover note for this estimate',
   sendEstimateEnvelope: 'email the estimate to the homeowner',
   sendEsignEnvelope: 'send the contract for e-signature',
   createEsignEnvelope: 'create an e-signature envelope',

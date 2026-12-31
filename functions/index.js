@@ -1037,6 +1037,9 @@ exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
 // The supplement writer (2026-12-29): a first draft of the letter's own words, for the edit boxes; every sentence is
 // checked in code. Switch supplementWriter, off (functions/supplement-writer.js).
 exports.supplementDraft = require('./supplement-writer').supplementDraft;
+// "Write a cover note" on an estimate (2026-12-29, switch estimateCoverNote, off): a short note to the homeowner to read and
+// approve; no price goes in and none may come out (functions/estimate-cover-note.js).
+exports.estimateCoverNote = require('./estimate-cover-note').estimateCoverNote;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill

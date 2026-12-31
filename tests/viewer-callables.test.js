@@ -422,6 +422,8 @@ const CASES = [
   { fn: 'carrierPageRead', file: 'carrier-page-read.js', kind: 'call', data: { image: 'data:image/jpeg;base64,/9j/' } },
   // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
   { fn: 'priceCheckRetail', file: 'price-retail-check.js', kind: 'call', data: { offerIds: ['homedepot_TEST-0001'] } },
+  // 2026-12-29: the cover note on an estimate (assertNotViewer runs before the switch is read and before any model call).
+  { fn: 'estimateCoverNote', file: 'estimate-cover-note.js', kind: 'call', data: { action: 'draft', facts: {} } },
   { fn: 'resolveAddress', file: 'handlers/geocode.js', kind: 'call', data: { mode: 'forward', address: '123 Main St, Cincinnati OH' } },
 ];
 
@@ -650,6 +652,8 @@ const VERDICTS = {
   // Workout Coach AI read (workout-coach-read.js, 2026-12-02): two or three sentences on counts the caller sends
   // about their OWN lifting; writes only the server's own daily caps. Nothing of a customer's is read.
   workoutCoachRead: 'read-paid',
+  // Cover note on an estimate (estimate-cover-note.js, 2026-12-29): a viewer cannot save an estimate, so cannot draft for one.
+  estimateCoverNote: 'refused',
   // Real drive times (route-drive.js, 2026-10-16): minutes and miles between
   // points the caller sends; writes only the server's own route_cache (a hash,
   // no coordinates). A viewer looking at the day route may see road times.

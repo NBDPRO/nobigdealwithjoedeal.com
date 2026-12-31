@@ -69,7 +69,7 @@ const PF = require('./portal-files');   // every photo and file the customer ope
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice, pricedFingerprint } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -3023,8 +3023,12 @@ exports.getEstimateForView = onRequest(
       }
       if (!Object.keys(safeTiers).length) safeTiers = null;
     }
+    // The approved cover note (2026-12-29), on the price and scope it was approved for and no other. None, no key.
+    const cn = est.coverNote && typeof est.coverNote.text === 'string' && String(priced.mode || '') !== 'insurance' && est.coverNote.v === pricedFingerprint(priced)
+      ? est.coverNote.text.trim().slice(0, 900) : '';
     const safeEstimate = {
       id: estSnap.id,
+      ...(cn ? { coverNote: cn } : {}),
       // null when no tier applies (a Job Template estimate — see tierApplies).
       tier:        tierApplies(priced) ? (priced.tier || null) : null,
       mode:        priced.mode || null,

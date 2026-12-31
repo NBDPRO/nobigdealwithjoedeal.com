@@ -99,6 +99,7 @@
   "emailUnsubscribe": "./email-unsubscribe",
   "enforceLapsedSeats": "./lapse-enforcement",
   "esignReminderSweep": "./esign-reminders",
+  "estimateCoverNote": "./estimate-cover-note",
   "estimateEmail": "./estimate-email",
   "expenseImport": "./expense-import",
   "exportCompanyData": "./tenant-ops",
