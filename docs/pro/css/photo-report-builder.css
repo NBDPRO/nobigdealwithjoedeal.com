@@ -7,7 +7,7 @@
 #prpSetups ~ #prpBuilder { max-height: 38vh; margin-top: 12px; padding-top: 12px; }
 .prx { color: var(--t); }
 .prx-l { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 13px; color: var(--m); }
-.prx-l input, .prx-l select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); font: inherit; font-size: 16px; }
+.prx-l input, .prx-l select, .prx-l textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s); color: var(--t); font: inherit; font-size: 16px; }
 .prx-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .prx-btn { min-height: 44px; }
 .prx-note { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--m); }
@@ -21,3 +21,9 @@
 .prx-pic { padding: 0; border: 1px solid var(--br); border-radius: 6px; overflow: hidden; background: var(--s2); cursor: pointer; }
 .prx-pic img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 .prx-pic:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+/* "Use my visit notes" (js/photo-report-visit-notes.js) */
+.prx-vn { border-top: 1px solid var(--br); padding: 6px 0; }
+.prx-vn-on { padding: 4px 0 4px 30px; }
+.prx-vn-chosen, .prx-vn-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.prx-vn-chosen img, .prx-vn-cap img { width: 84px; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.prx-vn-cap .prx-l { flex: 1 1 180px; margin: 0; }

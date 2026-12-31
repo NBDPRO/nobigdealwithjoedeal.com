@@ -431,6 +431,12 @@ Object.assign(exports, thursdayIntegration);
 // ═══════════════════════════════════════════════════════════════
 const portalFunctions = require('./portal');
 Object.assign(exports, portalFunctions);
+// What the customer can see right now, and show / hide (portal-share.js, 2026-12-30).
+const portalShare = require('./portal-share');
+exports.getPortalStatus = portalShare.getPortalStatus;
+exports.setPortalVisibility = portalShare.setPortalVisibility;
+// Every photo and file on the customer's page, checked on each load (portal-files.js, 2026-12-30).
+exports.getPortalFile = require('./portal-files').getPortalFile;
 
 // Signatures PR4/5: canvas remote signing (doc_sign_tokens + public
 // homeowner endpoints). Same token-auth model as portal.js.
@@ -450,6 +456,8 @@ exports.recordAtticOverride = require('./attic-override').recordAtticOverride;
 exports.expenseImport = require('./expense-import').expenseImport;
 // Year-end package for the CPA (2026-12-27, J-086, flag cpaYearEndPackage): one spreadsheet, to the company's owner only. Reads, writes nothing. By name only: it also exports _test.
 exports.yearEndPackage = require('./year-end-package').yearEndPackage;
+// Commissions on a finished job (2026-12-29, flag jobCommissions): the owner approves the profit sheet; a rep reads only their own lines. By name only: it also exports _test.
+exports.jobCommissions = require('./job-commissions').jobCommissions;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;
@@ -761,6 +769,7 @@ exports.migrationsTick = _migrations.migrationsTick;
 const _imagePipeline = require('./image-pipeline');
 exports.onPhotoUploaded = _imagePipeline.onPhotoUploaded;
 exports.onKnockCreated = _imagePipeline.onKnockCreated;
+exports.onPhotoRecordCreated = _imagePipeline.onPhotoRecordCreated;
 
 // ═══════════════════════════════════════════════════════════════
 // SHARE SSR — server-rendered preview at /share/:token. Renders
