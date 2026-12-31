@@ -2406,8 +2406,8 @@
     var J = window.NBDJurisdiction;
     // Over $25,000 with no clear state there are no payment terms to print, so
     // the papers that are signed on them wait for the address (2026-12-31).
-    if (state.type === 'contract' || state.type === 'payment_agreement') {
-      var held = currentDepositPlan();
+    if (state.type === 'contract' || state.type === 'payment_agreement' || state.type === 'work_authorization') {
+      var held = currentDepositPlan() || depositPlanFor({ lead: window._leadDoc, estimate: state.estimate });
       if (held && held.addressHold) return [{ level: 'block', message: held.repNote }];
       if (window.NBDDepositRule && window.NBDDepositRule.taxHeld(state.estimate, (state.deposit && state.deposit.ctx.lead) || window._leadDoc)) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
     }
