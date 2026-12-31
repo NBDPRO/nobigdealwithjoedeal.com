@@ -17,6 +17,12 @@
   const token = (params.get('token') || '').trim();
   const estimateId = (params.get('estimateId') || params.get('id') || '').trim();
   const root = document.getElementById('evRoot');
+  // A photo with no safe copy, or taken off since, answers "not found" (functions/portal-files.js):
+  // leave it out of the page and the print. 'error' does not bubble, so it is caught on the way down.
+  document.addEventListener && document.addEventListener('error', function (ev) {
+    const img = ev.target;
+    if (img && img.tagName === 'IMG' && String(img.getAttribute('src') || '').indexOf('/portal-file/') === 0) img.remove();
+  }, true);
 
   // Customer-facing tier name (GBB audit, 2026-09-09). This page is a
   // minimal standalone homeowner viewer and does not load estimate-config.js
@@ -499,6 +505,7 @@
     html += '</div>';
 
     root.innerHTML = html;
+    if (window.NBDViewBeacon) window.NBDViewBeacon.page('estimate', token, estimateId); // time on screen (J-129)
 
     // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
     // above Print and Back. The same thread as the project page's messages.

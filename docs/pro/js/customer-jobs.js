@@ -95,6 +95,7 @@
     }
     const btn = document.getElementById('stageProgressBtn');
     if (btn) btn.classList.add('cj-hidden');
+    try { window.dispatchEvent(new CustomEvent('nbd:stage-outbox')); } catch (_) { /* the waiting mark is this job's now */ }
     return j;
   }
 
