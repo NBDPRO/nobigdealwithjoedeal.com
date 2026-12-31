@@ -4703,6 +4703,56 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // ── CREW AND PAY (2026-12-31, flag jobCrewPay) ──
+      // companies/{companyId}/jobCrewPay/{leadId or leadId__jobId}: who is going to a job, who went, and
+      // what each of them earns (cents). companies/{companyId}/crewPeople/{subId}: how one person was last
+      // paid and the owner's own label. The owner's login ONLY, tighter than subJobs above: not a
+      // company_admin, a manager, a sales_rep, a viewer, a crew login or another tenant. `rev` goes up by
+      // exactly one each save, so two phones can't write over each other, and the change log never gets
+      // shorter until it is full. Nothing is deleted from a client. The payments are /expenses rows.
+      // Shape only here: checking each of 24 lines goes past the 1000-expression limit. Only the owner
+      // writes or reads them; docs/pro/js/job-crew-pay-logic.js checks every line and the page escapes them.
+      function crewPayOwner() {
+        return isAuth() && notViewer()
+          && (ownsTenantByUid(companyId)
+              || (request.auth.token.get('companyId', '') == companyId
+                  && get(/databases/$(database)/documents/companies/$(companyId)).data.get('ownerId', '') == request.auth.uid));
+      }
+      function crewCentsOk(v) { return v is int && v >= 0 && v <= 99999999; }
+      function jobCrewPayOk(recId) {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['leadId', 'jobId', 'planState', 'plan', 'didState', 'did', 'skips', 'askOn', 'log', 'rev', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          && d.keys().hasAll(['leadId', 'jobId', 'planState', 'plan', 'didState', 'did', 'log', 'rev', 'updatedAt', 'updatedBy'])
+          && d.leadId is string && d.leadId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && (d.jobId == null ? recId == d.leadId : (d.jobId is string && recId == d.leadId + '__' + d.jobId))
+          && d.planState in ['', 'people', 'none'] && d.didState in ['', 'people', 'none']
+          && d.plan is list && d.plan.size() <= 12 && d.did is list && d.did.size() <= 12
+          && (d.planState == 'people') == (d.plan.size() > 0) && (d.didState == 'people') == (d.did.size() > 0)
+          && d.get('skips', 0) is int && d.get('askOn', '') is string && d.get('askOn', '').size() <= 10
+          && d.log is list && d.log.size() <= 80
+          && d.rev is int && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+      }
+      match /jobCrewPay/{recId} {
+        allow read: if crewPayOwner();
+        allow create: if crewPayOwner() && jobCrewPayOk(recId) && request.resource.data.rev == 1;
+        allow update: if crewPayOwner() && jobCrewPayOk(recId)
+          && request.resource.data.rev == resource.data.rev + 1
+          && didNotChange(['leadId', 'jobId', 'createdAt', 'createdBy'])
+          && request.resource.data.log.size() >= resource.data.log.size();
+        allow delete: if false;
+      }
+      match /crewPeople/{subId} {
+        allow read: if crewPayOwner();
+        allow create, update: if crewPayOwner()
+          && request.resource.data.keys().hasOnly(['basis', 'fullCents', 'halfCents', 'rateCents', 'label', 'updatedAt', 'updatedBy'])
+          && request.resource.data.get('basis', 'day') in ['day', 'job', 'sq', 'ft', 'other']
+          && crewCentsOk(request.resource.data.get('fullCents', 0)) && crewCentsOk(request.resource.data.get('halfCents', 0))
+          && crewCentsOk(request.resource.data.get('rateCents', 0))
+          && request.resource.data.get('label', '') in ['', 'crew', 'sub']
+          && request.resource.data.updatedBy == request.auth.uid;
+        allow delete: if false;
+      }
+
       // ── COMPANY DOCUMENTS (own-document expiry, 2026-10-18) ──
       // companies/{companyId}/companyDocs/{docId}: the company's OWN papers that
       // expire (GL certificate, workers' comp, licenses, manufacturer certs,

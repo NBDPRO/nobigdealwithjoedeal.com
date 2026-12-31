@@ -489,6 +489,8 @@
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
     // Who has a crew login, and who can open this job with one (flag crewLogin; the owner and admins only, the panel checks).
     if (window.NBDFlags?.enabled('crewLogin')) window.ScriptLoader.load('/pro/js/crew-logins.js?v=1').then(() => window.NBDCrewLogins.render(), () => {});
+    // Who's going, who went and what they were paid (flag jobCrewPay; the owner's login only, the panel and the rules check).
+    if (window.NBDFlags?.enabled('jobCrewPay')) window.ScriptLoader.load('/pro/js/job-crew-pay.js?v=1').then(() => window.NBDJobCrewPay.render(), () => {});
     // The signed estimate's lock, its change log and "What was approved" (flag estimateRecord).
     if (window.NBDFlags?.enabled('estimateRecord')) {
       ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
