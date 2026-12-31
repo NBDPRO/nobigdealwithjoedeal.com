@@ -144,16 +144,16 @@ const DRY_TEMPLATES = {
     )
   },
   inspectionScheduled: {
-    subject: 'Inspection Scheduled — {address}',
+    subject: 'Roof Check Scheduled — {address}',
     html: BRANDED_EMAIL_TEMPLATE(
-      'Inspection Scheduled',
-      `<h2>Inspection Confirmed</h2>
+      'Roof Check Scheduled',
+      `<h2>Roof Check Confirmed</h2>
        <p>Hi {customerName},</p>
-       <p>This confirms your inspection appointment:</p>
+       <p>This confirms your Free Roof Check:</p>
        <p><strong>Date:</strong> {inspectionDate}<br>
           <strong>Time:</strong> {inspectionTime}<br>
           <strong>Location:</strong> {address}</p>
-       <p>I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.</p>
+       <p>I'll conduct a thorough assessment and provide recommendations. The Roof Check typically takes 30-45 minutes.</p>
        <p>See you then!</p>
        <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
     )

@@ -227,7 +227,7 @@ let optDoc;
   const o = (w.NBDBooking || w.window.NBDBooking).options({ companyName: 'No Big Deal Home Solutions', rep: {} });
   const adj = o.find((x) => x.kind === 'adjuster');
   ok('the rep\'s picker still says which visit it is', adj.label === 'Insurance Adjuster Meeting');
-  ok('no visit type names an adjuster to the homeowner', o.length > 4 && o.every((x) => x.publicLabel && !/adjuster/i.test(x.publicLabel)) && o.find((x) => x.kind === 'inspection').publicLabel === 'Free Roof Inspection', o.map((x) => x.publicLabel));
+  ok('no visit type names an adjuster to the homeowner', o.length > 4 && o.every((x) => x.publicLabel && !/adjuster/i.test(x.publicLabel)) && o.find((x) => x.kind === 'inspection').publicLabel === 'Free Roof Check', o.map((x) => x.publicLabel));
   ok('the customer page prints that name', /esc\(o\.publicLabel \|\| o\.label\)/.test(K.read('docs/pro/js/portal.js')));
   const ask = /const ASK = \{([\s\S]*?)\};/.exec(K.read('docs/pro/js/customer-bootstrap.module.js'))[1];
   ok('no booking text we send names one either', !/adjuster/i.test(ask.replace(/adjuster:/, '')) && /adjuster:\s+'[^']+'/.test(ask), ask);
