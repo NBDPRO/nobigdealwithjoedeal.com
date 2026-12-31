@@ -4847,7 +4847,9 @@
       bigHaul:         doc.bigHaul === true,
       flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
-      stateTax:        doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
+      // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
+      stateTax:        doc.stateTax && doc.stateTax.state === '' ? undefined
+        : doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -7670,7 +7672,7 @@
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
-      stateTax:         _stateTax(state),
+      stateTax:         _stateTax(state) || (_stateTaxOn() && state.measurements.stateTax !== null ? { state: '' } : null),
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
