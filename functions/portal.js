@@ -3104,8 +3104,11 @@ exports.getEstimateForView = onRequest(
         try { const p = await db.doc(`companyProfile/${qKey}`).get(); qProfile = p.exists ? p.data() : null; } catch (_) { qProfile = null; }
       }
       const depositConfig = require('./tenant-ops-logic').depositConfigFor(qKey, qProfile);
+      // An insurance job on any of their jobs sets the terms. Jobs that cannot be read: the page asks them to try again.
+      const qJobs = (await db.collection('leads').doc(tok.leadId).collection('jobs').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const qKind = QQ.customerKind(tokLead, qJobs, KyLaw, JOBS.isOpen);
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
-        kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
+        kyInsurance: qKind.ky, insurance: qKind.insurance,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
         // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
         feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),

@@ -1609,6 +1609,7 @@
     "authed-spec-list-2026-10-04.test.js",
     "merge-queue-ready-2026-10-04.test.js",
     "deploy-verify-2026-10-04.test.js",
+    "quick-quote-insurance-terms-2026-12-30.test.js",
     "scheduled-deploy-2026-11-09.test.js",
     "functions-deploy-decision-2026-11-14.test.js",
     "functions-lazy-load-2026-10-04.test.js",

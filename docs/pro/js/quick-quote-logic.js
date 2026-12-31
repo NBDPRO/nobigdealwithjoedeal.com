@@ -272,6 +272,12 @@
   // an Ohio job over $25,000 is held to its 10% at signing, and another
   // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
   // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  //
+  // Any other insurance job (2026-12-30) follows the signed agreement's one
+  // schedule, never the cash deposit: deposit-rule.js 'insurance-schedule',
+  // 50% before work begins over $2,000 and the balance when the work is
+  // complete, with Ohio's 10% over $25,000. Another company has no such
+  // schedule on file, so its quote asks for nothing and points to its contract.
   var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
   function _depositRule() {
     if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
@@ -301,14 +307,35 @@
       + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
       + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
   }
+  var CONTRACT_TERMS = 'Nothing is due with this quote. Payment follows the schedule in your contract.';
+  // An insurance job outside the Kentucky hold. The words never say insurance.
+  function _scheduleFor(total, o) {
+    var R = _depositRule();
+    var p = R && R.compute({ totalCents: total, mode: 'insurance', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || { INSURANCE_SCHEDULE: 1 }, roundToCents: o.depositConfig ? null : 1 });
+    if (p && p.kyHold) return { kind: 'ky', depositCents: 0, text: KY_TERMS };
+    if (!p || p.rule !== 'insurance-schedule') return { kind: 'contract', depositCents: 0, text: CONTRACT_TERMS };
+    var dep = p.depositCents;
+    if (!(dep > 0)) return { kind: 'completion', depositCents: 0, text: 'Payment in full (' + fmtCents(total) + ') is due when the work is complete.' };
+    var capped = !!(p.ohio && p.ohio.reduced), later = capped ? p.ohio.milestoneCents : 0, bal = total - dep - later, pct = capped ? p.ohio.capPct : p.pct;
+    return { kind: 'schedule', depositCents: dep, pct: pct, warning: p.stateWarning || '',
+      text: pct + '% of the contract price (' + fmtCents(dep) + ') is due before work begins.'
+        + (later > 0 ? ' ' + fmtCents(later) + ' is due when your materials are delivered or work begins.' : '')
+        + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due when the work is complete.' : '') };
+  }
   function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
     o = o || {};
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
+    var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
+    if (o.insurance === true) {
+      var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
+      return { kind: s.kind, depositCents: s.depositCents, dueNowCents: s.depositCents, warning: s.warning || '',
+        text: s.text + (more && more.kind === 'schedule' ? ' If you add the option, the payment before work begins is ' + more.pct + '% of the new total.' : '') };
+    }
     var d = _depositFor(total, o);
     if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
-    var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     return {
       kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
       text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
@@ -365,7 +392,7 @@
     var amount = 0, label = '';
     if (c === 'deposit') {
       if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
-      amount = tm.depositCents; label = 'Deposit to schedule the work';
+      amount = tm.depositCents; label = tm.kind === 'schedule' ? 'Payment due before work begins' : 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
       amount = t.totalWithOptionCents; label = 'Quote total with option';
@@ -375,6 +402,42 @@
     if (!(amount > 0)) return { ok: false, reason: 'ZERO' };
     var fee = cardFeeCents(amount, kyInsurance);
     return { ok: true, choice: c, amountCents: amount, feeCents: fee, totalCents: amount + fee, label: label };
+  }
+
+  // ── Is it an insurance job? ─────────────────────────────────────────────
+  /**
+   * Read from the customer's record AND their jobs (2026-12-30): a customer
+   * marked cash with an insurance job used to get cash deposit terms. One sign
+   * is enough on either: type, funding, carrier, claim number, claim status, an
+   * insurance stage, or a job title that says insurance or claim. A job that is
+   * lost, or closed and paid in full (isOpen), is over and does not count.
+   *   J: ky-insurance-law.js.   isOpen: jobs-store.js / jobs-logic.js.
+   *   jobs: every job on the customer, or null when they could not be read.
+   * -> { insurance, ky, job: the title of the job that says so, unread }
+   * ky fails closed: any Kentucky address, or no state on the customer's record.
+   */
+  function customerKind(lead, jobs, J, isOpen) {
+    var l = lead || {};
+    if (!J || typeof J.classify !== 'function' || !Array.isArray(jobs)) return { insurance: false, ky: false, job: '', unread: true };
+    var says = function (r) { return J.isInsurance(r) || J.hasClaimSignals(r); };
+    var title = function (j) { return _text(j.title, 60); };
+    var hits = jobs.filter(function (j) {
+      if (!j || j.deleted === true || (isOpen && !isOpen(j))) return false;
+      // The job on the customer's card is the record itself: the record is the newer of the two.
+      return (j.id !== l.activeJobId && says(j)) || /\binsur|\bclaim/i.test(title(j));
+    });
+    if (!hits.length && !says(l)) return { insurance: false, ky: false, job: '', unread: false };
+    var at = J.classify({ address: customerFromLead(l).address, zip: l.zip || l.zipCode || '', state: l.state || '', mode: 'insurance' });
+    var kyJob = hits.some(function (j) { return J.classify({ address: (j.property && j.property.address) || '', mode: 'insurance' }).kentucky; });
+    return { insurance: true, ky: at.kyInsurance || kyJob, job: hits.length ? title(hits[0]) : '', unread: false };
+  }
+  /** The browser's read of those jobs. null = not readable (or an empty answer from this device's own copy). */
+  async function readJobs(w, leadId) {
+    try {
+      var snap = await w.getDocs(w.collection(w.db, 'leads', String(leadId), 'jobs')), out = [];
+      snap.forEach(function (d) { out.push(Object.assign({ id: d.id }, d.data())); });
+      return !out.length && snap.metadata && snap.metadata.fromCache ? null : out;
+    } catch (_) { return null; }
   }
 
   // ── Company and customer ────────────────────────────────────────────────
@@ -468,16 +531,18 @@
     var dates = defaultDates(q.now);
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
-    var ky = q.kyInsurance === true;
+    var ky = q.kyInsurance === true, ins = ky || q.insurance === true;
     var feeCap = feeCapOn(q);
     var customer = q.customer || customerFromLead(q.lead);
     var where = q.lead || {};
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, insurance: ins, hasOption: totals.options.length > 0,
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
       depositConfig: q.depositConfig });
+    ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
-    // A Kentucky insurance job keeps the statutory wording whatever was typed.
-    if (ky) termsText = terms.text;
+    // An insurance job keeps its own wording whatever was typed: the statute's
+    // in Kentucky, the agreement's schedule anywhere else.
+    if (ins) termsText = terms.text;
     var photos = (Array.isArray(q.photos) ? q.photos : []).slice(0, MAX_PHOTOS).map(function (p) {
       return { src: String((p && p.src) || ''), caption: _text(p && p.caption, 160) };
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
@@ -497,6 +562,7 @@
       brand: q.brand || brandFor(''),
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
+      insurance: ins,
       feeCap: feeCap,
       cardFeeNote: (ky || q.cardFee === false) ? '' : feeCap ? 'Credit card payments include a card processing fee: ' + FEE_CAP_RULE + '. Debit and prepaid cards, check, cash, bank transfer (ACH) and Zelle carry no fee.'
         : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
@@ -776,6 +842,7 @@
         depositCents: m.terms.depositCents,
         termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
+        insurance: m.insurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
         lines: t.lines,
@@ -794,7 +861,7 @@
   /** What a card link was made for: the figures it could charge. */
   function moneyKey(rec) {
     var qq = (rec && rec.quickQuote) || {};
-    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, qq.termsKind === 'deposit' ? qq.depositCents : '', qq.kyInsurance === true].join('|');
+    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, /^(deposit|schedule)$/.test(qq.termsKind) ? qq.depositCents : '', qq.kyInsurance === true].join('|');
   }
 
   /**
@@ -827,6 +894,7 @@
       scope: qq.scope,
       termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
+      insurance: qq.insurance === true,
       number: qq.number,
       paper: qq.paper
     };
@@ -863,6 +931,8 @@
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
     customerFromLead: customerFromLead,
+    customerKind: customerKind,
+    readJobs: readJobs,
     quoteNumber: quoteNumber,
     paperKey: paperKey,
     brandFor: brandFor,
