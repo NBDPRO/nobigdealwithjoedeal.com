@@ -188,7 +188,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDExplorerFiles) return;
 
   var w = window, d = document;
-  var ctx = null, box = null, items = [], cur = '', view = {}, picked = '', sheet = null, off = [], extra = {}, timer = 0, turn = 0;
+  var ctx = null, box = null, items = [], cur = '', view = {}, picked = '', sheet = null, off = [], extra = {}, timer = 0, early = 0, turn = 0;
 
   var EMPTY = {
     all: 'Nothing on this customer yet.', portal: 'The customer’s portal shows none of these files yet.', action: 'Nothing is waiting on anyone.',
@@ -238,7 +238,7 @@
   /** The customer's own folders, then three lists the page draws and does not keep. The same questions it asks, so the same rows the rules allow. */
   function readExtra(which) {
     var id = w._customerId, u = w.auth && w.auth.currentUser && w.auth.currentUser.uid, mine = turn;
-    if (!id || !u || !w.getDocs || !w.query) return;
+    if (!id || !u || !w.getDocs || !w.query) { clearTimeout(early); early = setTimeout(readExtra, 300); return; }      // opened before the sign-in was done: ask again, for all of it
     var asks = { notes: ['notes', ['leadId', id]], envs: ['esign_envelopes', ['ownerUid', u], ['leadId', id]], reports: ['reports', ['leadId', id], ['userId', u]], folders: ['leads/' + id + '/explorerFolders'], places: ['leads/' + id + '/explorerPlaces'] };
     if (!viewer()) { asks.recs = ['leads/' + id + '/recordings', ['userId', u]]; asks.visits = ['users/' + u + '/visit_captures', ['attachedLeadId', id]]; }
     (which ? [which] : Object.keys(asks)).forEach(function (k) {
@@ -305,7 +305,7 @@
       extra.places = (extra.places || []).filter(function (p) { return p.id !== key; }).concat(folder ? [{ id: key, folder: folder }] : []);
       refresh();
       var f = folders().filter(function (y) { return y.id === 'f-' + folder; })[0];
-      toast('Moved to ' + (f ? f.label : x.report ? 'Reports' : 'Internal') + '. Who can see it didn’t change.', 'success');
+      toast('Moved to ' + (f ? f.label : x.report ? 'Reports' : 'Internal') + (x.shared ? '. The customer can still see it.' : '. Who can see it didn’t change.'), 'success');
     }).catch(function (e) { console.warn('[explorer-files] file not moved:', e && e.message); refresh(); toast('The file wasn’t moved. Check your connection and try again.', 'error'); });
   }
   function mover(x) {
@@ -373,8 +373,9 @@
     none.textContent = all.length && pics && CUTS.some(function (c) { return st.cut[c[0]]; }) ? 'No photo matches. Change what you picked above.' : all.length ? 'None of these are ' + (st.only === 'shared' ? 'shared.' : 'internal.') : viewer() && inList({ kind: 'call', audio: 1, text: 1 }, cur) && cur !== 'all' ? 'Calls and recordings are hidden for your role.' : EMPTY[cur] || 'This folder is empty. Open a file and use “Move to folder” to put it here.';
     if (hold) { var h = ul.querySelector('[data-file="' + hold + '"]'); if (h) h.focus({ preventScroll: true }); }
     var x = picked && find(picked);
-    if (!x || !inList(x, cur)) { if (!sheet) { picked = ''; paintPreview(null); } else if (!x) ctx.back(); }
-    else if (keep) paintPreview(x, true);
+    if (!x && sheet) ctx.back();
+    else if (!x || (!sheet && !inList(x, cur))) { picked = ''; paintPreview(null); }
+    else if (keep || sheet) paintPreview(x, true);       // a sheet stays on its file when a change took it off the list behind
   }
 
   /** Photos: grid or list, and one picker for each kind of word at least two photos differ in. */
@@ -625,14 +626,19 @@
   }
 
   // ── hands ─────────────────────────────────────────────────────────────
-  var allowed = null;
+  var allowed = null, SHARES = '[data-doc-homeowner-share], [data-doc-share], [data-action="toggleHomeownerShare"]';
   /**
    * One question in front of every "show this to the homeowner" switch on the page while File Explorer is on, whichever
-   * list the button is in. A no changes nothing. A yes presses the page's own switch for that one file.
+   * list the button is in, and in front of a photo report's "Share link", which puts it on the portal too. A no changes
+   * nothing. A yes presses the page's own button for that one file.
    */
   function askFirst(e) {
-    var b = e.target && e.target.closest && e.target.closest('[data-doc-homeowner-share], [data-action="toggleHomeownerShare"]');
+    var b = e.target && e.target.closest && e.target.closest(SHARES);
     if (!b || b === allowed) return;
+    var isLink = b.hasAttribute('data-doc-share');
+    var isDoc = isLink || b.hasAttribute('data-doc-homeowner-share'), id = b.getAttribute(isLink ? 'data-doc-share' : isDoc ? 'data-doc-homeowner-share' : 'data-arg');
+    var x = find((isDoc ? 'doc:' : 'photo:') + id);
+    if (isLink && x && linkOn(x.src, Date.now())) return;       // the link is out already: this only copies it
     e.preventDefault();
     e.stopImmediatePropagation();
     if (w.NBDRole && w.NBDRole.guard && !w.NBDRole.guard()) return;
@@ -642,8 +648,9 @@
     if (!isDoc && x.via === 'switch' && numbers()) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }   // photo-numbers.js asks its own, better question
     var on = x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
     var ask = on ? 'Stop sharing ' + what + '?\n\nIt comes off the customer’s portal. A copy they already saved stays with them.'
+      : isLink ? 'Make a link to ' + what + '?\n\nAnyone with the link can open this one report for 30 days without signing in, and it will show in the customer’s portal. No email or text goes out.'
       : 'Share ' + what + ' with the customer?\n\nThis one ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. Nothing else changes, and no email or text goes out.';
-    Promise.resolve(window.nbdConfirm ? window.nbdConfirm(ask, { confirmText: on ? 'Stop sharing' : 'Share' }) : w.confirm(ask)).then(function (yes) {
+    Promise.resolve(window.nbdConfirm ? window.nbdConfirm(ask, { confirmText: on ? 'Stop sharing' : isLink ? 'Make the link' : 'Share' }) : w.confirm(ask)).then(function (yes) {
       if (yes !== true) { if (b.isConnected) b.focus({ preventScroll: true }); return; }
       if (!isDoc) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }
       var go = b;
