@@ -383,6 +383,14 @@
         _score(q, name, addr),
         _score(q, addr, name)
       );
+      // Customer number: "NBD-0427", "nbd0427" or "0427". Not read at all until
+      // 2026-12-31, so typing one listed whoever shared a word or a digit.
+      const num = String(l.customerId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const qNum = qLower.replace(/[\s#-]/g, '');
+      if (num && qNum.length >= 3 && /\d{2}/.test(qNum)) {
+        if (num === qNum || num.replace(/^[a-z]+0*/, '') === qNum.replace(/^(nbd)?0*/, '')) fuzzy = Math.max(fuzzy, 200);
+        else if (/^nbd/.test(qNum) && num.startsWith(qNum)) fuzzy = Math.max(fuzzy, 90);
+      }
       // Phone + email — the dashboard help text promises "name, phone,
       // or address" but the palette never actually searched phone/email.
       if (qDigits.length >= 3) {
@@ -397,6 +405,8 @@
       // A typo-tolerant hit the classic match missed ("jordn" for Jordan) ranks
       // under every exact match; one it also found gets a small nudge.
       if (ms != null) fuzzy = fuzzy > 0 ? fuzzy + 5 : Math.max(10, 35 - ms);
+      // A whole customer number names one customer: a near miss is not an answer.
+      if (/^nbd-?\d{3,}$/.test(qLower) && fuzzy < 60) continue;
       if (fuzzy <= 0) continue;
       // Boost: small additive nudge from the W135 score so two
       // equally-fuzzy-matching leads rank with the hotter one first.

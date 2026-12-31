@@ -55,7 +55,8 @@ const STUBS = {
     // The test drives message delivery via globalThis.__pushSnapshot(docs)
     // rather than a real Firestore backend — onSnapshot just remembers the
     // callback so the test can invoke it on demand.
-    export function onSnapshot(q, onNext, onErr) {
+    export function onSnapshot(q, ...rest) {
+      const [onNext, onErr] = rest.filter((x) => typeof x === 'function');
       globalThis.__snapshotCallback = onNext;
       globalThis.__snapshotErrCallback = onErr;
       (globalThis.__onSnapshotCalls = globalThis.__onSnapshotCalls || 0);

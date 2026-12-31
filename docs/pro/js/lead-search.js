@@ -6,7 +6,7 @@
  * first time search is used, never at boot. The index is built in memory from
  * window._leads, the same array the palette already searched: no new
  * Firestore read. Fields: name (boost 3), address + zip (2), claim number and
- * carrier (1.5), phone digits and email (1), the lead's notes (0.5).
+ * carrier (1.5), phone digits, email and customer number (1), the lead's notes (0.5).
  * Prefix and fuzzy matching ("jordn avry" finds Jordan Avery, "sampel ridge"
  * finds 214 Sample Ridge Rd).
  *
@@ -49,7 +49,7 @@
       name: (str(l.firstName) + ' ' + str(l.lastName)).trim() || str(l.name),
       address: (str(l.address) + ' ' + str(l.zip)).trim(),
       claim: (str(l.claimNumber) + ' ' + str(l.insCarrier || l.carrier)).trim(),
-      contact: (str(l.phoneDigits || l.phone).replace(/\D/g, '') + ' ' + str(l.email)).trim(),
+      contact: (str(l.phoneDigits || l.phone).replace(/\D/g, '') + ' ' + str(l.email) + ' ' + str(l.customerId)).trim(),
       notes: str(notes).slice(0, 2000),
     };
   }

@@ -99,12 +99,30 @@
     return { value: out };
   }
 
+  /**
+   * PURE: where an estimate stands with the customer, in the words of what the record shows. Nothing writes
+   * `status` when an estimate is shared or signed, so a signed one still read "Draft" (2026-12-31). A status the
+   * rep picked (Sent, Approved, Rejected) stays, and only a signature beats it.
+   */
+  function statusWord(est) {
+    const e = est || {};
+    const typed = String(e.status || '').trim();
+    const own = typed && typed.toLowerCase() !== 'draft';
+    if (typed.toLowerCase() === 'rejected') return typed;
+    if (e.signatureStatus === 'signed' || (e.signedPrice && Number(e.signedPrice.totalCents) > 0)) return 'Signed';
+    if (own) return typed;
+    if (e.customerHidden === true) return 'Draft';
+    if (e.signatureStatus === 'sent' || e.signatureStatus === 'viewed') return 'Out for signature';
+    if (e.signatureStatus === 'declined') return 'Declined';
+    return e.sharedWithHomeowner === true || e.sentAt || e.signatureStatus === 'expired' ? 'Shared' : 'Draft';
+  }
+
   /** PURE: the small line under an estimate's title: "# · Sent · Valid through 1/15/2027 · From a PDF". */
   function metaLine(est) {
     const e = est || {};
     const bits = [];
     if (e.estimateNumber) bits.push('#' + e.estimateNumber);
-    if (e.status) bits.push(String(e.status));
+    if (e.status || statusWord(e) !== 'Draft') bits.push(statusWord(e));
     if (e.validThrough && dayOk(e.validThrough)) {
       const p = e.validThrough.split('-').map(Number);
       bits.push('Valid through ' + new Date(p[0], p[1] - 1, p[2]).toLocaleDateString());
@@ -209,7 +227,7 @@
     });
   }
 
-  const api = { STATUSES, guessNumber, looksLikeEstimatePdf, unloggedEstimatePdfs, normalizeLog, metaLine, sentLine, resetForm, readForm, renderUnlogged, openFromPdf };
+  const api = { STATUSES, guessNumber, looksLikeEstimatePdf, unloggedEstimatePdfs, normalizeLog, metaLine, statusWord, sentLine, resetForm, readForm, renderUnlogged, openFromPdf };
   if (root && root.document) root.NBDEstimateLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
