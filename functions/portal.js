@@ -36,10 +36,9 @@
 const PORTAL_TIERS = ['economy', 'good', 'better', 'best', 'beyond'];
 
 // "The rep meant the homeowner to see this estimate": the portal card's gate
-// (getHomeownerPortalView, where the full rationale lives) and, since 2026-11-14
-// (review M2), getEstimateForView's too: a token holder who knows an estimate id
-// can no longer read an unshared draft. One copy, in signing-records.js, for the
-// file route (portal-files.js) as well.
+// (getHomeownerPortalView, where the full rationale lives), getEstimateForView's
+// too since 2026-11-14 (review M2), and the CRM's sharing panel (portal-share.js).
+// One copy, in signing-records.js, so none of the three can disagree.
 const isSharedEstimate = require('./signing-records').isShared;
 
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
@@ -116,6 +115,8 @@ const { awaitBriefly } = require('./await-briefly');
 const PO = require('./path-owner');
 const LinkLife = require('./portal-link-life');
 const ProductionFlow = require('./production-flow-logic');
+const SWK = require('./signed-work');
+const NextStep = require('./estimate-next-step');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 // getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
@@ -917,43 +918,37 @@ exports.getHomeownerPortalView = onRequest(
     // Only while it is the FIRST signer's turn: the portal token is the
     // homeowner's, and handing it a co-owner's link would let one person
     // sign for both. A co-owner signs from their own email.
+    const _isMyEnvelope = (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant);
+    // One estimate's links and what the customer does with it next (estimate-next-step.js).
+    const _replaced = SWK.replacedIds({ estimates, deals: _deals, links: [], documents: docSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      envelopes: envSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(_isMyEnvelope) }, await SWK.jobStart(db, (x) => x.get(), tok.leadId, lead).catch(() => 0));
+    const _isPreview = tok.purpose === 'preview';
     const _envelopeLinks = async (est) => {
-      let signUrl = null;
-      let signedEnvelopeUrl = null;
-      if (est && est.signatureProvider === 'nbd-esign'
-          && typeof est.signatureEnvelopeId === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(est.signatureEnvelopeId)) {
+      let signUrl = null, cosigner = false, signedEnvelopeUrl = null, dealUrl = null;
+      const replaced = !!est && _replaced.has(est.id);
+      const signed = !!est && (PAS.estimateIsSigned(est) || _deals.some((d) => PAS.dealIsAccepted(d) && d.estimateId === est.id));
+      if (est) {
         try {
-          const oneEnv = await db.doc(`esign_envelopes/${est.signatureEnvelopeId}`).get();
-          const e = oneEnv.exists ? (oneEnv.data() || {}) : null;
-          if (e && e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant)) {
-            const firstId = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
-            if ((e.status === 'sent' || e.status === 'viewed') && (e.currentSignerId || firstId) === firstId) {
-              const now = Date.now();
-              const toks = await db.collection('esign_tokens')
-                .where('envelopeId', '==', est.signatureEnvelopeId).where('status', '==', 'pending').get();
-              toks.forEach((d) => {
-                const t = d.data() || {};
-                const exp = t.expiresAt && t.expiresAt.toMillis ? t.expiresAt.toMillis() : 0;
-                if (!signUrl && exp > now && (t.signerId || 'signer') === firstId && /^[A-Za-z0-9]{10,64}$/.test(d.id)) {
-                  signUrl = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=' + d.id;
-                }
-              });
-            } else if (e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
-              signedEnvelopeUrl = PF.paperUrl(token, est.signatureEnvelopeId);
-            }
+          const l = await NextStep.envelopeLink(db, est, _isMyEnvelope, Date.now());
+          signUrl = replaced ? null : l.signUrl; cosigner = l.cosigner;
+          const e = l.envelope && l.envelope.data;
+          if (e && e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
+            signedEnvelopeUrl = PF.paperUrl(token, l.envelope.id);
           }
+          if (!signUrl && !signed && !replaced) dealUrl = await NextStep.dealLink(db, tok, est.id, Date.now());
         } catch (err) {
           logger.warn('portal in-house sign link failed', { err: err && err.message });
         }
       }
+      const next = est ? NextStep.nextStep({ est, signed, replaced, signUrl, dealUrl, cosigner, preview: _isPreview, repName, nowMs: Date.now(), timeZone: kyTz }) : null;
       // A rep's Preview is not the homeowner: esign.html marks the envelope
       // 'viewed' (with the opener's IP) the moment it loads, and the signing
       // certificate prints that as the signer's first view. So the preview never
       // carries the live single-use link; the card falls back to "Check your email".
-      if (tok.purpose === 'preview') signUrl = null;
-      return { signUrl, signedEnvelopeUrl };
+      if (_isPreview) signUrl = null;
+      return { signUrl, signedEnvelopeUrl, next };
     };
-    const { signUrl, signedEnvelopeUrl } = await _envelopeLinks(latest);
+    const { signUrl, signedEnvelopeUrl, next: _nextStep } = await _envelopeLinks(latest);
 
     // Project progress — see ./homeowner-progress.js. This view and
     // submitCustomerRating both resolve through it, so the rating card can
@@ -1235,12 +1230,14 @@ exports.getHomeownerPortalView = onRequest(
     // The estimates beside the card once one is signed (an add-on), newest first.
     const _otherEstimates = await Promise.all(PAS.estimatesBeside(estimates, isSharedEstimate, latest, _deals).slice(0, PAS.BESIDE_MAX).map(async (e) => {
       const priced = portalPriced(e);
+      const links = await _envelopeLinks(e);
       return {
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
         grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
         signatureStatus: e.signatureStatus || 'none',
-        signUrl: (await _envelopeLinks(e)).signUrl,
+        signUrl: links.signUrl,
+        nextStep: links.next,
         createdAt: e.createdAt?.toDate?.()?.toISOString() || null,
       };
     }));
@@ -1360,6 +1357,9 @@ exports.getHomeownerPortalView = onRequest(
         // webhook's URL (kept readable); in-house ones get a fresh signed URL.
         signedDocumentUrl: latest.signedDocumentUrl || signedEnvelopeUrl || null,
         signUrl:         signUrl,
+        // What to do with it: sign, wait, ask for a new one, or nothing (estimate-next-step.js).
+        nextStep:        _signedVia && _nextStep && _nextStep.kind !== 'sign' && _nextStep.kind !== 'email' && _nextStep.kind !== 'cosigner' && _nextStep.kind !== 'preview'
+          ? NextStep.nextStep({ est: {}, signed: true }) : _nextStep,
         lineCount: Array.isArray(latest.lines) ? latest.lines.length : null,
         // What is due at signing, in the rule's own words (deposit-rule.js via
         // the saved stamp, 2026-09-25) — the same sentence the homeowner's
@@ -2816,6 +2816,32 @@ async function estimatePricePending(db, tok, lead, est) {
   }
 }
 
+// What the customer does with this estimate next: the project page's own rule
+// (estimate-next-step.js), worked out here from the same records. null = the
+// page says nothing rather than something wrong.
+async function estimatePageNextStep(db, o) {
+  const { tok, lead, est } = o;
+  try {
+    const all = await SWK.load(db, (x) => x.get(), tok.leadId, lead || {}, tok.ownerUid);
+    const replaced = SWK.replacedIds(all, all.jobStartMs).has(est.id);
+    const signed = o.pricePending === true || PAS.estimateIsSigned(est) || SWK.signedOn(all).some((s) => s.estimateId === est.id);
+    const tenant = portalTenant(tok, lead);
+    const now = Date.now();
+    const l = replaced ? { signUrl: null, cosigner: false }
+      : await NextStep.envelopeLink(db, est, (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant), now);
+    const rs = await db.doc(`users/${tok.ownerUid}`).get();
+    const { name } = await PRep.portalRepFor(db, tok, lead || {}, rs.exists ? rs.data() : {});
+    return NextStep.nextStep({
+      est, signed, replaced, signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
+      dealUrl: !l.signUrl && !signed && !replaced ? await NextStep.dealLink(db, tok, est.id, now) : null,
+      repName: name, nowMs: now, timeZone: KyLaw.resolveTimeZone(o.profile || null),
+    });
+  } catch (e) {
+    logger.warn('[getEstimateForView] next step failed', { msg: e && e.message });
+    return null;
+  }
+}
+
 exports.getEstimateForView = onRequest(
   {
     region: 'us-central1',
@@ -3030,7 +3056,7 @@ exports.getEstimateForView = onRequest(
       addr:        est.addr || est.address || evLeadText(tokLead && tokLead.address, 200) || null,
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
-      number:      est.number || null,
+      number:      est.number || (est.type === 'quick_quote' && est.quickQuote && est.quickQuote.number) || null,
       // CRM-046 follow-up (2026-12-14): the saved valid-through date
       // ('YYYY-MM-DD' only), so estimate-view.js states it.
       validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
@@ -3078,11 +3104,13 @@ exports.getEstimateForView = onRequest(
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
         kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
         lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
+        // The same card fee words as the PDF and the pay page (quick-quote.js feeCapFor).
+        feeCap: await require('./doc-evidence').flagForUid(db, PORTAL_NBD_OWNER_UID, { flag: QQ.FEE_CAP_FLAG }),
       }));
       const t = m.totals;
-      const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
+      const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';
-      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents))
+      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents, l))
         .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
       safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
       safeEstimate.number = m.number || safeEstimate.number;
@@ -3090,7 +3118,7 @@ exports.getEstimateForView = onRequest(
       safeEstimate.validThrough = m.validThrough;
       safeEstimate.quote = {
         intro: m.intro,
-        options: t.options.map(l => line(l.text, l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
+        options: t.options.map(l => line(QQ.lineWords(l), l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
         optionCount: t.options.length,
         totalWithOption: t.totalWithOptionCents / 100,
         terms: m.terms.text,
@@ -3168,6 +3196,7 @@ exports.getEstimateForView = onRequest(
     const _evMail = _evStr(_evCt.email, 120);
     company.phone = _evStr(_evCt.phone, 40) || (_evIsNbd ? '(859) 420-7382' : '');
     company.email = (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(_evMail) ? _evMail : '') || (_evIsNbd ? 'info@nobigdealwithjoedeal.com' : '');
+    safeEstimate.nextStep = await estimatePageNextStep(db, { tok, lead: tokLead, est: { ...est, id: estSnap.id }, pricePending: safeEstimate.pricePending, profile: _evProfile });
     res.status(200).json({ estimate: safeEstimate, company });
   }
 );

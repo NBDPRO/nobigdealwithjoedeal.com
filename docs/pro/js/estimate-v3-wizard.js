@@ -234,6 +234,7 @@
           '<button type="button" class="v3-big" data-v3-act="kind" data-v3-val="roof">🏠 Full roof</button>' +
           '<button type="button" class="v3-big" data-v3-act="kind" data-v3-val="repair">🔧 Repair</button>' +
         '</div>' +
+        '<button type="button" class="v3-big v3-templates" data-v3-act="templates">🧰 Gutters, siding or another job</button>' +
         '<div class="v3-label">Cash or insurance?</div>' +
       '</div>' +
       // "Draw it" (2026-10-04): the measure step's way into the Draw tool for
@@ -318,6 +319,7 @@
       return;
     }
     if (act === 'draw-it') return drawIt();
+    if (act === 'templates') return openTemplates();
     if (act === 'jump-open') return openSheet();
     if (act === 'jump') { closeSheet(); ui.step = t.dataset.v3Val; return paint(true); }
     if (act === 'sheet-close') return closeSheet();
@@ -624,6 +626,27 @@
     else ui.kind = 'roof';
   }
 
+  // Gutters, siding and the like are priced from Job Templates, for the same
+  // customer (J-135 A8, 2026-12-30). The bundle that brings this file brings them.
+  function openTemplates() {
+    const st = v2state(), api = v2(), JT = window.JobTemplatesUI;
+    if (!JT || typeof JT.openPicker !== 'function') {
+      if (typeof window.showToast === 'function') window.showToast('Job Templates are still loading. Try again in a moment.', 'warning');
+      return;
+    }
+    const leadId = st.leadId || (st.customer && st.customer.leadId) || null;
+    if (api && typeof api.close === 'function') api.close();
+    JT.openPicker(leadId ? { leadId } : {});
+  }
+  // Work this wizard does not price: the damage type picked on the card, or the
+  // "Service:" line a website lead brings (functions/lead-bridge-logic.js).
+  function isSideWork(lead) {
+    if (!lead) return false;
+    const asked = String(lead.damageType || '').trim()
+      || (/^(?:Service: |Instant Estimate — )(.*)$/m.exec(String(lead.notes || '')) || [])[1] || '';
+    return /gutter|downspout|siding|soffit|fascia/i.test(asked) && !/roof/i.test(asked);
+  }
+
   // Started from a lead (2026-10-03): V2's open() calls onOpen BEFORE it
   // prefills the customer, so the wizard always opened on the Customer step.
   // On the first render after the open, a customer that arrived prefilled
@@ -638,17 +661,18 @@
     const leadId = st && (st.leadId || c.leadId);
     return !!(leadId && String(c.name || '').trim() && String(c.address || '').trim());
   }
-  function leadJobMode(st) {
+  function leadJobMode(st) { return modeOf(leadOf(st)); }
+  function leadOf(st) {
     const c = (st && st.customer) || {};
     const id = st && (st.leadId || c.leadId);
-    if (!id) return '';
+    if (!id) return null;
     let lead = null;
     try {
       const cur = window._leadDoc;
       lead = (cur && cur.id === id) ? cur
         : ((Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null);
     } catch (_) { lead = null; }
-    return modeOf(lead);
+    return lead;
   }
   // 'cash' | 'insurance' | '' for one customer record.
   function modeOf(lead) {
@@ -658,7 +682,7 @@
     if (!lead || !J) return '';
     if (J.isInsuranceFunding(lead.fundingType)) return 'insurance';
     if (J.normJobType(jt) || String(lead.fundingType || '').trim()) return 'cash';
-    return J.hasClaimSignals(lead) ? 'insurance' : '';
+    return J.hasClaimSignals(lead) ? 'insurance' : (isSideWork(lead) ? 'cash' : '');
   }
   function maybeSkipJob() {
     const st = v2state();
@@ -669,6 +693,7 @@
       const b = document.getElementById(mode === 'cash' ? 'v2jobCash' : 'v2jobInsurance');
       if (b) b.click(); // re-renders; skipJob is already cleared
     }
+    if (isSideWork(leadOf(st))) return true;   // Cash is set; the step stays, it has the way to the right prices
     const list = steps();
     const i = list.indexOf('job');
     if (i !== -1 && list[i + 1]) ui.step = list[i + 1];
@@ -755,6 +780,7 @@
       '#estV2Modal .v3-tier-name { font-size:18px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }',
       '#estV2Modal .v3-tier-price { font-size:20px; font-weight:800; }',
       '#estV2Modal .v3-photo-add { margin-bottom:14px; }',
+      '#estV2Modal .v3-templates { width:100%; margin-top:10px; min-height:48px; }',
       '#estV2Modal .v3-photo-add .v3-big { width:100%; }',
       '#estV2Modal .v3-photo-add .v3-big:disabled { opacity:.5; cursor:default; }',
       '#estV2Modal .v3-photo-msg { font-size:14px; color:var(--t,#e8eaf0); margin-top:8px; min-height:1em; }',
@@ -801,6 +827,6 @@
     onRender,
     modeOf,
     // Test seam.
-    _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, paintPackage, TIER_NOTES },
+    _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, isSideWork, openTemplates, paintPackage, TIER_NOTES },
   };
 })();

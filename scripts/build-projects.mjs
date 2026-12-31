@@ -106,7 +106,7 @@ const SERVICES = {
   'gutter-replacement': 'Gutters',
   'gutter-cleaning': 'Gutter Cleaning',
   'storm-damage': 'Storm & Hail',
-  'roof-inspection': 'Inspection',
+  'roof-inspection': 'Roof Check',
   'interior-repair': 'Interior Repair',
 };
 
@@ -400,14 +400,14 @@ const townServiceHref = (service, t) => {
 };
 
 // "Real <noun> Jobs" / "More <noun> Jobs" — SERVICES labels are filter-button
-// text ("Gutters", "Inspection") and read wrong in a sentence.
+// text ("Gutters", "Sheds & Outbuildings") and read wrong in a sentence.
 const JOB_NOUN = {
   'roof-replacement': 'Roof Replacement', 'roof-repair': 'Roof Repair',
   'commercial-roofing': 'Commercial Roofing', 'siding-replacement': 'Siding Replacement',
   'siding-repair': 'Siding Repair', 'wood-siding-repair': 'Wood Siding Repair',
   'shed-roof-replacement': 'Shed & Outbuilding', 'gutter-replacement': 'Gutter',
   'gutter-cleaning': 'Gutter Cleaning', 'storm-damage': 'Storm Damage',
-  'roof-inspection': 'Roof Inspection', 'interior-repair': 'Interior Repair',
+  'roof-inspection': 'Roof Check', 'interior-repair': 'Interior Repair',
 };
 
 // Card that links to the job's own case-study page (hub strips, area blocks,
@@ -583,7 +583,7 @@ const schema = {
           '@type': 'Service',
           '@id': `${ORIGIN}/our-work#p-${p.slug}`,
           name: p.title,
-          serviceType: SERVICES[p.services[0]],
+          serviceType: p.services[0] === 'roof-inspection' ? 'Inspection' : SERVICES[p.services[0]],
           provider: { '@id': `${ORIGIN}/#org` },
           areaServed: placeNode(p.city),
           description: p.description,
@@ -1105,7 +1105,7 @@ const detailSchema = (p) => {
       '@type': 'Service',
       '@id': `${DETAIL_ORIGIN}/our-work/${p.slug}#service`,
       name: p.title,
-      serviceType: SERVICES[p.services[0]],
+      serviceType: p.services[0] === 'roof-inspection' ? 'Inspection' : SERVICES[p.services[0]],
       provider: { '@id': `${DETAIL_ORIGIN}/#org` },
       areaServed: placeNode(p.city),
       description: p.description,

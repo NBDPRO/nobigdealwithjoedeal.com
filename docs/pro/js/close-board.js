@@ -1722,7 +1722,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     }
     try {
       const fn = window._httpsCallable(window._functions, 'createDealAcceptToken');
-      const res = await fn(lastDay ? { dealId: deal.id, validThrough: lastDay } : { dealId: deal.id });
+      const ask = lastDay ? { dealId: deal.id, validThrough: lastDay } : { dealId: deal.id };
+      const res = window.NBDSendTerm ? await window.NBDSendTerm.sending(fn, ask) : await fn(ask);
       const acceptUrl = res && res.data && res.data.acceptUrl;
       // integrations/sms.a2pApproved, read server-side (default false).
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);

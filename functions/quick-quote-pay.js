@@ -3,7 +3,8 @@
  * Joe: "Draft no debit fee").
  *
  *   GET  /pay/quote/<quoteId>/<token>   Two choices with their exact totals:
- *        debit or prepaid card (no fee), credit card (3% fee). Read only, so a
+ *        debit or prepaid card (no fee), credit card (3% fee, held to what the card
+ *        costs once quickQuoteFeeCap is on: quick-quote.js feeCapFor). Read only, so a
  *        mail scanner that opens the link changes nothing.
  *   POST the same URL, card=debit|credit   Makes a one-hour Stripe Checkout
  *        page for that choice and sends the customer to it.
@@ -71,7 +72,8 @@ function choicePage(link, model, note) {
     '<h1>Choose your card</h1><p>' + esc(plan.label) + (model.number ? ', ' + esc(model.number) : '') + ': <strong>' + f(link.amountCents) + '</strong></p>'
     + (note ? '<p role="alert"><strong>' + esc(note) + '</strong></p>' : '')
     + '<div class="card"><h2>Debit or prepaid card</h2><p>No card fee. You pay ' + f(link.amountCents) + '.</p>' + form('debit', 'Pay ' + f(link.amountCents) + ' by debit card') + '</div>'
-    + '<div class="card"><h2>Credit card</h2><p>' + f(link.amountCents) + ' plus a ' + QQ.CARD_FEE_PCT + '% credit card fee of ' + f(link.feeCents) + '. You pay ' + f(link.totalCents) + '.</p>'
+    + '<div class="card"><h2>Credit card</h2><p>' + f(link.amountCents) + (model.feeCap ? ' plus a credit card fee of ' + f(link.feeCents) + '. The fee is ' + QQ.FEE_CAP_RULE
+      : ' plus a ' + QQ.CARD_FEE_PCT + '% credit card fee of ' + f(link.feeCents)) + '. You pay ' + f(link.totalCents) + '.</p>'
     + form('credit', 'Pay ' + f(link.totalCents) + ' by credit card') + '</div>'
     + '<p>' + esc(OTHER_WAYS) + '</p>'
     + '<p class="small">You enter your card on Stripe’s secure page. It checks the card type, so if it doesn’t take your card, come back here and pick the other choice.</p>'
@@ -104,16 +106,17 @@ async function load(deps, at) {
   const lead = leadSnap.exists ? leadSnap.data() : null;
   if (!lead) return { page: invalid() };
   const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
-  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, kyInsurance }, []);
-  if (!Quote.linkMatches(link, model, kyInsurance)) return { page: changed() };
-  const mode = Quote.linkModeFor(deps.stripeKey(), deps.env);
+  const feeCap = await Quote.feeCapFor(deps.db);
+  const model = Quote.modelFor({ quote, lead, tenantKey: QQ.NBD_OWNER_UID, profile: null, kyInsurance, feeCap }, []);
+  if (!Quote.linkMatches(link, model, kyInsurance, feeCap)) return { page: changed() };
+  const mode = Quote.linkModeFor(deps.stripeKey(), deps.env, feeCap);
   if (!mode.allowed || mode.livemode !== (link.livemode === true)) return { page: unavailable() };
   return { quote, link, model };
 }
 
 /** What Stripe is asked for. Pure. */
 function sessionParams(o) {
-  const { link, card, quoteId, leadId, userId, label, number, nowMs } = o;
+  const { link, card, quoteId, leadId, userId, label, number, nowMs, feeCap } = o;
   const fee = card === 'credit' ? link.feeCents : 0;
   const meta = {
     nbdProduct: 'quick_quote', quoteId, leadId: leadId || '', userId: userId || '', companyId: QQ.NBD_OWNER_UID,
@@ -122,7 +125,7 @@ function sessionParams(o) {
   const line = (name, cents) => ({ price_data: { currency: 'usd', product_data: { name }, unit_amount: cents }, quantity: 1 });
   return {
     mode: 'payment',
-    line_items: [line(label + (number ? ' (' + number + ')' : ''), link.amountCents)].concat(fee > 0 ? [line('Credit card fee (' + QQ.CARD_FEE_PCT + '%)', fee)] : []),
+    line_items: [line(label + (number ? ' (' + number + ')' : ''), link.amountCents)].concat(fee > 0 ? [line(feeCap ? 'Credit card fee' : 'Credit card fee (' + QQ.CARD_FEE_PCT + '%)', fee)] : []),
     // Cards only: the fee is a card fee, so a bank payment must never carry it.
     allowed_payment_method_types: ['card'],
     payment_method_options: { card: { restrictions: { funding_types_blocked: BLOCKED[card] } } },
@@ -161,7 +164,7 @@ async function start(deps, at, ctx, card) {
   }
   const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, false);
   const made = await stripe.checkout.sessions.create(sessionParams({
-    link, card, quoteId: at.quoteId, leadId: quote.leadId, userId: quote.userId, label: plan.label, number: model.number, nowMs: deps.now(),
+    link, card, quoteId: at.quoteId, leadId: quote.leadId, userId: quote.userId, label: plan.label, number: model.number, nowMs: deps.now(), feeCap: model.feeCap,
   }), API);
   if (!made || !stripeUrl(made.url) || (made.livemode === true) !== (link.livemode === true)) throw new Error('unexpected_session');
   const ref = deps.db.doc(`estimates/${at.quoteId}`);

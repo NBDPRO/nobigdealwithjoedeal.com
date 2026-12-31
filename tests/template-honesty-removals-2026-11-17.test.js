@@ -241,7 +241,7 @@ section('10. Neighborhood Mailer: no neighbor address, no fixed stats, the tenan
   const NBD_AREA = 'Greater Cincinnati & Northern Kentucky';
   const h = html('neighborhood_mailer', { neighborhoodName: 'Maple Ridge', projectAddress: '742 Evergreen Terrace', companyProfile: { serviceArea: NBD_AREA } });
   const t = text(h);
-  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('a past customer\'s street address is not printed', !/742 Evergreen/.test(h) && !/Your neighbor at/i.test(t));
   ok('the fixed stat tiles are gone (5-star rating, 100% satisfaction, 0 cost)', !/Customer Rating|Satisfaction|Cost for Inspection|5★|100%/.test(t), (t.match(/.{0,30}(Customer Rating|Satisfaction|Cost for Inspection).{0,20}/) || [''])[0]);
   ok('the footer carries the profile service area, not "Lexington"', t.indexOf(NBD_AREA) !== -1 && !/Lexington/.test(t));
@@ -273,7 +273,7 @@ section('12. Company Introduction: no fallback service rows, no "quick approval"
 {
   const h = html('company_intro', { companyProfile: { services: [], financePartner: 'Test Lender' } });
   const t = text(h);
-  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('the hard-coded "Full insurance claim management" Storm Damage row is gone', !/insurance claim management/i.test(t));
   ok('with no profile services there are no service cards at all', !/class="svc-card"/.test(h) && !/Our Services/.test(t));
   ok('the financing blurb still prints (positive control)', /Test Lender/.test(t) && /affordable monthly payments/i.test(t));
