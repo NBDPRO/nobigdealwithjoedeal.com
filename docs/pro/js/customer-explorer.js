@@ -106,7 +106,7 @@
 
   var w = window, d = document, root = d.documentElement;
   var FILES = '/pro/js/customer-explorer-files.js?v=1';
-  var on = false, cur = START, spots = {}, ui = null, off = [], paintTimer = 0, nativeSIV = null, drawer = false, before = null;
+  var on = false, cur = START, spots = {}, ui = null, off = [], paintTimer = 0, nativeSIV = null, asking = false, drawer = false, before = null;
 
   function $(id) { return d.getElementById(id); }
   function all(sel, from) { return Array.prototype.slice.call((from || d).querySelectorAll(sel)); }
@@ -452,6 +452,7 @@
     nativeSIV = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function () { try { reveal(this); } catch (e) { /* the scroll still happens */ } return nativeSIV.apply(this, arguments); };
     try { w.history.scrollRestoration = 'manual'; } catch (e) { /* old browser */ }
+    listen(d, 'click', hold, true);
     listen(d, 'click', onClick);
     listen(d, 'keydown', onKey);
     listen(w, 'popstate', onPop);
@@ -469,15 +470,24 @@
     w.history.replaceState(state(id), '', href(id) + w.location.hash);
     lists();
   }
+  /** The question before a share comes with the file lists. Until they are here, a share button waits instead of sharing unasked. */
+  function hold(e) {
+    if (asking || !e.target.closest || !e.target.closest('[data-doc-homeowner-share], [data-doc-share], [data-action="toggleHomeownerShare"]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (w.showToast) w.showToast('File Explorer is still loading. Try again in a moment, or use Classic Scroll.', 'info');
+  }
   /** The file lists. They need nothing from the page to open, so the frame does not wait for them. */
   function lists() {
     var mine = ui;
+    asking = false;
     Promise.resolve(w.NBDExplorerFiles || w.ScriptLoader.load(FILES)).then(function () {
       if (!on || ui !== mine) return;
       w.NBDExplorerFiles.mount(ui.files, {
         changed: factsSoon, name: function () { return find(cur).label; }, open: function (id) { open(id); }, back: function () { w.history.back(); },
         push: function (key) { w.history.replaceState(state(cur), '', w.location.href); w.history.pushState(state(cur, { cfeFile: key }), '', w.location.href); }
       });
+      asking = true;
       paint();
     }).catch(function () {
       if (!on || ui !== mine) return;
