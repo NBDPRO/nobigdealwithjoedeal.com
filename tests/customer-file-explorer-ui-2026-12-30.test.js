@@ -208,6 +208,53 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.waitForTimeout(700);
     ok('and stops again the same way', !(await on(2)));
 
+    // A photo report's "Share link" puts the report on the portal, so it is asked about as well.
+    await s.store('put', 'leads/' + PAT + '/documents/cfe-doc-6', { userId: 'demo-owner', companyId: 'demo-owner', leadId: PAT, name: 'Sample photo report', source: 'photo_report', url: O + '/pro/demo-sdk/media/test-square.svg', storagePath: 'documents/demo-owner/sample-photo-report.pdf', createdAt: '2026-12-16T15:00:00Z' });
+    await s.pg.evaluate(() => { window.linked = []; window.realLink = window.NBDDocOpen.share; window.NBDDocOpen.share = (id) => { window.linked.push(id); }; return window.NBDCustomerDocs.refresh(); });
+    await s.pg.waitForFunction(() => document.querySelector('[data-doc-share="cfe-doc-6"]'));
+    await s.pg.waitForTimeout(300);
+    const press = (sel) => s.pg.evaluate((q) => document.querySelector(q).click(), sel);
+    const linked = () => s.pg.evaluate(() => window.linked.join());
+    await press('[data-doc-share="cfe-doc-6"]');
+    await s.pg.locator('#nbd-dialog').waitFor();
+    ok('a photo report\'s Share link asks first, and says who can open it', !(await linked()) && /Sample photo report[\s\S]*Anyone with the link[\s\S]*portal/.test(await s.pg.locator('#nbd-dialog').innerText()));
+    await s.pg.locator('#nbd-dialog-cancel').click();
+    await s.pg.waitForTimeout(300);
+    ok('Cancel makes no link', !(await linked()));
+    await press('[data-doc-share="cfe-doc-6"]');
+    await s.pg.locator('#nbd-dialog-confirm').click();
+    await s.pg.waitForTimeout(300);
+    ok('yes makes that one link', (await linked()) === 'cfe-doc-6');
+
+    // Slow starts: the look can open before the file lists are here, and before the sign-in is done.
+    await s.pg.evaluate(async () => {
+      const files = window.NBDExplorerFiles, load = window.ScriptLoader.load;
+      await window.NBDCustomerView.choose('classic');
+      window.NBDExplorerFiles = null;
+      window.ScriptLoader.load = (u) => (/customer-explorer-files/.test(u) ? new Promise(() => {}) : load.call(window.ScriptLoader, u));
+      await window.NBDCustomerView.choose('explorer');
+      window.putBack = () => { window.NBDExplorerFiles = files; window.ScriptLoader.load = load; };
+    });
+    await press('[data-doc-share="cfe-doc-6"]');
+    await press('[data-doc-homeowner-share="cfe-doc-2"]');
+    await s.pg.waitForTimeout(500);
+    ok('until the lists are here, a share button waits: nothing is shared unasked', (await linked()) === 'cfe-doc-6' && !(await on(2)) && !(await s.pg.locator('#nbd-dialog').isVisible()));
+    await s.pg.evaluate(async () => {
+      window.putBack();
+      window.NBDDocOpen.share = window.realLink;
+      await window.NBDCustomerView.choose('classic');
+      const real = window.auth;
+      window.auth = { currentUser: null };
+      await window.NBDCustomerView.choose('explorer');
+      await new Promise((r) => setTimeout(r, 500));
+      window.auth = real;
+      window.NBDCustomerExplorer.open('docs-notes');
+    });
+    await s.pg.waitForFunction(() => document.querySelectorAll('.cfe-file').length > 0);
+    ok('opened before the sign-in is done, the notes still arrive', (await rows()).length > 0);
+    await s.store('put', 'leads/' + PAT + '/documents/cfe-doc-6', { deleted: true });
+    await s.pg.evaluate(() => window.NBDCustomerDocs.refresh());
+
     section('6b. Permits and HOA');
     const file = (n) => s.store('get', 'leads/' + PAT + '/documents/cfe-doc-' + n), wasFiles = JSON.stringify([await file(2), await file(3)]);
     for (const [name, pick] of [['Permits', 'measurement'], ['HOA', 'agreement']]) {
@@ -337,6 +384,20 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     await s.pg.goBack();
     await s.pg.waitForFunction(() => !document.documentElement.classList.contains('cfe-sheet'));
     ok('phone: Back closes it on the same list and spot', (await cur(s.pg)) === 'documents' && Math.abs((await s.pg.evaluate(() => scrollY)) - at) < 3);
+    await s.pg.evaluate(() => window.NBDCustomerExplorer.open('docs-shared'));
+    await s.pg.locator('.cfe-file', { hasText: 'color sheet' }).tap();
+    const says = () => s.pg.evaluate(() => document.querySelector('.cfe-pre .cfe-badge').textContent + (document.documentElement.classList.contains('cfe-sheet') ? '' : ' and closed'));
+    await s.pg.locator('.cfe-pre [data-doc-homeowner-share]').tap();
+    await s.pg.locator('#nbd-dialog-confirm').tap();
+    await s.pg.waitForFunction(() => !document.querySelector('.cfe-list .cfe-file'));
+    ok('phone: a file that leaves the list stays open and says INTERNAL now', (await says()) === 'INTERNAL', await says());
+    await s.pg.locator('.cfe-pre [data-doc-homeowner-share]').tap();
+    await s.pg.locator('#nbd-dialog-confirm').tap();
+    await s.pg.waitForFunction(() => document.querySelector('.cfe-list .cfe-file'));
+    ok('phone: and SHARED once it is shared again', (await says()) === 'SHARED', await says());
+    await s.pg.goBack();
+    await s.pg.waitForFunction(() => !document.documentElement.classList.contains('cfe-sheet'));
+    await s.pg.evaluate(() => window.NBDCustomerExplorer.open('documents'));
     await s.pg.evaluate(() => { document.documentElement.setAttribute('data-theme', 'daylight'); window.scrollTo(0, 0); });
     await shot(s.pg, 'phone-4-light');
     ok('no page errors', !s.errors.length, s.errors.join(' | '));
