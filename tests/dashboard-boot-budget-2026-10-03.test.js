@@ -671,10 +671,6 @@ CUSTOMER_CEILING.shippedLocalBytes += 256;
 // production.js that fetches js/crew-photo-link.js where flag crewPhotoLink is on, and the Crew tag on a photo tile.
 // Not measured (no esbuild where it was written); lower it to what CI reports. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 384;
-// +384 B customer page, deliberate (2026-12-29, needs Joe's OK with the merge): the job sheet link for a sub, the lines in
-// production.js that fetch js/sub-signoff.js where flag subSignoff is on and hand it the sheet's text. Not measured (no
-// esbuild where it was written); lower it to what CI reports. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 384;
 // +3 KB customer page, deliberate (2026-12-29, Joe's OK that day): #3824, add-ons on a package quote. customer-estimate-rows.js
 // carries their rows on every customer paper. CI measured 2,064 B over. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
