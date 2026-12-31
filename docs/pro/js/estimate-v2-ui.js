@@ -4662,6 +4662,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
+      stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
       // mode — the same test that puts the KY notices on the contract
@@ -10215,6 +10216,7 @@
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan: state.constructionLoan === true,
+      depositStamp: estimate.depositPlan || null,
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,

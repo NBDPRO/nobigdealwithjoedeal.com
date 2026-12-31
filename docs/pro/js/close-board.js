@@ -775,6 +775,12 @@
     const any = basis.mode || basis.claim.deductible != null || basis.claim.acv != null || basis.depositPlan || basis.depositPctOverride != null;
     if (!any) return null;
     if (DR && DR.payTermsOf) basis.payTerms = DR.payTermsOf(src);
+    // The deposit its papers already ask for, so the deal page asks the same (deposit-rule.js _kept).
+    const st = src.depositStamp || src.depositPlan;
+    if (st && st.mode === 'cash' && _num(st.depositCents) != null) {
+      basis.depositStamp = { mode: 'cash', totalCents: _num(st.totalCents), depositCents: _num(st.depositCents),
+        ohio: (st.ohio && st.ohio.reduced) ? { reduced: true, milestoneCents: _num(st.ohio.milestoneCents) } : null };
+    }
     return basis;
   }
   // The payment terms a deal page states ('prior' = before 2026-12-27, else
