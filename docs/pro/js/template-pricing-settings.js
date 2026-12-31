@@ -11,6 +11,9 @@
  *     round up to a whole square, the house minimum above is not used and the
  *     total is not rounded. Saved estimates keep their own rule. The tick box is
  *     drawn here, so the page's HTML does not grow
+ *   companyProfile.pricing.lowSlopeTearOff (2026-12-31): true = the company's price
+ *     for a two-ply low-slope roof includes the tear-off (job-templates.js
+ *     lowSlopeAllIn). Drawn here too
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -64,13 +67,17 @@
     const t = e.target;
     if (t && (CREW.some(([id]) => id === t.id) || /^cp_sub_/.test(t.id))) t.dataset.touched = '1';
   });
-  const WHOLE = 'cp_pricing_wholeSquares';
-  function drawWhole() {
+  // Yes-or-no rules, stored only once ticked: [box, pricing key, words].
+  const TICKS = [
+    ['cp_pricing_wholeSquares', 'wholeSquares', 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
+      + 'The small-roof minimum price still applies. Estimates already saved keep their price.'],
+    ['cp_pricing_lowSlopeTearOff', 'lowSlopeTearOff', 'New two-ply low-slope roofs: our price per square includes taking off the old roof, so the tear-off line says it is included. '
+      + 'Estimates already saved keep their price.']
+  ];
+  function drawTicks() {
     const near = box('cp_pricing_minHouseSq'), row = near && near.closest && near.closest('.sf-row');
-    if (!row || box(WHOLE)) return;
-    row.insertAdjacentHTML('afterend', '<p class="meta-12-mb16"><label for="' + WHOLE + '"><input type="checkbox" id="' + WHOLE + '"> '
-      + 'New roofs: round squares up to a whole square, do not use the fewest squares above, and do not round the total. '
-      + 'The small-roof minimum price still applies. Estimates already saved keep their price.</label></p>');
+    if (!row || box(TICKS[0][0])) return;
+    row.insertAdjacentHTML('afterend', TICKS.map(([id, , words]) => '<p class="meta-12-mb16"><label for="' + id + '"><input type="checkbox" id="' + id + '"> ' + words + '</label></p>').join(''));
   }
   const subLines = (C) => (C && C.SUB_RATE_LINES) || [];
   const subBox = (k) => 'cp_sub_' + k;
@@ -96,8 +103,8 @@
     const sr = pr.smallRoofMinimum || {};
     SR.forEach(([id, k]) => put(id, sr[k]));
     put('cp_pricing_minHouseSq', pr.minHouseSq);
-    drawWhole();
-    if (box(WHOLE)) box(WHOLE).checked = pr.wholeSquares === true;
+    drawTicks();
+    TICKS.forEach(([id, k]) => { if (box(id)) box(id).checked = pr[k] === true; });
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
     CREW.map(([id]) => id).concat(subLines(costBook()).map(([k]) => subBox(k))).forEach((id) => { const el = box(id); if (el) delete el.dataset.touched; });
@@ -115,8 +122,7 @@
     if (on || now.smallRoofMinimum) out.smallRoofMinimum = { underSq: on ? v[0] : null, amount: on ? v[1] : null };
     const sq = box('cp_pricing_minHouseSq') ? num('cp_pricing_minHouseSq', 1, 1000) : null;
     if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
-    const whole = !!(box(WHOLE) && box(WHOLE).checked);
-    if (box(WHOLE) && (whole || now.wholeSquares)) out.wholeSquares = whole;
+    TICKS.forEach(([id, k]) => { const el = box(id); if (el && (el.checked || now[k])) out[k] = !!el.checked; });
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;

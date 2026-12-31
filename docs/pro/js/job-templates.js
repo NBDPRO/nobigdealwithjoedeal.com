@@ -1196,6 +1196,28 @@
     });
   }
 
+  // ─── A low-slope price that includes the tear-off (Joe, 2026-12-31) ───
+  // companyProfile.pricing.lowSlopeTearOff, off until a company ticks it: its price
+  // for the two-ply membrane covers taking off the old roof, as on the paper form.
+  // The tear-off line stays for the crew and the customer, says it is included and
+  // costs nothing (flatPrice below). Only beside that membrane, on a cash job, and never over a
+  // price somebody typed on the line. A saved estimate keeps the price it was saved at.
+  const LOW_SLOPE_ROOF = 'RFG MOD-BIT', LOW_SLOPE_TEAROFF = 'Tear off existing low-slope roofing';
+  function lowSlopeAllIn(sel, opts) {
+    const pr = (window._companyProfile && window._companyProfile.pricing) || {};
+    if (pr.lowSlopeTearOff !== true || (opts.jobMode || 'cash') !== 'cash') return sel;
+    return sel.map(e => {
+      const tpl = opts.draftTemplate && opts.draftTemplate.id === e.templateId ? opts.draftTemplate : get(e.templateId);
+      const items = (tpl && tpl.items) || [];
+      const off = items.findIndex(it => it && it.custom && it.custom.name === LOW_SLOPE_TEAROFF);
+      const c = itemChoice(e.itemChoices, off);
+      if (off === -1 || !lineIncluded(tpl, items[off], c) || (c && (c.unitPriceOverride != null || c.flatPrice != null))) return e;
+      const roof = items.some((it, i) => it && it.code && lineIncluded(tpl, it, itemChoice(e.itemChoices, i))
+        && pickBrandCode(it, itemChoice(e.itemChoices, i)) === LOW_SLOPE_ROOF);
+      return roof ? Object.assign({}, e, { itemChoices: Object.assign({}, e.itemChoices, { [off]: Object.assign({}, c, { flatPrice: 0, says: ', included in the roof price' }) }) }) : e;
+    });
+  }
+
   // ─── Tier + workmanship warranty (2026-09-25) ───────────────────────
   // Good/Better/Best priced nothing on any template: tier reaches price only
   // through EstimateLogic.resolveMaterial(materialId, tier), and no template
@@ -1487,6 +1509,7 @@
     line.fixedRetail = v;
     line.costUnset = false;
     if (choice.inRepair) line.inRepair = choice.inRepair;
+    if (choice.says) line.name += choice.says;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
   }
 
@@ -1594,7 +1617,7 @@
   function resolveSelection(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
-    const sel = repairs ? repairs.picks : picks;
+    const sel = lowSlopeAllIn(repairs ? repairs.picks : picks, opts);
     const warnings = repairs ? repairs.warnings.slice() : [];
     // Custom items this tenant has no cost book entry for. Surfaced as ONE
     // warning at the end rather than N — job-templates-ui.js truncates the
@@ -2515,7 +2538,7 @@
   function insertIntoV2(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
-    const sel = repairs ? repairs.picks : picks;
+    const sel = lowSlopeAllIn(repairs ? repairs.picks : picks, opts);
     const warnings = repairs ? repairs.warnings.slice() : [];
     // The builder prices a line by its code, so a whole-job repair goes in as its one
     // priced line, carrying the cost of the lines inside it.
@@ -2566,7 +2589,10 @@
           if (item.optional) optionalLeftOff++;
           return;
         }
-        if (item.wholeJob || (choice && choice.flatPrice === 0)) return;   // in wholeJobs above, or inside its price
+        if (item.wholeJob || (choice && choice.flatPrice === 0)) {   // in wholeJobs above, or inside its price
+          if (item.custom && item.custom.name === LOW_SLOPE_TEAROFF) warnings.push('Tear-off is inside your low-slope price, so it has no line of its own in the builder.');
+          return;
+        }
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
