@@ -16,6 +16,8 @@
  *                                              photo editor and the photo report load it on the customer page)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
+ *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
+ *                                              Photos tab, 2026-12-29)
  *   reputationLoop      → reputation          (js/reputation.js)
  *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
  *                                              them, 2026-12-29; the customer page's Conversation section is
@@ -28,6 +30,9 @@
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   jobBoardMonth       → jobboard30          (js/job-board-30.js: the next 30 days of jobs in lanes on the
+ *                                              Schedule, and the deposit and delivery badges on the job card,
+ *                                              2026-12-29)
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
@@ -43,14 +48,14 @@
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
  *                                              list on the Follow-up board, 2026-12-29; the customer page loads
  *                                              the first two from customer-smart-followup-panel.js)
+ *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
+ *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
  *   weeklyStartUpdate   → startupdate         (js/weekly-start-update.js: a drafted note for each signed
  *                                              customer waiting to start, under Tomorrow's installs on the
  *                                              Schedule, 2026-12-28)
- *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
- *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
@@ -113,12 +118,14 @@
     softmetal: ['js/photo-soft-metal.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
+    jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
@@ -131,9 +138,9 @@
     ],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
+    dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
-    dailystreak: ['js/daily-streak.js?v=1'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     startupdate: ['js/weekly-start-update.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
@@ -154,19 +161,21 @@
     photoSoftMetal: 'softmetal',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
+    jobClips: 'jobclips',
     speedToLead: 'speedtolead',
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
     jobCommissions: 'commissions',
     estimateFollowBoard: 'estimatefollowboard',
+    jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     followUpGuard: 'followupguard',
+    dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
-    dailyStreaks: 'dailystreak',
     nearJobsList: 'nearjobs',
     weeklyStartUpdate: 'startupdate',
     apptReminders: 'apptreminders',

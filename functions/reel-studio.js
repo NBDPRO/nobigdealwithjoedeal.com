@@ -844,6 +844,8 @@ async function cleanup(db, bucket, nowMs) {
 exports.reelCleanup = onSchedule({ schedule: 'every day 04:15', timeZone: 'America/New_York', timeoutSeconds: 300, memory: '256MiB' }, async () => {
   const counts = await cleanup(getFirestore(), getStorage().bucket(), Date.now());
   logger.info('reelCleanup', counts);
+  // Walkthrough videos on jobs (job-clips.js): 30 days in the Trash, and uploads nobody finished.
+  logger.info('jobClipSweep', await require('./job-clips-core').sweep(require('./job-clips')._deps()));
 });
 
 exports._test = { reelsBlocked, FFMPEG_MISSING, processReel, ingestUpload, resolveClips, takeRenderSlot, callVision, visionBlocked, reelPostsFor, aiImagePostsFor, cleanup, isHeic, UPLOAD_RE, VISION_SYSTEM, VISION_MODEL };
