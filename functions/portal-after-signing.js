@@ -353,7 +353,7 @@ function portalUrlFor(tokens, leadId, ownerUid, nowMs) {
 }
 
 module.exports = {
-  DONE_DEAL_STATUSES,
+  isContractEnvelope, DONE_DEAL_STATUSES,
   ALREADY_SIGNED_MSG,
   estimateIsSigned,
   jobIsSigned,

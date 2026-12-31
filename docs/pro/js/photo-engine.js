@@ -1977,6 +1977,50 @@
     return Promise.race([read(), new Promise((r) => setTimeout(r, 4000, null))]).catch(() => null);
   }
 
+  /** SHA-256 of the picked bytes, or '' where the browser cannot work it out. */
+  async function _fileSha(blob) {
+    try {
+      const sum = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      return Array.from(new Uint8Array(sum)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (_) { return ''; }
+  }
+  const _pickSha = (capture) => (capture && capture.picked && capture.picked.fields && capture.picked.fields.pickSha256) || '';
+  const _sameJob = (a, b) => !a || !b || a === b;   // the same picture on two of a customer's jobs is two photos
+
+  /** This very file, still waiting on this phone for this customer, or null. */
+  async function _twinOnPhone(leadId, sha, jobId) {
+    let rows = (state.uploadQueue || []).filter((x) => x && x.id == null);
+    try {
+      const store = _store();
+      if (store && await store.available()) rows = (await store.all()).concat(rows);
+    } catch (_) { /* only the photos this page holds, then */ }
+    return rows.find((r) => r && r.uid === _currentUid() && r.leadId === leadId && r.blob && _pickSha(r.capture) === sha
+      && _sameJob(r.capture.picked.fields.jobId, jobId)) || null;
+  }
+
+  /** This very file, already saved for this customer, or null. */
+  async function _twinOnServer(leadId, capture, photoId) {
+    const sha = _pickSha(capture);
+    if (!sha) return null;
+    const look = async () => {
+      const { collection, query, where, getDocs } = await import(
+        '/assets/vendor/firebase/10.12.2/firebase-firestore.js'
+      );
+      // pickSha256 is written with the record; originalSha256 is the image
+      // pipeline's fingerprint, which older photos have.
+      const found = await Promise.all(['pickSha256', 'originalSha256'].map((field) => getDocs(query(
+        collection(window._db, 'photos'),
+        where('leadId', '==', leadId), where('userId', '==', _currentUid()), where(field, '==', sha)
+      ))));
+      const hit = found.reduce((all, s) => all.concat(s.docs), []).find((d) => d.id !== photoId
+        && !(d.metadata && d.metadata.hasPendingWrites) && d.data().storagePath
+        && _sameJob(d.data().jobId, capture.picked.fields.jobId));
+      return hit ? Object.assign({}, hit.data(), { id: hit.id, already: true }) : null;
+    };
+    // Could not look: store it. A second copy can be deleted, a lost photo cannot be taken again.
+    return Promise.race([look(), new Promise((r) => setTimeout(r, 4000, null))]).catch(() => null);
+  }
+
   async function _tryHold(h) {
     let outcome = null;
     try {
@@ -2000,6 +2044,10 @@
    *   fields  plain extra fields for the photo's record (strings: filename, jobId, ...)
    *   slope   true: also guess the slope from the photo's own heading
    * Throws for a file that could never upload (no customer, too large, not a photo).
+   *
+   * Picking the same file again after "not uploaded" (2026-12-30): the first try
+   * may still be going, or may finish late. If the file still waits on this phone,
+   * that photo is used, never a second one. Files are compared by their bytes.
    */
   async function holdPicked(leadId, file, opts) {
     const o = opts || {};
@@ -2012,6 +2060,19 @@
     Object.keys(o.fields || {}).forEach((k) => { if (typeof o.fields[k] === 'string') fields[k] = o.fields[k]; });
     if (file.name) fields.filename = String(file.name);
     if (file.type) fields.type = String(file.type);
+    const sha = await _fileSha(file);
+    if (sha) {
+      const twin = await _twinOnPhone(leadId, sha, fields.jobId);
+      if (twin) {
+        const key = _inFlightKey(twin), busy = _inFlight.has(key);
+        if (!busy) _inFlight.add(key);
+        return {
+          leadId, busy, entry: twin, durable: twin.id != null, tags: twin.tags || [], blob: twin.blob, description: twin.description || '',
+          shot: { uploadId: twin.uploadId, capturedAt: twin.timestamp, preset: twin.preset, capture: twin.capture, retry: true }
+        };
+      }
+      fields.pickSha256 = sha;
+    }
     const capture = captureContext(tags, _stageOf(_leadForCapture(leadId)), null, null);
     if (o.phase !== undefined) { capture.phase = o.phase || null; capture.phaseSource = o.phase ? 'tag' : null; }
     capture.picked = { fields, slope: !!o.slope };
@@ -2027,9 +2088,11 @@
    * Try a held photo once. Resolves to the photo's record when it is on the
    * server, or { held: true, durable, id } when it stays on this phone and the
    * queue will send it. Rejects only for a photo nothing could hold.
+   * `already` on either: this file was here before, and no second copy was made.
    */
   async function sendPicked(h, opts) {
     const o = opts || {};
+    if (h.busy) return { held: true, durable: h.durable, id: h.shot.uploadId, already: true, error: null };
     if (!h.entry) await _tryHold(h);   // the queue was full when it was picked; photos sent since made room
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     const held = (error) => ({ held: true, durable: h.durable, id: h.shot.uploadId, error: error || null });
@@ -2076,22 +2139,24 @@
   /**
    * Several picked files: every one is held first, so closing the app during
    * the first upload loses none of the rest. Then they are sent one at a time.
-   * Resolves { photos, held, failed, memory, error, text, kind }; text and kind
-   * are the one toast to show.
+   * Resolves { photos, held, already, failed, memory, error, text, kind }; text and
+   * kind are the one toast to show. A photo that was already here is in photos too.
    */
   async function uploadFiles(leadId, files, opts) {
-    const out = { photos: [], held: 0, failed: 0, memory: false, error: null };
+    const out = { photos: [], held: 0, already: 0, failed: 0, memory: false, error: null };
     const bad = (e) => { out.failed++; if (!out.error) out.error = e; console.warn('[PhotoEngine] picked photo not saved:', e && e.message); };
     const list = [];
     for (const f of Array.from(files || [])) {
       try { list.push(await holdPicked(leadId, f, opts)); } catch (e) { bad(e); }
     }
+    let tried = out.failed;
     for (const h of list) {
       try {
         const r = await sendPicked(h, opts);
-        if (r.held) { out.held++; if (!r.durable) out.memory = true; } else out.photos.push(r);
+        if (r.already) out.already++;
+        if (r.held) { if (!r.already) { out.held++; if (!r.durable) out.memory = true; } } else out.photos.push(r);
       } catch (e) { bad(e); }
-      if (opts && opts.onEach) opts.onEach(out.photos.length + out.held + out.failed);
+      if (opts && opts.onEach) opts.onEach(++tried);
     }
     if (out.photos.length) _kickDrain();
     return Object.assign(out, pickedMessage(out));
@@ -2101,13 +2166,15 @@
   function pickedMessage(r) {
     const n = (k) => k + ' photo' + (k === 1 ? '' : 's');
     const parts = [];
-    const sent = Array.isArray(r.photos) ? r.photos.length : (r.sent || 0);
+    const already = r.already || 0;
+    const sent = Array.isArray(r.photos) ? r.photos.filter((p) => !(p && p.already)).length : (r.sent || 0);
     if (sent) parts.push(n(sent) + ' uploaded.');
     const one = r.held === 1;
     if (r.held && r.memory) parts.push(n(r.held) + ' waiting for signal. Keep this page open until ' + (one ? 'it uploads.' : 'they upload.'));
     else if (r.held) parts.push(n(r.held) + ' saved on this phone. ' + (one ? 'It uploads' : 'They upload') + ' when the app is open with signal.');
+    if (already) parts.push(n(already) + (already === 1 ? ' was' : ' were') + ' already added or still uploading. No second copy was made.');
     if (r.failed) parts.push(n(r.failed) + ' not saved' + (r.error && r.error.message ? ': ' + String(r.error.message).replace(/\.$/, '').slice(0, 120) : '') + '.');
-    return { text: parts.join(' '), kind: r.failed ? (sent || r.held ? 'warning' : 'error') : (r.held ? (r.memory ? 'warning' : 'info') : 'success') };
+    return { text: parts.join(' '), kind: r.failed ? (sent || r.held ? 'warning' : 'error') : (r.held ? (r.memory ? 'warning' : 'info') : (already && !sent ? 'info' : 'success')) };
   }
 
   // ============================================================================
@@ -2700,6 +2767,8 @@
         if (landed.storagePath) { delete state.photoCache[leadId]; return landed; }
       }
     }
+    const twin = await _twinOnServer(leadId, opts && opts.capture, ident.photoId);
+    if (twin) { delete state.photoCache[leadId]; return twin; }
     // The photo's own EXIF date + GPS (2026-11-09), read while the bytes fly.
     // ident.capturedAt (the device clock pinned at capture) stays the photo's
     // identity and the fallback; photo-exif.js loads only now, at upload.
