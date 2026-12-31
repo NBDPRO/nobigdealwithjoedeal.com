@@ -1819,6 +1819,8 @@ function renderCustomerPhotoStrip() {
     })(photo, esc, { sizes: '160px' });
     html += '<div class="photo-item nbd-photo-item" draggable="true" data-photo-id="' + esc(photo.id) + '" data-photo-idx="' + i + '">'
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
+         // Sent in through a crew photo link (functions/crew-photo-link.js).
+         + (photo.source === 'crew_link' ? '<span class="crew-tag" title="From the crew' + (photo.crewName ? ': ' + esc(photo.crewName) : '') + '">Crew</span>' : '')
          + '</div>';
   }
   html += '</div>';
