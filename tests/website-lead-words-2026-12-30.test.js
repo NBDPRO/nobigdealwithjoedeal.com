@@ -45,7 +45,7 @@ const says = (win, draft, more) => { const seen = []; win.callClaude = async (q)
     ok('the company name, read first if the page had not yet', c.company === 'Sample Exteriors' && loads === 1, c);
     ok('gutters, and nothing else from their note', JSON.stringify(c.lead.askedFor) === '["gutter"]', c.lead.askedFor);
     const long = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
-    ok('the day it came in and today, as dates', c.lead.createdOn === long(GUTTER.createdAt) && c.lead.daysSinceCreated === 2 && c.today === long(Date.now()), c);
+    ok('the day it came in and today, as dates', c.lead.createdOn === long(GUTTER.createdAt) && c.today === long(Date.now()), c);
     ok('no raw milliseconds are left', !/\b1[6-9]\d{11}\b/.test(seen[0].messages[0].content));
     ok('it is told never to leave a blank', /Never leave a blank to fill in/.test(seen[0].system));
     ok('a good draft is shown as written', r.draft === 'Hi Sam, thanks for asking about your gutters. When can I stop by?', r.draft);
