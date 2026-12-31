@@ -1278,6 +1278,13 @@ ${footer}
     `;
   }
 
+  // The cover note a person approved for this estimate (2026-12-29); no note, no bytes. Never on an insurance job.
+  function _coverNoteHtml(estimate, meta) {
+    const note = String((meta && meta.coverNote) || '').trim();
+    return note && !_isInsuranceJob(estimate, meta) ? `
+<style>.cover-note{font-size:14px;line-height:1.6;color:#333;margin:16px 0;overflow-wrap:anywhere;}</style><p class="cover-note">${escapeHtml(note)}</p>` : '';
+  }
+
   // Add-ons the homeowner accepted online with a per-square package (2026-12-29):
   // the package at its own price, each add-on and the add-ons' tax, adding up to
   // the total. null (nothing prints) on every other estimate.
@@ -1577,7 +1584,7 @@ ${footer}
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
-${header}
+${header}${_coverNoteHtml(estimate, meta)}
 ${_scope.cover}
 ${propertyBlock}
 ${tierCards}

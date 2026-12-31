@@ -103,6 +103,8 @@ const ROUTES = {
     source: 'functions/receipt-inbox.js', modelExport: 'functions/receipt-inbox.js#_MODEL', notes: 'Receipt inbox (emailed receipts).' },
   'price-doc-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/price-doc-read.js', modelExport: 'functions/price-doc-read.js#_internal.MODEL', notes: 'Supplier price document reader.' },
+  'carrier-page-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
+    source: 'functions/carrier-page-read.js', modelExport: 'functions/carrier-page-read.js#_internal.MODEL', notes: 'One page of an insurer\'s scanned estimate, owner only, nothing stored.' },
   'reel-vision': { model: MODELS.HAIKU_4_5, maxTokens: 1500, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/reel-studio.js', modelExport: 'functions/reel-studio.js#_test.VISION_MODEL', notes: 'Reel studio frame check.' },
   'voice-analysis': { model: MODELS.HAIKU_4_5, maxTokens: 1200, timeoutMs: 60000, tier: 'internal', client: 'fetch',
@@ -118,6 +120,9 @@ const ROUTES = {
   // customer-facing: last (drafts a customer reads, or answers on the website)
   'ai-texting': { model: MODELS.HAIKU_4_5, maxTokens: 280, timeoutMs: null, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai-texting.js', notes: 'Smart text reply drafts (owner approves before send).' },
+  'estimate-cover-note': { model: MODELS.HAIKU_4_5, maxTokens: 400, timeoutMs: 25000, tier: 'customer', client: 'fetch',
+    source: 'functions/estimate-cover-note.js', modelExport: 'functions/estimate-cover-note-logic.js#MODEL',
+    notes: 'The cover note on an estimate (dark, flag estimateCoverNote). Post-checked; a person approves it before it prints.' },
   'claude-proxy': { model: MODELS.HAIKU_4_5, maxTokens: 500, timeoutMs: 50000, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai.js',
     notes: 'claudeProxy: the browser picks Haiku 4.5 or Sonnet 5.5 (handlers/_shared.js ALLOWED_CLAUDE_MODELS) and may send '

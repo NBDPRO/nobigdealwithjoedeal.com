@@ -195,6 +195,7 @@ function phoneArg(data) {
 
 async function handle(request) {
   const caller = callerOf(request);
+  require('./crew-guard').assertNotCrew(request.auth.token);
   if (READ_ONLY_ROLES.has(caller.role)) throw new HttpsError('permission-denied', 'Your role is view-only');
   const data = (request && request.data) || {};
   const action = typeof data.action === 'string' ? data.action : '';
