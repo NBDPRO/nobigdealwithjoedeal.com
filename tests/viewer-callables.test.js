@@ -354,7 +354,7 @@ const CASES = [
   { fn: 'crewPhotoLink', file: 'crew-photo-link.js', kind: 'call', data: Object.assign({ action: 'create', crewName: 'Test crew' }, LEAD) },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
-  { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'paper', id: 'env-1', visible: false } },
+  { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
