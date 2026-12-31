@@ -654,13 +654,16 @@
   // The PROPERTY's state: ky-insurance-law.js classify() when loaded (same
   // reader the Kentucky hold uses), else a minimal reader of an explicit
   // state field or ", OH 45xxx" so a page that forgot to load it still caps.
-  function _propertyState(input) {
+  function _place(input) {
     var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
-    var ctx = {
+    return {
       address: input.address || l.address || l.propertyAddress || '',
       zip: input.zip || l.zip || l.zipCode || '',
       state: input.state || l.state || ''
     };
+  }
+  function _propertyState(input) {
+    var ctx = _place(input);
     var J = _jurisdictionApi();
     if (J && typeof J.classify === 'function') return J.classify(ctx).state || '';
     var st = String(ctx.state || '').trim().toUpperCase();
@@ -838,28 +841,48 @@
   function _addressProblem(input, totalCents) {
     var c = config(input.config);
     if (!c.OH_CAP_ENABLED || !(totalCents > c.OH_CAP_MIN_CENTS)) return '';
-    var has = function (k) { return Object.prototype.hasOwnProperty.call(input, k); };
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    if (!l && !has('address') && !has('zip') && !has('state')) return '';
-    l = l || {};
-    var state = input.state || l.state || '';
+    if (!(input.lead && typeof input.lead === 'object') && !['address', 'zip', 'state'].some(function (k) { return k in input; })) return '';
+    var at = _place(input);
     var J = _jurisdictionApi();
     if (!J || typeof J.classify !== 'function') return _propertyState(input) ? '' : 'none';
-    var r = J.classify({ address: input.address || l.address || l.propertyAddress || '', zip: input.zip || l.zip || l.zipCode || '', state: state });
-    var signs = [r.state, r.addressState, r.zipState, _stateWord(state)].filter(Boolean);
+    var r = J.classify(at);
+    var signs = [r.state, r.addressState, r.zipState, _stateWord(at.state)].filter(Boolean);
     if (!signs.length) return 'none';
     return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
   }
+  // Does the sales tax wait for the address too? Its rate goes by the state, so
+  // an estimate that charges tax and is over the threshold prints none while the
+  // state is not clear (Joe, 2026-12-31). input: as compute, plus total and tax.
+  // The estimate is saved with no tax and taxToConfirm: true, and nothing is
+  // signed or billed from it until it is saved again with the address right.
+  function taxWaits(input) {
+    return toCents(input.tax) > 0 && !!_addressProblem(input, toCents(input.total));
+  }
+  // The most a Quick Quote asks for, its options counted: the $25,000 question
+  // goes by that, as on the quote itself (quick-quote-logic.js _overProblem).
+  function topCents(est) {
+    var q = (est && est.quickQuote) || {};
+    return Math.max(_int(q.baseTotalCents), _int(q.totalWithOptionCents));
+  }
+  // Does this saved estimate still wait for its sales tax? It is marked when it
+  // is saved. A Quick Quote not saved since the mark is asked fresh.
+  function taxHeld(est, lead, cfg) {
+    est = est || {};
+    var q = est.quickQuote || {};
+    return est.taxToConfirm === true || (q.taxOn === true && q.taxPct > 0 && !est.signedPrice
+      && _addressProblem({ lead: lead || {}, config: cfg }, topCents(est)) === 'mixed');
+  }
+  var ON_BOTH = ' on the customer’s record and on the estimate, then ';
+  var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address' + ON_BOTH + 'open the estimate and save it again.';
   function _addressPlan(base, problem, input) {
-    var over = 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address';
-    var fix = ' on the customer’s record and on the estimate, then save the estimate again.';
-    var plan = _plan({ rule: ADDRESS_RULE, mode: base.mode, totalCents: base.totalCents, depositCents: 0,
-      deductibleCents: base.deductibleCents, acvValueCents: base.acvValueCents, acvCheckCents: base.acvCheckCents,
+    var none = problem === 'none';
+    var plan = _plan(Object.assign({}, base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
       label: 'Payment terms', valueText: 'Added once we confirm the property address',
-      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], override: base.override,
-      repNote: problem === 'none'
-        ? over + ' has no state, so no payment terms print. Add the state, like OH or KY,' + fix
-        : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix });
+      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [],
+      repNote: problem === 'tax' ? TAX_SAVE_AGAIN
+        : 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address' +
+          (none ? ' has no state' : ', state and ZIP don’t agree on the state') + ', so no payment terms print. ' +
+          (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.' }));
     plan.addressHold = true;
     return plan;
   }
@@ -874,7 +897,9 @@
   function compute(input) {
     input = input || {};
     var base = _computeBase(input);
-    var problem = base.kyHold ? '' : _addressProblem(input, base.totalCents);
+    // Without its tax a price can fall under the threshold: it is still held.
+    var problem = base.kyHold ? '' : input.taxToConfirm !== true ? _addressProblem(input, Math.max(base.totalCents, input.topCents || 0))
+      : _addressProblem(input, Infinity) || 'tax';
     if (problem) return _addressPlan(base, problem, input);
     return _cashDates(_ohioAdjust(base, input), input);
   }
@@ -993,6 +1018,7 @@
       config: opts.config, roundToCents: opts.roundToCents, stamp: est.depositStamp || est.depositPlan || null,
       priorInsuranceTerms: keepsPriorInsuranceTerms(est),
       priorCashTerms: keepsPriorCashTerms(est),
+      taxToConfirm: taxHeld(est, lead, opts.config), topCents: topCents(est),
       // The job's location, for the Kentucky hold (2026-09-27): always
       // passed from here, so an insurance estimate with no readable state is
       // held like the contract treats it (fail closed).
@@ -1240,6 +1266,10 @@
     DEFAULTS: DEFAULTS,
     config: config,
     compute: compute,
+    taxWaits: taxWaits,
+    taxHeld: taxHeld,
+    topCents: topCents,
+    TAX_SAVE_AGAIN: TAX_SAVE_AGAIN,
     fromEstimate: fromEstimate,
     toStored: toStored,
     invoiceDeposit: invoiceDeposit,

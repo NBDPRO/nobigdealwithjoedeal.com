@@ -8,6 +8,8 @@
  *
  * holdOver(o) → the price in cents above which nothing can be signed, or null.
  *   o = { est, lead, room, depositConfig, waiting }
+ *   taxWaiting: the page was made before its sales tax could be worked out, so no
+ *   price on it is the whole price: nothing on it is signed, whatever the total.
  *   waiting: the page was made while its terms were held, so it prints none. A
  *   corrected address needs a new page before anyone signs.
  * The estimate, the deal and the customer record can each carry an address: one
@@ -24,6 +26,7 @@ const SAYS = 'We are confirming your property address. Your payment terms will b
 const PAGE_MARK = 'Added once we confirm the property address';
 
 function holdOver(o) {
+  if (o.taxWaiting === true || [o.est, (o.room || {}).depositBasis].some((x) => x && DR.taxHeld(x, o.lead, o.depositConfig))) return 1;   // a cent: every package
   const cfg = DR.config(o.depositConfig);
   if (!cfg.OH_CAP_ENABLED) return null;
   const room = o.room || {};
@@ -42,7 +45,8 @@ function holdOver(o) {
   if (plans.some((p) => p.kyHold)) return null;
   const states = new Set(written.map((a) => KyLaw.stateFromAddress(a) || KyLaw.stateFromZip(KyLaw.zipOf(a))).filter(Boolean));
   const held = o.waiting === true || plans.some((p) => p.addressHold) || (states.has('OH') && states.size > 1);
-  return held ? cfg.OH_CAP_MIN_CENTS : null;
+  // A Quick Quote whose options put it over is held whole: its papers print no terms.
+  return !held ? null : DR.topCents(est) > cfg.OH_CAP_MIN_CENTS ? 1 : cfg.OH_CAP_MIN_CENTS;
 }
 
 /** The same for one link: `reader.get` is a transaction's get or a plain one, `est` the deal's estimate or null. */
@@ -54,7 +58,7 @@ async function holdOverFor(db, reader, tok, room, est) {
   }
   const whose = est || { companyId: tok.companyId, userId: tok.ownerUid };
   const depositConfig = await require('./deal-accepted-tier').tenantDepositConfig(db, reader, lead, whose);
-  return holdOver({ est, lead, room, depositConfig, waiting: tok.termsWaiting === true });
+  return holdOver({ est, lead, room, depositConfig, waiting: tok.termsWaiting === true, taxWaiting: tok.taxWaiting === true });
 }
 
 module.exports = { holdOver, holdOverFor, SAYS, PAGE_MARK };

@@ -63,8 +63,10 @@ function safeDepositPlan(est) {
  */
 function noTermsReason(est, lead, totalCents) {
   const e = est || {};
-  const plan = require('./deposit-rule').fromEstimate(e, { totalCents, lead: lead || null });
+  const DR = require('./deposit-rule');
+  const plan = DR.fromEstimate(e, { totalCents, lead: lead || null });
   if (plan.addressHold) return plan.repNote;
+  if (DR.taxHeld(e, lead)) return DR.TAX_SAVE_AGAIN;   // the price is still missing its sales tax
   return (e.depositPlan && e.depositPlan.rule === 'address-hold')
     ? 'The address is clear now, but this estimate was saved without payment terms. Open it and save it again, then send it.' : '';
 }

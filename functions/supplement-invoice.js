@@ -207,6 +207,7 @@ function isStaffFor(auth, companyId) {
  */
 function planSupplementInvoice(o) {
   const est = o.est || {};
+  if (est.taxToConfirm === true) throw new PlanRefusal('Invoice not made. ' + DR.TAX_SAVE_AGAIN);
   const lead = o.lead || null;
   const t = IFE.invoiceTotalsFromEstimate(est, { estimateValue: CER.estimateValue });
   const billed = o.billed || [];

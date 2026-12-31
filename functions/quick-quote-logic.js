@@ -323,6 +323,9 @@
   // is saved, and prints once the address is corrected.
   var TAX_WARNING = 'This job is over $25,000 and its address, state and ZIP don\u2019t agree on the state, so sales tax prints as to be confirmed. Correct them on the customer\u2019s record.';
   var TAX_TO_CONFIRM = 'Sales tax: to be confirmed once the address is fixed';
+  // Saved while the tax was held, it stays held until it is saved again, so its
+  // papers, its saved price and a contract made from it always say the same.
+  var SAVE_AGAIN = 'This quote was saved with its sales tax still to be confirmed. Check the address on the customer\u2019s record, then open the quote and save it again.';
   function _withoutTax(t) {
     return Object.assign({}, t, { taxNote: TAX_TO_CONFIRM, baseTaxCents: 0, baseTotalCents: t.baseSubtotalCents,
       optionTaxCents: 0, optionTotalCents: t.optionSubtotalCents, totalWithOptionCents: t.baseSubtotalCents + t.optionSubtotalCents });
@@ -380,8 +383,8 @@
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     var problem = _overProblem(o, total, withOpt);
-    if (problem) {
-      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: problem === 'none' ? NO_STATE : MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
+    if (problem || o.taxToConfirm === true) {
+      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: !problem ? SAVE_AGAIN : problem === 'none' ? NO_STATE : MIXED_ADDRESS, saveAgain: problem ? '' : SAVE_AGAIN, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
     }
     if (o.insurance === true) {
       var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
@@ -604,9 +607,10 @@
     var where = q.lead || {};
     var job = { totalCents: totals.baseTotalCents, kyInsurance: ky, insurance: ins, hasOption: totals.options.length > 0,
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
-      depositConfig: q.depositConfig };
+      depositConfig: q.depositConfig, taxToConfirm: totals.taxPct > 0 && q.taxToConfirm === true };
     var terms = defaultTerms(job);
-    var taxHeld = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents) === 'mixed';
+    var taxProblem = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents) === 'mixed';
+    var taxHeld = taxProblem || job.taxToConfirm;
     ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
     // An insurance job keeps its own wording whatever was typed: the statute's
@@ -631,7 +635,7 @@
       typedTotals: totals,                              // what is saved, with the typed tax
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : terms.warning ? ' Sales tax prints as to be confirmed until then.' : TAX_WARNING), locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: (terms.warning || '') + (!taxHeld ? '' : !taxProblem ? (terms.warning ? '' : SAVE_AGAIN) : terms.warning ? ' Sales tax prints as to be confirmed until then.' : TAX_WARNING), saveAgain: terms.saveAgain || '', locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
       kyInsurance: ky,
       insurance: ins,
       feeCap: feeCap,
@@ -889,6 +893,9 @@
   function toEstimateRecord(model, extra) {
     var m = model || {}, t = m.typedTotals || m.totals || computeTotals({});
     var x = extra || {};
+    // Tax held: the saved price is before tax, as the paper says, and is marked. The
+    // typed rate and the figures with it stay in quickQuote.
+    var held = !!(m.totals && m.totals.taxNote), top = held ? m.totals : t;
     return {
       type: 'quick_quote',
       source: 'quick_quote',
@@ -897,10 +904,11 @@
         return { description: lineWords(l), qty: 1, quantity: 1, unit: 'ea', rate: l.cents / 100, unitPrice: l.cents / 100, total: l.cents / 100, amount: l.cents / 100 };
       }),
       subtotal: t.baseSubtotalCents / 100,
-      taxAmount: t.baseTaxCents / 100,
-      taxRate: t.taxPct ? t.taxPct / 100 : 0,
-      grandTotal: t.baseTotalCents / 100,
-      amount: t.baseTotalCents / 100,
+      taxAmount: top.baseTaxCents / 100,
+      taxRate: t.taxPct && !held ? t.taxPct / 100 : 0,
+      grandTotal: top.baseTotalCents / 100,
+      amount: top.baseTotalCents / 100,
+      taxToConfirm: held,
       status: x.status || 'Draft',
       validUntil: m.validThrough,
       validThrough: m.validThrough, // the name the estimate link and the proposal read
@@ -971,7 +979,8 @@
       kyInsurance: qq.kyInsurance === true,
       insurance: qq.insurance === true,
       number: qq.number,
-      paper: qq.paper
+      paper: qq.paper,
+      taxToConfirm: !!rec && rec.taxToConfirm === true
     };
   }
 
