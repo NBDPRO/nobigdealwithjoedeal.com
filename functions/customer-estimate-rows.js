@@ -414,7 +414,7 @@
     if (isPerSq) {
       const grand = estimateValue(est);
       if (!grand) return [];
-      const note = _sizeNote(est) ? '. ' + _sizeNote(est) : '';
+      const size = _sizeNote(est), note = size && '. ' + size;
       const priced = packageAddOns(est);
       if (priced) {
         return packageRows(priced).map(function (r, i) {
@@ -455,7 +455,7 @@
   // taxWaits, 2026-12-31): every paper that prints the price says so beside it.
   const TAX_TO_CONFIRM = 'Sales tax: to be confirmed once the address is fixed';
   function taxNote(est) {
-    return est && est.taxToConfirm === true ? TAX_TO_CONFIRM + '. The prices here are before sales tax.' : '';
+    return est?.taxToConfirm === true ? TAX_TO_CONFIRM + '. The prices here are before sales tax.' : '';
   }
   // A package price that carries new decking says so (2026-12-28): the paper
   // prints one price, so the decking inside it would otherwise go unnamed.

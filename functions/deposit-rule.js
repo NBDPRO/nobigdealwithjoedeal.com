@@ -654,13 +654,16 @@
   // The PROPERTY's state: ky-insurance-law.js classify() when loaded (same
   // reader the Kentucky hold uses), else a minimal reader of an explicit
   // state field or ", OH 45xxx" so a page that forgot to load it still caps.
-  function _propertyState(input) {
+  function _place(input) {
     var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
-    var ctx = {
+    return {
       address: input.address || l.address || l.propertyAddress || '',
       zip: input.zip || l.zip || l.zipCode || '',
       state: input.state || l.state || ''
     };
+  }
+  function _propertyState(input) {
+    var ctx = _place(input);
     var J = _jurisdictionApi();
     if (J && typeof J.classify === 'function') return J.classify(ctx).state || '';
     var st = String(ctx.state || '').trim().toUpperCase();
@@ -838,15 +841,12 @@
   function _addressProblem(input, totalCents) {
     var c = config(input.config);
     if (!c.OH_CAP_ENABLED || !(totalCents > c.OH_CAP_MIN_CENTS)) return '';
-    var has = function (k) { return Object.prototype.hasOwnProperty.call(input, k); };
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    if (!l && !has('address') && !has('zip') && !has('state')) return '';
-    l = l || {};
-    var state = input.state || l.state || '';
+    if (!(input.lead && typeof input.lead === 'object') && !['address', 'zip', 'state'].some(function (k) { return k in input; })) return '';
+    var at = _place(input);
     var J = _jurisdictionApi();
     if (!J || typeof J.classify !== 'function') return _propertyState(input) ? '' : 'none';
-    var r = J.classify({ address: input.address || l.address || l.propertyAddress || '', zip: input.zip || l.zip || l.zipCode || '', state: state });
-    var signs = [r.state, r.addressState, r.zipState, _stateWord(state)].filter(Boolean);
+    var r = J.classify(at);
+    var signs = [r.state, r.addressState, r.zipState, _stateWord(at.state)].filter(Boolean);
     if (!signs.length) return 'none';
     return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
   }
@@ -856,19 +856,19 @@
   // The estimate is saved with no tax and taxToConfirm: true, and nothing is
   // signed or billed from it until it is saved again with the address right.
   function taxWaits(input) {
-    return toCents(input.tax) > 0 && _addressProblem(input, toCents(input.total)) !== '';
+    return toCents(input.tax) > 0 && !!_addressProblem(input, toCents(input.total));
   }
-  var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address on the customer\u2019s record and on the estimate, then open the estimate and save it again.';
+  var ON_BOTH = ' on the customer’s record and on the estimate, then ';
+  var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address' + ON_BOTH + 'open the estimate and save it again.';
   function _addressPlan(base, problem, input) {
-    var over = 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address';
-    var fix = ' on the customer’s record and on the estimate, then save the estimate again.';
-    var plan = _plan({ rule: ADDRESS_RULE, mode: base.mode, totalCents: base.totalCents, depositCents: 0,
-      deductibleCents: base.deductibleCents, acvValueCents: base.acvValueCents, acvCheckCents: base.acvCheckCents,
+    var none = problem === 'none';
+    var plan = _plan(Object.assign({}, base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
       label: 'Payment terms', valueText: 'Added once we confirm the property address',
-      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], override: base.override,
-      repNote: problem === 'tax' ? TAX_SAVE_AGAIN : problem === 'none'
-        ? over + ' has no state, so no payment terms print. Add the state, like OH or KY,' + fix
-        : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix });
+      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [],
+      repNote: problem === 'tax' ? TAX_SAVE_AGAIN
+        : 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address' +
+          (none ? ' has no state' : ', state and ZIP don’t agree on the state') + ', so no payment terms print. ' +
+          (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.' }));
     plan.addressHold = true;
     return plan;
   }

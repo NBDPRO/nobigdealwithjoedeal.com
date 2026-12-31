@@ -304,7 +304,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   /** Why an invoice cannot be sent: the Ohio next payment is not released, or the job's state is not clear. '' = it can. Rep-facing. */
   function sendHeldReason(inv) {
     const d = dueNowOf(inv);
-    if (d.kind === 'awaiting' && inv.awaitingAddress === true) return inv.depositRepNote || 'This job has no clear state in its address, so nothing is billed yet. Correct the address, then tap Create Invoice again.';
+    if (d.kind === 'awaiting' && inv.awaitingAddress === true) return inv.depositRepNote || 'Correct the address, then tap Create Invoice again.';
     if (d.kind !== 'scheduled') return '';
     return 'Ohio payment schedule: nothing is due until you release the next payment'
       + (d.nextCents > 0 ? ' (' + formatCurrency(d.nextCents / 100) + ')' : '')
