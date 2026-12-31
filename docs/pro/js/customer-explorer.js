@@ -25,7 +25,7 @@
     { id: 'documents', label: 'Documents', icon: 'folder', group: 'files', tab: '#documentsTab', dup: '.cpo-files', count: '#navCountDocs', pill: 1 },
     { id: 'photos', label: 'Photos', icon: 'camera', group: 'files', tab: '#photosTab', dup: '.cpo-photos', count: '#navCountPhotos', pill: 1 },
     { id: 'calls', label: 'Calls', icon: 'phone', group: 'files', tab: '#callsTab', count: '#navCountCalls', pill: 1 },
-    { id: 'recordings', label: 'Recordings', icon: 'robot', group: 'files', tab: '#voiceTab' },
+    { id: 'recordings', label: 'Recordings', icon: 'target', group: 'files', tab: '#voiceTab' },
     { id: 'timeline', label: 'Activity Timeline', icon: 'clock', group: 'files', tab: '#timelineTab' },
     { id: 'overview', label: 'Overview', icon: 'home', group: 'customer', pill: 1 },
     { id: 'tasks', label: 'Tasks', icon: 'check', group: 'customer', sel: '.cpo-tasks', count: '#navCountTasks', pill: 1 },
@@ -68,8 +68,13 @@
     var m = (isTitle ? /\((\d+\+?)\)\s*$/ : /^\s*(\d+\+?)\s*$/).exec(String(text || ''));
     return m && m[1] !== '0' ? m[1] : '';
   }
+  /** "2026-12-31" the way people say it; anything else as it is. */
+  function dayText(t) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(t || ''));
+    return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: +m[1] === new Date().getFullYear() ? undefined : 'numeric' }) : String(t || '');
+  }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { SECTIONS: SECTIONS, homeOf: homeOf, sectionFrom: sectionFrom, searchWith: searchWith, countText: countText, dayText: dayText };
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.NBDCustomerExplorer) return;
 
   var w = window, d = document, root = d.documentElement;
@@ -200,7 +205,7 @@
   }
   function facts() {
     all('[data-cfe-copy]').forEach(function (el) {
-      var id = el.getAttribute('data-cfe-copy'), t = id === 'owed' ? owedText() : seen(id);
+      var id = el.getAttribute('data-cfe-copy'), t = id === 'owed' ? owedText() : id === 'infoFollowUp' ? dayText(seen(id)) : seen(id);
       if (el.textContent !== t) el.textContent = t;
       var wrap = el.closest('.cfe-fact');
       if (wrap) wrap.hidden = !t;

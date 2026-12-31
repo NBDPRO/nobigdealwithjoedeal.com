@@ -21,6 +21,7 @@ html.cfe .container > * { grid-column: 2; min-width: 0; margin-left: 24px; margi
 html.cfe .container > .customer-header { margin-top: 0; }
 html.cfe .tab-content { border-top: 0; padding-top: 0; }
 html.cfe .tab-content::before { display: none; }
+html.cfe .tab-content > .ui-page { padding: 0; max-width: none; }      /* in line with the section's title */
 /* The bar carries the name, so the card under Overview doesn't say it again. */
 html.cfe .customer-header > .customer-name { display: none; }
 html.cfe .cpo-overview { display: block; }
