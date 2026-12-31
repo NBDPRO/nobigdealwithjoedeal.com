@@ -331,6 +331,7 @@
   "setupGoogleCalendar": "./google-calendar",
   "shareSSR": "./share-ssr",
   "signImageUrl": "./handlers/photo",
+  "signerStamp": "./signer-stamp",
   "skinQuotaDeleted": "./skin-quota",
   "skinQuotaFinalize": "./skin-quota",
   "slack_onAdminGrantAttempt": "./integrations/slack",

@@ -368,6 +368,8 @@ const CASES = [
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
   { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
+  // 2026-12-30: a person's own saved signature. A viewer signs nothing, so has none.
+  { fn: 'signerStamp', file: 'signer-stamp.js', kind: 'call', data: { action: 'ask', purpose: 'save', what: 'signature' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   // 2026-11-18: paper certification (a viewer is refused before anything else).
@@ -511,7 +513,7 @@ const VERDICTS = {
   crewLogins: 'role-gated', crewPortal: 'self', crewPhotoAdd: 'self',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
-  cancelSignRequest: 'refused', countersignDocument: 'refused',
+  cancelSignRequest: 'refused', countersignDocument: 'refused', signerStamp: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',
