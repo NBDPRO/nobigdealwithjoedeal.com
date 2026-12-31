@@ -46,7 +46,7 @@ async function view({ est, tokLead, profile }) {
     ? { exists: !!profile, data: () => profile } : { exists: !!tokLead, data: () => tokLead }) }; } };
   const sb = {
     db, tok, token: 'T', tokLead, est, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: NBD_UID, PORTAL_TIERS: ['good', 'better'], logger: { warn() {} },
-    portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false, minRoofNote: require('../functions/customer-estimate-rows').minRoofNote, packageAddOns: () => null,
+    portalPriced: (e) => e, buildDisplayRows: () => [], buildDocLineItems: () => [], tierApplies: () => false, minRoofNote: require('../functions/customer-estimate-rows').minRoofNote, taxNote: () => '', packageAddOns: () => null,
     safeDepositPlan: () => null, String, RegExp, Number, Array, Object, require: (m) => require(m.replace(/^\.\//, '../functions/')),
   };
   sb.PF = { estimatePhotos: () => [] };   // portal-files-2026-12-30.test.js runs the real one
