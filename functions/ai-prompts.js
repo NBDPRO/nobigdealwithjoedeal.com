@@ -36,7 +36,7 @@
  * dashboard's shipped-bytes budget is not what holds it back.)
  * FREE_FORM_CALLERS lists every browser caller and why it is still free-form.
  * A row with serverOnly: true never sent its prompt from the browser: the page sends
- * the promptId alone (2026-12-29).
+ * the promptId alone (daily-log, explain-chart, 2026-12-29).
  */
 
 const { FENCE_CLAUSE } = require('./ai-fence');
@@ -102,6 +102,25 @@ const PROMPTS = Object.freeze({
       + '6. If the numbers are small, say it is too early to tell.\n'
       + '7. Plain text only: no lists, no headings, no markdown, no greeting.',
     vars: Object.freeze({}),
+  }),
+  // docs/pro/js/daily-log.js (feature 'daily-log', flag dailyLog): sorts what someone said at the end of a job day into
+  // three boxes. The person edits before saving, and the page checks every number, day and promise against the
+  // transcript itself (daily-log.js checkFill), so these rules are not the only guard.
+  'daily-log': Object.freeze({
+    serverOnly: true,
+    source: 'docs/pro/js/daily-log.js',
+    system: 'You sort a roofing foreman\'s spoken end-of-day update into a job log for the office. The speech was turned into text by a machine and may be in English or Spanish. ' + FENCE_CLAUSE + '\n\n'
+      + '<untrusted_transcript>\n{{transcript}}\n</untrusted_transcript>\n\n'
+      + 'Return ONLY a JSON object: {"done": "", "tomorrow": "", "blockers": "", "crew": null}\n'
+      + 'done: work finished today. tomorrow: what is needed or planned next. blockers: what is stopping or slowing the job. crew: how many people worked today.\n'
+      + 'Rules:\n'
+      + '1. Write in plain, short English sentences, whatever language was spoken.\n'
+      + '2. Use only what was said. Leave a box "" when nothing was said about it.\n'
+      + '3. Never add a number, quantity, date, day, time, price or name that was not said.\n'
+      + '4. crew is a whole number only if the speaker said how many people worked. Never count names or guess. Otherwise null.\n'
+      + '5. Keep doubt as doubt: "maybe Friday" stays "maybe Friday". Never turn a plan or a hope into a promise.\n'
+      + '6. If a word is unclear, leave it out. No comments, no advice, nothing outside the JSON.',
+    vars: Object.freeze({ transcript: Object.freeze({ maxLen: 6000 }) }),
   }),
 });
 
