@@ -56,6 +56,17 @@ HELD['a siding template job with a catalog shingle line'] = two(row('JT JT-EX-SI
 HELD['a metal roof with custom shingles on the garage'] = two(row('RFG METAL-SS', 'Standing Seam Metal'), row('CUSTOM-1', 'Install architectural shingles on garage'));
 HELD['a metal roof picked as Economy in the builder'] = est('RFG METAL-SS', 'Standing Seam Metal');
 HELD['an Economy Quick Quote made from a template'] = est('', 'Full roof', { tier: undefined, selectedTier: undefined, type: 'quick_quote', quickQuote: { paper: { tier: 'Economy' } } });
+// Lincoln, 2026-12-31: words are not a maker. Only a catalog code is, on every shingle line.
+HELD['a description that says "for the duration of the job"'] = est('RFG 240', 'Architectural shingles, 30 SQ. Protect the house for the duration of the job.');
+HELD['a typed line that takes GAF shingles off'] = est('', 'Remove existing GAF shingles and install generic architectural shingles.');
+HELD['a description that says not TAMKO'] = est('RFG 240', 'Generic architectural shingles (not TAMKO).');
+HELD['a typed line that names GAF'] = est('SVC CUSTOM-1', 'GAF Timberline HDZ');
+const NS = row('RFG 240-GAF-NS', 'GAF Timberline NS');
+HELD['a named shingle beside an unnamed one'] = two(NS, row('RFG 240', 'Architectural shingles - manufacturer not decided'));
+HELD['a named shingle beside a 3-tab'] = two(NS, row('RFG 3T25', '3-Tab Shingles 25yr'));
+HELD['a named shingle beside a line somebody typed'] = two(NS, row('SVC CUSTOM-1', 'Garage, 30 SQ'));
+HELD['a named shingle beside a line with no code'] = two(NS, row('', 'Garage, 30 SQ'));
+HELD['a named shingle beside gutters with a roof written in'] = two(NS, row('GTR 5K-AL', 'Gutters, and replace the garage roof'));
 HELD['gutters with a roof that names no maker'] = est('', 'Roofing system', { rows: [row('', 'Roofing system'), row('GTR 5K-AL', 'Seamless gutters')] });
 HELD['gutters with a tear-off and no roof line'] = est('LAB TO1', 'Tear off', { rows: [row('LAB TO1', 'Tear off'), row('GTR 5K-AL', 'Seamless gutters')] });
 
@@ -92,6 +103,13 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
     const saved = JT.buildEstimatePayload(res, { name: 'T' });
     ok('not held, though Economy was picked before it: template ' + id, res.lines.length > 2 && !saved.tier && CER.economyPaperHold(Object.assign({}, saved)) === '', [saved.tier, saved.selectedTier]);
   }
+  // Beside a named shingle, every catalog line goes through but the shingles that name nobody; so do the roof templates' own lines.
+  const cat = page(); vm.runInContext(read('docs/pro/js/estimate-catalog-xactimate.js'), cat.sb);
+  const stuck = cat.win.NBD_XACT_CATALOG.items.filter((i) => CER.economyPaperHold(two(NS, row(i.code, i.name)))).map((i) => i.code).sort().join();
+  ok('beside a named shingle only an unnamed one is held', stuck === 'RFG 240-ARCH,RFG 3T20,RFG 3T25', stuck);
+  const alone = cat.win.NBD_XACT_CATALOG.items.filter((i) => !CER.economyPaperHold(est(i.code, i.name)));
+  ok('alone, only shingles with a maker go through', alone.length > 20 && alone.every((i) => /^shingles-/.test(i.sub) && /GAF|TAMKO|OC|CT|ATL|MAL|IKO/.test(i.code)), alone.map((i) => i.code));
+  ok('a measurement fee beside it goes through', CER.economyPaperHold(two(NS, row('SVC MEASURE-RPT', 'Measurement report'))) === '');
   Object.keys(FREE).forEach((k) => ok('not held: ' + k, CER.economyPaperHold(FREE[k]) === '', CER.economyPaperHold(FREE[k])));
   ok('another company is never held', Object.keys(HELD).every((k) => page(true).win.NBDCustomerEstimateRows.economyPaperHold(HELD[k]) === ''));
   ok('the server has the same rule', read('docs/pro/js/customer-estimate-rows.js') === read('functions/customer-estimate-rows.js') && require(path.join(FN, 'customer-estimate-rows.js')).economyPaperHold(HELD['the contractor\'s choice']) === HOLD);
@@ -125,7 +143,18 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
     ok(type + ': no word of it on a quote that names its shingle', !form(type, FREE['a saved Economy quote on Heritage']).said.includes(HOLD));
   });
   ok('a proposal form opens', !form('proposal', HELD['the contractor\'s choice']).said.includes(HOLD));
-  ok('the form hands the generator the estimate\'s own answer', /mergedData\._economyHold = _ecoApi\.economyPaperHold\(/.test(read('docs/pro/js/doc-preflight.js')));
+  // The real form, sent: another package picked in it doesn't lift the hold on the saved estimate; Economy picked in it adds one.
+  const sent = async (type, e, tier) => {
+    const p = form(type, e), S = p.win.DocPreflight._state;
+    S.softAck = true; if (tier) S.values.warrantyTier = tier;
+    const g = p.G.generate; p.G.generate = function (t, d) { p.handed = d._economyHold; return g.call(this, t, d); };
+    for (let i = 0; i < 2 && p.handed === undefined; i++) await p.win.DocPreflight.submit();
+    return p;
+  };
+  const COVER = est('RFG 240', 'Economy covering'), GAF = est('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', { tier: 'better', selectedTier: 'better' }), LONE = est('', 'Roofing system', { tier: 'better', selectedTier: 'better' });
+  for (const t of [null, 'good', 'better', 'best']) { const p = await sent('proposal', COVER, t); ok('a held estimate stays held with ' + (t || 'nothing') + ' picked in the form', p.handed === HOLD && p.made.length === 1 && p.made[0].d.signers.length === 0, [p.handed, p.said]); }
+  ok('Preferred stays free', (await sent('proposal', GAF)).handed === '');
+  ok('and is held when Economy is picked over a roof that names nobody', (await sent('proposal', LONE, 'economy')).handed === HOLD);
   const a = page(); await a.G.generate('contract', data(FREE['a saved Economy quote on Heritage'], { estimateLineItems: undefined, lineItems: [{ description: OLD, qty: 1, unitPrice: 9000 }], _economyHold: '' }));
   ok('whose lines on the contract carry no code', a.made.length === 1, a.said);
 

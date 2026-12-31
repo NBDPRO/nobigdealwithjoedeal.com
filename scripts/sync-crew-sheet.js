@@ -9,8 +9,6 @@
  *   node scripts/sync-crew-sheet.js          write the copies
  *   node scripts/sync-crew-sheet.js --check  say what is out of date, exit 1
  *
- * tenant-rules.js is here for the Economy contract check (customer-estimate-rows.js economyPaperHold, 2026-12-30).
- *
  * Run it after changing one of them. tests/crew-and-supplement-pdfs-2026-12-29.test.js fails until you do.
  */
 'use strict';
@@ -19,7 +17,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
-const MIRRORS = ['plain-scope.js', 'build-scope.js', 'roof-systems.js', 'crew-spanish.js', 'tenant-rules.js'];
+const MIRRORS = ['plain-scope.js', 'build-scope.js', 'roof-systems.js', 'crew-spanish.js'];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 
 function catalogJson() {
