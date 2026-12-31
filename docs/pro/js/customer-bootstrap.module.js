@@ -28,6 +28,7 @@ import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stag
 import { archiveEstimateAndSyncLead } from "./estimate-lead-sync.js";
 import { stageHistoryRow as _stageHistoryRow, stageHistoryTimeText as _stageHistoryTimeText } from "./stage-history-view.js";
 import "./customer-estimate-log.js"; // window.NBDEstimateLog (CRM-004): Log Estimate's extra fields + unlogged-PDF strip
+import "./stage-outbox.js"; // window.NBDStageOutbox: stage moves made with no signal
 import "./job-close-prompts.js"; // window.NBDJobClosePrompts (CRM-006): paid in full → ask to close; closed → ask about reminders
 // dashboard-bootstrap.module.js exposes these identically; mirrored here so
 // stage-checklist.js's auto-task generator (window.StageChecklist, a plain
@@ -500,6 +501,7 @@ function _revalidateLeadInBackground(id, hydratedLead) {
       ]);
       if (!fetched || !fetched.exists?.()) return;
       const fresh = { id: fetched.id, ...fetched.data() };
+      window.NBDStageOutbox?.overlay(fresh);   // a move still waiting for signal
       const _toMs = (v) => {
         if (!v) return 0;
         if (typeof v.toMillis === 'function') return v.toMillis();
@@ -628,6 +630,8 @@ async function loadCustomerData(id) {
       lead = { id: leadSnap.id, ...leadSnap.data() };
     }
 
+
+    window.NBDStageOutbox?.overlay(lead);   // a move still waiting for signal shows over what was read
 
     // CRITICAL: Populate window._leads so external modules can find this lead
     window._leads = [lead];
@@ -777,6 +781,7 @@ async function loadCustomerData(id) {
     stageBadge.textContent = window.stageLabel(stage) || stage;
     stageBadge.className = 'stage-badge stage-' + stage.toLowerCase().replace(/[_\s]+/g, '-');
     _renderCancelWindowChip(lead);
+    _paintStageWait();
 
     // ── Days-in-stage badge ──
     // Spec gap closed: shows how many days the lead has sat at the
@@ -829,6 +834,7 @@ async function loadCustomerData(id) {
 
     document.getElementById('customerAddress').textContent = lead.address || '—';
     window.ScriptLoader?.load?.('/pro/js/customer-record-flags.js?v=1')?.then(() => window.NBDRecordFlags?.paint());   // CRM-046/047
+    window.ScriptLoader?.load?.('/pro/js/customer-share-panel.js?v=1')?.then(() => window.NBDSharePanel?.refresh());   // what the customer can see (J-127)
     document.getElementById('customerPhone').textContent = lead.phone || '—';
     document.getElementById('customerEmail').textContent = lead.email || '—';
     // Email unsubscribe badge + rep "Mark unsubscribed" (2026-09-22). Advisory
@@ -1290,6 +1296,18 @@ async function logCommunication(leadId, type, content, extra = {}) {
 // customer-quick-action-bar.js's Comm Log tap listener (there are no inline
 // handlers on this page; CSP forbids them). No longer a bare window global.
 
+// The customer view log (J-129): rows exist only once it is switched on, and
+// the file that draws them loads only then. Null = show the older list.
+async function _viewLogHtml(leadId, events) {
+  try {
+    const snap = await getDocs(query(collection(db, 'leads', leadId, 'docViews'), orderBy('openedAt', 'desc'), limit(100)));
+    const rows = snap.docs.map(d => d.data()).filter(r => r.openedAt);
+    if (!rows.some(r => r.surface)) return null; // only secure-link rows: the log was never on
+    if (!window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+    return (window.NBDViewLog && window.NBDViewLog.html(rows, events)) || null;
+  } catch (e) { return null; }
+}
+
 // Audit batch 7: load customer-side audit events for this lead and
 // render them into #customerActivityList. Fire-and-forget alongside
 // loadTimeline — telemetry, not load-bearing for the rest of the page.
@@ -1305,6 +1323,8 @@ async function loadCustomerActivity(leadId) {
       limit(50)
     ));
     const events = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const visitsHtml = await _viewLogHtml(leadId, events);
+    if (visitsHtml) { listEl.innerHTML = visitsHtml; return; }
     if (events.length === 0) {
       listEl.innerHTML = '<div class="empty cbx-empty-pad">No activity yet. Activity appears here when the homeowner opens their portal link.</div>';
       return;
@@ -2396,60 +2416,28 @@ window.shareEstimateViewLink = async function(estId) {
     const _go = await _ask('This estimate has not been sent yet. The link shows it to the homeowner, and their portal will list it as sent to them. Share it now?');
     if (_go !== true) return;
   }
-  // Check localStorage for a recently-minted token for this lead.
-  // Tokens last 30 days by default; we also stash the expiry so we
-  // skip stale ones without a round-trip to Firestore.
-  //
-  // Audit CA: partition the cache by uid. localStorage persists across
-  // signin/signout (Firebase doesn't clear app-owned keys), so without
-  // uid partitioning a token Rep A minted for Lead L would survive
-  // sign-out and be readable by Rep B signing in to the same device.
-  // Token grants homeowner-level access to the portal view — Rep B
-  // shouldn't get any data for a lead they don't own. Falling back to
-  // mint-fresh on cache miss is cheap (single callable round-trip).
-  const _uid = (window._user && window._user.uid) || 'anon';
-  const cacheKey = 'nbd_view_token_' + _uid + '_' + leadId;
+  // Always ask the server: it hands back the customer's one live link (functions/portal-link-life.js),
+  // so a link that was turned off, here or on another device, is never handed out again. Copies older
+  // versions kept in this browser are dropped.
   let token = null;
-  try {
-    // Also drop the legacy unpartitioned key if present, so the cache
-    // doesn't keep a stale entry tied to a previous device user.
-    // 2026-10-01 (security checklist): the cache lives in sessionStorage, not
-    // localStorage. The token is a 30-day bearer credential for the homeowner
-    // view; a persistent copy is readable by any script on the origin for a
-    // month. Old localStorage copies (both key shapes) are dropped on read.
-    const legacyKey = 'nbd_view_token_' + leadId;
-    for (const k of [legacyKey, cacheKey]) {
-      try { if (localStorage.getItem(k)) localStorage.removeItem(k); } catch (_) {}
-    }
-    const raw = sessionStorage.getItem(cacheKey);
-    if (raw) {
-      const cached = JSON.parse(raw);
-      if (cached.token && cached.expiresAt && cached.expiresAt > Date.now() + 60_000) {
-        token = cached.token;
-      }
-    }
-  } catch (_) { /* fall through to mint */ }
+  for (const st of [localStorage, sessionStorage]) {
+    try { Object.keys(st).filter((k) => k.startsWith('nbd_view_token_')).forEach((k) => st.removeItem(k)); } catch (_) { /* storage blocked */ }
+  }
 
-  if (!token) {
-    // Mint a new token via the existing createPortalToken callable
-    // (already used by W118 portal flow + W144 supplements).
-    try {
-      if (!window._functions || !window._httpsCallable) {
-        const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-        window._functions = mod.getFunctions();
-        window._httpsCallable = mod.httpsCallable;
-      }
-      const fn = window._httpsCallable(window._functions, 'createPortalToken');
-      const result = await fn({ leadId, ttlDays: 30 });
-      token = result?.data?.token;
-      const expiresAt = result?.data?.expiresAt;
-      if (token && expiresAt) {
-        try { sessionStorage.setItem(cacheKey, JSON.stringify({ token, expiresAt })); } catch (_) {}
-      }
-    } catch (e) {
-      if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
-      return;
+  // Mint a new token via the existing createPortalToken callable
+  // (already used by W118 portal flow + W144 supplements).
+  try {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = mod.getFunctions();
+      window._httpsCallable = mod.httpsCallable;
     }
+    const fn = window._httpsCallable(window._functions, 'createPortalToken');
+    const result = await fn({ leadId, ttlDays: 30 });
+    token = result?.data?.token;
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
+    return;
   }
   if (!token) {
     if (typeof showToast === 'function') showToast('Could not mint share link.', 'error');
@@ -2787,7 +2775,8 @@ window.progressStage = async function(target, opts) {
         labelFor: _requiredFieldLabel,
         missingFn: _missingRequiredFields,
         save: async (patch) => {
-          await updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          const write = updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          if (window.NBDOfflineSync?.settle) await window.NBDOfflineSync.settle(write); else await write;
           [window._currentLead, window._leadDoc, lead].forEach((o) => { if (o) Object.assign(o, patch); });
         },
       });
@@ -2811,6 +2800,11 @@ window.progressStage = async function(target, opts) {
   // needs the identical gate or a customer-page move could open/leave a
   // claim un-tracked. See moveCard()'s own comment for the full rationale;
   // canceling either prompt cancels the whole move.
+  if (window.NBDStageOutbox?.offline() && ((nextStage === 'warranty_claim' && current !== 'warranty_claim')
+      || (current === 'warranty_claim' && nextStage !== 'warranty_claim' && lead.openWarrantyClaimId))) {
+    if (window.showToast) window.showToast('No signal. A warranty claim can only be opened or settled with signal. Nothing was moved.', 'warning');
+    return;
+  }
   if (nextStage === 'warranty_claim' && current !== 'warranty_claim') {
     if (!(window.WarrantyClaim && typeof window.WarrantyClaim.promptIntake === 'function')) {
       if (window.showToast) window.showToast('Warranty claim tool not loaded — reload and try again', 'warning');
@@ -2839,18 +2833,19 @@ window.progressStage = async function(target, opts) {
 
   const oldStage = current;
   try {
-    await _commitStageChange(window._customerId, nextStage, oldStage, {
+    const done = await _commitStageChange(window._customerId, nextStage, oldStage, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
       ...((_destRole === 'lost' || nextStage === 'lost') && o.lostReason ? { isLostMove: true, lostReason: o.lostReason } : {}),
     });
 
     // In-place update — no reload (see _applyStageOnPage).
     _applyStageOnPage(lead, nextStage, label);
+    const waits = !!(done && done.queued);   // no signal: kept on this phone, made once when it is back
 
     // Closed with reminders still open → ask to close them or keep them
     // (CRM-006). After the stage toast, never before the write.
-    if (window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
+    if (!waits && window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
       setTimeout(() => { window.NBDJobClosePrompts.afterClose(window._customerId).catch(() => {}); }, 0);
     }
 
@@ -2859,11 +2854,11 @@ window.progressStage = async function(target, opts) {
         // Undo = the same guarded write back (STAGE_RACE_* if another tab
         // moved it meanwhile — then refresh rather than clobber).
         window.showToast({
-          message: '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
+          message: waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
           undoAction: () => _undoStageMove(lead, oldStage, nextStage, o.onUndone),
         });
       } else {
-        window.showToast('✓ Stage moved to ' + label, 'success');
+        window.showToast(waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, 'success');
       }
     }
     return true;
@@ -2948,6 +2943,43 @@ function _applyStageOnPage(lead, stage, label) {
   try { const _id = window._customerId; if (_id) { if (typeof window.loadNotes === 'function') window.loadNotes(_id); loadTimeline(_id, window._leadDoc || lead); } } catch (_) {}
 }
 
+// "Move waiting to send" beside the stage while a move made with no signal is
+// still on this phone (2026-12-29, stage-outbox.js).
+function _paintStageWait() {
+  const badge = document.getElementById('customerStage');
+  const box = window.NBDStageOutbox;
+  if (!badge || !box || !window._customerId) return;
+  let el = document.getElementById('customerStageWait');
+  if (!box.waiting(window._customerId, window._focusJobId || null).length) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('span');
+  el.id = 'customerStageWait';
+  el.className = 'nbd-stage-wait';
+  el.textContent = 'Move waiting to send';
+  badge.insertAdjacentElement('afterend', el);
+}
+window.addEventListener('nbd:stage-outbox', _paintStageWait);
+// It went through, or was dropped because the record had moved on (the one
+// notice says why): the page shows the stage the record really has.
+window.addEventListener('nbd:stage-move', (ev) => {
+  const d = ev.detail || {};
+  const lead = window._currentLead;
+  if (!lead || d.leadId !== window._customerId || d.jobId) return;
+  if (d.kind === 'kept') {
+    if (d.now) _applyStageOnPage(lead, d.now, window.stageLabel(d.now) || d.now);
+    return;
+  }
+  if (!d.historyEvent) return;
+  [lead, window._leadDoc].forEach((o, i, arr) => {
+    if (!o || arr.indexOf(o) !== i) return;
+    const h = Array.isArray(o.stageHistory) ? o.stageHistory : [];
+    if (!h.some((x) => x && x.timestamp === d.historyEvent.timestamp && x.to === d.historyEvent.to)) o.stageHistory = h.concat(d.historyEvent);
+  });
+  try { window.loadNotes?.(d.leadId); loadTimeline(d.leadId, window._leadDoc || lead); } catch (_) { /* repainted on the next load */ }
+  const J = window.NBDJobClosePrompts;
+  if (J && J.isClosedStage(d.to) && window._currentStage === d.to) J.afterClose(d.leadId).catch(() => {});
+});
+
 // Undo a one-tap stage move (2026-10-08): the same transaction-guarded write
 // back to the stage it came from. Not a delete — the history keeps both
 // entries, the honest record of what happened.
@@ -2959,7 +2991,7 @@ async function _undoStageMove(lead, fromStage, movedTo, onUndone) {
   try {
     await _commitStageChange(window._customerId, fromStage, movedTo, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
     });
     const back = (typeof window.stageLabel === 'function' && window.stageLabel(fromStage)) || fromStage;
     _applyStageOnPage(lead, fromStage, back);

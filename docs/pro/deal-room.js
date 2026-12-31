@@ -566,17 +566,27 @@ function markTiers() {
   if (!token || !url || !navigator.sendBeacon) return;
   let visibleSince = document.visibilityState === 'visible' ? Date.now() : 0;
   let pending = 0;
+  // One id per page load, so the view log keeps each visit apart (J-129).
+  let visit = '';
+  let hiddenAt = 0;
+  function newVisit() { try { visit = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (n) { return 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]; }).join(''); } catch (e) { /* counted in the total only */ } }
+  newVisit();
   function flush() {
     if (visibleSince) { pending += (Date.now() - visibleSince) / 1000; visibleSince = 0; }
     const seconds = Math.floor(pending);
     if (seconds < 3) return;
     pending -= seconds;
-    try { navigator.sendBeacon(url, new Blob([JSON.stringify({ token: token, seconds: seconds })], { type: 'text/plain' })); } catch (e) { /* best effort */ }
+    try { navigator.sendBeacon(url, new Blob([JSON.stringify({ token: token, seconds: seconds, visit: visit })], { type: 'text/plain' })); } catch (e) { /* best effort */ }
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') flush();
-    else visibleSince = Date.now();
+    if (document.visibilityState === 'hidden') { flush(); hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt >= 30 * 60000) { pending = 0; newVisit(); }
+    visibleSince = Date.now();
   });
+  // Also while it is open, so a phone that shuts the page without a word loses little.
+  function during() { if (visibleSince) { flush(); visibleSince = Date.now(); } }
+  setTimeout(during, 5000);
+  setInterval(during, 45000);
   window.addEventListener('pagehide', flush);
 })();
 

@@ -252,6 +252,11 @@
  *   The editor reopens the clean original with them (2026-12-29); they are not
  *   to be applied to `url`, which already has them.
  *
+ * @property {{part: string, seen: string[], by: string, byName: string, at: *}=} softMetal
+ * @property {{marks: number, slope: string, widthFt: number, heightFt: number, by: string, byName: string, at: *}=} testSquare
+ *   Written by a person only (photo-soft-metal.js, flag photoSoftMetal; firestore.rules pins `by` and `at`).
+ *   Insurance photo report only.
+ *
  * @property {boolean=} sharedWithHomeowner
  *   When true, the photo is exposed to the homeowner-facing
  *   `/pro/portal.html?token=...` view via getHomeownerPortalView

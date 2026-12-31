@@ -83,8 +83,8 @@
   }
 
   // The newer parts of a report (photo-report-builder.js): saved setups, the switches for what each photo tells, and
-  // pairs the rep picks. null while the photoReportBuilder flag is off, or until the file lands (warmBuilder).
-  var BUILDER_FILES = ['css/photo-report-builder.css?v=1', 'js/photo-report-builder.js?v=1'];
+  // pairs the rep picks, and lines from the customer's visit notes (photo-report-visit-notes.js). null while the photoReportBuilder flag is off, or until the file lands (warmBuilder).
+  var BUILDER_FILES = ['css/photo-report-builder.css?v=1', 'js/photo-report-builder.js?v=1', 'js/photo-report-visit-notes.js?v=1'];
   function builderOn() { return !!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder')); }
   function ext() { return (builderOn() && window.NBDReportBuilder) || null; }
   function warmBuilder() {
@@ -252,6 +252,7 @@
     }
     html += '</div>';
 
+    if (X) html += X.visitsHtml(state);
     html += '<div class="prp-group"><div class="prp-legend">Your words</div>';
     NOTE_FIELDS.forEach(function (f) {
       html += '<div style="margin-bottom:10px;">'
@@ -451,7 +452,7 @@
     ['input', 'change'].forEach(function (type) {
       wrap.addEventListener(type, function (e) {
         if (!state || !state.x || !ext() || !e.target.matches('[data-prx-in]')) return;
-        if (e.target.tagName === 'SELECT') { if (type === 'change') ext().onPress(state, e.target, pressApi); } else ext().onInput(state, e.target);
+        if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') { if (type === 'change') ext().onPress(state, e.target, pressApi); } else ext().onInput(state, e.target);
       });
     });
 

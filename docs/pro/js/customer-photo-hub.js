@@ -249,8 +249,8 @@
 
     // 5. Inline detail for the open photo — under the grid, not a modal, so
     //    the customer header is still one scroll away.
+    var sel = null;
     if (_openPhotoId) {
-      var sel = null;
       for (var i = 0; i < all.length; i++) if (all[i].id === _openPhotoId) sel = all[i];
       if (!sel) { _openPhotoId = null; }
       else {
@@ -286,6 +286,8 @@
 
     html += '</div>';
     _root.innerHTML = html;
+    // Soft metal and test square (js/photo-soft-metal.js), only there with its flag on.
+    if (sel && window.NBDSoftMetal) window.NBDSoftMetal.mount(_root.querySelector('.cph-detail-bd'), sel);
   }
 
   // ── Cache + host sync ────────────────────────────────────────────────

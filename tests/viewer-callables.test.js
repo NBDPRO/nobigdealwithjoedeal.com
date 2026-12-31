@@ -352,6 +352,8 @@ const CASES = [
   { fn: 'requestMeasurement', file: 'integrations/measurement.js', kind: 'call', data: { address: '123 Main St, Cincinnati OH', leadId: 'lead-1' } },
   { fn: 'createPortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
+  { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
+  { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'paper', id: 'env-1', visible: false } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
@@ -406,6 +408,8 @@ const CASES = [
   { fn: 'supplementDraft', file: 'supplement-writer.js', kind: 'call', data: { leadId: 'lead-1', lines: [{ name: 'Ridge cap' }] } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
+  // 2026-12-29: commissions (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'jobCommissions', file: 'job-commissions.js', kind: 'call', data: { action: 'mine' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
@@ -466,6 +470,7 @@ const VERDICTS = {
   // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
   setJobLock: 'role-gated',
   yearEndPackage: 'refused',
+  jobCommissions: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
@@ -570,6 +575,8 @@ const VERDICTS = {
   registerDeviceFingerprint: 'self', removeMember: 'role-gated', transferCompanyOwnership: 'role-gated', renderPdf: 'refused',
   replyToPortalMessage: 'refused', requestAccountErasure: 'self', requestMeasurement: 'refused',
   reserveCompanyPrefix: 'self', resolveAddress: 'refused', reverifyCompanyKnocks: 'role-gated',
+  // What the customer sees, and show / hide (2026-12-30, portal-share.js).
+  getPortalStatus: 'refused', setPortalVisibility: 'refused',
   revokeMySessions: 'self', revokePortalToken: 'refused', rotateAccessCodes: 'role-gated',
   runMigrations: 'role-gated', saveEsignFields: 'refused', sendEsignEnvelope: 'refused',
   sendEstimateEnvelope: 'refused', sendVerificationCode: 'public', setCompanySeatCount: 'role-gated',
@@ -650,7 +657,7 @@ const VERDICTS = {
   confirmAccountErasure: 'public', createCheckoutSession: 'refused', createCustomerPortalSession: 'refused',
   createStripePaymentLink: 'refused', cspReport: 'public', clientError: 'public', emailUnsubscribe: 'public',
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
-  getCalendarFeed: 'public', getDealRoom: 'public', getDealPhoto: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
+  getCalendarFeed: 'public', getDealRoom: 'public', getDealPhoto: 'public', getPortalFile: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
   // The PDF preview of a bot's DRAFT estimate (2026-12-29): opened from a one-time link (hashed 256-bit token, 30
   // minutes), no signed-in caller; the item, the key and its permission are checked on every open. Reads only.
