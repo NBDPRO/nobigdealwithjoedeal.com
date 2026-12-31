@@ -1025,6 +1025,7 @@ async function boot() {
   } catch (e) { reportRenderError(e); return; }
 
   hideMsg();
+  if (window.NBDViewBeacon) window.NBDViewBeacon.page('esign', token); // time on screen (J-129)
   el.foot.hidden = false;
   el.zoomCtl.hidden = reading;
   updateProgress();

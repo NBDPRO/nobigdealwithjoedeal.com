@@ -281,8 +281,9 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const by = (id) => v.documents.find((d) => d.id === id) || {};
     ok('a generated document is listed by what it is, an upload by its file name', by('contract').name === 'Contract name' && by('upload').name === 'Photo ID.pdf', JSON.stringify(v.documents.map((d) => d.name)));
     ok('a shared generated document opens in the viewer', by('contract').viaHtml === true && by('contract').url === null);
-    ok('a shared filed PDF carries a signed link that expires within a day', /inv1\.pdf$/.test(by('inv1').url || '')
-      && W.signed.length === 1 && W.signed[0].expires <= Date.now() + DAY, JSON.stringify(W.signed));
+    // J-127 item 5: the page's own address, checked on every load (portal-files.test covers the load).
+    ok('a shared filed PDF opens at the page\'s own address, and no Storage link is made for it', by('inv1').url === '/portal-file/' + TOK + '/doc/inv1'
+      && W.signed.length === 0, JSON.stringify([by('inv1').url, W.signed]));
     const open1 = await post('getPortalDocumentHtml', { token: TOK, docId: 'contract' });
     ok('…and its content is returned', open1.statusCode === 200 && open1.body.html === '<p>contract</p>', JSON.stringify(open1.body));
     for (const id of ['unshared', 'flagged', 'lien', 'carrier', 'carrier2', 'costs', 'untyped', 'binned']) {
@@ -424,8 +425,10 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('every teammate\'s shared photo shows, newest first; private and other companies\' do not', v.photos.map((p) => p.id).join() === 'mate,mine,mateOld,theirs,planted', v.photos.map((p) => p.id).join());
     ok('no note leaves with it', !JSON.stringify(v.photos).includes('internal words'));
     const url = (id) => v.photos.find((p) => p.id === id).url;
-    ok('the customer\'s own upload keeps working after the lead changed hands', /homeowner-uploads\/uOwner\/lead-1\/1\.jpg$/.test(url('theirs')), url('theirs'));
-    ok('nothing outside that folder is signed', url('planted') === 'https://files.example.invalid/p' && W.signed.length === 1, JSON.stringify(W.signed));
+    ok('the customer\'s own upload keeps working after the lead changed hands', url('theirs') === '/portal-file/' + TOK + '/photo/theirs/f', url('theirs'));
+    // The planted one gets an address that answers "not found" (portal-files.test), never a link to the object it names.
+    ok('nothing outside that folder is signed, and no stored link leaves', !W.signed.some((s) => /uStranger/.test(s.path))
+      && !/https?:\/\//.test(JSON.stringify(v.photos)), JSON.stringify([W.signed, v.photos.map((p) => p.url)]));
   }
 
   console.log('\n6. The newest item is never the one dropped');
