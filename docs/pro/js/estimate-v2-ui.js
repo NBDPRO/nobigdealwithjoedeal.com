@@ -7398,7 +7398,7 @@
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
       ...(estimate.taxToConfirm === true ? { taxNote: window.NBDCustomerEstimateRows.TAX_TO_CONFIRM + '.' } : {}),
-      ...(estimate.taxToConfirm === true || (_dp && _dp.addressHold) ? { signLater: window.NBDDepositRule.SIGN_LATER } : {}),
+      ...(estimate.taxToConfirm === true || (_dp && _dp.signHold) ? { signLater: window.NBDDepositRule.SIGN_LATER } : {}),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
       // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.

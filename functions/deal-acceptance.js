@@ -503,6 +503,9 @@ async function mintDealLink(db, o) {
     }
   }
 
+  // Made while the address is not clear: it is never signed, only the page made after the fix (deal-terms-hold.js).
+  const HOLD = require('./deal-terms-hold');
+  const addressOpen = HOLD.holdOver({ est: dealEstimate, lead: leadDocData, room: deal }) != null;
   const tokenDoc = {
     dealId,
     ownerUid: deal.userId,
@@ -511,8 +514,7 @@ async function mintDealLink(db, o) {
     customerName: String(deal.customerName || '').slice(0, 120),
     htmlPath,
     pageSha256, pageArchivePath, pageArchiveReason,
-    // Made while the address held its payment terms: it prints none, so it is never signed (deal-terms-hold.js).
-    ...(pbuf && pbuf.includes(require('./deal-terms-hold').PAGE_MARK) ? { termsWaiting: true } : {}),
+    ...(addressOpen || (pbuf && pbuf.includes(HOLD.PAGE_MARK)) ? { termsWaiting: true } : {}),
     ...(pbuf && pbuf.includes(require('./customer-estimate-rows').TAX_TO_CONFIRM) ? { taxWaiting: true } : {}),
     ...(clauseSetV1 ? { clauseSetV1 } : {}),
     tierPrices,

@@ -864,10 +864,9 @@
   function topCents(est) {
     est = est || {};
     if (est.signedPrice) return 0;
-    var q = est.quickQuote || {}, p = est.prices || {}, b = (est.tierRows || {}).tiers || {};
-    var all = [_int(q.baseTotalCents), _int(q.totalWithOptionCents), _int(est.topCents), toCents(est.grandTotal)]
-      .concat(Object.keys(p).map(function (k) { return toCents(p[k]); }), Object.keys(b).map(function (k) { return toCents((b[k] || {}).grandTotal); }),
-        (est.quoteOptions || []).map(function (o) { return _int(o && o.totalCents); }));
+    var q = est.quickQuote || {};
+    var all = [q.baseTotalCents, q.totalWithOptionCents, est.topCents].concat((est.quoteOptions || []).map(function (o) { return (o || {}).totalCents; })).map(_int)
+      .concat([est.grandTotal].concat(Object.values(est.prices || {}), Object.values((est.tierRows || {}).tiers || {}).map(function (t) { return (t || {}).grandTotal; })).map(toCents));
     return Math.max.apply(null, all) + Math.round(_int(est.optionalCents) * (1 + (Number(est.taxRate) || 0)));
   }
   // Does this saved estimate still wait for its sales tax? It is marked when it
@@ -886,19 +885,14 @@
   function signLater(est, lead, cfg) {
     if (!est || est.signedPrice) return '';
     var p = est.depositPlan || {};
-    return est.taxToConfirm === true || p.addressHold || fromEstimate(est, { lead: lead || null, config: cfg }).addressHold ? SIGN_LATER : '';
+    return p.signHold || fromEstimate(est, { lead: lead || null, config: cfg }).signHold ? SIGN_LATER : '';
   }
-  function _addressPlan(base, problem, input) {
+  // Rep-only: what is wrong, what it stops and how to fix it.
+  function _addressNote(base, problem, input) {
+    if (problem === 'tax') return TAX_SAVE_AGAIN;
     var none = problem === 'none';
-    var plan = _plan(Object.assign({}, base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
-      label: 'Payment terms', valueText: 'Added once we confirm the property address',
-      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [],
-      repNote: problem === 'tax' ? TAX_SAVE_AGAIN
-        : (base.totalCents > config(input.config).OH_CAP_MIN_CENTS ? 'This job is over ' : 'This estimate offers a price over ') + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address' +
-          (none ? ' has no state' : ', state and ZIP don’t agree on the state') + ', so no payment terms print. ' +
-          (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.' }));
-    plan.addressHold = true;
-    return plan;
+    return 'This estimate offers a price over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address' + (none ? ' has no state' : ', state and ZIP don’t agree on the state') +
+      ', so ' + (base.kyHold ? 'nothing can be signed yet. ' : 'no payment terms print. ') + (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.';
   }
 
   /**
@@ -912,10 +906,21 @@
     input = input || {};
     var base = _computeBase(input);
     // Without its tax a price can fall under the threshold: it is still held.
-    var problem = base.kyHold ? '' : input.taxToConfirm !== true ? _addressProblem(input, Math.max(base.totalCents, input.topCents || 0))
+    var problem = input.taxToConfirm !== true ? _addressProblem(input, Math.max(base.totalCents, input.topCents || 0))
       : _addressProblem(input, Infinity) || 'tax';
-    if (problem) return _addressPlan(base, problem, input);
-    return _cashDates(_ohioAdjust(base, input), input);
+    var note = problem && _addressNote(base, problem, input);
+    if (!note) return _cashDates(_ohioAdjust(base, input), input);
+    // signHold: why nothing is signed yet. A Kentucky insurance job keeps its own
+    // terms, $0 at signing, and still waits (Joe, 2026-12-31).
+    if (base.kyHold) base.repNote = note + ' ' + base.repNote;
+    else {
+      base = _plan(Object.assign(base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
+        label: 'Payment terms', valueText: 'Added once we confirm the property address',
+        summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], repNote: note }));
+      base.addressHold = true;
+    }
+    base.signHold = note;
+    return base;
   }
 
   // NBD's cash deposit is due before work begins, as both its agreements say

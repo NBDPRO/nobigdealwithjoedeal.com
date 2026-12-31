@@ -694,7 +694,7 @@
   // No signature lines while the price or its terms wait for the address (deposit-rule.js signLater).
   function _signLater(estimate) {
     const R = window.NBDDepositRule, p = estimate.depositPlan;
-    return R && R.signLater && (estimate.taxToConfirm === true || (p && p.addressHold)) ? R.signLater(estimate) : '';
+    return R && R.signLater && (estimate.taxToConfirm === true || (p && p.signHold)) ? R.signLater(estimate) : '';
   }
   function _beforeTax(estimate) { return estimate.taxToConfirm === true ? ' BEFORE SALES TAX' : ''; }
 

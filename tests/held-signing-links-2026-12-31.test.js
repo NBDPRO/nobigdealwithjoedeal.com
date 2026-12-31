@@ -29,6 +29,7 @@ const PACKET = KyLaw.cancelPacketHtml({ transactionDate: new Date(), sellerName:
 const HTML = '<html><head></head><body><p>Contract for the roof at 1 Test St, long enough to be a document.</p><div data-nbd-sig="homeowner" data-required="true"><canvas></canvas></div>' + PACKET + '</body></html>';
 const SIGNED = HTML.replace('<div data-nbd-sig="homeowner" data-required="true"><canvas></canvas>', '<div data-nbd-sig="homeowner" data-required="true" data-nbd-sig-finalized="1"><img src="' + PNG + '">');
 const file = `documents/${REP}/${LEAD}/doc1.html`;
+const KYMIX = '1 Test St, Florence, KY 45202';
 const HELD = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
 
 function world(o) {
@@ -87,6 +88,16 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
     ok(type + ': held, opened or signed', held(await openLink()) && held(await signLink()));
     ok('…and no new link goes out', /no payment terms print/.test(await makeLink()), await makeLink());
   }
+  for (const [why, over] of [['an insurance estimate, mixed address', { addr: KYMIX, est: { mode: 'insurance' } }], ['an insurance estimate, no state', { addr: NONE, est: { mode: 'insurance' } }],
+    ['$20,000 with a $30,000 package', { addr: KYMIX, est: { mode: 'insurance', grandTotal: 20000, prices: { good: 20000, best: 30000 } } }]]) {
+    for (const type of ['contract', 'payment_agreement', 'work_authorization']) {
+      world(Object.assign({ docType: type }, over));
+      ok(why + ': no ' + type + ' is opened, signed or sent', held(await openLink()) && held(await signLink()) && /nothing can be signed yet/.test(await makeLink()), await makeLink());
+    }
+    ok('…nor on the e-sign link', held(await openEnv()) && await signEnv() === 'terms_held');
+  }
+  world({ addr: '1 Test St, Florence, KY 41042', est: { mode: 'insurance' } });
+  ok('CONTROL: a Kentucky insurance job with a clear address still signs', (await openLink()).statusCode === 200 && await signEnv() === 'signed');
   world({ addr: MIXED, docType: 'certificate_of_completion' });
   ok('CONTROL: a completion certificate is not held', (await openLink()).statusCode === 200);
   world({ addr: MIXED, docType: 'payment_agreement', est: { signatureStatus: 'signed', signedAt: ts(-DAY) } });
@@ -120,6 +131,8 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   const bad = load({ grandTotal: 30000, mode: 'cash', addr: MIXED }, { address: MIXED }), good = load({ grandTotal: 30000, mode: 'cash', addr: OH }, { address: OH });
   const h = await bad('contract');
   ok('held: it opens to read, with no pad to save and no link to send', /no payment terms print/.test(h.held) && !h.opts.onPersistFinalized && !h.opts.onSendForSignature && !h.opts.onSave, h);
+  const k = await load({ grandTotal: 30000, mode: 'insurance', addr: KYMIX }, { address: KYMIX })('contract');
+  ok('so does an insurance job that may be in Kentucky', /nothing can be signed yet/.test(k.held) && !k.opts.onPersistFinalized, k);
   const c = await bad('certificate_of_completion'), g = await good('contract');
   ok('CONTROL: a completion certificate, and a contract with a clear address, sign as before', !c.held && !!c.opts.onPersistFinalized && !g.held && !!g.opts.onPersistFinalized);
 

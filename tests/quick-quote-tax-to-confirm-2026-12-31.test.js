@@ -65,6 +65,16 @@ t.section('What the customer reads');
   const mail = QQ.buildEmail(bad, null);
   ok('the email does not ask for a signature', /nothing to sign yet/.test(mail.text) && !/To accept, sign/.test(mail.text) && /To accept, sign the acceptance section/.test(QQ.buildEmail(good, null).text), mail.text);
   ok('nor does a quote with no state on file, or with sales tax off', [m(lead('1 Test St')), m(MIXED[0], { taxOn: false })].every((x) => /nothing to sign yet/.test(QQ.renderHtml(x)) && !/Customer signature/.test(QQ.renderHtml(x))));
+  // Lincoln, 2026-12-31: a job that may be Kentucky insurance keeps its $0 terms, and is not signed either.
+  const PAID = /Nothing is due at signing, and no payment is due before your cancellation period ends\. The balance is due at completion\./;
+  for (const [name, l] of [['mixed', MIXED[2]], ['no state', lead('1 Test St')]]) for (const taxOn of [false, true]) {
+    const x = Object.assign(q(l, { taxOn, kyInsurance: true, insurance: true })), jobs = Object.assign({}, x, { paper: { jobs: [{ name: 'New roof', text: 'Tear off and replace.' }] } });
+    jobs.paper.key = QQ.paperKey(jobs);
+    const both = [QQ.buildModel(x), QQ.buildModel(jobs)], post = QQ.buildEmail(both[0], null).text;
+    ok('possible Kentucky insurance, ' + name + ', tax ' + (taxOn ? 'on' : 'off') + ': its terms, and nothing to sign on either layout or in the email', !!both[1].paper && both.every((b) => { const h = text(QQ.renderHtml(b)); return PAID.test(h) && /nothing to sign yet/.test(h) && !/I accept|Customer signature|Tick the box/.test(h); })
+      && /nothing to sign yet/.test(post) && !/To accept, sign/.test(post) && /\$25,000 and its address/.test(both[0].terms.warning), [text(QQ.renderHtml(both[0])), post, both[0].terms.warning]);
+  }
+  ok('…with a clear Kentucky address it is signed as before', /Customer signature/.test(QQ.renderHtml(m(lead(KY), { taxOn: false, kyInsurance: true, insurance: true }))) && m(lead(KY), { taxOn: false, kyInsurance: true, insurance: true }).terms.warning === '');
   ok('the email', /The total before sales tax is \$30,000\.00, or \$31,000\.00 with the option\. Sales tax is to be confirmed once the address is fixed\. It is good through /.test(mail.text) && !GUESS.test(mail.text + mail.html), mail.text);
   ok('…as before when the address is clear', /The total is \$32,100\.00, or \$33,170\.00 with the option\. It is good through /.test(QQ.buildEmail(good, null).text));
   ok('the new words pass the wording check', QQ.scanForbidden(NOTE + ' Total before sales tax').length === 0);
@@ -97,11 +107,18 @@ t.section('No contract, signature or invoice from it');
   const why = (rec, l) => noTermsReason(rec, l, Math.round(rec.grandTotal * 100)), over = (rec, l) => holdOver({ est: rec, lead: l, room: {} });
   const KYI = { jobType: 'insurance', claimNumber: 'C1', insCarrier: 'Sample Mutual' };
   const ins = lead(KY, Object.assign({ state: 'OH' }, KYI)), insRec = QQ.toEstimateRecord(m(ins, { kyInsurance: true, insurance: true }));
-  ok('a possible Kentucky insurance quote: no contract and no deal page signature', why(insRec, ins) === DR.TAX_SAVE_AGAIN && over(insRec, ins) === 1, [why(insRec, ins), over(insRec, ins)]);
+  ok('a possible Kentucky insurance quote: no contract and no deal page signature', /nothing can be signed yet/.test(why(insRec, ins)) && over(insRec, ins) === 1, [why(insRec, ins), over(insRec, ins)]);
   const old = Object.assign({}, insRec, { taxToConfirm: undefined, taxAmount: 2100, grandTotal: 32100 }); delete old.taxToConfirm;
-  ok('…also one saved before the mark', why(old, ins) === DR.TAX_SAVE_AGAIN && over(old, ins) === 1);
+  ok('…also one saved before the mark', /nothing can be signed yet/.test(why(old, ins)) && over(old, ins) === 1);
   const fixed = lead(KY, KYI);
   ok('…until it is saved again, then it goes', why(insRec, fixed) === DR.TAX_SAVE_AGAIN && why(QQ.toEstimateRecord(m(fixed, { kyInsurance: true, insurance: true })), fixed) === '');
+  // Lincoln, 2026-12-31: tax is off by default, so these were never marked and could still be signed.
+  for (const [name, more] of [['$30,000', {}], ['$20,000 with an $8,000 option', { lines: [{ text: 'New roof', price: '20000' }], options: [{ text: 'Gutters', price: '8000' }] }]]) {
+    for (const l of [lead(KY, Object.assign({ state: 'OH' }, KYI)), lead('1 Test St', KYI)]) {
+      const rec = QQ.toEstimateRecord(m(l, Object.assign({ taxOn: false, kyInsurance: true, insurance: true }, more)));
+      ok('the same with sales tax off, ' + name + ', ' + (l.state ? 'mixed' : 'no state'), rec.taxToConfirm !== true && /nothing can be signed yet/.test(why(rec, l)) && over(rec, l) > 0 && why(rec, fixed) === '' && over(rec, fixed) === null, [why(rec, l), over(rec, l), why(rec, fixed)]);
+    }
+  }
   // $20,000 with an $8,000 option: the option puts the quote over, so it prints no terms.
   const small = { lines: [{ text: 'New roof', price: '20000' }], options: [{ text: 'Gutters', price: '8000' }] };
   for (const [name, more] of [['tax on', {}], ['tax off', { taxOn: false }]]) {

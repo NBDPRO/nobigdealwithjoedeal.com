@@ -175,9 +175,25 @@ t.section('Nothing to sign on any paper until then');
     const bad = body(pdfOf(live(MIXED, over))), good = body(pdfOf(live(OH, over)));
     ok('the downloaded PDF ' + why, bad.includes(LATER) && !/By signing below|Homeowner Signature/.test(bad) && /By signing below/.test(good) && !good.includes(LATER));
   }
+  // Lincoln, 2026-12-31: an insurance estimate charges no sales tax, so it was never marked and kept its signature lines.
+  const KY_TERMS = /Nothing is due at signing/, KYMIX = '1 Test St, Florence, KY 45202', KYOK = '1 Test St, Florence, KY 41042';
+  const ins = (addr) => live(addr, { mode: 'insurance', priceMode: 'line-item', raw: 4000 });
+  for (const [why, addr] of [['a mixed address', KYMIX], ['no state', NONE]]) {
+    const e = ins(addr);
+    ok('(an insurance estimate over $25,000, untaxed, ' + why + ')', e.total > 25000 && !e.taxToConfirm && e.depositPlan.rule === 'insurance-ky' && e.depositPlan.depositCents === 0 && /nothing can be signed yet/.test(e.depositPlan.signHold), [e.total, e.depositPlan]);
+    for (const f of ['formatRetailQuote', 'formatSingleQuote', 'formatInsuranceScope']) {
+      const bad = body(FIN[f](ins(addr), meta).html), good = body(FIN[f](ins(KYOK), meta).html);
+      ok(f + ': insurance, ' + why + ': its terms stay and its signature lines go', bad.includes(LATER) && !LINE.test(bad) && KY_TERMS.test(bad) === KY_TERMS.test(good) && LINE.test(good) && !good.includes(LATER), words(bad).slice(-900));
+    }
+    const bad = body(pdfOf(ins(addr))), good = body(pdfOf(ins(KYOK)));
+    ok('the downloaded PDF: the same', bad.includes(LATER) && KY_TERMS.test(bad) && !/By signing below|Homeowner Signature/.test(bad) && /By signing below/.test(good) && !good.includes(LATER));
+  }
   const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js'));
   const draw = (doc) => { const p = new jsPDF('p', 'mm', 'letter'); require(path.join(JS, 'customer-estimate-pdf.js')).draw(p, doc, { lead: { firstName: 'Pat' }, brand: { legalName: 'No Big Deal Home Solutions', contact: {} }, rows: CER, quickQuote: QQ, depositRule: DR, jobs: [] }); return Buffer.from(p.output('arraybuffer')).toString('latin1'); };
   ok('the estimate list\'s PDF', /nothing to sign yet/.test(draw(HELD)) && !/By signing below|Homeowner signature/.test(draw(HELD)) && /Homeowner signature/.test(draw(GOOD)));
+  { const doc = (ins(KYMIX), save()), fine = (ins(KYOK), save());
+    ok('…an insurance one too', /nothing to sign yet/.test(draw(doc)) && !/By signing below|Homeowner signature/.test(draw(doc)) && /Homeowner signature/.test(draw(fine)));
+    ok('…and nothing made from it is signed', /nothing can be signed yet/.test(VIEW.noTermsReason(doc, {}, cents(doc.grandTotal))) && HOLD.holdOver({ est: doc, lead: {}, room: {} }) > 0 && VIEW.noTermsReason(fine, {}, cents(fine.grandTotal)) === '' && HOLD.holdOver({ est: fine, lead: {}, room: {} }) === null); }
   const gen = page(['estimate-config', 'ky-insurance-law', 'deposit-rule', 'customer-estimate-rows', 'document-generator', 'document-generator-templates', 'document-generator-library']).NBDDocGen;
   const prop = (o) => body(gen.renderProposal(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, totalPrice: '$30,000.00' }, o))), opts = (o) => body(gen.renderProposalOptions(Object.assign({ homeownerName: 'Pat Sample', address: MIXED, tierPrices: { good: 24000, better: 30000 } }, o)));
   const held = { taxNote: CER.taxNote(HELD), signLater: LATER };
@@ -189,7 +205,7 @@ t.section('Nothing is signed or billed at a price with no tax');
 {
   const lead = { address: OH };
   ok('no contract to sign, even once the address is corrected, until it is saved again', /open the estimate and save it again/.test(VIEW.noTermsReason(Object.assign({}, HELD, { addr: OH }), lead, cents(HELD.grandTotal))) && /don’t agree|has no state/.test(VIEW.noTermsReason(HELD, lead, cents(HELD.grandTotal))) && VIEW.noTermsReason(GOOD, lead, cents(GOOD.grandTotal)) === '');
-  ok('…on a possible Kentucky insurance job too', /save it again/.test(VIEW.noTermsReason(HELD, { address: '1 Test St, Florence, KY 41042', claimNumber: 'TEST-1' }, cents(HELD.grandTotal))));
+  ok('…on a possible Kentucky insurance job too', /(save it|save the estimate) again/.test(VIEW.noTermsReason(HELD, { address: '1 Test St, Florence, KY 41042', claimNumber: 'TEST-1' }, cents(HELD.grandTotal))));
   ok('a deal page: no package on it, whatever its price', HOLD.holdOver({ est: HELD, lead, room: {} }) === 1 && HOLD.holdOver({ lead, room: { address: OH, depositBasis: { taxToConfirm: true } } }) === 1);
   ok('…nor on the old page once the estimate is right', HOLD.holdOver({ est: GOOD, lead, room: { address: OH }, taxWaiting: true }) === 1 && HOLD.holdOver({ est: GOOD, lead, room: { address: OH } }) === null);
   const plan = DR.fromEstimate(HELD, { lead });
