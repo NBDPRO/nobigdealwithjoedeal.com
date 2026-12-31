@@ -51,12 +51,14 @@ function made(w, address, county, more) {
   Object.assign(st.measurements, { rawSqft: 3000, pitch: 6 });
   return doc(w);
 }
-function reopen(w, saved, address) {
+function reopen(w, saved, address, lead) {
   w._estimates = [Object.assign({ id: 'e1' }, clone(saved), { addr: address })];
+  if (lead) { w._estimates[0].leadId = 'L1'; w._leads = [Object.assign({ id: 'L1' }, lead)]; }
   w.EstimateV2UI._test.rehydrateFromSaved('e1');
   const st = w.EstimateV2UI.getState(); st.customer = Object.assign({}, st.customer, { address });
   return doc(w);
 }
+const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer = Object.assign({}, st.customer, { address }); st._reopenedClean = false; return doc(w); };
 {
   const held = made(boot(true), MIXED, 'hamilton-oh'), plain = made(boot(true), OH, 'hamilton-oh');
   ok('(the made-up job is held with a mixed address, and at the county rate with a clear one)', held.taxToConfirm === true && held.tax === 0 && plain.taxToConfirm !== true && plain.taxRate === 0.09, [held.taxToConfirm, held.tax, plain.taxRate]);
@@ -69,6 +71,29 @@ function reopen(w, saved, address) {
   ok('a rate the company typed for the state comes first', reopen(boot(true, { OH: 0.05 }), held, OH).taxRate === 0.05);
   const li = made(boot(true), MIXED, 'hamilton-oh', { mode: 'line-item', scope: [{ code: 'RFG 240-GAF-HDZ', overrides: { qty: 120 } }] });
   ok('a line by line estimate as well', li.taxToConfirm === true && reopen(boot(true), li, OH).taxRate === 0.065, li.grandTotal);
+}
+{
+  // Lincoln, 2026-12-31: the state that releases the hold is the state whose rate is charged.
+  for (const rates of [null, { OH: 0.065, KY: 0.06 }]) {
+    const who = rates ? 'company state rates on: ' : 'company state rates off: ';
+    const held = made(boot(true, rates), NONE, 'hamilton-oh', { leadId: null }), heldKy = made(boot(true, rates), NONE, 'kenton-ky');
+    ok(who + '(held with no state, a county picked)', held.taxToConfirm === true && heldKy.taxToConfirm === true && held.heldTax === true);
+    const ky = reopen(boot(true, rates), held, NONE, { address: KY, state: 'KY', zip: '41011' }), oh = reopen(boot(true, rates), heldKy, NONE, { address: OH, state: 'OH', zip: '45150' });
+    ok(who + 'the customer record\'s Kentucky beats the Ohio county still picked, and the other way round', ky.taxRate === 0.06 && ky.taxToConfirm === false && oh.taxRate === 0.065 && oh.taxToConfirm === false, [ky.taxRate, oh.taxRate]);
+    ok(who + 'another state is not ours to tax: still held', reopen(boot(true, rates), held, IN).taxToConfirm === true && reopen(boot(true, rates), held, IN).tax === 0);
+    const w = boot(true, rates), first = reopen(w, held, OH);
+    ok(who + 'corrected, it stays marked', first.taxToConfirm === false && first.heldTax === true && first.taxRate === 0.065);
+    const again = boot(true, rates); reopen(again, first, OH);
+    const moved = edit(again, KY);
+    ok(who + 'corrected to Ohio, saved, then changed to Kentucky: 6%, and its totals follow', moved.taxRate === 0.06 && Math.round(moved.tax * 100) === Math.round(moved.subtotal * 6) && moved.heldTax === true, [moved.taxRate, moved.tax]);
+    ok(who + 'then back to an address with no clear state: held again', edit(again, MIXED).taxToConfirm === true && edit(again, OH).taxRate === 0.065);
+    const signed = boot(true, rates); ok(who + 'opened and not changed, it keeps what was saved', reopen(signed, first, OH).grandTotal === first.grandTotal);
+    const gone = boot(true, rates); delete gone.NBDHeldTax;
+    const down = reopen(gone, held, OH);
+    ok(who + 'if the rate file did not load, it stays held and is saved held', down.taxToConfirm === true && down.tax === 0 && down.heldTax === true, [down.taxToConfirm, down.taxRate]);
+  }
+  const held = made(boot(true), MIXED, 'hamilton-oh');
+  ok('a name that was only the old address follows the correction, and a typed one stays', held.name === MIXED && (() => { const w = boot(true); w._estimates = [Object.assign({ id: 'e1' }, clone(held), { addr: MIXED })]; w.EstimateV2UI._test.rehydrateFromSaved('e1'); return edit(w, OH).name; })() === OH && reopen(boot(true), Object.assign({}, held, { name: 'Back roof' }), OH).name === 'Back roof', held.name);
 }
 {
   const plain = made(boot(true), OH, 'hamilton-oh'), w = boot(true); reopen(w, plain, OH); w.EstimateV2UI.getState()._reopenedClean = false;
@@ -114,5 +139,24 @@ function reopen(w, saved, address) {
   loader = async () => { throw new Error('offline'); };
   const down = await open(OH);
   ok('if the rate can not load, the quote does not open at the old rate', !down.box, down.text());
+  // The real loader answers the same way when a file does not load (script-loader.js el.onerror).
+  const SL = fs.readFileSync(path.join(JS, 'script-loader.js'), 'utf8');
+  ok('(the loader resolves on an error)', /el\.onerror = \(\) => \{[\s\S]{0,900}?resolve\(\);\s*\};/.test(SL));
+  loader = async () => {};
+  const quiet = await open(OH), marked = await open(OH, { taxToConfirm: false, heldTax: 'OH' });
+  ok('a file that quietly did not load stops it too, corrected before or not', !quiet.box && !marked.box);
+  const other = await open(OH, null, 'someOtherCompany');
+  ok('...but never another company\'s quote', other.box.value === '7');
+  loader = null;
+
+  t.section('A Quick Quote corrected before');
+  const q = { taxToConfirm: false, heldTax: 'OH', quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: true, taxPct: 6.5 } };
+  const same = await open(OH, q), moved = await open(KY, q), typed = await open(OH, Object.assign({}, q, { quickQuote: Object.assign({}, q.quickQuote, { taxPct: 5 }) }));
+  ok('its state changed: the new state\'s rate', moved.box.value === '6' && /\(6%\)\$1,800\.00/.test(moved.text()), moved.text());
+  ok('its state did not: the saved rate, also one the rep typed', same.box.value === '6.5' && typed.box.value === '5');
+  const lost = await open(IN, q), small = await open(NONE, Object.assign({}, q, { quickQuote: Object.assign({}, q.quickQuote, { lines: [{ text: 'New roof', cents: 900000 }] }) }));
+  ok('no Ohio or Kentucky address: held, whatever the price', /to be confirmed/.test(lost.text()) && /to be confirmed/.test(small.text()), [lost.text(), small.text()]);
+  const S = fs.readFileSync(path.join(JS, 'quick-quote.js'), 'utf8');
+  ok('the mark is saved with NBD\'s quote, with its state', /if \(isNbd\(\) && \(s\.taxHeld \|\| rec\.taxToConfirm === true\)\) rec\.heldTax = s\.heldState \|\| true;/.test(S) && 'heldTax' in QQ.updatePatch({ heldTax: 'OH', quickQuote: {} }, ''));
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

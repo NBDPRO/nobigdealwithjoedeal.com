@@ -123,7 +123,7 @@
     return {
       lines: rows(qq.lines).concat(blankRows(1)),
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
-      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && rec.taxToConfirm === true,
+      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && (rec.taxToConfirm === true || !!rec.heldTax), heldState: (rec && typeof rec.heldTax === 'string' && rec.heldTax) || '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
       intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
@@ -144,19 +144,23 @@
     return p && typeof window._brand === 'function' ? Object.assign({}, p, { brand: window._brand() }) : p;
   }
 
-  // NBD's quote saved with its tax to be confirmed: once the address is clear, the
-  // state's rate goes in the tax box (held-tax.js). The rep can change it.
+  // NBD's quote saved at some time with its tax to be confirmed (heldTax on the saved quote,
+  // for good): each time its address comes to a clear state, that state's rate goes in the
+  // tax box (held-tax.js), and the rep can change it. With no such state the tax is held.
   function correctHeldTax(s) {
-    var H = window.NBDHeldTax, key = tenantKey();
-    if (!s.taxHeld || !s.taxOn || (key && key !== QQ.NBD_OWNER_UID) || !H) return;
-    var now = H.rateFor(QQ.customerFromLead(s.lead).address, s.lead);
-    if (now) { s.taxPct = String(Math.round(now.rate * 100000) / 1000); s.taxHeld = false; if ($('qqTaxPct')) $('qqTaxPct').value = s.taxPct; }
+    var H = window.NBDHeldTax;
+    if (!s.taxHeld || !s.taxOn || !isNbd()) return false;
+    var now = H ? H.rateFor(QQ.customerFromLead(s.lead).address, s.lead) : null;
+    if (now && now.state !== s.heldState) { s.taxPct = String(Math.round(now.rate * 100000) / 1000); s.heldState = now.state; if ($('qqTaxPct')) $('qqTaxPct').value = s.taxPct; }
+    return !now;
   }
+  function isNbd() { var key = tenantKey(); return !key || key === QQ.NBD_OWNER_UID; }
 
   function inputForModel() {
     var s = state;
-    correctHeldTax(s);
+    var wait = correctHeldTax(s);
     return Object.assign({
+      taxToConfirm: wait,
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
       termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky, insurance: s.ins,
@@ -285,7 +289,7 @@
     taxPct.value = s.taxPct;
     taxPct.hidden = !s.taxOn;
     taxBox.addEventListener('change', function () { s.taxOn = taxBox.checked; taxPct.hidden = !s.taxOn; refresh(); });
-    taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; s.taxHeld = false; refresh(); });
+    taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; refresh(); });
     taxRow.appendChild(taxBox); taxRow.appendChild(taxLbl); taxRow.appendChild(taxPct);
     body.appendChild(taxRow);
 
@@ -451,6 +455,7 @@
       var ids = Object.keys(s.photos);
       var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
       rec.leadId = window._customerId || null;
+      if (isNbd() && (s.taxHeld || rec.taxToConfirm === true)) rec.heldTax = s.heldState || true;
       rec.updatedAt = window.serverTimestamp();
       var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
@@ -630,7 +635,10 @@
     var kind, who = window._customerId;
     try {
       kind = await kindFor(lead);
-      if (rec && rec.taxToConfirm === true && !window.NBDHeldTax && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/held-tax.js?v=1');
+      if (rec && (rec.taxToConfirm === true || rec.heldTax) && !window.NBDHeldTax && window.ScriptLoader && isNbd()) {
+        await window.ScriptLoader.load('/pro/js/held-tax.js?v=1');
+        if (!window.NBDHeldTax) throw new Error('held-tax.js');   // the loader answers the same when a file does not load
+      }
     } catch (e) {
       if (!kind) throw e;
       toast('Quick Quote did not load. Refresh the page.', 'error');   // never at the old rate

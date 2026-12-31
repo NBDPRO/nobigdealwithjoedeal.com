@@ -3722,14 +3722,20 @@
   // stateTaxFor), or null = by county. One saved by county (null) stays by county.
   function _stateTax(st) {
     const saved = ((st && st.measurements) || {}).stateTax, B = window.EstimateBuilderV2;
-    const held = ((st && st.measurements) || {}).taxHeld === true;
-    if ((saved === null && !held) || !B || typeof B.stateTaxFor !== 'function') return null;
-    const address = ((st && st.customer) || {}).address, own = B.stateTaxFor(address, st && st.county, saved);
-    if (own || !held) return own;
-    // Saved with its tax to be confirmed, and the address is clear now (held-tax.js).
-    const H = window.NBDHeldTax, T = window.NBDTenantRules;
-    const now = T && T.isPlatformTenant && T.isPlatformTenant() && H ? H.rateFor(address, _linkedLeadForDeposit()) : null;
-    return now ? { state: now.state, rate: B.stateTaxRates()[now.state] != null ? B.stateTaxRates()[now.state] : now.rate } : null;
+    const address = ((st && st.customer) || {}).address;
+    if (_onceHeld(st)) {
+      const now = window.NBDHeldTax ? window.NBDHeldTax.rateFor(address, _linkedLeadForDeposit()) : null, own = now && B && B.stateTaxRates ? B.stateTaxRates()[now.state] : null;
+      return !now ? null : { state: now.state, rate: saved && saved.state === now.state ? Number(saved.rate) : own != null ? own : now.rate };
+    }
+    if (saved === null || !B || typeof B.stateTaxFor !== 'function') return null;
+    return B.stateTaxFor(address, st && st.county, saved);
+  }
+  // NBD's, and saved at some time with its tax to be confirmed (heldTax on the saved
+  // estimate, for good). Its tax is the state's flat rate (held-tax.js), by the address on
+  // it or the customer record's, never the county's. No state, or that file missing = held.
+  function _onceHeld(st) {
+    const T = window.NBDTenantRules;
+    return ((st && st.measurements) || {}).taxHeld === true && !!(T && T.isPlatformTenant && T.isPlatformTenant());
   }
 
   // Chimney and skylight flashing charged for each one? The saved estimate's own
@@ -4341,7 +4347,7 @@
   let _taxHold = null;
   function getCurrentEstimate() {
     const est = _priceEstimate();
-    if (!est || !(Number(est.tax) > 0) || !(_taxHold === null ? _taxWaits(est) : _taxHold)) return est;
+    if (!est || !(Number(est.tax) > 0) || !((_onceHeld(state) && !_stateTax(state)) || (_taxHold === null ? _taxWaits(est) : _taxHold))) return est;
     state.noSalesTax = true;
     try { return _stampDeposit(Object.assign(_withTaxHold({ taxToConfirm: true }, _priceEstimate), { taxToConfirm: true })); } finally { state.noSalesTax = false; }
   }
@@ -4990,7 +4996,7 @@
       bigHaul:         doc.bigHaul === true,
       flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
-      taxHeld:         doc.taxToConfirm === true,
+      taxHeld:         doc.taxToConfirm === true || doc.heldTax === true,
       // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
       stateTax:        doc.stateTax && doc.stateTax.state === '' ? undefined
         : doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
@@ -5737,7 +5743,7 @@
         _stateTaxOn() && state.measurements.stateTax !== null && !_stateTax(state) ? '. ⚠ Put the job\'s state in the address: sales tax goes by state' : ''}`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
-        : '<br>Tax: <strong>' + (estimate.taxToConfirm === true ? 'To be confirmed</strong>, the address has no clear state' : 'Insurance mode (no tax)</strong>');
+        : '<br>Tax: <strong>' + (estimate.taxToConfirm === true ? 'To be confirmed</strong>, ' + (_onceHeld(state) && !window.NBDHeldTax ? 'the tax rate did not load. Refresh the page' : 'the address has no clear state') : 'Insurance mode (no tax)</strong>');
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
     const ivBtn = document.querySelector ? document.querySelector('[data-action="finalize"][data-arg="internal-view"]') : null;
@@ -7919,6 +7925,7 @@
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
       taxToConfirm:      estimate.taxToConfirm === true,
+      ...(estimate.taxToConfirm === true || state.measurements.taxHeld === true ? { heldTax: true } : {}),   // for good: _onceHeld
       ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
@@ -8195,7 +8202,8 @@
           policyNumber: doc.claim.policyNumber || '',
         }
       : { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
-    state.estimateName = doc.name || '';
+    // A held one named only by its address takes the corrected address as its name.
+    state.estimateName = (doc.taxToConfirm === true || doc.heldTax === true) && doc.name === doc.addr ? '' : doc.name || '';
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
