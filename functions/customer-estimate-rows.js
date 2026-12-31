@@ -757,27 +757,18 @@
   // "remove existing GAF shingles" as GAF (Lincoln, 2026-12-31).
   const MAKER_SHINGLE = /^RFG (240|ARM|CAM2|GS|SL|BK|PRES|GM)-(GAF|TAMKO|OC|CT|ATL|MAL|IKO)\b/;
   const ANY_SHINGLE = /^RFG\s*(240|ARM|3T|CAM|GS\b|SL\b|BK\b|PRES|GM\b)/;
-  const CATALOG_LINE = /^(RFG|GTR|FSC|SFT|LAB|DSP|MAT|PRM|INT|LND|EMR|EQP|CUP|SPC|WAR|JT) \S|^SVC MEASURE-RPT$/;
-  const ROOF_PART_LINE = /^(RFG|LAB|DSP|PRM|EMR|EQP|CUP|SPC|WAR) /;   // these speak of shingles and roofs as a matter of course
-  // A line that may put on shingles without saying whose: no maker's code on a shingle, a line somebody typed, or
-  // another trade's line with a roof written into it.
-  function mayBeUnnamedShingle(code, words) {
-    if (MAKER_SHINGLE.test(code)) return false;
-    return ANY_SHINGLE.test(code) || !CATALOG_LINE.test(code) || (!ROOF_PART_LINE.test(code) && /shingle|\bre-?roof|\broof\b/i.test(words));
-  }
+  const ROOF_LINE = /^(RFG|LAB|DSP|PRM|EMR|EQP|CUP|SPC|WAR) \S/;   // these speak of shingles and roofs as a matter of course
+  const TRADE_LINE = /^(GTR|FSC|SFT|MAT|INT|LND|JT) \S|^SVC MEASURE-RPT$/;   // these don't: a roof written into one is a roof
   function economyPaperHold(est) {
     if (!est || isOtherCompany()) return '';
-    const lines = [].concat(est.rows || [], est.lineItems || []).filter(Boolean).map(function (l) {
-      return { code: String(l.code || '').trim().toUpperCase(), words: [l.desc, l.name, l.description].join(' ') };
-    });
-    if (lines.some(function (l) { return l.code === 'RFG 240-ARCH' || /shingles selected by the contractor/i.test(l.words); })) return ECONOMY_HOLD_TEXT;
-    const paper = est.quickQuote && est.quickQuote.paper;   // a Quick Quote made from a template keeps its package here
-    if (!/^\s*economy\b/i.test(String(est.tier || est.selectedTier || est.tierName || (paper && paper.tier) || ''))) return '';
-    // An Economy quote goes out only as a repair, or with every shingle on it named by its maker's code.
-    // A gutter, siding or metal job from a template saves no package, so it never reaches this.
-    const w = estimateWarranty(est);
-    if (w && w.kind === 'repair') return '';
-    return lines.some(function (l) { return MAKER_SHINGLE.test(l.code); }) && !lines.some(function (l) { return mayBeUnnamedShingle(l.code, l.words); }) ? '' : ECONOMY_HOLD_TEXT;
+    const lines = [].concat(est.rows || [], est.lineItems || []).filter(Boolean).map((l) => [String(l.code || '').trim().toUpperCase(), [l.desc, l.name, l.description].join(' ')]);
+    if (lines.some(([code, words]) => code === 'RFG 240-ARCH' || /shingles selected by the contractor/i.test(words))) return ECONOMY_HOLD_TEXT;
+    // A Quick Quote made from a template keeps its package on its paper.
+    // A gutter, siding or metal job from a template saves no package, so it is never held.
+    if (!/^\s*economy\b/i.test(est.tier || est.selectedTier || est.tierName || est.quickQuote?.paper?.tier || '') || estimateWarranty(est)?.kind === 'repair') return '';
+    // Economy goes out with every shingle named by its maker's code: no unnamed shingle, no line somebody typed.
+    return lines.some(([code]) => MAKER_SHINGLE.test(code)) && lines.every(([code, words]) => MAKER_SHINGLE.test(code)
+      || (!ANY_SHINGLE.test(code) && (ROOF_LINE.test(code) || (TRADE_LINE.test(code) && !/shingle|\bre-?roof|\broof\b/i.test(words))))) ? '' : ECONOMY_HOLD_TEXT;
   }
 
   function joinNames(names) {
@@ -1159,7 +1150,7 @@
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
-    economyPaperHold: economyPaperHold,
+    economyPaperHold,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
     WARRANTY_PACKAGES: WARRANTY_PACKAGES,
     warrantyPackageOf: warrantyPackageOf,
