@@ -191,11 +191,9 @@ const META = { customer: { name: 'Test Owner', address: '1 Test St' }, estimate:
 {
   const itemized = (est) => FIN.formatEstimate(est, 'insurance-scope', META).html;
   const t = itemized(today);
-  // 2026-12-31 (J-146): the rows are for an insurance scope. A homeowner's copy carries them in the line prices.
+  // 2026-12-31 (J-146): every copy that leaves the company carries them in the line prices, an insurance scope too.
   const ins = itemized(Object.assign({}, today, { mode: 'insurance' }));
-  ok('control: an insurance scope prints the Overhead (10%) and Profit (10%) rows and the "calculated at" sentence',
-    /Overhead \(10%\)/.test(ins) && /Profit \(10%\)/.test(ins) && /Overhead and profit calculated at/.test(ins) && /Line Item Total \(before O&amp;P\)/.test(ins));
-  ok('a homeowner\'s Itemized copy of the same estimate prints none of them', !/Overhead|before O&amp;P|industry standard/.test(t) && /Line Item Total/.test(t));
+  ok('an Itemized copy prints no Overhead or Profit row and no "calculated at" sentence, for a homeowner or an insurer', [t, ins].every((h) => !/Overhead|before O&amp;P|per industry standard/.test(h) && /Line Item Total/.test(h)));
   const f = itemized(resolve({ ohpInPrices: true }));
   ok('ohpInPrices: the Itemized copy prints no Overhead / Profit rows and no "calculated at" sentence',
     !/Overhead \(/.test(f) && !/Profit \(/.test(f) && !/Overhead and profit calculated/.test(f), (f.match(/Overhead[^<]{0,40}/) || [''])[0]);

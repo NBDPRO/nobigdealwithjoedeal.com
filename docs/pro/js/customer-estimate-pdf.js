@@ -151,6 +151,17 @@
     return own || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[key] || String(est.tier || est.tierName);
   }
 
+  // NBD's written labor years by package (estimate-config.js TIER_LABOR_YEARS, which this page
+  // does not load; tests/estimate-warranty-own-words-2026-12-31.test.js pins the two together).
+  var LABOR_YEARS = { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
+  function warrantyLine(est, rows, tr) {
+    var w = rows && rows.estimateWarranty ? rows.estimateWarranty(est) : null;
+    if (w && typeof w.text === 'string') return w.text || (w.picked ? 'No workmanship warranty.' : '');
+    var years = LABOR_YEARS[String(est.tier || '').toLowerCase()], priced = est.priceMode === 'per-sq' || (w && w.kind === 'roof' && est.tierApplies === true);
+    if (!rows || !years || !priced || !tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant() !== true) return '';
+    return years + '-year workmanship warranty (' + packageLabel(est, rows, tr) + ' package).';
+  }
+
   /**
    * A Quick Quote in its own printable form (buildModel), or null for any other
    * estimate. Terms the rep typed print as typed; the default ones are worked
@@ -311,10 +322,9 @@
       y += 2;
     }
 
-    // The workmanship warranty the rep set on this estimate (2026-12-31): the sentence its
-    // quote and contract print. One nobody set prints here what it always did: nothing.
-    var war = !quote && R && R.estimateWarranty ? R.estimateWarranty(est) : null;
-    if (war && war.picked && war.text) { para('Workmanship warranty: ' + war.text, 9, [60, 60, 60], wide, LINE_H); y += 2; }
+    // The workmanship warranty its quote prints (2026-12-31): the rep's own, the job's, or the package's.
+    var warranty = quote ? '' : warrantyLine(est, R, o.tenantRules);
+    if (warranty) { para('Workmanship warranty: ' + warranty, 9, [60, 60, 60], wide, LINE_H); y += 2; }
 
     // The rest of a Quick Quote: add-ons, the job template's own note and
     // warranty line, and how it is paid.

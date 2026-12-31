@@ -157,7 +157,8 @@
     const insurance = P.isInsuranceJob(estimate, meta);
     const J = window.NBDJurisdiction, S = window.NBDEstimateScope;
     const state = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
-    const rows = plainRows(estimate, meta.measurements, state);
+    // The insurer's words for the rot repair items; the crew's sheet (build-scope.js) keeps its own.
+    const rows = plainRows(EF.claimText ? EF.claimText(estimate, meta, true) : estimate, meta.measurements, state);
     const preparedBy = est.preparedBy || (b.isNbd ? 'Joe Deal — NBD' : b.seal);
     const field = (label, v) => `<div class="field"><label>${esc(label)}</label><div class="v">${esc(v || '—')}</div></div>`;
     const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? EF.fmtDate(d) : d);

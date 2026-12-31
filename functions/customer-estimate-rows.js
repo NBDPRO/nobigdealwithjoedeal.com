@@ -833,10 +833,11 @@
     });
     return out;
   }
-  // The length the words name when the box says another one, else null.
+  // The first length the words name that is not the box's, else null. "5 years on the
+  // windows, 20 on the trim" beside a 5 is a second length (wording check, 2026-12-31).
   function warrantyConflict(years, text) {
-    const y = pickedYears(years), said = warrantyWordsYears(text);
-    return y == null || !said.length || said.indexOf(y) !== -1 ? null : said[0];
+    const y = pickedYears(years), other = warrantyWordsYears(text).filter(function (n) { return n !== y; });
+    return y == null || !other.length ? null : other[0];
   }
   function jobWarranty(est) {
     if (!est || isPerSqEstimate(est)) return null;

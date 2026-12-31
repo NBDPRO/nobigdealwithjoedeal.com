@@ -237,10 +237,10 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const itemMoney = cellTexts(item.screen, 'td.num').filter((t) => money.test(t));
     ok(label + ': Itemized copy still shows Qty, Material, Labor and Line Total for every line', ['Qty', 'Material', 'Labor', 'Line Total'].every((h) => itemHeads.includes(h)) && itemMoney.length > names.length,
       itemHeads.join(' | ') + ' / ' + itemMoney.length + ' money cells');
-    // A homeowner's cash copy carries overhead and profit in the line prices (2026-12-31); the insurer's copy keeps the two rows.
-    const said = item.screen.$('body').text, both = /Overhead \(\d+%\)/.test(said) && /Profit \(\d+%\)/.test(said);
-    ok(label + (edit ? ': Itemized copy names no overhead or profit, and prints the same total' : ': Itemized copy still shows overhead and profit, and the same total'),
-      (edit ? !/overhead|profit|O&P/i.test(said) : both) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
+    // Every copy that leaves the company carries overhead and profit in the line prices (2026-12-31), the insurer's too.
+    const said = item.screen.$('body').text;
+    ok(label + ': Itemized copy names no overhead or profit, and prints the same total',
+      !/overhead|profit|O&P/i.test(said) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
     const itemRows = item.screen.$$('tbody tr').map((tr) => tr.$$('td').map((td) => flat(td.text))).filter((tds) => tds.length === 6);
     ok(label + ': Itemized copy keeps the lines at zero, each with its 0 quantity beside it', atZero.every((l) => itemRows.some((tds) => tds[0] === l.code && /^0(\.0+)? /.test(tds[2]))),
       atZero.map((l) => (itemRows.find((tds) => tds[0] === l.code) || []).slice(0, 3).join(' / ')).join(' | '));

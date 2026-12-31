@@ -43,6 +43,8 @@ function loadFin(brand) {
     console: { log() {}, warn() {}, error() {} },
     Date, Math, JSON, Set,
   };
+  // The page always has customer-estimate-rows.js: the itemized copy puts overhead and profit in the lines with it.
+  win.NBDCustomerEstimateRows = require('../docs/pro/js/customer-estimate-rows.js');
   vm.runInNewContext(SRC, sandbox, { filename: 'estimate-finalization.js' });
   return win.EstimateFinalization;
 }
@@ -221,11 +223,12 @@ ok('insurance-scope: normal estimate has no stray Structural section', !/Structu
 // ════════════════════════════════════════════════════════════════════
 // B-8 (Jo-approved): line items priced at RETAIL so the scope reconciles.
 // A consistent mini-estimate (markup 25%) — assert the visible line totals are
-// retail, the category subtotals + grand "Line Item Total" reconcile, the O&P
-// ladder lands on Subtotal, and the OLD cost-basis line total is gone.
+// retail, the category subtotals + grand "Line Item Total" reconcile with the
+// Subtotal, and the OLD cost-basis line total is gone. Overhead and profit are in
+// the line prices (2026-12-31, J-146): no row of their own on an itemized copy.
 //   Line A (roofing): 10 SQ × $100 mat + $50 lab → retail = 1000×1.25 + 500 = 1,750
 //   Line B (labor):   10 SQ × $0 mat  + $45 lab → retail = 0 + 450 = 450
-//   Line Item Total = 2,200 ; +Overhead 220 +Profit 220 = Subtotal 2,640
+//   2,200, plus the 440 of overhead and profit by share: A 2,100, B 540 ; Line Item Total = Subtotal 2,640
 // ════════════════════════════════════════════════════════════════════
 console.log('\nESTIMATE RENDER — line items at retail, scope reconciles (B-8)');
 function reconFixture() {
@@ -255,12 +258,11 @@ function renderRecon() {
   } catch (e) { return 'RENDER_ERROR: ' + (e && e.message); }
 }
 const recon = renderRecon();
-ok('B-8: line A shows RETAIL total $1,750.00 (not cost $1,500.00)', /1,750\.00/.test(recon));
+ok('B-8: line A shows its price with overhead and profit in it, $2,100.00 (not cost $1,500.00)', /2,100\.00/.test(recon));
 ok('B-8: cost-basis line total $1,500.00 is gone', !/1,500\.00/.test(recon));
 ok('B-8: grand "Line Item Total" row present', /Line Item Total/.test(recon));
-ok('B-8: Line Item Total = $2,200.00 (= 1,750 + 450 category subtotals)', /2,200\.00/.test(recon));
-ok('B-8: Overhead $220.00 + Profit $220.00 on the ladder', (recon.match(/220\.00/g) || []).length >= 2);
-ok('B-8: Subtotal $2,640.00 = Line Item Total + O&P', /2,640\.00/.test(recon));
+ok('B-8: line B $540.00, and no Overhead or Profit row', /540\.00/.test(recon) && !/Overhead|Profit/.test(recon));
+ok('B-8: Line Item Total = Subtotal = $2,640.00', (recon.match(/2,640\.00/g) || []).length >= 2);
 ok('B-8: RCV $2,650 present (fmtMoneyBig)', /\$2,650/.test(recon));
 ok('B-8: stale "Material Cost"/"Labor Cost" aggregate rows removed', !/>Material Cost</.test(recon) && !/>Labor Cost</.test(recon));
 
@@ -287,8 +289,7 @@ function renderReconPT() {
 const reconPT = renderReconPT();
 ok('B-8 passthru: $75 service line renders at FACE (not $0)', /75\.00/.test(reconPT));
 ok('B-8 passthru: Services section present', /Services/.test(reconPT));
-ok('B-8 passthru: Line Item Total = $2,275.00 (2,200 + 75)', /2,275\.00/.test(reconPT));
-ok('B-8 passthru: Subtotal $2,715.00 = Line Item Total + O&P', /2,715\.00/.test(reconPT));
+ok('B-8 passthru: Line Item Total = Subtotal = $2,715.00 (2,640 + 75)', (reconPT.match(/2,715\.00/g) || []).length >= 2);
 
 // Min-job floor: when RCV is raised to the shop minimum, show the adjustment so
 // Subtotal → RCV stays an honest ladder (no unexplained jump).

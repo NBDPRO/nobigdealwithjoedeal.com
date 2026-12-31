@@ -61,7 +61,7 @@ ok('only one valid-through rule in the file', (K.read('docs/pro/js/estimate-v2-u
 
 // ── estimate-finalization.js ──────────────────────────────────────────────
 function loadFin() {
-  const win = {}; win.window = win;
+  const win = { NBDCustomerEstimateRows: require('../docs/pro/js/customer-estimate-rows.js') }; win.window = win;
   vm.runInNewContext(K.read('docs/pro/js/estimate-finalization.js'), { window: win, console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, Set }, { filename: 'estimate-finalization.js' });
   return win.EstimateFinalization;
 }

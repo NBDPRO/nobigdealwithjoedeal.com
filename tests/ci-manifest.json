@@ -1328,6 +1328,7 @@
     "portal-progress-steps-2026-10-03.test.js",
     "crew-photo-link-2026-12-29.test.js",
     "portal-scheduled-date.test.js",
+    "estimate-claim-paper-2026-12-31.test.js",
     "portal-signature-repaint.test.js",
     "photo-upload-phase.test.js",
     "customer-jump-nav-order.test.js",

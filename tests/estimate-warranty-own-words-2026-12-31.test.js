@@ -31,6 +31,7 @@ ok('0 is none', same(say({ workmanshipYears: 0 }), [null, '']));
 ok('what is not a length changes nothing', [51, 2.5, -1, 'abc', ''].every((y) => same(say({ workmanshipYears: y }), say({}))));
 ok('the rep\'s own words replace the sentence', same(say({ workmanshipYears: 5, workmanshipText: 'We fix leaks at the new trim for 5 years' }), [5, 'We fix leaks at the new trim for 5 years.']));
 ok('words alone: the one length they name is the heading\'s too', same(say({ workmanshipText: 'Five (5) years on our labor.' }), [5, 'Five (5) years on our labor.']) && say({ workmanshipText: 'Labor for 5 years, caulk for 1 year.' })[0] === null);
+ok('…nor words that name a second length beside the box\'s', same(say({ workmanshipYears: 5, workmanshipText: '5 years for windows, and 20 years for trim.' }), [5, '5-year workmanship warranty.']) && R.warrantyConflict(5, '5 years for windows, and 20 years for trim.') === 20);
 ok('words that name another length than the box never print', same(say({ workmanshipYears: 2, workmanshipText: '5-year warranty on labor.' }), [2, '2-year workmanship warranty.']) && same(say({ workmanshipYears: 2, workmanshipText: 'Labor for 18 months.' }), [2, '2-year workmanship warranty.']));
 const MIX = Object.assign({}, JOB, { warrantyKind: 'mixed', warrantyPackage: 'elite', warrantyParts: [{ kind: 'siding', name: 'Siding' }, { kind: 'install_default', name: 'Window' }] });
 ok('a roof or siding package keeps its promise, whole job or part of it', [MIX, { priceMode: 'per-sq', tier: 'economy' }, { builder: 'v2', tier: 'economy', rows: [{ code: 'RFG 240', total: 1 }] }, Object.assign({}, JOB, { warrantyKind: 'roof', tierApplies: true, tier: 'economy' })]
@@ -61,9 +62,9 @@ ok('the box says 2, the words say 5: the builder says so, and what prints meanwh
 V2.setWorkmanship({ years: '60' });
 ok('a length off the scale is refused in words, and the last one stays', /"60" is not a length\. Type a whole number from 0 to 50\./.test(hint()) && st().workmanshipYears === 2, hint());
 V2.setWorkmanship({ years: '0', text: '' });
-ok('0: the quote has no workmanship line', !/Workmanship:/.test(quote()) && save().workmanshipYears === 0);
+ok('0: the quote says there is none', /Workmanship: No workmanship warranty\./.test(quote()) && save().workmanshipYears === 0);
 W._estimates = [Object.assign({ id: 'z' }, save())];
-ok('…and it is still 0 after a save and a reopen, not blank', V2._test.rehydrateFromSaved('z') !== false && st().workmanshipYears === 0 && !/Workmanship:/.test(quote()));
+ok('…and it is still 0 after a save and a reopen, not blank', V2._test.rehydrateFromSaved('z') !== false && st().workmanshipYears === 0 && /Workmanship: No workmanship warranty\./.test(quote()));
 V2.setWorkmanship({ years: '', text: 'Lifetime warranty on labor' });
 ok('"lifetime" is pointed out', /The company rule is a written number of years\./.test(hint()), hint());
 V2.setWorkmanship({ years: '', text: '' });
@@ -89,7 +90,7 @@ ok('saved and reopened: the same boxes and the same papers', st().workmanshipYea
 V2.pickOption(one);
 ok('picked back: the estimate\'s own 2 years, not the other option\'s 10', R.estimateWarranty(save()).text === '2-year workmanship warranty.' && st().optionalLines[0].workmanshipYears === 10);
 V2.setWorkmanship({ years: '0' }, one);
-ok('none on one option only is said beside it', est().quoteOptions[0].warranty === 'No workmanship warranty.' && !/Workmanship:/.test(quote()), est().quoteOptions);
+ok('none on one option only is said beside it', est().quoteOptions[0].warranty === 'No workmanship warranty.' && /Workmanship: No workmanship warranty\./.test(quote()), est().quoteOptions);
 
 // ── the other papers, from the saved estimate ──────────────────────────────
 const D = { console: { log() {}, warn() {}, error() {} }, document: { getElementById: () => null, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }), querySelector: () => null, querySelectorAll: () => [], head: { appendChild() {} }, body: { appendChild() {} } },
@@ -118,10 +119,19 @@ P.NBDPresentLogic.homeownerView({ est: Object.assign({}, doc, { id: 'e1' }), lea
 ok('…and the presentation is handed them', !!handed && handed.workmanshipYears === 10 && handed.workmanshipText === doc.workmanshipText, handed);
 const { jsPDF } = require('../docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js');
 const PDF = require('../docs/pro/js/customer-estimate-pdf.js');
-const words = (d) => { const j = new jsPDF('p', 'mm', 'letter'); PDF.draw(j, d, { lead: { firstName: 'Pat', lastName: 'Sample' }, brand: { legalName: 'No Big Deal Home Solutions' }, rows: R });
+const words = (d, tr) => { const j = new jsPDF('p', 'mm', 'letter'); PDF.draw(j, d, { lead: { firstName: 'Pat', lastName: 'Sample' }, brand: { legalName: 'No Big Deal Home Solutions' }, rows: R, tenantRules: tr });
   return [...Buffer.from(j.output('arraybuffer')).toString('latin1').matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[1].replace(/\\([()\\])/g, '$1')).join(' ').replace(/\s+/g, ' '); };
 ok('the customer page\'s PDF: each option\'s, and the picked one\'s', /Warranty: 2-year workmanship warranty\./.test(words(doc)) && /Workmanship warranty: Ten years on the wood windows, labor only\./.test(words(doc)), words(doc));
-ok('…and an estimate nobody set one on prints none there, as before', !/arranty:/.test(words(Object.assign({}, doc, { quoteOptions: null, workmanshipYears: null, workmanshipText: null }))));
+const unset = Object.assign({}, doc, { quoteOptions: null, workmanshipYears: null, workmanshipText: null });
+ok('…a flat-price estimate nobody set one on prints none there, as on its quote', !/arranty:/.test(words(unset)));
+ok('…one set to 0 says there is none, as on its quote', /Workmanship warranty: No workmanship warranty\./.test(words(Object.assign({}, unset, { workmanshipYears: 0 }))));
+ok('…a job with its own warranty prints it without anyone setting it, as on its quote', /Workmanship warranty: 2-year workmanship warranty\./.test(words(Object.assign({}, unset, JOB))));
+const ROOF = { builder: 'v2', priceMode: 'per-sq', tier: 'economy', lead: null, grandTotal: 9000, rows: [{ code: 'RFG 240', desc: 'Shingles', qty: '20 SQ', total: 9000 }] };
+const NBD = { isPlatformTenant: () => true };
+ok('…a roof package prints its own years, in NBD\'s name only', /Workmanship warranty: 1-year workmanship warranty \(Economy package\)\./.test(words(ROOF, NBD)) && /: 10-year workmanship warranty \(Preferred package\)\./.test(words(Object.assign({}, ROOF, { tier: 'better' }), NBD))
+  && !/arranty:/.test(words(ROOF, { isPlatformTenant: () => false })), words(ROOF, NBD));
+
+ok('…and the years on it are the company\'s one list', ['economy', 'good', 'better', 'best', 'beyond'].every((k) => new RegExp(': ' + W.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS[k] + '-year ').test(words(Object.assign({}, ROOF, { tier: k }), NBD))));
 
 // ── signing ────────────────────────────────────────────────────────────────
 const signed = Object.assign({}, doc, { signedPrice: { fields: R.signedPriceSnapshot(doc), fingerprint: R.pricedFingerprint(doc) } });

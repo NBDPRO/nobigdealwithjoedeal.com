@@ -108,7 +108,22 @@
     const rows = (typeof window !== 'undefined') ? window.NBDCustomerEstimateRows : null;
     if (!rows || typeof rows.estimateWarranty !== 'function') return null;
     const w = rows.estimateWarranty(estimate);
-    return (w && typeof w.text === 'string') ? w.text : null;
+    // The rep set it to 0: the paper says there is none, as each option's line does (2026-12-31).
+    return (w && typeof w.text === 'string') ? w.text || (w.picked ? 'No workmanship warranty.' : '') : null;
+  }
+
+  // Paper for an insurance job names the rot repair items by the work, not the cause
+  // (wording check, 2026-12-31). Display only: the saved lines and a cash quote keep the
+  // catalog's words. `claim` = the claim version, which is one whatever the job.
+  const CLAIM_TEXT = {
+    'RFG ROTR': ['Decking Replacement (Per SF Extra)', 'Additional labor for cutting out and replacing weathered or damaged deck.'],
+    'SFT DMG-R': ['Fascia/Soffit Repair (HR)', 'Repair labor for weathered or damaged fascia or soffit requiring selective removal.']
+  };
+  function claimText(estimate, meta, claim) {
+    const has = (l) => !!l && Object.prototype.hasOwnProperty.call(CLAIM_TEXT, l.code);
+    if (!estimate || !(estimate.lines || []).some(has) || !(claim || _isInsuranceJob(estimate, meta))) return estimate;
+    const put = (l) => Object.assign({}, l, { name: CLAIM_TEXT[l.code][0] }, l.reason ? { reason: CLAIM_TEXT[l.code][1] } : null);
+    return Object.assign({}, estimate, { lines: estimate.lines.map(l => has(l) ? put(l) : l) });
   }
 
   function fmtMoney(n, showZero) {
@@ -350,12 +365,12 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
-  // Overhead and profit are the company's own figures (Joe, 2026-12-14). A homeowner's
-  // itemized copy carries them in the line prices, as the PDF payload does, so the
-  // lines still add up to the same Subtotal (2026-12-31). A flat price stays as typed.
+  // Overhead and profit are the company's own figures (Joe, 2026-12-14). Every itemized
+  // copy that leaves the company carries them in the line prices, as the PDF payload does,
+  // so the lines still add up to the same Subtotal (2026-12-31). A flat price stays as typed.
   function _ohpInLines(estimate, markup) {
     const R = window.NBDCustomerEstimateRows;
-    if (!R || !R.spreadCents) return null;   // cannot spread it: the caller keeps the two rows, so the page still adds up
+    if (!R || !R.spreadCents) throw new Error('Line price code not loaded; itemized copy not generated');
     const c = (v) => Math.round((Number(v) || 0) * 100);
     const lines = estimate.lines || [], base = lines.map(l => c(lineRetailTotal(l, markup)));
     const open = lines.map((l, i) => i).filter(i => !isIncludedRow(lines[i], markup));
@@ -897,27 +912,17 @@
     // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
     // exception is the job the deposit rule holds for Kentucky (a claim lead): see _isInsuranceJob.
     const insurance = _isInsuranceJob(estimate, meta);
+    estimate = claimText(estimate, meta, claimVersion);
     // A per-square price is the price of the package. The lines are the work it takes, not what the price is
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
-    // The Overhead and Profit rows are for an insurance scope (2026-12-31). A homeowner's copy carries them in the
-    // line prices, and an estimate of flat prices only has none: it printed "Overhead (10%)" beside a dash.
-    const hasOhp = estimate.overhead != null || estimate.profit != null;
-    let ohpCarried = !insurance && !claimVersion;
-    if (!insurance && !claimVersion && !byPackage && (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0) > 0) {
-      const carried = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
-      ohpCarried = !!carried;
-      estimate = carried || estimate;
+    // No Overhead or Profit row on any copy that leaves the company (2026-12-31): the line prices carry them. The
+    // Internal View keeps the breakdown.
+    if (!byPackage && (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0) > 0) {
+      estimate = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
     }
     const groups = groupByCategory(estimate.lines || []);
-    // No forced Overhead & Profit line (2026-12-17): an estimate that carries
-    // its O&P in the line prices (ohpInPrices), or a company whose overhead
-    // and profit rates are both 0%, prints no Overhead / Profit rows, no
-    // "(before O&P)" and no "calculated at" sentence. Every other estimate
-    // prints them exactly as before (an unset rate still reads 10%).
-    const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
-    const showOhp = !ohpCarried && hasOhp && !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
@@ -1069,7 +1074,7 @@
         <tbody>
           <tr class="cat-subtotal grand-row">
             <td></td>
-            <td><strong>${showOhp ? 'Line Item Total (before O&amp;P)' : 'Line Item Total'}</strong></td>
+            <td><strong>Line Item Total</strong></td>
             <td colspan="3"></td>
             <td class="num"><strong>${fmtMoney(scopeGrand)}</strong></td>
           </tr>
@@ -1097,12 +1102,7 @@
       [_added.name + (_added.taxed ? ' (before sales tax)' : ''), fmtMoney((Math.round((Number(estimate.subtotal) || 0) * 100) - _added.cents) / 100)]
     ].concat(_added.items.map(i => [i.desc, fmtMoney(i.cents / 100)])) : []).concat([
       ['Subtotal', fmtMoney(estimate.subtotal)]
-    ]) : showOhp ? [
-      ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
-      ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
-      ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
-      ['Subtotal', fmtMoney(estimate.subtotal)]
-    ] : [
+    ]) : [
       ['Line Item Total', fmtMoney(scopeGrand)],
       ['Subtotal', fmtMoney(estimate.subtotal)]
     ];
@@ -1229,8 +1229,6 @@
         for the local market.
         Code-required items cite applicable state and local residential codes and the
         International Residential Code (IRC) where applicable.`}`}
-        ${!showOhp ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
-        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.`}
       </div>
 
       <div class="footer">
@@ -1395,6 +1393,8 @@ ${footer}
 
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
+    const insured = _isInsuranceJob(estimate, meta);
+    estimate = claimText(estimate, meta);
     const customer = meta.customer || {};
     const est      = meta.estimate || {};
     const _b   = resolveBrand();
@@ -1623,7 +1623,7 @@ ${footer}
 
       <div class="terms">
         <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
-        Scope is based on visible conditions; hidden damage (rot, structural issues) may
+        Scope is based on visible conditions; hidden damage (${insured ? 'weathered wood' : 'rot'}, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.
       </div>
@@ -1974,7 +1974,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
-    optionRows, optionLabel, scopeLineName, signerLine,
+    optionRows, optionLabel, scopeLineName, signerLine, claimText,
     packagePriceRows,
     PACKAGE_PRICE_NOTE,
     openInNewWindow,

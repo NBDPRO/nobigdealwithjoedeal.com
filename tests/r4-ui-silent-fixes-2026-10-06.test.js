@@ -174,9 +174,9 @@ function fakeDocument(copied) {
     ok('FIXED (was KNOWN BUG R4-7-9; 2026-12-17: no footnote): a 0% tenant gets no "calculated at" footnote, and never 10%',
       !/calculated at/.test(zero) && !/10%/.test(zero));
     const std = doc(0.10, 0.12);
-    ok('a 10% / 12% tenant still prints 10% and 12%', /Overhead \(10%\)/.test(std) && /Profit \(12%\)/.test(std) && /calculated at 10%\s*\+\s*12%/.test(std));
     const unset = doc(undefined, undefined);
-    ok('an estimate with no stored percentage keeps the 10% default', /Overhead \(10%\)/.test(unset) && /Profit \(10%\)/.test(unset));
+    // 2026-12-31 (J-146): the line prices carry overhead and profit on every copy that leaves the company.
+    ok('no tenant\'s scope prints the rows or a percentage, whatever its rates', [std, unset].every((h) => h.length > 500 && !/Overhead|Profit \(|calculated at/.test(h)));
   }
 
   // ══════════════════════════════════════════════════════════════════

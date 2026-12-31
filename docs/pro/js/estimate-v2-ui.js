@@ -7278,6 +7278,8 @@
   }
 
   function _buildEstimatePayload(format, estimate, meta) {
+    const _words = window.EstimateFinalization;
+    if (format !== 'internal-view' && _words && _words.claimText) estimate = _words.claimText(estimate, meta);   // insurance paper
     // Which job the monthly line is asked about: never an insurance one (estimate-finalization.js financeFor).
     const _payEst = Object.assign({}, estimate, { mode: estimate.mode || state.jobMode || null });
     const customer = meta.customer || {};
@@ -7533,7 +7535,8 @@
     const _rowsApi = window.NBDCustomerEstimateRows;
     const _jw = (_rowsApi && typeof _rowsApi.estimateWarranty === 'function')
       ? _rowsApi.estimateWarranty(estimate) : null;
-    const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text : null;
+    // Set to 0 by the rep: the PDF says there is none, as the on-screen quote does (2026-12-31).
+    const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text || (_jw.picked ? 'No workmanship warranty.' : '') : null;
 
     // Stats card row — surface the headline numbers above the table. The
     // Material tile names the roof-covering line on the estimate (J-006
@@ -7546,7 +7549,7 @@
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
-      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: 'incl. tax' },
+      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: Number(estimate.tax) > 0 ? 'incl. tax' : 'no sales tax added' },
     ].filter(Boolean);
 
     // (isSingleQuote defined above, before the tier block.) Zeroing the lines
@@ -7567,9 +7570,9 @@
       body: tierList
         ? 'Pick the level that fits your budget and how long you want the roof to last. Our recommendation is flagged.'
         : isSingleQuote
-          ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
+          ? 'One clear number for the full scope we discussed — materials and labor included. No tiers, no upsell pressure, no fine-print surprises.'
           : linePricing
-            ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
+            ? 'Itemized breakdown below covers materials and labor. Subtotal and final total at the foot of the table.'
             : picked && !picked.amounts
               ? 'The work included is listed below, with the total under it.'
               : 'The work included is listed below. Subtotal and final total are at the foot of the list.',

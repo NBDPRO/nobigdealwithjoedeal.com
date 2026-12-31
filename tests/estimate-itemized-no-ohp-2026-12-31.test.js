@@ -71,9 +71,6 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   const f = paper(b.EF.formatEstimate(b.est(), 'insurance-scope', META).html);
   ok('a flat price beside them prints as typed, and the lines still foot', f.lines.indexOf(7500) !== -1 && sum(f.lines) === f.of('Subtotal'), [f.lines, f.of('Subtotal')]);
 
-  const scope = b.EF.formatEstimate(Object.assign({}, e, { mode: 'insurance' }), 'insurance-scope', META).html;
-  ok('an insurance scope keeps its overhead and profit rows', /Overhead \(10%\)/.test(scope) && /Profit \(10%\)/.test(scope) && /calculated at 10%/.test(scope));
-  const claim = b.EF.formatEstimate(e, 'claim-version', META).html;
-  ok('so does the claim version, whatever the job', /Overhead \(10%\)/.test(claim) && /Line Item Total \(before O&amp;P\)/.test(claim));
+  // An insurance scope and the claim version carry them in the lines too: tests/estimate-claim-paper-2026-12-31.test.js.
 }
 t.done();
