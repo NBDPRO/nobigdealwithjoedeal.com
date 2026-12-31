@@ -75,6 +75,8 @@ const signed = (r) => r.code === 200 && r.tok.status === 'accepted' && r.room.st
     'the customer record was corrected to Ohio, the estimate still says Kentucky': { lead: { address: OH }, room: { address: KY }, est: { addr: KY } },
     'the estimate has no state': { lead: { address: OH }, room: { address: OH }, est: { addr: '1 Test St' } },
     'a country after a mixed address': { lead: { address: '1 Test St, Florence, Ohio 41042, United States of America' } },
+    'a country and a comma after it': { lead: { address: '1 Test St, Florence, Ohio 41042, United States of America,' } },
+    'a comma before the ZIP': { lead: { address: '1 Test St, Florence, Ohio, 41042' } },
     'a page made while its terms were held, address corrected since': { lead: { address: OH }, room: { address: OH }, tok: { termsWaiting: true } },
   };
   for (const [why, o] of Object.entries(HELD)) {
