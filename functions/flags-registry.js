@@ -341,6 +341,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Supplement window: a box for the words on each line and an opening, and "Draft the words" (AI on the server, every sentence checked). Off = no boxes, and the server refuses. Per person. Nothing is saved or sent by itself.' },
   { name: 'jobClips', default: false, dark: true, file: 'job-clips-logic.js', doc: 'documentation/projects/WALKTHROUGH-VIDEO-2026-12-29.md',
     meaning: 'Walkthrough videos on a job: upload, conversion, the silent copy a customer sees when a person marks it. Off = no card, every call refused, nothing converted or shown. Per person.' },
+  { name: 'savedSignature', default: false, dark: true, file: 'signer-stamp.js', doc: 'documentation/projects/SAVED-SIGNATURE-2026-12-30.md',
+    meaning: 'A person saves their own signature and initials in Settings and stamps one paper at a time, after their own face, fingerprint or PIN check; a drawn company signature on a paper sent by link asks for the same check. Off = drawn, no check. Per person.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };

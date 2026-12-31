@@ -312,6 +312,10 @@ const OWNER_KEYED_DOCS = [
   'roofRepScores',
 ];
 
+// Erased with the account, never exported: a saved signature (signer-stamp.js) leaves the server only inside a paper its
+// signer stamped, or on their own screen after a passkey check.
+const ERASE_ONLY_DOCS = ['signer_stamps'];
+
 // COMPANY-KEYED TREES: `<coll>/{companyId}` with subcollections, owned by the
 // company rather than one person. Erased (recursiveDelete) only when a SOLO
 // owner erases their own account; a team member's erasure leaves them alone.
@@ -339,6 +343,7 @@ module.exports = {
   ERASURE_RETAINED_PREFIXES,
   ERASURE_STORAGE_PREFIXES,
   OWNER_KEYED_DOCS,
+  ERASE_ONLY_DOCS,
   COMPANY_KEYED_TREES,
   COMPANY_KEYED_STORAGE_PREFIXES,
   NESTED_LEADS_PATH,

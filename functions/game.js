@@ -27,6 +27,7 @@ async function rows(q) {
 
 async function gameCard({ db, auth, nowMs }) {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  require('./crew-guard').assertNotCrew(auth.token);
   const uid = auth.uid;
   const partial = [];
   let tasks = [];
