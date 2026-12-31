@@ -15,7 +15,7 @@ const CPL = require('./care-plan-logic');
 
 // Contact fields the kept record takes from the other one only when its own
 // is blank. A different second phone goes to altPhone.
-const FILL_FIELDS = Object.freeze(['email', 'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'address', 'city', 'state', 'zip', 'lat', 'lng', 'customerId']);
+const FILL_FIELDS = Object.freeze(['email', 'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'address', 'city', 'state', 'zip', 'lat', 'lng', 'customerId', 'clipsShared']);
 
 // Top-level collections whose docs name the customer by leadId.
 const REPOINT_COLLECTIONS = Object.freeze([
@@ -35,7 +35,7 @@ const REPOINT_COLLECTIONS = Object.freeze([
 const SUB_COLLECTIONS = Object.freeze([
   'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
   'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
-  'ai_drafts', 'signatures',
+  'ai_drafts', 'signatures', 'clips',
 ]);
 
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,

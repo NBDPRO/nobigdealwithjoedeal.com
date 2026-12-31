@@ -101,8 +101,8 @@ const at = (s) => `/portal-file/${TOK}/${s}`;
   world(); W.docs[`portal_tokens/${TOK}`].revokedAt = ts(-1); ok('link turned off: none', await codes() === '404,404,404,404');
   world(); W.docs[`portal_tokens/${TOK}`].expiresAt = ts(-1); ok('link expired: none', await codes() === '404,404,404,404');
   world(); W.docs[`leads/${LEAD}`].deleted = true; ok('customer in the Trash: none', await codes() === '404,404,404,404');
-  world(); W.docs['photos/p1'].sharedWithHomeowner = false; W.docs['estimates/e1'].sharedWithHomeowner = false; W.docs[`leads/${LEAD}/documents/d1`].sharedWithHomeowner = false; W.docs['esign_envelopes/v1'].customerHidden = true;
-  ok('photo and estimate unshared, papers hidden: none', await codes() === '404,404,404,404', await codes());
+  world(); W.docs['photos/p1'].sharedWithHomeowner = false; W.docs['estimates/e1'].customerHidden = true; W.docs[`leads/${LEAD}/documents/d1`].sharedWithHomeowner = false; W.docs['esign_envelopes/v1'].customerHidden = true;
+  ok('photo unshared, estimate and papers hidden: none', await codes() === '404,404,404,404', await codes());
   const v2 = (await post(PORTAL.getHomeownerPortalView, { token: TOK })).body;
   ok('... and the page lists none of them', !v2.photos.some((p) => p.id === 'p1') && !v2.estimate && !v2.documents.length, v2.documents);
 

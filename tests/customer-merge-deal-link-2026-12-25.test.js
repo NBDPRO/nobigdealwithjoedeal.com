@@ -93,7 +93,7 @@ class Ref {
 }
 class Q {
   constructor(p, filters, lim, after) { this.path = p; this.filters = filters || []; this.lim = lim || 0; this.after = after || null; }
-  where(f, op, v) { return new Q(this.path, this.filters.concat([[f, v]]), this.lim, this.after); }
+  where(f, op, v) { return new Q(this.path, this.filters.concat([[f, v, op]]), this.lim, this.after); }
   limit(n) { return new Q(this.path, this.filters, n, this.after); }
   orderBy() { return this; }
   select() { return this; }
@@ -104,7 +104,7 @@ class Q {
     for (const [p, d] of store) {
       if (!p.startsWith(this.path + '/') || p.slice(this.path.length + 1).includes('/')) continue;
       if (!past) { if (p === this.after) past = true; continue; }
-      if (this.filters.every(([f, v]) => d[f] === v)) docs.push(new Snap(new Ref(p), d));
+      if (this.filters.every(([f, v, op]) => (op === 'in' ? v.includes(d[f]) : d[f] === v))) docs.push(new Snap(new Ref(p), d));
     }
     const out = docs.slice(0, this.lim || 1e9);
     return { docs: out, size: out.length, empty: !out.length, forEach: (f) => out.forEach(f) };
@@ -210,7 +210,9 @@ const bellOnly = (uid, leadId) => { const b = bells('deal_accepted'); return b.l
 // Recorded by running section 11 on the functions as they were BEFORE this change (f41a14ca43a).
 const CONTROL = {
   // The two feature_flags reads are main's "Estimate signed" log line (change-order-signed.js logEstimateSigned, #3872), added 2026-12-30.
-  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'feature_flags/_default', 'feature_flags/repBUid7', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1', 'esign_envelopes?', 'doc_sign_tokens?'],
+  // The lead and five lists after the first estimate read are main's one-signature rule (signed-work.js, #3906), added 2026-12-31:
+  // main without this change reads exactly the same. So are the lead and lists at the very end (closeReplaced).
+  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'estimates?', 'deal_rooms?', 'esign_envelopes?', 'doc_sign_tokens?', 'leads/dupL/documents?', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'feature_flags/_default', 'feature_flags/repBUid7', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1', 'esign_envelopes?', 'doc_sign_tokens?', 'leads/dupL', 'estimates?', 'deal_rooms?', 'esign_envelopes?', 'doc_sign_tokens?', 'leads/dupL/documents?'],
   acceptWrites: [
     ['deal_accept_tokens/<token>', 'acceptedAt,status'],
     ['deal_rooms/DEALROOM01', 'acceptedAt,acceptedEvidence,acceptedFinancing,acceptedPrice,acceptedSignature,acceptedTier,acceptedVia,scheduledInstallDate,status'],
@@ -230,7 +232,7 @@ const CONTROL = {
     ['leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'actionId,actionKind,createdAt,createdBy,done,dueDate,invoiceId,notes,source,text,title'],
     ['leads/dupL/doc_drafts/ddraft_dupL_schedule_confirm_nj<day>', 'body,channel,companyId,createdAt,createdBy,customerName,emailKind,event,jobId,kind,label,leadId,scheduleBasis,sourceId,status,subject,to,userId'],
   ],
-  openReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'deal_rooms/DEALROOM01', 'leads/dupL'],
+  openReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'estimates?', 'deal_rooms?', 'esign_envelopes?', 'doc_sign_tokens?', 'leads/dupL/documents?', 'deal_rooms/DEALROOM01', 'leads/dupL'],
   tapReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'leads/dupL'],
 };
 
@@ -335,6 +337,33 @@ async function section(title, fn) {
     ok('a revision out for a NEW signature can still be signed', (await accept(w)).code === 200);
   });
 
+  await section('3b. one signature for one piece of work, across a merge (signed-work.js, #3906)', async () => {
+    const roof = { trades: ['roofing'] }, DAY = 86400000;
+    const other = (uid, leadId, extra) => put('estimates/E2', estimate(uid, leadId, Object.assign({}, roof, { createdAt: MADE - 9 * DAY }, extra)));
+    const signed = { signatureStatus: 'signed', signedAt: MADE - DAY };
+    for (const older of [false, true]) {
+      const n = older ? 'older link' : 'moved link', go = (w) => (older ? olderMerge(w) : merge('keepL', 'dupL'));
+      let w = await world({ est: roof }); other(OWNER, 'keepL', signed); await go(w);
+      let g = await open(w), r = await accept(w);
+      ok(n + ': the kept customer already signed for this roof, so the duplicate\'s link takes no second signature', r.code === 410 && r.body.code === 'already_signed' && tok(w).status === 'pending' && room().status === 'sent' && !bells('deal_accepted').length, r.code + J(r.body));
+      ok('...and its page says so', g.code === 410 && /of the same kind, is already signed/i.test(g.body), g.code);
+      w = await world({ est: roof }); other(OWNER, 'keepL', Object.assign({}, signed, { trades: ['gutters'] })); await go(w); r = await accept(w);
+      ok(n + ': gutters signed on the kept customer leave the roof open', r.code === 200 && J(landed()) === ALL, r.code + J(r.body));
+      w = await world({ est: Object.assign({ separateWork: true }, roof) }); other(OWNER, 'keepL', signed); await go(w); r = await accept(w);
+      ok(n + ': so does a roof the rep marked as separate work', r.code === 200, r.code + J(r.body));
+      w = await world({ est: roof }); other(OTHER, 'keepL', Object.assign({}, signed, { companyId: OTHER })); await go(w); r = await accept(w);
+      ok(n + ': another company\'s signed estimate under that id refuses nobody', r.code === 200, r.code + J(r.body));
+      w = await world({ est: roof }); store.get('estimates/E1').customerHidden = true; await go(w); r = await accept(w);   // hidden after the link was made: making one shows it again
+      ok(n + ': an estimate the rep stopped sharing cannot be signed', r.code === 410 && r.body.code === 'not_shared' && tok(w).status === 'pending', r.code + J(r.body));
+      for (const [who, uid, co] of [['the kept rep\'s', OWNER, CO], ['the other rep\'s, saved with no company', REPB, undefined]]) {
+        w = await world({ est: roof }); other(uid, 'keepL', { companyId: co });
+        put('doc_sign_tokens/LINK2', { leadId: 'keepL', docId: 'D2', ownerUid: uid, companyId: CO, status: 'pending', docType: 'contract', mintedAt: new TS(MADE - 5 * DAY), priceSnapshot: { estimateId: 'E2', mintedAtMs: MADE - 5 * DAY } });
+        await go(w); r = await accept(w);
+        ok(n + ': once signed, ' + who + ' open contract link for the same roof closes', r.code === 200 && get('doc_sign_tokens/LINK2').status === 'superseded', r.code + J(get('doc_sign_tokens/LINK2')));
+      }
+    }
+  });
+
   await section('4. the stale price, the package check, the portal link on the refusal', async () => {
     for (const older of [false, true]) {
       const n = older ? 'older link' : 'moved link';
@@ -418,7 +447,10 @@ async function section(title, fn) {
       ok(n + ', the kept customer is in Trash: accepted, nothing written on him but what a deleted customer always got', r.code === 200 && !kept().acceptedTier && !kept().scheduledDate && kept().stage === 'estimate_sent_cash' && bells('deal_accepted')[0].userId === REPB);
     }
     w = await world(); await merge('keepL', 'dupL'); failReads.add('leads/keepL'); r = await accept(w);
-    ok('the kept customer cannot be read at all: the acceptance is recorded and the link\'s own rep is told', r.code === 200 && room().status === 'accepted' && tok(w).status === 'accepted' && bellOnly(REPB, 'keepL'), r.code + J(r.body));
+    // Since #3906 what else a customer signed is read first, and nothing is signed on a guess.
+    ok('the kept customer cannot be read at all: nothing is signed, the link stays live to try again', r.code === 500 && room().status === 'sent' && tok(w).status === 'pending' && !bells('deal_accepted').length, r.code + J(r.body));
+    failReads.clear(); r = await accept(w);
+    ok('...and the next try goes through, on the kept customer', r.code === 200 && J(landed()) === ALL && bellIs(OWNER, 'keepL'), r.code + J(r.body));
   });
 
   await section('8. a deal with no estimate of its own', async () => {

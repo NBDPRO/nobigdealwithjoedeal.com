@@ -1254,3 +1254,18 @@ another rep's customer: it is filed under the kept rep and stored under the link
 `portal-files.js` `uploadIsOurs` now also accepts the folder of a customer the server's merge trail (`customer_merges`) says went into
 this one, under the photo's rep, the link's rep or somebody in this company. The folder is read from `path`, which only the server
 writes on these photos. Everything else is still a 404. Tests: `tests/portal-files-2026-12-30.test.js` section 4b.
+
+## 2026-12-31: one signature for one piece of work, after a merge
+
+Main's #3906 (`functions/signed-work.js`) refuses a second signature for the same kind of work on the same customer. It asks about the
+customer the deal link names. A link left by a merge made before 2026-12-25 still names the duplicate, where nothing is signed, so it
+could take a second signature that lands on the kept customer.
+
+- `deal-acceptance.js` `dealRefusal` now asks about the customer the acceptance lands on (`path-owner.js` `keptDealTarget`: proven by
+  `customer_merges`, else the link's own customer as before).
+- After an acceptance, the clean-up that closes other open signing requests for the same work reads both reps' records, not only the
+  kept rep's, so papers the other rep saved with no company close too.
+- If the kept customer cannot be read, nothing is signed and the link stays live to try again. Before #3906 the acceptance went through.
+
+Gutters after a roof, work marked as separate and another company's records still refuse nobody.
+Tests: `tests/customer-merge-deal-link-2026-12-25.test.js` section 3b.
