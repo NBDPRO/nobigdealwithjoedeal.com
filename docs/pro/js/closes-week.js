@@ -103,7 +103,7 @@
     }
     if (k === 'book_inspection') {
       var b = bookingUrl();
-      var s = b ? smsDraft(ph, hi + from + "Here's a link to pick a time for your free roof inspection: " + b) : '';
+      var s = b ? smsDraft(ph, hi + from + "Here's a link to pick a time for your " + (isNbd() ? 'Free Roof Check' : 'free roof inspection') + ': ' + b) : '';
       if (s) return a(s, smsAttrs(r.leadId));
     }
     return a(custUrl(r.leadId));   // the fallback: open the customer

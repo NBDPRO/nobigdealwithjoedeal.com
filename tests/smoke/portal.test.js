@@ -68,7 +68,7 @@ section('Wave B1: portal signing link (in-house e-sign since 2026-10-04)');
   // retired; the portal now links the live single-use esign.html link.
   const psrc = read(path.join(FUNCTIONS, 'portal.js'));
   assert('portal view looks up the live envelope link while awaiting signature',
-    /e\.status === 'sent' \|\| e\.status === 'viewed'/.test(psrc) && /collection\('esign_tokens'\)/.test(psrc));
+    /collection\('esign_tokens'\)\.where\('envelopeId', '==', envelope\.id\)\.where\('status', '==', 'pending'\)/.test(read(path.join(ROOT, 'functions/estimate-next-step.js'))) && /estimate-next-step/.test(psrc));
   assert('portal view returns signUrl field', /signUrl:\s*signUrl/.test(psrc));
   assert('portal view never calls BoldSign any more', !/api\.boldsign\.com/.test(psrc));
   const p = readPortal();

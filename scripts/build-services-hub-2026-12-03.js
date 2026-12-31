@@ -29,10 +29,10 @@ const GROUPS = [
     ['attic-ventilation', 'Attic Ventilation'], ['roof-cleaning-soft-wash', 'Roof Cleaning &amp; Soft Wash'],
     ['roof-care-plan', 'Roof Care Plan'],
   ]],
-  ['Storms, Leaks &amp; Inspections', [
-    ['roof-inspection', 'Roof Inspection'], ['hail-damage-insurance-claim', 'Hail Damage &amp; Claim Photos'],
+  ['Storms, Leaks &amp; Roof Checks', [
+    ['roof-inspection', 'Roof Check'], ['hail-damage-insurance-claim', 'Hail Damage &amp; Claim Photos'],
     ['storm-damage', 'Storm Damage Repair'], ['emergency-roof-tarping', 'Emergency Roof Tarping'],
-    ['real-estate-roof-inspection', 'Inspections for Buyers &amp; Sellers'], ['fire-water-smoke-damage', 'Fire, Water &amp; Smoke Damage'],
+    ['real-estate-roof-inspection', 'Roof Checks for Buyers &amp; Sellers'], ['fire-water-smoke-damage', 'Fire, Water &amp; Smoke Damage'],
   ]],
   ['Siding, Gutters &amp; Interior', [
     ['siding-repair', 'Siding Repair'], ['siding-replacement', 'Siding Replacement'], ['wood-siding-repair', 'Wood Siding Repair'],
@@ -99,7 +99,7 @@ function build() {
   const hero = '<section class="hero">\n  <div class="hero-inner">\n'
     + '    <div class="hero-badge">Roofing, Siding, Gutters &amp; Storm Work</div>\n'
     + '    <h1>Everything I <span>Fix.</span></h1>\n'
-    + '    <p class="lede">Every service I offer, in one place. Pick the one that matches what you&rsquo;re seeing at your house. Each page explains how I do the work, what it costs to get started, and what you get in writing. Not sure which one fits? A free inspection sorts it out.</p>\n'
+    + '    <p class="lede">Every service I offer, in one place. Pick the one that matches what you&rsquo;re seeing at your house. Each page explains how I do the work, what it costs to get started, and what you get in writing. Not sure which one fits? A Free Roof Check sorts it out.</p>\n'
     + '  </div>\n</section>';
   one(/<section class="hero">[\s\S]*?<\/section>/, hero, 'hero');
 
@@ -117,9 +117,9 @@ function build() {
   one(/<section class="section">[\s\S]*?\n<\/div>(?=\n\n<section class="cta">)/, list, 'list section');
 
   one(/<h2>Don't See <span style="color:#BD5728">Your City\?<\/span><\/h2>\n  <p>[^<]*<\/p>/,
-    '<h2>Not Sure <span style="color:#BD5728">What You Need?</span></h2>\n  <p>That&rsquo;s what the free inspection is for. I look, take photos, and tell you straight what needs fixing now, what can wait, and what doesn&rsquo;t need anything.</p>', 'cta copy');
+    '<h2>Not Sure <span style="color:#BD5728">What You Need?</span></h2>\n  <p>That&rsquo;s what the Free Roof Check is for. I look, take photos, and tell you straight what needs fixing now, what can wait, and what doesn&rsquo;t need anything.</p>', 'cta copy');
   one(/<a href="\/estimate" class="btn-ghost">\n\s*<svg class="btn-ico"[^\n]*\n\s*Instant Estimate\n\s*<\/a>/,
-    '<a href="/roof-health-report" class="btn-ghost">\n      Book a free inspection\n    </a>', 'cta ghost');
+    '<a href="/roof-health-report" class="btn-ghost">\n      Book a Free Roof Check\n    </a>', 'cta ghost');
   one(/<!-- nbd:updated -->[\s\S]*?<!-- \/nbd:updated -->\n?/, '', 'updated');
 
   return crlf ? s.replace(/\n/g, '\r\n') : s;
