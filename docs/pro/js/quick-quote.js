@@ -98,9 +98,24 @@
   // ── editor ─────────────────────────────────────────────────────────────
   function blankRows(n) { var a = []; for (var i = 0; i < n; i++) a.push({ text: '', price: '' }); return a; }
 
+  // Quantity, unit and unit price on each line, and a box each for color and
+  // scope (J-135 A7), while the flag quickQuoteQty is on. A quote saved with
+  // any of them opens with the boxes either way, so nothing on it is hidden.
+  var UNITS = ['EA', 'LF', 'SQ FT', 'SQ'];
+  function detailOn(s) {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quickQuoteQty'))
+      || !!s.color || !!s.scope || s.lines.concat(s.options).some(function (l) { return !!l.qty; });
+  }
+
   function fromRecord(rec) {
     var qq = (rec && rec.quickQuote) || {};
-    var rows = function (arr) { return (arr || []).map(function (l) { return { text: l.text || '', price: l.cents != null ? (l.cents / 100).toFixed(2) : '' }; }); };
+    var rows = function (arr) {
+      return (arr || []).map(function (l) {
+        var row = { text: l.text || '', price: l.cents != null ? (l.cents / 100).toFixed(2) : '' };
+        if (l.qty) { row.qty = String(l.qty); row.unit = l.unit || ''; row.unitPrice = l.unitCents ? (l.unitCents / 100).toFixed(2) : ''; }
+        return row;
+      });
+    };
     var ids = Array.isArray(qq.photoIds) ? qq.photoIds : [];
     var caps = Array.isArray(qq.photoCaptions) ? qq.photoCaptions : [];
     var photos = {};
@@ -110,7 +125,7 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
+      intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
       breakdown: Array.isArray(qq.breakdown) ? qq.breakdown : []
     };
@@ -133,7 +148,7 @@
     var s = state;
     return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
-      quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro,
+      quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
       termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky, insurance: s.ins,
       lead: s.lead, number: s.number,
       company: QQ.companyFor(tenantKey(), tenantProfile()),
@@ -149,8 +164,39 @@
     return Object.keys(state.photos).map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
   }
 
+  // "Quantity, unit, unit price" under a line. The unit price is the company's
+  // own: with it, the line's price is worked out and its box is read only.
+  function detailRow(row, name, p) {
+    var d = el('div', 'qq-detail');
+    var q = input('text', 'ui-input', { 'aria-label': name + ' quantity', placeholder: 'Quantity', inputmode: 'decimal', maxlength: '12' });
+    q.value = row.qty || '';
+    var u = el('select', 'ui-input');
+    u.setAttribute('aria-label', name + ' unit');
+    [''].concat(UNITS, row.unit && UNITS.indexOf(row.unit) === -1 ? [row.unit] : []).forEach(function (v) {
+      var o = el('option', '', v || 'Unit'); o.value = v; u.appendChild(o);
+    });
+    u.value = row.unit || '';
+    var up = input('text', 'ui-input qq-price', { 'aria-label': name + ' unit price, only your team sees it', placeholder: '$ per unit', inputmode: 'decimal' });
+    up.value = row.unitPrice || '';
+    function work() {
+      row.qty = q.value.trim(); row.unit = u.value; row.unitPrice = up.value.trim();
+      var worked = !!row.unitPrice;
+      if (worked) {
+        var l = QQ.normalizeLines([{ text: 'x', price: '', qty: row.qty, unit: row.unit, unitPrice: row.unitPrice }])[0];
+        row.price = l && l.cents != null ? (l.cents / 100).toFixed(2) : '';
+        p.value = row.price;
+      }
+      p.readOnly = worked;
+      refresh();
+    }
+    q.addEventListener('input', work); u.addEventListener('change', work); up.addEventListener('input', work);
+    p.readOnly = !!row.unitPrice;
+    [q, u, up].forEach(function (x) { d.appendChild(x); });
+    return d;
+  }
+
   function rowEditor(list, kind) {
-    var wrap = el('div', 'qq-rows');
+    var wrap = el('div', 'qq-rows'), detail = detailOn(state);
     list.forEach(function (row, i) {
       var r = el('div', 'qq-row');
       var t = input('text', 'ui-input qq-desc', { 'aria-label': (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1) + ' description', placeholder: kind === 'opt' ? 'Optional add-on' : 'Work description', maxlength: '300' });
@@ -162,6 +208,7 @@
       var rm = button('Remove', 'ui-btn-quiet ui-btn-sm qq-rm', function () { list.splice(i, 1); renderEditor(); });
       rm.setAttribute('aria-label', 'Remove ' + (kind === 'opt' ? 'option ' : 'line ') + (i + 1));
       r.appendChild(t); r.appendChild(p); r.appendChild(rm);
+      if (detail) r.appendChild(detailRow(row, (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1), p));
       wrap.appendChild(r);
     });
     var add = button(kind === 'opt' ? '+ Add option' : '+ Add line', 'btn btn-ghost btn-sm', function () { list.push({ text: '', price: '' }); renderEditor(); });
@@ -199,6 +246,7 @@
     body.appendChild(cust);
 
     body.appendChild(el('div', 'ui-sec-title qq-h', 'Work'));
+    if (detailOn(s)) body.appendChild(el('div', 'ui-hint', 'The customer sees each quantity and the line\u2019s price. The unit price stays with your team. For one flat price, leave the quantity empty.'));
     body.appendChild(rowEditor(s.lines, 'line'));
     // A Quick Proposal shows the customer one price per job; the lines behind
     // it stay here (Joe, 2026-12-26).
@@ -245,6 +293,17 @@
     intro.placeholder = 'A short note at the top of the proposal (optional)';
     intro.addEventListener('input', function () { s.intro = intro.value; refresh(); });
     body.appendChild(field('Intro note', intro));
+    if (detailOn(s)) {
+      var color = input('text', 'ui-input', { maxlength: '300', placeholder: 'Dark gray (final color to be confirmed)' });
+      color.value = s.color;
+      color.addEventListener('input', function () { s.color = color.value; refresh(); });
+      body.appendChild(field('Color', color));
+      var scope = el('textarea', 'ui-input qq-text');
+      scope.rows = 3; scope.maxLength = 2000; scope.value = s.scope;
+      scope.placeholder = 'What comes off, what goes on, and what is hauled away';
+      scope.addEventListener('input', function () { s.scope = scope.value; refresh(); });
+      body.appendChild(field('Scope', scope));
+    }
 
     var terms = el('textarea', 'ui-input qq-text');
     terms.id = 'qqTerms'; terms.rows = 3; terms.maxLength = 2000;
@@ -348,7 +407,7 @@
       if (model.terms.warning) warn.appendChild(el('div', 'ui-hint qq-warn', model.terms.warning));
     }
   }
-  function hasAnyRow() { return state.lines.some(function (l) { return String(l.text || '').trim() || String(l.price || '').trim(); }); }
+  function hasAnyRow() { return state.lines.some(function (l) { return [l.text, l.price, l.qty, l.unitPrice].some(function (v) { return String(v || '').trim(); }); }); }
 
   function previewLocal() {
     var model = QQ.buildModel(inputForModel());
@@ -561,7 +620,7 @@
     try { kind = await kindFor(lead); } finally { opening = false; }
     if (window._customerId !== who) return;   // the page moved to another customer meanwhile
     var d = QQ.defaultDates();
-    var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', termsText: '', termsEdited: false, number: '', photos: {} };
+    var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', color: '', scope: '', termsText: '', termsEdited: false, number: '', photos: {} };
     var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
     state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
       paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, kind: kind, ky: kind.ky, ins: kind.insurance });
