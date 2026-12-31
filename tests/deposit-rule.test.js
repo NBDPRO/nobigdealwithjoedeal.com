@@ -1390,7 +1390,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
       DOCS.sandbox.showToast = DOCS.win.showToast = (m) => said.push(String(m));
       const r = await preflight(type, big('1 Elm St'), L0);
       DOCS.sandbox.showToast = DOCS.win.showToast = was;
-      ok(type + ': not made, and the rep is told why', r.data === null && r.stayedOpen === true && said.some((m) => /no payment terms print/.test(m)), said.join(' | '));
+      ok(type + ': not made, and the rep is told why', r.data === null && r.stayedOpen === true && said.some((x) => /no payment terms print/.test(x)), said.join(' | '));
     }
     ok('…fix the address on the form and it is made, at Ohio\'s 10%', await (async () => {
       const r = await preflight('contract', big('1 Elm St'), L0, ({ st }) => { st.values.address = OHA; });
@@ -1414,7 +1414,11 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const IC = require(path.join(ROOT, 'functions/invoice-charge.js'));
     const bal = IC.portalBalanceCard(cap || {}, 'https://pay.example.test/x', null);
     ok('the portal shows nothing due and no pay link, for the address', bal.amountCents === 0 && bal.stripePaymentLink === null && bal.kind === 'awaiting' && bal.address === true, JSON.stringify(bal));
-    ok('…and an insurance invoice keeps its own words', !('address' in IC.portalBalanceCard({ total: 30000, balanceDue: 30000, awaitingCarrierNumbers: true }, '', null)) && /bal\.address === true\s*\? \['We are confirming your property address\.', 'Your payment terms will be added once we do\.'\]/.test(PORTAL_SRC));
+    // The customer page's own lines for each, run from portal.js.
+    const from = PORTAL_SRC.indexOf('const steps = scheduled'), to = PORTAL_SRC.indexOf('\n          ];', from) + 13;
+    const linesFor = (card) => vm.runInNewContext(PORTAL_SRC.slice(from, to) + '\nsteps.join(" ")', { bal: card, scheduled: false, held: false, next: '', esc });
+    const ins = IC.portalBalanceCard({ total: 30000, balanceDue: 30000, awaitingCarrierNumbers: true }, '', null);
+    ok('…and says so in words, while an insurance invoice keeps its own', linesFor(bal) === 'We are confirming your property address. Your payment terms will be added once we do.' && /carrier/.test(linesFor(ins)) && !/address/.test(linesFor(ins)), linesFor(bal) + ' | ' + linesFor(ins));
     const DDL = require(path.join(ROOT, 'functions/deposit-draft-logic.js'));
     const dd = DDL.decideDepositDraft({ leadId: 'L1', event: 'deal_accepted', sourceId: 'd', estimateId: 'E1', nowMs: 1, lead: { userId: 'u1', companyId: 'u1', stage: 'contract_signed', address: '1 Elm St' },
       est: { leadId: 'L1', userId: 'u1', mode: 'cash', addr: '1 Elm St', grandTotal: 30000, subtotal: 30000, tax: 0, taxRate: 0, rows: [{ desc: 'Roof', total: 30000, retailTotal: 30000, quantity: 1, unit: 'EA' }] } });
