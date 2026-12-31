@@ -68,16 +68,16 @@ Best regards,
     },
     
     inspectionScheduled: {
-      subject: '🔍 Inspection Scheduled - {address}',
+      subject: '🔍 {visitTitle} Scheduled - {address}',
       body: `Hi {customerName},
 
-This confirms your inspection appointment:
+This confirms your {visitAppointment}:
 
 Date: {inspectionDate}
 Time: {inspectionTime}
 Location: {address}
 
-I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.
+I'll conduct a thorough assessment and provide recommendations. The {visitWord} typically takes 30-45 minutes.
 
 See you then!
 
@@ -90,15 +90,15 @@ See you then!
   
   // Resolve the logged-in rep's display name for the email signature.
   // Auto-injected by populateTemplate so callers don't have to pass it.
-  // NBD's owner signs "Joe Deal, Owner" (one sign-off, 2026-12-25); a rep signs
+  // NBD's owner signs "Joe Deal" (one sign-off, 2026-12-25); a rep signs
   // their own name, never an email address.
   _repName() {
     const nbd = this._isNbdBrand(), u = (window.auth && window.auth.currentUser) || window._user || {};
-    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
+    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal';
     if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
     // No name on file: NBD → the owner; another company → '<their name> Team',
     // or 'Your project team' when it never typed its name either. Never Joe.
-    if (nbd) return 'Joe Deal, Owner';
+    if (nbd) return 'Joe Deal';
     let b = null;
     try { b = (window._msgBrand || window._brand)(); } catch (e) {}
     return b && b.legalName ? b.legalName + ' Team' : 'Your project team';
@@ -116,6 +116,11 @@ See you then!
     const c = (b && b.contact) || {};
     const legalName = isNbd ? 'No Big Deal Home Solutions' : (b.legalName || b.displayName || '');
     return {
+      // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "inspection".
+      visitTitle:       isNbd ? 'Roof Check' : 'Inspection',
+      visitWord:        isNbd ? 'Roof Check' : 'inspection',
+      visitFree:        isNbd ? 'Free Roof Check' : 'free inspection of your property',
+      visitAppointment: isNbd ? 'Free Roof Check' : 'inspection appointment',
       companyName:      legalName,
       // Short-form NBD signature ('NBD Home Solutions') stays byte-identical for
       // NBD; a tenant gets their full legalName (no 'NBD' abbreviation leak).
@@ -482,7 +487,7 @@ window.emailSystem.stageTemplates = {
 Thank you for speaking with me about the damage at {address}. I'm looking forward to helping you through this process.
 
 Here's what happens next:
-1. I'll schedule a free inspection of your property
+1. I'll schedule a {visitFree}
 2. We'll document the damage thoroughly
 3. I'll send you what I found, and you decide what to do next
 

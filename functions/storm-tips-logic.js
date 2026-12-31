@@ -65,7 +65,7 @@ const ISSUES = Object.freeze([
       'You asked for one of my homeowner guides and ticked the box for storm tips, so here is the first one. I’ll keep these short and I won’t send them often.',
       'Before the next storm: take a few dated photos of your roof, gutters and siding from the ground. If something changes later, you’ll have a clear before picture. My photo baseline sheet walks you through it.',
       'After hail or high wind: look from the ground, not from a ladder. Dents in gutters, downspouts, mailbox tops and the AC unit fins are the easiest clues. Missing or creased shingles and granules piling up at the downspouts are the next ones.',
-      'If you see something and want a second set of eyes, I’ll come look. The inspection is free, and I’ll tell you straight what I see, even when that’s “you’re fine.”',
+      'If you see something and want a second set of eyes, I’ll come look. The Roof Check is free, and I’ll tell you straight what I see, even when that’s “you’re fine.”',
     ],
     link: { href: SITE + '/guides/hail-photo-baseline-sheet', text: 'The photo baseline sheet' },
   },
@@ -296,10 +296,10 @@ function renderIssue(issueId) {
       <p>Hi there,</p>
 ${paras}${link}
       <p style="text-align:center;">
-        <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
+        <a class="cta-button" href="${SITE}/roof-health-report">Book a Free Roof Check</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
-      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>
+      <p style="margin-top:22px;">Joe Deal<br><span class="muted">No Big Deal Home Solutions</span></p>
       <p class="muted">You’re getting this because you ticked “email me storm-season tips” when you asked for one of my guides. One click below stops them.</p>
     </div>
   </div>
@@ -309,9 +309,9 @@ ${paras}${link}
     i.heading, '', 'Hi there,', '',
     ...i.paras.flatMap((p) => [p, '']),
     i.link ? i.link.text + ': ' + i.link.href : '',
-    'Book a free inspection: ' + SITE + '/roof-health-report',
+    'Book a Free Roof Check: ' + SITE + '/roof-health-report',
     'Or call or text me at ' + PHONE_DISPLAY + ', or just reply to this email.',
-    '', 'Joe Deal, Owner', 'No Big Deal Home Solutions', '',
+    '', 'Joe Deal', 'No Big Deal Home Solutions', '',
     'You’re getting this because you ticked "email me storm-season tips" when you asked for one of my guides.',
   ].join('\n');
   return { subject: i.subject, html, text };

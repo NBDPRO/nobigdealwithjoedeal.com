@@ -161,6 +161,8 @@
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
+    // A full gutter job is one priced line (gutter-sub-plus.js, J-133): its parts sit under it at no price.
+    const gutterJob = (est.rows || []).some(function (r) { return r && /^JT GUTTER-JOB/.test(String(r.code || '')); });
     let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
@@ -190,6 +192,9 @@
 
       const qtyStr = row.qty == null ? '' : String(row.qty);
       return {
+        // The whole-job repair line this row is a part of (repair-prices.js).
+        _job: row.inRepair || null,
+        _whole: /^JT .*-9001$/.test(String(row.code || '')) && numFrom(row.qty) === 1 && row.fixedRetail > 0 ? round2(Number(row.fixedRetail)) : null,
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
         qty: qtyStr,
@@ -202,25 +207,37 @@
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
+        // A gutter job's price and its small-job minimum were set as whole prices: they print to the cent.
+        _set: /^JT GUTTER-(JOB|MIN)/.test(String(row.code || '')) && row.fixedRetail != null && numFrom(row.qty) === 1 ? Number(row.fixedRetail) : null,
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0 || (gutterJob && row.fixedRetail === 0))
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
-    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
+    if (gutterJob || rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
     // A line saved at quantity 0 with no price is not work included: it used to
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
     // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
     rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
+    // A repair sold at one price for the whole job (repair-prices.js, line 9001) prints that line, never its own parts at
+    // $0.00. Another job's $0.00 rows stay: that is work the customer is told is included.
+    rows = rows.filter(function (r) { return !(r._job && r.total === 0 && rows.some(function (x) { return x.code === r._job; })); });
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      let take = rows.filter(function (r) { return !r._face; });
-      if (!take.length) take = rows;
-      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      let left = Math.round(ohp * 100);
+      const set = rows.filter(function (r) { return r._set != null; });
+      set.forEach(function (r) {
+        left -= Math.round(r._set * 100) - Math.round(r.total * 100);
+        r.total = round2(r._set);
+        r.rate = '$' + r.total.toFixed(2);
+      });
+      let take = rows.filter(function (r) { return !r._face && r._set == null; });
+      if (!take.length && !set.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), left);
       take.forEach(function (r, i) {
         r.total = spread[i] / 100;
         if (r._retail) {
@@ -229,10 +246,23 @@
         }
       });
     }
+    // The spread can leave a whole-job price a cent or two off. It prints as saved, and the cents go on another line.
+    rows.forEach(function (r) {
+      const off = r._whole == null ? 0 : round2(r.total - r._whole);
+      if (!off || Math.abs(off) > 0.05) return;
+      const to = rows.find(function (x) { return x._whole == null && !x._face && x.total > 1; });
+      [[r, r._whole], to ? [to, round2(to.total + off)] : null].forEach(function (p) {
+        if (!p) return;
+        const q = numFrom(p[0].qty);
+        p[0].total = p[1];
+        p[0].rate = '$' + round2((Number.isFinite(q) && q !== 0) ? p[1] / q : p[1]).toFixed(2);
+      });
+    });
+    rows.forEach(function (r) { delete r._job; delete r._whole; });
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._set;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;

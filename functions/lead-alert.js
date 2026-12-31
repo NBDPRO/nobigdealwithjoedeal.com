@@ -279,7 +279,7 @@ function smsBody(label, source, s, seal, notice) {
 const ACK_FIRST_LINE = {
   contact_leads: 'Got your message.',
   estimate_leads: 'Got your estimate request.',
-  inspect_leads: 'Got your inspection request.',
+  inspect_leads: 'Got your Free Roof Check request.',
   free_roof_entries: 'Your Free Roof entry is in.',
   storm_alert_subscribers: 'Got your storm damage report.',
 };
@@ -307,7 +307,7 @@ const ACK_NEXT = {
 const ACK_VISIT = {
   inspect_leads: "Here's how the visit goes.",
   storm_alert_subscribers: "If you want me to look at your roof, here's how it goes.",
-  contact_leads: "If you asked about a roof inspection, here's how it goes.",
+  contact_leads: "If you asked about a Free Roof Check, here's how it goes.",
 };
 
 // The paragraphs between the greeting and the call button, shared by the
@@ -316,7 +316,7 @@ function ackParagraphs(collection) {
   const out = ['This is Joe. Your request came straight to my phone, not a call center. I look at every one myself.'];
   if (ACK_NEXT[collection]) out.push(ACK_NEXT[collection]);
   if (ACK_VISIT[collection]) {
-    out.push(ACK_VISIT[collection] + " The inspection is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. A formal written photo report is $150, and only if you want one.");
+    out.push(ACK_VISIT[collection] + " The Roof Check is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. A formal written photo report is $150, and only if you want one.");
     out.push("Being home is preferred so I can check the attic, but it's not required.");
   }
   out.push("Questions? Call or text me. Something urgent, like an active leak? Don't wait on me.");
@@ -337,7 +337,7 @@ function ackEmailHtml(collection, firstName, d) {
       <p style="margin:0 0 14px">${hi}</p>
 ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t)}</p>`).join('\n')}
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
@@ -345,7 +345,7 @@ ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t
 
 function ackEmailText(collection, firstName, d) {
   const first = ackFirstLine(collection, d);
-  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
+  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal\nNo Big Deal Home Solutions`;
 }
 
 async function ackHomeowner(collection, d, leadId, target) {

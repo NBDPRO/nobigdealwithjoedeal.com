@@ -504,7 +504,7 @@ window._sharePortalLink = async function (leadId) {
       const first = lead.firstName || lead.fname || '';
       const body = encodeURIComponent(
         `Hi${first ? ' ' + first : ''}, here\'s your project page: ` + url +
-        ` — you can see your estimate, sign the contract, or book an inspection time.`
+        ` — you can see your estimate, sign the contract, or ${window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'pick a time for your Free Roof Check' : 'book an inspection time'}.`
       );
       window.open('sms:' + cleanPhone + '?&body=' + body, '_self');
       usedChannel = 'sms';
