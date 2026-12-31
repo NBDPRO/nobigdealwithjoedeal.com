@@ -586,6 +586,8 @@
       scopeSummary: _scopeSummary(opts.scopeSummary),
       scopeLines: _scopeLines(opts.scopeLines),
       roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
+      // The approved cover note (2026-12-29); a deal without one has no such field.
+      ...(opts.coverNote ? { coverNote: String(opts.coverNote).slice(0, 900) } : {}),
 
       // Product details
       selectedProducts: opts.selectedProducts || [],
@@ -859,6 +861,7 @@
         scopeSummary: _scope,
         scopeLines: _lines,
         roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
+        ...(estimateData?.coverNote || existing.coverNote ? { coverNote: String(estimateData?.coverNote || '').slice(0, 900) } : {}),
         customerName: _nm || existing.customerName,
         customerEmail: leadData?.email || existing.customerEmail || '',
         customerPhone: leadData?.phone || existing.customerPhone || '',
@@ -889,6 +892,7 @@
       scopeSummary: _scope,
       scopeLines: _lines,
       roofMinNote: estimateData?.roofMinNote,
+      coverNote: estimateData?.coverNote,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
       onePrice: _isOnePrice(estimateData),
@@ -1270,7 +1274,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   </div>
 </div>
 
-<div class="container">
+<div class="container">${deal.coverNote ? `
+  <p class="tier-desc">${esc(deal.coverNote)}</p>` : ''}
   <div class="section-title">${_one ? 'Your Price' : 'Choose Your Roof Package'}</div>
   <div class="tier-cards">
     ${pricedTiers.map(t => `

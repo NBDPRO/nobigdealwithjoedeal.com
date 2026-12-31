@@ -389,6 +389,8 @@ async function handle(deps, decoded, body) {
   // makes a Stripe link and saves it, send emails (viewer-callables decision B).
   const role = decoded.role || '';
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your role is view-only. Nothing was changed.');
+  const crew = require('./crew-guard').crewRefusal(decoded); // a crew login only opens its own jobs
+  if (crew) throw new QuoteError(crew.status, crew.body.code, crew.body.error);
   const b = body || {};
   if (b.action === 'preview') return actionPreview(deps, decoded, b);
   if (b.action === 'link') return actionLink(deps, decoded, b);
