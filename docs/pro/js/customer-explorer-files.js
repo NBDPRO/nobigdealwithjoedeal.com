@@ -112,7 +112,7 @@
   /** A call kept by customer-calls.js: one from the company's own phone (_kind 'phone'), or one Thursday answered. */
   function callItem(c) {
     var own = c._kind === 'phone', ex = c.extraction || {}, id = own ? 'phone:' + c._id : c.callId || String(c._id || '').replace(/^bland_calls__/, '');
-    var due = c.handledAtMs ? '' : c.followUpDate ? 'Follow up ' + c.followUpDate : own && c.urgent ? 'Urgent' : '';
+    var due = c.handledAtMs ? '' : c.followUpDate ? 'Follow up ' + dayText(c.followUpDate) : own && c.urgent ? 'Urgent' : '';
     return {
       key: 'call:' + id, id: id, kind: 'call', src: c, date: own ? Number(c.startedAtMs) || 0 : ms(c.startedAt) || ms(c.createdAt),
       name: (own ? c.contactName || digits(c.phoneDigits) : ex.caller_name || c.callerName || digits(c.from)) || 'Unknown caller',
@@ -146,6 +146,11 @@
       said: wait ? '' : String(n.summary || ''), text: wait ? '' : String(v.transcript), secs: Number(v.durationSec) || 0, audio: !!v.audioPath && v.audioLive !== false && p !== 'consent_pending',
       promises: wait ? [] : (Array.isArray(n.promises) ? n.promises : []).map(function (x) { return { who: x.who === 'jo' ? 'You' : 'They', text: String(x.text || ''), due: x.due || '' }; })
     };
+  }
+  /** "2026-12-31" the way people say it; words like "Friday" as they are. */
+  function dayText(t) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(t || ''));
+    return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: +m[1] === new Date().getFullYear() ? undefined : 'numeric' }) : String(t || '');
   }
   function long(secs) { var t = Math.round(secs || 0); return t < 1 ? '' : t < 60 ? t + ' sec' : Math.floor(t / 60) + ' min' + (t % 60 ? ' ' + t % 60 + ' sec' : ''); }
   var PAPER = { doc: 1, env: 1, report: 1 }, FIXED = ['Internal', 'Shared', 'Reports', 'Notes', 'Documents', 'All Files', 'Templates & Signing'];
@@ -191,7 +196,7 @@
     'docs-reports': 'No reports yet.', 'docs-notes': 'No notes yet.', photos: 'No photos yet. Upload some to start.', 'photos-shared': 'No photo is shared with the customer yet.',
     calls: 'No calls yet. Calls and recordings show up here by themselves.', recordings: 'No recordings yet.', transcripts: 'Nothing has been written down yet.'
   };
-  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates', sort: 'camera', call: 'phone', rec: 'robot' };
+  var ICON = { doc: 'docs', env: 'edit', report: 'clipboard', note: 'note', photo: 'camera', estimate: 'estimates', sort: 'camera', call: 'phone', rec: 'target' };
 
   function make(tag, cls, text) { var e = d.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function ico(n) { return typeof w.nbdIcon === 'function' ? w.nbdIcon(n, 18) : ''; }
@@ -475,7 +480,7 @@
       x.promises.forEach(function (p) {
         var li = make('li');
         if (p.who) { li.appendChild(make('b', '', p.who)); li.appendChild(d.createTextNode(': ')); }
-        li.appendChild(d.createTextNode(p.text + (p.due ? ' (by ' + p.due + ')' : '')));
+        li.appendChild(d.createTextNode(p.text + (p.due ? ' (by ' + dayText(p.due) + ')' : '')));
         ul.appendChild(li);
       });
       part('Promises', ul);
@@ -637,7 +642,7 @@
     if (!isDoc && x.via === 'switch' && numbers()) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }   // photo-numbers.js asks its own, better question
     var on = x.via === 'switch', what = isDoc ? '“' + x.name + '”' : 'this photo' + (x.src.description ? ' (“' + x.src.description + '”)' : '');
     var ask = on ? 'Stop sharing ' + what + '?\n\nIt comes off the customer’s portal. A copy they already saved stays with them.'
-      : 'Share ' + what + ' with the customer?\n\nOnly this ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. No email or text goes out.';
+      : 'Share ' + what + ' with the customer?\n\nThis one ' + (isDoc ? 'file' : 'photo') + ' will show in their portal. Nothing else changes, and no email or text goes out.';
     Promise.resolve(window.nbdConfirm ? window.nbdConfirm(ask, { confirmText: on ? 'Stop sharing' : 'Share' }) : w.confirm(ask)).then(function (yes) {
       if (yes !== true) { if (b.isConnected) b.focus({ preventScroll: true }); return; }
       if (!isDoc) { Promise.resolve(w.toggleHomeownerShare(id)).then(refresh); return; }
