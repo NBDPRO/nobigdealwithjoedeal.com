@@ -491,6 +491,8 @@
       _cp.orders = await loadOrders(id, _cp.lead);
     }
     renderPanel(true);
+    // Flood zone and city permits on a tap (flag propertyFacts): nothing loads with it off.
+    if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');

@@ -1067,6 +1067,7 @@
     "coach-warmups-2026-10-20.test.js",
     "coach-stall-2026-10-20.test.js",
     "coach-wave1-gaps-2026-11-30.test.js",
+    "property-facts-2026-12-29.test.js",
     "coach-balance-2026-10-20.test.js",
     "coach-fatigue-2026-11-29.test.js",
     "workout-import-2026-11-29.test.js",
