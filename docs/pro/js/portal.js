@@ -576,13 +576,14 @@
     return events.length ? events : null;
   }
 
-  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy on a signed
-  // link. One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
+  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy at an
+  // address of ours (functions/portal-files.js). One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
   function _clipsHtml(clips) {
-    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && /^https:\/\//.test(c.url || ''));
+    const ours = (u) => /^\/portal-file\/[\w/-]+$/.test(u || '');
+    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && ours(c.url));
     if (!list.length) return '';
     return '<div class="card" id="portalClipCard"><div class="card-label">Project Videos</div><div class="card-title">' + list.length + ' video' + (list.length === 1 ? '' : 's') + ' from your project</div>' +
-      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (/^https:\/\//.test(c.posterUrl || '') ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
+      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (ours(c.posterUrl) ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
         esc((c.atMs ? new Date(c.atMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. ' : '') + 'This video has no sound.') + '</figcaption></figure>').join('') + '</div>';
   }
   function _dropGoneClips(view) {

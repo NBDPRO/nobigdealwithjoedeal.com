@@ -24,8 +24,10 @@ server makes the copies people watch; the customer sees a video only when a pers
    `silent.mp4` (no sound track), `voice.m4a`, `poster.jpg`. Metadata is stripped and the finished files are read back
    to check there is no place on them and no sound on the silent one. A failure is written on the video and nothing
    runs again by itself; Try again works up to three conversions in all.
-4. Show the customer copies the silent file to a new name and signs a 7 day link, renewed by
-   `getHomeownerPortalView`. Turning it off deletes that copy, so links already opened stop working too.
+4. Show the customer copies the silent file to a new name. The customer's page gets our own address for it,
+   `/portal-file/<link>/clip/<id>/v` (and `/p` for the picture; `functions/portal-files.js`, 2026-12-31), which checks
+   the link, the company, the mark and the switch on every load and then sends the player to a Storage link good for
+   half an hour. Turning it off deletes that copy, so links already opened stop working too.
 5. Draft a note from the voice sends `voice.m4a` to `transcribeVoiceMemo`, without a job id so that it saves nothing.
    The words land in a box; Save note writes an ordinary note.
 6. Take a still copies the frame on the screen and saves it with the job's photos, the usual way. It is 720p.

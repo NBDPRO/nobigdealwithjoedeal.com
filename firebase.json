@@ -434,6 +434,14 @@
         ]
       },
       {
+        "_comment": "The page a crew login opens (2026-12-29, functions/crew-login.js): never cached, never indexed. Its CSP is the one every /pro page gets.",
+        "source": "/pro/crew",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        ]
+      },
+      {
         "_comment": "The customer's pages carry their link in the address (2026-12-30). No page they go on to (Google, the booking page, a payment page) may be told that address, not even its origin. After '**' so last-match-wins. Guard: tests/portal-files-2026-12-30.test.js.",
         "source": "/pro/@(portal|estimate-view|sign|esign)",
         "headers": [

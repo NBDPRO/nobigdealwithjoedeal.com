@@ -2255,6 +2255,29 @@ async function run() {
   await assertSucceeds(getDoc(doc(admin, 'users/alice/jobTemplates/jt_custom_deck_x1')));
   // ✅ owner delete (JobTemplates.remove() cloud cleanup path)
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/jobTemplates/jt_custom_deck_x1')));
+  // 29f. THE COVER NOTE on an estimate (2026-12-29): a note may be added, changed and taken off until the
+  //      estimate is signed or has gone out; after that it stays. A save that does not touch it always passes.
+  {
+    const E = (id) => doc(alice, 'estimates/' + id), note = { text: 'Hi Pat.', key: 'k', who: 'Pat', v: 'p1' };
+    const marks = { cnPlain: {}, cnDup: { coverNoteSentId: 'someOther' }, cnSigned: { signedPrice: { fields: {} } }, cnSent: { sentAt: 1 }, cnShared: { sharedWithHomeowner: true }, cnOut: { signatureStatus: 'viewed' }, cnLink: { coverNoteSentId: 'cnLink' } };
+    await env.withSecurityRulesDisabled(async (c) => {
+      for (const id of Object.keys(marks)) await setDoc(doc(c.firestore(), 'estimates/' + id), Object.assign({ userId: 'alice', grandTotal: 1, coverNote: note }, marks[id]));
+      await setDoc(doc(c.firestore(), 'estimates/cnBare'), { userId: 'alice', grandTotal: 1, signedPrice: { fields: {} } });
+    });
+    for (const id of ['cnPlain', 'cnDup']) {
+      await assertSucceeds(updateDoc(E(id), { coverNote: Object.assign({}, note, { text: 'Hello.' }) }));
+      await assertSucceeds(updateDoc(E(id), { coverNote: null }));
+    }
+    for (const id of ['cnSigned', 'cnSent', 'cnShared', 'cnOut', 'cnLink']) {
+      await assertFails(updateDoc(E(id), { coverNote: Object.assign({}, note, { text: 'Hello.' }) }));
+      await assertFails(updateDoc(E(id), { coverNote: null }));
+      await assertSucceeds(updateDoc(E(id), { grandTotal: 2 }));
+    }
+    await assertSucceeds(updateDoc(E('cnBare'), { grandTotal: 2 }));                     // no note, signed: as before
+    await assertFails(updateDoc(E('cnPlain'), { coverNote: { text: 'x'.repeat(901) } }));
+    await assertFails(updateDoc(E('cnPlain'), { coverNote: { text: 'x', price: 5 } }));
+    await assertFails(updateDoc(E('cnPlain'), { coverNoteSentId: 'cnPlain' }));          // the server's
+  }
   // 29c. CARRIER COMPARISON (2026-12-26, J-060): companies/{cid}/carrierScopes/{leadId}.
   //      The owner alone reads and writes it: not a company admin, a rep or the platform admin.
   {
@@ -2276,6 +2299,46 @@ async function run() {
     await assertFails(setDoc(doc(boss, PT), v('co-cc', { leadId: 'L2' })));
     await assertFails(setDoc(doc(boss, PT), v('co-cc', { share: true })));         // no extra field
     await assertFails(setDoc(doc(boss, PT), v('co-cc', { lines: 'x' })));
+
+    // 2026-12-29: the first scope stays. Sorting beside it is fine; altering it has to count firstRev up by one.
+    const FS = 'companies/co-cc/carrierScopes/F1', LINES = [{ desc: 'Drip edge', qty: 1, unit: 'LF' }], OTHER = [{ desc: 'Starter', qty: 2.5, unit: 'LF' }];
+    const f = (extra) => v('co-cc', Object.assign({ leadId: 'F1', lines: LINES, totals: { rcv: 100 }, sorts: [], how: 'pdf', readAt: serverTimestamp(), firstRev: 0 }, extra || {}));
+    const by = { updatedAt: serverTimestamp(), updatedBy: 'co-cc' };
+    await assertFails(setDoc(doc(boss, FS + 'x/revisions/r0'), { leadId: 'F1x', lines: LINES, totals: {}, how: 'pdf', readAt: serverTimestamp(), ...by }));   // no first scope yet
+    await assertFails(setDoc(doc(boss, FS), f({ readAt: new Date(0) })));                                   // the day it was read is today
+    await assertFails(setDoc(doc(boss, FS), f({ totals: { note: 'x' } })));
+    await assertSucceeds(setDoc(doc(boss, FS), f()));
+    const readAt = (await getDoc(doc(boss, FS))).data().readAt;
+    await assertSucceeds(updateDoc(doc(boss, FS), { sorts: [{ key: 'Drip edge', kind: 'other' }], moves: [], ...by }));
+    await assertFails(setDoc(doc(boss, FS), f({ lines: OTHER })));                                          // a new paper over it
+    await assertFails(setDoc(doc(boss, FS), v('co-cc', { leadId: 'F1', lines: OTHER })));                   // an old screen
+    await assertFails(updateDoc(doc(boss, FS), { lines: OTHER, ...by }));
+    await assertFails(updateDoc(doc(boss, FS), { lines: OTHER, firstRev: 2, ...by }));
+    await assertFails(updateDoc(doc(boss, FS), { readAt: serverTimestamp(), ...by }));
+    await assertSucceeds(updateDoc(doc(boss, FS), { lines: OTHER, firstRev: 1, ...by }));                   // a correction
+    await assertFails(updateDoc(doc(boss, FS), { lines: LINES, firstRev: 1, ...by }));                      // a second device, behind
+    await assertSucceeds(updateDoc(doc(boss, FS), { lines: LINES, firstRev: 2, readAt, ...by }));
+    await assertSucceeds(updateDoc(doc(boss, FS), { lines: OTHER, firstRev: 3, readAt: serverTimestamp(), ...by }));   // replaced
+    // A record from before has no readAt: a save may set it to the day it was last saved, and to nothing else.
+    const was = (await getDoc(doc(boss, PT))).data().updatedAt;
+    await assertFails(updateDoc(doc(boss, PT), { sorts: [], readAt: serverTimestamp(), ...by }));
+    await assertSucceeds(updateDoc(doc(boss, PT), { sorts: [], readAt: was, ...by }));
+    // Later papers: eight slots, a correction keeps the day.
+    const RV = FS + '/revisions/r0', r = (extra) => Object.assign({ leadId: 'F1', lines: LINES, totals: {}, skipped: 0, how: 'ai', readAt: serverTimestamp(), ...by }, extra || {});
+    await assertSucceeds(setDoc(doc(boss, RV), r()));
+    await assertSucceeds(updateDoc(doc(boss, RV), { lines: OTHER, ...by }));
+    await assertFails(updateDoc(doc(boss, RV), { readAt: new Date(0), ...by }));
+    await assertFails(setDoc(doc(boss, FS + '/revisions/r8'), r()));
+    await assertFails(setDoc(doc(boss, FS + '/revisions/r1'), r({ share: true })));
+    await assertFails(setDoc(doc(boss, FS + '/revisions/r1'), r({ how: 'mail' })));
+    for (const [uid, role] of [['cc-adm', 'company_admin'], ['cc-rep', 'sales_rep'], ['cc-vic', 'viewer']]) {
+      const them = as(uid, { role, companyId: 'co-cc' });
+      await assertFails(getDoc(doc(them, RV)));
+      await assertFails(updateDoc(doc(them, RV), { lines: LINES, updatedAt: serverTimestamp(), updatedBy: uid }));
+      await assertFails(deleteDoc(doc(them, RV)));
+    }
+    await assertFails(getDoc(doc(admin, RV)));
+    await assertSucceeds(deleteDoc(doc(boss, RV)));
     // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
     await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-cc'), { ownerId: 'cc-new' }); });
     const next = as('cc-new', { role: 'company_admin', companyId: 'co-cc' });
