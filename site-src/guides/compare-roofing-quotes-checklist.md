@@ -8,7 +8,7 @@ url: https://nobigdealwithjoedeal.com/guides/compare-roofing-quotes-checklist
 pdf_url: https://nobigdealwithjoedeal.com/guides/pdf/compare-roofing-quotes-checklist.pdf
 audience: Homeowners in Greater Cincinnati and Northern Kentucky comparing roof replacement quotes.
 author: Joe Deal
-description: A homeowner's checklist for comparing roofing quotes line by line, the questions to ask every roofer, what written warranties should say, and what a written inspection report includes.
+description: A homeowner's checklist for comparing roofing quotes line by line, the questions to ask every roofer, what written warranties should say, and what a written Roof Check report includes.
 keywords: [compare roofing quotes, roof replacement, roofing estimate, roof warranty, questions to ask a roofer]
 date: 2026-10-16
 compliance:
@@ -95,9 +95,9 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 > [!WARNING] Walk away if you hear this
 > Any offer to help with your deductible, a price that only holds if you sign today, or an offer to speak to your insurance company for you. A good roofer doesn't need any of them, and in Kentucky the first and the last are against the law.
 
-# What a written inspection report includes
+# What a written Roof Check report includes
 
-My inspection is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report on request and give you its price beforehand. It includes:
+My Roof Check is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report on request and give you its price beforehand. It includes:
 
 - [ ] Photos of every concern, labeled
 - [ ] A condition rating and an estimate of the roof's remaining life

@@ -94,7 +94,11 @@
 
   function _pctText(p) { return String(Number(p.toFixed(2))); }
 
-  /** The pay-page / invoice sentence, or '' unless every condition holds (never while CHARGING_LIVE is false). */
+  /**
+   * The pay-page / invoice sentence, or '' unless every condition holds.
+   * o.feeCap true: the fee is held to what the card costs (quickQuoteFeeCap), so neither line may promise the flat rate: the receipt shows the amount alone.
+   * Same words as quick-quote-logic.js FEE_CAP_RULE.
+   */
   function disclosureLine(o) {
     o = o || {};
     // Joe 2026-12-19 "Print it now": the sentence prints while CHARGING_LIVE is still false. Card payments are
@@ -102,7 +106,8 @@
     if (o.flagOn !== true) return '';
     var pct = _pct(o.cardFeePct);
     if (pct === 0 || o.contractHasClause !== true || isKyInsurance(o.state, o.paymentSource)) return '';
-    return 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a ' + _pctText(pct) + '% fee; debit and prepaid cards do not.';
+    var fee = o.feeCap === true ? 'fee of ' + _pctText(pct) + '% of the payment, or our estimated cost to process the card if that is less' : _pctText(pct) + '% fee';
+    return 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a ' + fee + '; debit and prepaid cards do not.';
   }
 
   /** { feeCents, label } for a receipt / invoice line, or null when no fee was charged. Flag off = null. */
@@ -112,7 +117,7 @@
     var fee = Math.round(Number(o.cardFeeCents));
     if (!isFinite(fee) || fee <= 0) return null;
     var pct = _pct(o.cardFeePct);
-    return { feeCents: fee, label: 'Credit card fee' + (pct > 0 ? ' (' + _pctText(pct) + '%)' : '') };
+    return { feeCents: fee, label: 'Credit card fee' + (pct > 0 && o.feeCap !== true ? ' (' + _pctText(pct) + '%)' : '') };
   }
 
   return {

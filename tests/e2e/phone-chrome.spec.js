@@ -55,6 +55,10 @@ const PHONE_WIDTHS = [412, 360];
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36';
 // 1x1 PNG — enough for the upload modal to queue and preview a file.
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// A photo of its own each time. The same bytes twice are one photo since 2026-12-30: picking a
+// file again never makes a second copy. Bytes after a PNG's end are ignored when it is drawn.
+let _pngs = 0;
+const newPng = () => Buffer.concat([PNG_1PX, Buffer.from(`photo ${Date.now()} ${++_pngs}`)]);
 
 // A fake microphone, so the dictation test can record for real. Keeps the
 // config's pinned-Chromium escape hatch (test.use replaces launchOptions).
@@ -208,7 +212,7 @@ async function raiseUploadIndicator(page, { touch }) {
   await open.scrollIntoViewIfNeeded();
   await press(open);
   await page.waitForSelector('#uploadModal.open #uploadZone');
-  await page.locator('#fileInput').setInputFiles({ name: 'roof.png', mimeType: 'image/png', buffer: PNG_1PX });
+  await page.locator('#fileInput').setInputFiles({ name: 'roof.png', mimeType: 'image/png', buffer: newPng() });
   // The tile, not just the count: an emptied queue hides the Upload button but
   // leaves #uploadCount as it was, so on a second raise (the next width) the
   // count reads 1 before the FileReader has queued anything and
@@ -406,7 +410,7 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
     await open.scrollIntoViewIfNeeded();
     await press(open);
     await page.waitForSelector('#uploadModal.open #uploadZone');
-    await page.locator('#fileInput').setInputFiles(['a', 'b', 'c'].map((n) => ({ name: `batch-${n}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+    await page.locator('#fileInput').setInputFiles(['a', 'b', 'c'].map((n) => ({ name: `batch-${n}.png`, mimeType: 'image/png', buffer: newPng() })));
     await expect(page.locator('#uploadCount'), 'three photos staged').toHaveText('3', { timeout: 15_000 });
     // J-021 (2026-12-14): uploads now run 3 at a time; this rig holds exactly one in flight, so send one at a time here.
     await safeEvaluate(page, () => { window.NBD_PHOTO_UPLOAD_CONCURRENCY = 1; window.__nbdPickStallMs = 120000; }); // the held photo is not a dead signal
@@ -456,7 +460,7 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
       // The picker hands its photos back now, over a modal the finished batch
       // has closed. They used to land in a fresh queue behind it — no tiles,
       // no Upload button, no indicator — and the next open threw them away.
-      await page.locator('#fileInput').setInputFiles(latePick.map((n) => ({ name: `${n}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+      await page.locator('#fileInput').setInputFiles(latePick.map((n) => ({ name: `${n}.png`, mimeType: 'image/png', buffer: newPng() })));
       await expect.poll(() => safeEvaluate(page, () => (window._uploadQueue || []).length), { message: 'the late photos are queued', timeout: 15_000 }).toBe(latePick.length);
       await page.waitForTimeout(300); // the modal's open transition
       out.late = { modalOpen: await page.locator('#uploadModal.open').count() === 1, ...(await uploadTiles(page)) };
@@ -984,7 +988,7 @@ test.describe.serial('customer page chrome on a phone @audit', () => {
       await page.waitForSelector('#uploadModal.open #uploadZone');
       // openUploadModal empties the queue, so each width starts from 0.
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#uploadZone').tap()]);
-      await chooser.setFiles(Array.from({ length: 15 }, (_, i) => ({ name: `batch-${i}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+      await chooser.setFiles(Array.from({ length: 15 }, (_, i) => ({ name: `batch-${i}.png`, mimeType: 'image/png', buffer: newPng() })));
       // Wait on the tiles: #uploadCount keeps the last batch's 15 after Cancel
       // (an emptied queue only hides the button), so at the second width it
       // read 15 before any file had loaded and the Upload button was still
@@ -1276,7 +1280,7 @@ test.describe.serial('customer page chrome on desktop @audit', () => {
         const dt = new DataTransfer();
         dt.items.add(new File([bytes], 'dropped.png', { type: 'image/png' }));
         document.getElementById('uploadZone').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-      }, PNG_1PX.toString('base64'));
+      }, newPng().toString('base64'));
       await expect(page.locator('#uploadCount')).not.toHaveText('0', { timeout: 10_000 });
       await page.waitForTimeout(500); // every duplicate's FileReader has landed
       expect(await safeEvaluate(page, () => window._uploadQueue.length), 'one dropped photo queues once').toBe(1);

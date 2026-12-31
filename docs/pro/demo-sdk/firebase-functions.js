@@ -228,6 +228,7 @@ const WOULD = {
   signerStamp: 'save your own signature',
   createTeamInvite: 'email a team invite',
   createPortalToken: 'create a customer portal link',
+  crewPhotoLink: 'make a photo link for a crew',
   createReportShareToken: 'create a shareable report link',
   createDealAcceptToken: 'create a deal acceptance link',
   replyToPortalMessage: 'reply to the homeowner in their portal',

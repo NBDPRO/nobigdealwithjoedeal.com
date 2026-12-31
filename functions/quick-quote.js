@@ -8,7 +8,8 @@
  *            From, To, subject, message, the PDF link, the payment-link choices.
  *            Sends nothing and charges nothing.
  *   link     Creates a Stripe card payment link for the deposit or the total,
- *            with the 3% card fee as its own line. TEST MODE ONLY unless the
+ *            with the card fee as its own line (3%, never more than the card costs
+ *            once quickQuoteFeeCap is on). TEST MODE ONLY unless the
  *            owner sets QUICK_QUOTE_LIVE_LINKS=on: with a live key and the flag
  *            unset, nothing is created and the call says why.
  *   send     Emails the quote, PDF attached, from the address the preview
@@ -29,6 +30,9 @@ const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
+const JOBS = require('./jobs-logic');
+const { flagForUid } = require('./doc-evidence');
+const { costCapCents } = require('./card-cost');
 
 const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
@@ -60,12 +64,47 @@ function secretText(secret) { const v = secret.value(); return typeof v === 'str
 
 function isTestKey(key) { return /^(sk|rk)_test_/.test(String(key || '').trim()); }
 
-/** -> { allowed, livemode, reason } */
-function linkModeFor(key, env) {
+/**
+ * The card fee cap (Joe, 2026-11-18 and 2026-12-30): the fee is never more than the card costs.
+ * null while quickQuoteFeeCap is off, else the private setting cardFeeConfig/{NBD}
+ * { costPctBps, costFixedCents }: the lowest rate Stripe charges NBD for a credit card (the same
+ * setting the invoice card page reads, draft #3546). It is never in this repo.
+ * Stripe reports a payment's exact cost only after it is taken, and the customer sees the total
+ * before that, so the cap comes from the rate. The lowest rate keeps it at or under every card's cost.
+ * Throws when the switch can't be read: an unread switch must not turn back into a flat 3%.
+ */
+async function feeCapFor(db) {
+  if (!(await flagForUid(db, QQ.NBD_OWNER_UID, { strict: true, flag: QQ.FEE_CAP_FLAG }))) return null;
+  const s = await db.doc(`cardFeeConfig/${QQ.NBD_OWNER_UID}`).get();
+  const c = (s.exists && s.data()) || {};
+  return { costPctBps: c.costPctBps, costFixedCents: c.costFixedCents };
+}
+
+/** What a card link would charge: QQ.paymentLinkPlan with the credit fee held to the card's cost. */
+function linkPlan(model, choice, kyInsurance, feeCap) {
+  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, choice, kyInsurance);
+  if (!plan.ok || !feeCap) return plan;
+  const cost = costCapCents(plan.amountCents, feeCap);
+  // Rounded down, so the fee is never a cent over the 3% either ($100.50 is $3.01, not $3.02).
+  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, Math.floor(plan.amountCents * QQ.CARD_FEE_PCT / 100), cost);
+  return { ...plan, feeCents, totalCents: plan.amountCents + feeCents };
+}
+
+const LINK_REFUSAL = {
+  stripe_not_configured: 'Stripe is not set up, so no link was made.',
+  live_links_off: 'Stripe is on a live key and live Quick Quote links are off, so no link was made. They stay off until the owner turns them on.',
+  fee_cap_off: 'The credit card fee is not held to what the card costs yet, so no live link was made.',
+  fee_cost_unset: 'What Stripe charges for a credit card is not saved yet, so the fee can’t be worked out and no link was made.',
+};
+
+/** -> { allowed, livemode, reason }. feeCap: feeCapFor's answer. Live links need the cap. */
+function linkModeFor(key, env, feeCap) {
   if (!String(key || '').trim()) return { allowed: false, livemode: false, reason: 'stripe_not_configured' };
-  if (isTestKey(key)) return { allowed: true, livemode: false, reason: null };
-  if (env && env.QUICK_QUOTE_LIVE_LINKS === 'on') return { allowed: true, livemode: true, reason: null };
-  return { allowed: false, livemode: true, reason: 'live_links_off' };
+  const livemode = !isTestKey(key);
+  const reason = livemode && !(env && env.QUICK_QUOTE_LIVE_LINKS === 'on') ? 'live_links_off'
+    : livemode && !feeCap ? 'fee_cap_off'
+      : feeCap && costCapCents(100, feeCap) === null ? 'fee_cost_unset' : null;
+  return { allowed: !reason, livemode, reason };
 }
 
 function senderFor(tenantKey, fallbackSender) {
@@ -98,10 +137,23 @@ async function loadContext(deps, decoded, quoteId) {
   if (tenantKey && tenantKey !== QQ.NBD_OWNER_UID) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
-  // Kentucky insurance is read from the LEAD on the server, never from what
-  // the browser saved (ky-insurance-law.js, the same test the contract uses).
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
-  return { quote, lead, tenantKey, profile, kyInsurance };
+  const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
+  return { quote, lead, tenantKey, profile, feeCap, ...(await payerOf(deps, quote.leadId, lead)) };
+}
+
+/**
+ * Insurance is read on the server from the customer's record and their jobs,
+ * never from what the browser saved. Jobs that cannot be read stop the quote:
+ * no cash terms go out on a guess.
+ */
+async function payerOf(deps, leadId, lead) {
+  let jobs = null;
+  try { jobs = (await deps.db.collection(`leads/${leadId}/jobs`).get()).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {
+    deps.logger.warn('quickQuote jobs_unread', { err: e && e.message });
+  }
+  const kind = QQ.customerKind(lead, jobs, deps.KyLaw, JOBS.isOpen);
+  if (kind.unread) throw new QuoteError(503, 'jobs_unread', 'This customer\u2019s jobs could not be checked for insurance, so nothing was made. Try again.');
+  return { kyInsurance: kind.ky, insurance: kind.insurance };
 }
 
 async function loadPhotos(deps, ctx) {
@@ -129,6 +181,7 @@ async function loadPhotos(deps, ctx) {
 function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
+  input.insurance = ctx.insurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
@@ -136,6 +189,7 @@ function modelFor(ctx, photos) {
   // Another company's own deposit rule, and no NBD card fee line.
   input.depositConfig = TenantOps.depositConfigFor(ctx.tenantKey, ctx.profile);
   input.cardFee = !input.depositConfig;
+  input.feeCap = !!ctx.feeCap;
   input.photos = photos || [];
   return QQ.buildModel(input);
 }
@@ -179,12 +233,11 @@ async function actionPreview(deps, decoded, body) {
   checkWording(QQ.customerText(model));
   const rendered = await renderAndStore(deps, decoded, model);
   const saved = (ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null;
-  const link = saved && linkMatches(saved, model, ctx.kyInsurance) ? saved : null;
+  const link = saved && linkMatches(saved, model, ctx.kyInsurance, ctx.feeCap) ? saved : null;
   const email = QQ.buildEmail(model, link);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
-  const terms = { kind: model.terms.kind, depositCents: model.terms.depositCents };
-  const choices = ['deposit', 'base', 'withOption'].map((c) => QQ.paymentLinkPlan(model.totals, terms, c, ctx.kyInsurance)).filter((p) => p.ok);
-  const mode = linkModeFor(deps.stripeKey(), deps.env);
+  const choices = ['deposit', 'base', 'withOption'].map((c) => linkPlan(model, c, ctx.kyInsurance, ctx.feeCap)).filter((p) => p.ok);
+  const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
   return {
     ok: true,
     from: sender.from,
@@ -198,8 +251,9 @@ async function actionPreview(deps, decoded, body) {
     totals: model.totals,
     terms: model.terms,
     kyInsurance: ctx.kyInsurance,
+    insurance: ctx.insurance,
     linkChoices: choices,
-    linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason },
+    linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
     linkStale: !!(saved && !link),
   };
@@ -208,15 +262,11 @@ async function actionPreview(deps, decoded, body) {
 async function actionLink(deps, decoded, body) {
   const ctx = await loadContext(deps, decoded, body.quoteId);
   if (!deps.isPlatformTenant(decoded)) throw new QuoteError(403, 'platform_only', 'Card links from Quick Quote are only set up for the NBD account so far.');
-  const mode = linkModeFor(deps.stripeKey(), deps.env);
-  if (!mode.allowed) {
-    throw new QuoteError(409, mode.reason, mode.reason === 'live_links_off'
-      ? 'Stripe is on a live key and live Quick Quote links are off, so no link was made. They stay off until the owner turns them on.'
-      : 'Stripe is not set up, so no link was made.');
-  }
+  const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
+  if (!mode.allowed) throw new QuoteError(409, mode.reason, LINK_REFUSAL[mode.reason]);
   const model = modelFor(ctx, []);
   checkWording(QQ.customerText(model));
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, body.choice, ctx.kyInsurance);
+  const plan = linkPlan(model, body.choice, ctx.kyInsurance, ctx.feeCap);
   if (!plan.ok) throw new QuoteError(422, 'bad_choice', 'That payment amount does not apply to this quote.');
   const quoteId = body.quoteId;
   // The link is our own page, not a Stripe Payment Link: a Payment Link has one
@@ -245,12 +295,12 @@ async function actionLink(deps, decoded, body) {
  * amount and fee the current quote gives for that choice. The browser can
  * write the estimate, so the server never trusts the saved link blindly.
  */
-function linkMatches(link, model, kyInsurance) {
+function linkMatches(link, model, kyInsurance, feeCap) {
   if (!link || typeof link.url !== 'string') return false;
   // Payment Links saved before 2026-12-29 (no v) charged the fee on debit cards too: a new link replaces them.
   if (link.v !== 2 || !/^[a-f0-9]{32}$/.test(String(link.token || ''))) return false;
   if (!link.url.startsWith(PAY_URL) || !link.url.endsWith('/' + link.token)) return false;
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, kyInsurance);
+  const plan = linkPlan(model, link.choice, kyInsurance, feeCap);
   return plan.ok && plan.amountCents === link.amountCents && plan.feeCents === link.feeCents;
 }
 
@@ -270,13 +320,13 @@ async function actionSend(deps, decoded, body) {
   }
   const link = body.includeLink === true ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
   if (body.includeLink === true && !link) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
-  if (link && !linkMatches(link, model, ctx.kyInsurance)) {
+  if (link && !linkMatches(link, model, ctx.kyInsurance, ctx.feeCap)) {
     throw new QuoteError(409, 'link_stale', 'The quote changed after the payment link was made. Make a new link. Nothing was sent.');
   }
   const email = QQ.buildEmail(model, link);
   let text = typeof body.message === 'string' && body.message.trim() ? body.message.replace(/\r\n?/g, '\n').slice(0, 5000) : email.text;
   if (link && link.url && text.indexOf(link.url) === -1) {
-    text += '\n\nPay by card (no fee on a debit card, ' + QQ.CARD_FEE_PCT + '% card processing fee on a credit card): ' + link.url;
+    text += '\n\nPay by card (no fee on a debit card, ' + (model.feeCap ? 'a card processing fee of ' + QQ.fmtCents(link.feeCents) : QQ.CARD_FEE_PCT + '% card processing fee') + ' on a credit card): ' + link.url;
   }
   checkWording(QQ.customerText(model) + '\n' + text + '\n' + email.subject);
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 200) : email.subject;
@@ -331,7 +381,7 @@ async function handle(deps, decoded, body) {
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, modelFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, feeCapFor, modelFor, payerOf, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.

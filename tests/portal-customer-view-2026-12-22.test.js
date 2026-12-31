@@ -550,7 +550,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const seed = {
       'estimates/roof': signed,
       'estimates/gutters': est({ grandTotal: 2300, createdAt: ago(2), sharedAt: ago(2), internalNotes: 'secret words', rows: [{ desc: 'Gutters', qty: '1', cost: 777, retailTotal: 2300, total: 2300 }] }),
-      'estimates/siding': est({ grandTotal: 4000, createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
+      'estimates/siding': est({ grandTotal: 4000, rows: [{ desc: 'Vinyl siding', qty: '1', retailTotal: 4000, total: 4000 }], createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
       'esign_envelopes/env-siding': env,
       'esign_tokens/SIGNTOKEN12345': { envelopeId: 'env-siding', status: 'pending', signerId: 'signer', expiresAt: Timestamp.fromMillis(Date.now() + DAY) },
       'estimates/optionB': est({ grandTotal: 11000, createdAt: ago(7), sharedAt: ago(7) }),
@@ -566,26 +566,26 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('the signed estimate keeps the card and the add-on shows beside it; an unchosen option, a draft, an archived, a declined and another company\'s do not',
       v.estimate.id === 'roof' && v.otherEstimates.map((o) => o.id + ':' + o.grandTotal).join() === 'gutters:2300', JSON.stringify(v.otherEstimates));
     const gutters = v.otherEstimates[0];
-    ok('no note or cost leaves with it', !/secret words|777/.test(JSON.stringify(v)));
+    ok('no note or cost leaves with it', !/secret words|[:,\[]"?777\b/.test(JSON.stringify(v)));
     world(Object.assign({}, seed, sent));
     v = await view();
     ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
       && v.otherEstimates.map((o) => o.id + ':' + o.signatureStatus + ':' + o.grandTotal).join() === 'gutters:none:2300,roof:signed:9000', JSON.stringify(v.otherEstimates));
     // Two out for signature: the older one is beside, with its own link.
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }));
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }));
     v = await view();
     const siding = v.otherEstimates.find((o) => o.id === 'siding');
     ok('a second one out for signature carries its own signing link', v.estimate.id === 'late' && /t=SIGNTOKEN12345$/.test((siding || {}).signUrl || ''), JSON.stringify(v.otherEstimates));
     const PJSsign = /const signLink = \(u\) => \{[\s\S]*?\n  \};/.exec(PJS)[0];
     const sb = { getToken: () => TOK, encodeURIComponent, URL, location: { origin: 'https://nobigdealwithjoedeal.com' } }; vm.createContext(sb);
     vm.runInContext([/const esc = \(s\) => [\s\S]*?\);\n/, /const safeUrl = \(u\) => \{[\s\S]*?\n  \};/].map((re) => re.exec(PJS)[0]).join('\n') + PJSsign
-      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
+      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'nextStepHtml', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
       + '\nthis.card = otherEstimateCardHtml;', sb);
     const c = [siding, gutters].map((o) => sb.card(o));
     ok('the cards: total, status, scope link, and Sign only where it waits on them', /4,000/.test(c[0]) && /Awaiting signature/.test(text(c[0])) && /t=SIGNTOKEN12345/.test(c[0])
       && /2,300/.test(c[1]) && /Sent to you/.test(text(c[1])) && !/sign →/.test(text(c[1])) && /estimateId=gutters/.test(c[1]), c.map(text).join(' | '));
     ok('that scope page opens', (await post('getEstimateForView', { token: TOK, estimateId: 'gutters' })).statusCode === 200);
-    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }), {}, { purpose: 'preview' });
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent', separateWork: true }) }), {}, { purpose: 'preview' });
     ok('a preview carries no signing link', (v = await view()).otherEstimates.length === 3 && v.otherEstimates.every((o) => o.signUrl === null));
     world({ 'estimates/a': est({ createdAt: ago(3) }), 'estimates/b': est({ createdAt: ago(1) }) });
     v = await view();
@@ -596,12 +596,19 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
   {
     const QQ = require(fnPath('quick-quote-logic.js'));
     const NBD = QQ.NBD_OWNER_UID;
-    const page = async (dollars, lead, company, profile, typed) => {
+    const page = async (dollars, lead, company, profile, typed, job) => {
       const rec = QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'New roof', price: String(dollars) }], lead, termsText: typed }), {});
       world(Object.assign({ 'estimates/q': Object.assign(rec, { userId: REP, companyId: company, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) }) },
-        profile ? { ['companyProfile/' + company]: profile } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
+        profile ? { ['companyProfile/' + company]: profile } : {}, job ? { 'leads/lead-1/jobs/j2': job } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
       return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).quote || {};
     };
+    {
+      // One quote number everywhere (J-135 A11): on the page before signing and after it.
+      const rec = Object.assign(QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'Gutters', price: '1350' }], number: 'NBD-0000-Q261230-X7K2' }), {}), { userId: REP, companyId: NBD, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) });
+      const numberOn = async (over) => { world({ 'estimates/q': Object.assign({}, rec, over) }, { companyId: NBD, stage: 'new' }, { companyId: NBD }); return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).number; };
+      const signed = { signedAt: ago(1), signedPrice: { at: ago(1), grandTotal: 1350, lineItems: rec.lineItems } };
+      ok('the page says the quote number, unsigned and signed', (await numberOn({})) === 'NBD-0000-Q261230-X7K2' && (await numberOn(signed)) === 'NBD-0000-Q261230-X7K2', [await numberOn({}), await numberOn(signed)]);
+    }
     const OH = { address: '1 Test St, Cincinnati, OH 45202', state: 'OH' };
     let q = await page(30000, OH, NBD);
     ok('NBD, Ohio, over $25,000: the 10% deposit, not half', /10% deposit \(\$3,000\.00\)/.test(q.terms) && !/50%/.test(q.terms), q.terms);
@@ -614,10 +621,15 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD);
     ok('Kentucky insurance: nothing due at signing, no card fee', /Nothing is due at signing/.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
     const TYPED = 'Half to order the shingles, the rest the day we finish.';
-    q = await page(30000, OH, NBD, null, TYPED);
+    q = await page(25000, OH, NBD, null, TYPED);
     ok('terms typed on the quote show as typed', q.terms === TYPED, q.terms);
+    // Was shown as typed until 2026-12-30: half, on a job where Ohio allows 10%.
+    q = await page(30000, OH, NBD, null, TYPED);
+    ok('…except in Ohio over $25,000, where the 10% terms stay', /^10% deposit \(\$3,000\.00\)/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
     q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD, null, TYPED);
     ok('…except on a Kentucky insurance job, which keeps the required wording', /Nothing is due at signing/.test(q.terms) && !/shingles/.test(q.terms), q.terms);
+    q = await page(10000, OH, NBD, null, TYPED, { title: 'Roof', jobType: 'insurance', stage: 'new' });
+    ok('a cash customer with an insurance job: the agreement\'s schedule, not the cash deposit', /^50% of the contract price \(\$5,000\.00\) is due before work begins/.test(q.terms) && !/deposit/i.test(q.terms), q.terms);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
