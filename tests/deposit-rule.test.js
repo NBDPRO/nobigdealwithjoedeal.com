@@ -1364,6 +1364,11 @@ function closeBoardPage(price, mode, deductible, ohio) {
     }));
     ok('the rep is told what to fix', /has no state/.test(planOf(LEADS[0]).repNote) && /don’t agree on the state/.test(planOf(LEADS[1]).repNote) && !/ORC|10%/.test(planOf(LEADS[1]).repNote));
     ok('a job that may be Kentucky insurance keeps "Nothing is due at signing"', LEADS.slice(0, 2).every((l) => /^Nothing is due at signing\./.test(planOf(Object.assign({ claimNumber: 'CLM-1' }, l)).summary)));
+    ok('…and nothing is signed on it: the plan says why, in both twins', [R, require(path.join(ROOT, 'functions/deposit-rule.js'))].every((X) => LEADS.every((l, i) => {
+      const p = X.fromEstimate({ grandTotal: 30000, mode: 'insurance', addr: l.address }, { lead: l }), clear = i > 7;
+      return !!p.signHold === !clear && (clear || p.repNote.indexOf(p.signHold) === 0) && (!p.kyHold || (p.rule === 'insurance-ky' && p.depositCents === 0 && p.rows.length === 3));
+    })));
+    ok('…at $25,000.00 it is as before', !R.fromEstimate({ grandTotal: 25000, mode: 'insurance', addr: '1 Elm St' }, { lead: LEADS[0] }).signHold);
     ok('Ohio beside Indiana on an insurance job is held', holds(planOf({ address: OHA, state: 'IN' }, 30000, { mode: 'insurance' })));
     ok('a caller that passes no location at all is as before', R.compute({ total: 30000, mode: 'cash' }).depositCents === 1500000);
     const stored = R.toStored(planOf(LEADS[0]));
@@ -1397,6 +1402,13 @@ function closeBoardPage(price, mode, deductible, ohio) {
       const r = await preflight(type, big('1 Elm St'), L0);
       DOCS.sandbox.showToast = DOCS.win.showToast = was;
       ok(type + ': not made, and the rep is told why', r.data === null && r.stayedOpen === true && said.some((x) => /no payment terms print/.test(x)), said.join(' | '));
+    }
+    for (const [why, est] of [['insurance', Object.assign(big('1 Elm St'), { mode: 'insurance' })], ['insurance, only a package over', Object.assign(big('1 Elm St'), { mode: 'insurance', total: 20000, grandTotal: 20000, prices: { good: 20000, best: 30000 } })]]) for (const type of ['contract', 'work_authorization']) {
+      const said = []; const was = DOCS.sandbox.showToast;
+      DOCS.sandbox.showToast = DOCS.win.showToast = (m) => said.push(String(m));
+      const r = await preflight(type, est, L0, ({ st }) => { if (type === 'work_authorization') st.values.authorizedBy = 'Pat Sample'; });
+      DOCS.sandbox.showToast = DOCS.win.showToast = was;
+      ok(why + ', ' + type + ': not made either', r.data === null && r.stayedOpen === true && said.some((x) => /nothing can be signed yet/.test(x)), said.join(' | '));
     }
     ok('…fix the address on the form and it is made, at Ohio\'s 10%', await (async () => {
       const r = await preflight('contract', big('1 Elm St'), L0, ({ st }) => { st.values.address = OHA; });

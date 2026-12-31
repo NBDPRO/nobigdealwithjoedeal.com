@@ -2404,7 +2404,7 @@
     // the papers that are signed on them wait for the address (2026-12-31).
     if (state.type === 'contract' || state.type === 'payment_agreement' || state.type === 'work_authorization') {
       var held = currentDepositPlan() || depositPlanFor({ lead: window._leadDoc, estimate: state.estimate });
-      if (held && held.addressHold) return [{ level: 'block', message: held.repNote }];
+      if (held && held.signHold) return [{ level: 'block', message: held.signHold }];
       if (window.NBDDepositRule && window.NBDDepositRule.taxHeld(state.estimate, (state.deposit && state.deposit.ctx.lead) || window._leadDoc)) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
     }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];

@@ -612,9 +612,12 @@
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
       depositConfig: q.depositConfig, taxToConfirm: totals.taxPct > 0 && q.taxToConfirm === true };
     var terms = defaultTerms(job);
-    var taxProblem = totals.taxPct > 0 && _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents) === 'mixed';
+    var unclear = _overProblem(job, totals.baseTotalCents, totals.totalWithOptionCents);
+    var taxProblem = totals.taxPct > 0 && unclear === 'mixed';
     var taxHeld = taxProblem || job.taxToConfirm;
     ky = terms.kind === 'ky';
+    // Its terms stay ($0 at signing), but nothing is signed on it either (Joe, 2026-12-31).
+    if (ky && unclear && !taxHeld) terms.warning = (unclear === 'none' ? NO_STATE : MIXED_ADDRESS).replace('the quote prints no payment terms', 'nothing can be signed yet');
     var termsText = _note(q.termsText) || terms.text;
     // An insurance job keeps its own wording whatever was typed: the statute's
     // in Kentucky, the agreement's schedule anywhere else. So does an Ohio job
@@ -635,7 +638,7 @@
       intro: [_note(q.intro), _text(q.color) ? 'Color: ' + _text(q.color) : '', _note(q.scope) ? 'Scope: ' + _note(q.scope) : ''].filter(Boolean).join('\n'),
       note: _note(q.intro), color: _text(q.color), scope: _note(q.scope),
       totals: taxHeld ? _withoutTax(totals) : totals,   // what a customer reads
-      signLater: terms.kind === 'unclear' || taxHeld ? SIGN_LATER : '',
+      signLater: terms.kind === 'unclear' || taxHeld || unclear ? SIGN_LATER : '',
       typedTotals: totals,                              // what is saved, with the typed tax
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),

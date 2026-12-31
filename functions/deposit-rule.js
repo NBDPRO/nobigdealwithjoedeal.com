@@ -858,11 +858,17 @@
   function taxWaits(input) {
     return toCents(input.tax) > 0 && !!_addressProblem(input, toCents(input.total));
   }
-  // The most a Quick Quote asks for, its options counted: the $25,000 question
-  // goes by that, as on the quote itself (quick-quote-logic.js _overProblem).
+  // The most an unsigned estimate can come to, every package, option and add-on
+  // it offers counted: the $25,000 question goes by that for the whole paper, so
+  // no two of its packages say different things (Lincoln, 2026-12-31).
   function topCents(est) {
-    var q = (est && est.quickQuote) || {};
-    return Math.max(_int(q.baseTotalCents), _int(q.totalWithOptionCents));
+    est = est || {};
+    if (est.signedPrice) return 0;
+    var q = est.quickQuote || {}, p = est.prices || {}, b = (est.tierRows || {}).tiers || {};
+    var all = [_int(q.baseTotalCents), _int(q.totalWithOptionCents), _int(est.topCents), toCents(est.grandTotal)]
+      .concat(Object.keys(p).map(function (k) { return toCents(p[k]); }), Object.keys(b).map(function (k) { return toCents((b[k] || {}).grandTotal); }),
+        (est.quoteOptions || []).map(function (o) { return _int(o && o.totalCents); }));
+    return Math.max.apply(null, all) + Math.round(_int(est.optionalCents) * (1 + (Number(est.taxRate) || 0)));
   }
   // Does this saved estimate still wait for its sales tax? It is marked when it
   // is saved. A Quick Quote not saved since the mark is asked fresh.
@@ -874,15 +880,18 @@
   }
   var ON_BOTH = ' on the customer’s record and on the estimate, then ';
   var TAX_SAVE_AGAIN = 'This estimate was saved with its sales tax still to be confirmed. Check the address' + ON_BOTH + 'open the estimate and save it again.';
-  function _addressPlan(base, problem, input) {
-    var none = problem === 'none';
+  // Rep-only: what is wrong, what it stops and how to fix it.
+  function _addressNote(base, problem, input) {
+    var none = problem === 'none', min = config(input.config).OH_CAP_MIN_CENTS;
+    return problem === 'tax' ? TAX_SAVE_AGAIN
+      : (base.totalCents > min ? 'This job is over ' : 'This estimate offers a price over ') + fmtCents(min) + ' and its address' +
+        (none ? ' has no state' : ', state and ZIP don’t agree on the state') + ', so ' + (base.kyHold ? 'nothing can be signed yet. ' : 'no payment terms print. ') +
+        (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.';
+  }
+  function _addressPlan(base, note) {
     var plan = _plan(Object.assign({}, base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
       label: 'Payment terms', valueText: 'Added once we confirm the property address',
-      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [],
-      repNote: problem === 'tax' ? TAX_SAVE_AGAIN
-        : 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address' +
-          (none ? ' has no state' : ', state and ZIP don’t agree on the state') + ', so no payment terms print. ' +
-          (none ? 'Add the state, like OH or KY,' : 'Correct them') + ON_BOTH + 'save the estimate again.' }));
+      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], repNote: note }));
     plan.addressHold = true;
     return plan;
   }
@@ -898,10 +907,15 @@
     input = input || {};
     var base = _computeBase(input);
     // Without its tax a price can fall under the threshold: it is still held.
-    var problem = base.kyHold ? '' : input.taxToConfirm !== true ? _addressProblem(input, Math.max(base.totalCents, input.topCents || 0))
+    var problem = input.taxToConfirm !== true ? _addressProblem(input, Math.max(base.totalCents, input.topCents || 0))
       : _addressProblem(input, Infinity) || 'tax';
-    if (problem) return _addressPlan(base, problem, input);
-    return _cashDates(_ohioAdjust(base, input), input);
+    var note = problem && _addressNote(base, problem, input);
+    var plan = note && !base.kyHold ? _addressPlan(base, note) : _cashDates(_ohioAdjust(base, input), input);
+    // signHold: why nothing is signed yet. A Kentucky insurance job keeps its own
+    // terms, $0 at signing, and still waits (Joe, 2026-12-31).
+    if (note) plan.signHold = note;
+    if (note && base.kyHold) plan.repNote = note + ' ' + plan.repNote;
+    return plan;
   }
 
   // NBD's cash deposit is due before work begins, as both its agreements say
