@@ -3052,7 +3052,7 @@ exports.getEstimateForView = onRequest(
       addr:        est.addr || est.address || evLeadText(tokLead && tokLead.address, 200) || null,
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
-      number:      est.number || null,
+      number:      est.number || (est.type === 'quick_quote' && est.quickQuote && est.quickQuote.number) || null,
       // CRM-046 follow-up (2026-12-14): the saved valid-through date
       // ('YYYY-MM-DD' only), so estimate-view.js states it.
       validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
