@@ -57,8 +57,9 @@ console.log('\n2. NBD Pro: NBD says Free Roof Check, another company keeps its w
   const task = (nbd) => S.stageEntryTask('contacted', 'cash', '2026-12-30', nbd).doc.title;
   ok('the next-step task: Schedule Roof Check for NBD only', task(true) === 'Schedule Roof Check' && task(false) === 'Schedule Inspection', [task(true), task(false)]);
   const H = require(path.join(ROOT, 'functions/homeowner-progress.js'));
-  const step = (isNbd) => H.resolveHomeownerProgress({ stage: 'contacted' }, { isNbd }).steps.map((x) => x.label);
-  ok('the customer page step: Roof Check for NBD only', step(true).includes('Roof Check') && !step(true).includes('Inspection') && !step(false).includes('Roof Check'), [step(true), step(false)]);
+  // #3905 (2026-12-30) names the first step by the kind of work, so a gutter customer is not offered a roof check.
+  const step = (trade) => H.resolveHomeownerProgress({ stage: 'contacted', trades: [trade] }, {}).steps[0].label;
+  ok('the customer page step: Roof Check on a roof job, never "Inspection"', step('roofing') === 'Roof Check' && step('gutters') === 'Gutter visit', [step('roofing'), step('gutters')]);
 }
 
 console.log('\n3. server messages');

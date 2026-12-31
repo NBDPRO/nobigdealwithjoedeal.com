@@ -22,6 +22,8 @@
 
 const { roleFor } = require('./stage-roles');
 const { isOwedInvoice } = require('./invoice-owed');
+const JW = require('./job-words');
+const SW = require('./schedule-window');
 
 // ═══════════════════════════════════════════════════════════════════════
 // ALL CUSTOMER-FACING WORDING FOR THE TRACKER. Edit here, nowhere else.
@@ -37,18 +39,28 @@ const { isOwedInvoice } = require('./invoice-owed');
 //   {date}  → the build day, filled in the homeowner's browser so the date is
 //             in THEIR timezone (the function runs in UTC).
 //   {done} / {total} → step counts.
+//   {look}  → what the first visit looks at ("your roof", "your gutters"),
+//   {day}   → "build day" or "work day", both from the kind of work
+//             (job-words.js, J-127 2026-12-30: a gutter customer was told we
+//             would look at their roof).
+// label     = the roofing words; job-words.js VISIT has the first step's label
+//             for other work. "Roof Check", never "Roof Inspection" (J-041).
 // blurb     = what the step says once the job has reached it.
 // upcoming  = what it says while it is the current step but not reached yet.
 // paid      = the Final payment step once the job is paid in full.
 const HOMEOWNER_PROGRESS_COPY = Object.freeze({
   steps: Object.freeze([
-    Object.freeze({ key: 'inspection',  label: 'Inspection',        blurb: '{rep} has looked at your roof.', upcoming: '{rep} will come out and look at your roof.' }),
+    Object.freeze({ key: 'inspection',  label: 'Roof Check',        blurb: '{rep} has looked at {look}.', upcoming: '{rep} will come out and look at {look}.' }),
     Object.freeze({ key: 'estimate',    label: 'Estimate',          blurb: 'You have a written quote.' }),
-    Object.freeze({ key: 'signed',      label: 'Signed',            blurb: 'You\'re signed. Next: getting you on the schedule.' }),
-    Object.freeze({ key: 'scheduled',   label: 'Build day set',     blurb: 'Your build day: {date}.', upcoming: 'We\'ll confirm your build day soon.' }),
-    Object.freeze({ key: 'build',       label: 'Build',             blurb: 'The crew is working on your home.' }),
+    Object.freeze({ key: 'signed',      label: 'Signed',            blurb: 'You\'re signed. Next: getting you on the schedule.',
+      // Signed, but the job's stage was never moved on, or its day has passed: say only what is certain.
+      behind: 'You\'re signed. {rep} will update this page as your job moves along.' }),
+    Object.freeze({ key: 'scheduled',   label: 'Build day set',     blurb: 'Your {day}: {date}.', upcoming: 'We\'ll confirm your {day} soon.', work: 'Work day set',
+      passed: '{rep} will update this page as your job moves along.' }),
+    Object.freeze({ key: 'build',       label: 'Build',             blurb: 'The crew is working on your home.', work: 'Work underway' }),
     Object.freeze({ key: 'walkthrough', label: 'Final walkthrough', blurb: 'Done. {rep} walks the job with you and sends your final photos.' }),
-    Object.freeze({ key: 'payment',     label: 'Final payment',     blurb: 'Your final invoice is ready.', paid: 'Paid in full — thank you.' }),
+    Object.freeze({ key: 'payment',     label: 'Final payment',     blurb: 'Your final invoice is ready.', paid: 'Paid in full — thank you.',
+      any: 'Payment', owed: 'Your invoice is on this page.', received: 'Your payment is in. {rep} will update this page as your job moves along.' }),
     Object.freeze({ key: 'warranty',    label: 'Warranty',          blurb: 'Your warranty paperwork is on file.' }),
     Object.freeze({ key: 'review',      label: 'Review',            blurb: 'How did we do?' }),
   ]),
@@ -72,17 +84,10 @@ const HOMEOWNER_PROGRESS_COPY = Object.freeze({
     srUpcoming:   'Not started yet',
     // The one big next-action button, matched to where the job is.
     signLink:     'Review and sign your estimate',
-    bookLink:     'Pick your inspection time',
+    bookLink:     'Pick your roof check time',   // roof work; portal.js sends job-words.js VISIT for other work
     estimateLink: 'See your estimate',
   }),
 });
-
-// NBD's customers read "Roof Check" (J-111, 2026-12-29); every other company's read the words above.
-const NBD_COPY = Object.freeze({
-  labels: Object.freeze({ inspection: 'Roof Check' }),
-  ui: Object.freeze(Object.assign({}, HOMEOWNER_PROGRESS_COPY.ui, { bookLink: 'Pick your Roof Check time' })),
-});
-const uiCopyFor = (isNbd) => (isNbd === true ? NBD_COPY.ui : HOMEOWNER_PROGRESS_COPY.ui);
 
 const STEP_KEYS = HOMEOWNER_PROGRESS_COPY.steps.map((s) => s.key);
 const IDX = Object.fromEntries(STEP_KEYS.map((k, i) => [k, i]));
@@ -167,8 +172,31 @@ function _repFirst(repName) {
   return first && first.toLowerCase() !== 'your' ? first : HOMEOWNER_PROGRESS_COPY.ui.repFallback;
 }
 
-function _fill(text, repName) {
-  return String(text || '').replace(/\{rep\}/g, _repFirst(repName));
+function _fill(text, repName, work) {
+  const w = work || JW.workFor(null);
+  return String(text || '').replace(/\{rep\}/g, _repFirst(repName)).replace(/\{look\}/g, w.visit.look).replace(/\{day\}/g, w.day);
+}
+
+/** With the stage behind, which earlier steps may be ticked off? */
+function _proven(key, c) {
+  if (key === 'signed') return !c.unsigned;
+  if (c.behind === 'finished' || c.behind === 'day_passed') return true;
+  // On the calendar with nothing signed: there may have been no visit or quote either.
+  if (c.behind === 'scheduled') return false;
+  return key === 'inspection' || key === 'estimate';
+}
+
+/** The step's name for this kind of work. */
+function _label(step, work) {
+  if (step.key === 'inspection') return work.visit.label;
+  return !work.build && step.work ? step.work : step.label;
+}
+
+const _ymd = (v) => (_validYmd(v) ? String(v) : '');
+/** The last day the job is on the calendar for, or ''. */
+function _lastDay(L) {
+  const w = SW.normalize(L);
+  return (w && w.endDate) || _ymd(L.scheduledDate);
 }
 
 /**
@@ -178,6 +206,13 @@ function _fill(text, repName) {
  * @param {object} [opts]
  * @param {object[]} [opts.invoices]  the lead's invoices, tenant-filtered
  * @param {string}   [opts.repName]   rep display name, for {rep}
+ * What the records say when the stage was not kept up (J-127 item 1, J-128
+ * C1, 2026-12-30). The page follows the date, the signature and the money;
+ * the CRM stage is never changed from here, and `behind` lets the CRM warn:
+ * @param {boolean}  [opts.signed]    a contract, an estimate or a deal on this job is signed
+ * @param {string}   [opts.today]     YYYY-MM-DD in the company's zone; without it no date counts as passed
+ * @param {object}   [opts.estimate]  the estimate on the card, for the kind of work
+ * @param {object}   [opts.work]      job-words.js workFor(), when the caller has it
  * @returns {{currentKey, currentIndex, currentLabel, currentBlurb, pending,
  *            paidInFull, steps, doneCount, total, nextKey, nextLabel,
  *            paidLine, warrantyOnFile}}
@@ -190,6 +225,11 @@ function resolveHomeownerProgress(lead, opts) {
   const hasDate = _validYmd(L.scheduledDate);
   const warrantyOnFile = !!L.warranty;
   const rated = typeof L.customerRating === 'number' && L.customerRating > 0;
+  const work = o.work || JW.workFor(L, o.estimate);
+  const today = _ymd(o.today);
+  const lastDay = _lastDay(L);
+  const dayAhead = hasDate && !!today && lastDay >= today;
+  const dayPassed = hasDate && !!today && lastDay < today;
 
   let base;
   let paidStage = false;
@@ -210,13 +250,33 @@ function resolveHomeownerProgress(lead, opts) {
   }
 
   let current = base;
+  // `behind` = the records say more than the stage does. Only what they prove is
+  // said: an invoice is an invoice (not a finished job, it may be the deposit),
+  // and "Paid in full", which opens the rating, still takes the stage.
+  let behind = null;
+  const owesNow = invoices.some(invoiceOwes);
+  if (key !== 'lost' && IDX[base] < IDX.walkthrough) {
+    const early = IDX[base] <= IDX.estimate;
+    const finished = !!(L.installCompletedAt || L.completedAt) && !dayAhead;
+    // A paid invoice counts only on a signed job: a returning customer's old
+    // roof, paid off years ago, says nothing about the quote they have now.
+    const billed = owesNow || (o.signed === true && invoices.some((i) => i && i.deleted !== true && Number(i.amountPaid) > 0));
+    if (finished) { behind = 'finished'; base = owesNow ? 'payment' : 'walkthrough'; }
+    else if (early && dayAhead) { behind = o.signed === true ? 'signed' : 'scheduled'; base = 'scheduled'; }
+    else if (early && billed) { behind = 'billed'; base = 'payment'; }
+    else if (early && o.signed === true) { behind = 'signed'; base = 'signed'; }
+    else if (!early && base !== 'build' && dayPassed) behind = 'day_passed';
+    current = base;
+  }
+  const unsigned = !!behind && o.signed !== true && IDX[base] > IDX.signed && behind !== 'day_passed';
   let pending = false;
   let paidInFull = false;
   if (base === 'inspection') pending = notInspected;
-  if (base === 'signed' && hasDate) current = 'scheduled';
+  if (base === 'signed' && hasDate && !(behind === 'signed' && dayPassed)) current = 'scheduled';
   if (base === 'build') pending = true; // in progress, not done
-  if (base === 'payment') {
-    const owes = invoices.some(invoiceOwes);
+  if (base === 'payment' && behind === 'billed') pending = true;
+  else if (base === 'payment') {
+    const owes = owesNow;
     if (key === 'collections' || key === 'invoiced' || owes) {
       current = 'payment'; pending = true;
     } else if (paidStage) {
@@ -231,13 +291,14 @@ function resolveHomeownerProgress(lead, opts) {
   }
 
   const ci = IDX[current];
-  const labelOf = (s) => (o.isNbd === true && NBD_COPY.labels[s.key]) || s.label;
   const steps = HOMEOWNER_PROGRESS_COPY.steps.map((s, i) => {
     let state = i < ci ? 'done' : (i === ci ? 'current' : 'upcoming');
     // Warranty paperwork is not issued on every job (repairs, gutters). Once
     // the job is past it, a missing cert is skipped, not shown as done.
     if (s.key === 'warranty' && state === 'done' && !warrantyOnFile) state = 'skipped';
-    return { key: s.key, label: labelOf(s), state };
+    // The stage was not kept up: tick off only what the records show happened.
+    if (behind && state === 'done' && !_proven(s.key, { behind, unsigned })) state = 'skipped';
+    return { key: s.key, label: behind === 'billed' && s.key === 'payment' ? s.any : _label(s, work), state };
   });
   const total = steps.filter((s) => s.state !== 'skipped').length;
   const doneCount = steps.filter((s) => s.state === 'done').length + (pending ? 0 : 1);
@@ -246,13 +307,17 @@ function resolveHomeownerProgress(lead, opts) {
   let blurb = step.blurb;
   if (current === 'inspection' && pending) blurb = step.upcoming;
   if (current === 'scheduled' && !hasDate) blurb = step.upcoming;
+  if (current === 'signed' && behind) blurb = step.behind;
+  if (behind === 'billed') blurb = owesNow ? step.owed : step.received;
+  if (behind === 'day_passed') blurb = HOMEOWNER_PROGRESS_COPY.steps[IDX.scheduled].passed;
 
-  const next = HOMEOWNER_PROGRESS_COPY.steps[ci + 1] || null;
+  // Billed early: whatever comes after the money is not next, the work is.
+  const next = behind === 'billed' ? null : (HOMEOWNER_PROGRESS_COPY.steps[ci + 1] || null);
   return {
     currentKey: current,
     currentIndex: ci,
-    currentLabel: labelOf(step),
-    currentBlurb: _fill(blurb, o.repName),
+    currentLabel: behind === 'billed' ? step.any : _label(step, work),
+    currentBlurb: _fill(blurb, o.repName, work),
     pending,
     paidInFull,
     paidLine: paidInFull ? HOMEOWNER_PROGRESS_COPY.steps[IDX.payment].paid : null,
@@ -261,7 +326,15 @@ function resolveHomeownerProgress(lead, opts) {
     doneCount,
     total,
     nextKey: next ? next.key : null,
-    nextLabel: next ? labelOf(next) : null,
+    nextLabel: next ? _label(next, work) : null,
+    work,
+    behind,
+    unsigned,
+    // A later day is still on the calendar (not today, not past).
+    laterDay: hasDate && !!today && lastDay > today,
+    dayPassed,
+    // The first visit is still to come, and nothing on the calendar or signed says otherwise.
+    canBookVisit: current === 'inspection' && pending && o.signed !== true && !hasDate,
   };
 }
 
@@ -301,7 +374,6 @@ function milestoneDatesFor(lead) {
 
 module.exports = {
   HOMEOWNER_PROGRESS_COPY,
-  uiCopyFor,
   STAGE_TO_STEP,
   LEGACY_STAGE,
   STEP_KEYS,
