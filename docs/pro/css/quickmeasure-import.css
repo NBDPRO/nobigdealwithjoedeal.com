@@ -1,5 +1,5 @@
 /* QuickMeasure import dialog (js/quickmeasure-import.js), loaded with it on the first tap. */
-.qm-dlg{width:min(560px,calc(100vw - 24px));max-height:90vh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid var(--br,#2a2f35);border-radius:12px;background:var(--s,#12151a);color:var(--t,#e8eaf0)}
+.qm-dlg{margin:auto;width:min(560px,calc(100vw - 24px));max-height:90vh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid var(--br,#2a2f35);border-radius:12px;background:var(--s,#12151a);color:var(--t,#e8eaf0)}
 .qm-dlg::backdrop{background:rgba(0,0,0,.7)}
 .qm-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .qm-head h2{margin:0;font-size:18px}
