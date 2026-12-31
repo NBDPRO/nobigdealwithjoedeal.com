@@ -138,5 +138,8 @@ console.log('F. gutters, siding and other work (J-135 A8, 2026-12-30)');
   ok('templates not loaded yet: the builder stays open', events.length === 0);
 }
 
+// 2026-12-31: in light colors the steps sat on the near-black backdrop, so their labels could not be read.
+ok('the steps have the theme\'s own background, like the pinned step name above them', /v3-on \.v2-body \{[^}]*background:var\(--s,/.test(read('docs/pro/js/estimate-v3-wizard.js')));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
