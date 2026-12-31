@@ -442,6 +442,9 @@
     $('prSheetEs').innerHTML = sheet.note;
   }
 
+  // A typed note's machine translation came in, or failed (crew-note-es.js, flag crewNoteTranslate).
+  window.addEventListener('nbd:crew-note-es', paintSheet);
+
   function afterChecklistHtml(l) {
     if (!P().showAfterChecklist(l, todayYmd())) return '';
     const done = (l && l.afterChecklist) || {};
