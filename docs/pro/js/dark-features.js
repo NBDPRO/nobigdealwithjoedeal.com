@@ -11,8 +11,13 @@
  * NBDFlags reports its flag on:
  *
  *   bulkCloseStaleLeads → staleleads          (js/stale-leads-cleanup.js)
+ *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
+ *                                              test square counted by hand, on the photo itself, 2026-12-29; the
+ *                                              photo editor and the photo report load it on the customer page)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
+ *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
+ *                                              Photos tab, 2026-12-29)
  *   reputationLoop      → reputation          (js/reputation.js)
  *   customerConversation → conversation       (js/conversation-inbox.js: customers whose last message is from
  *                                              them, 2026-12-29; the customer page's Conversation section is
@@ -25,6 +30,9 @@
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
+ *   jobBoardMonth       → jobboard30          (js/job-board-30.js: the next 30 days of jobs in lanes on the
+ *                                              Schedule, and the deposit and delivery badges on the job card,
+ *                                              2026-12-29)
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
@@ -105,14 +113,17 @@
   // opportunities cards extend it. estimate-followups.js (the Home card both
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
+    softmetal: ['js/photo-soft-metal.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
+    jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
     speedtolead: ['js/speed-to-lead.js?v=3'],
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
+    jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
@@ -144,14 +155,17 @@
     photofast: ['js/photo-fast.js?v=1']
   };
   var FLAG_BUNDLES = {
+    photoSoftMetal: 'softmetal',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
+    jobClips: 'jobclips',
     speedToLead: 'speedtolead',
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
     jobCommissions: 'commissions',
     estimateFollowBoard: 'estimatefollowboard',
+    jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',

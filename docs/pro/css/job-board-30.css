@@ -1,0 +1,15 @@
+/* Next 30 days on the Schedule view, and the two job card badges (js/job-board-30.js, flag jobBoardMonth, 2026-12-29). */
+.jb30-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
+.jb30-lane { min-width: 0; border: 1px solid var(--br); border-radius: 8px; padding: 10px; background: var(--s2); }
+.jb30-h { margin: 0; font-size: 13px; font-weight: 700; color: var(--t); display: flex; justify-content: space-between; gap: 8px; }
+.jb30-h span { color: var(--m); font-weight: 600; }
+.jb30-day { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--m); }
+.jb30-sub { display: block; margin: 2px 0 0; font-size: 12px; color: var(--m); overflow-wrap: anywhere; }
+.jb30-note { margin: 8px 0 0; font-size: 12px; color: var(--m); }
+.jb30-card { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--t); background: var(--s); border: 1px solid var(--br); border-radius: 6px; padding: 8px 10px; margin-top: 6px; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
+.jb30-card:hover { border-color: var(--orange); }
+.jb30-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.jb30-chip { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--br); background: var(--s2); color: var(--t); }
+.jb30-good { border-color: var(--green, #2E8B57); }
+.jb30-wait { border-color: var(--gold, #f59e0b); }
+.jb30-info { border-color: var(--blue, #3b82f6); }

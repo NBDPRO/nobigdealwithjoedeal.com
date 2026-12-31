@@ -84,7 +84,7 @@ function renderQuickForm(attrs) {
   return K.parseTags(captured);
 }
 const town = renderQuickForm({ 'data-city': 'Mason', 'data-service': '' });
-ok('town form heading: "Book a Free Mason Inspection"', (town.$('.qlf-title') || {}).text === 'Book a Free Mason Inspection', (town.$('.qlf-title') || {}).text);
+ok('town form heading: "Book a Free Mason Roof Check"', (town.$('.qlf-title') || {}).text === 'Book a Free Mason Roof Check', (town.$('.qlf-title') || {}).text);
 const svc = renderQuickForm({ 'data-service': 'Siding Replacement' });
 ok('service form heading: "Book a Free Siding Replacement Estimate"', (svc.$('.qlf-title') || {}).text === 'Book a Free Siding Replacement Estimate', (svc.$('.qlf-title') || {}).text);
 const sched = town.$('[data-nbd-intake]');

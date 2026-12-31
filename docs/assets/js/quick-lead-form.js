@@ -87,9 +87,9 @@
     }
     var uid = 'qlf-' + Math.abs((service + city + host.offsetTop).split('').reduce(function (a, c) { return (a * 31 + c.charCodeAt(0)) | 0; }, 7));
     // Heading matches the button that brought them here (wave-3 CRO #3/#6,
-    // 2026-11-15): town pages say "Book a free inspection", the siding and
+    // 2026-11-15): town pages say "Book a Free Roof Check", the siding and
     // gutter heroes say "Book a free estimate" and jump to this form.
-    var heading = city ? ('Book a Free ' + esc(city) + ' Inspection')
+    var heading = city ? ('Book a Free ' + esc(city) + ' Roof Check')
       : (service ? ('Book a Free ' + esc(service) + ' Estimate') : 'Book a Free Roof Check');
     // Optional per-host copy (2026-11-17, homepage): data-sub / data-ok / data-btn
     // override the sub line, the success message and the button label. Absent, the
@@ -282,7 +282,7 @@
         reveal(ok);
         // What happens next (2026-11-27, no-show pass), under the message and
         // the calendar button. Static copy only; the visit length is the roof
-        // inspection's, so it shows only where the heading says Inspection.
+        // inspection's, so it shows only where the heading says Roof Check.
         if (nextBox && nextBox.parentNode) nextBox.parentNode.removeChild(nextBox);
         var booked = intake.fields && intake.fields.scheduling === 'calendar';
         var next = nextBox = document.createElement('div');
