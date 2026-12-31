@@ -75,7 +75,7 @@
     var display = rows && typeof rows.buildDisplayRows === 'function' ? rows.buildDisplayRows(e) : (v2 || e.builder === 'v2' ? [] : (e.rows || []));
     if (display.length) {
       return display.map(function (r) {
-        return { desc: String(r.desc || r.description || '—'), qty: qtyText(r.qty), rate: r.rate == null ? '' : String(r.rate), cents: centsOf(r.total) };
+        return { desc: String(r.desc || r.description || '—'), qty: qtyText(r.qty), rate: r.rate == null ? '' : String(r.rate), cents: centsOf(r.total), free: r.total === 0 && /^SVC CUSTOM-/.test(r.code) };
       });
     }
     if (hasRows && !(Array.isArray(e.lineItems) && e.lineItems.length)) return [];
@@ -268,8 +268,8 @@
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
         if (show.qty && r.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
-        if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
-        if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
+        if (show.rate && !r.free) pdf.text(r.rate, COL.rate, y, { align: 'right' });
+        if (r.cents != null) pdf.text(r.free ? 'Included' : money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 2.6;
       });
@@ -387,7 +387,7 @@
   function checkRows(est, o) {
     return printedLines(est, o).list.filter(function (r) { return !r.bold; }).map(function (r) {
       var q = num(r.qty);
-      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.cents == null ? '' : money(r.cents), cells: 4 };
+      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.free ? 'Included' : r.cents == null ? '' : money(r.cents), cells: 4 };
     });
   }
 

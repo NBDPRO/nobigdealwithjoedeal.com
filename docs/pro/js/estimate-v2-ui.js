@@ -1255,12 +1255,13 @@
         display:block; font-size:11px; color:var(--m,#888); margin-bottom:6px;
       }
       .v2-row-edit-ctl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-      .v2-row-edit-ctl input {
+      .v2-row-edit-ctl input, .v2-row-edit-ctl textarea {
         flex:1 1 120px; min-width:0; min-height:40px; font-size:16px;
         background:var(--s2,#181c22); color:var(--t,#e8eaf0);
         border:1px solid var(--orange,#BD5728); border-radius:6px; padding:6px 10px;
         font-family:inherit;
       }
+      .v2-row-edit-ctl textarea { flex-basis:100%; line-height:1.5; resize:vertical; }
       .v2-row-edit-ctl button {
         min-height:40px; padding:0 12px; border-radius:6px; cursor:pointer;
         background:var(--bg,#0a0c0f); border:1px solid var(--br,#2a2f35); color:var(--t,#e8eaf0);
@@ -2112,7 +2113,7 @@
             optional: !!(o && o.checked), pick: !!(k && k.checked), cost: c && c.value });
           if (msg) msg.textContent = ok ? '' : both ? 'Tick one box: an add-on, or one of the options.'
             : badCost ? 'Type your cost like 300 or 300.00, or leave it blank.'
-              : 'Type what the line is and a price, like 450 or 450.00.';
+              : 'Type what the line is and a price, like 450 or 450.00, or 0 for something included.' + ((o && o.checked) || (k && k.checked) ? ' An option or an add-on needs a price.' : '');
           // The options box stays ticked: Option 2 comes right after Option 1.
           if (ok) { if (d) d.value = ''; if (a) a.value = ''; if (c) c.value = ''; if (o) o.checked = false; }
           break;
@@ -2120,6 +2121,12 @@
         case 'use-option':
           if (target.dataset.code) pickOption(target.dataset.code);
           break;
+        case 'edit-desc': {
+          const item = target.closest('.v2-scope-item');
+          const code = target.dataset.code || (item && item.dataset.code);
+          if (code) _openRowEditor(code, 'desc');
+          break;
+        }
         case 'edit-cost': {
           const item = target.closest('.v2-scope-item');
           if (item && item.dataset.code) _openRowEditor(item.dataset.code, 'cost');
@@ -3075,9 +3082,10 @@
   // save.
   function _openRowEditor(code, kind) {
     // Pass-through lines have no qty/note; a flat-price line has a cost.
-    if (!(kind === 'cost' ? _customLine(code) : _entryOf(code))) return;
+    if (!(kind === 'desc' ? _flatLine(code) : kind === 'cost' ? _customLine(code) : _entryOf(code))) return;
     _rowEdit = { code: code, kind: kind, error: '' };
     renderScope();
+    _paintCustomLines();   // an option or add-on that is not in the total is edited there
     const input = document.getElementById('v2RowEditInput');
     if (input) {
       // Same tick as the tap, so a phone raises its keyboard.
@@ -3090,6 +3098,7 @@
     if (!_rowEdit) return;
     _rowEdit = null;
     renderScope();
+    _paintCustomLines();
   }
 
   // Manual quantity override. Opens the row editor seeded with the current
@@ -3164,6 +3173,20 @@
     return true;
   }
 
+  // The rep's own words on a flat-price line (2026-12-31). They price nothing, so a
+  // reopened estimate keeps its saved numbers (_wordsAsTyped puts the new words on it).
+  function applyLineDesc(code, input) {
+    const line = _flatLine(code);
+    if (!line) return true;
+    const desc = _flatDesc(input);
+    if (!desc) {
+      if (_rowEdit) _rowEdit.error = 'Type what the line is. To take the line off, use ×.';
+      return false;
+    }
+    line.desc = desc;
+    return true;
+  }
+
   // Row-editor buttons + Enter/Escape. `mode` is 'apply' | 'auto' | 'clear'.
   function commitRowEditor(mode) {
     if (!_rowEdit) return;
@@ -3172,8 +3195,8 @@
     const bad = mode === 'apply' && !!(input && input.validity && input.validity.badInput);
     const ok = _rowEdit.kind === 'qty'
       ? applyQtyOverride(_rowEdit.code, value, bad)
-      : (_rowEdit.kind === 'cost' ? applyLineCost : applyNote)(_rowEdit.code, value);
-    if (!ok) { renderScope(); return; }
+      : ({ cost: applyLineCost, desc: applyLineDesc }[_rowEdit.kind] || applyNote)(_rowEdit.code, value);
+    if (!ok) { renderScope(); _paintCustomLines(); return; }
     _rowEdit = null;
     render();
   }
@@ -4459,7 +4482,7 @@
     // Only flat-price lines, and every one has its cost: the margin is known.
     // With one left blank it stays "unknown", never a guess.
     if (!items.length && estimate.priceMode !== 'per-sq') {
-      const flat = (state.passThru || []).filter((p) => p && p.source === 'custom');
+      const flat = (state.passThru || []).filter((p) => p && p.source === 'custom' && p.amount > 0);
       if (flat.length && flat.every((p) => p.cost > 0)) estimate.hardCost = 0;   // it is all in passThroughCost
     }
     _applyCustomLineTotals(estimate, settings);
@@ -4538,6 +4561,23 @@
   function _customLine(code) {
     return (state.passThru || []).find((p) => p && p.source === 'custom' && p.code === code) || null;
   }
+  // The same, with the options and add-ons that are not in the total.
+  function _flatLine(code) {
+    return _customLine(code) || (state.optionalLines || []).find((o) => o && o.code === code) || null;
+  }
+  function _flatDesc(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX); }
+  function _escText(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  // A reopened estimate replays its saved rows. Words edited since go on them here, with no re-pricing.
+  function _wordsAsTyped(est) {
+    const all = _optionLines().all;
+    est.lines = (est.lines || []).map((l) => { const p = l && _customLine(l.code); return p ? Object.assign({}, l, { name: _flatName(p) }) : l; });
+    if (Array.isArray(est.quoteOptions) && est.quoteOptions.length === all.length) {
+      est.quoteOptions = est.quoteOptions.map((o, i) => Object.assign({}, o, { label: all[i].optionName || null, name: all[i].desc || '' }));
+    }
+    return est;
+  }
   // Every option in the order it was added: the picked one and the rest.
   function _optionLines() {
     const picked = (state.passThru || []).find((p) => p && p.option) || null;
@@ -4560,8 +4600,7 @@
     const p = _optionLines().all.find((o) => o.code === code);
     const next = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, OPTION_NAME_MAX);
     if (!p || next === (p.optionName || '')) return false;
-    if (next) p.optionName = next; else delete p.optionName;
-    state._reopenedClean = false;
+    if (next) p.optionName = next; else delete p.optionName;   // words, like a description: no re-pricing
     render();
     return true;
   }
@@ -4591,8 +4630,10 @@
   /** Add one custom line: { desc, amount, optional, pick, cost }. True when added. */
   function addCustomLine(opts) {
     opts = opts || {};
-    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX);
-    const cents = _customCents(opts.amount);
+    const desc = _flatDesc(opts.desc);
+    // $0 is a line that is included ("Haul away: included"). An option or an add-on has a price.
+    const free = opts.pick !== true && opts.optional !== true && /^\$?\s*0+(\.0{1,2})?$/.test(String(opts.amount == null ? '' : opts.amount).trim());
+    const cents = free ? 0 : _customCents(opts.amount);
     if (!desc || cents == null) return false;
     // A new estimate built from custom lines starts with no O&P and no sales tax.
     // An estimate that already has catalog lines (or was reopened) keeps
@@ -4674,6 +4715,7 @@
   }
   // The custom-lines block under the scope list: the optional add-ons (built
   // as DOM nodes, the rep's words as textContent) and the two opt-in boxes.
+  function _paintCustomLines() { renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null); }
   function renderCustomLines(estimate) {
     const list = document.getElementById('v2optionalList');
     if (list && typeof list.replaceChildren === 'function') {
@@ -4715,7 +4757,14 @@
         rm.dataset.code = o.code;
         rm.setAttribute('aria-label', 'Remove optional line');
         rm.textContent = '×';
-        row.appendChild(name); row.appendChild(amt);
+        const ed = document.createElement('button');
+        ed.type = 'button';
+        ed.className = 'v2-opt-rm';
+        ed.dataset.action = 'edit-desc';
+        ed.dataset.code = o.code;
+        ed.setAttribute('aria-label', 'Edit the words');
+        ed.textContent = '✎';
+        row.appendChild(name); row.appendChild(amt); row.appendChild(ed);
         if (o.option) {
           const use = document.createElement('button');
           use.type = 'button';
@@ -4727,6 +4776,11 @@
         }
         row.appendChild(rm);
         list.appendChild(row);
+        if (_rowEdit && _rowEdit.kind === 'desc' && _rowEdit.code === o.code) {
+          const box = document.createElement('div');
+          box.innerHTML = _rowEditorHtml({ code: o.code }, null, _escText);
+          list.appendChild(box);
+        }
       });
       if (estimate && estimate.totalWithOptions != null) {
         const tot = document.createElement('div');
@@ -5545,6 +5599,18 @@
             ${err}
           </div>`;
     }
+    if (kind === 'desc') {
+      return `
+          <div class="v2-row-edit">
+            <label class="v2-row-edit-lbl" for="v2RowEditInput">What this line says on the quote.</label>
+            <div class="v2-row-edit-ctl">
+              <textarea ${common} rows="4" maxlength="${CUSTOM_DESC_MAX}">${esc((_flatLine(_rowEdit.code) || {}).desc || '')}</textarea>
+              <button type="button" class="primary" data-action="row-edit-apply">Save</button>
+              <button type="button" data-action="row-edit-cancel">Cancel</button>
+            </div>
+            ${err}
+          </div>`;
+    }
     const note = ov.note || '';
     return `
           <div class="v2-row-edit">
@@ -5652,7 +5718,7 @@
       // A flat-price line: its cost, for whoever may see costs. No note, no quantity.
       const flat = line.source === 'custom' ? _customLine(line.code) : null;
       const costs = !!flat && _canSeeCosts();
-      const editing = !!(_rowEdit && (noteEntry || costs) && _rowEdit.code === key);
+      const editing = !!(_rowEdit && (noteEntry || costs || (flat && _rowEdit.kind === 'desc')) && _rowEdit.code === key);
       // data-action + data-code get picked up by the delegated click
       // handler on #v2scopeList installed in ensureModal(). Clean under
       // Report-Only CSP (script-src-attr 'none') — zero inline onclicks.
@@ -5672,14 +5738,14 @@
       return `
         <div class="v2-scope-item${overridden ? ' overridden' : ''}${isUpg ? ' upgrade' : ''}" data-code="${escLocal(key)}">
           <div class="actions">
-            ${costs ? '<button class="edit-qty" type="button" data-action="edit-cost" title="Your cost" aria-label="Your cost">$</button>' : isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
+            ${flat ? (costs ? '<button class="edit-qty" type="button" data-action="edit-cost" title="Your cost" aria-label="Your cost">$</button>' : '') + '<button class="edit-qty" type="button" data-action="edit-desc" title="Edit the words" aria-label="Edit the words">✎</button>' : isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
             <button class="edit-qty" type="button" data-action="override-qty" title="Edit quantity">✎</button>`}
             <button class="rm" type="button" data-action="remove-from-scope" title="Remove">×</button>
           </div>
           <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
           <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
-          ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
+          ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : flat.amount > 0 ? 'No cost entered. Tap $ to add it.' : 'Included: no price on the quote.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
           ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
@@ -6050,7 +6116,7 @@
     _syncCashRoof();
     renderCatalog();
     renderScope();
-    renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null);
+    _paintCustomLines();
     _paintWarranty();
     renderPhotos();
     _paintModeHint();
@@ -8355,7 +8421,7 @@
       if (replay) {
         // The flat lines' costs as they stand now, so one typed since shows in the margin.
         replay.passThroughCost = _passThroughDollarsOfRows(state._reopenedDoc.rows, state.passThru);
-        return _stampDeposit(replay);
+        return _stampDeposit(_wordsAsTyped(replay));
       }
     }
     return getCurrentEstimate();
@@ -10709,7 +10775,7 @@
       lastShare: () => _lastShare,
       // tests/estimate-new-is-new-2026-12-10.test.js
       lastSignLink: () => _lastSignLink,
-      isDirty: _isDirty,
+      isDirty: _isDirty, openRowEditor: _openRowEditor, closeRowEditor: _closeRowEditor, commitRowEditor,
       // R6-3-2 (2026-10-07): the 💬 Text link's "ok to text?" gate.
       _textShare: _textShare,
       // Deal packet (2026-10-04) — tests/deal-packet-2026-10-04.test.js.

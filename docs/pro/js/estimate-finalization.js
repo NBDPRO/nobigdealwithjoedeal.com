@@ -370,6 +370,8 @@
   // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
   // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
   function isIncludedRow(l, markup) {
+    // The rep's own line typed at $0 ("Haul away"): included, not a missing price (2026-12-31).
+    if (/^SVC CUSTOM-/.test(l.code || '') && Number(l.quantity) > 0 && lineRetailTotal(l, markup) === 0) return true;
     return lineRowPrice(l, markup) === 0 && (lineMatTotal(l) > 0 || lineLabTotal(l) > 0);
   }
   function lineRetailTotal(l, markup) {
