@@ -402,6 +402,7 @@
   "weeklyDigest": "./weekly-digest",
   "weeklyVendorConfigExport": "./vendor-config-export",
   "workoutCoachRead": "./workout-coach-read",
+  "yardSignScanned": "./yard-sign-scan",
   "yearEndPackage": "./year-end-package",
   "yelpLeadWebhook": "./integrations/yelp"
 }
