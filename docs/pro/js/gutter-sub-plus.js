@@ -50,10 +50,11 @@
     doublePro: { line: 'doubleProLf', name: 'Alu-Rex Double Pro gutter guard',
       warranty: 'Alu-Rex Double Pro guard: Alu-Rex\'s limited lifetime warranty to the owner at the time it is installed, on manufacturing, sturdiness and clogging, including in coniferous areas. The gutter itself is not covered. It can be transferred once with the property. Alu-Rex\'s full terms apply.' }
   };
-  var RULES = { lfPerDrop1: 12, lfPerDrop2: 20, elbowsPerDrop: 3 };
+  // ownRunLf: the longest partial run the own crew is priced for (Joe, 2026-12-30: longer ones stop and ask).
+  var RULES = { lfPerDrop1: 12, lfPerDrop2: 20, elbowsPerDrop: 3, ownRunLf: 20 };
   // No approved rate for these: a person prices the job.
   var ASK_FIRST = { jt_gi_half_round: 1, jt_gi_copper_accent: 1 };
-  var TEAR_OFF = 'jt_gr_tearoff_only', EXTENSIONS = 'jt_gr_downspout_ext_4ea';
+  var PARTIAL = 'jt_gi_partial_run_60', TEAR_OFF = 'jt_gr_tearoff_only', EXTENSIONS = 'jt_gr_downspout_ext_4ea';
   var NONE = 0;
   var quick = null;   // Quick Proposal's size and guard answers, only while it is pricing
 
@@ -85,7 +86,17 @@
   }
   // The own crew has a company price on the templates sold at the Settings gutter prices, and on a
   // partial run as it always was. Anything else it hangs has no price yet: it stops and asks.
-  function crewPriced(tpl) { return tpl.pricing === 'gutterRates' || idOf(tpl) === 'jt_gi_partial_run_60'; }
+  function crewPriced(tpl) { return tpl.pricing === 'gutterRates' || idOf(tpl) === PARTIAL; }
+  /** A partial run too long for the own crew's price: a person types it. Whole-house templates are not held to it. at: { choice, included, measured } by line. */
+  function longRun(tpl, at) {
+    if (idOf(tpl) !== PARTIAL) return false;
+    var feet = tpl.items.reduce(function (s, it, i) {
+      if (!it || !/^GTR [56]K-/.test(it.code || '') || !at.included(i)) return s;
+      var c = at.choice(i), t = c && c.qty != null && c.qty !== '' ? num(c.qty) : at.measured(i);
+      return s + (t != null ? t : Number(it.qty) || 0);
+    }, 0);
+    return feet > rules().ownRunLf;
+  }
   /** 'own', 'hired' or '' (not said yet), from the build screen's pick or Quick Proposal's answer. */
   function whoOf(tpl, choiceAt) {
     var q = quick && quick[tpl.id], i = (tpl.items || []).findIndex(function (x) { return x && x.gsp === 'who'; });
@@ -217,6 +228,11 @@
           var code = p.picked(i), was = code === items[i].code || (items[i].gspWas.brandOptions || []).some(function (b) { return b.code === code; });
           if (!was || !crewPriced(p.tpl)) act[i] = { unset: true };
         });
+        // Every gutter line of a long run, so splitting it over two lines does not price it. A price typed on the line does.
+        if (who === 'own' && longRun(p.tpl, p)) {
+          var bareLines = items.filter(function (it, i) { return it && /^GTR [56]K-/.test(it.code || '') && p.included(i) && !own(i) && (act[i] = { unset: true }); });
+          if (bareLines.length) warnings.push('Your own crew has no set price for a partial gutter run over ' + plain(rules().ownRunLf) + ' ft. Type your price for each foot on the gutter line.');
+        }
         return;
       }
       var typed = function (i) { var c = i === -1 ? null : p.choice(i); return c && c.qty != null && c.qty !== '' ? num(c.qty) : null; };
@@ -405,8 +421,9 @@
   /** The template with none of the lines above: what the company's own crew is quoted from. */
   function bare(tpl) { return undress(JSON.parse(JSON.stringify(tpl))); }
   /** A job for the own crew at a price the company has: the line-item builder can take it as it always did. */
-  function forBuilder(tpl, choiceAt) {
-    return whoOf(tpl, choiceAt) === 'own' && crewPriced(tpl) && tpl.items.every(function (it, i) {
+  function forBuilder(tpl, choiceAt, measuredAt) {
+    var at = { choice: choiceAt, measured: measuredAt, included: function (i) { return (choiceAt(i) || {}).include !== false; } };
+    return whoOf(tpl, choiceAt) === 'own' && crewPriced(tpl) && !longRun(tpl, at) && tpl.items.every(function (it, i) {
       var c = it && it.gspWas ? (choiceAt(i) || {}).brandCode : null;
       return !c || c === it.code || (it.gspWas.brandOptions || []).some(function (b) { return b.code === c; });
     });

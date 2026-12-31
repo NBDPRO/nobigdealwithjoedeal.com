@@ -183,7 +183,7 @@
     ['fasciaUnprimedLf', 'Fascia board, not primed', 'LF'], ['fasciaPrimedLf', 'Fascia board, primed', 'LF'],
     ['metalWrapLaborLf', 'Metal wrap, labor only', 'LF', true], ['soffitLaborLf', 'Soffit, labor only', 'LF', true]
   ];
-  const GUTTER_RULES = ['lfPerDrop1', 'lfPerDrop2', 'elbowsPerDrop'];
+  const GUTTER_RULES = ['lfPerDrop1', 'lfPerDrop2', 'elbowsPerDrop', 'ownRunLf'];
   const GUTTER_TARGETS = ['netPct', 'leadPct', 'overheadPct'];
   const GUTTER_NOTES = ['source', 'asOf', 'review'];
 
