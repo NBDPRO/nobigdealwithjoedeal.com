@@ -335,6 +335,8 @@ const FIRESTORE_FLAGS = [
     meaning: 'Job PDFs on the customer page: the crew sheet (no prices or contacts) and a packet for each saved supplement (photos by place, photo log, storm record), saved in Documents. Off = no panel, and the server refuses. Per person. Nothing is sent.' },
   { name: 'supplementWriter', default: false, dark: true, file: 'supplement-writer.js', doc: 'documentation/projects/CREW-AND-SUPPLEMENT-PDFS-2026-12-29.md',
     meaning: 'Supplement window: a box for the words on each line and an opening, and "Draft the words" (AI on the server, every sentence checked). Off = no boxes, and the server refuses. Per person. Nothing is saved or sent by itself.' },
+  { name: 'jobClips', default: false, dark: true, file: 'job-clips-logic.js', doc: 'documentation/projects/WALKTHROUGH-VIDEO-2026-12-29.md',
+    meaning: 'Walkthrough videos on a job: upload, conversion, the silent copy a customer sees when a person marks it. Off = no card, every call refused, nothing converted or shown. Per person.' },
 ];
 
 module.exports = { buildResponse, FLAGS, GROUPS, ENV_DOC, FIRESTORE_FLAGS, flagStatus, parseCommitted, isSafeName, safeValue, stateFor, SECRET_NAME_RE };
