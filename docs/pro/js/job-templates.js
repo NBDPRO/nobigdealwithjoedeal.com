@@ -1883,7 +1883,7 @@
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
         chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
-        hasSkylightFlash: Number(m.skylights) > 0
+        hasSkylightFlash: Number(m.skylights) > 0, chimneys: m.chimneys, skylights: m.skylights
       });
       if (garageM) {
         garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
@@ -1944,6 +1944,7 @@
       garageRetail: garageSq ? garageSq.subtotal : null,
       garageBilledSq: garageSq ? Math.round(garageSq.sq * 100) / 100 : null,
       sqRule: perSq && perSq.wholeSq ? 2 : 1,
+      flashEach: !!perSq && perSq.flashEach === true,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
@@ -2098,6 +2099,7 @@
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       resolved.sqRule === 2 ? 2 : 1,
+      flashEach:       resolved.flashEach === true,
       deckRule:        1,
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),

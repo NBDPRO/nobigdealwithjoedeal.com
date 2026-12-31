@@ -793,6 +793,15 @@
     return cp && cp.wholeSquares === true ? 2 : 1;
   }
 
+  // Chimney and skylight flashing: false = one charge however many there are, true =
+  // the price for each one counted (companyProfile.pricing.flashingEach, Joe
+  // 2026-12-31, as his paper form charges). Saved on the estimate as flashEach, so
+  // one already saved keeps its own rule. Off unless the company ticks it.
+  function flashEachNow() {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    return !!cp && cp.flashingEach === true;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -1197,8 +1206,10 @@
       s.addonPrices.extraPipeBoot
     ));
 
-    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge));
-    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash);
+    const flashEach = input.flashEach == null ? flashEachNow() : input.flashEach === true;
+    const howMany = (n) => flashEach ? Math.max(1, Math.floor(Number(n)) || 1) : 1;
+    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge)) * howMany(input.chimneys);
+    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash) * howMany(input.skylights);
 
     if (input.valleyMetalLf) {
       addOnsCents.valleyMetal = _toCents(Number(input.valleyMetalLf) * Number(s.addonPrices.valleyMetalLf));
@@ -1328,6 +1339,7 @@
       measuredSq: g.sq,        // squares measured, waste included
       minSqApplied,
       wholeSq,                 // billed under rule 2
+      flashEach,               // chimney and skylight flashing charged for each one
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1806,6 +1818,7 @@
     chimneyRateFor,
     minHouseSqOf,
     sqRuleNow,
+    flashEachNow,
 
     // Calculation
     calcDeposit,

@@ -3058,6 +3058,7 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.flashEach;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
     state.presetExtras = null;
@@ -3617,6 +3618,14 @@
     return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
   }
 
+  // Chimney and skylight flashing charged for each one? The saved estimate's own
+  // answer, else the company's today (EstimateBuilderV2.flashEachNow).
+  function _flashEach(st) {
+    const saved = ((st && st.measurements) || {}).flashEach, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.flashEachNow && B.flashEachNow());
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3647,6 +3656,9 @@
       // Whole squares are for a new roof; a repair stays at its own size.
       minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
+      flashEach:        _flashEach(state),
+      chimneys:         m.chimneys,
+      skylights:        m.skylights,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
@@ -4787,6 +4799,7 @@
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
       minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
+      flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
@@ -7604,6 +7617,7 @@
       smallBuilding:    state.measurements.smallBuilding === true,
       // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
       minSqRule:        _sqRule(state),
+      flashEach:        _flashEach(state),
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
