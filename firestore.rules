@@ -3366,6 +3366,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── SAVED SIGNATURES (2026-12-30, flag savedSignature) ──
+    // signer_stamps/{uid}: one person's own signature and initials and the public half of their passkey. No client, not
+    // even its owner's or a platform admin's browser, reads or writes it: a script on a signed-in page could then copy the
+    // signature or swap the key. Only functions/signer-stamp.js, which asks for the person's face, fingerprint or device
+    // PIN on every use. Covered by the default deny too; named here so nobody opens it by accident.
+    match /signer_stamps/{uid}      { allow read, write: if false; }
+
     // ── RATE LIMITS (admin-SDK only) ──────────────────
     match /rate_limits/{uid}        { allow read, write: if false; }
 
