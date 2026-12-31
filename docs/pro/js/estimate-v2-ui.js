@@ -7861,11 +7861,6 @@
       // Identity
       name:             existingName || fallbackName,
       estimateNumber:   state.estimateNumber || null,
-      // What the papers read. When the option in the total has a warranty of its own, the
-      // estimate's boxes are kept beside it, for the other options and a reopen.
-      workmanshipYears: estimate.workmanshipYears != null ? Number(estimate.workmanshipYears) : null,
-      workmanshipText:  estimate.workmanshipText || null,
-      workmanshipBase:  Object.keys(_ownWarranty(_optionLines().picked)).length ? _ownWarranty(state) : null,
       builder:          'v2',
       estimateVersion:  'v2',
       method:           estimate.method || 'line-item',
@@ -7880,6 +7875,11 @@
       leadId:           state.leadId || (state.customer && state.customer.leadId) || null,
       addr:             state.customer.address || '',
       owner:            state.customer.name || '',
+      // What the papers read. When the option in the total has a warranty of its own, the
+      // estimate's boxes are kept beside it, for the other options and a reopen.
+      workmanshipYears: estimate.workmanshipYears != null ? Number(estimate.workmanshipYears) : null,
+      workmanshipText:  estimate.workmanshipText || null,
+      workmanshipBase:  Object.keys(_ownWarranty(_optionLines().picked)).length ? _ownWarranty(state) : null,
       // Contact the estimate was written for (phone audit 2026-09-25,
       // estimate#8). Only name + address were persisted, so a reopen blanked
       // email + phone: the regenerated Retail Quote printed "—" for both and
