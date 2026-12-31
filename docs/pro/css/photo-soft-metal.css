@@ -1,0 +1,20 @@
+/* photo-soft-metal.css: soft metal and test square on a photo (js/photo-soft-metal.js, 2026-12-29, flag photoSoftMetal).
+   Theme tokens; inside the photo editor, which is always dark, its own. */
+.smx { --smx-t: var(--t); --smx-m: var(--m); --smx-br: var(--br); --smx-bg: var(--s2); margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--smx-br); color: var(--smx-t); font-size: 15px; line-height: 1.4; }
+.nbd-editor-overlay .smx { --smx-t: var(--nbd-text); --smx-m: var(--nbd-text-dim); --smx-br: var(--nbd-border); --smx-bg: var(--nbd-bg-surface); }
+.smx-h { margin: 14px 0 6px; font-size: 16px; color: var(--smx-t); }
+.smx-line, .smx-note, .smx-say { margin: 0 0 8px; }
+.smx-note { font-size: 14px; color: var(--smx-m); }
+.smx-say { min-height: 21px; font-weight: 700; }
+.smx-ai { margin: 0 0 10px; padding: 10px 12px; border: 1px dashed var(--smx-br); border-radius: 10px; }
+.smx-l { display: block; margin: 0 0 10px; font-size: 14px; color: var(--smx-m); }
+.smx-set { margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
+.smx-set legend { padding: 0; font-size: 14px; color: var(--smx-m); }
+.smx-in { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--smx-br); border-radius: 8px; background: var(--smx-bg); color: var(--smx-t); font-family: inherit; font-size: 16px; line-height: 1.3; }
+.smx-ft { display: inline-block; width: 72px; text-align: center; }
+.smx-c { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 16px; font-size: 15px; color: var(--smx-t); cursor: pointer; }
+.smx-c input { width: 22px; height: 22px; accent-color: var(--orange); }
+.smx-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.smx-btn { min-height: 44px; margin-right: 8px; padding: 0 16px; border: 1px solid var(--smx-br); border-radius: 8px; background: transparent; color: var(--smx-t); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.smx-btn.on { border-color: var(--orange); background: var(--orange); color: var(--accent-fg, #FFFFFF); }
+.smx-in:focus-visible, .smx-btn:focus-visible { outline: 2px solid var(--smx-t); outline-offset: 2px; }

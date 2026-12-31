@@ -109,7 +109,37 @@ async function runAlert(opts, env, fireTwice) {
     r = await go({}, Object.assign({}, on, { 'sms_opt_outs/8595550134': { optedOut: true, phone: '+18595550134' } }));
     ok('someone who replied STOP -> no text', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
     r = await runAlert({ docs: on, clockMs: Date.parse('2026-10-06T03:30:00Z'), lead: { tcpaConsentText: CURRENT } }, { LEAD_ACK_SMS_ENABLED: null });
-    ok('11:30 PM their time -> held', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+    ok('11:30 PM their time -> sent right away (they just ticked the box; Twilio asks for an immediate confirmation)', r.toHomeowner.length === 1 && r.toHomeowner[0].body === CONFIRM, JSON.stringify(r.toHomeowner));
+    r = await runAlert({ docs: Object.assign({}, on, { 'sms_opt_outs/8595550134': { optedOut: true, phone: '+18595550134' } }), clockMs: Date.parse('2026-10-06T03:30:00Z'), lead: { tcpaConsentText: CURRENT } }, { LEAD_ACK_SMS_ENABLED: null });
+    ok('...but never to someone who replied STOP, at any hour', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+
+    // /estimate saves at step 1 and FINISHES by updating that doc, so the create trigger never sees the finish.
+    const finish = async (after, docs, before) => {
+      const w = W.makeWorld({ clockMs: NOON, docs: docs || on });
+      const mails = [];
+      w.stubs.resend = { Resend: class { constructor() { this.emails = { send: async (m) => { mails.push(m); return { data: { id: 'em' }, error: null }; } }; } } };
+      w.stubs['./rate-limit'] = { enforceRateLimit: async () => ({ count: 1 }), httpRateLimit: async () => true, clientIp: () => '203.0.113.9', rateLimitIpKey: (i) => i };
+      w.stubs['./push-functions'] = { sendCustomNotification: async () => ({ sent: 0 }) };
+      w.stubs['./lead-alert'] = W.load(w, 'lead-alert.js');
+      const mod = W.load(w, 'estimate-funnel-triggers.js');
+      const base = Object.assign({}, LEAD, { tcpaConsentText: CURRENT });
+      const b = Object.assign({}, base, { estimateStage: 'started' }, before || {});
+      const a = Object.assign({}, base, { estimateStage: 'completed' }, after || {});
+      const ev = { data: { before: { data: () => b }, after: { data: () => a } }, params: { leadId: 'E1' } };
+      await mod.leadAlertEstimateFinished.__handler(ev);
+      await mod.leadAlertEstimateFinished.__handler(ev);
+      return { toHomeowner: w.twilioCalls.filter((m) => m.to === '+18595550134'), toOwner: w.twilioCalls.filter((m) => m.to === '+18595550100'), ackMails: mails.filter((m) => String(m.to) === 'sam@example.test') };
+    };
+    r = await finish();
+    ok('/estimate finished with the box ticked -> one confirmation, even if the trigger runs twice', r.toHomeowner.length === 1 && r.toHomeowner[0].body === CONFIRM, JSON.stringify(r.toHomeowner));
+    ok('...and still no ack email to the homeowner', r.ackMails.length === 0, String(r.ackMails.length));
+    r = await finish({ alertSuppressed: 'duplicate' });
+    ok('...a repeat finish within 24h pages nobody but is still confirmed', r.toHomeowner.length === 1 && r.toOwner.length === 0, JSON.stringify(r));
+    for (const [why, after, docs] of [['off unless switched on', {}, { 'messaging_controls/automations': { maxPerRun: 50 } }], ['box not ticked', { tcpaConsent: false }],
+      ['still only started', { estimateStage: 'started' }], ['the daily lead cap was passed', { alertSuppressed: 'volume' }], ['another company\'s lead', { companyId: 'oaks' }]]) {
+      r = await finish(after, docs);
+      ok('finish: ' + why + ' -> no text', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+    }
   }
 
   console.log('B. homeowner ack email');
