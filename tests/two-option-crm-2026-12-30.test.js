@@ -28,7 +28,7 @@ const picked = (id) => Object.assign(open(), JSON.parse(JSON.stringify(TO.picked
   {
     const s = CER.pickState(open());
     ok('the lists get both prices, in the words the rest of the CRM uses', s.open === true && s.prices === '$9,000 or $1,200.50' && s.prices === TO.priceWords(TO.read(open())), s);
-    ok('after the pick it says which one, and the price is the ordinary total', CER.pickState(picked('b')).open === false && CER.pickState(picked('b')).note === 'Picked: Roof repair' && CER.estimateValue(picked('b')) === 1200.5);
+    ok('after the pick it says which one, and the price is the ordinary total', CER.pickState(picked('b')).open === false && CER.pickState(picked('b')).name === 'Roof repair' && CER.estimateValue(picked('b')) === 1200.5);
     ok('every other estimate is untouched', [null, {}, { type: 'quick_quote', quickQuote: {} }, { type: 'quick_quote', quickQuote: { options: [{}, {}] } }, { grandTotal: 5, quickQuote: { twoOptions: { options: [{}, {}] } } }].every((e) => CER.pickState(e) === null));
     ok('it agrees with the rules module on what is open', [open(), picked('a'), { type: 'quick_quote', quickQuote: { twoOptions: { options: [{}] } } }].every((e) => !!(CER.pickState(e) || {}).open === TO.isOpen(e)));
     ok('the lists read the two prices while it waits, and nothing after the pick or for any other estimate', CER.openPrices(open()) === CER.pickState(open()).prices && / or /.test(CER.openPrices(open())) && [null, {}, picked('a')].every((e) => CER.openPrices(e) === ''));

@@ -100,7 +100,7 @@
   // two readers disagreeing is exactly how the last $0-over-a-live-deal bug
   // happened.
   /** A quote with two options and no pick yet: "$9,000 or $1,200". '' for every other estimate. */
-  const openPrices = (est) => window.NBDCustomerEstimateRows?.openPrices?.(est) || '';
+  const openPrices = (est) => window.NBDCustomerEstimateRows?.openPrices?.(est);
   function totalOf(est) {
     if (!est) return 0;
     var api = window.NBDCustomerEstimateRows;
@@ -414,7 +414,7 @@
               '<span class="ceh-card-t">' + (isPrimary ? '★ ' : '') + esc(titleOf(est)) + '</span>' +
               '<span class="ceh-card-s">' + esc(sub) + '</span>' +
             '</span>' +
-            '<span class="ceh-card-amt">' + (openPrices(est) ? esc(openPrices(est)) : money(totalOf(est))) + '</span>' +
+            '<span class="ceh-card-amt">' + esc(openPrices(est) || money(totalOf(est))) + '</span>' +
             '<span class="ceh-card-chev">›</span>' +
           '</button>' +
           (open ? '<div class="ceh-card-detail">' + cardDetail(est, isPrimary) + '</div>' : '') +
@@ -501,7 +501,7 @@
       return;
     }
     if (openPrices(est)) {
-      toast('This quote is waiting on the customer\u2019s pick. It becomes the primary estimate when they pick.', 'info');
+      toast('This quote is waiting on the customer\u2019s pick.', 'info');
       return;
     }
     var newVal = totalOf(est);
