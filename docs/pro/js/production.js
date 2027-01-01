@@ -871,7 +871,14 @@
     el.hidden = !list.length;
     el.innerHTML = list.length ? '<a class="pr-needs-link" href="#/schedule"><b>' + list.length + ' signed job' + (list.length === 1 ? '' : 's') + ' need' + (list.length === 1 ? 's' : '') + ' a week</b> — ' +
       esc(list.slice(0, 3).map((l) => [l.firstName, l.lastName].filter(Boolean).join(' ') || l.address || 'Customer').join(', ')) + (list.length > 3 ? ' …' : '') + ' → Plan Jobs</a>' : '';
+    crewBook((b) => b.home()).catch(() => {});
   }
+  // Crew and pay away from the customer page (flag jobCrewPay, job-crew-pay-book.js): nothing loads with it off.
+  const crewBook = (use, off) => (window.NBDFlags?.enabled('jobCrewPay') ? window.ScriptLoader.load('/pro/js/job-crew-pay-book.js?v=1').then(() => use(window.NBDCrewPayBook)) : Promise.resolve(off));
+  // What a profit screen read, plus pay still owed to the crew. It rejects when that can't be read: never "nothing owed".
+  const crewCosts = (byLead) => crewBook((b) => b.add(byLead), byLead);
+  const jobClosed = (leadId, stage, jobId) => { crewBook((b) => b.closed(leadId, stage, jobId)).catch(() => {}); };
+  const crewOwed = (expenses) => crewBook((b) => b.owed(expenses), {});
 
   // ═══ stage moves (stage-write.js) ════════════════════════════════════
   async function afterPhotoCount(leadId) {
@@ -889,6 +896,7 @@
   async function onStageChange(leadId, oldStage, newStage) {
     try {
       if (!leadId || !P()) return;
+      jobClosed(leadId, newStage);
       if (newStage === 'final_photos') {
         const n = await afterPhotoCount(leadId);
         const w = n >= 0 ? P().finalPhotosWarning(newStage, n) : '';
@@ -1026,13 +1034,15 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
+  // A figure drawn before the flags arrived knew nothing of pay still owed: have it read again.
+  window.addEventListener('nbd:flags-loaded', () => { crewBook((b) => b.again()).catch(() => window.ProfitTracker?.renderCostPanel('profitPanel', window._customerId)); });
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subRefusal, dateRefusal, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
-    openRainPush, jobSheetText, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
+    openRainPush, jobSheetText, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange, crewCosts, crewOwed, jobClosed,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };
 })();

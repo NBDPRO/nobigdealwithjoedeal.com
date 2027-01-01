@@ -311,6 +311,9 @@
       if (!supplierCents[supKey]) supplierCents[supKey] = { label: supRaw, cents: 0 };
       supplierCents[supKey].cents += c;
     });
+    // Pay still owed to the crew (flag jobCrewPay) is a job cost in the margin, and never money spent. Only on a job that is
+    // already costed this year: owed pay alone would bring a whole contract in with nearly no cost.
+    Object.keys(data.crewOwed || {}).forEach(function (id) { if (directByLead[id] > 0) directByLead[id] = (directByLead[id] || 0) + data.crewOwed[id]; });
     var netCashCents = collectedCents - spentCents;
 
     // Job profitability (jobValue basis), costed won jobs only — uncosted jobs
@@ -535,6 +538,7 @@
         }).catch(failed('monthCloses')));
     }
     await Promise.all(jobs);
+    out.crewOwed = window.NBDProduction && window.NBDProduction.crewOwed ? await window.NBDProduction.crewOwed(out.expenses).catch(failed('crewPay')) : {};
     return out;
   }
 
@@ -664,7 +668,7 @@
     var html = '';
     html += '<div class="mdx-mb18"><h2 class="mdx-title">💵 Money — ' + m.year + '</h2>' +
       '<div class="mdx-m12-mt">' + (isStaff() && claims().companyId ? 'Team-wide' : 'Your books') + ' · live snapshot</div>' +
-      (invErr || expErr || supErr || le.monthCloses
+      (invErr || expErr || supErr || le.monthCloses || le.crewPay
         ? '<div class="mdx-m12-mt mdx-load-err" role="alert">' + esc('Some figures couldn\'t load. The ones marked "couldn\'t load" are not $0 — refresh to try again.') + '</div>'
         : '') + '</div>';
 
@@ -762,7 +766,7 @@
     html += grid([
       tile(expErr, 'Contract Value', fmt(m.wonContractCents), m.costedJobs + ' of ' + m.wonJobs + ' won jobs costed', 'var(--blue,#3b82f6)'),
       tile(expErr, 'Direct Costs', fmt(m.wonDirectCents), 'materials, labor, subs', 'var(--ui-accent-text,var(--orange,#BD5728))'),
-      tile(expErr, 'Gross Margin', m.grossMargin == null ? '—' : m.grossMargin + '%', 'before overhead & commission', marginColor),
+      tile(expErr || le.crewPay, 'Gross Margin', m.grossMargin == null ? '—' : m.grossMargin + '%', 'before overhead & commission', marginColor),
       tile(expErr, 'Overhead', fmt(m.overheadCents), 'operating costs YTD', 'var(--purple,#8b5cf6)'),
     ]);
 

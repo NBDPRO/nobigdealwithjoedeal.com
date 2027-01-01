@@ -111,6 +111,7 @@
   }
 
   var _expenses = [];
+  var _crewOwed = {};            // leadId -> cents of pay still owed to the crew (flag jobCrewPay); null = couldn't read
   // What the 1000-row cap did to the last load, judged on the RAW rows (voided ones included):
   // { capped, count, cap, oldestMs|null }. Month close reads it so a capped list cannot pass as complete.
   var EXPENSE_CAP = 1000;
@@ -1004,21 +1005,23 @@
       jobIds.map(function (jid) {
         var jb = agg.byJob[jid];
         var lead = leadById(jid);
-        var jobExp = _expenses.filter(function (e) { return e.leadId === jid; });
+        var jobExp = _expenses.filter(function (e) { return e.leadId === jid; }), owed = _crewOwed && _crewOwed[jid] || 0;
+        // Pay still owed is a cost of the job in its margin, and never an expense in the totals above.
+        if (owed) jobExp.push({ category: 'subcontractor', costType: 'direct', amountCents: owed });
         var pl = jobMargin(lead, jobExp);
-        return { jid: jid, jb: jb, lead: lead, pl: pl };
+        return { jid: jid, jb: jb, lead: lead, pl: _crewOwed ? pl : null, owed: owed };
       }).sort(function (a, b) { return b.jb.cents - a.jb.cents; }).forEach(function (row) {
         var mColor = (!row.pl || row.pl.noCosts) ? 'var(--m,#9ca3af)' : row.pl.grossMargin >= 40 ? 'var(--green,#16a34a)' : row.pl.grossMargin >= 25 ? 'var(--gold,#eab308)' : 'var(--red,#dc2626)';
-        var marginTxt = row.pl && row.pl.noCosts ? 'no costs entered' : row.pl ? (row.pl.grossMargin + '% margin' + (row.pl.creditsExceedCosts ? ' (credits exceed costs)' : '')) : (row.lead ? 'set Job Value' : 'job not found');
+        var marginTxt = row.pl && row.pl.noCosts ? 'no costs entered' : row.pl ? (row.pl.grossMargin + '% margin' + (row.pl.creditsExceedCosts ? ' (credits exceed costs)' : '')) : (!_crewOwed ? 'pay still owed didn’t load' : row.lead ? 'set Job Value' : 'job not found');
         // A4: budget / margin-floor flag (direct cost vs contract value)
         var ecB = EC();
         var rev = (ecB && row.lead) ? ecB.getJobRevenue(row.lead) : 0;
         var bDefaults = (window._companyProfile && window._companyProfile.budgetDefaults) || null;
-        var bStatus = ecB && ecB.budgetStatus ? ecB.budgetStatus(rev, row.jb.directCents / 100, bDefaults) : null;
+        var bStatus = ecB && ecB.budgetStatus ? ecB.budgetStatus(rev, (row.jb.directCents + row.owed) / 100, bDefaults) : null;
         var budgetBadge = bStatus === 'breach' ? '<span title="Over budget / margin below floor" class="exx-cred">⚠ </span>'
           : bStatus === 'warn' ? '<span title="Approaching cost budget" class="exx-cgold">⚠ </span>' : '';
         // Estimated-vs-actual (V2 estimates only)
-        var va = estVsActual(row.jid, row.jb.directCents);
+        var va = estVsActual(row.jid, row.jb.directCents + row.owed);
         var vaTxt = '';
         if (va) {
           var over = va.varianceCents > 0;
@@ -1028,7 +1031,7 @@
         }
         html += '<div class="exx-dflex-jcspacebet-aicenter">' +
           '<div class="exx-minw0"><div class="exx-fs13px-ct-whinowrap">' + esc(leadName(row.lead)) + '</div>' +
-          '<div class="ui-note">' + row.jb.count + (row.jb.count === 1 ? ' expense · ' : ' expenses · ') + money(row.jb.directCents) + ' direct' +
+          '<div class="ui-note">' + row.jb.count + (row.jb.count === 1 ? ' expense · ' : ' expenses · ') + money(row.jb.directCents) + ' direct' + (row.owed ? ' · ' + money(row.owed) + ' of pay still owed' : '') +
             (row.jb.creditsCents ? ' · incl. ' + money(row.jb.creditsCents) + ' credits' : '') + '</div>' +
           (row.jb.creditsExceed ? '<div class="exx-fs11px-cgold-mb10px">⚠ Credits exceed costs on this job; the total is negative until more costs are logged.</div>' : '') + vaTxt + '</div>' +
           '<div class="exx-taright-whinowrap"><div class="exx-fs14px-w700-ct">' + money(row.jb.cents) + '</div>' +
@@ -1424,6 +1427,7 @@
   async function refresh() {
     var results = await Promise.all([fetchExpenses(), fetchEstimateCosts(), fetchRecurring(), fetchSuppliers()]);
     _expenses = results[0];
+    _crewOwed = window.NBDProduction && window.NBDProduction.crewOwed ? await window.NBDProduction.crewOwed(_expenses).catch(function () { return null; }) : {};
     _loaded = true;
     render();
   }

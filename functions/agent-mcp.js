@@ -149,6 +149,8 @@ async function companyJobsByLead(companyId) {
     return null;
   }
 }
+// The company's costs, plus pay still owed to the crew (crew-pay-owed.js): it adds to a job's total, never a person's name or pay.
+const companyCosts = async (companyId, jobsRead) => require('./crew-pay-owed').withPayOwed({ db: db(), companyId, expenses: await companyDocs('expenses', companyId, ['companyId', 'userId']), jobsByLead: () => jobsRead });
 
 // Every doc of a collection owned by the company under any of its owner
 // fields (solo accounts own by uid, team accounts by companyId), de-duplicated.
@@ -414,9 +416,9 @@ async function runTool(name, args, key) {
   }
 
   if (name === 'margin_review') {
+    const jobsRead = companyJobsByLead(company);
     const [leads, invoices, expenses, jobsByLead] = await Promise.all([
-      companyLeads(company), companyDocs('invoices', company, ['companyId', 'createdBy']), companyDocs('expenses', company, ['companyId', 'userId']),
-      companyJobsByLead(company),
+      companyLeads(company), companyDocs('invoices', company, ['companyId', 'createdBy']), companyCosts(company, jobsRead), jobsRead,
     ]);
     return L.toolText(L.marginReview(leads, invoices, expenses, Date.now(), args, tz, jobsByLead));
   }
@@ -424,9 +426,9 @@ async function runTool(name, args, key) {
   if (name === 'job_profit') {
     // The company's jobs too, so a repeat customer's finished first job is
     // listed after the card moved on (review R6-2-10).
+    const jobsRead = companyJobsByLead(company);
     const [leads, invoices, expenses, jobsByLead] = await Promise.all([
-      companyLeads(company), companyDocs('invoices', company, ['companyId', 'createdBy']), companyDocs('expenses', company, ['companyId', 'userId']),
-      companyJobsByLead(company),
+      companyLeads(company), companyDocs('invoices', company, ['companyId', 'createdBy']), companyCosts(company, jobsRead), jobsRead,
     ]);
     return L.toolText(L.jobProfit(leads, invoices, expenses, Date.now(), args, tz, jobsByLead));
   }

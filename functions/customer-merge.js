@@ -63,7 +63,10 @@ async function loadPlan(db, keep, dup, companyId) {
     if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
 
-  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup) };
+  const crew = await db.collection('companies/' + companyId + '/jobCrewPay').where('leadId', '==', dup.id).limit(READ_CAP).get();
+  const crewPay = M.crewPayToCopy(crew.docs.map((d) => Object.assign({}, d.data(), { id: d.id })), jobs, keep.id, dup.id);
+
+  return { jobs, subs, repoint, crewPay, fill: M.fillPatch(keep, dup) };
 }
 
 function summary(plan) {
@@ -119,6 +122,7 @@ async function handleMergeCustomers(request, deps) {
   const writes = [];
   plan.jobs.forEach((j) => writes.push({ op: 'set', ref: keepRef.collection('jobs').doc(j.id), data: Object.assign({}, j.data, { mergedAt: now }) }));
   Object.keys(plan.subs).forEach((name) => plan.subs[name].forEach((s) => writes.push({ op: 'set', ref: keepRef.collection(name).doc(s.id), data: s.data })));
+  plan.crewPay.forEach((r) => writes.push({ op: 'set', ref: db.collection('companies/' + companyId + '/jobCrewPay').doc(r.id), data: r.data }));
   Object.keys(plan.repoint).forEach((name) => plan.repoint[name].forEach((r) => writes.push({ op: 'update', ref: r.ref, data: r.patch })));
   await commit(db, writes);
 

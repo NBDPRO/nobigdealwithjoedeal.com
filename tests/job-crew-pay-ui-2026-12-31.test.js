@@ -23,7 +23,7 @@ function open(o) {
   const st = Object.assign({ flag: true, claims: {}, uid: 'co-a', end: ymd(-2), start: ymd(-3), confirm: true, stage: 'crew_scheduled',
     roster: [{ id: 'marco', name: 'Marco' }, { id: 'dee', name: 'Dee' }, { id: 'blue', name: 'Blue Door Siding', insuranceExpiry: ymd(-30) }] }, o);
   const store = st.store || { 'catalogCosts/co-a': { crewDayRates: { one: 200, oneShort: 120 } } };
-  const byId = {}, on = {}, winOn = {}, calls = { toasts: [], uploads: [], asked: [] };
+  const byId = {}, on = {}, winOn = {}, calls = { events: [], toasts: [], uploads: [], asked: [] };
   let n = 0;
   const el = () => { const e = { id: '', className: '', innerHTML: '', hidden: false, scrollTop: 0, classList: { add() {}, remove() {} }, focus() {}, contains: () => false, hasAttribute: () => false,
     querySelector: () => null, querySelectorAll: () => [], remove() { delete byId[e.id]; }, appendChild(c) { byId[c.id] = c; }, insertBefore(c) { byId[c.id] = c; } }; return e; };
@@ -34,7 +34,7 @@ function open(o) {
   const w = {
     console: { log() {}, warn() {} }, setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, parseInt, parseFloat, isFinite, isNaN,
     document: { body: el(), activeElement: null, getElementById: (id) => byId[id] || null, createElement: el, querySelector: () => null, addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); } },
-    navigator: st.navigator || { onLine: true }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent() {}, addEventListener: (t, f) => { winOn[t] = f; },
+    navigator: st.navigator || { onLine: true }, location: { hash: st.hash || '', search: st.search || '' }, CustomEvent: function (t, d) { this.type = t; this.detail = d.detail; }, dispatchEvent(e) { calls.events.push(e.type); }, addEventListener: (t, f) => { winOn[t] = f; },
     _userClaims: st.claims, auth: { currentUser: { uid: st.uid } }, NBDFlags: { enabled: (f) => f === 'jobCrewPay' && st.flag }, db: 'db', _focusJobId: st.focus || null, _leads: [],
     NBDProduction: { _state: { leadId: 'birch', lead: { id: 'birch', firstName: 'Pat', lastName: 'Sample', stage: st.stage, activeJobId: 'j1', jobValue: 2000 } }, subs: () => st.roster.slice(), loadSubs: async () => {}, saveSub: async (s) => { st.roster.push({ id: 'new1', name: s.name }); } },
     NBDProductionLogic: { COMMITTED: ['crew_scheduled'], jobRange: () => (st.end ? { start: st.start, end: st.end } : null) },
@@ -96,12 +96,18 @@ const cost = (o) => Object.assign({ userId: 'co-a', companyId: 'co-a', category:
   ok('and stops asking', !/jcp-ask/.test(p.html()));
 
   console.log('C. after the job, as planned');
+  p = await open({ store: p.store, hash: '#crew-pay-did', search: '?id=birch&job=j1' });
+  ok('coming from Home, the question is already open', /Went as planned, and everyone’s paid\?/.test(p.text()));
+  ok('a link to another of their jobs opens nothing until that job is on the page', !/Went as planned/.test((await open({ store: p.store, hash: '#crew-pay-did', search: '?id=birch&job=j2' })).text()));
+  const second = await open({ store: {}, focus: 'j2', hash: '#crew-pay-did', search: '?id=birch&job=j2' });
+  ok('and then opens on that job, though it isn’t the current one', /Who went, and what did you pay\?/.test(second.text()) && !!second.byId.jcpOverlay);
   p = await open({ store: p.store });
   ok('it asks who went, and shows no profit yet', /Who went, and what did you pay\?/.test(p.text()) && /Labor is missing/.test(p.text()) && !/Left after/.test(p.text()));
   await p.tap('did'); await p.set('as-planned', 0, 'zelle');
   ok('one tap fills in what he is owed', /value="520"/.test(p.html()));
   await p.tap('file', { 'data-i': 0 }); await p.type('payNote', 0, 'Paid in the driveway'); await p.tap('save');
   let c = p.costs()[0];
+  ok('the other screens are told to read again', p.calls.events.indexOf('nbd:crew-pay-saved') !== -1);
   ok('one cost row, on this job, with the photo and the note', p.costs().length === 1 && c.amountCents === 52000 && c.paymentMethod === 'zelle' && c.leadId === 'birch' && c.jobId === 'j1' && c.subId === 'marco' && c.note === 'Paid in the driveway' && /^receipts\/co-a\/sub-proofs\//.test(c.proofPaths[0]) && c.companyId === 'co-a' && c.userId === 'co-a' && c.source === 'job_crew_pay', c);
   ok('the job now shows its labor and what is left', /Labor \(26% of the price\) \$520/.test(p.text()) && /Left after those, before overhead \(74% of the price\) \$1,480/.test(p.text()) && !/you still owe/.test(p.text()), p.text());
 

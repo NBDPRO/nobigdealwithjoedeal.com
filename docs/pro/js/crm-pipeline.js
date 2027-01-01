@@ -2151,6 +2151,7 @@ async function _moveJobCard(lead, jobId, newStage, isDrag) {
   try {
     await J.update(lead, jobId, patch);
     if (typeof showToast === 'function') showToast('Job moved', 'ok');
+    window.NBDProduction?.jobClosed?.(lead.id, toKey, jobId);
     renderLeads(window._leads, window._filteredLeads);
     return true;
   } catch (e) {

@@ -70,6 +70,13 @@ const lines = (w) => (w.store.get('companies/co-a/commission_jobs/A') || { lines
     }
   }
 
+  {
+    const who = { subId: 's1', name: 'Marco Sample', basis: 'job', payCents: 50000 };
+    const w = world({ docs: { 'companies/co-a/subs/s1': { name: 'Marco Sample' }, 'companies/co-a/jobCrewPay/A__j1': { leadId: 'A', jobId: 'j1', planState: '', plan: [], didState: 'people', did: [who] } } });
+    const s = (await w.own({ action: 'job', leadId: 'A' })).sheet;
+    ok('pay still owed to the crew comes off the profit before anyone\'s share', s.ready && s.spentCents === 650000 && s.profitCents === 350000, JSON.stringify(s));
+  }
+
   section('what a person earns');
   {
     const sheet = { collectedCents: 1000000, totalCents: 1000000, taxCents: 0, profitCents: 400000 }, S = (o) => Object.assign({}, sheet, o);

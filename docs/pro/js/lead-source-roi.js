@@ -142,7 +142,8 @@
         // A marketing credit / refund row (flag costCredits, stored positive) nets the source's spend down.
         if (k && c > 0) out[k] = (out[k] || 0) + (e.entryType === 'credit' ? -c : c);
       });
-      _costsByLead = byLead;
+      // Pay still owed is a cost too (production.js crewCosts); unreadable = unknown, as above.
+      _costsByLead = window.NBDProduction ? await window.NBDProduction.crewCosts(byLead).catch(() => null) : byLead;
     } catch (e) { return null; /* unknown, not "no expenses" */ }
     return out;
   }

@@ -61,7 +61,8 @@ ok('paid more than earned: labor is what was paid, nothing is owed', (() => { co
 ok('before anyone says who went, what is left is not shown', G.standing({ planState: 'people', plan: [line()] }, rows, roster, 200000).leftCents === null && G.standing(null, [], roster, 200000).leftCents === null);
 ok('just me: no labor, and what is left shows', G.standing({ didState: 'none', did: [] }, [], roster, 200000).leftCents === 200000);
 ok('a payee spelled another way is the same person', G.standing(null, [pay({ supplier: 'Hilltop Crew', subId: undefined })], roster, 0).people[0].subId === 'hill');
-ok('a refund to you takes the pay back down', G.standing({ didState: 'people', did: [line()] }, [pay(), pay({ id: 'c', entryType: 'credit', amountCents: 5000 })], roster, 0).owedCents === 5000);
+const back = G.standing({ didState: 'people', did: [line()] }, [pay(), pay({ id: 'c', entryType: 'credit', amountCents: 5000 })], roster, 0);
+ok('money they gave back lowers the labor, and isn’t owed to them again', back.owedCents === 0 && back.laborCents === line().payCents - 5000, back);
 ok('a guess is not a payment', !G.isLaborPayment(pay({ estimated: true })));
 const ids = ['j1', 'j2'];
 ok('two jobs: a cost with no job, or a job they no longer have, belongs to the first one', G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null }), pay({ jobId: 'gone' })], 'j2', ids).length === 1 && G.rowsForJob([pay({ jobId: 'j2' }), pay({ jobId: null }), pay({ jobId: 'gone' })], 'j1', ids).length === 2 && G.rowsForJob([pay({ jobId: null }), pay({ jobId: 'x' })], 'j1', []).length === 2);
@@ -130,7 +131,8 @@ ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHt
 
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-ok('nothing on the server and no other screen reads it', ['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'crewPeople'/.test(read(d + '/' + f))).join()).join('|') === '|production.js');
+const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));
+ok('on the server only the math and a merge of two customers read it, and one screen file loads this', readers.sort().join() === 'crew-pay-owed.js,customer-merge.js,production.js', readers);
 ok('no lasting link to a photo, no photo reader, nothing sent or paid', !/getDownloadURL|token=|claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(words));
 ok('no word that decides what someone is, and no pay amount in the code', !/employee|payroll|\bwages?\b|our team|in-house|\$\d/i.test(words));
 

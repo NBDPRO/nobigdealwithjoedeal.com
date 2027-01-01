@@ -26,6 +26,7 @@ const { ownerUidFor } = require('./alert-recipients');
 const { minimalLead } = require('./agent-mcp-logic');
 const Zone = require('./leaderboard-aggregate-logic');
 const L = require('./job-commissions-logic');
+const { withPayOwed } = require('./crew-pay-owed');
 
 const FLAG_NAME = 'jobCommissions';
 const OWNER_ONLY = 'Only the company owner can open this.';
@@ -39,7 +40,8 @@ async function gather(db, get, companyId, leadId, nowMs) {
   const of = async (name, field, who) => rows(await get(db.collection(name).where(field, '==', leadId))).filter((r) => (r.companyId ? r.companyId === companyId : [companyId, lead.userId].includes(r[who])));
   const jobs = rows(await get(leadRef.collection('jobs')));
   const estimates = await of('estimates', 'leadId', 'userId'), invoices = await of('invoices', 'leadId', 'createdBy');
-  const costs = (await of('expenses', 'leadId', 'userId')).filter((e) => e.deleted !== true), supplements = await of('supplements', 'leadId', 'userId');
+  // Pay still owed to the crew comes off the profit too (crew-pay-owed.js), so nobody is paid a share of money the crew is due.
+  const costs = await withPayOwed({ db, get, companyId, leadId, expenses: (await of('expenses', 'leadId', 'userId')).filter((e) => e.deleted !== true), jobsByLead: () => ({ [leadId]: jobs }) }), supplements = await of('supplements', 'leadId', 'userId');
   const ledger = rows(await get(db.collection('stripeLedger').where('companyId', '==', companyId).where('match.leadId', '==', leadId)));
   const name = String(minimalLead(Object.assign({ id: leadId }, lead)).name || String(lead.address || '').split(',')[0] || 'Customer').replace(/\s+/g, ' ').trim().slice(0, 80);
   return { name, sheet: L.sheetOf({ leadId, lead, companyId, jobs, estimates, invoices, supplements, costs, ledger, nowMs }) };
