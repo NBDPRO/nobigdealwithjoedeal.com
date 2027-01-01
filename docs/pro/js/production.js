@@ -25,7 +25,9 @@
  *
  * Nothing here sends anything: the job sheet and the homeowner reminders go
  * out from Jo's own phone (NBDPhoneShare / sms: / mailto:), and only when he
- * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29).
+ * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29), except one: a sub
+ * whose insurance has ended, or ends before the job does, can't be picked, given a work day or (ended) sent the job
+ * sheet (Joe, 2026-12-31; production-logic.js insuranceStop).
  * Crews are independent subcontractors — never "employees" or "our team".
  * CSP: delegated listeners, no inline handlers, no style attributes.
  */
@@ -58,6 +60,8 @@
   // ═══ the sub roster ══════════════════════════════════════════════════
   let _subs = null;
   let _subsP = null;
+  let _subsBad = false;   // the last try at the list failed, so no sub's insurance can be checked
+  const NOT_CHECKED = 'The date was not saved. Try again.';
   function subs() { return (_subs || []).slice(); }
   function activeSubs() { return subs().filter((s) => s.active !== false); }
   function subById(id) { return id ? (_subs || []).find((s) => s.id === id) || null : null; }
@@ -74,7 +78,9 @@
         snap.forEach((d) => out.push(Object.assign({ id: d.id }, d.data())));
         out.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
         _subs = out;
+        _subsBad = !out.length && !!(snap.metadata && snap.metadata.fromCache);   // no signal and nothing kept on this phone
       } catch (e) {
+        _subsBad = true;
         console.warn('[production] subs load failed:', e && e.message);
         _subs = _subs || [];
       }
@@ -106,7 +112,8 @@
     if (sel && sel.active === false) list.push(sel);
     for (const s of list) {
       const c = P().certStatus(s, todayYmd());
-      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (c.state === 'expired' ? ' — cert expired' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
+      const ended = P().insuranceEnded(s, todayYmd());
+      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : ended ? ' disabled' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (ended ? ' — insurance ended' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
     }
     // The old free-text Crew value (no roster sub behind it) stays selectable,
     // so opening and re-saving a lead never wipes it.
@@ -130,6 +137,18 @@
     if (!val) return P().subFieldsFor(null);
     const s = subById(val);
     return s ? P().subFieldsFor(s) : {};
+  }
+  /** Why the sub picked in a <select> can't go on `lead`, or can't work the days in `fields` ('' = it can). The sub already on the job stays. */
+  function subRefusal(v, lead, fields) {
+    return v ? P().insuranceStop(subById(v), lead, Object.assign({}, fields, { subId: v }), todayYmd()) : '';
+  }
+  /** The same for a screen that only sets the job's days: the sub already on it has to be insured to the last one. */
+  async function dateRefusal(lead, fields) {
+    if (!lead || !lead.subId) return '';
+    await loadSubs(_subsBad);
+    // The sub list didn't load: new days wait until it does (asked as if the insurance had ended); anything else still saves.
+    if (_subsBad && P().insuranceStop({ insuranceExpiry: '2000-01-01' }, lead, fields, todayYmd())) return NOT_CHECKED;
+    return subRefusal(lead.subId, lead, fields);
   }
   function subFieldsFromSelect(selectId) {
     const el = $(selectId);
@@ -422,6 +441,10 @@
 
   function sheetEditor(l) {
     const sub = subById(l.subId);
+    if (P().insuranceEnded(sub, todayYmd())) {
+      return '<div class="pr-edit" data-pr-edit="sheet"><div class="pr-h">Send the job sheet to ' + esc(sub.name) + '</div><div class="pr-warn">⚠ ' + esc(P().LAPSED) + '</div>' +
+        '<div class="pr-row"><button type="button" class="btn btn-ghost pr-small" data-pr-action="roster">Manage subs</button></div></div>';
+    }
     if (wantsEs(sub) && !window.NBDCrewSpanish) loadSpanish(sub).then(paintSheet);
     const sheet = sheetOf(l, _cp.orders, sub);
     return '<div class="pr-edit" data-pr-edit="sheet">' +
@@ -574,6 +597,8 @@
         return;
       }
       if (act === 'save-sub') {
+        const no = subRefusal($('prSubSel').value, l);
+        if (no) { msg(no); return; }
         const f = subFieldsFromValue($('prSubSel').value);
         await patchLead(f);
         toast(f.crew ? f.crew + ' is on this job ✓' : 'Sub cleared', 'success');
@@ -585,6 +610,8 @@
         if (!PL) throw new Error('Scheduling is still loading — try again.');
         const out = PL.fieldsFor({ date: $('prDate').value, start: $('prTime').value, days: $('prDays').value, week: $('prWeek').value });
         if (!out.ok) { msg(out.message); return; }
+        const no = await dateRefusal(l, out.fields);
+        if (no) { msg(no); return; }
         await patchLead(out.fields);
         _cp.open = null; toast('Start saved ✓', 'success'); renderPanel();
         return;
@@ -637,6 +664,7 @@
   /** The job sheet out of Jo's own phone (share sheet; sms: to the sub on a desktop). */
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
+    if (P().insuranceEnded(sub, todayYmd())) { toast(P().LAPSED, 'error'); return { shared: false }; }
     const text = await jobSheetText(lead, orders);
     const share = window.NBDPhoneShare;
     if (share && typeof share.share === 'function') {
@@ -691,10 +719,14 @@
   // ── rain-day push ──
   const _rain = { id: null, n: 1, plan: [], warn: {}, seq: 0 };
   function closeRain() { const o = $('prRainSheet'); if (o) o.remove(); _rain.id = null; }
+  // A job whose sub's insurance would be over by the new day stays where it is, and says why.
+  const rainMoves = () => _rain.plan.filter((p) => !p.stop);
   function rainHtml() {
+    const go = rainMoves().length;
     const rows = _rain.plan.map((p) => '<li class="pr-rain-row"><b>' + esc(p.name) + '</b> ' +
       esc(P().shortDate(p.from.start) + (p.from.end !== p.from.start ? '–' + P().shortDate(p.from.end) : '')) + ' → <b>' +
       esc(P().shortDate(p.to.start) + (p.to.end !== p.to.start ? '–' + P().shortDate(p.to.end) : '')) + '</b>' +
+      (p.stop ? '<div class="pr-warn">⚠ Not moved. ' + esc(p.stop) + '</div>' : '') +
       '<div class="gcal-conflict">' + (_rain.warn[p.id] || '') + '</div></li>').join('');
     return '<div class="pr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="prRainTitle">' +
       '<div class="pr-h" id="prRainTitle">Rain day — push this job and everything after it</div>' +
@@ -702,13 +734,14 @@
       (rows ? '<ol class="pr-rain-list">' + rows + '</ol>' : '<div class="pr-muted">Nothing to move.</div>') +
       '<div class="pr-muted">Weekends are skipped. Week-only plans and leads that are not signed work stay put. Conflicts warn; you can still save.</div>' +
       '<div class="pr-msg" id="prRainMsg" aria-live="polite"></div>' +
-      '<div class="pr-row"><button type="button" class="btn btn-orange" data-pr-action="rain-save"' + (_rain.plan.length ? '' : ' disabled') + '>Move ' + _rain.plan.length + ' job' + (_rain.plan.length === 1 ? '' : 's') + '</button>' +
+      '<div class="pr-row"><button type="button" class="btn btn-orange" data-pr-action="rain-save"' + (go ? '' : ' disabled') + '>Move ' + go + ' job' + (go === 1 ? '' : 's') + '</button>' +
       '<button type="button" class="btn btn-ghost" data-pr-action="rain-close">Cancel</button></div></div>';
   }
   function paintRain() { const o = $('prRainSheet'); if (o) o.innerHTML = rainHtml(); }
   function planRain() {
     const norm = typeof window.normalizeStage === 'function' ? (s) => { try { return window.normalizeStage(s); } catch (_) { return String(s || '').toLowerCase(); } } : undefined;
     _rain.plan = P().rainPushPlan(window._leads || [], _rain.id, _rain.n, { normalize: norm });
+    _rain.plan.forEach((p) => { const l = (window._leads || []).find((x) => x && x.id === p.id); p.stop = l ? subRefusal(l.subId, l, p.fields) : ''; });
     _rain.warn = {};
     const seq = ++_rain.seq;
     paintRain();
@@ -731,18 +764,19 @@
     ov.className = 'pr-overlay'; ov.id = 'prRainSheet';
     document.body.appendChild(ov);
     planRain();
+    if (!_subs) loadSubs().then(() => { if (_rain.id === leadId) planRain(); });
   }
   async function saveRain() {
     const m = $('prRainMsg');
     // Every move goes through NBDScheduleWindow.check BEFORE anything is
     // written: one bad window and nothing moves.
-    for (const p of _rain.plan) {
+    for (const p of rainMoves()) {
       const c = SW().check(p.fields);
       if (!c.ok) { if (m) m.textContent = p.name + ': ' + ((SW().ERRORS && SW().ERRORS[c.error]) || 'check the dates') + ' — nothing was moved.'; return; }
     }
     if (!window.updateDoc) { if (m) m.textContent = 'Not connected yet.'; return; }
     let n = 0;
-    for (const p of _rain.plan) {
+    for (const p of rainMoves()) {
       await window.updateDoc(window.doc(window.db, 'leads', p.id), Object.assign({}, p.fields, { updatedAt: ts() }));
       const l = (window._leads || []).find((x) => x && x.id === p.id);
       if (l) Object.assign(l, p.fields);
@@ -996,7 +1030,7 @@
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 
   window.NBDProduction = {
-    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
+    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subRefusal, dateRefusal, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
     openRainPush, jobSheetText, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,

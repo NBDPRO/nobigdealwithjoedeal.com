@@ -3758,8 +3758,15 @@ window.viewEstimate = function(estimateId) {
   // estimate shapes. The legacy modal below reads the classic fields only
   // (lineItems/title/amount), so a V2 doc (rows/name/grandTotal) rendered
   // as "Untitled, $0, no lines" — the reported can't-preview-Joe's-
-  // estimates bug. Legacy modal stays as the fallback if the module
-  // didn't load.
+  // estimates bug. The sheet loads on the first tap (2026-12-31, page size);
+  // the legacy modal stays as the fallback where nothing can load it.
+  if (!window.EstimatePreview && window.ScriptLoader) {
+    window.ScriptLoader.load('js/estimate-preview.js?v=3').then(() => {
+      if (window.EstimatePreview) window.viewEstimate(estimateId);
+      else _cbNotify('Could not open the estimate. Check your connection and tap it again.', 'error');
+    });
+    return;
+  }
   if (window.EstimatePreview) {
     window.EstimatePreview.open(estimate, {
       onEdit: function () {

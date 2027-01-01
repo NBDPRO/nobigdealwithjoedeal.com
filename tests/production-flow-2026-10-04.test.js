@@ -409,8 +409,8 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
       && PL.certStatus(sub, day(6)).state === 'expired' && PL.certStatus({ name: 'n' }, day(0)).state === 'none');
     const leads = [L('Other', { id: 'O', subId: 's1', scheduledDate: day(8), scheduledEndDate: day(9) }), L('Free', { id: 'F', subId: 's2', scheduledDate: day(8) })];
     const warns = PL.subWarnings(sub, { start: day(9), end: day(10) }, leads, 'ME', TODAY);
-    ok('warns on an EXPIRED certificate before the job and on double-booking (warn, never block)',
-      warns.some((w) => /expired/.test(w)) && warns.some((w) => /already on ZZ_QA Other/.test(w) && /still save/.test(w)), JSON.stringify(warns));
+    ok('warns on a certificate that ends before the job does, and on double-booking',
+      warns.some((w) => /Sub insurance ends before this job is finished/.test(w)) && warns.some((w) => /already on ZZ_QA Other/.test(w) && /still save/.test(w)), JSON.stringify(warns));
     ok('no double-booking warning for a different sub or non-overlapping days', PL.subConflicts(leads, 's1', { start: day(10), end: day(11) }, 'ME').length === 0
       && PL.subConflicts(leads, 's2', { start: day(9), end: day(9) }, 'ME').length === 0);
     ok('subFieldsFor: subId + the name in crew (every old reader shows crew); none → cleared', JSON.stringify(PL.subFieldsFor(sub)) === JSON.stringify({ subId: 's1', crew: 'Ridge Bros' })
