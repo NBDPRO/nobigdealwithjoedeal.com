@@ -51,9 +51,9 @@ const LIMIT = 262144;
 // instead of a dead deploy.
 const WARN_AT = 240000;
 // The compiled limit, in the one unit this script can count: words and signs of code. Nothing outside Google measures
-// the compiled size, so this is the largest copy it is known to have switched on (40,362 on 2027-01-01, 5e8f8f66fd).
-// 41,764 was refused. Raise it only when a bigger copy has gone live.
-const MAX_WORDS = 40362;
+// the compiled size, so this is the largest copy it is known to have switched on (40,350 on 2027-01-01, 5e8f8f66fd).
+// 41,752 was refused. Raise it only when a bigger copy has gone live.
+const MAX_WORDS = 40350;
 
 function isCommentOnly(line) {
   return /^\s*\/\//.test(line);

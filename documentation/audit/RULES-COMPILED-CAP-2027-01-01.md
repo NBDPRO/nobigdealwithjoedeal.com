@@ -26,7 +26,7 @@ refusal, the real one, is only in its debug log.
 
 | Commit | Words of code | Uploaded | Result |
 |---|---|---|---|
-| 5e8f8f66fd | 40,362 | 175,689 B | live |
+| 5e8f8f66fd | 40,350 | 175,689 B | live |
 | d90e36d2ec (adds #3961 and #3978) | 41,752 | 181,615 B | refused |
 
 "Words" counts names, strings, numbers and signs, comments left out. Nothing outside Google measures the compiled size.
@@ -42,7 +42,7 @@ refusal, the real one, is only in its debug log.
     `tests/rules-compact-2027-01-01.test.js` proves the same with a separate reader.
 - The readable `firestore.rules` is unchanged.
 - The emulator suites, in CI and in the deploy's own gate, now run on the uploaded copy.
-- `--check` (the required Node syntax check job) fails at 40,362 words, the most that is known to go live.
+- `--check` (the required Node syntax check job) fails at 40,350 words, the most that is known to go live.
 - When the rules step fails for good, it prints the status and message lines of the CLI's debug log.
 
 ## If it comes back
