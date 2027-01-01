@@ -720,7 +720,7 @@ exports.createSignRequest = onCall(
 
     // Over $25,000 with the address, tax or terms still open, nothing goes out to sign, a paper made earlier included.
     if (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type)) {
-      const paper = Object.assign({ leadId, lead }, SWK.paperOf(docMeta));
+      const paper = Object.assign({ leadId, lead, estimateId: priceSnapshot ? priceSnapshot.estimateId : null, madeMs: Date.now() }, SWK.paperOf(docMeta));
       const held = await SWK.heldReason(db, (x) => x.get(), paper);
       if (held) throw new HttpsError('failed-precondition', held);
       if (await SWK.isOutdated(db, (x) => x.get(), paper)) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);

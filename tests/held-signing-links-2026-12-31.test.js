@@ -213,6 +213,8 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   ok('made from a quote whose tax is still open: held, though the main one is clear', held(await openLink()) && held(await signLink()));
   linked('work_authorization', from('e2', -DAY), { est: { taxToConfirm: true }, more: { 'estimates/e2': est({ grandTotal: 9000 }) } });
   ok('CONTROL: and the other way round it is signed', (await openLink()).statusCode === 200);
+  linked('contract', from('e2', -DAY), { est: { taxToConfirm: true }, more: { 'estimates/e2': est({ grandTotal: 9000 }) } });
+  ok('a contract whose price is locked from a quote still held gets no link, whichever one it was made from', /sales tax still to be confirmed/.test(await makeLink()) && held(await openLink()), await makeLink());
   world({ est: fixed(-DAY, { heldTaxKey: 'new' }), more: row('contract', from('e1', -60000, 'new')) });
   const made = await makeLink(), kept = Object.keys(W.docs).filter((k) => /^doc_sign_tokens\//.test(k) && !k.endsWith(DTOK)).map((k) => W.docs[k])[0];
   ok('a new link keeps the quote, its version and the day of its paper', /^made/.test(made) && kept && kept.paper.estimateId === 'e1' && kept.paper.key === 'new' && kept.paper.madeAtMs < Date.now() - 50000, [made, kept && kept.paper]);
