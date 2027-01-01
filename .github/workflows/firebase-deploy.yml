@@ -863,6 +863,9 @@ jobs:
         if: ${{ github.event_name == 'push' || github.event.inputs.scope == 'all' || github.event.inputs.scope == 'rules' }}
         run: |
           set -e
+          # Tested on the copy that is uploaded below (2027-01-01), then the readable file goes back.
+          trap 'git -C "$GITHUB_WORKSPACE" checkout -- firestore.rules' EXIT
+          node scripts/strip-rules-comments.js --write firestore.rules
           cd tests
           npm ci --silent || npm install --silent --no-audit --no-fund
           npx firebase-tools emulators:exec --only firestore --project nbd-rules-test 'node firestore-rules.test.js'
@@ -906,6 +909,9 @@ jobs:
             echo "::warning::Firestore rules deploy attempt $attempt failed (likely transient auth race) — retrying in 15s…"
             sleep 15
           done
+          # The CLI hides why a release was refused: it tries to create it again and reports only "409 already exists".
+          # Its debug log has Google's own answer; only the status and message lines are printed.
+          [ -f firebase-debug.log ] && grep -aoE '"(status|message)": ?"[^"]{1,300}"' firebase-debug.log | sort -u | tail -8 || true
           echo "::error::Firestore rules deploy failed after 3 attempts."
           exit 1
 
