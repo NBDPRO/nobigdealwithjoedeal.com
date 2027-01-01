@@ -14,6 +14,9 @@
  *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
  *                                              test square counted by hand, on the photo itself, 2026-12-29; the
  *                                              photo editor and the photo report load it on the customer page)
+ *   tapRoofLines        → estimatekeep        (js/estimate-keep.js: the estimate builder's own files stay on the phone, so
+ *                                              it opens with no signal, 2026-12-29; the drawing itself is ScriptLoader's
+ *                                              `taproof` bundle, asked for by estimate-v2-ui.js)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
@@ -25,8 +28,12 @@
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
  *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
  *                                              the customer page loads it from customer-calls.js)
+ *   reportsPage         → reportspage         (js/reports-page.js: tabs over the Reports page, which fetches
+ *                                              js/report-views-logic.js and js/report-views.js for My views, 2026-12-29)
  *   jobCommissions      → commissions         (js/commissions.js: commissions on an approved job profit sheet, and each
  *                                              person's own statement, on Settings > Profile, 2026-12-29)
+ *   funnelExplain       → funnelexplain       (js/funnel-explain.js: step to step rates under the Reports funnel, and an
+ *                                              Explain button on the charts, 2026-12-29)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
@@ -36,18 +43,29 @@
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
+ *   materialOrderSteps  → materialorders      (js/material-orders.js: the "Materials: ordered / part delivered / late"
+ *                                              badge on the board, 2026-12-29; the customer page loads it from
+ *                                              production.js for the check before ordering, kits and deliveries)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
+ *   yardSignCodes       → signcodes           (js/qr-code.js, js/yard-sign-codes.js: a code and a printable QR per
+ *                                              yard sign in the Yard Signs view, 2026-12-29)
  *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
  *                                              needs supplierPricing)
+ *   shareToCrm          → sharephotos         (js/share-photos.js: photos shared from the phone's gallery, and a
+ *                                              folder of drone photos onto a job, 2026-12-29). Also fetched with
+ *                                              the flag OFF when a share is waiting (sw.js): the phone's share
+ *                                              list cannot see the flag, so the screen says it is not turned on.
  *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
  *                                              follow-up when the customer answered or already got this week's
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
  *                                              list on the Follow-up board, 2026-12-29; the customer page loads
  *                                              the first two from customer-smart-followup-panel.js)
+ *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
+ *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -78,6 +96,9 @@
  *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
  *                                              left to register each TAMKO warranty and the year's count,
  *                                              platform company's owner only, J-090, 2026-12-28)
+ *   supplierBillCheck   → supplierbills       (js/supplier-rebates.js: the company's own rebate list on the Expenses
+ *                                              page and a line on Today, 2026-12-29; the customer page loads the bill
+ *                                              check from production.js, product-library.js the nicknames)
  *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
  *                                              shingle wrapper photo is in, 2026-12-28; the customer page
  *                                              loads it from production.js)
@@ -118,6 +139,7 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     softmetal: ['js/photo-soft-metal.js?v=1'],
+    estimatekeep: ['js/estimate-keep.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
@@ -125,10 +147,13 @@
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
+    reportspage: ['css/reports-page.css?v=1', 'js/reports-page.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
+    funnelexplain: ['css/funnel-explain.css?v=1', 'js/funnel-explain.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
+    materialorders: ['js/material-orders.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -138,8 +163,11 @@
       'js/lead-cadence-logic.js?v=1',
       'js/lead-cadence.js?v=1'
     ],
+    signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
+    sharephotos: ['js/share-photos.js?v=1'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
+    dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
@@ -152,6 +180,7 @@
     housewalk: ['js/photo-lists-data.js?v=1', 'js/house-walk.js?v=1', 'js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
+    supplierbills: ['js/supplier-rebates.js?v=1'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],
     estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
@@ -161,6 +190,7 @@
   };
   var FLAG_BUNDLES = {
     photoSoftMetal: 'softmetal',
+    tapRoofLines: 'estimatekeep',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     jobClips: 'jobclips',
@@ -168,13 +198,19 @@
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
+    reportsPage: 'reportspage',
     jobCommissions: 'commissions',
+    funnelExplain: 'funnelexplain',
     estimateFollowBoard: 'estimatefollowboard',
     jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
+    materialOrderSteps: 'materialorders',
     followUpBoard: 'followupboard',
+    yardSignCodes: 'signcodes',
     supplierPricing: 'supplierpricing',
+    shareToCrm: 'sharephotos',
     followUpGuard: 'followupguard',
+    dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
@@ -187,6 +223,7 @@
     guidedHouseWalk: 'housewalk',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
+    supplierBillCheck: 'supplierbills',
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage',
     estimateRecord: 'estimaterecord',
@@ -223,7 +260,19 @@
     return started;
   }
 
+  /** Photos shared from the phone's gallery are waiting (or the share failed): fetch their screen whatever the flag says. */
+  function sharedIn() {
+    var asked = /[?&]shared=/.test((window.location || {}).search || '');
+    Promise.resolve(asked || (window.caches && window.caches.has('nbd-shared-v1'))).then(function (yes) {
+      var sl = yes && loader();
+      return sl && sl.loadBundle('sharephotos').then(function () {
+        if (asked && !window.NBDSharePhotos && window.showToast) window.showToast('The photos you shared are waiting on this phone. Open NBD Pro again with signal to put them on a job.', 'warning');
+      });
+    }).catch(function () {});
+  }
+
   loader();
+  sharedIn();
   window.addEventListener('nbd:flags-loaded', sync);
   if (window.NBDFlags && typeof window.NBDFlags.isLoaded === 'function' && window.NBDFlags.isLoaded()) sync();
 

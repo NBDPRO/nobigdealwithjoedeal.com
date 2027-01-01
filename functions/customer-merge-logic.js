@@ -33,9 +33,9 @@ const REPOINT_COLLECTIONS = Object.freeze([
 // Subcollections under leads/{id} copied onto the record kept (jobs are
 // handled on their own so each gets a fresh id).
 const SUB_COLLECTIONS = Object.freeze([
-  'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
+  'photoSets', 'photoPapers', 'explorerFolders', 'explorerPlaces', 'activity', 'tasks', 'task_call_text', 'doc_drafts', 'call_briefs', 'notes', 'recordings',
   'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
-  'ai_drafts', 'signatures', 'clips',
+  'ai_drafts', 'signatures', 'clips', 'dailyLogs', 'progress_plans',
 ]);
 
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,
@@ -164,8 +164,9 @@ function copiedJobId(dupId, jobId) {
  */
 const isCarePlanReminderId = (id) => /^careplan_[A-Za-z0-9_-]+_y[0-9]+$/.test(String(id));
 
-/** New id for a subcollection doc copied over: its own id when free, else prefixed. */
-function copiedDocId(dupId, docId, taken) {
+/** New id for a subcollection doc copied over: its own id when free, else prefixed. photoSets are kept by job id, so each follows its copied job. */
+function copiedDocId(dupId, docId, taken, name, jobMap) {
+  if (name === 'photoSets') return (jobMap && jobMap[docId]) || copiedJobId(dupId, docId);
   return taken && taken[docId] ? 'm_' + String(dupId).slice(0, 60) + '_' + docId : docId;
 }
 

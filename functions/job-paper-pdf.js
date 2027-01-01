@@ -81,9 +81,9 @@ async function photoFacts(found, ctx, lead, leadId) {
  * The copy with its location taken out is used when there is one; otherwise the picture is made again here without it.
  * The address of the file as the phone wrote it is never returned. found (a Map) gets each printed photo's record.
  */
-async function photoSources(ids, ctx, lead, leadId, found) {
+async function photoSources(ids, ctx, lead, leadId, found, max) {
   const { db, bucket } = ctx, ok = photoAllowed(bucket.name), out = new Map(), memo = new Map();
-  for (const id of ids.slice(0, Supp.MAX_PHOTOS)) {
+  for (const id of ids.slice(0, max || Supp.MAX_PHOTOS)) {
     try {
       const p = await photoOf(id, db, lead, leadId, ctx.companyId);
       if (!p) continue;
@@ -131,7 +131,7 @@ async function prepare(kind, ask, ctx) {
   if (!company.footerName) no('failed-precondition', 'Add your company name in Settings first. It prints on every page.');
   const rows = (s) => s.docs.map((x) => Object.assign({}, x.data(), { id: x.id }));
   const K = KINDS[kind], notes = [], more = (n, one, many) => (n === 1 ? one : n + ' ' + many);
-  let payload, about;
+  let payload, about, photoSet = null;
 
   if (kind === 'crewSheet') {
     const estimates = rows(await db.collection('estimates').where('leadId', '==', leadId).get()).filter((e) => sameTenant(e, lead, companyId));
@@ -157,9 +157,13 @@ async function prepare(kind, ask, ctx) {
     if (!Array.isArray(sup.addedItems) && !Array.isArray(sup.modifiedItems)) no('failed-precondition', 'That supplement has no lines yet.');
     const est = ID.test(String(sup.parentEstimateId || '')) ? await read('estimates/' + sup.parentEstimateId) : null;
     const own = est && est.leadId === leadId && sameTenant(est, lead, companyId) ? est : null;
-    const found = new Map(), ids = Supp.photoOrder(sup), photos = await photoSources(ids, ctx, lead, leadId, found);
+    // With photo numbers on (photo-set.js), only the job's shared photos go to the insurer, under their shared numbers.
+    const named = Supp.photoOrder(sup), shelf = ctx.shelf ? await ctx.shelf(leadId, lead, own && ID.test(String(own.jobId || '')) ? String(own.jobId) : named.map((id) => ({ id }))) : null;
+    const ids = shelf ? named.filter((id) => shelf.find({ id })) : named, held = named.length - ids.length;
+    if (held) notes.push(more(held, 'One photo', 'photos') + ' on the supplement ' + (held === 1 ? 'isn’t' : 'aren’t') + ' in this job’s shared photos, so ' + (held === 1 ? 'it was' : 'they were') + ' left out. Share ' + (held === 1 ? 'it' : 'them') + ' in the Photos tab, then make the packet again.');
+    const found = new Map(), photos = await photoSources(ids, ctx, lead, leadId, found, shelf ? Supp.MAX_SHARED : 0);
     const [facts, storms] = await Promise.all([photoFacts(found, ctx, lead, leadId), db.collection('leads').doc(leadId).collection('storm_proofs').get().then(rows)]);
-    const out = Supp.build({ sup, est: own, lead, photos, photoFacts: facts, storms: storms.filter((r) => sameTenant(r, lead, companyId)), fmtQty: Crew.fmtQty, fmtDate, nowMs, company: company.footerName,
+    const out = Supp.build({ sup, est: own, shelf, lead, photos, photoFacts: facts, storms: storms.filter((r) => sameTenant(r, lead, companyId)), fmtQty: Crew.fmtQty, fmtDate, nowMs, company: company.footerName,
       preparedBy: (own && own.preparedBy) || (company.isNbd ? 'Joe Deal' : company.footerName) });
     if (!out.payload.added.length && !out.payload.adjusted.length) no('failed-precondition', 'That supplement has no lines yet.');
     payload = out.payload;
@@ -167,9 +171,10 @@ async function prepare(kind, ask, ctx) {
     if (out.stormSay) notes.push(out.stormSay);
     const missing = ids.length - out.payload.photos.length;
     if (missing) notes.push(more(missing, 'One photo', 'photos') + ' couldn’t be read, so ' + (missing === 1 ? 'it isn’t' : 'they aren’t') + ' in the packet.');
+    if (shelf && out.payload.photos.length) photoSet = { leadId, shelf, nums: out.payload.photos.map((p) => p.n) };
     about = { name: 'Supplement #' + (Math.round(Number(sup.version)) || 1) + ' packet', supplementId: supId, estimateId: own ? own.id : null, jobId: null };
   }
-  return { kind, payload, notes, leadId, ownerUid: String(lead.userId || uid),
+  return { kind, payload, notes, leadId, ...(photoSet ? { photoSet } : {}), ownerUid: String(lead.userId || uid),
     row: Object.assign({ typeName: K.typeName, type: 'application/pdf', source: K.source }, about, { name: about.name + ', ' + fmtDate(nowMs) }) };
 }
 

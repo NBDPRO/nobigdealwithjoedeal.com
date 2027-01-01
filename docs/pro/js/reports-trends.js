@@ -280,6 +280,8 @@
           engagedRows +
         '</div>' +
       '</div>';
+    // The weekly line as drawn, for funnel-explain.js (flag funnelExplain): dates and money, no customer.
+    host.__nbdFacts = invoices ? { rows: labels.map((l, i) => ['Week of ' + l, _money(buckets[i])]) } : null;
   }
 
   function _bootstrap() {

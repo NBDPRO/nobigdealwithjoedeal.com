@@ -174,4 +174,5 @@ async function submitQuoteQuestion(db, body, deps) {
   return { status: 200, body: Object.assign({ ok: true, company: await companyName(db, link.tok), projectPage }, link.repeat ? { repeat: true } : {}) };
 }
 
-module.exports = { submitQuoteQuestion, KINDS, MAX_CHARS };
+// readEstimateLink and refuse: a pick on a two-option quote checks its link the same way (two-option-pick.js).
+module.exports = { submitQuoteQuestion, KINDS, MAX_CHARS, readEstimateLink, refuse };

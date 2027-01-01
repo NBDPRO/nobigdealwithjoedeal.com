@@ -1034,7 +1034,7 @@ section('T-4: AI texting persona (per-rep customization + live preview)');
     /addEventListener\(/.test(ui) && !/onclick=/.test(ui));
   const dashUi = read(path.join(PRO_JS, '..', 'dashboard.html'));
   assert('dashboard loads the persona editor + exposes the AI Texting tab/mount',
-    /ai-texting-persona\.js/.test(dashUi) &&
+    /load\('js\/ai-texting-persona\.js\?v=\d+'\)/.test(read(path.join(PRO_JS, 'ui.js'))) &&
     /data-target="ai-texting"/.test(dashUi) &&
     /id="aiPersonaMount"/.test(dashUi));
 }

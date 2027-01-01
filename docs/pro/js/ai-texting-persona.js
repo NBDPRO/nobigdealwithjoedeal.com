@@ -14,8 +14,8 @@
  *
  * Self-contained: renders into #aiPersonaMount and binds its own controls
  * via addEventListener (CSP-safe — no inline on*= handlers, no dependency on
- * the global data-action allowlist). Hooks switchSettingsTab to render on
- * first open of the "AI Texting" tab.
+ * the global data-action allowlist). ui.js switchSettingsTab loads this file
+ * when the "AI Texting" tab opens and calls onTabOpen (2026-12-31).
  */
 (function () {
   'use strict';
@@ -381,33 +381,5 @@
     }
   }
 
-  function installTabHook() {
-    var prev = window.switchSettingsTab;
-    if (typeof prev !== 'function') return false;
-    if (prev.__aipWrapped) return true;
-    var wrapped = function (tab) {
-      prev(tab);
-      if (tab === 'ai-texting') onTabOpen();
-    };
-    wrapped.__aipWrapped = true;
-    window.switchSettingsTab = wrapped;
-    return true;
-  }
-
-  // switchSettingsTab lives in the lazy-hydrated settings template path, so
-  // retry briefly until it exists (same concern as the team/billing hooks).
-  function boot() {
-    if (installTabHook()) return;
-    var tries = 0;
-    var iv = setInterval(function () {
-      if (installTabHook() || ++tries > 40) clearInterval(iv);
-    }, 250);
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
-
-  const NbdAiPersona = { onTabOpen: onTabOpen, render: render };
+  window.NBDAiPersona = { onTabOpen: onTabOpen, render: render };
 })();

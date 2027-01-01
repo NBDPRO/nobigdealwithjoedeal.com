@@ -133,6 +133,8 @@ exports.reverifyCompanyKnocks = reverifyKnocksHandlers.reverifyCompanyKnocks;
 // frozen leads/{id}/storm_proofs subcollection.
 const stormProofHandlers = require('./handlers/storm-proof');
 exports.attachStormProof = stormProofHandlers.attachStormProof;
+// Flood zone and City of Cincinnati permits on a customer card (2026-12-29). Refuses while flag propertyFacts is off.
+exports.propertyFacts = require('./property-facts').propertyFacts;
 
 // Admin / team-management callables
 const adminHandlers = require('./handlers/admin');
@@ -466,6 +468,8 @@ exports.expenseImport = require('./expense-import').expenseImport;
 exports.yearEndPackage = require('./year-end-package').yearEndPackage;
 // Commissions on a finished job (2026-12-29, flag jobCommissions): the owner approves the profit sheet; a rep reads only their own lines. By name only: it also exports _test.
 exports.jobCommissions = require('./job-commissions').jobCommissions;
+// Billing stages on a job (2026-12-29, flag progressBills): one draft invoice per stage, never past the contract price. By name only: it also exports _test.
+exports.progressBills = require('./progress-bills').progressBills;
 // One page of an insurer's scanned estimate, copied by AI for the owner's private comparison (2026-12-29, flag carrierScopeCheck). Owner only; stores no paper. By name only: it also exports _internal.
 exports.carrierPageRead = require('./carrier-page-read').carrierPageRead;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
@@ -517,6 +521,11 @@ exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSwe
 const crewPhotoLink = require('./crew-photo-link');
 exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
 exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
+// Job sheet link for a sub (2026-12-29, off behind the per-login flag subSignoff): the office makes a link one sub opens
+// with no login to read one job's no-price sheet and confirm they read it. subSignoffPage (/api/job-sheet) is its door.
+const subSignoff = require('./sub-signoff');
+exports.subSignoffLink = subSignoff.subSignoffLink;
+exports.subSignoffPage = subSignoff.subSignoffPage;
 
 // Pixel World DRAFT TEXT (2026-10-11): ONE template text draft for ONE lead into
 // the Agent inbox, server-built wording, never sent. See functions/pixel-draft.js.
@@ -710,6 +719,9 @@ exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
 // Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
 exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
 exports.setJobLock = require('./job-lock').setJobLock;
+// Photo numbers and the one shared set per job (2026-12-30, flag photoNumbers, OFF).
+exports.photoNumbersOnWrite = require('./photo-numbers').photoNumbersOnWrite;
+exports.setPhotoOrder = require('./photo-numbers').setPhotoOrder;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;
@@ -1177,6 +1189,11 @@ exports.submitReferral = referrals.submitReferral;
 // functions/referral-clicks.js). POST { ref } from /pro/refer.html once per
 // session; counter only — no lead lookup result is ever returned.
 exports.referralLinkOpened = require('./referral-clicks').referralLinkOpened;
+
+// Scans of a yard sign's own QR code, counted per sign (2026-12-29,
+// functions/yard-sign-scan.js). Always an empty 204; no sign has a code while
+// the yardSignCodes flag is off, so nothing is counted.
+exports.yardSignScanned = require('./yard-sign-scan').yardSignScanned;
 
 // Referral-CODE redemption + $100 bonus crediting once paid in full. A single
 // leads/{leadId} onWrite trigger: attributes a redeemed code to its referrer,

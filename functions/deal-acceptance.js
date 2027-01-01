@@ -375,6 +375,9 @@ async function mintDealLink(db, o) {
     }
     // The company's own price floor and house minimum, on every package this link offers: a rep or manager
     // cannot send under them (quote-floor.js).
+    // Two options and no pick: there is no price to offer yet (two-option-gate.js).
+    const twoGate = require('./two-option-gate');
+    if (twoGate.isOpen(offered)) throw new HttpsError('failed-precondition', twoGate.NOT_PICKED);
     if (offered) {
       const floorMsg = await require('./quote-floor').refusalAtSend(db, {
         est: offered, sender: o.sender, companyId: ownerCompanyId, tiers: VALID_TIERS.filter((t) => tierPrices[t] > 0),

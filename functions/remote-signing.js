@@ -721,7 +721,18 @@ exports.createSignRequest = onCall(
         priceLockReason = 'read_failed';
         logger.warn('[createSignRequest] price snapshot failed', { leadId, docId, err: e.message });
       }
-      if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
+      const twoGate = require('./two-option-gate');
+      if (twoGate.olderThanPick(quote, docMeta.createdAt)) throw new HttpsError('failed-precondition', twoGate.OLD_PAPER);
+      // A two-option quote nobody has picked on has no price to lock: no contract until there is one (two-option-gate.js).
+      if (!priceSnapshot) {
+        let wait = '';
+        try { wait = await twoGate.contractRefusal(db, { leadId, quote, made: docMeta.createdAt || 0 }); } catch (e) {
+          logger.warn('[createSignRequest] two-option check failed', { leadId, docId, err: e.message });
+          throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Nothing was sent. Try again in a moment.');
+        }
+        if (wait) throw new HttpsError('failed-precondition', wait);
+        logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
+      }
     }
 
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
