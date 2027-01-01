@@ -13,6 +13,7 @@
  * Run: node tests/money-dash-load-error-2026-11-14.test.js
  */
 'use strict';
+process.env.TZ = 'UTC';   // the year must not come from this computer's own zone
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -21,9 +22,12 @@ let passed = 0, failed = 0; const fails = [];
 function ok(name, cond) { if (cond) { passed++; console.log('  ✓ ' + name); } else { failed++; fails.push(name); console.log('  ✗ ' + name); } }
 
 // failing: set of collection names whose getDocs rejects ('userSettings' for getDoc).
-function load(failing) {
+function load(failing, at) {
   const scrollEl = { innerHTML: '' };
-  const now = new Date();
+  // at: the clock this page and its data run on (a UTC time), else today's.
+  const RealDate = Date;
+  const Clock = at ? class extends RealDate { constructor(...a) { a.length ? super(...a) : super(at); } static now() { return RealDate.parse(at); } } : RealDate;
+  const now = new Clock();
   const docs = {
     invoices: [{ id: 'i1', status: 'sent', total: 900, balanceDue: 400, payments: [{ amount: 500, at: now }] }],
     expenses: [{ id: 'e1', category: 'materials', costType: 'direct', amountCents: 25000, supplier: 'ABC', date: now }],
@@ -49,7 +53,7 @@ function load(failing) {
     addEventListener() {}, getElementById() { return null }, querySelectorAll() { return []; },
     querySelector: (sel) => (sel === '#view-money .view-scroll' ? scrollEl : null),
   };
-  const ctx = vm.createContext({ window: win, document: doc, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON, Promise });
+  const ctx = vm.createContext({ window: win, document: doc, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date: Clock, Math, JSON, Promise });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/ky-insurance-law.js'), 'utf8'), ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/money-dashboard.js'), 'utf8'), ctx);
   return { MD: win.MoneyDashboard, scrollEl, win };
@@ -81,6 +85,15 @@ function tileSub(html, label) {
     ok('all reads ok: Outstanding A/R shows the real balance ($400)', tileValue(h, 'Outstanding A/R') === '$400');
     ok('all reads ok: Spent shows the real expense ($250)', tileValue(h, 'Spent') === '$250');
     ok('all reads ok: no "couldn\'t load" anywhere', !/couldn&#39;t load|couldn't load/i.test(h));
+  }
+
+  // New Year's Eve, 8 PM in Cincinnati, on a computer whose clock is already in January (seen 2026-12-31): payments
+  // count by Eastern time, so the year on the screen has to as well, or today's money shows as $0.
+  for (const [at, year] of [['2027-01-01T01:00:00Z', 2026], ['2027-01-01T05:30:00Z', 2027]]) {
+    const { MD, scrollEl } = load(new Set(), at);
+    await MD.refresh();
+    const h = scrollEl.innerHTML;
+    ok(at + ' counts in ' + year, tileValue(h, 'Collected') === '$500' && tileValue(h, 'Spent') === '$250' && h.includes('Money — ' + year));
   }
 
   // Invoices read fails.

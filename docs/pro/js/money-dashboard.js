@@ -496,7 +496,7 @@
     var _leadsNow = window._leads || [];
     var out = { leads: _leadsNow,
       jobRecs: (window.NBDJobs && typeof window.NBDJobs.recordsFor === 'function') ? window.NBDJobs.recordsFor(_leadsNow) : null,
-      expenses: [], invoices: [], suppliers: [], monthCloses: {}, year: new Date().getFullYear(),
+      expenses: [], invoices: [], suppliers: [], monthCloses: {}, year: etYear(new Date()),
       // A read that failed is recorded here so render() says "couldn't load"
       // for the figures it feeds instead of showing $0 (2026-11-14).
       loadErrors: {} };
