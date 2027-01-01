@@ -838,11 +838,13 @@ service cloud.firestore {
     // server-owned the same way, so a rep cannot clear or forge them on a not-yet-signed row.
     // linkSeq / linkMintedAt (sign-link panel, 2026-11-18): createSignRequest's per-document link sequence number and mint stamp, server-owned
     // so a rep cannot reset the counter and keep an old signing link alive when making a new one.
+    // madeFrom (2027-01-01): what a paper was made from, set when the row is made and never after, so an out-of-date paper
+    // cannot be made to look current (functions/signed-work.js). Create may carry it.
     function documentEvidenceCreateOk() {
       return !request.resource.data.keys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending', 'jobLock']);
     }
     function documentEvidenceUpdateOk() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending', 'jobLock'])
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['signatureEvidence', 'madeFrom', 'wetSignedAttestation', 'wetSignedEvidence', 'signedStampFailed', 'signedStampFailedAt', 'evidenceRefused', 'atticAckResult', 'atticGateUnverified', 'linkSeq', 'linkMintedAt', 'signLink', 'companySignOpen', 'companySignature', 'companySignaturePending', 'jobLock'])
         && wetStatusUpdateOk();
     }
     function signedDocumentUpdateOk(leadId) {

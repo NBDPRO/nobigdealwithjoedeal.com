@@ -82,6 +82,7 @@ async function run() {
   // review 2 (2026-11-18), item 4: evidenceRefused is server-owned too.
   await check('owner deletes evidenceRefused from a signed row', 'deny', updateDoc(d('refused'), { evidenceRefused: deleteField() }));
   await check('owner rewrites evidenceRefused on a signed row', 'deny', updateDoc(d('refused'), { 'evidenceRefused.at': 1 }));
+  await check('owner rewrites what a paper was made from', 'deny', updateDoc(d('draft'), { madeFrom: { v: 1, estimateId: 'e2' } }));
   await check('owner plants evidenceRefused on a draft', 'deny', updateDoc(d('draft'), { evidenceRefused: { reasons: [], at: 1 } }));
   await check('owner creates a row carrying evidenceRefused', 'deny', setDoc(doc(owner, 'leads/L1/documents/new6'), { name: 'x', status: 'draft', userId: 'owner1', evidenceRefused: { reasons: [], at: 1 } }));
   // 2026-12-26: what the row says about its signing link, and the company's own signature, are the server's too.
