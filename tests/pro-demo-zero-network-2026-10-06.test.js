@@ -521,16 +521,18 @@ async function waitFor(page, fn, arg, ms) {
       const F = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
       const year = new Date().getFullYear();
       const s = await F.getDocs(F.collection(F.getFirestore(), 'invoices'));
-      let cents = 0;
-      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (at.getFullYear() === year) cents += Math.round(p.amount * 100); }));
-      return { text: document.getElementById('view-money').innerText, cents, year };
+      let cents = 0, all = 0;
+      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { all += Math.round(p.amount * 100); const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (at.getFullYear() === year) cents += Math.round(p.amount * 100); }));
+      return { text: document.getElementById('view-money').innerText, cents, all, year };
     });
     const cashM = new RegExp('CASH\\W+' + money.year + '[^$]*?COLLECTED\\s*\\$([\\d,]+)', 'i').exec(money.text);
     // The label must sit inside the Cash section itself (header -> label -> first tile). The
     // month-close card repeats the words but is collapsed after the 10th of the month, so
     // matching anywhere in the view passed or failed with the calendar (red on 2026-10-13).
     ok('the Money view labels revenue as collected money only (payments by payment date)', /CASH\W+\d{4}\s*\(COLLECTED VS SPENT\)[^$]*?collected money only[^$]*?COLLECTED\s*\$/i.test(money.text), money.text.slice(0, 300));
-    ok('…and its collected total is exactly the sample payments dated this year', !!cashM && Number(cashM[1].replace(/,/g, '')) * 100 === money.cents && money.cents > 0, JSON.stringify({ shown: cashM && cashM[1], cents: money.cents }));
+    // The sample payments are dated days back from today, so in the first days of January none is dated this
+    // year and the right total is $0 (red on 2027-01-01 UTC): the samples must hold payments, not this year's.
+    ok('…and its collected total is exactly the sample payments dated this year', !!cashM && Number(cashM[1].replace(/,/g, '')) * 100 === money.cents && money.all > 0, JSON.stringify({ shown: cashM && cashM[1], cents: money.cents, all: money.all }));
 
     console.log('19. Create an invoice from an estimate: the real deposit rule, a sample pay link; a Kentucky insurance job holds it');
     async function createInvoice(leadId) {
