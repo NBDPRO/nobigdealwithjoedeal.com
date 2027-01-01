@@ -127,7 +127,8 @@ const w = boot(), BIGGARAGE = { garageSqft: 2200 };
 
   // The box on the Job Templates screen.
   const UI = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'js', 'job-templates-ui.js'), 'utf8');
-  const host = { dataset: {}, innerHTML: '' }, src = /  function paintOwnPrice\(res\) \{[\s\S]*?\n  \}\n/.exec(UI)[0];
+  const host = { dataset: {}, innerHTML: '' };
+  const src = /  function paintOwnPrice\(res\) \{[\s\S]*?\n  \}\n/.exec(UI)[0];
   const paint = (win) => new Function('document', 'window', 'esc', src + 'return paintOwnPrice;')({ getElementById: () => host }, win, (v) => String(v).replace(/"/g, '&quot;'));
   const own = quote(w, [HOUSE, GARAGE], 150, BIGGARAGE).ownPrice;
   paint(w)({ ownPrice: own });
