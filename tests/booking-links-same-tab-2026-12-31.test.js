@@ -26,7 +26,8 @@ function pages(dir, out) {
 (async () => {
   console.log('Public pages');
   let links = 0; const bad = [];
-  for (const f of pages(DOCS, [])) {
+  // The NBD Pro sales pages too: "Book a demo" is a booking link like any other.
+  for (const f of pages(DOCS, []).concat(['index.html', 'sandbox.html'].map((n) => path.join(DOCS, 'pro', n)))) {
     for (const tag of fs.readFileSync(f, 'utf8').match(/<a\b[^>]*>/g) || []) {
       if (!/href="https:\/\/cal\.com\/nobigdeal/.test(tag)) continue;
       links++;
