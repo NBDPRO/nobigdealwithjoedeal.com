@@ -106,7 +106,7 @@ const data = (e, o) => Object.assign({ homeownerName: 'Pat Sample', address: '1 
   // Beside a named shingle, every catalog line goes through but the shingles that name nobody; so do the roof templates' own lines.
   const cat = page(); vm.runInContext(read('docs/pro/js/estimate-catalog-xactimate.js'), cat.sb);
   const stuck = cat.win.NBD_XACT_CATALOG.items.filter((i) => CER.economyPaperHold(two(NS, row(i.code, i.name)))).map((i) => i.code).sort().join();
-  ok('beside a named shingle only an unnamed one is held', stuck === 'RFG 240-ARCH,RFG 3T20,RFG 3T25', stuck);
+  ok('beside a named shingle only an unnamed one is held, and Titan XT, which Economy prints unnamed', stuck === 'RFG 240-ARCH,RFG 240-TAMKO-TITAN,RFG 3T20,RFG 3T25', stuck);
   const alone = cat.win.NBD_XACT_CATALOG.items.filter((i) => !CER.economyPaperHold(est(i.code, i.name)));
   ok('alone, only shingles with a maker go through', alone.length > 20 && alone.every((i) => /^shingles-/.test(i.sub) && /GAF|TAMKO|OC|CT|ATL|MAL|IKO/.test(i.code)), alone.map((i) => i.code));
   ok('a measurement fee beside it goes through', CER.economyPaperHold(two(NS, row('SVC MEASURE-RPT', 'Measurement report'))) === '');

@@ -785,6 +785,7 @@
     // A Quick Quote made from a template keeps its package on its paper.
     // A gutter, siding or metal job from a template saves no package, so it is never held.
     if (!/^\s*economy\b/i.test(est.tier || est.selectedTier || est.tierName || est.quickQuote?.paper?.tier || '') || estimateWarranty(est)?.kind === 'repair') return '';
+    if (lines.some(([code]) => code === 'RFG 240-TAMKO-TITAN')) return ECONOMY_HOLD_TEXT;   // printed as the contractor's choice too (roof-systems.js economyPick)
     // Economy goes out with every shingle named by its maker's code: no unnamed shingle, no line somebody typed.
     return lines.some(([code]) => MAKER_SHINGLE.test(code)) && lines.every(([code, words]) => MAKER_SHINGLE.test(code)
       || (!ANY_SHINGLE.test(code) && (ROOF_LINE.test(code) || (TRADE_LINE.test(code) && !/shingle|\bre-?roof|\broof\b/i.test(words))))) ? '' : ECONOMY_HOLD_TEXT;

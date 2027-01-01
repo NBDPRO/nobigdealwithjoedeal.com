@@ -62,7 +62,9 @@ cost real time. ("Jo" in older notes is Joe.)
   | Beyond | TAMKO HailGuard only (Class 4) | TAMKO HailGuard only |
 
   Inside NBD Pro, Economy's shingle is the contractor's choice of architectural shingle, not TAMKO and
-  never a 3-tab (Joe, 2026-12-30): code `RFG 240-ARCH`, priced as TAMKO Heritage was.
+  never a 3-tab (Joe, 2026-12-30): code `RFG 240-ARCH`, priced as TAMKO Heritage was. A rep may pick
+  Titan XT for it, unnamed on customer paper (Joe, 2027-01-01), once Economy carries 2 years of
+  workmanship: `economyPick`.
 
   GAF is NS, HDZ and UHDZ only. HD, UHD, Armorshield, CS and Camelot II are not sold: their
   codes stay readable for saved estimates and never return to a picker, a template or a quote.
