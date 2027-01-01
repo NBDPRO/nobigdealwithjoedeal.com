@@ -89,7 +89,7 @@
       generated: !!(d.typeName || (d.type && !/\//.test(String(d.type)))),
       url: /^https?:/i.test(url) ? url : '',
       htmlPath: (typeof d.htmlPath === 'string' && d.htmlPath) ? d.htmlPath : null,
-      pricedFrom: d.pricedFrom || null,   // what a paper to sign was made from (document-generator.js storedDocHooks)
+      madeFrom: d.madeFrom || null,   // what a paper to sign was made from (document-generator.js storedDocHooks)
       // Filed PDFs (money-paper.js: NBD-500 invoice / NBD-510 receipt). No
       // stored URL — View asks getDocumentPdfUrl for a 10-minute signed link.
       pdfPath: (typeof d.pdfPath === 'string' && d.pdfPath) ? d.pdfPath : null,
@@ -102,6 +102,7 @@
       signedAt: signedAt,
       // submitSignature could not store the signed copy (2026-11-14).
       signedSaveFailed: d.signedSaveFailed === true,
+      heldPaper: (((d.evidenceRefused || {}).reasons) || []).some(function (x) { return x && x.code === 'outOfDate'; }),   // in-person-signing-logic.js
       // The homeowner signed by link and the company's own box is still open / has been signed (countersignDocument).
       companyNext: d.companySignOpen === true && !d.companySignature,
       bothSigned: !!d.companySignature,
@@ -258,6 +259,8 @@
     if (doc.size != null) bits.push((doc.size / 1024).toFixed(0) + ' KB');
     if (doc.signedSaveFailed) {
       bits.push('⚠ Signature received, signed copy not saved — send a new signing link');
+    } else if (doc.heldPaper) {
+      bits.push('⚠ Signed on an out-of-date copy, so it doesn’t count. Make a new one to sign');
     } else if (doc.signed) {
       var on = doc.bothSignedAt || doc.signedAt;   // both signed: the day of the last signature
       bits.push((doc.bothSigned ? '✓ Both signed' : '✓ Signed') + (on ? ' ' + on.toLocaleDateString() : ''));

@@ -93,10 +93,12 @@
           }
         }
       }
-      // An out-of-date paper is not signed: the pad closes, and the rep is told what to do.
+      // Nothing is signed while the price waits for the address, or on an out-of-date paper: the pad closes, and the rep is
+      // told what to do. An out-of-date one also says so on every page, printed, downloaded or emailed.
       var held = sign && !locked && sign.held;
       if (held && typeof showToast === 'function') showToast('Not ready to sign. ' + held, 'warning');
       if (pads && (locked || !sign || held)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
+      if (sign && sign.outOfDate) viewHtml = window.NBDDocSendChecks.markOutOfDate(viewHtml);
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open(Object.assign({
           html: viewHtml,

@@ -36,7 +36,13 @@ function world(more) {
     [`users/${REP}`]: { displayName: 'Joe Rep' },
     [`portal_tokens/${PTOK}`]: { leadId: LEAD, ownerUid: REP, companyId: CO, expiresAt: ts(20 * DAY), uses: 0, maxUses: 100 },
   }, more || {}));
+  // Everything that is out was made from its estimate as it is here, unless the case says otherwise (doc-send-checks.js).
+  Object.keys(W.docs).filter((k) => /^(deal_accept_tokens|doc_sign_tokens|esign_envelopes)\//.test(k) && W.docs[k].madeFrom === undefined).forEach((k) => {
+    const id = W.docs[k].estimateId || (W.docs[k].priceSnapshot || {}).estimateId;
+    if (id) W.docs[k].madeFrom = made(W.docs['estimates/' + id], id);
+  });
 }
+const made = (est, id) => require(PW.fnPath('doc-send-checks.js')).paperStamp(est, W.docs[`leads/${LEAD}`], id);
 const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k) && W.docs[k].status === 'accepted').length;
 
 (async () => {
@@ -180,12 +186,13 @@ const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k)
   const priced = (e) => ({ estimateId: 'e1', mintedAtMs: Date.now() - DAY, fields: CER.signedPriceSnapshot(e) });
   const contract = (now, sent) => {
     world(Object.assign({ 'estimates/e1': roof(now) }, link('e1', { priceSnapshot: priced(roof(sent)) })));
+    W.docs[`doc_sign_tokens/${DTOK}`].madeFrom = made(roof(sent), 'e1');
     W.objects[`documents/${REP}/${LEAD}/doc1.html`] = { body: Buffer.from(HTML) };
   };
   contract({}); open = await post(SIGN.getSignDocument, { token: DTOK });
   ok('CONTROL: unchanged, the contract opens and nobody is told anything', open.statusCode === 200 && told() === 0, open.body);
   contract(more()); open = await post(SIGN.getSignDocument, { token: DTOK });
-  ok('the total moved: the old contract is not shown, and says it is out of date', open.statusCode === 409 && open.body.reason === 'changed' && !open.body.html && /out of date/.test(open.body.error), open.body);
+  ok('the total moved: the old contract is not shown, and says it is out of date', open.statusCode === 410 && open.body.reason === 'changed' && !open.body.html && /can’t be signed\. Nothing was signed/.test(open.body.error), open.body);
   await post(SIGN.getSignDocument, { token: DTOK });
   ok('the rep hears once that a new copy is needed, however often it is opened', told() === 1 && !JSON.stringify(W.docs[Object.keys(W.docs).find((k) => k.startsWith('notifications/'))]).includes(DTOK), told());
   contract(more()); await post(SIGN.getSignDocument, { token: DTOK, viewer: 'staff.co1.rep1' });
@@ -196,19 +203,20 @@ const accepted = () => Object.keys(W.docs).filter((k) => /^deal_rooms\//.test(k)
   contract(claim(1000, 5000), claim(null, null)); open = await post(SIGN.getSignDocument, { token: DTOK });
   ok('the insurer\'s figures arriving later do not close it: the contract says they are still to come', open.statusCode === 200, open.body);
   contract(claim(2500, 5000), claim(1000, 5000)); open = await post(SIGN.getSignDocument, { token: DTOK });
-  ok('... but a deductible the contract printed, changed since, does', open.statusCode === 409, open.body);
+  ok('... but a deductible the contract printed, changed since, does', open.statusCode === 410, open.body);
 
-  const out = (now) => world(Object.assign({ 'estimates/e1': roof(Object.assign({ signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env_0001' }, now)),
+  const out = (now) => { world(Object.assign({ 'estimates/e1': roof(Object.assign({ signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env_0001' }, now)),
     'esign_envelopes/env_0001': { kind: 'estimate', estimateId: 'e1', leadId: LEAD, ownerUid: REP, companyId: CO, status: 'sent', title: 'Roofing Contract', pricedSnapshot: CER.signedPriceSnapshot(roof()), signers: [{ id: 's1', name: 'Zed' }], createdAt: ts(-DAY) },
     'esign_tokens/ESIGNTOKEN00000000000AB': { envelopeId: 'env_0001', status: 'pending', signerId: 's1', expiresAt: ts(5 * DAY) } }));
+    W.docs['esign_envelopes/env_0001'].madeFrom = made(roof(), 'e1'); };
   const envRefusal = () => SWK.refusal(PW.DB, (x) => x.get(), SWK.offerOf.envelope(W.docs['esign_envelopes/env_0001'], 'env_0001'));
   out({}); n = await both();
   ok('CONTROL: an e-sign contract that is up to date can be signed', (await envRefusal()) === null && n.every((x) => x && x.kind === 'sign'), n);
   out(more()); n = await both();
-  ok('out of date: refused, and both customer pages say to ask for a new one, with no link', (await envRefusal()).code === 'estimate_changed' && n.every((x) => x && x.kind === 'changed' && !x.url && /Joe/.test(x.text)), n);
+  ok('out of date: refused, and both customer pages say to ask for a new one, with no link', (await envRefusal()).code === 'paper_changed' && n.every((x) => x && x.kind === 'changed' && !x.url && /Joe/.test(x.text)), n);
   v = await post(PORTAL.getHomeownerPortalView, { token: PTOK });
   ok('nothing on the project page still leads to it', v.body.estimate.signUrl === null && !JSON.stringify(v.body).includes('ESIGNTOKEN'), v.body.estimate);
-  Object.assign(W.docs, deal(1, 'e1')); n = await both();
+  Object.assign(W.docs, deal(1, 'e1')); W.docs['deal_accept_tokens/DEALTOKEN0000000000001AB'].madeFrom = made(roof(), 'e1'); n = await both();
   ok('a live package page still offers itself: it asks about the new price before it signs', n.every((x) => x && x.kind === 'sign' && /\/deal\//.test(x.url)), n);
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

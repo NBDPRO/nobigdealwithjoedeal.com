@@ -58,6 +58,7 @@
   /** What a paper is waiting for, in words, or ''. d: a row of customer-documents.js normalize(). */
   function docNeeds(d, now) {
     if (d.signedSaveFailed) return 'Signed copy was not saved. Send a new signing link.';
+    if (d.heldPaper) return 'Signed on an out-of-date copy. Make a new one to sign.';
     if (d.companyNext) return 'Your signature is next';
     if (d.status === 'wet_signed_uploaded') return 'Paper copy not certified yet';
     if (d.signed) return '';

@@ -27,7 +27,7 @@
     if (!m || !m.charges) return [];
     const n = (v) => Number(v || 0).toLocaleString('en-US');
     return [
-      ['Squares billed:', n(m.squares) + (m.minSquares ? ' (your house minimum)' : ' (' + n(m.roofSqft) + ' sq ft plus ' + n(m.wastePct) + '% waste)') + ' at ' + usd(m.perSquare) + ' a square'],
+      ['Squares billed:', n(m.squares) + (m.minSquares ? ' (your house minimum)' : ' (' + n(m.roofSqft) + ' sq ft plus ' + n(m.wastePct) + '% waste' + (m.roundedUp ? ', rounded up' : '') + ')') + ' at ' + usd(m.perSquare) + ' a square'],
       ['Charges:', m.charges.map((c) => c.label + ' ' + usd(c.amount)).join(', ') + '. Subtotal ' + usd(m.subtotal)],
       ['Tax:', n(Math.round(m.taxRate * 1e5) / 1e3) + '%, ' + usd(m.tax) + (m.rounding ? '. ' + (m.jobMinimum ? 'Job minimum ' : 'Rounding ') + usd(m.rounding) : '') + '. Total ' + usd(m.total)],
       ['Scope, ' + m.scope.length + ' lines:', m.scope.map((l) => l.name + ' ' + n(l.qty) + ' ' + l.unit).join('; ')],

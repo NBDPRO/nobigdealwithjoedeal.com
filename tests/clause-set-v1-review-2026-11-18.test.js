@@ -4,6 +4,7 @@
  * Run: node tests/clause-set-v1-review-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

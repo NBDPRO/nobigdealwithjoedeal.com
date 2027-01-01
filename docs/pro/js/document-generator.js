@@ -1184,7 +1184,7 @@ window.NBDDocGen = {
     // would skip the interactive canvas blocks entirely. Force client
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
-    const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
+    const hasSigners = !data.signLater && Array.isArray(data.signers) && data.signers.length > 0;   // signLater: nothing to sign yet
     // A blank form to fill by hand: the server templates have no line to write
     // an amount on, so it prints from the page (see getHTML).
     if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
@@ -1340,8 +1340,8 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
-                // The estimate this paper was made from, its total and the address then (doc-preflight.js; remote-signing.js checks it).
-                ...(['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type) && data.pricedFrom ? { pricedFrom: data.pricedFrom } : {}),
+                // What this paper was made from (doc-preflight.js; functions/signed-work.js checks it before every signature).
+                ...(data.madeFrom && window.NBDDocSendChecks.STAMPED.includes(type) ? { madeFrom: data.madeFrom } : {}),
                 // What a change order says it costs, read off the page itself (flag estimateRecord): Catch up and
                 // "What was approved" can then put a signed one on the job.
                 ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),
@@ -1517,14 +1517,34 @@ window.NBDDocGen = {
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
-    // Made before the estimate or the address changed: read here, not signed (functions/signed-work.js refuses its link the same way).
-    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows, PA = window.NBDDocSendChecks;
-    if (from && CER && PA) {
-      const est = [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === from.estimateId) || null;
-      const totals = est ? [est, CER.signedView(est)].map((e) => Math.round(CER.estimateValue(e) * 100)) : [];
-      if ((est && Number(from.totalCents) > 0 && !totals.includes(Number(from.totalCents))) || PA.addressMoved(from.addr, est, lead)) {
-        return { held: 'The estimate or the address changed after this was made. Make a new one to sign.', opts: { leadId, docLabel: typeName, docType: type } };
+    if (['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type)) {
+      const ests = [].concat(window._customerEstimates || [], window._estimates || []);
+      const opts = { leadId, docLabel: typeName, docType: type };
+      // Over $25,000 with the address, tax or terms still open, a paper made earlier is read here, not signed
+      // (functions/signed-work.js heldReason, which refuses its link the same way).
+      const R = window.NBDDepositRule, est = ests.find((e) => e && e.id === lead.primaryEstimateId);
+      if (R && est && est.signatureStatus !== 'signed') {
+        const plan = R.fromEstimate(est, { lead });
+        // Made before its quote's price or address was corrected (signed-work.js isOutdated).
+        const old = !plan.signHold && est.heldTax && Number(est.heldTaxAt) > (Number(row.date) || 0);
+        const held = plan.signHold || (old ? 'The quote\u2019s price or address was corrected after this paper was made. Make it again, then have them sign the new one.' : '')
+          || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
+        if (held) return { held, outOfDate: !!old, opts };
       }
+      // Out of date: the estimate, the address or the terms changed after it was made (signed-work.js paperCode).
+      const PA = window.NBDDocSendChecks, from = row.madeFrom && row.madeFrom.estimateId;
+      let made = from ? ests.find((e) => e && e.id === from) : null;
+      const unread = { held: 'This could not be checked against its estimate. Check your signal and open it again to sign.', opts };
+      if (!PA) return unread;
+      if (from && !made) {   // not in this page's list
+        try {
+          const s = await window.getDoc(window.doc(window.db, 'estimates', from));
+          made = s && s.exists() ? Object.assign({}, s.data(), { id: from }) : null;
+        } catch (_) { return unread; }
+      }
+      const why = PA.paperMoved(row.madeFrom, made, [window._leadDoc, window._currentLead].find((o) => o && (!o.id || o.id === leadId)) || lead, {
+        terms: !/^(contract|proposal)$/.test(type), bills: type === 'contract' ? lead.primaryEstimateId : null });
+      if (why) return { held: PA.paperWhy(why), outOfDate: true, opts };
     }
     const consent = this._inPersonConsentFor(type, signers);
     let consentState = null;
@@ -1758,9 +1778,9 @@ window.NBDDocGen = {
     // logs and tells the rep to move the card by hand.
     if (type === 'contract' && _signedSaved && _docMetaRef && _leadIdEarly) {
       await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, consentTick: true } : { presentedSha256: _presentedSha });
-    } else if ((_evidenceOn || _consent) && _signedSaved && _docMetaRef && _leadIdEarly) {
+    } else if ((_evidenceOn || _consent || window.NBDDocSendChecks?.STAMPED.includes(type)) && _signedSaved && _docMetaRef && _leadIdEarly) {
       // Any other signed document (flag docEvidenceFoundation): the server records the
-      // signing evidence only; it never moves the card for a non-contract.
+      // signing evidence only; it never moves the card for a non-contract. A paper signed on the price is checked there too.
       await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, evidenceOnly: true, consentTick: true } : { presentedSha256: _presentedSha, evidenceOnly: true });
     }
     // Repaint so the row picks up its '✓ Signed' state immediately.
@@ -1824,6 +1844,8 @@ window.NBDDocGen = {
       return out;
     } catch (e) {
       console.warn('recordInPersonSignature failed:', e && e.message);
+      // Signed on an out-of-date paper (signed-work.js heldAtFiling): it is held, and a new one is the fix.
+      if (e && e.details && e.details.outOfDate) { if (typeof showToast === 'function') showToast(e.message, 'error'); return null; }
       // A two-option quote (two-option-gate.js): the paper has the wrong price or none, so moving the card by hand is not the fix.
       if (e && e.details && e.details.twoOptions) { if (typeof showToast === 'function') showToast(e.message + ' The card did not move.', 'error'); return null; }
       if (!opts.evidenceOnly && typeof showToast === 'function') showToast('Contract saved — but the card did not move. Move it to Contract Signed by hand.', 'warning');
@@ -3624,12 +3646,12 @@ window.NBDDocGen = {
 
     lineItemsHTML += `
       <tr class="total-row">
-        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
+        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST${merged.taxNote ? ' BEFORE SALES TAX' : ''}</td>
         <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
     if (merged.customerLines) {
-      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST', html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
+      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST' + (merged.taxNote ? ' BEFORE SALES TAX' : ''), html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
     }
 
     // Build scope list
@@ -3652,6 +3674,7 @@ window.NBDDocGen = {
     // never prints (the AOB is retired, 2026-09-27); a saved tenant
     // boilerplate that still carries it is stripped.
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
+    if (merged.signLater) stat.forms = stat.cancelPacket = '';   // nothing is signed, so nothing to cancel
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
     // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
@@ -3670,7 +3693,7 @@ window.NBDDocGen = {
     const termsHTML = `
       ${repNoteHTML}
       <div style="font-size: 10px; line-height: 1.4; color: #555;">
-        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}
+        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}${merged.taxNote ? ' ' + this._escHtml(merged.taxNote) : ''}
         <br/><br/>
         <strong>Change Orders:</strong> ${this._escClause(cp.changeOrderClauseShort)}
         <br/><br/>
@@ -3754,7 +3777,7 @@ window.NBDDocGen = {
               ${stat.notices}
             </div>` : ''}
 
-            <!-- ACCEPTANCE -->
+            ${merged.signLater ? `<div class="section">${this._escHtml(merged.signLater)}</div>` : `<!-- ACCEPTANCE -->
             <div class="section">
               <div class="section-title">Acceptance</div>
               ${stat.ftcStatement}
@@ -3763,7 +3786,7 @@ window.NBDDocGen = {
                   ? data.signers
                   : ['Homeowner', this._repSignerLabel()]
               )}
-            </div>
+            </div>`}
             ${stat.forms}
             ${stat.cancelPacket}
           </div>

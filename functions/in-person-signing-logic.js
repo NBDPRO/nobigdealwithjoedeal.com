@@ -233,6 +233,20 @@ async function handleInPersonSignature(db, auth, data, deps) {
       throw new RefusalError('failed-precondition', wait, { twoOptions: true });
     }
   }
+  // Out of date: the estimate, the address or the terms changed after this paper was made, or the address is still open
+  // (signed-work.js). The signed copy stays; the row says it is held, and it does not count as signed. A paper this
+  // server already recorded is left alone: what changed since goes on a change order.
+  const SWK = require('./signed-work');
+  let old = '';
+  try {
+    const mark = docMeta.type === 'contract' ? await db.doc('job_events/' + require('./job-spine-logic').markerId(leadId, 'contract_signed', 'doc_' + docId)).get() : null;
+    if (!(mark && mark.exists) && !docMeta.signatureEvidence) old = await SWK.heldAtFiling(db, { leadId, lead, row: docMeta });
+  } catch (_) { throw new RefusalError('unavailable', 'Could not check this document against its estimate. Try again in a moment.'); }
+  if (old) {
+    const message = old + ' The signed copy is kept, but it doesn\u2019t count as signed.';
+    try { await db.doc('leads/' + leadId + '/documents/' + docId).set({ evidenceRefused: { reasons: [{ code: 'outOfDate', message }], at: Date.now() } }, { merge: true }); } catch (_) { /* the refusal is the signal */ }
+    throw new RefusalError('failed-precondition', message, { outOfDate: true });
+  }
   // Evidence parity (2026-11-18, flag docEvidenceFoundation): the signing evidence is written
   // HERE, by the admin SDK, from this request — a client cannot attest its own IP or digest.
   const evidence = deps && deps.evidence;

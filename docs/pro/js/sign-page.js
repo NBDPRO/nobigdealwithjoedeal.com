@@ -88,6 +88,7 @@
     superseded: ['🔗', 'This link was replaced'],
     revoked: ['🚫', 'This link was cancelled'],
     changed: ['🔄', 'This document changed'],
+    terms_held: ['⏳', 'Not ready to sign yet'],
   };
   function closedMsg(data) {
     var c = CLOSED[data.reason] || ['⚠️', 'This link no longer works'];
@@ -121,7 +122,7 @@
     catch (e) { msg('📡', 'Connection problem', 'Could not reach the server. Check your connection and reload.'); return; }
 
     if (!r.ok) {
-      if (r.status === 410) closedMsg(r.data);
+      if (r.status === 410 || (r.status === 409 && r.data.reason)) closedMsg(r.data);
       else if (r.status === 404) msg('🔗', 'Invalid link', (r.data.error || 'This signing link is not valid.'));
       else if (r.status === 429) msg('⏳', 'Too many tries', 'Please wait a minute and reload.');
       else msg('⚠️', 'Could not load', (r.data.error || 'Something went wrong. Try again shortly.'));

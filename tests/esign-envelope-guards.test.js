@@ -398,6 +398,7 @@ async function callAndCatch(fn, request) {
       const db = makeFirestore({
         'leads/LEAD1': Object.assign({}, lead, leadOver), 'estimates/Q1': est,
         'esign_envelopes/ENVTWO01': Object.assign({ ownerUid: 'UID1', leadId: 'LEAD1', status: 'draft', title: 'Roofing contract', cancelFormsIncluded: true, createdAt: { toMillis: () => 9000 },
+          madeFrom: require('../functions/doc-send-checks.js').paperStamp(est, lead, 'Q1'),   // tied to this quote when it was uploaded
           signerName: 'Pat', signerEmail: 'pat@example.com', fields: [{ id: 'sig', type: 'signature', page: 0, required: true }] }, env),
       });
       const { exports: fns } = loadEsignHandlers(db);

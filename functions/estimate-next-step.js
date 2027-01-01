@@ -78,7 +78,7 @@ const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
  * would let one person sign for both.
  *   mine(env) → is the envelope this customer's and this company's
  * → { signUrl, cosigner, changed?, envelope: {id, data} | null }. Throws on a failed read.
- * changed = the estimate or the address moved since the contract went out (signed-work.js paperMoved): it can't be signed, so no link.
+ * changed = the contract is out of date (signed-work.js envelopeMoved): it can't be signed, so no link.
  */
 async function envelopeLink(db, est, mine, nowMs, lead) {
   const none = { signUrl: null, cosigner: false, envelope: null };
@@ -88,7 +88,7 @@ async function envelopeLink(db, est, mine, nowMs, lead) {
   if (!e || !mine(e)) return none;
   const envelope = { id: est.signatureEnvelopeId, data: e };
   if (e.status !== 'sent' && e.status !== 'viewed') return { signUrl: null, cosigner: false, envelope };
-  if (require('./signed-work').paperMoved({ priced: e.pricedSnapshot, addr: e.madeAddr }, est, lead)) return { signUrl: null, cosigner: false, changed: true, envelope };
+  if (require('./signed-work').envelopeMoved(e, est, lead)) return { signUrl: null, cosigner: false, changed: true, envelope };
   const first = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
   if ((e.currentSignerId || first) !== first) return { signUrl: null, cosigner: true, envelope };
   const toks = await db.collection('esign_tokens').where('envelopeId', '==', envelope.id).where('status', '==', 'pending').get();
@@ -99,8 +99,11 @@ async function envelopeLink(db, est, mine, nowMs, lead) {
   return { signUrl: live ? SITE + '/pro/esign.html?t=' + live.id : null, cosigner: false, envelope };
 }
 
-/** The customer's live package page for this estimate (the /deal link the rep sent), or null. Throws on a failed read. */
-async function dealLink(db, tok, estimateId, nowMs) {
+/**
+ * The customer's live package page for this estimate (the /deal link the rep sent), or null. Throws on a failed read.
+ * With `est` and `lead`, a page that is out of date (signed-work.js) answers '' instead: it can't be accepted.
+ */
+async function dealLink(db, tok, estimateId, nowMs, est, lead) {
   const q = await db.collection('deal_accept_tokens').where('leadId', '==', tok.leadId).where('status', '==', 'pending').get();
   const best = q.docs.map((d) => ({ id: d.id, t: d.data() || {} }))
     .filter((x) => x.t.estimateId === estimateId && !x.t.revokedAt && ms(x.t.expiresAt) > nowMs && TOKEN_RE.test(x.id)
@@ -109,6 +112,7 @@ async function dealLink(db, tok, estimateId, nowMs) {
   if (!best) return null;
   const room = await db.doc(`deal_rooms/${best.t.dealId}`).get();
   if (!room.exists || require('./portal-after-signing').dealIsAccepted(room.data())) return null;
+  if (est && require('./signed-work').paperCode({ paper: best.t.madeFrom, route: 'deal', leadId: tok.leadId }, est, lead)) return '';
   return SITE + '/deal/' + best.id;
 }
 

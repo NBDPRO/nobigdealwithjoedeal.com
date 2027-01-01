@@ -55,4 +55,20 @@ function safeDepositPlan(est) {
   };
 }
 
-module.exports = { safeDepositPlan };
+/**
+ * Why this estimate cannot go out as a contract to sign: it is over $25,000 and
+ * the job's state is not clear (deposit-rule.js signHold, 2026-12-31), whether
+ * or not it is a Kentucky insurance job, which still has its own payment terms.
+ * '' = it can. Asked fresh, because an estimate
+ * saved before that rule still carries its old terms. Rep-facing words.
+ */
+function noTermsReason(est, lead, totalCents) {
+  const e = est || {};
+  const DR = require('./deposit-rule');
+  const plan = DR.fromEstimate(e, { totalCents, lead: lead || null });
+  if (plan.signHold) return plan.signHold;   // the address, or a price still missing its sales tax
+  return (e.depositPlan && e.depositPlan.rule === 'address-hold')
+    ? 'The address is clear now, but this estimate was saved without payment terms. Open it and save it again, then send it.' : '';
+}
+
+module.exports = { safeDepositPlan, noTermsReason };

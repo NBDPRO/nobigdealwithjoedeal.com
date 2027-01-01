@@ -119,15 +119,16 @@ async function runSweep(db, now) {
       out.cleared++;
       continue;
     }
-    // The estimate changed since the contract went out: the link can't be signed any more (signed-work.js), so nobody is reminded to.
-    if ((env.pricedSnapshot || env.madeAddr) && typeof env.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(env.estimateId)) {
-      const es = await db.doc(`estimates/${env.estimateId}`).get().catch(() => null);
-      const ls = env.madeAddr && env.leadId ? await db.doc(`leads/${env.leadId}`).get().catch(() => null) : null;
-      if (es && es.exists && require('./signed-work').paperMoved({ priced: env.pricedSnapshot, addr: env.madeAddr }, es.data(), ls && ls.exists ? ls.data() : null)) {
+    // Out of date since it went out: the link can't be signed any more (signed-work.js), so nobody is reminded to.
+    const SWK = require('./signed-work');
+    const offer = SWK.offerOf.envelope(env, d.id);
+    if (offer) {
+      const closed = await SWK.refusalOnLoad(db, offer);
+      if (closed && ['paper_changed', 'estimate_gone'].includes(closed.code)) {
         await d.ref.set({ remindNextAt: FieldValue.delete() }, { merge: true }).catch(() => {});
         await IO.notifyRep(db, env, {
           type: 'esign_reminders_stopped', title: 'Contract is out of date',
-          message: `The estimate or the address changed after ${env.title || 'a contract'} was sent, so it can’t be signed and reminders have stopped. Send a new one.`,
+          message: `${env.title || 'A contract'} is out of date, so it can’t be signed and its reminders have stopped. Make a new copy and send that one.`,
           priority: 'high',
         });
         out.cleared++;

@@ -35,6 +35,7 @@
  * Run: node tests/esign-gaps-2026-10-04.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');
@@ -217,6 +218,7 @@ function load(db, storage, extraStubs) {
     './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
     './path-owner': require(path.join(FN, 'path-owner.js')),
     './signed-work': require(path.join(FN, 'signed-work.js')),
+    './deal-terms-hold': require(path.join(FN, 'deal-terms-hold.js')),
     './two-option-gate': require(path.join(FN, 'two-option-gate.js')),
     './job-spine-logic': require(path.join(FN, 'job-spine-logic.js')),
     './quote-floor': require(path.join(FN, 'quote-floor.js')),
@@ -695,6 +697,7 @@ const tokenFor = (db, envelopeId, signerId) => {
       './await-briefly': require(path.join(FN, 'await-briefly.js')),
       './portal-after-signing': require(path.join(FN, 'portal-after-signing.js')),
       './signed-work': require(path.join(FN, 'signed-work.js')),
+      './deal-terms-hold': require(path.join(FN, 'deal-terms-hold.js')),
       './two-option-gate': require(path.join(FN, 'two-option-gate.js')),
       './job-spine-logic': require(path.join(FN, 'job-spine-logic.js')),
       './doc-evidence': require(path.join(FN, 'doc-evidence.js')),

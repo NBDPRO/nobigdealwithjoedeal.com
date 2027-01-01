@@ -141,6 +141,10 @@ async function attestWetSigned(db, auth, data, deps) {
     if (orig.deleted === true) throw new RefusalError('failed-precondition', 'The linked original document was deleted.');
     if (orig.source === 'signed_upload') throw new RefusalError('failed-precondition', 'The linked original is itself an upload, not a generated document.');
     if (String(orig.type || '') !== docType) throw new RefusalError('failed-precondition', 'The linked original is a different kind of document.');
+    // The paper that came back was printed from an estimate that has changed since: it waits, nothing is thrown away.
+    let old;
+    try { old = await require('./signed-work').heldAtFiling(db, { leadId, lead, row: orig }); } catch (_) { throw new RefusalError('unavailable', 'Could not check this document against its estimate. Try again in a moment.'); }
+    if (old) throw new RefusalError('failed-precondition', old + ' The signed copy you uploaded is kept, but it can’t be filed as signed.');
     originalDigestStatus = 'unreadable';
     const p = typeof orig.htmlPath === 'string' ? orig.htmlPath : '';
     if (p && typeof dp.readBytes === 'function') {

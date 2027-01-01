@@ -718,11 +718,20 @@ exports.createSignRequest = onCall(
       }
     }
 
-    // Printed from this estimate before its total changed (doc-preflight.js pricedFrom): the paper and the price would differ.
-    // A payment agreement and a work authorization are signed on the same price, so they keep it on their link too (Lincoln, 2026-12-31).
-    const made = (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type))
-      ? await SWK.madeFrom(db, { docMeta, leadId, lead, quote, priceSnapshot }) : null;
-    if (made && made.stale) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
+    // Over $25,000 with the address, tax or terms still open, nothing goes out to sign, a paper made earlier included. Nor does
+    // one that is out of date: what it was made from was kept on its row when it was made (doc-send-checks.js paperStamp).
+    const stamped = isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type);
+    if (stamped) {
+      const held = await SWK.heldReason(db, (x) => x.get(), { leadId, lead });
+      if (held) throw new HttpsError('failed-precondition', held);
+      if (await SWK.isOutdated(db, (x) => x.get(), { leadId, lead, madeMs: docMeta.createdAt })) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
+      let old;
+      try { old = await SWK.paperRefusal(db, (x) => x.get(), { paper: docMeta.madeFrom, route: isContract ? 'contract' : 'terms', leadId, lead, bills: priceSnapshot && priceSnapshot.estimateId }); } catch (e) {
+        logger.warn('[createSignRequest] could not compare the paper with its estimate', { leadId, docId, err: e.message });
+        throw new HttpsError('unavailable', 'Could not check this document against its estimate. Try again shortly. Nothing was sent.');
+      }
+      if (old) throw new HttpsError('failed-precondition', old + ' Nothing was sent.');
+    }
 
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
     if (quote && priceSnapshot) {
@@ -862,8 +871,7 @@ exports.createSignRequest = onCall(
       // Flag docSignPanelV1 only (security review item 3): how this bearer link was delivered; the signing evidence carries it.
       ...(signPanelOn ? { deliveryChannel: noEmailMint ? 'link_only' : 'email', mintedAtMs: now, linkSeq } : {}),
       priceSnapshot,
-      ...(made ? { madeAddr: made.madeAddr } : {}),
-      ...(made && made.termsFrom ? { termsFrom: made.termsFrom } : {}),
+      ...(stamped ? { madeFrom: docMeta.madeFrom } : {}),
       ...(isContract && !priceSnapshot ? { priceSnapshotMissing: true, priceLockReason } : {}),
       // Evidence parity (2026-11-18): the clause set this document was sent under.
       ...DE.stampFor(KyLaw, lead, {}, { html: gateHtml, v1: clauseFlagOnAtMint === true }),
@@ -1001,7 +1009,7 @@ exports.getSignDocument = onRequest(
     const offer = SWK.offerOf.link(tok, token) || SWK.offerOf.terms(tok, token);
     const refused = offer && await SWK.refusalOnLoad(db, offer);
     if (refused) {
-      if (refused.code === 'estimate_changed') {
+      if (['paper_changed', 'estimate_gone'].includes(refused.code)) {
         const ls = await db.doc(`leads/${tok.leadId}`).get().catch(() => null);
         if (!VK.isStaffView(req, tok, ls && ls.exists ? ls.data() : null)) await SWK.tellRepChanged(db, offer, refused);
       }

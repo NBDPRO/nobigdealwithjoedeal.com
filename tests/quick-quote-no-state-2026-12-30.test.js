@@ -24,7 +24,7 @@ const ok = t.ok;
 const lead = (address, over) => Object.assign({ firstName: 'Pat', lastName: 'Sample', address, jobType: 'cash' }, over);
 const m = (price, l, over) => QQ.buildModel(Object.assign({ lines: [{ text: 'New roof', price: String(price) }], lead: l }, over));
 const WHY = 'This job is over $25,000 and its address has no state, so the quote prints no payment terms. Add the state, like OH or KY, to the address on the customer’s record.';
-const blank = (x) => x.terms.kind === 'unclear' && x.terms.text === '' && x.terms.depositCents === 0 && x.terms.locked === true && x.terms.warning === WHY;
+const blank = (x) => x.terms.kind === 'unclear' && x.terms.text === '' && x.terms.depositCents === 0 && x.terms.locked === true && x.terms.warning === WHY + (x.totals.taxNote ? ' Sales tax prints as to be confirmed until then.' : '');
 const words = /Payment terms|deposit|processing fee/i;
 
 t.section('When the terms are left off');

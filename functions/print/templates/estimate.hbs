@@ -60,7 +60,7 @@
   {{#if scope}}
   <div class="scope-box avoid-break">
     <div class="scope-box-line">{{scope.oneLine}}</div>
-    <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    <div class="scope-box-total">Customer Total{{#if taxNote}} before sales tax{{/if}}: <strong>{{scope.customerTotal}}</strong></div>
     {{#if scope.minimumNote}}<div class="scope-box-fine">{{scope.minimumNote}}</div>{{/if}}
     <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
   </div>
@@ -93,6 +93,7 @@
        per tier on the cards, not here. --}}
   <p class="meta" style="margin-bottom: var(--s-4);">Your options for this job — same crew, same standards on every one. Materials and warranty coverage differ by tier, as listed on each option. Our recommendation is flagged below.</p>
 
+  {{#if taxNote}}<p style="margin-bottom: var(--s-3);">The prices here are before sales tax.</p>{{/if}}
   <div class="tier-grid">
     {{#each tierList}}
     <div class="tier-card{{#if this.isRecommended}} tier-card--recommended{{/if}}">
@@ -236,8 +237,9 @@
 </section>
 {{/if}}
 <section class="avoid-break total-block">
-  <div class="total-eyebrow">Project Total</div>
+  <div class="total-eyebrow">Project Total{{#if taxNote}} before sales tax{{/if}}</div>
   <div class="total-amount">{{money total}}</div>
+  {{#if taxNote}}<div class="total-validity">{{taxNote}}</div>{{/if}}
   {{#if terms.validityDays}}
     <div class="total-validity">Estimate valid for {{terms.validityDays}} days from the date above.</div>
   {{/if}}
@@ -353,6 +355,10 @@
 <div class="sig-block">
   <h2 style="margin-top:0;">Draft, not approved</h2>
   <p class="meta">This is a draft for {{company.footerName}} to review. It is not an offer, it is not for a customer, and it cannot be signed or accepted. The scope, the prices and the terms may change before the company approves an estimate.</p>
+</div>
+{{else if signLater}}
+<div class="sig-block">
+  <p class="meta">{{signLater}}</p>
 </div>
 {{else}}
 <div class="sig-block">

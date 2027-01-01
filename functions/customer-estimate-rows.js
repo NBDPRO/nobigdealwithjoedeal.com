@@ -414,7 +414,7 @@
     if (isPerSq) {
       const grand = estimateValue(est);
       if (!grand) return [];
-      const note = minRoofNote(est) ? '. ' + minRoofNote(est) : '';
+      const size = _sizeNote(est), note = size && '. ' + size;
       const priced = packageAddOns(est);
       if (priced) {
         return packageRows(priced).map(function (r, i) {
@@ -448,7 +448,14 @@
    * locks at signing, so a later settings change cannot alter it.
    */
   function minRoofNote(est) {
-    return [_minSquaresNote(est), _deckingNote(est)].filter(Boolean).join(' ');
+    return [taxNote(est), _sizeNote(est)].filter(Boolean).join(' ');
+  }
+  function _sizeNote(est) { return [_minSquaresNote(est), _deckingNote(est)].filter(Boolean).join(' '); }
+  // Saved with its sales tax held, because the job's state is not clear (deposit-rule.js
+  // taxWaits, 2026-12-31): every paper that prints the price says so beside it.
+  const TAX_TO_CONFIRM = 'Sales tax: to be confirmed once the address is fixed';
+  function taxNote(est) {
+    return est?.taxToConfirm === true ? TAX_TO_CONFIRM + '. The prices here are before sales tax.' : '';
   }
   // A package price that carries new decking says so (2026-12-28): the paper
   // prints one price, so the decking inside it would otherwise go unnamed.
@@ -581,6 +588,7 @@
     repair:          { years: 1, optIn: true },
     none:            { years: 0 },
     roof:            { tierWording: true },
+    low_slope:       { years: 5 },
     siding:          { byPackage: {
       standard:  { label: 'Standard', years: 5, transferable: false, transferWindowDays: 0 },
       preferred: { label: 'Preferred', years: 10, transferable: true, transferWindowDays: 30 },
@@ -1129,6 +1137,8 @@
     changeOrderNote: changeOrderNote,
     buildDocLineItems: buildDocLineItems,
     minRoofNote: minRoofNote,
+    taxNote: taxNote,
+    TAX_TO_CONFIRM: TAX_TO_CONFIRM,
     buildDisplayRows: buildDisplayRows,
     packageAddOns: packageAddOns,
     packageRows: packageRows,

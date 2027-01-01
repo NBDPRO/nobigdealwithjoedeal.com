@@ -71,7 +71,7 @@ const PF = require('./portal-files');   // every photo and file the customer ope
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, tierApplies, hasSignedPrice, pricedFingerprint } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, packageAddOns, minRoofNote, taxNote, tierApplies, hasSignedPrice, pricedFingerprint } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -909,6 +909,15 @@ exports.getHomeownerPortalView = onRequest(
     // (signed-price.js portalPriced; a revision out for a new signature shows
     // the revision — that is what they are being asked to sign).
     const latestPriced = latest ? portalPriced(latest) : null;
+    // A Quick Quote whose tax waits for the address: its saved total has the
+    // typed tax in it, so the card shows no amount. The quote itself shows the
+    // price before tax (quick-quote-logic.js taxNote).
+    const _taxWaits = (e) => {
+      if (e && e.taxToConfirm === true && !hasSignedPrice(e)) return true;   // saved with no tax yet (deposit-rule.js taxWaits)
+      if (!e || e.type !== 'quick_quote' || !e.quickQuote || hasSignedPrice(e)) return false;
+      const QQ = require('./quick-quote-logic');
+      return !!QQ.buildModel(Object.assign(QQ.inputFromRecord(e), { lead })).totals.taxNote;
+    };
 
     // REDACTION: only non-sensitive fields reach the homeowner.
     // No claim details, no internal notes, no rep commission, no
@@ -942,7 +951,7 @@ exports.getHomeownerPortalView = onRequest(
           if (e && e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
             signedEnvelopeUrl = PF.paperUrl(token, l.envelope.id);
           }
-          if (!signUrl && !signed && !replaced) dealUrl = await NextStep.dealLink(db, tok, est.id, Date.now());
+          if (!signUrl && !signed && !replaced) { dealUrl = await NextStep.dealLink(db, tok, est.id, Date.now(), est, lead); if (dealUrl === '') changed = true; }
         } catch (err) {
           logger.warn('portal in-house sign link failed', { err: err && err.message });
         }
@@ -1255,7 +1264,7 @@ exports.getHomeownerPortalView = onRequest(
       return {
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
-        grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
+        grandTotal: (e.signatureStatus === 'signed' && !hasSignedPrice(e)) || _taxWaits(e) ? null : (priced.grandTotal ?? priced.total ?? null),
         priceText: twoPrices(e),
         signatureStatus: e.signatureStatus || 'none',
         signUrl: links.signUrl,
@@ -1481,6 +1490,7 @@ exports.getHomeownerPortalView = onRequest(
         googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(rep.googleReviewUrl, _portalIsNbd, _approvedTenant),
       },
     };
+    if (_taxWaits(latest)) view.estimate.grandTotal = null;
 
     // Bump use counter on a counted open only (fire-and-forget; don't fail
     // the response). Polls inside a session just refresh lastSeenAt so they
@@ -1615,8 +1625,12 @@ exports.getPortalDocumentHtml = onRequest(
         return;
       }
       const [buf] = await file.download();
+      let html = buf.toString('utf8');
+      // An unsigned paper that is out of date opens to read, marked on every page and with nothing to sign (signed-work.js). When
+      // that can't be read, it isn't shown at all: the customer never gets one that looks current.
+      if (await SWK.rowOutOfDate(db, tok.leadId, link.lead, meta)) html = require('./doc-send-checks').markOutOfDate(html);
       res.status(200).json({
-        html: buf.toString('utf8'),
+        html,
         name: docTitle(meta),
       });
     } catch (err) {
@@ -2864,9 +2878,10 @@ async function estimatePageNextStep(db, o) {
       : await NextStep.envelopeLink(db, est, (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant), now, lead);
     const rs = await db.doc(`users/${tok.ownerUid}`).get();
     const { name } = await PRep.portalRepFor(db, tok, lead || {}, rs.exists ? rs.data() : {});
+    const dealUrl = !l.signUrl && !signed && !replaced ? await NextStep.dealLink(db, tok, est.id, now, est, lead) : null;
     return NextStep.nextStep({
-      est, signed, replaced, changed: l.changed === true, signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
-      dealUrl: !l.signUrl && !signed && !replaced ? await NextStep.dealLink(db, tok, est.id, now) : null,
+      est, signed, replaced, changed: l.changed === true || dealUrl === '', signUrl: l.signUrl, cosigner: l.cosigner, preview: tok.purpose === 'preview',
+      dealUrl,
       repName: name, nowMs: now, timeZone: KyLaw.resolveTimeZone(o.profile || null),
     });
   } catch (e) {
@@ -3097,6 +3112,7 @@ exports.getEstimateForView = onRequest(
       tiers:       safeTiers,
       // The squares billed and the roof's own size, when the company's minimum applied.
       roofMinNote: minRoofNote(priced) || null,
+      taxNote: taxNote(priced) || null,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see
       // functions/deposit-plan-view.js. Per-SQ docs stamp the selected tier's
       // total, so this is that tier's deposit.
@@ -3147,7 +3163,8 @@ exports.getEstimateForView = onRequest(
       const line = (name, cents, l) => ({ name, quantity: (l && QQ.qtyText(l)) || null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';
       safeEstimate.lines = t.lines.map(l => line(l.text, l.cents, l))
-        .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
+        .concat(t.taxNote ? [{ name: t.taxNote, quantity: null, unit: '', lineTotal: null, noAmount: true }]
+          : t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
       safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
       safeEstimate.number = m.number || safeEstimate.number;
       safeEstimate.createdAt = m.quoteDate + 'T12:00:00';   // no zone: the reader's own calendar shows the quote's day
@@ -3157,6 +3174,7 @@ exports.getEstimateForView = onRequest(
         options: t.options.map(l => line(QQ.lineWords(l), l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
         optionCount: t.options.length,
         totalWithOption: t.totalWithOptionCents / 100,
+        beforeTax: !!t.taxNote,   // Ohio beside another state over $25,000: no tax figure until the address is corrected
         terms: m.terms.text,
         cardFeeNote: m.cardFeeNote,
       };
@@ -3227,7 +3245,7 @@ exports.getEstimateForView = onRequest(
     // No amount means none anywhere: not in the lines, the packages or the terms.
     if (safeEstimate.pricePending) {
       Object.assign(safeEstimate, {
-        grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
+        grandTotal: null, total: null, tiers: null, roofMinNote: null, taxNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
         lines: safeEstimate.lines.filter((l) => !l.kind || l.kind === 'head').map((l) => { const o = { ...l, lineTotal: null }; delete o.unitPrice; return o; }),
       });

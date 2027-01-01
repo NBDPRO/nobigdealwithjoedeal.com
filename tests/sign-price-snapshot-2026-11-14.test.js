@@ -68,6 +68,8 @@ const reprice = (e) => Object.assign({}, e, { grandTotal: 16200, subtotal: 16200
   rows: e.rows.concat([{ desc: 'Upgrade', qty: '1', retailTotal: 1700, total: 1700 }]) });
 
 // ── fake transactional Firestore (from signed-price-r6-2026-10-07.test.js) ──
+/** What a paper made from this estimate keeps with it (doc-send-checks.js). */
+const madeFrom = (est, lead) => require(path.join(FN, 'doc-send-checks.js')).paperStamp(est, lead || lead0(), 'E1');
 function makeDb(seed) {
   const clone = (d) => (d === undefined ? undefined : JSON.parse(JSON.stringify(d)));
   const store = new Map(Object.entries(seed || {}).map(([k, v]) => [k, clone(v)]));
@@ -207,7 +209,7 @@ const signIt = (html) => html
 function world(extra) {
   return Object.assign({
     'leads/L1': lead0(),
-    'leads/L1/documents/d1': { type: 'contract', typeName: 'Roofing Contract', htmlPath: HTML_PATH, userId: U },
+    'leads/L1/documents/d1': { type: 'contract', typeName: 'Roofing Contract', htmlPath: HTML_PATH, userId: U, madeFrom: madeFrom(est14500()) },
     'estimates/E1': est14500(),
   }, extra || {});
 }
@@ -220,7 +222,7 @@ async function sendThenSign(db, { editBeforeSign, editAsSigned, dropSnapshot } =
   try { sent = await fns.createSignRequest({ auth: { uid: U, token: {} }, data: { leadId: 'L1', docId: 'd1', signerEmail: 'pat@example.test' } }); }
   catch (e) { return { err: 'createSignRequest: ' + e.message }; }
   const tokKey = 'doc_sign_tokens/' + sent.token;
-  if (dropSnapshot) { const t = db.store.get(tokKey); Object.keys(t).forEach((k) => { if (/price/i.test(k)) delete t[k]; }); }
+  if (dropSnapshot) { const t = db.store.get(tokKey); Object.keys(t).forEach((k) => { if (/price|madeFrom/i.test(k)) delete t[k]; }); }
   const token = db.store.get(tokKey);
   if (editBeforeSign) db.store.set('estimates/E1', reprice(db.store.get('estimates/E1')));
   // The rep saves in the instant after the signature is taken, before its price is stamped.
@@ -259,7 +261,7 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
   // ════════════════════════════════════════════════════════════════════
   {
     const old = await sendThenSign(makeDb(world()), { editBeforeSign: true });
-    ok('an out-of-date contract takes no signature, and the signing link is not used up', !old.err && old.res.statusCode === 409 && old.res.body.reason === 'changed' && /out of date/.test(old.res.body.error) && !old.est.signedPrice
+    ok('an out-of-date contract takes no signature, and the signing link is not used up', !old.err && old.res.statusCode === 410 && old.res.body.reason === 'changed' && /can’t be signed\. Nothing was signed/.test(old.res.body.error) && !old.est.signedPrice
       && [...old.db.store.entries()].some(([k, v]) => k.startsWith('doc_sign_tokens/') && v.status === 'pending'), old.err || JSON.stringify([old.res.statusCode, old.res.body]));
     ok('the rep is told to send a new one', [...old.db.store.values()].filter((v) => v && v.type === 'sign_link_changed' && v.userId === U).length === 1);
     const db = makeDb(world());
@@ -296,12 +298,10 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
     const bell = [...db.store.entries()].find(([k, v]) => k.startsWith('notifications/') && v.type === 'remote_signature');
     ok('…and the bell reads as before', !!bell && bell[1].message === 'Pat Lee signed a document remotely.', bell && bell[1].message);
 
-    // A link minted before this shipped carries no snapshot: unchanged behaviour.
+    // A link from before this shipped carries neither its price nor what it was made from: it no longer signs (Lincoln, 2027-01-01).
     const db2 = makeDb(world());
-    const r2 = await sendThenSign(db2, { editBeforeSign: true, dropSnapshot: true });
-    const sp2 = r2.est && r2.est.signedPrice;
-    ok('a legacy link with no snapshot stamps the estimate as it stands (as before)', !r2.err && sp2 && sp2.totalCents === 1620000 && sp2.from === 'estimate',
-      r2.err || JSON.stringify(sp2 && { t: sp2.totalCents, from: sp2.from }));
+    const r2 = await sendThenSign(db2, { dropSnapshot: true });
+    ok('a legacy link with no snapshot is refused, and nothing is signed', !r2.err && r2.res.statusCode === 410 && r2.res.body.reason === 'changed' && !r2.est.signedPrice, r2.err || JSON.stringify(r2.res.body));
 
     // Pure decision: a snapshot for another estimate is never used.
     const lead = Object.assign({ id: 'L1' }, lead0());
@@ -319,7 +319,7 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
   console.log('\n3. T1 — an older link signed after a newer one never lowers the signed price (H1)');
   // ════════════════════════════════════════════════════════════════════
   {
-    const db = makeDb(world({ 'leads/L1/documents/d2': { type: 'contract', typeName: 'Roofing Contract', htmlPath: HTML_PATH_2, userId: U } }));
+    const db = makeDb(world({ 'leads/L1/documents/d2': { type: 'contract', typeName: 'Roofing Contract', htmlPath: HTML_PATH_2, userId: U, madeFrom: madeFrom(reprice(est14500())) } }));
     const R = rig(db);
     const a = await R.mint('d1');                                   // link A at $14,500
     db.store.set('estimates/E1', reprice(db.store.get('estimates/E1'))); // re-priced to $16,200
@@ -363,16 +363,18 @@ const activity = (db, type) => [...db.store.entries()].filter(([k, v]) => k.star
   console.log('\n3b. A contract made before the price changed is not sent after it (2026-12-31)');
   // ════════════════════════════════════════════════════════════════════
   {
-    const mint = async (pricedFrom) => {
+    const mint = async (stamp) => {
       const w = world({ 'estimates/E1': reprice(est14500()) });
-      Object.assign(w['leads/L1/documents/d1'], pricedFrom ? { pricedFrom } : {});
+      w['leads/L1/documents/d1'].madeFrom = stamp;
       const db = makeDb(w), r = await rig(db).mint('d1');
       return { err: r.err, links: [...db.store.keys()].filter((k) => k.startsWith('doc_sign_tokens/')).length };
     };
-    const old = await mint({ estimateId: 'E1', totalCents: 1450000 });
-    ok('made at $14,500, estimate now $16,200: no link, and the rep is told to make a new one', /out of date/.test(old.err || '') && /Nothing was sent/.test(old.err) && old.links === 0, JSON.stringify(old));
-    const same = await mint({ estimateId: 'E1', totalCents: 1620000 }), other = await mint({ estimateId: 'E9', totalCents: 100 }), before = await mint(null);
-    ok('made at today\'s total, from another estimate, or before this was recorded: sent as always', [same, other, before].every((x) => !x.err && x.links === 1), JSON.stringify([same, other, before]));
+    const old = await mint(madeFrom(est14500()));
+    ok('made at $14,500, estimate now $16,200: no link, and the rep is told to make a new one', /price on the estimate changed.*Make it again\. Nothing was sent/.test(old.err || '') && old.links === 0, JSON.stringify(old));
+    const same = await mint(madeFrom(reprice(est14500())));
+    ok('made at today\'s price: sent', !same.err && same.links === 1, JSON.stringify(same));
+    const other = await mint(Object.assign(madeFrom(reprice(est14500())), { estimateId: 'E9' }));
+    ok('made from an estimate that is gone: not sent', /was deleted/.test(other.err || '') && other.links === 0, JSON.stringify(other));
   }
 
   // ════════════════════════════════════════════════════════════════════
