@@ -11,6 +11,9 @@
  *   find_customer, get_schedule        read — run at once
  *   send_text, add_reminder, move_stage action — a confirm card first
  *
+ * With the askJoeDocuments switch on, ask-joe-docs.js adds one more read,
+ * search_company_documents (toolset 'joe-actions-docs-v1').
+ *
  * ai.js owns the chat loop; this file owns the tools, the cards and the
  * history → API message mapping (tool_use / tool_result pairing).
  */
@@ -22,6 +25,9 @@
   const READ_TOOLS = ['find_customer', 'get_schedule', 'agent_inbox_summary'];
   const ACTION_TOOLS = ['send_text', 'add_reminder', 'add_note', 'move_stage'];
   const MAX_TEXT = 320;
+  // The company's own documents (ask-joe-docs.js), loaded only while their switch is on.
+  const DOCS_TOOLSET = 'joe-actions-docs-v1', DOCS_TOOL = 'search_company_documents';
+  const docs = () => (window.NBDJoeDocs && window.NBDJoeDocs.on() ? window.NBDJoeDocs : null);
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const leads = () => (Array.isArray(window._leads) ? window._leads : []);
@@ -156,7 +162,8 @@
   async function runRead(name, input) {
     try {
       const r = name === 'find_customer' ? findCustomer(input) : name === 'get_schedule' ? await getSchedule(input)
-        : name === 'agent_inbox_summary' ? await agentInboxSummary() : { error: 'unknown tool' };
+        : name === 'agent_inbox_summary' ? await agentInboxSummary()
+          : name === DOCS_TOOL && docs() ? await docs().runSearch(input) : { error: 'unknown tool' };
       return JSON.stringify(r);
     } catch (e) { return JSON.stringify({ error: (e && e.message) || 'failed' }); }
   }
@@ -323,8 +330,8 @@
   }
 
   window.NBDJoeActions = {
-    TOOLSET, READ_TOOLS, ACTION_TOOLS,
-    isRead: (n) => READ_TOOLS.indexOf(n) !== -1,
+    get TOOLSET() { return docs() ? DOCS_TOOLSET : TOOLSET; }, READ_TOOLS, ACTION_TOOLS,
+    isRead: (n) => READ_TOOLS.indexOf(n) !== -1 || (n === DOCS_TOOL && !!docs()),
     isAction: (n) => ACTION_TOOLS.indexOf(n) !== -1,
     buildApiMessages, textOf, toolUseIds,
     runRead, describe, cardHtml, execute, undo, systemAddendum,
