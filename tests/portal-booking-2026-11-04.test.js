@@ -77,7 +77,7 @@ ok('a failed appointments read never breaks the portal', /let _appts = \[\];\s*t
 ok('the view sends booking', /booking: _booking,/.test(fn));
 ok('shared reports join the shelf', /_generatedDocs\.concat\(_esignDocs, _sharedReports\)/.test(fn));
 const pjs = stripComments(read('docs/pro/js/portal.js'));
-ok('the card renders with Cal.com links in a new tab', /id="appt-card" data-portal-booking/.test(pjs) && /data-metric="reschedule" href="' \+ esc\(rs\) \+ '" target="_blank" rel="noopener"/.test(pjs));
+ok('the card renders with Cal.com links in the same tab (Joe, 2026-12-31)', /id="appt-card" data-portal-booking/.test(pjs) && /data-metric="reschedule" href="' \+ esc\(rs\) \+ '">Pick/.test(pjs));
 ok('the title is escaped', /esc\(bk\.title\)/.test(pjs));
 ok('no self-serve → a message to the rep instead', /Need to change it\? Send ' \+ esc\(repName\) \+ ' a message below\./.test(pjs));
 ok('times shown in Eastern time', /timeZone: 'America\/New_York'/.test(pjs));

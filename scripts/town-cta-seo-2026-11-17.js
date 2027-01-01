@@ -55,10 +55,10 @@ function ctaButtons(h, lex) {
   h = h.replace(/<a href="https:\/\/cal\.com\/[^"]*"[^>]*?class="(btn-cal|btn-white)"[^>]*>([\s\S]*?)<\/a>/g, (m, cls, inner) => {
     const svg = (inner.match(/<svg[\s\S]*?<\/svg>/) || [''])[0];
     const arrow = /→|&rarr;/.test(inner) ? ' →' : '';
-    const open = lex ? '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="' + cls + '">' : '<a href="/roof-health-report" class="' + cls + '">';
+    const open = lex ? '<a href="' + LEX_CAL + '" class="' + cls + '">' : '<a href="/roof-health-report" class="' + cls + '">';
     return open + (svg ? svg + ' ' : '') + 'Book a free inspection' + arrow + '</a>';
   });
-  if (lex) h = h.replace(/<a href="\/roof-health-report" class="(btn-cal|btn-white)">/g, '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="$1">');
+  if (lex) h = h.replace(/<a href="\/roof-health-report" class="(btn-cal|btn-white)">/g, '<a href="' + LEX_CAL + '" class="$1">');
   // "Email Joe" mailto and "Request Estimate" -> gone (own line, with its indent)
   h = h.replace(/\n[ \t]*<a href="mailto:[^"]*"[^>]*>[^<]*Email Joe<\/a>/g, '');
   h = h.replace(/\n[ \t]*<a href="\/#contact"[^>]*>Request Estimate<\/a>/g, '');

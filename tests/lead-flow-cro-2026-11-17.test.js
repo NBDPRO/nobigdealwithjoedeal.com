@@ -52,8 +52,9 @@ ok('"no deposit to look at your roof" is in the FAQ and the steps',
   /no deposit/i.test(ins.$$('.ins-faq details')[0].text) && /no deposit/i.test(ins.$$('.ins-steps li')[1].text));
 ok('no "door to door" claim', !/door[- ]to[- ]door/i.test(insMain.text));
 const pick = ins.byId('insPickTime');
-ok('Pick My Time opens in a new tab (so Add details stays reachable) and says so',
-  pick.attrs.target === '_blank' && pick.attrs.rel === 'noopener' && /new tab/.test(ins.byId('insPickNote').text) && ins.byId('insPickNote').attrs.hidden !== undefined);
+// Joe, 2026-12-31: booking stays in the same tab, so the note says to add details first.
+ok('Pick My Time opens in this tab, and the note says to add details first',
+  pick.attrs.target === undefined && /details/.test(ins.byId('insPickNote').text) && !/new tab/.test(ins.byId('insPickNote').text) && ins.byId('insPickNote').attrs.hidden !== undefined);
 ok('the glow dot on .hero-badge is gone', !/\.hero-badge::before/.test(insCss));
 ok('subhead uses the homepage wording', /7\+ years on Cincinnati roofs, now under my own name/.test(ins.$('.subhead').text));
 
@@ -70,7 +71,7 @@ const details = sc.byId('rc-details');
 ok('the result screen carries the optional details block (hidden until a grant) with a save action',
   !!details && details.attrs.hidden !== undefined && details.$('#rc-details-save').attrs['data-action'] === 'saveDetails');
 const book = sc.byId('rc-book');
-ok('result booking link exists and tells the visitor it opens in a new tab', !!book && book.attrs.target === '_blank' && /new tab/.test(book.text));
+ok('result booking link exists and opens in this tab (Joe, 2026-12-31)', !!book && !book.attrs.target && !/new tab/.test(book.text));
 ok('no emoji in the page text', !EMOJI.test(sc.byId('rc-result').text + step5.text + sc.byId('rc-teaser').text));
 const scjs = K.read('docs/assets/js/roof-check.js');
 ok('roof-check.js: extras off the contact step, grant requested, extras saved via updatePublicLeadIntake, booking link prefilled, no emoji',

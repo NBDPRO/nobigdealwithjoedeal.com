@@ -1065,7 +1065,7 @@ function _mountFollowUp() {
   if (!wrap || !box) return;
   // No grant = nothing to save against (the lead itself failed) — stay hidden.
   if (!window._lastPhotoToken || !window.NBDIntake) { wrap.hidden = true; return; }
-  if (!box.childElementCount) box.innerHTML = window.NBDIntake.html('estI', { optional: true });
+  if (!box.childElementCount) box.innerHTML = window.NBDIntake.html('estI', { optional: true, calHint: 'The calendar button shows right after you send this.' });
   wrap.hidden = false;
 }
 function _readIntake() {
@@ -1117,7 +1117,8 @@ async function saveFollowUp(btn) {
   if (window.NBDIntake) window.NBDIntake.afterSubmit(document.getElementById('estIntakeAfter'), _intakeInfo(intake));
 }
 function _intakeInfo(intake) {
-  return { prefix: 'estI', fields: intake.fields, files: intake.files, photoToken: window._lastPhotoToken || null,
+  // stay: the estimate is on this screen, so the calendar waits for a tap.
+  return { prefix: 'estI', stay: true, fields: intake.fields, files: intake.files, photoToken: window._lastPhotoToken || null,
     firstName: funnelData.firstName, lastName: funnelData.lastName, phone: funnelData.phone, email: funnelData.email,
     address: funnelData.address, service: funnelData.service };
 }

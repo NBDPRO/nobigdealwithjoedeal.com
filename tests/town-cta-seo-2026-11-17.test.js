@@ -64,7 +64,7 @@ section('1. one booking path on area and service pages');
   ok('no /#contact estimate button', bad.contact.length === 0, bad.contact.slice(0, 3).join(', '));
   const lexBad = [...LEX].filter((r) => {
     const a = docs.get(r).$$('.cta-section a, .final-cta a').filter((x) => (x.attr('href') || '') === LEX_CAL);
-    return a.length !== 1 || squash(a[0].text) !== 'Free Roof Check' || a[0].attr('target') !== '_blank' || !a[0].attr('rel').includes('noopener');
+    return a.length !== 1 || squash(a[0].text) !== 'Free Roof Check' || !!a[0].attr('target');
   });
   ok('the 10 Central KY pages book on the Lexington cal.com event (/roof-health-report cannot route Lexington)', LEX.size === 10 && lexBad.length === 0, lexBad.join(', '));
   const fl = docs.get('docs/areas/florence-ky.html').$$('.cta-section a').map((a) => (a.attr('href') || '') + ' | ' + squash(a.text));
