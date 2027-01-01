@@ -108,7 +108,22 @@
     const rows = (typeof window !== 'undefined') ? window.NBDCustomerEstimateRows : null;
     if (!rows || typeof rows.estimateWarranty !== 'function') return null;
     const w = rows.estimateWarranty(estimate);
-    return (w && typeof w.text === 'string') ? w.text : null;
+    // The rep set it to 0: the paper says there is none, as each option's line does (2026-12-31).
+    return (w && typeof w.text === 'string') ? w.text || (w.picked ? 'No workmanship warranty.' : '') : null;
+  }
+
+  // Paper for an insurance job names the rot repair items by the work, not the cause
+  // (wording check, 2026-12-31). Display only: the saved lines and a cash quote keep the
+  // catalog's words. `claim` = the claim version, which is one whatever the job.
+  const CLAIM_TEXT = {
+    'RFG ROTR': ['Decking Replacement (Per SF Extra)', 'Additional labor for cutting out and replacing weathered or damaged deck.'],
+    'SFT DMG-R': ['Fascia/Soffit Repair (HR)', 'Repair labor for weathered or damaged fascia or soffit requiring selective removal.']
+  };
+  function claimText(estimate, meta, claim) {
+    const has = (l) => !!l && Object.prototype.hasOwnProperty.call(CLAIM_TEXT, l.code);
+    if (!estimate || !(estimate.lines || []).some(has) || !(claim || _isInsuranceJob(estimate, meta))) return estimate;
+    const put = (l) => Object.assign({}, l, { name: CLAIM_TEXT[l.code][0] }, l.reason ? { reason: CLAIM_TEXT[l.code][1] } : null);
+    return Object.assign({}, estimate, { lines: estimate.lines.map(l => has(l) ? put(l) : l) });
   }
 
   function fmtMoney(n, showZero) {
@@ -297,6 +312,24 @@
     return sections;
   }
 
+  // Who signs an estimate for the company (2026-12-31): the signer, title and legal name
+  // that its contract and change order print, from Company Profile. NBD signs "Jonathan
+  // Deal, Managing Member, No Big Deal Solutions LLC". '' until another company has set
+  // all three: its paper then keeps the line it had, and never NBD's.
+  function signerLine() {
+    let b = {};
+    try { b = (typeof window._brand === 'function' && window._brand()) || {}; } catch (_) { b = {}; }
+    const s = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const own = resolveBrand().isNbd ? ['Jonathan Deal', 'Managing Member', 'No Big Deal Solutions LLC'] : ['', '', ''];
+    const parts = [s(b.signerName) || own[0], s(b.signerTitle) || own[1], s(b.entityName) || own[2]];
+    return parts.every(Boolean) ? parts.join(', ') : '';
+  }
+  function _signerHtml(est, _b, company) {
+    const line = signerLine();
+    return line ? escapeHtml(line) : `${escapeHtml(est.preparedBy || _b.seal)}<br>
+               ${escapeHtml(company.name)}`;
+  }
+
   // ── Per-line RETAIL pricing for the Xactimate scope (B-8 / V2-6, Jo-approved
   //    2026-06-08). The line-item scope must show each line at its RETAIL price
   //    so the line totals sum to the pre-O&P retail and reconcile with the
@@ -332,9 +365,29 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
+  // Overhead and profit are the company's own figures (Joe, 2026-12-14). Every itemized
+  // copy that leaves the company carries them in the line prices, as the PDF payload does,
+  // so the lines still add up to the same Subtotal (2026-12-31). A flat price stays as typed.
+  function _ohpInLines(estimate, markup) {
+    const R = window.NBDCustomerEstimateRows;
+    if (!R || !R.spreadCents) throw new Error('Line price code not loaded; itemized copy not generated');
+    const c = (v) => Math.round((Number(v) || 0) * 100);
+    const lines = estimate.lines || [], base = lines.map(l => c(lineRetailTotal(l, markup)));
+    const open = lines.map((l, i) => i).filter(i => !isIncludedRow(lines[i], markup));
+    const own = open.filter(i => !R.isFaceValueRow(lines[i]));
+    const take = own.length ? own : open;
+    const ohp = c(estimate.overhead) + c(estimate.profit), left = c(estimate.subtotal) - base.reduce((a, b) => a + b, 0);
+    // The figures are rounded one by one, so the last cents come from the Subtotal.
+    const spread = R.spreadCents(take.map(i => base[i]), Math.abs(left - ohp) <= lines.length + 2 ? left : ohp);
+    const out = lines.slice();
+    take.forEach((i, k) => { out[i] = Object.assign({}, lines[i], { retailTotal: spread[k] / 100, lineTotal: spread[k] / 100 }); });
+    return Object.assign({}, estimate, { lines: out });
+  }
   // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
   // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
   function isIncludedRow(l, markup) {
+    // The rep's own line typed at $0 ("Haul away"): included, not a missing price (2026-12-31).
+    if (/^SVC CUSTOM-/.test(l.code || '') && Number(l.quantity) > 0 && lineRetailTotal(l, markup) === 0) return true;
     return lineRowPrice(l, markup) === 0 && (lineMatTotal(l) > 0 || lineLabTotal(l) > 0);
   }
   function lineRetailTotal(l, markup) {
@@ -854,24 +907,22 @@
       license: 'Insured'
     });
 
-    const groups = groupByCategory(estimate.lines || []);
-
     // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
     // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
     // exception is the job the deposit rule holds for Kentucky (a claim lead): see _isInsuranceJob.
     const insurance = _isInsuranceJob(estimate, meta);
+    estimate = claimText(estimate, meta, claimVersion);
     // A per-square price is the price of the package. The lines are the work it takes, not what the price is
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
-    // No forced Overhead & Profit line (2026-12-17): an estimate that carries
-    // its O&P in the line prices (ohpInPrices), or a company whose overhead
-    // and profit rates are both 0%, prints no Overhead / Profit rows, no
-    // "(before O&P)" and no "calculated at" sentence. Every other estimate
-    // prints them exactly as before (an unset rate still reads 10%).
-    const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
-    const showOhp = !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
+    // No Overhead or Profit row on any copy that leaves the company (2026-12-31): the line prices carry them. The
+    // Internal View keeps the breakdown.
+    if (!byPackage && (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0) > 0) {
+      estimate = _ohpInLines(estimate, Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25));
+    }
+    const groups = groupByCategory(estimate.lines || []);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
@@ -1023,7 +1074,7 @@
         <tbody>
           <tr class="cat-subtotal grand-row">
             <td></td>
-            <td><strong>${showOhp ? 'Line Item Total (before O&amp;P)' : 'Line Item Total'}</strong></td>
+            <td><strong>Line Item Total</strong></td>
             <td colspan="3"></td>
             <td class="num"><strong>${fmtMoney(scopeGrand)}</strong></td>
           </tr>
@@ -1051,12 +1102,7 @@
       [_added.name + (_added.taxed ? ' (before sales tax)' : ''), fmtMoney((Math.round((Number(estimate.subtotal) || 0) * 100) - _added.cents) / 100)]
     ].concat(_added.items.map(i => [i.desc, fmtMoney(i.cents / 100)])) : []).concat([
       ['Subtotal', fmtMoney(estimate.subtotal)]
-    ]) : showOhp ? [
-      ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
-      ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
-      ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
-      ['Subtotal', fmtMoney(estimate.subtotal)]
-    ] : [
+    ]) : [
       ['Line Item Total', fmtMoney(scopeGrand)],
       ['Subtotal', fmtMoney(estimate.subtotal)]
     ];
@@ -1147,8 +1193,7 @@
       <div class="sig-block">
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Contractor — ${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal' : _b.seal))}<br>
-               ${escapeHtml(company.name)}<br>
+          <div class="sig-line">Contractor — ${_signerHtml(est, _b, company)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
         <div>
@@ -1184,8 +1229,6 @@
         for the local market.
         Code-required items cite applicable state and local residential codes and the
         International Residential Code (IRC) where applicable.`}`}
-        ${!showOhp ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
-        ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.`}
       </div>
 
       <div class="footer">
@@ -1243,15 +1286,28 @@ ${footer}
   // cards, where each package has its own total, the difference instead. null
   // when there is nothing to choose, so every other quote prints as it did.
   // The itemized insurance copy never calls this.
+  function optionLabel(o) { return o.label || 'Option ' + o.n; }
+  // The picked option's words are under Your Options, so the scope list above
+  // points there instead of printing a long description twice (2026-12-31).
+  function scopeLineName(estimate, name) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.length > 1 && list.find(o => o && o.picked);
+    return on && name === optionLabel(on) + ': ' + on.name ? optionLabel(on) + ' (described under Your Options)' : (name || '');
+  }
   function optionRows(estimate, withPackages) {
     const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
     const on = list.find(o => o && o.picked);
     if (!on || list.length < 2) return null;
     const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    // Beside package cards each option is a difference, and each card says its own deposit.
+    const terms = (o) => (!withPackages && o.terms) || '', own = !withPackages && list.some(o => o.warranty);
     return {
-      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      note: 'This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.'
+        + (list.every(terms) || own ? ' The ' + [list.every(terms) ? 'payment terms' : '', own ? 'warranty' : ''].filter(Boolean).join(' and ') + ' below ' + (list.every(terms) ? 'are' : 'is') + ' for ' + optionLabel(on) + '. Each option above has its own.' : ''),
       rows: list.map(o => ({
-        name: 'Option ' + o.n + ': ' + o.name,
+        name: optionLabel(o) + ': ' + o.name,
+        terms: terms(o),
+        warranty: own && o.warranty ? 'Warranty: ' + o.warranty : '',
         value: !withPackages ? 'Total ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
         picked: !!o.picked,
@@ -1269,12 +1325,12 @@ ${footer}
         <tbody>
           ${o.rows.map(r => `
           <tr>
-            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
-            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}${r.terms ? `<div class="opt-terms">${escapeHtml(r.terms)}</div>` : ''}${r.warranty ? `<div class="opt-terms">${escapeHtml(r.warranty)}</div>` : ''}</td>
+            <td class="num opt-total"><strong>${escapeHtml(r.value)}</strong></td>
           </tr>`).join('')}
         </tbody>
       </table>
-      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
+      <style>.opt-total{white-space:nowrap;}.opt-terms{font-size:12px;color:#444;margin-top:4px;}.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
     `;
   }
 
@@ -1318,7 +1374,7 @@ ${footer}
   // The lines with the numbers the rep chose to show (meta.customerLines, estimate-line-view.js). A number that is
   // off is not in the rows, so its column is not here either. '' when no line carries a number: the list of names
   // below is that paper.
-  function lineTableHtml(picked) {
+  function lineTableHtml(picked, estimate) {
     if (!picked || !picked.numbers) return '';
     const s = picked.show, col = (on, v) => on ? `<td class="num">${escapeHtml(v || '')}</td>` : '';
     const amt = picked.amounts;
@@ -1328,7 +1384,7 @@ ${footer}
         <tbody>
           ${picked.rows.map(r => `
           <tr${r.k === 'line' ? '' : ' class="cat-subtotal"'}>
-            <td>${escapeHtml(r.desc)}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
+            <td>${escapeHtml(scopeLineName(estimate, r.desc))}${r.note ? `<div class="reason">${escapeHtml(r.note)}</div>` : ''}</td>${col(s.qty, r.qty)}${col(s.unit, r.rate)}${col(amt, r.amount)}
           </tr>`).join('')}
         </tbody>
       </table>
@@ -1337,6 +1393,8 @@ ${footer}
 
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
+    const insured = _isInsuranceJob(estimate, meta);
+    estimate = claimText(estimate, meta);
     const customer = meta.customer || {};
     const est      = meta.estimate || {};
     const _b   = resolveBrand();
@@ -1368,9 +1426,11 @@ ${footer}
       lines.forEach(l => {
         if (!l.name || seen.has(l.name) || isZeroLine(l)) return;
         seen.add(l.name);
-        bullets.push({ cat: catDef.label, name: l.name, note: l.repNote || '' });
+        bullets.push({ cat: catDef.label, name: scopeLineName(estimate, l.name), note: l.repNote || '' });
       });
     });
+    // Two narrow columns suit product names, not the rep's own sentences.
+    const scopeCols = bullets.some(b => b.name.length > 90) ? '1fr' : '1fr 1fr';
 
     const bulletHtml = bullets.map(b =>
       `<li><span style="font-size:10px;color:#999;text-transform:uppercase;letter-spacing:.1em;">${escapeHtml(b.cat)}</span><br>
@@ -1540,7 +1600,7 @@ ${footer}
       <p style="font-size:11px;color:#666;margin-bottom:12px;">
         This estimate includes everything listed below — no hidden charges.
       </p>
-      ${lineTableHtml(meta.customerLines) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${lineTableHtml(meta.customerLines, estimate) || `<ul style="list-style:none;padding:0;display:grid;grid-template-columns:${scopeCols};gap:10px;">
         ${bulletHtml}
       </ul>`}
     ` + _optionsHtml(estimate, !!tiers);
@@ -1556,15 +1616,14 @@ ${footer}
         </div>
         <div>
           <div style="height:40px;"></div>
-          <div class="sig-line">Contractor — ${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal' : _b.seal))}<br>
-               ${escapeHtml(company.name)}<br>
+          <div class="sig-line">Contractor — ${_signerHtml(est, _b, company)}<br>
                Date: ${fmtDate(est.date)}</div>
         </div>
       </div>
 
       <div class="terms">
         <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
-        Scope is based on visible conditions; hidden damage (rot, structural issues) may
+        Scope is based on visible conditions; hidden damage (${insured ? 'weathered wood' : 'rot'}, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.
       </div>
@@ -1915,7 +1974,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
-    optionRows,
+    optionRows, optionLabel, scopeLineName, signerLine, claimText,
     packagePriceRows,
     PACKAGE_PRICE_NOTE,
     openInNewWindow,

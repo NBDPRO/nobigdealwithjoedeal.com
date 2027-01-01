@@ -408,6 +408,23 @@
     const prefix = window._tenantIdPrefix ? await window._tenantIdPrefix() : 'CUS';
     return prefix + '-V2-' + suffix;
   }
+  // One number for one estimate (2026-12-31). Every preview used to make a new
+  // one, so two copies of the same quote never had the same number. Made on the
+  // first preview or save, saved with the estimate, new on a copy.
+  async function _estimateNumber() {
+    if (!state.estimateNumber) {
+      const made = await _v2EstNumber(Date.now());
+      state.estimateNumber = state.estimateNumber || made;   // two at once: the first one stands
+      saveDraftDebounced();
+    }
+    return state.estimateNumber;
+  }
+  // A saved estimate's own number. One saved before it had one goes by the start
+  // of its id, as its contract and the customer page's PDF already do.
+  function _numberOfDoc(doc) {
+    const d = doc || {};
+    return String(d.estimateNumber || d.number || '').trim() || String(d.id || '').slice(0, 8).toUpperCase();
+  }
 
   // Session state
   const state = {
@@ -507,8 +524,8 @@
     optionalLines: [],
     // Overhead & profit, per estimate. null = as before (the shop's O&P
     // rates); false = no O&P (the "No overhead & profit" box); true = on. The
-    // first custom line on a NEW estimate (empty catalog scope) sets it false
-    // and noSalesTax true; the rep can untick either (addCustomLine / setOptIn).
+    // first custom line on a NEW estimate (empty catalog scope) sets it false;
+    // the rep can untick it (addCustomLine / setOptIn). Sales tax stays on (2026-12-31).
     // Sales tax is #3523's noSalesTax box (Joe 2026-12-19: keep #3523's switches).
     ohpOn: null,
     // Upgrades & Add-ons rows (stage 2, 2026-09-25): the homeowner's picks
@@ -567,7 +584,12 @@
     // Who does the work and what they are paid (2026-12-25, margin-floor.js
     // crewPlan), for the internal profit line. Saved and reopened; it prices
     // nothing and no customer document reads it.
-    crewPlan: {}
+    crewPlan: {},
+    // Years of workmanship warranty picked for this estimate (null = the job type's own).
+    workmanshipYears: null,
+    workmanshipText: '',
+    // The number on every copy of this estimate ('' = not made yet).
+    estimateNumber: ''
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -590,7 +612,7 @@
     floorPerSq: state.floorPerSq,
     optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
-    crewPlan: state.crewPlan,
+    crewPlan: state.crewPlan, estimateNumber: state.estimateNumber, workmanshipYears: state.workmanshipYears, workmanshipText: state.workmanshipText,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -1057,9 +1079,16 @@
         color:inherit; border-radius:4px; padding:8px 12px; cursor:pointer;
         min-height:44px; margin-bottom:6px;
       }
+      .v2-custom-off { font-size:13px; line-height:1.5; margin:0 0 8px; padding:8px 10px; border-left:3px solid var(--orange,#BD5728); }
+      .v2-custom-off[hidden] { display:none; }
       .v2-custom-msg { font-size:12px; color:var(--m,#888); min-height:0; }
       .v2-opt-row { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:13px; }
       .v2-opt-name { flex:1; }
+      .v2-opt-label { width:100%; box-sizing:border-box; margin-bottom:6px; }
+      .v2-war-lbl { margin-top:8px; }
+      .v2-opt-war { display:flex; gap:8px; margin:0 0 12px; }
+      .v2-opt-war input { flex:3; min-width:0; box-sizing:border-box; }
+      .v2-opt-war input[type=number] { flex:1; }
       .v2-opt-amt { white-space:nowrap; }
       .v2-opt-rm {
         background:none; border:none; color:var(--m,#888); cursor:pointer;
@@ -1231,12 +1260,13 @@
         display:block; font-size:11px; color:var(--m,#888); margin-bottom:6px;
       }
       .v2-row-edit-ctl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-      .v2-row-edit-ctl input {
+      .v2-row-edit-ctl input, .v2-row-edit-ctl textarea {
         flex:1 1 120px; min-width:0; min-height:40px; font-size:16px;
         background:var(--s2,#181c22); color:var(--t,#e8eaf0);
         border:1px solid var(--orange,#BD5728); border-radius:6px; padding:6px 10px;
         font-family:inherit;
       }
+      .v2-row-edit-ctl textarea { flex-basis:100%; line-height:1.5; resize:vertical; }
       .v2-row-edit-ctl button {
         min-height:40px; padding:0 12px; border-radius:6px; cursor:pointer;
         background:var(--bg,#0a0c0f); border:1px solid var(--br,#2a2f35); color:var(--t,#e8eaf0);
@@ -1777,6 +1807,7 @@
             </div>
             <button type="button" class="v2-custom-add" data-action="add-custom-line">+ Add line</button>
             <div class="v2-custom-msg" id="v2customMsg" role="status" aria-live="polite"></div>
+            <div class="v2-custom-off" id="v2customOff" role="status" aria-live="polite" hidden></div>
             <div id="v2optionalList"></div>
           </div>
 
@@ -1819,6 +1850,16 @@
               <span>Construction-loan job (lender pays; Ohio 10% limit not applied)</span>
               <input type="checkbox" id="v2constructionLoan" data-state="constructionLoan">
             </label>
+          </div>
+
+          <!-- Workmanship warranty (2026-12-31): for work with no roof or siding package. -->
+          <div class="v2-field" id="v2warranty" hidden>
+            <label for="v2workmanshipYears">Workmanship warranty on this estimate, in years</label>
+            <input type="number" id="v2workmanshipYears" data-state="workmanshipYears" min="0" max="50" step="1" inputmode="numeric" aria-describedby="v2warrantyDefault v2warrantyHint">
+            <div class="v2-rd-note" id="v2warrantyDefault"></div>
+            <label for="v2workmanshipText" class="v2-war-lbl">Your own warranty words (blank = the standard sentence)</label>
+            <textarea id="v2workmanshipText" data-state="workmanshipText" rows="2" maxlength="400" aria-describedby="v2warrantyHint"></textarea>
+            <div class="v2-rd-note" id="v2warrantyHint" role="status" aria-live="polite"></div>
           </div>
 
           <!-- Cover note (2026-12-29, switch estimateCoverNote): estimate-cover-note.js draws it. -->
@@ -2077,7 +2118,7 @@
             optional: !!(o && o.checked), pick: !!(k && k.checked), cost: c && c.value });
           if (msg) msg.textContent = ok ? '' : both ? 'Tick one box: an add-on, or one of the options.'
             : badCost ? 'Type your cost like 300 or 300.00, or leave it blank.'
-              : 'Type what the line is and a price, like 450 or 450.00.';
+              : 'Type what the line is and a price, like 450 or 450.00, or 0 for something included.' + ((o && o.checked) || (k && k.checked) ? ' An option or an add-on needs a price.' : '');
           // The options box stays ticked: Option 2 comes right after Option 1.
           if (ok) { if (d) d.value = ''; if (a) a.value = ''; if (c) c.value = ''; if (o) o.checked = false; }
           break;
@@ -2085,6 +2126,12 @@
         case 'use-option':
           if (target.dataset.code) pickOption(target.dataset.code);
           break;
+        case 'edit-desc': {
+          const item = target.closest('.v2-scope-item');
+          const code = target.dataset.code || (item && item.dataset.code);
+          if (code) _openRowEditor(code, 'desc');
+          break;
+        }
         case 'edit-cost': {
           const item = target.closest('.v2-scope-item');
           if (item && item.dataset.code) _openRowEditor(item.dataset.code, 'cost');
@@ -2304,6 +2351,14 @@
         if (ev.type === 'change') setOptIn(el.dataset.optin, !el.checked);   // render() autosaves
         return;
       }
+      if (el.dataset.optionname) {
+        if (ev.type === 'change') setOptionName(el.dataset.optionname, el.value);
+        return;
+      }
+      if (el.dataset.optionwarranty) {
+        if (ev.type === 'change') setWorkmanship({ [el.dataset.part]: el.value }, el.dataset.optionwarranty);
+        return;
+      }
       // W142: customer/claim/top-level state inputs
       if (el.dataset.customer) {
         state.customer = state.customer || {};
@@ -2375,6 +2430,11 @@
           const hint = document.getElementById('v2validThroughHint');
           if (hint) hint.textContent = typed.hint;
           saveDraftDebounced();
+          return;
+        }
+        if (key === 'workmanshipYears' || key === 'workmanshipText') {
+          // On leaving the box: "10" passes through "1" while it is typed.
+          if (ev.type === 'change') setWorkmanship({ [key === 'workmanshipYears' ? 'years' : 'text']: el.value });
           return;
         }
         if (key === 'ohpInPrices' || key === 'noSalesTax') {
@@ -3032,9 +3092,10 @@
   // save.
   function _openRowEditor(code, kind) {
     // Pass-through lines have no qty/note; a flat-price line has a cost.
-    if (!(kind === 'cost' ? _customLine(code) : _entryOf(code))) return;
+    if (!(kind === 'desc' ? _flatLine(code) : kind === 'cost' ? _customLine(code) : _entryOf(code))) return;
     _rowEdit = { code: code, kind: kind, error: '' };
     renderScope();
+    _paintCustomLines();   // an option or add-on that is not in the total is edited there
     const input = document.getElementById('v2RowEditInput');
     if (input) {
       // Same tick as the tap, so a phone raises its keyboard.
@@ -3047,6 +3108,7 @@
     if (!_rowEdit) return;
     _rowEdit = null;
     renderScope();
+    _paintCustomLines();
   }
 
   // Manual quantity override. Opens the row editor seeded with the current
@@ -3121,6 +3183,20 @@
     return true;
   }
 
+  // The rep's own words on a flat-price line (2026-12-31). They price nothing, so a
+  // reopened estimate keeps its saved numbers (_wordsAsTyped puts the new words on it).
+  function applyLineDesc(code, input) {
+    const line = _flatLine(code);
+    if (!line) return true;
+    const desc = _flatDesc(input);
+    if (!desc) {
+      if (_rowEdit) _rowEdit.error = 'Type what the line is. To take the line off, use ×.';
+      return false;
+    }
+    line.desc = desc;
+    return true;
+  }
+
   // Row-editor buttons + Enter/Escape. `mode` is 'apply' | 'auto' | 'clear'.
   function commitRowEditor(mode) {
     if (!_rowEdit) return;
@@ -3129,8 +3205,8 @@
     const bad = mode === 'apply' && !!(input && input.validity && input.validity.badInput);
     const ok = _rowEdit.kind === 'qty'
       ? applyQtyOverride(_rowEdit.code, value, bad)
-      : (_rowEdit.kind === 'cost' ? applyLineCost : applyNote)(_rowEdit.code, value);
-    if (!ok) { renderScope(); return; }
+      : ({ cost: applyLineCost, desc: applyLineDesc }[_rowEdit.kind] || applyNote)(_rowEdit.code, value);
+    if (!ok) { renderScope(); _paintCustomLines(); return; }
     _rowEdit = null;
     render();
   }
@@ -4415,7 +4491,7 @@
     // Only flat-price lines, and every one has its cost: the margin is known.
     // With one left blank it stays "unknown", never a guess.
     if (!items.length && estimate.priceMode !== 'per-sq') {
-      const flat = (state.passThru || []).filter((p) => p && p.source === 'custom');
+      const flat = (state.passThru || []).filter((p) => p && p.source === 'custom' && p.amount > 0);
       if (flat.length && flat.every((p) => p.cost > 0)) estimate.hardCost = 0;   // it is all in passThroughCost
     }
     _applyCustomLineTotals(estimate, settings);
@@ -4424,8 +4500,7 @@
 
   // Custom lines (J-021, 2026-12-14). The base lines are already in the total
   // at face (the passThru loop above). Here: sales tax on them whenever this
-  // estimate charges tax ("Add sales tax" ticked; a new custom-line estimate
-  // starts unticked) on a cash, line-item estimate, at the rate the engine
+  // estimate charges tax ("No sales tax" not ticked) on a cash, line-item estimate, at the rate the engine
   // resolves for this job; and the optional add-ons,
   // listed with their price and a "total with option", never in the total.
   // Cents throughout; the deposit is stamped on the base total after this.
@@ -4459,7 +4534,7 @@
       estimate.quoteOptions = pick.all.map((p, i) => {
         const diff = cents(p) - was;
         const total = base + diff + Math.round((customCents + diff) * rate) - taxNow;
-        return { n: i + 1, name: p.desc || '', picked: p === pick.picked, totalCents: total, diffCents: total - base };
+        return { n: i + 1, label: p.optionName || null, name: p.desc || '', picked: p === pick.picked, totalCents: total, diffCents: total - base };
       });
     }
     const opts = (state.optionalLines || []).filter((o) => o && !o.option && Math.round((Number(o.amount) || 0) * 100) > 0);
@@ -4494,6 +4569,23 @@
   function _customLine(code) {
     return (state.passThru || []).find((p) => p && p.source === 'custom' && p.code === code) || null;
   }
+  // The same, with the options and add-ons that are not in the total.
+  function _flatLine(code) {
+    return _customLine(code) || (state.optionalLines || []).find((o) => o && o.code === code) || null;
+  }
+  function _flatDesc(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX); }
+  function _escText(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  // A reopened estimate replays its saved rows. Words edited since go on them here, with no re-pricing.
+  function _wordsAsTyped(est) {
+    const all = _optionLines().all;
+    est.lines = (est.lines || []).map((l) => { const p = l && _customLine(l.code); return p ? Object.assign({}, l, { name: _flatName(p) }) : l; });
+    if (Array.isArray(est.quoteOptions) && est.quoteOptions.length === all.length) {
+      est.quoteOptions = est.quoteOptions.map((o, i) => Object.assign({}, o, { label: all[i].optionName || null, name: all[i].desc || '' }));
+    }
+    return est;
+  }
   // Every option in the order it was added: the picked one and the rest.
   function _optionLines() {
     const picked = (state.passThru || []).find((p) => p && p.option) || null;
@@ -4506,7 +4598,19 @@
     const name = p.desc || 'Service';
     if (!p.option) return name;
     const o = _optionLines();
-    return o.others.length ? 'Option ' + (o.all.indexOf(p) + 1) + ': ' + name : name;
+    return o.others.length ? _optionLabel(p, o.all) + ': ' + name : name;
+  }
+  // "Option 2", or the rep's own name for it ("Wood windows").
+  const OPTION_NAME_MAX = 60;
+  function _optionLabel(p, all) { return p.optionName || 'Option ' + (all.indexOf(p) + 1); }
+  /** Name an option; blank goes back to "Option 1". True when changed. */
+  function setOptionName(code, name) {
+    const p = _optionLines().all.find((o) => o.code === code);
+    const next = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, OPTION_NAME_MAX);
+    if (!p || next === (p.optionName || '')) return false;
+    if (next) p.optionName = next; else delete p.optionName;   // words, like a description: no re-pricing
+    render();
+    return true;
   }
   /** Put another option in the total; the one that was in steps out. True when changed. */
   function pickOption(code) {
@@ -4534,18 +4638,18 @@
   /** Add one custom line: { desc, amount, optional, pick, cost }. True when added. */
   function addCustomLine(opts) {
     opts = opts || {};
-    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX);
-    const cents = _customCents(opts.amount);
+    const desc = _flatDesc(opts.desc);
+    // $0 is a line that is included ("Haul away: included"). An option or an add-on has a price.
+    const free = opts.pick !== true && opts.optional !== true && /^\$?\s*0+(\.0{1,2})?$/.test(String(opts.amount == null ? '' : opts.amount).trim());
+    const cents = free ? 0 : _customCents(opts.amount);
     if (!desc || cents == null) return false;
-    // A new estimate built from custom lines starts with no O&P and no sales tax.
+    // A new estimate built from custom lines starts with no O&P. Sales tax stays on, as on
+    // every new estimate (Joe, 2026-12-31: "Start with tax on"; J-021 used to turn it off).
     // An estimate that already has catalog lines (or was reopened) keeps
     // whatever it priced with.
     const isNew = !(state.scope || []).length && !_stateFromSavedDoc
       && !(state.passThru || []).some((p) => p && p.source === 'custom') && !(state.optionalLines || []).length;
-    if (isNew) {
-      if (state.ohpOn == null) state.ohpOn = false;
-      state.noSalesTax = true;
-    }
+    if (isNew && state.ohpOn == null) state.ohpOn = false;
     const line = { code: _nextCustomCode(), desc: desc, amount: cents / 100 };
     const costCents = _customCents(opts.cost);
     if (costCents != null) line.cost = costCents / 100;
@@ -4577,27 +4681,149 @@
     render();
     return true;
   }
+  /**
+   * The workmanship warranty the rep sets: { years, text }, for the estimate, or for one
+   * option by its line's code. Blank years = the job type's own (an option: the estimate's),
+   * 0 = none; blank words = the standard sentence. It prices nothing, so a clean reopen
+   * keeps its saved numbers. True when changed.
+   */
+  let _badYears = '';   // what was typed in a years box that is no length
+  function setWorkmanship(o, code) {
+    const R = window.NBDCustomerEstimateRows;
+    const on = code ? _optionLines().all.find((l) => l.code === code) : state;
+    if (!R || !on || !o) return false;
+    const was = JSON.stringify([on.workmanshipYears, on.workmanshipText]), bad = _badYears;
+    if ('years' in o) {
+      const s = String(o.years == null ? '' : o.years).trim(), y = R.pickedYears(s);
+      _badYears = s && y == null ? s : '';
+      if (!_badYears) on.workmanshipYears = y;
+    }
+    if ('text' in o) on.workmanshipText = String(o.text == null ? '' : o.text).replace(/\s+/g, ' ').trim().slice(0, R.WORKMANSHIP_WORDS_MAX);
+    const changed = JSON.stringify([on.workmanshipYears, on.workmanshipText]) !== was;
+    if (!changed && bad === _badYears) return false;
+    render();
+    if (changed) saveDraftDebounced();
+    return changed;
+  }
+  function setWorkmanshipYears(v) { return setWorkmanship({ years: v }); }
+  // An option's own boxes, as they are kept on its line and saved with it; {} when both are blank.
+  function _ownWarranty(o) {
+    const out = {};
+    if (o && o.workmanshipYears != null) out.workmanshipYears = Number(o.workmanshipYears);
+    if (o && o.workmanshipText) out.workmanshipText = String(o.workmanshipText);
+    return out;
+  }
+  // What the papers read: the option in the total answers for itself, else the estimate's boxes do.
+  // With more than one length on the page, every option says its own.
+  function _putWarranty(est) {
+    if (!est) return est;
+    const R = window.NBDCustomerEstimateRows, all = _optionLines().all, base = _ownWarranty(state);
+    const of = (l) => { const own = _ownWarranty(l); return Object.keys(own).length ? own : base; };
+    const put = (e, w) => { delete e.workmanshipYears; delete e.workmanshipText; return Object.assign(e, w); };
+    const picked = all.length > 1 ? _optionLines().picked : null;
+    if (R && Array.isArray(est.quoteOptions) && est.quoteOptions.length === all.length) {
+      const text = all.map((l) => { const w = R.estimateWarranty(put(Object.assign({}, est), of(l))); return w && typeof w.text === 'string' ? w.text || 'No workmanship warranty.' : null; });
+      const own = R.canSetWarranty(est) && all.some((l) => Object.keys(_ownWarranty(l)).length);
+      est.quoteOptions = est.quoteOptions.map((o, i) => Object.assign({}, o, { warranty: own ? text[i] : null }));
+    }
+    return put(est, picked ? of(picked) : base);
+  }
+  // The warranty boxes show for work that has no roof or siding package, say what the blank
+  // box means, and say when words anywhere promise another length than the one that prints.
+  function _paintWarranty() {
+    const box = document.getElementById('v2warranty'), R = window.NBDCustomerEstimateRows;
+    if (!box) return;
+    const est = effectiveEstimate();
+    const own = est && R ? R.estimateWarranty(Object.assign({}, est, { workmanshipYears: null, workmanshipText: '' })) : null;
+    box.hidden = !own || !R.canSetWarranty(est);
+    if (box.hidden) return;
+    const at = (id) => document.getElementById(id), yrs = at('v2workmanshipYears'), words = at('v2workmanshipText'), def = at('v2warrantyDefault'), hint = at('v2warrantyHint');
+    if (def) def.textContent = 'Blank = ' + (own.text ? 'as the job says: ' + own.text : 'none stated.') + ' 0 = no workmanship warranty.';
+    if (yrs) yrs.value = state.workmanshipYears != null ? String(state.workmanshipYears) : '';
+    if (words) words.value = state.workmanshipText || '';
+    if (hint) hint.textContent = _warrantyNotes(R, est);
+  }
+  function _warrantyNotes(R, est) {
+    const yearsOf = (y) => y + (y === 1 ? ' year' : ' years'), all = _optionLines().all, base = _ownWarranty(state), out = [];
+    if (_badYears) out.push('"' + _badYears.slice(0, 20) + '" is not a length. Type a whole number from 0 to ' + R.WORKMANSHIP_YEARS_MAX + '.');
+    const seen = {};
+    const check = (who, set, desc) => {
+      const w = R.estimateWarranty(Object.assign({}, est, { workmanshipYears: null, workmanshipText: '' }, set)), text = (w && w.text) || '';
+      const prints = text ? 'prints "' + text.replace(/\.$/, '') + '"' : 'prints no workmanship warranty';
+      const say = (s) => { if (!seen[s]) { seen[s] = true; out.push(s); } };
+      const words = String(set.workmanshipText || ''), off = set.workmanshipYears != null && words ? R.warrantyConflict(set.workmanshipYears, words) : null;
+      if (words && set.workmanshipYears === 0) say(who + 'years is 0, so your warranty words do not print.');
+      else if (off != null) say(who + 'your warranty words say ' + yearsOf(off) + ', but the years box says ' + set.workmanshipYears + '. Until they match, every paper ' + prints + '.');
+      if (/life[\s-]*time/i.test(words)) say(who + 'your words say "lifetime". The company rule is a written number of years.');
+      const said = [];
+      String(desc || '').replace(/\b(\d{1,2})[\s-]*(?:year|yr)s?\b[^.;]{0,40}\b(?:workmanship|labor)\b|\b(?:workmanship|labor)\b[^.;]{0,40}?\b(\d{1,2})[\s-]*(?:year|yr)s?\b/gi, (m, a, b) => { said.push(Number(a || b)); return m; });
+      const other = said.filter((y) => !w || y !== w.years)[0];
+      if (other != null) say('A description you typed says ' + yearsOf(other) + ' of workmanship, but ' + (who ? 'that option' : 'the Warranty section') + ' ' + prints + '. Make them match.');
+    };
+    const own = (l) => { const o = _ownWarranty(l); return Object.keys(o).length ? o : base; };
+    const flat = (state.passThru || []).concat(state.optionalLines || []).filter(Boolean);
+    if (all.length > 1) all.forEach((l) => check(_optionLabel(l, all) + ': ', own(l), l.desc));
+    flat.filter((l) => all.length < 2 || !l.option).forEach((l) => check('', own(all.length > 1 ? _optionLines().picked : null), l.desc));
+    out.push('Prints in the Warranty section, the printed contract and the certificate. The maker\'s own warranty on its products is separate.');
+    return out.join(' ');
+  }
+  // A first flat-price line ticks "No overhead & profit" by itself (J-021), and a rep can
+  // tick "No sales tax". Say so beside the lines, for as long as it is so (2026-12-31).
+  function _flatOffNote() {
+    if (state.jobMode === 'insurance' || !(state.passThru || []).concat(state.optionalLines || []).some((p) => p && (p.source === 'custom' || /^SVC CUSTOM-/.test(p.code)))) return '';
+    return [state.noSalesTax === true ? 'Sales tax is off on this estimate, so flat prices go out as typed. To add it, untick "No sales tax" below.' : '',
+      state.ohpOn === false ? 'Overhead & profit is off too. It is only ever added to catalog items, never to a flat price.' : ''].filter(Boolean).join(' ').replace(/^(Overhead & profit is off) too/, '$1');
+  }
   // The custom-lines block under the scope list: the optional add-ons (built
   // as DOM nodes, the rep's words as textContent) and the two opt-in boxes.
+  function _paintCustomLines() { renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null); }
   function renderCustomLines(estimate) {
     const list = document.getElementById('v2optionalList');
     if (list && typeof list.replaceChildren === 'function') {
       list.replaceChildren();
-      const pick = _optionLines();
+      const pick = _optionLines(), RW = window.NBDCustomerEstimateRows, warranted = !!(RW && RW.canSetWarranty(estimate));
       if (pick.picked) {
         const head = document.createElement('div');
         head.className = 'v2-opt-total';
         head.textContent = pick.others.length
-          ? 'Option ' + (pick.all.indexOf(pick.picked) + 1) + ' is in the total. The quote lists every option with its own total.'
+          ? _optionLabel(pick.picked, pick.all) + ' is in the total. The quote lists every option with its own total, deposit and balance.'
           : 'Option 1 is in the total. Add the next option the same way.';
         list.appendChild(head);
+        // Each option can carry the rep's own name; blank prints "Option 1", "Option 2".
+        if (pick.others.length) pick.all.forEach((o, i) => {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'v2-opt-label';
+          inp.maxLength = OPTION_NAME_MAX;
+          inp.value = o.optionName || '';
+          inp.placeholder = 'Name for option ' + (i + 1) + ' (blank = Option ' + (i + 1) + ')';
+          inp.dataset.optionname = o.code;
+          inp.setAttribute('aria-label', 'Name for option ' + (i + 1));
+          list.appendChild(inp);
+          // Its own workmanship warranty; blank follows the boxes under Review.
+          if (!warranted) return;
+          const two = document.createElement('div');
+          two.className = 'v2-opt-war';
+          [['years', 'Warranty years', o.workmanshipYears != null ? String(o.workmanshipYears) : ''], ['text', 'Warranty words (blank = same as the estimate)', o.workmanshipText || '']].forEach(([part, hint, value]) => {
+            const f = document.createElement('input');
+            f.type = part === 'years' ? 'number' : 'text';
+            if (part === 'years') { f.min = '0'; f.max = '50'; f.step = '1'; } else f.maxLength = 400;
+            f.value = value;
+            f.placeholder = hint;
+            f.dataset.optionwarranty = o.code;
+            f.dataset.part = part;
+            f.setAttribute('aria-label', hint.replace(/ \(.*/, '') + ' for option ' + (i + 1));
+            two.appendChild(f);
+          });
+          list.appendChild(two);
+        });
       }
       pick.others.concat((state.optionalLines || []).filter((o) => o && !o.option)).forEach((o) => {
         const row = document.createElement('div');
         row.className = 'v2-opt-row';
         const name = document.createElement('span');
         name.className = 'v2-opt-name';
-        name.textContent = (o.option ? 'Option ' + (pick.all.indexOf(o) + 1) : 'Optional') + ': ' + (o.desc || '');
+        name.textContent = (o.option ? _optionLabel(o, pick.all) : 'Optional') + ': ' + (o.desc || '');
         const amt = document.createElement('span');
         amt.className = 'v2-opt-amt';
         amt.textContent = _fmtTotal(Number(o.amount) || 0);
@@ -4608,7 +4834,14 @@
         rm.dataset.code = o.code;
         rm.setAttribute('aria-label', 'Remove optional line');
         rm.textContent = '×';
-        row.appendChild(name); row.appendChild(amt);
+        const ed = document.createElement('button');
+        ed.type = 'button';
+        ed.className = 'v2-opt-rm';
+        ed.dataset.action = 'edit-desc';
+        ed.dataset.code = o.code;
+        ed.setAttribute('aria-label', 'Edit the words');
+        ed.textContent = '✎';
+        row.appendChild(name); row.appendChild(amt); row.appendChild(ed);
         if (o.option) {
           const use = document.createElement('button');
           use.type = 'button';
@@ -4620,6 +4853,11 @@
         }
         row.appendChild(rm);
         list.appendChild(row);
+        if (_rowEdit && _rowEdit.kind === 'desc' && _rowEdit.code === o.code) {
+          const box = document.createElement('div');
+          box.innerHTML = _rowEditorHtml({ code: o.code }, null, _escText);
+          list.appendChild(box);
+        }
       });
       if (estimate && estimate.totalWithOptions != null) {
         const tot = document.createElement('div');
@@ -4628,6 +4866,8 @@
         list.appendChild(tot);
       }
     }
+    const off = document.getElementById('v2customOff');
+    if (off) { off.textContent = _flatOffNote(); off.hidden = !off.textContent; }
     const costRow = document.getElementById('v2customCostRow');
     if (costRow) costRow.hidden = !_canSeeCosts();
     const noOhp = document.getElementById('v2noOhp');
@@ -4688,9 +4928,18 @@
   }
   function _stampDeposit(estimate) {
     if (!estimate) return estimate;
+    _putWarranty(estimate);
     const plan = _depositPlanFor(estimate, state.claim, state.jobMode);
     estimate.depositPlan = plan;
     estimate.deposit = plan ? plan.depositCents / 100 : null;
+    // Every option says its own deposit and balance, from the same rule: a homeowner
+    // weighing two prices read only the picked one's terms (2026-12-31).
+    if (Array.isArray(estimate.quoteOptions)) {
+      estimate.quoteOptions = estimate.quoteOptions.map((o) => {
+        const own = !o ? null : o.picked ? plan : _depositPlanFor({ total: o.totalCents / 100, mode: estimate.mode }, state.claim, state.jobMode);
+        return Object.assign({}, o, { terms: (own && own.totalCents > 0 && own.summary) || null });
+      });
+    }
     return estimate;
   }
   // The builder's own deposit line, under the grand total: what the homeowner
@@ -4903,7 +5152,7 @@
     if (!src.estimate) return 'This estimate is not signed yet. Open it in the builder for its build scope.';
     const address = (doc && doc.addr) || l.address || '';
     const out = page.api().format(src.estimate, { customer: { address }, claim: (doc && doc.claim) || null, build: src.build,
-      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
+      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: _numberOfDoc(doc) || await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
     const base = 'Build-Scope-' + _nbdTenantTodayYmd() + '.pdf';
     window.NBDDocViewer.open({ html: out.html, title: 'Build Scope' + (address ? ' — ' + address : ''), filename: window._tenantFileName ? await window._tenantFileName(base) : base });
     return '';
@@ -5428,6 +5677,18 @@
             ${err}
           </div>`;
     }
+    if (kind === 'desc') {
+      return `
+          <div class="v2-row-edit">
+            <label class="v2-row-edit-lbl" for="v2RowEditInput">What this line says on the quote.</label>
+            <div class="v2-row-edit-ctl">
+              <textarea ${common} rows="4" maxlength="${CUSTOM_DESC_MAX}">${esc((_flatLine(_rowEdit.code) || {}).desc || '')}</textarea>
+              <button type="button" class="primary" data-action="row-edit-apply">Save</button>
+              <button type="button" data-action="row-edit-cancel">Cancel</button>
+            </div>
+            ${err}
+          </div>`;
+    }
     const note = ov.note || '';
     return `
           <div class="v2-row-edit">
@@ -5535,7 +5796,7 @@
       // A flat-price line: its cost, for whoever may see costs. No note, no quantity.
       const flat = line.source === 'custom' ? _customLine(line.code) : null;
       const costs = !!flat && _canSeeCosts();
-      const editing = !!(_rowEdit && (noteEntry || costs) && _rowEdit.code === key);
+      const editing = !!(_rowEdit && (noteEntry || costs || (flat && _rowEdit.kind === 'desc')) && _rowEdit.code === key);
       // data-action + data-code get picked up by the delegated click
       // handler on #v2scopeList installed in ensureModal(). Clean under
       // Report-Only CSP (script-src-attr 'none') — zero inline onclicks.
@@ -5555,14 +5816,14 @@
       return `
         <div class="v2-scope-item${overridden ? ' overridden' : ''}${isUpg ? ' upgrade' : ''}" data-code="${escLocal(key)}">
           <div class="actions">
-            ${costs ? '<button class="edit-qty" type="button" data-action="edit-cost" title="Your cost" aria-label="Your cost">$</button>' : isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
+            ${flat ? (costs ? '<button class="edit-qty" type="button" data-action="edit-cost" title="Your cost" aria-label="Your cost">$</button>' : '') + '<button class="edit-qty" type="button" data-action="edit-desc" title="Edit the words" aria-label="Edit the words">✎</button>' : isUpg ? '<span class="edit-note v2-act-ph" aria-hidden="true"></span><span class="edit-qty v2-act-ph" aria-hidden="true"></span>' : `<button class="edit-note" type="button" data-action="edit-note" title="${lineNote ? 'Edit note' : 'Add note'}" style="${lineNote ? 'color:var(--orange,#BD5728);' : ''}">📝</button>
             <button class="edit-qty" type="button" data-action="override-qty" title="Edit quantity">✎</button>`}
             <button class="rm" type="button" data-action="remove-from-scope" title="Remove">×</button>
           </div>
-          <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
+          <div class="total">${_fmtTotal(lineRetail(line, estimate.materialMarkupPct))}</div>
           <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
-          ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
+          ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : flat.amount > 0 ? 'No cost entered. Tap $ to add it.' : 'Included: no price on the quote.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
           ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
@@ -5594,9 +5855,9 @@
     renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
-      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
-      : (state.noSalesTax === true && state.jobMode !== 'insurance')
-        ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
+      ? `<br>Tax: <strong>${_fmtTotal(estimate.tax)}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
+      : state.jobMode !== 'insurance'   // "No sales tax on this estimate" ticked, or no rate for this company or county
+        ? '<br>Tax: <strong>' + (state.noSalesTax === true ? 'Off' : '$0.00') + '</strong>' + (state.noSalesTax === true ? '' : ' (0.00%)')
         : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
@@ -5933,7 +6194,8 @@
     _syncCashRoof();
     renderCatalog();
     renderScope();
-    renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null);
+    _paintCustomLines();
+    _paintWarranty();
     renderPhotos();
     _paintModeHint();
     _applyKySigningGate();
@@ -6007,6 +6269,9 @@
       // J-021: custom add-ons and the O&P opt-out.
       optionalLines: state.optionalLines,
       ohpOn: state.ohpOn,
+      estimateNumber: state.estimateNumber || '',
+      workmanshipYears: state.workmanshipYears != null ? state.workmanshipYears : null,
+      workmanshipText: state.workmanshipText || '',
       // Whose estimate this draft is, so a fresh open never restores another
       // customer's or another saved estimate's work (J-021, 2026-12-14).
       leadId: state.leadId || (state.customer && state.customer.leadId) || null,
@@ -6145,7 +6410,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog', 'estimateNumber', 'workmanshipYears', 'workmanshipText'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6207,11 +6472,14 @@
   function _draftPayload() { return Object.assign(collectDraft(), { uid: _userId(), dirty: _isDirty() }); }
   function _print() {
     const d = collectDraft();
-    delete d.savedAt;
+    delete d.savedAt; delete d.estimateNumber;   // a preview that makes the number is not unsaved work
     try { return JSON.stringify(d); } catch (e) { return ''; }
   }
   function _markClean() { _baseline = _print(); }
   function _isDirty() { return _baseline !== null && !state._callPrefillClean && _print() !== _baseline; }
+
+  // Would closing a preview lose anything? Not when what is on screen is what was last saved.
+  function _unsavedNow() { return !window._v2SavedEstimateId || _isDirty(); }
 
   // Who an unsaved estimate is for: the name, else the address, else ''.
   function _unsavedLabel(d) {
@@ -6976,6 +7244,7 @@
         title:    'Project Estimate' + (payload.preparedFor && payload.preparedFor.name ? ' — ' + payload.preparedFor.name : ''),
         filename: data.filename || filename,
         onSave:   async () => { await save(); },
+        unsaved:  _unsavedNow(),
       });
     } else {
       window.open(data.url, '_blank', 'noopener');
@@ -7009,6 +7278,8 @@
   }
 
   function _buildEstimatePayload(format, estimate, meta) {
+    const _words = window.EstimateFinalization;
+    if (format !== 'internal-view' && _words && _words.claimText) estimate = _words.claimText(estimate, meta);   // insurance paper
     // Which job the monthly line is asked about: never an insurance one (estimate-finalization.js financeFor).
     const _payEst = Object.assign({}, estimate, { mode: estimate.mode || state.jobMode || null });
     const customer = meta.customer || {};
@@ -7207,7 +7478,7 @@
     (estimate.lines || []).forEach((l) => {
       if (_ef && typeof _ef.isZeroLine === 'function' && _ef.isZeroLine(l)) return;
       workLineCount++;
-      const description = l.name || l.description || '';
+      const description = (_ef && _ef.scopeLineName) ? _ef.scopeLineName(estimate, l.name || l.description) : l.name || l.description || '';
       const category = l.category || '';
       if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
     });
@@ -7264,7 +7535,8 @@
     const _rowsApi = window.NBDCustomerEstimateRows;
     const _jw = (_rowsApi && typeof _rowsApi.estimateWarranty === 'function')
       ? _rowsApi.estimateWarranty(estimate) : null;
-    const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text : null;
+    // Set to 0 by the rep: the PDF says there is none, as the on-screen quote does (2026-12-31).
+    const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text || (_jw.picked ? 'No workmanship warranty.' : '') : null;
 
     // Stats card row — surface the headline numbers above the table. The
     // Material tile names the roof-covering line on the estimate (J-006
@@ -7277,7 +7549,7 @@
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
-      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: 'incl. tax' },
+      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: Number(estimate.tax) > 0 ? 'incl. tax' : 'no sales tax added' },
     ].filter(Boolean);
 
     // (isSingleQuote defined above, before the tier block.) Zeroing the lines
@@ -7298,9 +7570,9 @@
       body: tierList
         ? 'Pick the level that fits your budget and how long you want the roof to last. Our recommendation is flagged.'
         : isSingleQuote
-          ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
+          ? 'One clear number for the full scope we discussed — materials and labor included. No tiers, no upsell pressure, no fine-print surprises.'
           : linePricing
-            ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
+            ? 'Itemized breakdown below covers materials and labor. Subtotal and final total at the foot of the table.'
             : picked && !picked.amounts
               ? 'The work included is listed below, with the total under it.'
               : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
@@ -7333,6 +7605,7 @@
       // Cover (shared partial)
       preparedFor,
       preparedBy,
+      signerLine: (_EF && _EF.signerLine && _EF.signerLine()) || null,
       projectMeta,
       coverTagline: 'Built to last.<br>Priced to fit.',
       // No package count on a job-type estimate: no package applies to it.
@@ -7360,7 +7633,7 @@
       summary,
       stats,
       ...(picked ? { lineTable: { qty: picked.show.qty, unit: picked.show.unit, amount: picked.amounts,
-        rows: picked.rows.map((r) => ({ desc: r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
+        rows: picked.rows.map((r) => ({ desc: (_ef && _ef.scopeLineName) ? _ef.scopeLineName(estimate, r.desc) : r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
       tierList,
       totalPayLine,
       financeNote: (_payShown && _EF && _EF.financeNote) ? (_EF.financeNote() || null) : null,
@@ -7590,6 +7863,7 @@
     const out = Object.assign({
       // Identity
       name:             existingName || fallbackName,
+      estimateNumber:   state.estimateNumber || null,
       builder:          'v2',
       estimateVersion:  'v2',
       method:           estimate.method || 'line-item',
@@ -7604,6 +7878,11 @@
       leadId:           state.leadId || (state.customer && state.customer.leadId) || null,
       addr:             state.customer.address || '',
       owner:            state.customer.name || '',
+      // What the papers read. When the option in the total has a warranty of its own, the
+      // estimate's boxes are kept beside it, for the other options and a reopen.
+      workmanshipYears: estimate.workmanshipYears != null ? Number(estimate.workmanshipYears) : null,
+      workmanshipText:  estimate.workmanshipText || null,
+      workmanshipBase:  Object.keys(_ownWarranty(_optionLines().picked)).length ? _ownWarranty(state) : null,
       // Contact the estimate was written for (phone audit 2026-09-25,
       // estimate#8). Only name + address were persisted, so a reopen blanked
       // email + phone: the regenerated Retail Quote printed "—" for both and
@@ -7790,10 +8069,10 @@
       // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
       // estimate's O&P opt-out (null = the shop's usual pricing).
       optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
-        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {})),
+        .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 }, o.option ? { option: o.option } : {}, o.optionName ? { optionName: String(o.optionName) } : {}, o.option ? _ownWarranty(o) : {})),
       // Options (2026-12-26): which line is the picked one, and every option with
       // the total it makes, for the papers. Always written: null clears old ones.
-      optionPicked: (() => { const p = _optionLines().picked; return p ? { code: String(p.code), option: p.option, desc: String(p.desc || '') } : null; })(),
+      optionPicked: (() => { const p = _optionLines().picked; return p ? Object.assign({ code: String(p.code), option: p.option, desc: String(p.desc || '') }, p.optionName ? { optionName: String(p.optionName) } : {}, _ownWarranty(p)) : null; })(),
       quoteOptions: estimate.quoteOptions || null,
       // What the flat-price lines cost the company. Internal, like the cost split
       // on the rows: kept off the rows themselves, so nothing that prints a line has it.
@@ -8012,6 +8291,11 @@
       return false;
     }
     state.discountWhatIfCents = null;   // a what-if belongs to the estimate being left
+    state.estimateNumber = _numberOfDoc(doc);
+    const _war = doc.workmanshipBase || doc;
+    state.workmanshipYears = _war.workmanshipYears != null && _war.workmanshipYears !== '' ? Number(_war.workmanshipYears) : null;
+    state.workmanshipText = String(_war.workmanshipText || '');
+    _badYears = '';
     // Phone audit 2026-09-25 (estimate#8): phone + email were hard-coded ''
     // here, so every reopen blanked them — the Retail Quote printed "—" and
     // Send for Signature's lead-prefill fallback never ran (it keys on
@@ -8131,17 +8415,18 @@
     // and the next save loses the fee + understates grandTotal/deposit.
     const lineCosts = _lineCostMap(doc.lineCosts), picked = doc.optionPicked || {};
     const extras = (code) => (lineCosts[code] ? { cost: lineCosts[code] } : {});
+    const _optionNameOf = (o) => Object.assign(o.optionName ? { optionName: String(o.optionName) } : {}, _ownWarranty(o));
     state.passThru = (doc.rows || [])
       .filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => Object.assign({ code: r.code, desc: r.desc,
         amount: Number(r.total) || Number(r.unitPrice) || 0,
         source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }, extras(r.code),
       // The row says "Option 1: …"; the line itself keeps the rep's own words.
-      picked.code === r.code && picked.option > 0 ? { option: picked.option, desc: picked.desc } : {}));
+      picked.code === r.code && picked.option > 0 ? Object.assign({ option: picked.option, desc: picked.desc }, _optionNameOf(picked)) : {}));
     // J-021: optional add-ons and this estimate's O&P opt-out.
     state.optionalLines = (Array.isArray(doc.optionalLines) ? doc.optionalLines : [])
       .filter((o) => o && o.code && Number(o.amount) > 0)
-      .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }, o.option > 0 ? { option: o.option } : {}, extras(o.code)));
+      .map((o) => Object.assign({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }, o.option > 0 ? Object.assign({ option: o.option }, _optionNameOf(o)) : {}, extras(o.code)));
     state.ohpOn = (doc.ohpOn === true || doc.ohpOn === false) ? doc.ohpOn : null;
     // A doc that carries the older taxOn:false (a job template's quote) reopens with no tax.
     if (doc.taxOn === false && doc.noSalesTax !== true) state.noSalesTax = true;
@@ -8195,6 +8480,7 @@
     _lastSavedStamp = null;
     state.validThrough = '';
     state.floorConfirm = null;
+    state.estimateNumber = '';
     if (state.estimateName) state.estimateName = String(state.estimateName).slice(0, 80) + ' (copy)';
     _clearSendUi();
     _applySaveCopyGate();
@@ -8226,7 +8512,7 @@
       if (replay) {
         // The flat lines' costs as they stand now, so one typed since shows in the margin.
         replay.passThroughCost = _passThroughDollarsOfRows(state._reopenedDoc.rows, state.passThru);
-        return _stampDeposit(replay);
+        return _stampDeposit(_wordsAsTyped(replay));
       }
     }
     return getCurrentEstimate();
@@ -8339,7 +8625,7 @@
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
       estimate: {
-        number: await _v2EstNumber(Date.now()),
+        number: await _estimateNumber(),
         date: _nbdTenantTodayYmd(), // the company's day, not UTC (evening = tomorrow) or the device's zone
         preparedBy: _v2PreparedBy()
       }
@@ -8485,7 +8771,8 @@
           // the same Firestore write the Save button in the
           // bottom-left corner of the builder uses.
           await save();
-        }
+        },
+        unsaved: _unsavedNow()
       });
     } else {
       // Fallback: original popup behavior if the viewer isn't loaded.
@@ -8725,8 +9012,10 @@
     // A copy never went out: its note is its own.
     const sentNote = state._coverSent, savedNote = state._coverSaved;
     state._coverSent = state._coverSaved = false;
+    const number = state.estimateNumber;
+    state.estimateNumber = '';
     try { await _saveInner(); }
-    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; } }
+    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; state.estimateNumber = number; } }
     if (!_savedIdOut) {
       // Nothing saved: Save still means the estimate it meant before.
       window._editingEstimateId = prevEdit;
@@ -8832,6 +9121,7 @@
 
     let updatingExisting = false;   // the save goes onto an estimate that already exists
     try {
+      await _estimateNumber();
       const payload = _buildSavePayload(estimate, state);
 
       // Linkage invariant (CRM audit 2026-07): an unattached estimate is
@@ -10246,6 +10536,9 @@
     const jobType = Object.assign({}, _jobTypeFieldsOf(estimate) || {}, {
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
+      ..._ownWarranty(estimate),
+      // Flat prices only: no package, so the deal page never prints a roof package's warranty.
+      ...(window.NBDCustomerEstimateRows?.tierApplies(estimate) === false ? { tierApplies: false } : {}),
     });
     const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       ...(_coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
@@ -10473,6 +10766,8 @@
     addCustomLine,
     removeOptionalLine,
     pickOption,
+    setOptionName,
+    setWorkmanshipYears, setWorkmanship,
     setOptIn,
     finalize,
     save,
@@ -10572,7 +10867,7 @@
       lastShare: () => _lastShare,
       // tests/estimate-new-is-new-2026-12-10.test.js
       lastSignLink: () => _lastSignLink,
-      isDirty: _isDirty,
+      isDirty: _isDirty, openRowEditor: _openRowEditor, closeRowEditor: _closeRowEditor, commitRowEditor,
       // R6-3-2 (2026-10-07): the 💬 Text link's "ok to text?" gate.
       _textShare: _textShare,
       // Deal packet (2026-10-04) — tests/deal-packet-2026-10-04.test.js.

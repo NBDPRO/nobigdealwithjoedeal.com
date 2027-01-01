@@ -2768,6 +2768,7 @@ function getCustomerDocData() {
     warrantyTier: _jw ? _jw.wordingTier : (est?.tier || est?.tierName || lead.warrantyTier || ''),
     workmanshipWarranty: (_jw && _jw.text !== null) ? _jw.text : null,
     workmanshipWarrantyYears: _jw ? _jw.years : null,
+    workmanshipOwnWords: !!_jw && _jw.ownWords === true,
     // Was `est?.lineItems || []`, which is ALWAYS empty for a V2 estimate —
     // V2 writes `rows`. The empty array reached resolveDocManufacturer, which
     // finds no shingle line and falls back to its hardcoded default, so

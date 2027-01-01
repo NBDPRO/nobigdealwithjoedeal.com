@@ -223,7 +223,7 @@ function renderEstimatesList(ests) {
             + '<div class="est-card-meta">'
               + esc(e.addr || 'No address') + ' · '
               + esc(e.roofType || '—') + ' · '
-              + esc((e.sq != null ? Number(e.sq).toFixed(2) : '—')) + ' SQ · '
+              + (Number(e.sq) > 0 ? esc(Number(e.sq).toFixed(2)) + ' SQ · ' : '')
               + esc(e.tierName || '—')
             + '</div>'
             + '<div class="est-card-chips">'

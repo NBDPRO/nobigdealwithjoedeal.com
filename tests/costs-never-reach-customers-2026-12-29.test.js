@@ -364,7 +364,7 @@ async function post(fn, body) { const r = mkRes(); await fn(mkReq({ body }), r);
     const win = { NBD_COMPANY_PROFILE_DEFAULTS: {}, _legal: () => ({}), _brand: () => ({}), _isNbdBrandProfile: () => true };
     win.window = win;
     const ctx = vm.createContext(Object.assign(win, { console: { log() {}, warn() {}, error() {} }, document: undefined }));
-    ['estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), ctx));
+    ['customer-estimate-rows.js', 'estimate-scope-standard.js', 'estimate-finalization.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), ctx));
     const F = win.EstimateFinalization;
     const one = { customer: { name: 'Sam Smith', address: '1 Main St' }, estimate: { number: 'T-1', date: '2026-12-29' }, measurements: { rawSqft: 2000 } };
     const three = Object.assign({}, one, { tiers: { good: { total: 13000, internal: MONEY.internal }, better: { total: 14000, internal: MONEY.internal }, best: { total: 17000, internal: MONEY.internal } } });

@@ -26,9 +26,9 @@
     // footer of every page (render-pdf.js), which is not in the page text read here, so it is not looked for.
     server:    { needs: ['pledge', 'finalContract', 'email'], known: ['permitWording'] },
     // The same two copies drawn in the browser when the server cannot make the PDF.
-    quote:     { needs: ALL, known: ['finalContract', 'entity', 'permitWording'] },
+    quote:     { needs: ALL, known: ['finalContract', 'permitWording'] },
     // The Itemized copy (an insurance scope on an insurance job). It carries no package warranty line.
-    itemized:  { needs: ['finalContract', 'entity', 'email'], known: ['finalContract', 'entity', 'permitWording', 'roofSize'] },
+    itemized:  { needs: ['finalContract', 'entity', 'email'], known: ['finalContract', 'permitWording', 'roofSize'] },
     // The claim version and the plain scope: nothing to sign.
     scope:     { needs: ['entity', 'email'], known: ['entity', 'permitWording', 'roofSize'] },
     // Export PDF on the customer page.

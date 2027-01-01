@@ -165,7 +165,7 @@ const FN = path.join(__dirname, '..', 'functions');
     // The builder's own render call, run for real with everything around it faked.
     const send = async (format, own, fail) => {
       const calls = [], opened = [], toasts = [];
-      const ctx = vm.createContext({ console, Object, Date, String, Error, save() {}, _buildEstimatePayload: () => ({ preparedFor: { name: 'Pat' }, total: 100 }), state: { customer: {} } });
+      const ctx = vm.createContext({ console, Object, Date, String, Error, save() {}, _unsavedNow: () => true, _buildEstimatePayload: () => ({ preparedFor: { name: 'Pat' }, total: 100 }), state: { customer: {} } });
       ctx.window = { _functions: {}, _httpsCallable: () => async (d) => { calls.push(d); if (fail && d.pages) throw Object.assign(new Error('“About us” can’t print yet.'), { code: 'functions/failed-precondition' }); return { data: { ok: true, url: 'https://x/y.pdf' } }; }, NBDDocViewer: { open: (o) => opened.push(o) }, showToast: (m) => toasts.push(m) };
       if (own !== undefined) ctx.window.NBDEstimatePages = { forRender: async () => own, why: (e) => e.message + ' This copy is the estimate without them.' };
       if (own === 'offline') { ctx.window.NBDEstimatePages = undefined; ctx.window.NBDFlags = { enabled: () => true }; ctx.window.ScriptLoader = { load: async () => { throw new Error('offline'); } }; }

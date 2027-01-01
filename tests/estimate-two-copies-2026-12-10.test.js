@@ -237,7 +237,10 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const itemMoney = cellTexts(item.screen, 'td.num').filter((t) => money.test(t));
     ok(label + ': Itemized copy still shows Qty, Material, Labor and Line Total for every line', ['Qty', 'Material', 'Labor', 'Line Total'].every((h) => itemHeads.includes(h)) && itemMoney.length > names.length,
       itemHeads.join(' | ') + ' / ' + itemMoney.length + ' money cells');
-    ok(label + ': Itemized copy still shows overhead and profit, and the same total', /Overhead \(\d+%\)/.test(item.screen.$('body').text) && /Profit \(\d+%\)/.test(item.screen.$('body').text) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
+    // Every copy that leaves the company carries overhead and profit in the line prices (2026-12-31), the insurer's too.
+    const said = item.screen.$('body').text;
+    ok(label + ': Itemized copy names no overhead or profit, and prints the same total',
+      !/overhead|profit|O&P/i.test(said) && flat(item.screen.$('.doc-total-val').text) === dollars(est.total));
     const itemRows = item.screen.$$('tbody tr').map((tr) => tr.$$('td').map((td) => flat(td.text))).filter((tds) => tds.length === 6);
     ok(label + ': Itemized copy keeps the lines at zero, each with its 0 quantity beside it', atZero.every((l) => itemRows.some((tds) => tds[0] === l.code && /^0(\.0+)? /.test(tds[2]))),
       atZero.map((l) => (itemRows.find((tds) => tds[0] === l.code) || []).slice(0, 3).join(' / ')).join(' | '));
@@ -438,7 +441,8 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     fill(app, (st) => { asCashLineItem(st); withDelivery(st); });
     const item = await click(app, 'insurance-scope');
     const row = item.screen.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Material Delivery/.test(flat(tds[1].text)));
-    ok('built by line: the delivery row prints $125.00 for the material and for the line, not its cost marked up', deliveryAt125(item.estimate) && !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00',
+    // $125.00 plus its share of the 20% overhead and profit, which a cash copy carries in its lines (2026-12-31).
+    ok('built by line: the delivery row prints its $125.00 price with overhead and profit in it, not its cost marked up', deliveryAt125(item.estimate) && !!row && flat(row[3].text) === '$150.00' && flat(row[5].text) === '$150.00',
       row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
   }
   // Every roof-replacement template carries that delivery line. A template estimate is saved, then reopened in the
@@ -460,7 +464,7 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
       && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - (pkgRoof ? 0 : 125)) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
     ok(label + ': the money adds up to the total', footing(doc, est) === '', footing(doc, est));
     if (pkgRoof) ok(label + ': the delivery row prints "Included" in the package', !!row && flat(row[3].text) === '—' && flat(row[5].text) === 'Included', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
-    else ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+    else ok(label + ': the delivery row prints its $125.00 price with overhead and profit in it', !!row && flat(row[3].text) === '$150.00' && flat(row[5].text) === '$150.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
   }
 
   // ════════════════════════════════════════════════════════════════════

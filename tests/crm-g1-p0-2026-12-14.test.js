@@ -169,7 +169,7 @@ function loadInto(file, win, extra) {
       const win = { NBDEstimateLog: { renderUnlogged: (a) => strips.push(a), metaLine: () => '' }, dispatchEvent() {} };
       const ctx = { window: win, document: doc, console: { log() {}, warn() {}, error() {} }, CustomEvent: function () {}, _getEstimateDocsForLead: getDocs };
       vm.createContext(ctx);
-      vm.runInContext(lift(read('docs/pro/js/customer-bootstrap.module.js'), 'loadEstimates') + '\nthis.loadEstimates = loadEstimates;', ctx);
+      vm.runInContext(['_usd', 'loadEstimates'].map((n) => lift(read('docs/pro/js/customer-bootstrap.module.js'), n)).join('\n') + '\nthis.loadEstimates = loadEstimates;', ctx);
       await ctx.loadEstimates('L1');
       return { list, strips, win };
     }
@@ -216,7 +216,7 @@ function loadInto(file, win, extra) {
       const win = { NBDEstimateLog: Object.assign({}, L, { renderUnlogged() {} }), dispatchEvent() {} };
       const ctx = { window: win, document: doc, console: { log() {}, warn() {}, error() {} }, CustomEvent: function () {}, _getEstimateDocsForLead: async () => docs.map((d) => ({ id: d.id, data: () => d })) };
       vm.createContext(ctx);
-      vm.runInContext(lift(read('docs/pro/js/customer-bootstrap.module.js'), 'loadEstimates') + '\nthis.loadEstimates = loadEstimates;', ctx);
+      vm.runInContext(['_usd', 'loadEstimates'].map((n) => lift(read('docs/pro/js/customer-bootstrap.module.js'), n)).join('\n') + '\nthis.loadEstimates = loadEstimates;', ctx);
       await ctx.loadEstimates('L1');
       return list.innerHTML;
     }

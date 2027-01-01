@@ -392,6 +392,10 @@ SHIPPED_CEILING.localBytes += 4 * 1024;
 // +0.75 KB shipped, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. The window itself
 // (send-term.js) loads with the builder, not at boot. CI measured 266 B over. Own line.
 SHIPPED_CEILING.localBytes += 768;
+// +3 KB dashboard, deliberate (2026-12-31, Joe's OK in chat: "Yes to all four", item 1 "Room for #3983"): the rep's own
+// workmanship years and words (customer-estimate-rows.js) and every option in the estimate summary (estimate-preview.js).
+// CI measured 2,491 B over. Own line.
+SHIPPED_CEILING.localBytes += 3 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {

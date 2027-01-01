@@ -794,7 +794,8 @@
     // Only guard against losing work when the doc actually has a save or
     // signature path. A read-only server-PDF preview has nothing to lose, so it
     // should close without a spurious "Close without saving?" prompt.
-    dirty = (typeof currentContext.onSave === 'function'
+    // unsaved: false = the caller knows this very work is already saved (the estimate builder).
+    dirty = ((typeof currentContext.onSave === 'function' && opts.unsaved !== false)
       || typeof currentContext.onSendForSignature === 'function'
       || typeof currentContext.onPersistFinalized === 'function'
       || (typeof currentContext.html === 'string' && currentContext.html.indexOf('data-nbd-sig=') !== -1));

@@ -75,7 +75,7 @@
     var display = rows && typeof rows.buildDisplayRows === 'function' ? rows.buildDisplayRows(e) : (v2 || e.builder === 'v2' ? [] : (e.rows || []));
     if (display.length) {
       return display.map(function (r) {
-        return { desc: String(r.desc || r.description || '—'), qty: qtyText(r.qty), rate: r.rate == null ? '' : String(r.rate), cents: centsOf(r.total) };
+        return { desc: String(r.desc || r.description || '—'), qty: qtyText(r.qty), rate: r.rate == null ? '' : String(r.rate), cents: centsOf(r.total), free: r.total === 0 && /^SVC CUSTOM-/.test(r.code) };
       });
     }
     if (hasRows && !(Array.isArray(e.lineItems) && e.lineItems.length)) return [];
@@ -114,6 +114,9 @@
     return String((e.type === 'quick_quote' && e.quickQuote && e.quickQuote.number) || e.estimateNumber || e.number || '').trim() || String(e.id || '').slice(0, 8).toUpperCase();
   }
 
+  // The rep's own name for an option, or "Option 2" (estimate-v2-ui.js quoteOptions).
+  function optionLabel(o) { return o.label || 'Option ' + o.n; }
+
   function dayOf(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
     if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
@@ -146,6 +149,17 @@
     if (!key) return '';
     var own = tr && typeof tr.labelOverride === 'function' ? tr.labelOverride(key) : '';
     return own || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[key] || String(est.tier || est.tierName);
+  }
+
+  // NBD's written labor years by package (estimate-config.js TIER_LABOR_YEARS, which this page
+  // does not load; tests/estimate-warranty-own-words-2026-12-31.test.js pins the two together).
+  var LABOR_YEARS = { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
+  function warrantyLine(est, rows, tr) {
+    var w = rows && rows.estimateWarranty ? rows.estimateWarranty(est) : null;
+    if (w && typeof w.text === 'string') return w.text || (w.picked ? 'No workmanship warranty.' : '');
+    var years = LABOR_YEARS[String(est.tier || '').toLowerCase()], priced = est.priceMode === 'per-sq' || (w && w.kind === 'roof' && est.tierApplies === true);
+    if (!rows || !years || !priced || !tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant() !== true) return '';
+    return years + '-year workmanship warranty (' + packageLabel(est, rows, tr) + ' package).';
   }
 
   /**
@@ -244,6 +258,9 @@
 
     // The lines, each description in full
     var printed = printedLines(est, o), list = printed.list, show = printed.show;
+    // The picked option's words are printed under Your Options, once.
+    var opts0 = Array.isArray(est.quoteOptions) && est.quoteOptions.length > 1 ? est.quoteOptions.filter(function (c) { return c && c.picked; })[0] : null;
+    if (opts0) list = list.map(function (r) { return r.desc === optionLabel(opts0) + ': ' + opts0.name ? Object.assign({}, r, { desc: optionLabel(opts0) + ' (described under Your Options)' }) : r; });
     function table(list, show) {
       var COL = { qty: show.rate || !quote ? 139 : 165, rate: 168, desc: show.rate || (show.qty && !quote) ? 104 : show.qty ? 126 : 150 };
       var head = function () {
@@ -265,8 +282,8 @@
         // Keep a line whole when it fits on one page; a longer one runs on.
         room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
         if (show.qty && r.qty) pdf.text(r.qty, COL.qty, y, { align: 'right' });
-        if (show.rate) pdf.text(r.rate, COL.rate, y, { align: 'right' });
-        if (r.cents != null) pdf.text(money(r.cents), right, y, { align: 'right' });
+        if (show.rate && !r.free) pdf.text(r.rate, COL.rate, y, { align: 'right' });
+        if (r.cents != null) pdf.text(r.free ? 'Included' : money(r.cents), right, y, { align: 'right' });
         text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
         y += 2.6;
       });
@@ -295,16 +312,22 @@
       type(11, P.primary, true); pdf.text('Your Options', LEFT, y); y += 6;
       choices.forEach(function (c) {
         type(9, INK, c.picked);
-        var name = pdf.splitTextToSize('Option ' + c.n + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
+        var name = pdf.splitTextToSize(optionLabel(c) + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
         room(Math.min(name.length * LINE_H, BOTTOM - TOP - 10));
         type(9, INK, c.picked);
         pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
         name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
+        if (c.terms) para(c.terms, 9, [60, 60, 60], 140, LINE_H);
+        if (c.warranty) para('Warranty: ' + c.warranty, 9, [60, 60, 60], 140, LINE_H);
         y += 1.6;
       });
-      para('This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
+      para('This estimate is priced with ' + optionLabel(on) + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
       y += 2;
     }
+
+    // The workmanship warranty its quote prints (2026-12-31): the rep's own, the job's, or the package's.
+    var warranty = quote ? '' : warrantyLine(est, R, o.tenantRules);
+    if (warranty) { para('Workmanship warranty: ' + warranty, 9, [60, 60, 60], wide, LINE_H); y += 2; }
 
     // The rest of a Quick Quote: add-ons, the job template's own note and
     // warranty line, and how it is paid.
@@ -386,7 +409,7 @@
   function checkRows(est, o) {
     return printedLines(est, o).list.filter(function (r) { return !r.bold; }).map(function (r) {
       var q = num(r.qty);
-      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.cents == null ? '' : money(r.cents), cells: 4 };
+      return { desc: r.desc, qty: isFinite(q) ? q : null, total: r.free ? 'Included' : r.cents == null ? '' : money(r.cents), cells: 4 };
     });
   }
 

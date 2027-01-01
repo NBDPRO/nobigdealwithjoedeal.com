@@ -781,10 +781,65 @@
    *          workmanship warranty (Preferred package); transferable to one
    *          subsequent owner within 30 days of sale." Elite adds "; annual
    *          courtesy inspection included" (the same as roof Elite).
+   *   Years or words the rep set on this estimate (workmanshipYears 0 to 50 and
+   *          workmanshipText, 2026-12-31) replace the job type's, with
+   *          `picked: true`, and `ownWords: true` when the words are the rep's.
+   *          0 years = no workmanship warranty. Never on a package.
    *   Another company: COMPANY_TERMS_TEXT and years null for every kind but a
    *          ticked repair, never NBD's years.
    */
   function estimateWarranty(est) {
+    const w = jobWarranty(est);
+    // What the rep set for this estimate (2026-12-31). A roof or siding package keeps the
+    // years its package promises: the boxes are not offered there.
+    if (!w || !_settable(est, w)) return w;
+    const y = pickedYears(est.workmanshipYears), words = warrantyWords(est.workmanshipText);
+    if (y === 0) return Object.assign({}, w, { years: null, text: '', picked: true });
+    // One estimate, one length: words naming another number of years than the box never print.
+    if (words && !warrantyConflict(y, words)) {
+      const said = warrantyWordsYears(words);
+      return Object.assign({}, w, { years: y || (said.length === 1 && pickedYears(said[0])) || null, text: words, picked: true, ownWords: true });
+    }
+    return y ? Object.assign({}, w, { years: y, text: y + '-year workmanship warranty.', picked: true }) : w;
+  }
+  function _settable(est, w) {
+    const pkg = function (k) { return k === 'roof' || k === 'siding'; };
+    return !!w && !pkg(w.kind) && !(Array.isArray(est.warrantyParts) && est.warrantyParts.some(function (p) { return p && pkg(p.kind); }));
+  }
+  /** May the rep set this estimate's workmanship warranty? No part of it is a roof or siding package. */
+  function canSetWarranty(est) { return !!est && _settable(est, jobWarranty(est)); }
+  const WORKMANSHIP_YEARS_MAX = 50, WORKMANSHIP_WORDS_MAX = 400;
+  // The years box: a whole number, 0 for "none", null when it is blank or not a length.
+  function pickedYears(v) {
+    if (v == null || !/^\d{1,2}$/.test(String(v).trim())) return null;
+    const y = Number(v);
+    return y <= WORKMANSHIP_YEARS_MAX ? y : null;
+  }
+  // The rep's own sentence, on one line, with its full stop.
+  function warrantyWords(v) {
+    const s = (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, WORKMANSHIP_WORDS_MAX);
+    return s && !/[.!?]$/.test(s) ? s + '.' : s;
+  }
+  // Every length a sentence names, in years: "5-year", "5 yrs", "five (5) years", "18 months".
+  const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  function warrantyWordsYears(text) {
+    const out = [];
+    String(text || '').replace(/\b(\d{1,3}(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty)\b\)?[\s-]*(year|yr|month|mo)s?\b/gi, function (m, n, unit) {
+      const k = n.toLowerCase(), at = NUMBER_WORDS.indexOf(k);
+      const num = at !== -1 ? at + 1 : k === 'fifteen' ? 15 : k === 'twenty' ? 20 : Number(n);
+      const y = /^m/i.test(unit) ? num / 12 : num;
+      if (out.indexOf(y) === -1) out.push(y);
+      return m;
+    });
+    return out;
+  }
+  // The first length the words name that is not the box's, else null. "5 years on the
+  // windows, 20 on the trim" beside a 5 is a second length (wording check, 2026-12-31).
+  function warrantyConflict(years, text) {
+    const y = pickedYears(years), other = warrantyWordsYears(text).filter(function (n) { return n !== y; });
+    return y == null || !other.length ? null : other[0];
+  }
+  function jobWarranty(est) {
     if (!est || isPerSqEstimate(est)) return null;
     if (!isJobTemplateEstimate(est)) {
       // A REPAIR built outside Job Templates (2026-10-07, audit H4): the V2
@@ -796,7 +851,8 @@
       // 1 year only when the rep ticked it (repairWarranty === true), else
       // none. Any other non-template estimate keeps the caller's wording.
       if (est.workKind !== 'repair') {
-        return isFlatPriceOnly(est) ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
+        // A deal carries no lines; the builder says there that no package applies.
+        return isFlatPriceOnly(est) || est.tierApplies === false ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
       }
       const ry = warrantyYears('repair', est.repairWarranty);
       return { kind: 'repair', wordingTier: '', years: ry || null, text: ry ? ry + '-year workmanship warranty.' : '' };
@@ -890,7 +946,7 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails', 'lineView',
+    'warrantyPackage', 'repairWarranty', 'workmanshipYears', 'workmanshipText', 'roofMin', 'deckIn', 'roofDetails', 'lineView',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text), and the roof
@@ -948,7 +1004,7 @@
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change. The same goes
       // for roofMin, deckIn, roofDetails and lineView.
-      if (est[k] == null && /^(warranty|roof|deckIn$|lineV)/.test(k)) return;
+      if (est[k] == null && /^(warranty|roof|deckIn$|lineV|workmanship)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
@@ -1128,6 +1184,12 @@
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
+    WORKMANSHIP_YEARS_MAX: WORKMANSHIP_YEARS_MAX,
+    WORKMANSHIP_WORDS_MAX: WORKMANSHIP_WORDS_MAX,
+    pickedYears: pickedYears,
+    canSetWarranty: canSetWarranty,
+    warrantyWordsYears: warrantyWordsYears,
+    warrantyConflict: warrantyConflict,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
     WARRANTY_PACKAGES: WARRANTY_PACKAGES,
     warrantyPackageOf: warrantyPackageOf,

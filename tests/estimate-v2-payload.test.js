@@ -57,7 +57,7 @@ function loadV2UI() {
 // ── Load estimate-finalization.js for the round-trip render. ──
 function loadFin() {
   const SRC = fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/estimate-finalization.js'), 'utf8');
-  const win = {}; win.window = win;
+  const win = { NBDCustomerEstimateRows: require('../docs/pro/js/customer-estimate-rows.js') }; win.window = win;
   vm.runInNewContext(SRC, { window: win, console: { log() {}, warn() {}, error() {} }, Date, Math, JSON, Set }, { filename: 'estimate-finalization.js' });
   return win.EstimateFinalization;
 }
@@ -419,13 +419,12 @@ const reEst = T.reconstructEstimateFromSaved(saved);
 const reMeta = { customer: { name: 'Jane', address: '1 Main St' }, claim: {}, estimate: { date: '2026-06-08', number: null } };
 let html = '';
 try { html = fin.formatEstimate(reEst, 'insurance-scope', reMeta).html || ''; } catch (e) { html = 'ERR:' + e.message; }
-// Line A retail at 40%: 1000×1.40 + 500 = 1,900. At the 0.25 default it would be 1,750.
-ok('round-trip: line A retail uses persisted 40% markup ($1,900.00)', /1,900\.00/.test(html));
-ok('round-trip: NOT the 0.25-default ($1,750.00 absent)', !/1,750\.00/.test(html));
-// Line B retail: 0×1.40 + 450 = 450. scopeGrand = 1900 + 450 = 2,350 = retailBeforeOHP.
-ok('round-trip: Line Item Total = $2,350.00 (= retailBeforeOHP)', /2,350\.00/.test(html));
-ok('round-trip: Subtotal $2,820.00 = Line Item Total + O&P (235+235)', /2,820\.00/.test(html));
-ok('round-trip: O&P rows present ($235.00 ×2)', (html.match(/235\.00/g) || []).length >= 2);
+// Line A retail at 40%: 1000×1.40 + 500 = 1,900; line B: 450; together 2,350 = retailBeforeOHP. The itemized copy
+// carries the 470 of overhead and profit in the line prices by share (2026-12-31, J-146): A 2,280, B 540.
+ok('round-trip: line A uses persisted 40% markup, with overhead and profit in it ($2,280.00)', /2,280\.00/.test(html), html.slice(0, 200));
+ok('round-trip: NOT the 0.25-default ($1,750.00 and its share absent)', !/1,750\.00|2,1\d\d\.\d\d/.test(html));
+ok('round-trip: line B $540.00, and no Overhead or Profit row', /540\.00/.test(html) && !/Overhead|Profit/.test(html));
+ok('round-trip: Line Item Total = Subtotal = $2,820.00', (html.match(/2,820\.00/g) || []).length >= 2);
 
 // ════════════════════════════════════════════════════════════════════
 // minJobApplied round-trip (2026-09-14) — reopening a floored small-repair

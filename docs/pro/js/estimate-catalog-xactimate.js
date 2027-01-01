@@ -463,7 +463,7 @@
   A({ code:'RFG GAPR', name:'Gutter Apron (F-5 Profile)', sub:'gutter-apron', cat:'roofing', unit:'LF', mat:2.25, lab:0.85,
       desc:'F-5 profile gutter apron directs water into gutter.', tier:'better',
       ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Gutter apron directs water behind drip edge into gutter, preventing fascia rot.',
+      reason:'Gutter apron directs water behind drip edge into gutter, keeping it off the fascia.',
       tags:['gutter-apron','f5','metal'] });
   A({ code:'RFG TMETAL', name:'T-Style Transition Metal', sub:'transition', cat:'roofing', unit:'LF', mat:3.85, lab:1.25,
       tier:'better', reason:'T-style metal at roof transitions for watershed.',
@@ -812,7 +812,7 @@
       tier:'good', reason:'1x8 wood fascia board.',
       tags:['fascia','wood','1x8','pine'] });
   A({ code:'FSC PVC-06', name:'Fascia Board 1x6 PVC Trim', sub:'fascia', cat:'exterior', unit:'LF', mat:5.85, lab:3.85,
-      tier:'best', reason:'PVC trim fascia, rot-proof replacement.',
+      tier:'best', reason:'PVC trim fascia, does not absorb water.',
       tags:['fascia','pvc','trim','rot-proof'] });
   A({ code:'SFT AL-VC', name:'Soffit Aluminum Vented Continuous', sub:'soffit', cat:'exterior', unit:'LF', mat:3.85, lab:2.85,
       desc:'Continuous vented aluminum soffit, baked enamel finish.', tier:'better',

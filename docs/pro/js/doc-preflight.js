@@ -2551,6 +2551,7 @@
           // 2026-09-25) — tell the rep how to attach one instead.
           : state.jobWarranty.legacy
             ? 'No workmanship warranty — this estimate predates job-type warranties; re-create it from Job Templates to attach one.'
+            : state.jobWarranty.picked ? 'No workmanship warranty. The estimate is set to none (0 years).'
             : 'No workmanship warranty — this job type carries none, or the repair was quoted without one.') +
         '</div></div></div>';
     }
@@ -3664,6 +3665,7 @@
       mergedData.warrantyTier = '';
       mergedData.workmanshipWarranty = state.jobWarranty.text;
       mergedData.workmanshipWarrantyYears = state.jobWarranty.years;
+      mergedData.workmanshipOwnWords = state.jobWarranty.ownWords === true;
       mergedData.warrantyKind = state.jobWarranty.kind;
     }
 
