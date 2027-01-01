@@ -1321,6 +1321,7 @@
     "contact-panel-no-false-comms.test.js",
     "portal-estimate-share-gate.test.js",
     "portal-refer-gate.test.js",
+    "funnel-explain-2026-12-29.test.js",
     "customer-quick-actions.test.js",
     "public-prices-off-2026-12-29.test.js",
     "customer-estimates-global.test.js",
