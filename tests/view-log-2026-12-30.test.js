@@ -149,6 +149,26 @@ async function openReport(token, ua, cookie) {
   setUp(); await beacon('portal', PORTAL, ID(1), 'open', 3); W.now += 30000;
   ok('another link cannot add time to this view', (await beacon('sign', SIGN, ID(1), 'ping', 30)) === 204 && rowsOf()[0].readSeconds === 3);
 
+  console.log('D2. Links a customer merge moved (customer-merge.js: two reps of one company)');
+  const merged = (o) => {
+    setUp();
+    Object.assign(W.docs['leads/lead-1'], { userId: 'rep2', companyId: 'u1' });                     // the kept customer, another rep's
+    W.docs['customer_merges/m1'] = Object.assign({ dupId: 'dup-1', keepId: 'lead-1', companyId: 'u1' }, o || {});
+    const sign = W.docs['doc_sign_tokens/' + SIGN]; delete sign.companyId; sign.mergedFromLeadId = 'dup-1';   // a signing link names no company
+    W.docs['esign_tokens/' + ESIGN].leadId = 'dup-1'; W.docs['leads/dup-1'] = { userId: 'u1', companyId: 'u1', deleted: true, mergedInto: 'lead-1' };
+    W.docs['esign_envelopes/env-1'].mergedFromLeadId = 'dup-1';                                      // the envelope moved, its link row did not
+  };
+  merged(); await beacon('sign', SIGN, ID(1), 'open', 3); W.now += 30000; await beacon('sign', SIGN, ID(1), 'ping', 30);
+  ok('a signing link: on the kept customer, with its time, for the kept rep', rowsOf().length === 1 && rowsOf()[0].readSeconds === 33 && rowsOf()[0].ownerUid === 'rep2', JSON.stringify(rowsOf()));
+  merged(); await beacon('esign', ESIGN, ID(2), 'open', 3); W.now += 30000; await beacon('esign', ESIGN, ID(2), 'ping', 30);
+  ok('an e-sign link still naming the other record: the same', rowsOf().length === 1 && rowsOf()[0].readSeconds === 33 && rowsOf('dup-1').length === 0, JSON.stringify(rowsOf()));
+  merged(); W.docs['customer_merges/m1'].keepId = 'lead-9'; await beacon('sign', SIGN, ID(1), 'open', 3);
+  ok('merged into somebody else: not logged', rowsOf().length === 0);
+  merged({ companyId: 'other-co' }); await beacon('sign', SIGN, ID(1), 'open', 3);
+  ok('merged in another company: not logged', rowsOf().length === 0);
+  merged(); delete W.docs['doc_sign_tokens/' + SIGN].mergedFromLeadId; await beacon('sign', SIGN, ID(1), 'open', 3);
+  ok('a link no merge moved, naming another rep: still not logged', rowsOf().length === 0);
+
   console.log('E. PDFs and proposals');
   setUp(); W.now = Math.floor(Date.now() / V.SERVER_OPEN_BUCKET_MS) * V.SERVER_OPEN_BUCKET_MS + 1000;
   let res = await openReport(PDF); await openReport(PDF);
