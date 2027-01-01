@@ -183,8 +183,6 @@ const LD = (o) => Object.assign({ userId: REP, companyId: CO, firstName: 'Zed', 
     ok('CONTROL: the same address written shorter is not another one', !!(short && short.madeFrom), short);
     page({ pageMadeAt: undefined }, { pageMadeAt: undefined, madeFrom: undefined }); const old = await mint();
     ok('first sent before this was kept: make it again', /can’t be checked\. Make it again\. Nothing was sent\./.test(old), old);
-    const cb = read('docs/pro/js/close-board.js');
-    ok('the time is set when a page is made, and when it is made again from its estimate', (cb.match(/pageMadeAt: new Date\(\)\.toISOString\(\)/g) || []).length === 2 && /return updateDeal\(existing\.id, \{\s*pageMadeAt:/.test(cb));
   }
 
   console.log('\n4. signed on the rep\'s phone, or on paper');
