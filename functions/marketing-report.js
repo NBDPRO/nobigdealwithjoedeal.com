@@ -13,7 +13,9 @@
  *   - storm activity: qualifying events the watcher processed;
  *   - website pages → money (2026-11-26): per page, leads, inspected, sold
  *     and COLLECTED dollars, last month and trailing 12 months
- *     (website-page-revenue.js), for the website's own tenant only.
+ *     (website-page-revenue.js), for the website's own tenant only;
+ *   - Google search clicks, times shown, top searches and pages against the
+ *     month before (2026-12-29, search-numbers.js; switch off by default).
  *
  * All queries are createdAt-range-only (no composite indexes); webLead and
  * UTM filtering happen in code. Read-only except the outbound email.
@@ -29,6 +31,7 @@ const SystemMail = require('./system-mail'); // [NBD Pro System] label for Jo's 
 const SR = require('./stage-roles');
 const WPR = require('./website-page-revenue');
 const AM = require('./agent-mcp-logic');
+const SN = require('./search-numbers'); // Google search numbers (switch SEARCH_NUMBERS_ENABLED, off)
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -169,7 +172,7 @@ function reportHtml(monthLabel, a) {
         'Storm events processed': a.stormCount,
       }))}
       ${section('Where last month\'s web leads stand now (CRM stage)', rows(a.crmStages))}
-      ${a.pageRevenue ? pageRevenueHtml(a.pageRevenue) : (a.pageRevenue === null ? '<h3 style="margin:22px 0 8px;color:#12223d">Website pages → money</h3><p style="font-size:13px;color:#b45309">Could not read the CRM this month, so no page numbers. This is a read failure, not $0.</p>' : '')}
+      ${a.pageRevenue ? pageRevenueHtml(a.pageRevenue) : (a.pageRevenue === null ? '<h3 style="margin:22px 0 8px;color:#12223d">Website pages → money</h3><p style="font-size:13px;color:#b45309">Could not read the CRM this month, so no page numbers. This is a read failure, not $0.</p>' : '')}${SN.html(a.searchNumbers, esc)}
     </div>
   </div>
 </body></html>`;
@@ -214,6 +217,7 @@ exports.monthlyMarketingReport = onSchedule(
       logger.info('marketingReport: empty month — skipping send');
       return;
     }
+    a.searchNumbers = await SN.gather(db, SITE_COMPANY_ID, monthStart.getTime());
 
     try {
       const resend = new Resend(RESEND_API_KEY.value());

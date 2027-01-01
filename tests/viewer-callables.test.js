@@ -352,9 +352,11 @@ const CASES = [
   { fn: 'requestMeasurement', file: 'integrations/measurement.js', kind: 'call', data: { address: '123 Main St, Cincinnati OH', leadId: 'lead-1' } },
   { fn: 'createPortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'crewPhotoLink', file: 'crew-photo-link.js', kind: 'call', data: Object.assign({ action: 'create', crewName: 'Test crew' }, LEAD) },
+  { fn: 'subSignoffLink', file: 'sub-signoff.js', kind: 'call', data: Object.assign({ action: 'create', subId: 's1', sheet: 'Test sheet' }, LEAD) },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
   { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
+  { fn: 'setPhotoOrder', file: 'photo-numbers.js', kind: 'call', data: { leadId: 'lead-1', jobId: 'j1', ids: ['p1'] } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
@@ -367,6 +369,8 @@ const CASES = [
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
   { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
+  // 2026-12-30: a person's own saved signature. A viewer signs nothing, so has none.
+  { fn: 'signerStamp', file: 'signer-stamp.js', kind: 'call', data: { action: 'ask', purpose: 'save', what: 'signature' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   // 2026-11-18: paper certification (a viewer is refused before anything else).
@@ -499,18 +503,20 @@ const VERDICTS = {
   // Reel Studio (2026-10-04): the same requireSocialManager gate (viewer / rep / manager refused).
   reelStartUpload: 'role-gated', reelJobMedia: 'role-gated', reelCreate: 'role-gated', reelConfirmPrivacy: 'role-gated',
   reelApplyBlur: 'role-gated', reelRetry: 'role-gated', reelToPosts: 'role-gated', reelAiImagePost: 'role-gated',
+  propertyFacts: 'read', // 2026-12-29: public flood and permit records, no vendor bill, nothing written to the lead
   attachStormProof: 'refused', backfillAnalytics: 'refused', claimInvite: 'self',
   cleanupE2ETestData: 'role-gated', convertUnmatchedSms: 'role-gated',
   createCalendarFeedToken: 'refused', createCompany: 'self', createConnectAccount: 'role-gated',
   createConnectDashboardLink: 'role-gated', createConnectOnboardingLink: 'role-gated',
   createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused', crewPhotoLink: 'refused',
+  subSignoffLink: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
   // Crew logins (2026-12-29, crew-login.js): crewLogins is requireTeamAdmin (a viewer is refused there). The other two take
   // only a crew login, or an account with no company at all joining as one: a viewer has a company, so both turn it away.
   crewLogins: 'role-gated', crewPortal: 'self', crewPhotoAdd: 'self',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
-  cancelSignRequest: 'refused', countersignDocument: 'refused',
+  cancelSignRequest: 'refused', countersignDocument: 'refused', signerStamp: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',
@@ -584,7 +590,7 @@ const VERDICTS = {
   replyToPortalMessage: 'refused', requestAccountErasure: 'self', requestMeasurement: 'refused',
   reserveCompanyPrefix: 'self', resolveAddress: 'refused', reverifyCompanyKnocks: 'role-gated',
   // What the customer sees, and show / hide (2026-12-30, portal-share.js).
-  getPortalStatus: 'refused', setPortalVisibility: 'refused',
+  getPortalStatus: 'refused', setPortalVisibility: 'refused', setPhotoOrder: 'refused',
   revokeMySessions: 'self', revokePortalToken: 'refused', rotateAccessCodes: 'role-gated',
   runMigrations: 'role-gated', saveEsignFields: 'refused', sendEsignEnvelope: 'refused',
   sendEstimateEnvelope: 'refused', sendVerificationCode: 'public', setCompanySeatCount: 'role-gated',
@@ -685,7 +691,9 @@ const VERDICTS = {
   sendQueuedSMS: 'refused', sendSMS: 'refused', shareSSR: 'public',
   signImageUrl: 'read', stormReport: 'public', stripeConnectWebhook: 'public', stripeWebhook: 'public',
   submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', crewPhotoUpload: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
+  subSignoffPage: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
+  yardSignScanned: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
   thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup

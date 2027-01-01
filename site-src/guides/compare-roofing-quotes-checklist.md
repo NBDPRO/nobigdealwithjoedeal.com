@@ -97,7 +97,7 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 
 # What a written Roof Check report includes
 
-My Roof Check is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report on request and give you its price beforehand. It includes:
+My Roof Check is free and includes photos, which I show or text you. If you want something formal to compare quotes against, show your insurer or use in a home sale, I'll write a full report on request, and it's free too. It includes:
 
 - [ ] Photos of every concern, labeled
 - [ ] A condition rating and an estimate of the roof's remaining life

@@ -109,6 +109,7 @@ const PAGE = 1000;
 const KNOWN_SUBCOLLECTIONS = [
   'activity', 'ai_drafts', 'documents', 'drawings', 'notes', 'portal_messages',
   'recordings', 'signatures', 'storm_proofs', 'tasks', 'warrantyClaims',
+  'photoPapers', 'photoSets',
 ];
 
 // Top-level collections whose docs name a lead by `leadId` (2026-09-25).
@@ -119,6 +120,7 @@ const TOP_LEVEL = [
   { name: 'portal_tokens', sweep: true, alwaysStrict: true, note: 'a live homeowner link' },
   { name: 'doc_sign_tokens', sweep: true, alwaysStrict: true, note: 'a live signing link' },
   { name: 'crew_photo_links', sweep: true, alwaysStrict: true, note: 'a live crew photo link' },
+  { name: 'sub_signoff_links', sweep: true, alwaysStrict: true, note: 'a live job sheet link for a sub' },
   { name: 'appointments', sweep: true, note: 'owner-read only' },
   { name: 'estimates', sweep: false, note: 'kept (financial); portal scoped to tenant' },
   { name: 'invoices', sweep: false, note: 'kept (financial); portal scoped to tenant' },
