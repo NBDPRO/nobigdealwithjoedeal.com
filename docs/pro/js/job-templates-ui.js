@@ -774,7 +774,8 @@
             brandCode: c.brandCode || null,
             unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride),
             flatPrice: c.flatPrice == null ? null : c.flatPrice,
-            ...(its[i] && its[i].unitCost && Number(c.unitCost) > 0 ? { unitCost: Number(c.unitCost) } : {})
+            ...(its[i] && its[i].unitCost && Number(c.unitCost) > 0 ? { unitCost: Number(c.unitCost) } : {}),
+            ...(its[i] && its[i].thirdParty && c.thirdParty === true ? { thirdParty: true } : {})
           };
         })
       };
@@ -2035,7 +2036,8 @@
   }
 
   function renderItemRow(tid, it, choice, idx) {
-    var incl = choice.included !== false;
+    // A free roof check and a new skylight are always sold as their last line (repair-prices.js).
+    var incl = it.locked === true || choice.included !== false;
     var unit = itemUnit(it, choice);
     // The picked line's own name, not the template default's.
     var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
@@ -2064,7 +2066,7 @@
     }
 
     return '<div class="jt-row' + (it.optional ? ' jt-extra' : '') + (incl ? '' : ' off') + '">' +
-      '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + ' aria-label="Include ' + esc(name) + '">' +
+      '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + (it.locked ? ' disabled' : '') + ' aria-label="Include ' + esc(name) + '">' +
       '<div class="jt-row-main">' +
         '<div class="jt-row-name">' + esc(name) +
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
@@ -2072,6 +2074,7 @@
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
         (note ? '<div class="jt-row-desc" data-jt-follow="' + esc(tid) + '|' + idx + '">📐 ' + esc(note) + '</div>' : '') +
         (ventNote ? '<div class="jt-row-desc">' + esc(ventNote) + '</div>' : '') +
+        (it.thirdParty ? '<label class="jt-row-desc"><input type="checkbox" data-jt-action="item-third-party" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (choice.thirdParty === true ? ' checked' : '') + '> A third party, such as an investor, is paying for this check</label>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
       '<div class="jt-row-ctrls">' +
@@ -4597,6 +4600,9 @@
         scheduleResolve();
       } else if (action === 'item-price') {
         ch.unitPriceOverride = (el.value === '') ? null : num(el.value);
+        scheduleResolve();
+      } else if (action === 'item-third-party') {
+        ch.thirdParty = !!el.checked;
         scheduleResolve();
       } else if (action === 'item-cost') {
         ch.unitCost = (el.value === '') ? null : num(el.value);

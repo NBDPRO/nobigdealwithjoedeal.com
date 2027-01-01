@@ -455,9 +455,18 @@
     return null;
   }
 
+  // A full gutter job hung by a hired crew (gutter-sub-plus.js) picks its size and its Alu-Rex guard
+  // on its own lines, at their own prices. Nothing may sell them a second time: not the build
+  // screen, not a saved pick, not a deal-page add-on.
+  var HIRED_OWN = /^(alurex|downspout_3x4_step_up$)/;
+  function hiredGutters(ctx) {
+    return (Array.isArray(ctx.lines) ? ctx.lines : []).some(function (l) { return /^JT GUTTER-(JOB|ASK)/.test(lineCode(l)); });
+  }
+
   function offeredFor(templateIds, ctx, tenantOverrides) {
     var L = lib();
     ctx = ctx || {};
+    var hired = hiredGutters(ctx);
     var fams = toIdList(templateIds)
       .map(function (id) { return hasOwn(L.templates, id) ? L.families[L.templates[id]] : null; })
       .filter(Boolean);
@@ -527,6 +536,7 @@
       };
 
       var hideWhy = block
+        || (hired && HIRED_OWN.test(it.id) ? 'The hired gutter crew\'s job picks this on its own lines.' : null)
         || (ov.disabled[setting] ? 'Turned off in this company\'s upgrade settings.' : null)
         || hidden[it.id]
         || (inScope(it, scan) || (it.group && groupInScope[it.group])

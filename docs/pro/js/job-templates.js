@@ -366,7 +366,7 @@
     if (!id) return null;
     const t = list().find(x => x.id === id) || null, R = window.NBDRepairPrices;
     // A repair sold at one price for the whole job (repair-prices.js), while its switch is on.
-    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t), jobPrice(t, R.MORE), jobPrice(t, R.RATE)) : t;
+    return t && R ? R.dress(t, customCode(t.id, R.SLOT), jobPrice(t), jobPrice(t, R.MORE)) : t;
   }
 
   // The company's own whole-job price for a repair, or its price for each extra (slot), or null (repair-prices.js).

@@ -19,11 +19,14 @@
  * Unticking the whole-job line prices the job by its lines.
  *
  * A new skylight is the job's price plus the company's own rate on what the skylight
- * costs it. The rep types that cost on the skylight's line; without one it stops and
- * asks. The customer sees one price.
+ * costs it. The rep types that cost on the skylight's line. Without one, or without both
+ * prices, it stops and asks: it never goes back to its lines, and an insurance estimate
+ * carries the same single line. The customer sees one price.
  *
- * A roof check may be saved at 0: no charge, on cash and insurance work. It never
- * makes another job's trip free, never brings in a minimum, and no crew is counted for it.
+ * A roof check is free for homeowners, sellers, buyers and agents, on cash and insurance
+ * work, with nothing saved and nothing to untick. It never makes another job's trip free,
+ * never brings in a minimum, and no crew is counted for it. Only when the rep ticks that a
+ * third party (an investor, say) is paying does a cash estimate charge a price for it.
  *
  * NO PRICE LIVES IN THIS FILE. The prices are the company's own and private:
  * catalogCosts/{companyId}.jtRetail, under each template's lines 9001 (the job),
@@ -46,8 +49,8 @@
   // and how the customer's paper says another size. whole: an extra is counted in
   // whole ones. max: the biggest size an extra price covers. picks: sized by how
   // many are picked on the whole-job line, because no line of the job says it.
-  // once: sold at that one size, so there is no price for an extra. free: may be saved
-  // at 0. unit: the line of the part whose cost the RATE goes on. flash: the flashing
+  // once: sold at that one size, so there is no price for an extra. free: no charge unless a
+  // third party pays. words: what the job is called and promises while the switch is on. unit: the line of the part whose cost the RATE goes on. flash: the flashing
   // this job does, which a full roof on the same quote does not charge again.
   var JOBS = {
     jt_rr_patch_1sq: { at: 'RFG 240-', size: 1, one: 'square of shingles', many: 'squares of shingles' },
@@ -64,8 +67,14 @@
     jt_rr_section_2sq: { at: 'LAB TO', size: 2, one: 'square of roof', many: 'squares of roof' },
     jt_lf_skylight_replace_curb: { slot: 1, unit: 1, size: 1, once: true, whole: true, flash: 'skylights', one: 'new skylight', many: 'new skylights' },
     jt_se_storm_inspection: { picks: true, size: 1, once: true, free: true, one: 'visit', many: 'visits' },
-    jt_mt_roof_certification: { picks: true, size: 1, once: true, free: true, one: 'visit', many: 'visits' }
+    jt_mt_roof_certification: { picks: true, size: 1, once: true, free: true, one: 'visit', many: 'visits', words: {
+      was: /certification letter/i, name: 'Real Estate Roof Check & Written Photo Report',
+      description: 'A roof check for a home sale or purchase. We look over the full roof and flashings, photograph what we find, and give you a free written photo report.',
+      scopeNotes: 'The deliverable is a written photo report of what was seen that day. It is not a certification and not a home inspection, and it promises no remaining life. Excludes ALL repair work: quote that separately.',
+      item: { name: 'Written photo report', desc: 'Photos of the roof with a short written note on each finding' } } }
   };
+  // Priced here whatever is saved, ticked or paying: these two never go back to their lines.
+  function always(cfg) { return !!cfg.free || cfg.unit != null; }
 
   function flagOn() {
     var f = root && root.NBDFlags;
@@ -80,30 +89,35 @@
     return plain(n) + ' ' + cfg[same(n, 1) ? ONE : MANY];
   }
 
-  function line(tpl, code, desc) {
-    return { slot: SLOT, wholeJob: code, custom: { name: tpl.name || 'Whole job', unit: 'JOB', qty: 1, category: tpl.category || 'custom', desc: desc } };
+  function line(tpl, code, desc, more) {
+    return Object.assign({ slot: SLOT, wholeJob: code }, more, { custom: { name: tpl.name || 'Whole job', unit: 'JOB', qty: 1, category: tpl.category || 'custom', desc: desc } });
+  }
+
+  // The job under the words it is sold with while the switch is on (a letter it used to promise, say).
+  function reword(tpl, w) {
+    if (!w || !w.was.test([tpl.name, tpl.description, tpl.scopeNotes].join(' '))) return tpl;
+    return Object.assign({}, tpl, { name: w.name, description: w.description, scopeNotes: w.scopeNotes, items: tpl.items.map(function (i) {
+      return i && i.custom && w.was.test(i.custom.name) ? Object.assign({}, i, { custom: Object.assign({}, i.custom, w.item) }) : i;
+    }) });
   }
 
   // The template with its whole-job line at the end, on a copy, so every price
   // saved on the other lines stays on the line it was saved for. As it is when
   // the switch is off or the company has no price for it.
-  function dress(tpl, code, price, more, rate) {
+  function dress(tpl, code, price, more) {
     var cfg = tpl && JOBS[tpl.id];
-    if (!cfg || !Array.isArray(tpl.items) || !flagOn() || !(num(price) > 0 || (cfg.free && num(price) === 0))) return tpl;
-    var items = tpl.items, tail = ' Untick it to price the job by its lines.', hint = null;
+    if (!cfg || !Array.isArray(tpl.items) || !flagOn() || !(always(cfg) || num(price) > 0)) return tpl;
+    if (cfg.free) {
+      tpl = reword(tpl, cfg.words);
+      return Object.assign({}, tpl, { items: tpl.items.concat(line(tpl, code, 'Free for homeowners, sellers, buyers and agents, with the lines above inside it. Only when a third party such as an investor is paying, tick that here and type the price.', { locked: true, thirdParty: true })) });
+    }
     if (cfg.unit != null) {
-      // Both prices, and the part's own line, or the job prices as before.
-      var u = items.findIndex(function (i, n) { return i && i.custom && (i.slot != null ? i.slot : n) === cfg.unit; });
-      if (u === -1 || !(num(rate) > 0)) return tpl;
-      items = items.map(function (i, n) { return n === u ? Object.assign({}, i, { unitCost: true }) : i; });
-      hint = 'One price for the whole job, with the lines above inside it. Type what the ' + cfg.one + ' costs you on its line.';
-    } else if (num(price) === 0) hint = 'No charge, with the lines above inside it. To charge for it, type that price here.';
-    if (hint) return Object.assign({}, tpl, { items: items.concat(line(tpl, code, hint + tail)) });
-    return Object.assign({}, tpl, { items: tpl.items.concat({ slot: SLOT, wholeJob: code, custom: {
-      name: tpl.name || 'Whole job', unit: 'JOB', qty: 1, category: tpl.category || 'custom',
-      desc: 'One price for the whole job, with the lines above inside it. ' + (num(more) > 0
-        ? 'A bigger job adds your price for each extra ' + JOBS[tpl.id].one + (JOBS[tpl.id].picks ? ': set how many here' : '') + '. For a smaller one, type that job\'s price here.'
-        : 'For another size, type that job\'s price here.') + ' Untick it to price the job by its lines.' } }) });
+      var items = tpl.items.map(function (i, n) { return i && i.custom && (i.slot != null ? i.slot : n) === cfg.unit ? Object.assign({}, i, { unitCost: true }) : i; });
+      return Object.assign({}, tpl, { items: items.concat(line(tpl, code, 'One price for the whole job, with the lines above inside it. Type what the ' + cfg.one + ' costs you on its line.', { locked: true })) });
+    }
+    return Object.assign({}, tpl, { items: tpl.items.concat(line(tpl, code, 'One price for the whole job, with the lines above inside it. ' + (num(more) > 0
+      ? 'A bigger job adds your price for each extra ' + cfg.one + (cfg.picks ? ': set how many here' : '') + '. For a smaller one, type that job\'s price here.'
+      : 'For another size, type that job\'s price here.') + ' Untick it to price the job by its lines.')) });
   }
   // A template saved from the editor never keeps the line above.
   function strip(tpl) {
@@ -152,14 +166,17 @@
       var t = c.tpl(p.templateId), items = (t && t.items) || [];
       var k = items.findIndex(function (i) { return i && i.wholeJob; });
       if (k === -1) return p;
-      var cfg = JOBS[t.id], noCharge = c.price(t) === 0, ch = {}, why = [], extras = [], size = null, more = num(c.more(t));
+      var cfg = JOBS[t.id], ch = {}, why = [], extras = [], size = null, more = num(c.more(t));
       items.forEach(function (it, i) { ch[i] = c.choice(p, i); });
       var mine = ch[k] || {}, done = { templateId: p.templateId, itemChoices: ch };
-      if (!(c.cash || noCharge) || mine.include === false) {
+      if (!always(cfg) && (!c.cash || mine.include === false)) {
         ch[k] = { include: false };
-        if (c.cash) warnings.push(shortName(t) + ' is priced by its lines, not ' + (noCharge ? 'at no charge.' : 'at your whole-job price.'));
+        if (c.cash) warnings.push(shortName(t) + ' is priced by its lines, not at your whole-job price.');
         return Object.assign({}, p, done);
       }
+      // A check is free unless the rep says a third party is paying. Never on an insurance estimate.
+      var noCharge = !!cfg.free && !(c.cash && mine.thirdParty === true);
+      var priced = noCharge && items.some(function (it, i) { return ch[i] && num(ch[i].unitPriceOverride) > 0; });
       // The size of this job. Bigger, with a price for each extra: that price covers it.
       if (cfg.picks) size = num(mine.qty) == null ? cfg.size : num(mine.qty);
       else items.forEach(function (it, i) {
@@ -189,22 +206,24 @@
       }
       if (cfg.stories && c.stories > cfg.stories) why.push('the house is over ' + (cfg.stories === 1 ? 'one story' : cfg.stories + ' stories'));
       if (!cfg.picks && num(mine.qty) != null && !same(mine.qty, 1)) why.push('it is picked more than once');
-      var typed = num(mine.unitPriceOverride);
-      // At no charge the size does not matter. A price typed on one of its lines still asks.
-      if (noCharge) why = why.filter(function (w) { return /^a price is typed/.test(w); });
+      var typed = noCharge ? null : num(mine.unitPriceOverride);
+      if (noCharge) why = [];   // free at any size
+      if (priced || (noCharge && mine.thirdParty === true)) warnings.push(shortName(t) + ' stays free' + (c.cash ? '. To charge a third party such as an investor, tick that on its last line.' : ' on an insurance estimate.'));
       var part = items.findIndex(function (it) { return it && it.unitCost; }), pays = null;
       if (part !== -1) {
         pays = num((ch[part] || {}).unitCost) > 0 ? num(ch[part].unitCost) : num(c.cost(t, part));
         ch[part] = Object.assign({}, ch[part], { unitCost: pays > 0 ? pays : null });
       }
-      var noCost = part !== -1 && !(pays > 0), ask = typed == null && (why.length > 0 || noCost);
+      var byCost = cfg.unit != null, noPrice = !(num(c.price(t)) > 0) || (byCost && !(num(c.rate(t)) > 0)), noCost = byCost && !(pays > 0);
+      var ask = typed == null && !noCharge && (why.length > 0 || noCost || noPrice);
       ch[k] = { include: true, qty: cfg.picks || mine.qty == null ? 1 : mine.qty, unitPriceOverride: null,
-        flatPrice: typed != null ? typed : part !== -1 ? withPart(c, t, pays) : priceFor(c, t, cfg, bigger ? size : cfg.size, more) };
+        flatPrice: typed != null ? typed : noCharge || noPrice ? 0 : byCost ? withPart(c, t, pays) : priceFor(c, t, cfg, bigger ? size : cfg.size, more) };
       var job = { n: n, tpl: t, code: items[k].wholeJob, ask: ask, price: ch[k].flatPrice, typed: typed != null, why: why, extras: extras,
-        free: noCharge && typed == null && !ask, covers: cfg.flash ? { what: cfg.flash, n: Math.max(1, Math.round(size || 1)) } : null,
-        name: noCharge ? t.name + (typed == null && !ask ? ' (no charge)' : '') : size != null && !same(size, cfg.size) ? shortName(t) + ': ' + sizeWords(cfg, size) : t.name };
+        free: noCharge, covers: cfg.flash ? { what: cfg.flash, n: Math.max(1, Math.round(size || 1)) } : null,
+        name: cfg.free ? t.name + (noCharge ? ' (free)' : '') : size != null && !same(size, cfg.size) ? shortName(t) + ': ' + sizeWords(cfg, size) : t.name };
       jobs.push(job);
-      if (ask && noCost && !why.length) warnings.push('Price needed for ' + shortName(t) + ': type what the ' + cfg.one + ' costs you on its line, or the whole job\'s price on the last line.');
+      if (ask && noPrice && !why.length) warnings.push('Price needed for ' + shortName(t) + ': ' + (cfg.free ? 'type what the third party pays' : 'save both its prices in Company prices, or type the whole job\'s price') + ' on its last line.');
+      else if (ask && noCost && !why.length) warnings.push('Price needed for ' + shortName(t) + ': type what the ' + cfg.one + ' costs you on its line, or the whole job\'s price on the last line.');
       else if (ask) warnings.push('Price needed for ' + shortName(t) + ': your saved price does not cover this job (' + why[why.length - 1] + '). Type the whole job\'s price on its last line.');
       else if (typed != null) warnings.push('Priced manually: ' + job.name);
       if (extras.length) warnings.push(shortName(t) + ': ' + extras.join(', ') + ' is charged on top of the job price.');

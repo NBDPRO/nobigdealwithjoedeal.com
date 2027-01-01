@@ -2,11 +2,13 @@
  * tests/job-prices-more-2026-12-31.test.js — a new skylight and two roof checks at
  * the company's own price for the whole job (J-136, docs/pro/js/repair-prices.js).
  *
- *   1. Switch off, or a price missing: both price as they did.
+ *   1. Switch off: everything prices as it did.
  *   2. New skylight: the job's price plus the company's rate on what the skylight
- *      costs it, on one customer line. No cost typed: it stops and asks.
- *   3. A roof check saved at 0: no charge, no minimum, no crew floor, and it never
- *      takes another job's trip or minimum with it, in any order.
+ *      costs it, on one customer line, cash and insurance. No cost typed, or a price
+ *      missing: it stops and asks, and never goes back to its lines.
+ *   3. A roof check is free with nothing saved and nothing to untick: no minimum, no
+ *      crew floor, and it never takes another job's trip or minimum with it, in any
+ *      order. Only a third party the rep ticks pays, and never on insurance work.
  *   4. A full roof beside a skylight job does not charge that skylight's flashing again.
  *
  * Every dollar figure here is an INVENTED test value, never a real rate.
@@ -27,7 +29,7 @@ const SKY = 'jt_lf_skylight_replace_curb', STORM = 'jt_se_storm_inspection', CER
 const key = (id, slot) => 'jt-' + id.replace(/_/g, '') + '-' + slot;
 const code = (id) => 'JT ' + id.replace(/_/g, '').toUpperCase() + '-9001';
 const BASE = 5050, RATE = 3, PATCH = 'jt_rr_patch_1sq', REFLASH = 'jt_lf_skylight_reflash', CHIM = 'jt_lf_chimney_reflash';
-const ALL_ON = { [key(SKY, 9001)]: BASE, [key(SKY, 9003)]: RATE, [key(STORM, 9001)]: 0, [key(CERT, 9001)]: 0 };
+const ALL_ON = { [key(SKY, 9001)]: BASE, [key(SKY, 9003)]: RATE };
 
 function boot(o) {
   o = Object.assign({ on: true, prices: ALL_ON, costs: {} }, o);
@@ -49,14 +51,21 @@ const W = boot(), GONE = boot({ file: false }), OFF = boot({ on: false }), BARE 
 const ALL = GONE.NBD_JOB_TEMPLATES.map((t) => t.id);
 const sky = (cost, more) => pick(SKY, Object.assign({ 1: { include: true, unitCost: cost } }, more));
 
-// 1. Off, or a price missing.
+const MINE = [SKY].concat(FREE);
+
+// 1. Off.
 [{}, { jobMode: 'insurance' }, { taxOn: true }].forEach((o, n) => {
-  ok('switch off, or nothing saved: every template as before, case ' + n, ALL.every((id) => shape(res(OFF, id, o)) === shape(res(GONE, id, o)) && shape(res(BARE, id, o)) === shape(res(GONE, id, o))));
+  ok('switch off: every template as before, case ' + n, ALL.every((id) => shape(res(OFF, id, o)) === shape(res(GONE, id, o))));
+  ok('nothing saved: every other template as before, case ' + n, ALL.every((id) => MINE.indexOf(id) !== -1 || shape(res(BARE, id, o)) === shape(res(GONE, id, o))));
   ok('on: every other template as before, case ' + n, ALL.every((id) => id === SKY || FREE.indexOf(id) !== -1 || shape(res(W, id, o)) === shape(res(GONE, id, o))));
 });
 [{ [key(SKY, 9001)]: BASE }, { [key(SKY, 9003)]: RATE }, { [key(SKY, 9001)]: BASE, [key(SKY, 9003)]: 0 }, { [key(SKY, 9001)]: 0, [key(SKY, 9003)]: RATE }].forEach((prices, n) => {
-  ok('a new skylight with only one of its two prices: as before, case ' + n, shape(res(boot({ prices }), SKY)) === shape(res(GONE, SKY)));
+  ['cash', 'insurance'].forEach((jobMode) => {
+    const w = boot({ prices }), r = res(w, sky(400), { jobMode });
+    ok('a new skylight with only one of its two prices asks, never the old price, case ' + n + ' ' + jobMode, asks(r) && r.totals.total === 0 && r.warnings.some((x) => /save both its prices in Company prices/.test(x)), [r.totals.total, r.warnings]);
+  });
 });
+ok('nothing saved at all: it asks too', asks(res(BARE, sky(400))));
 ok('0 saved for a repair is no price: as before', shape(res(boot({ prices: { [key(PATCH, 9001)]: 0 } }), PATCH)) === shape(res(GONE, PATCH)));
 ok('the shipped templates are not touched', W.JobTemplates.list().every((t) => t.items.every((i) => !i.unitCost && !i.wholeJob)) && W.JobTemplates.get(SKY).items[1].unitCost === true);
 
@@ -76,8 +85,11 @@ ok('the shipped templates are not touched', W.JobTemplates.list().every((t) => t
   const whole = W.JobTemplates.get(SKY).items.findIndex((i) => i.wholeJob);
   ok('a price typed for the whole job is the price', total(W, pick(SKY, { [whole]: { include: true, unitPriceOverride: 7775 } })) === 7775);
   ok('two skylights stop and ask', asks(res(W, sky(400, { 1: { include: true, qty: 2, unitCost: 400 } }))));
-  ok('unticked, the job is priced by its lines as before', res(W, sky(400, { [whole]: { include: false } })).totals.total === res(GONE, SKY).totals.total);
-  ok('an insurance estimate keeps its own lines', shape(res(W, sky(400), { jobMode: 'insurance' })) === shape(res(GONE, SKY, { jobMode: 'insurance' })));
+  ok('unticking changes nothing: it never goes back to its lines', total(W, sky(400, { [whole]: { include: false } })) === r.totals.total && asks(res(W, pick(SKY, { [whole]: { include: false } }))));
+  const ins = res(W, sky(400), { jobMode: 'insurance' });
+  ok('an insurance estimate carries the same one line at the same price', ins.totals.total === r.totals.total && JSON.stringify(paper(W, sky(400), { jobMode: 'insurance' }).map((x) => [x.code, x.total])) === JSON.stringify([[code(SKY), r.totals.total]]), [ins.totals, paper(W, sky(400), { jobMode: 'insurance' })]);
+  ok('and asks the same way', asks(res(W, SKY, { jobMode: 'insurance' })));
+  ok('the part\'s own line gone from the template: it asks', (() => { const w = boot(), t = JSON.parse(JSON.stringify(GONE.JobTemplates.get(SKY))); t.items.splice(1, 1); t.items.forEach((i, n) => { i.slot = n ? n + 1 : 0; }); w.JobTemplates.saveCustom(t); return asks(res(w, SKY)); })());
   const saved = boot({ costs: { [key(SKY, 1)]: { materialCost: 250, laborCost: 0 } } });
   ok('the company\'s saved cost is used until the rep types one', total(saved, SKY) === up25(BASE + RATE * 250) && total(saved, sky(400)) === up25(BASE + RATE * 400), total(saved, SKY));
   ok('a big house and a minimum change nothing', total(W, sky(400), { measurements: { rawSqft: 6400, pitch: 10, stories: 2 }, minJobCharge: 90000 }) === r.totals.total);
@@ -88,22 +100,28 @@ ok('the shipped templates are not touched', W.JobTemplates.list().every((t) => t
   ok('a template saved from the editor keeps only its own lines', t.items.every((i) => !i.unitCost && !i.wholeJob));
 }
 
-// 3. Roof checks at no charge.
+// 3. Roof checks, free.
 FREE.forEach((id) => {
   [{}, { jobMode: 'insurance' }, { taxOn: true }, { minJobCharge: 9000 }].forEach((o, n) => {
     const r = res(W, id, o);
     ok(id + ': no charge, case ' + n, r.totals.total === 0 && r.totals.subtotal === 0 && r.totals.tax === 0 && !r.totals.minJobApplied && !asks(r) && !r.warnings.length, [r.totals.total, r.warnings]);
   });
   const rows = paper(W, id);
-  ok(id + ': one line that says no charge', rows.length === 1 && / \(no charge\)$/.test(rows[0].desc) && rows[0].total === 0, rows);
+  ok(id + ': one line that says free', rows.length === 1 && / \(free\)$/.test(rows[0].desc) && rows[0].total === 0, rows);
   const items = W.JobTemplates.get(id).items, whole = items.findIndex((i) => i.wholeJob), hr = items.findIndex((i) => i.code === 'LAB DTL-HR'), photo = items.findIndex((i) => i.code === 'LAB PHOTO');
   ok(id + ': more hours or a part taken off is still no charge', total(W, pick(id, { [hr]: { include: true, qty: 5 }, [photo]: { include: false } })) === 0);
-  const typed = res(W, pick(id, { [whole]: { include: true, unitPriceOverride: 875 } }));
-  ok(id + ': a price typed on it is the price, and it no longer says no charge', typed.totals.total === 875 && !/no charge/.test(JSON.stringify(typed.lines)), typed.totals.total);
-  ok(id + ': a price typed on one of its lines asks', asks(res(W, pick(id, { [hr]: { include: true, unitPriceOverride: 90 } }))));
-  ok(id + ': unticked, it is priced by its lines as before', total(W, pick(id, { [whole]: { include: false } })) === total(GONE, id));
-  const paidFor = boot({ prices: { [key(id, 9001)]: 875 } });
-  ok(id + ': a company that saved a price charges it', total(paidFor, id) === 875 && !/no charge/.test(JSON.stringify(res(paidFor, id).lines)));
+  const paidFor = boot({ prices: { [key(id, 9001)]: 875 } }), zero = boot({ prices: { [key(id, 9001)]: 0 } });
+  ok(id + ': free whatever is saved, 0 or a price', total(zero, id) === 0 && total(paidFor, id) === 0 && !res(paidFor, id).warnings.length);
+  ok(id + ': unticking its last line never brings the lines\' prices back', [W, paidFor].every((w) => total(w, pick(id, { [whole]: { include: false } })) === 0));
+  [{ [whole]: { include: true, unitPriceOverride: 875 } }, { [hr]: { include: true, unitPriceOverride: 90 } }].forEach((ch, n) => {
+    const r = res(W, pick(id, ch));
+    ok(id + ': a price typed without saying who pays stays free and says so, case ' + n, r.totals.total === 0 && !asks(r) && r.warnings.some((x) => /stays free.*third party/.test(x)), [r.totals.total, r.warnings]);
+  });
+  const third = (more) => pick(id, { [whole]: Object.assign({ include: true, thirdParty: true }, more) });
+  ok(id + ': a third party pays the typed price, or the saved one, and the line no longer says free', [res(W, third({ unitPriceOverride: 875 })), res(paidFor, third())].every((r) => r.totals.total === 875 && !/\(free\)/.test(JSON.stringify(r.lines))) && total(paidFor, third({ unitPriceOverride: 925 })) === 925);
+  ok(id + ': a third party and no price: it asks', asks(res(W, third())) && asks(res(zero, third())));
+  const ins = res(paidFor, third({ unitPriceOverride: 875 }), { jobMode: 'insurance' });
+  ok(id + ': never charged on an insurance estimate', ins.totals.total === 0 && ins.warnings.some((x) => /stays free on an insurance estimate/.test(x)) && !/investor|third party/i.test(JSON.stringify(paper(paidFor, third(), { jobMode: 'insurance' }))), ins.warnings);
 
   // Beside another job it adds nothing and takes nothing, whichever is picked first.
   const bad = [];
@@ -116,9 +134,17 @@ FREE.forEach((id) => {
   });
   ok(id + ': beside any other template, the other job\'s total and minimum stand', !bad.length, [bad.length, bad.slice(0, 4)]);
 });
-ok('both checks together: no charge', total(W, FREE) === 0);
+ok('both checks together: free', total(W, FREE) === 0);
+{
+  // The home-sale check promises a photo report, not a letter, on everything new made while the switch is on.
+  const t = W.JobTemplates.get(CERT), doc = JSON.stringify(W.JobTemplates.buildEstimatePayload(res(W, CERT), { name: 'ZZ Test' })), words = JSON.stringify([t.name, t.description, t.scopeNotes, t.items]);
+  ok('the home-sale check is sold as a written photo report', t.name === 'Real Estate Roof Check & Written Photo Report' && /free written photo report/.test(t.description) && paper(W, CERT)[0].desc === t.name + ' (free)', paper(W, CERT));
+  ok('nothing in it promises a letter or a remaining life', !/letter|signed|remaining-life/i.test(words + doc), (words + doc).match(/.{30}(letter|signed|remaining-life).{20}/i));
+  ok('same template, same lines underneath, and the old words with the switch off', t.id === CERT && t.items.filter((i) => !i.wholeJob).length === OFF.JobTemplates.get(CERT).items.length && OFF.JobTemplates.get(CERT).name === GONE.JobTemplates.get(CERT).name);
+}
 {
   const RP = boot({ prices: Object.assign({ [key(PATCH, 9001)]: 5325 }, ALL_ON) });
+  ok('a new skylight beside a whole-job repair: both prices, either order', [[sky(400), PATCH], [PATCH, sky(400)]].every((s) => total(RP, s) === 5325 + up25(BASE + RATE * 400)));
   ok('beside a whole-job repair: the repair\'s price', [[STORM, PATCH], [PATCH, STORM]].every((s) => total(RP, s) === 5325));
   const hc = (s) => res(RP, s).lines.filter((l) => l.code === 'LAB MOB').length;
   ok('and the trip is there once', hc([STORM, PATCH]) === 1 && hc([PATCH, STORM]) === 1);
@@ -163,6 +189,16 @@ ok('both checks together: no charge', total(W, FREE) === 0);
   ok('build screen: the typed cost prices the job', UI._resolved().totals.total === up25(BASE + RATE * 400), UI._resolved().totals.total);
   w.input({ dataset: { jtAction: 'item-cost', tid: SKY, idx: '1' }, value: '' });
   ok('build screen: cleared, it asks again', asks(UI._resolved()));
+  const v = boot(), VI = v.JobTemplatesUI, k = String(v.JobTemplates.get(STORM).items.findIndex((i) => i.wholeJob));
+  v.input({ dataset: { jtAction: 'toggle-select', id: STORM }, checked: true });
+  VI.openPreconfirm();
+  ok('build screen: a roof check opens free', VI._resolved().totals.total === 0 && !asks(VI._resolved()));
+  v.input({ dataset: { jtAction: 'item-price', tid: STORM, idx: k }, value: '875' });
+  ok('build screen: a typed price alone charges nobody', VI._resolved().totals.total === 0);
+  v.input({ dataset: { jtAction: 'item-third-party', tid: STORM, idx: k }, checked: true });
+  ok('build screen: ticked as a third party, it charges that price', VI._resolved().totals.total === 875);
+  v.input({ dataset: { jtAction: 'item-third-party', tid: STORM, idx: k }, checked: false });
+  ok('build screen: unticked, free again', VI._resolved().totals.total === 0);
 }
 
 // The estimate builder, the build screen and Company prices.

@@ -268,6 +268,17 @@ const w = boot(true);
     const b = list(none2, own(none2));
     ok('upgrades: a guard with no price of its own asks for one, never the old price', !b.alurex && TWO.every((i) => b[i].state === 'needs_price' && b[i].unitCents === null) && none2.JobTemplates.applyUpgrades(none2.JobTemplates.buildEstimatePayload(own(none2), {}), own(none2), { picks: ['alurex_trex'] }).errors.length > 0, b);
     ok('upgrades: a hired crew\'s job keeps the guards on its own lines only', TWO.concat('alurex').every((i) => !list(on2, go(on2, entry(on2, K5), at(150, 1)))[i]));
+    {
+      // The same rule where the pick is saved, and on a deal page (docs/pro/js/deal-choices.js). Our own crew's job still takes them.
+      const HIRED = TWO.concat('alurex', 'downspout_3x4_step_up'), DEAL = require('../docs/pro/js/deal-choices.js'), U2 = on2.NBDUpgrades;
+      const h = go(on2, entry(on2, K5), at(150, 1)), hp = on2.JobTemplates.buildEstimatePayload(h, { name: 'ZZ Test' });
+      const mp = pay, deal = (e) => DEAL.libraryOffers(JSON.parse(JSON.stringify(e)), U2).map((o) => o.id);
+      ok('upgrades: a hired job refuses a guard at the save too, and its price stays', HIRED.every((id) => { const x = on2.JobTemplates.applyUpgrades(hp, h, { picks: [id], quantities: { [id]: 150 } }); return x.errors.length > 0 && x.payload === hp; }));
+      ok('upgrades: a hired job offers none of them on a deal page', !deal(hp).some((id) => HIRED.indexOf(id) !== -1), deal(hp));
+      ok('upgrades: and none can be priced there', HIRED.every((id) => DEAL.libraryAddOn(JSON.parse(JSON.stringify(hp)), { id, qty: 150 }, 150, U2) === null));
+      ok('upgrades: our own crew\'s job still offers both on a deal page', TWO.every((id) => deal(mp).indexOf(id) !== -1 && DEAL.libraryAddOn(JSON.parse(JSON.stringify(mp)), { id, qty: 150 }, 150, U2).cents > 0), deal(mp));
+      ok('upgrades: a hired job beside our own keeps them off', !deal({ sourceTemplates: [K5], rows: (mp.rows || []).concat(hp.rows) }).some((id) => HIRED.indexOf(id) !== -1));
+    }
     ok('upgrades: existing gutters keep the guard made for them', list(on2, go(on2, CLEAN)).alurex.unitCents === list(off2, go(off2, CLEAN)).alurex.unitCents && TWO.every((i) => !list(on2, go(on2, CLEAN))[i]));
     ok('upgrades: switch off, the list is as it was', JSON.stringify(list(off2, go(off2, { templateId: K5 }))) === (() => { const g = boot(false); U(g); delete g.NBDGutterSubPlus; return JSON.stringify(list(g, go(g, { templateId: K5 }))); })() && !!list(off2, go(off2, { templateId: K5 })).alurex);
     on2._companyProfile = { pricing: Object.assign({}, OLD, { upgradePrices: { alurex: { cents: 700, enabled: true, installerName: 'Acme Gutter Co' } } }) };
