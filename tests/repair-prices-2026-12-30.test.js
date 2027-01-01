@@ -56,13 +56,15 @@ const line = (w, id, code) => w.JobTemplates.get(id).items.findIndex((i) => code
 const shape = (r) => JSON.stringify([r.totals, r.minJobCharge, r.warnings, r.printed]);
 
 const W = boot(), OFF = boot({ on: false }), GONE = boot({ file: false }), BARE = boot({ prices: {} });
-const ALL = OFF.NBD_JOB_TEMPLATES.map((t) => t.id);
+const EVERY = OFF.NBD_JOB_TEMPLATES.map((t) => t.id);
+// A new skylight and the two roof checks act on their own rules while the switch is on: job-prices-more-2026-12-31.test.js.
+const ALL = EVERY.filter((id) => ['jt_lf_skylight_replace_curb', 'jt_se_storm_inspection', 'jt_mt_roof_certification'].indexOf(id) === -1);
 
 // 1. Off, or nothing saved: as before, for every template.
 {
   const opts = [{}, { jobMode: 'insurance' }, { measurements: { rawSqft: 3400, stories: 2, pitch: 9 }, measTyped: { eaveLf: 210, ridgeLf: 55 } }, { taxOn: true }];
   opts.forEach((o, n) => {
-    const bad = ALL.filter((id) => shape(res(OFF, id, o)) !== shape(res(GONE, id, o)));
+    const bad = EVERY.filter((id) => shape(res(OFF, id, o)) !== shape(res(GONE, id, o)));
     ok('switch off: every template as before, case ' + n, !bad.length, bad);
     const bad2 = ALL.filter((id) => shape(res(BARE, id, o)) !== shape(res(GONE, id, o)));
     ok('on, no price saved: every template as before, case ' + n, !bad2.length, bad2);
@@ -279,7 +281,7 @@ IDS.forEach((id) => {
     return first !== PRICE[id] || T.effectiveEstimate().subtotal !== PRICE[id];
   });
   ok('a saved estimate reopened and edited in the builder keeps its price', !moved.length, moved);
-  ok('builder off: the same lines as before', ALL.every((id) => JSON.stringify(into(OFF, id)) === JSON.stringify(into(GONE, id))));
+  ok('builder off: the same lines as before', EVERY.every((id) => JSON.stringify(into(OFF, id)) === JSON.stringify(into(GONE, id))));
   const mix = into(W, ['jt_rr_pipe_boot_1', 'jt_lf_step_flashing_20lf']).map((e) => e.code);
   ok('builder: the trip inside the job price is not added again', mix.indexOf('LAB MOB') === -1 && mix.indexOf('LAB CLN-M') === -1 && mix.indexOf(slug('jt_rr_pipe_boot_1', 9001)) !== -1, mix);
 
@@ -289,12 +291,12 @@ IDS.forEach((id) => {
   ok('the edited template still sells at its price', total(w, 'jt_rr_patch_1sq') === PRICE.jt_rr_patch_1sq);
 
   // Company prices: a box for each, only with the switch on.
-  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-900[12]$/.test(l.key)); };   // eslint-disable-line no-new-func
+  const boxes = (win) => { new Function('window', 'document', CP_SRC)(win, win.document); return win.NBDCompanyPrices.linesFrom(win.JobTemplates.list()).filter((l) => /-900[12]$/.test(l.key) && IDS.some((id) => l.key.indexOf(key(id, 900)) === 0)); };   // eslint-disable-line no-new-func
   const on = boxes(boot());
   ok('Company prices has a box for the job and one for each extra, on each of the twelve', on.length === 24 && IDS.every((id) => [9001, 9002].every((n) => on.some((l) => l.key === key(id, n) && l.preset === null))), on.length);
   ok('and none with the switch off', boxes(boot({ on: false })).length === 0);
 }
-ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/900[12]|size: 320|\b240\b|0\.005|\b100\b/g, '')));
+ok('no price ships in the file', !/\$\s*\d|\b\d{3,}\b/.test(RP_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/900[123]|size: 320|\b240\b|0\.005|\b100\b/g, '')));
 
 console.log('\nrepair-prices: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

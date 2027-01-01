@@ -95,6 +95,19 @@
   }
   function handles(tpl) { return !!(tpl && tpl.gutterSubPlus && Number(tpl.gutterSubPlus.per) > 0); }
 
+  // The same two guards for the Upgrades list, on new gutters the company's own crew hangs
+  // (upgrade-pricing.js). They take the place of the one-price Alu-Rex guard there, at the
+  // company's own prices for them. null with the switch off; no price saved = no price here.
+  var UPGRADE = { trex: ['alurex_trex', 'UPG LG-TRX'], doublePro: ['alurex_double_pro', 'UPG LG-DBP'] };
+  function guardUpgrades() {
+    if (!flagOn()) return null;
+    var sell = book().sell || {};
+    return Object.keys(UPGRADE).map(function (k) {
+      var v = num(sell[GUARD[k].line]);
+      return { id: UPGRADE[k][0], code: UPGRADE[k][1], name: GUARD[k].name, warranty: GUARD[k].warranty, cents: v > 0 ? Math.round(v * 100) : null };
+    });
+  }
+
   // ── the template as the build screen shows it while the switch is on ─────
   // The shipped template is never changed: a copy gets both sizes, a downspout
   // count, elbows and the two guards, added after its own lines so every price
@@ -412,7 +425,7 @@
     });
   }
 
-  var api = { FLAG: FLAG, JOB_CODE: JOB_CODE, MIN_CODE: MIN_CODE, ASK_CODE: ASK_CODE, WHO: WHO, minimumLine: minimumLine, bare: bare, forBuilder: forBuilder, SLOT: SLOT, GUARD: GUARD, RULES: RULES, on: flagOn, handles: handles, dress: dress, undress: undress,
+  var api = { FLAG: FLAG, JOB_CODE: JOB_CODE, MIN_CODE: MIN_CODE, ASK_CODE: ASK_CODE, WHO: WHO, minimumLine: minimumLine, bare: bare, forBuilder: forBuilder, SLOT: SLOT, GUARD: GUARD, guardUpgrades: guardUpgrades, RULES: RULES, on: flagOn, handles: handles, dress: dress, undress: undress,
     quantities: quantities, plan: plan, sizeWords: sizeWords, quickQty: quickQty, withPicks: withPicks };
   if (root) root.NBDGutterSubPlus = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

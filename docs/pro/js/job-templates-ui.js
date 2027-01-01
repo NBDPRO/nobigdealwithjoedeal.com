@@ -773,7 +773,9 @@
             qty: (c.qty === null || c.qty === undefined || c.qty === '' || (its[i] && its[i].follows && !c.qtyTyped)) ? null : Number(c.qty),
             brandCode: c.brandCode || null,
             unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride),
-            flatPrice: c.flatPrice == null ? null : c.flatPrice
+            flatPrice: c.flatPrice == null ? null : c.flatPrice,
+            ...(its[i] && its[i].unitCost && Number(c.unitCost) > 0 ? { unitCost: Number(c.unitCost) } : {}),
+            ...(its[i] && its[i].thirdParty && c.thirdParty === true ? { thirdParty: true } : {})
           };
         })
       };
@@ -2034,7 +2036,8 @@
   }
 
   function renderItemRow(tid, it, choice, idx) {
-    var incl = choice.included !== false;
+    // A free roof check and a new skylight are always sold as their last line (repair-prices.js).
+    var incl = it.locked === true || choice.included !== false;
     var unit = itemUnit(it, choice);
     // The picked line's own name, not the template default's.
     var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
@@ -2063,7 +2066,7 @@
     }
 
     return '<div class="jt-row' + (it.optional ? ' jt-extra' : '') + (incl ? '' : ' off') + '">' +
-      '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + ' aria-label="Include ' + esc(name) + '">' +
+      '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + (it.locked ? ' disabled' : '') + ' aria-label="Include ' + esc(name) + '">' +
       '<div class="jt-row-main">' +
         '<div class="jt-row-name">' + esc(name) +
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
@@ -2071,6 +2074,7 @@
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
         (note ? '<div class="jt-row-desc" data-jt-follow="' + esc(tid) + '|' + idx + '">📐 ' + esc(note) + '</div>' : '') +
         (ventNote ? '<div class="jt-row-desc">' + esc(ventNote) + '</div>' : '') +
+        (it.thirdParty ? '<label class="jt-row-desc"><input type="checkbox" data-jt-action="item-third-party" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (choice.thirdParty === true ? ' checked' : '') + '> A third party, such as an investor, is paying for this check</label>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
       '<div class="jt-row-ctrls">' +
@@ -2078,6 +2082,10 @@
           '<input type="number" step="any" min="0" class="jt-in jt-in-qty" placeholder="auto" data-jt-action="item-qty" data-tid="' + esc(tid) + '" data-idx="' + idx + '" value="' + esc(qtyVal) + '">' +
         '</div>' +
         '<span class="jt-unit">' + esc(unit) + '</span>' +
+        // What the part costs the company (repair-prices.js): a new skylight's price is worked out from it.
+        (it.unitCost ? '<div><span class="jt-mini-lbl">Your cost $</span>' +
+          '<input type="number" step="any" min="0" class="jt-in jt-in-price" placeholder="type it" data-jt-action="item-cost" data-tid="' + esc(tid) + '" data-idx="' + idx + '" value="' + esc(choice.unitCost == null ? '' : choice.unitCost) + '" aria-label="What ' + esc(name) + ' costs you">' +
+        '</div>' : '') +
         '<div><span class="jt-mini-lbl">$ / unit</span>' +
           '<input type="number" step="any" min="0" class="jt-in jt-in-price" placeholder="auto" data-jt-action="item-price" data-tid="' + esc(tid) + '" data-idx="' + idx + '" value="' + esc(priceVal) + '">' +
         '</div>' +
@@ -4592,6 +4600,12 @@
         scheduleResolve();
       } else if (action === 'item-price') {
         ch.unitPriceOverride = (el.value === '') ? null : num(el.value);
+        scheduleResolve();
+      } else if (action === 'item-third-party') {
+        ch.thirdParty = !!el.checked;
+        scheduleResolve();
+      } else if (action === 'item-cost') {
+        ch.unitCost = (el.value === '') ? null : num(el.value);
         scheduleResolve();
       } else if (action === 'item-brand') {
         var RSb = roofSys(), was = ch.brandCode;

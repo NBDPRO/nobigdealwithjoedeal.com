@@ -70,7 +70,7 @@ function cleanAddOn(raw) {
     detail: text(a.detail, 240) || null,
     installer: text(a.installer, 160) || null,
     notCovered: text(a.notCovered, 240) || null,
-    warranty: text(a.warranty, 240) || null,
+    warranty: text(a.warranty, 800) || null,   // whole: a maker's limits come at the end of its words (Alu-Rex T-Rex)
     group: typeof a.group === 'string' && ID_RE.test(a.group) ? a.group : null,
   };
 }

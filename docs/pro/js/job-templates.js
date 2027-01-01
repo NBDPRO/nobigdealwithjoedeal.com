@@ -1180,7 +1180,8 @@
     if (!R || !R.on()) return null;
     const m = opts.measurements || {}, tpl = id => (opts.draftTemplate && opts.draftTemplate.id === id ? opts.draftTemplate : get(id));
     return R.plan(picks, {
-      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: t => jobPrice(t), more: t => jobPrice(t, R.MORE), step: Number(shopLineItemSettings().roundTo) || 25, packaged: perSqPriced,
+      cash: (opts.jobMode || 'cash') === 'cash', stories: Number(m.stories) || 1, tpl, price: t => jobPrice(t), more: t => jobPrice(t, R.MORE), rate: t => jobPrice(t, R.RATE),
+      cost: (t, i) => customLineItem(t.items[i].custom, t.id, itemSlot(t.items[i], i)).materialCost, step: Number(shopLineItemSettings().roundTo) || 25, packaged: perSqPriced,
       choice: (p, i) => itemChoice(p.itemChoices, i),
       included: (t, i, ch) => lineIncluded(t, t.items[i], ch),
       starts: (t, i) => startsIncluded(t, t.items[i]),
@@ -1400,7 +1401,7 @@
     // costs: no crew of the company's goes out for it (J-133).
     const hired = resolved.gutterSubPlus || { templates: [], costCents: 0 };
     const tpls = (Array.isArray(tplsIn) ? tplsIn : ((resolved.sourceTemplates || []).map(get).filter(Boolean)))
-      .filter(tp => hired.templates.indexOf(tp.id) === -1);
+      .filter(tp => hired.templates.indexOf(tp.id) === -1 && (resolved.noCharge || []).indexOf(tp.id) === -1);
     if (!tpls.length) return off;
     let crew = 1, days = 0, short = true;
     tpls.forEach(tp => {
@@ -1482,6 +1483,7 @@
   function flatPrice(line, choice) {
     const v = choice ? retailOrNull(choice.flatPrice) : null;
     if (v == null) return;
+    if (choice.inRepair && Number(choice.unitCost) > 0) line.materialCost = Number(choice.unitCost);   // what the rep typed the part costs
     line.fixedRetail = v;
     line.costUnset = false;
     if (choice.inRepair) line.inRepair = choice.inRepair;
@@ -1660,7 +1662,7 @@
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
       const acts = subPlus ? subPlus.at[pickNo] : null;
-      const tplMin = acts && acts.noMin ? NaN : templateMin(tpl);
+      const tplMin = (acts && acts.noMin) || (repairs && repairs.free[pickNo]) ? NaN : templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
@@ -1873,7 +1875,7 @@
     // measurements. The rest of the scope rides inside it.
     let perSq = null, garageSq = null;
     if (perSqTier) {
-      const m = measurements;
+      const m = repairs ? repairs.roof(measurements) : measurements;
       // The waste factor typed on the estimate prices the package when it is
       // above the pitch's own (Joe, 2026-12-21, J-052); never below it.
       const eng = perSqEngine();
@@ -1933,6 +1935,8 @@
       warrantyParts: warranty.parts,
       // The permit question applies (a permit line, or a roof package that carries one), and its answer.
       permitAsk: permitAsk || !!perSq,
+      // Jobs at no charge (repair-prices.js): the crew day-rate floor counts no crew for them.
+      ...(repairs && Object.keys(repairs.free).length ? { noCharge: Object.keys(repairs.free).map(n => repairs.free[n]) } : {}),
       permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
@@ -2245,7 +2249,7 @@
     const offers = U.offeredFor(ctx.templateIds, ctx, tenantUpgradeSettings().overrides);
     // A full gutter job picks its size and its Alu-Rex guard on its own lines, at their own prices.
     const own = resolved.gutterSubPlus && resolved.gutterSubPlus.templates.length;
-    return own ? offers.filter(o => o.id !== 'alurex' && o.id !== 'downspout_3x4_step_up') : offers;
+    return own ? offers.filter(o => !/^alurex/.test(o.id) && o.id !== 'downspout_3x4_step_up') : offers;
   }
 
   function upgradePickList(up) {
@@ -2543,7 +2547,7 @@
 
     const usedIds = [];
     const GSP = window.NBDGutterSubPlus, subPlusOn = !!GSP && GSP.on() && (opts.jobMode || 'cash') === 'cash';
-    sel.forEach(entry => {
+    sel.forEach((entry, pickNo) => {
       const tpl = get(entry.templateId);
       if (!tpl) return;
       // The builder has no all-in gutter price, so it would sell this job at starter prices.
@@ -2562,7 +2566,7 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = templateMin(tpl);
+      const tplMin = repairs && repairs.free[pickNo] ? NaN : templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }

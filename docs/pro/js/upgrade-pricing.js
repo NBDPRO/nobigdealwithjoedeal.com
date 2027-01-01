@@ -120,6 +120,33 @@
     return null;
   }
 
+  // New gutters, while the company's own prices for the two Alu-Rex guards are on
+  // (gutter-sub-plus.js, 2026-12-31): the T-Rex and the Double Pro take the place of
+  // the one-price Alu-Rex guard. Same installer, same on/off setting; the price and
+  // the warranty words are the ones the full gutter job uses, and a guard with no
+  // price there asks for one, never the old price. Existing gutters keep theirs.
+  function withGuards(L, newGutters) {
+    var G = root && root.NBDGutterSubPlus;
+    var two = newGutters && G && typeof G.guardUpgrades === 'function' ? G.guardUpgrades() : null;
+    if (!two) return L;
+    var items = [];
+    L.items.forEach(function (it) {
+      if (it.id !== 'alurex') { items.push(it); return; }
+      two.forEach(function (g) {
+        items.push(Object.assign({}, it, {
+          id: g.id, code: g.code, from: it.id, name: g.name, variants: null,
+          benefit: it.variants['new'].benefit, warrantyLine: g.warranty, notCovered: null,
+          priceStatus: 'company', retailCents: saneCents(g.cents)
+        }));
+      });
+    });
+    return Object.assign({}, L, { items: items });
+  }
+  function hasNewGutters(L, ids, ctx) {
+    if (typeof ctx.newGutters === 'boolean') return ctx.newGutters;
+    return toIdList(ids).some(function (id) { return hasOwn(L.templates, id) && L.families[L.templates[id]].newGutters; });
+  }
+
   // A family's `offers`/`hide` entries may name a GROUP; expand to its items.
   function expand(L, key) {
     if (hasOwn(L.groups, key)) {
@@ -428,9 +455,18 @@
     return null;
   }
 
+  // A full gutter job hung by a hired crew (gutter-sub-plus.js) picks its size and its Alu-Rex guard
+  // on its own lines, at their own prices. Nothing may sell them a second time: not the build
+  // screen, not a saved pick, not a deal-page add-on.
+  var HIRED_OWN = /^(alurex|downspout_3x4_step_up$)/;
+  function hiredGutters(ctx) {
+    return (Array.isArray(ctx.lines) ? ctx.lines : []).some(function (l) { return /^JT GUTTER-(JOB|ASK)/.test(lineCode(l)); });
+  }
+
   function offeredFor(templateIds, ctx, tenantOverrides) {
     var L = lib();
     ctx = ctx || {};
+    var hired = hiredGutters(ctx);
     var fams = toIdList(templateIds)
       .map(function (id) { return hasOwn(L.templates, id) ? L.families[L.templates[id]] : null; })
       .filter(Boolean);
@@ -438,9 +474,8 @@
 
     var ov = sanitizeOverrides(overridesOf(tenantOverrides));
     var scan = scanLines(ctx);
-    var newGutters = (typeof ctx.newGutters === 'boolean')
-      ? ctx.newGutters
-      : fams.some(function (f) { return f.newGutters; });
+    var newGutters = hasNewGutters(L, templateIds, ctx);
+    L = withGuards(L, newGutters);
     // Every selected family must vouch: the merged measurements come from
     // the LAST template selected, and run lines add up across templates, so
     // one partial-run repair in the mix makes either figure the repaired
@@ -465,7 +500,8 @@
 
     return L.items.filter(function (it) { return offered[it.id] || hidden[it.id]; }).map(function (it) {
       var v = variantOf(it, newGutters);
-      var tenantPrice = hasOwn(ov.prices, it.id) ? ov.prices[it.id] : null;
+      var setting = it.from || it.id;   // whose On/Off and installer it goes by
+      var tenantPrice = it.from ? it.retailCents : hasOwn(ov.prices, it.id) ? ov.prices[it.id] : null;
       var libPrice = (it.priceStatus === 'approved' && Number.isInteger(it.retailCents) && it.retailCents > 0)
         ? it.retailCents : null;
       var unitCents = tenantPrice != null ? tenantPrice : libPrice;
@@ -493,14 +529,15 @@
         certification: it.certification || null,
         // The name saved for THIS item in Settings wins over ctx.tenant: it
         // is the owner's explicit answer to "who installs this one".
-        installerLine: installerLine(it, hasOwn(ov.installers, it.id)
-          ? { certifiedInstallerName: ov.installers[it.id] } : ctx.tenant),
+        installerLine: installerLine(it, hasOwn(ov.installers, setting)
+          ? { certifiedInstallerName: ov.installers[setting] } : ctx.tenant),
         picked: false,
         recommended: false
       };
 
       var hideWhy = block
-        || (ov.disabled[it.id] ? 'Turned off in this company\'s upgrade settings.' : null)
+        || (hired && HIRED_OWN.test(it.id) ? 'The hired gutter crew\'s job picks this on its own lines.' : null)
+        || (ov.disabled[setting] ? 'Turned off in this company\'s upgrade settings.' : null)
         || hidden[it.id]
         || (inScope(it, scan) || (it.group && groupInScope[it.group])
           ? (it.group
@@ -535,7 +572,8 @@
 
       if (unitCents == null) {
         offer.state = 'needs_price';
-        offer.reason = 'No saved price yet. Set one in upgrade prices before offering it.';
+        offer.reason = it.from ? 'No saved price yet. Set one in Company prices, Full gutter jobs, before offering it.'
+          : 'No saved price yet. Set one in upgrade prices before offering it.';
       }
       return offer;
     });
@@ -554,8 +592,8 @@
   function dollars(cents) { return cents / 100; }
 
   function price(picks, ctx, tenantOverrides) {
-    var L = lib();
     ctx = ctx || {};
+    var L = withGuards(lib(), hasNewGutters(lib(), ctx.templateIds, ctx));
     var out = { rows: [], upgradeCents: 0, taxCents: 0, totalCents: 0, taxRate: null, priced: [], errors: [] };
 
     var list = (Array.isArray(picks) ? picks : (picks == null ? [] : [picks])).map(function (p) {
