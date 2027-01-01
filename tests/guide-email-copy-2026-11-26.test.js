@@ -47,7 +47,7 @@ ok('control: six homeowner guides have a PDF slot', pagesWithPdf.length === 6, p
 ok('GUIDES == inject script list == pages with a PDF slot',
   JSON.stringify(G.GUIDE_SLUGS.slice().sort()) === JSON.stringify(pagesWithPdf) && JSON.stringify(scriptSlugs.slice().sort()) === JSON.stringify(pagesWithPdf),
   { logic: G.GUIDE_SLUGS, script: scriptSlugs });
-// 2026-12-22 (J-046): four PDFs are down for a rebuild. A slug is in PDF_DOWN exactly when its PDF is missing.
+// A slug is in PDF_DOWN exactly when its PDF is missing (none since the 2026-12-25 rebuild).
 ok('every guide PDF exists under docs/guides/pdf, except the ones marked down for a rebuild', G.GUIDE_SLUGS.every((s) => fs.existsSync(path.join(ROOT, 'docs/guides/pdf', s + '.pdf')) === !G.PDF_DOWN.has(s)), [...G.PDF_DOWN]);
 ok('the Pro playbook is not offered here', !G.isGuideSlug('nbd-pro-playbook') && !G.isGuideSlug('how-a-roof-works'));
 ok('isGuideSlug refuses prototype keys and junk', !G.isGuideSlug('constructor') && !G.isGuideSlug('__proto__') && !G.isGuideSlug('../x') && !G.isGuideSlug(null));
@@ -129,7 +129,9 @@ function loadEmail(opts) {
   }
   {
     const t = loadEmail();
+    G.PDF_DOWN.add('home-care-warranty-card'); // no guide is down today: mark one to prove the hold still works
     const doc = await t.run({ email: 'a@b.com', guide: 'home-care-warranty-card', source: 'x' });
+    G.PDF_DOWN.delete('home-care-warranty-card');
     ok('a guide whose PDF is down for a rebuild: nothing sent, not claimed, marked held', t.sent.length === 0 && !doc.guideEmailedAt && doc.guideEmailHeld === 'pdf_rebuilding');
   }
   {
