@@ -1472,6 +1472,7 @@
     "render-pdf-brand-mark-square.test.js",
     "rep-email-branded-2026-12-26.test.js",
     "resend-webhook.test.js",
+    "supplier-bills-2026-12-29.test.js",
     "paperwork-filing.test.js",
     "quick-add-lead-shape-2026-11-08.test.js",
     "kanban-filter-unification.test.js",

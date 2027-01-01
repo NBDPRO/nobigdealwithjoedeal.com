@@ -3683,6 +3683,36 @@ async function run() {
     require('firebase/firestore').getDocs(require('firebase/firestore').query(collectionGroup(solo49, 'orders'), require('firebase/firestore').where('userId', '==', 'solo49'))));
   await x49('collection-group read of someone else\'s orders is refused', 'deny',
     require('firebase/firestore').getDocs(require('firebase/firestore').query(collectionGroup(solo49, 'orders'), require('firebase/firestore').where('userId', '==', 'other49'))));
+  // 2026-12-29: supplier bills, order prices, rebates (owner side only) and product nicknames (flag supplierBillCheck).
+  {
+    const F = require('firebase/firestore'), admin49 = env.authenticatedContext('adm49', { role: 'company_admin', companyId: 'co-49' }).firestore();
+    const stamp = (by) => ({ updatedAt: F.serverTimestamp(), updatedBy: by });
+    const PRICE = { leadId: 'lead49', lines: [{ name: 'Shingles', unit: 'bundles', qty: 60, cents: 60000 }] };
+    const CHECK = { lines: [], feeCents: 5000, pairs: { 0: 'none' } };
+    const REB = { name: 'ZZ_QA Spring starter', maker: 'ZZ_QA Maker', qualifies: 'Ten boxes', amountCents: 10000, percentBp: null, starts: '2026-10-01', ends: '2026-12-31', claimBy: '', link: 'https://example.test/rebate', notes: '', claimedOn: '' };
+    for (const [name, col, x] of [['order prices', 'orderPrices', PRICE], ['a bill check', 'billChecks', CHECK], ['a rebate', 'rebates', REB]]) {
+      const at = (db, cid) => doc(db, 'companies/' + cid + '/' + col + '/z1');
+      await x49('a solo owner saves ' + name, 'allow', setDoc(at(solo49, 'solo49'), Object.assign({}, x, stamp('solo49'))));
+      await x49('a company admin saves ' + name, 'allow', setDoc(at(admin49, 'co-49'), Object.assign({}, x, stamp('adm49'))));
+      await x49('...and reads it', 'allow', getDoc(at(admin49, 'co-49')));
+      for (const [who, db, by] of [['a manager', staff49, 'mgr49'], ['a sales_rep', rep49, 'rep49'], ['a viewer', view49, 'view49']]) {
+        await x49(who + ' reads no ' + col, 'deny', getDoc(at(db, 'co-49')));
+        await x49(who + ' writes no ' + col, 'deny', setDoc(at(db, 'co-49'), Object.assign({}, x, stamp(by))));
+      }
+      await x49('another tenant reads no ' + col, 'deny', getDoc(at(other49, 'solo49')));
+      await x49(col + ' with another field is refused', 'deny', setDoc(at(solo49, 'solo49'), Object.assign({ paid: true }, x, stamp('solo49'))));
+      await x49(col + ' stamped as someone else is refused', 'deny', setDoc(at(solo49, 'solo49'), Object.assign({}, x, stamp('other49'))));
+    }
+    const reb = (x) => setDoc(doc(solo49, 'companies/solo49/rebates/z2'), Object.assign({}, REB, stamp('solo49'), x));
+    await x49('a percent rebate, claimed, is saved', 'allow', reb({ amountCents: null, percentBp: 300, claimedOn: '2026-12-20' }));
+    await x49('a rebate link that is not https is refused', 'deny', reb({ link: 'javascript:alert(1)' }));
+    await x49('a rebate day that is not a day is refused', 'deny', reb({ ends: 'soon' }));
+    const NICK = { names: { 'p:starter_1': ['starter'] } }, nick = (db, cid) => doc(db, 'companies/' + cid + '/settings/productNicknames');
+    await x49('a manager saves nicknames', 'allow', setDoc(nick(staff49, 'co-49'), Object.assign({}, NICK, stamp('mgr49'))));
+    await x49('a sales_rep reads them', 'allow', getDoc(nick(rep49, 'co-49')));
+    await x49('...and does not write them', 'deny', setDoc(nick(rep49, 'co-49'), Object.assign({}, NICK, stamp('rep49'))));
+    await x49('another tenant reads no nicknames', 'deny', getDoc(nick(other49, 'co-49')));
+  }
   console.log('  49: ' + s49Pass + ' production-flow checks passed, ' + s49Fail.length + ' failed');
   if (s49Fail.length) {
     throw new Error('49 production flow: ' + s49Fail.length + ' check(s) went the wrong way:\n    ' + s49Fail.join('\n    '));

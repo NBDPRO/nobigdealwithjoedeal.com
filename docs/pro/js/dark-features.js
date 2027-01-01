@@ -94,6 +94,9 @@
  *   tamkoRegistrations  → tamko               (js/tamko-load.js, which fetches js/tamko-registrations.js: days
  *                                              left to register each TAMKO warranty and the year's count,
  *                                              platform company's owner only, J-090, 2026-12-28)
+ *   supplierBillCheck   → supplierbills       (js/supplier-rebates.js: the company's own rebate list on the Expenses
+ *                                              page and a line on Today, 2026-12-29; the customer page loads the bill
+ *                                              check from production.js, product-library.js the nicknames)
  *   shingleColorCheck   → shinglecheck        (js/shingle-color-check.js: "Tomorrow's installs" says whether the
  *                                              shingle wrapper photo is in, 2026-12-28; the customer page
  *                                              loads it from production.js)
@@ -174,6 +177,7 @@
     housewalk: ['js/photo-lists-data.js?v=1', 'js/house-walk.js?v=1', 'js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
+    supplierbills: ['js/supplier-rebates.js?v=1'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],
     estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
@@ -215,6 +219,7 @@
     guidedHouseWalk: 'housewalk',
     quickProposal: 'quickproposal',
     tamkoRegistrations: 'tamko',
+    supplierBillCheck: 'supplierbills',
     shingleColorCheck: 'shinglecheck',
     subCoverage: 'subcoverage',
     estimateRecord: 'estimaterecord',
