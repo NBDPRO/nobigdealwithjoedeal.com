@@ -606,7 +606,8 @@ jobs:
   firestore-rules:
     name: Firestore rules tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Each suite below starts its own emulator, about 13 s: 14.5 min in all on 2026-12-31, and 15 stopped a passing run.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -758,6 +759,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only storage --project nbd-joblockst-test 'node storage-rules.job-lock.test.js'
+      # Photo numbers and the one shared set (2026-12-30, flag photoNumbers): no client hands out, changes or reuses a number. Own file.
+      - name: Run photo-numbers rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-photonum-test 'node firestore-rules.photo-numbers.test.js'
       # Crew login (2026-12-29): role 'crew' reads and writes nothing, in every collection; the same reads by the team still work. Own file.
       - name: Run crew-login rules tests under emulator
         run: |

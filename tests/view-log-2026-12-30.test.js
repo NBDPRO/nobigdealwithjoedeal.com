@@ -82,7 +82,7 @@ async function openReport(token, ua, cookie) {
   ok('a beacon answers 204 and writes no row', (await beacon('portal', PORTAL, ID(1), 'open', 3)) === 204 && rowsOf().length === 0);
   await openReport(PDF); await readPing({ token: PROPOSAL, seconds: 30, visit: ID(9) });
   ok('a PDF link and a proposal write no row either', rowsOf().length === 0);
-  ok('no VIEW_LOG_ENABLED line is in the shipped settings', !/^VIEW_LOG_ENABLED=/m.test(read('functions/.env.nobigdeal-pro')));
+  ok('the shipped settings turn it on with the exact word the server reads', /^VIEW_LOG_ENABLED=true$/m.test(read('functions/.env.nobigdeal-pro')));
 
   console.log('B. what counts, and for how long');
   setUp(); ON();

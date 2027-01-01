@@ -109,6 +109,7 @@ const PAGE = 1000;
 const KNOWN_SUBCOLLECTIONS = [
   'activity', 'ai_drafts', 'documents', 'drawings', 'notes', 'portal_messages',
   'recordings', 'signatures', 'storm_proofs', 'tasks', 'warrantyClaims',
+  'photoPapers', 'photoSets',
 ];
 
 // Top-level collections whose docs name a lead by `leadId` (2026-09-25).

@@ -134,8 +134,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   // mode 'platform' = final: no caller opens the mail or Messages app instead.
   // 2026-12-25: also "[Homeowner Name]", a leftover {token}, and "undefined" /
   // "NaN" where a value was missing. The box it was typed in stays open, with
-  // the blank selected.
-  const BLANK = /\[[A-Za-z][a-z' ]{2,60}\]|\[[^\]\d\n]{0,40}(?:Name|Address|Date|Link)\]/;
+  // the blank selected. 2026-12-30: and "[Your Company]" (J-135 A4).
+  const BLANK = /\[[A-Za-z][a-z' ]{2,60}\]|\[[^\]\d\n]{0,40}(?:Name|Company|Business|Address|City|Town|Phone|Number|Date|Time|Link|Amount|Service)\]|\[(?:Your|YOUR|Insert|INSERT)\b[^\]\n]{0,40}\]/;
   const LEFT = /\$?\{\{?[A-Za-z_][\w. ]{0,40}\}?\}|\bundefined\b|\$?\bNaN\b|\[object Object\]|\bInvalid Date\b/;
   function _say(msg, kind) { if (window.showToast) window.showToast(msg, kind); }
   // A final no: the rep is told, and no caller opens another app instead.
