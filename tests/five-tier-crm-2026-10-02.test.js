@@ -53,9 +53,9 @@ ok('TIER_ORDER is the five, cheapest first', C.TIER_ORDER.join() === TIERS.join(
 ok('labels: Economy / Standard / Preferred / Elite / Beyond', TIERS.map(C.tierLabel).join() === 'Economy,Standard,Preferred,Elite,Beyond');
 ok('catalog pricing column: economy → good, beyond → best, others unchanged', C.productTier('economy') === 'good' && C.productTier('beyond') === 'best' && C.productTier('better') === 'better');
 const eco = C.tierWarrantyText('economy');
-ok('Economy warranty: 1-year labor + manufacturer limited, NO system warranty, never "lifetime"',
-  /1-year written workmanship/.test(eco) && /limited warranty/.test(eco) && /no system warranty/i.test(eco) && !/lifetime/i.test(eco), eco);
-ok('Economy blurb says 1-year labor', /^1-year labor warranty/.test(C.tierWarrantyBlurb('economy')), C.tierWarrantyBlurb('economy'));
+ok('Economy warranty: 2-year labor + manufacturer limited, NO system warranty, never "lifetime"',
+  /2-year written workmanship/.test(eco) && /limited warranty/.test(eco) && /no system warranty/i.test(eco) && !/lifetime/i.test(eco), eco);
+ok('Economy blurb says 2-year labor', /^2-year labor warranty/.test(C.tierWarrantyBlurb('economy')), C.tierWarrantyBlurb('economy'));
 const bey = C.tierWarrantyText('beyond');
 ok('Beyond warranty: Elite terms + TAMKO HailGuard hail warranty', /fully transferable/.test(bey) && /annual courtesy inspection/.test(bey) && /HailGuard hail warranty/.test(bey), bey);
 // Jo, 2026-10-06 (final): written labor years by package — never "lifetime".
@@ -163,7 +163,7 @@ ok('estimate-rows labels all five, both copies identical', /economy: 'Economy'/.
     const html5 = CB.generatePageHTML({ id: 'd1', customerName: 'Pat', address: '1 Test St, Milford OH', tiers: { economy: t(9000), good: t(11000), better: t(13000), best: t(15000), beyond: t(17000) } });
     const order = [...html5.matchAll(/data-deal-tier="(\w+)"/g)].map((m) => m[1]).join();
     ok('the deal page shows all five priced tiers, cheapest first', order === TIERS.join(), order);
-    ok('...with Beyond described as TAMKO HailGuard and Economy as 1-year labor', /TAMKO HailGuard/.test(html5) && /1-year written workmanship \(labor\) warranty/.test(html5));
+    ok('...with Beyond described as TAMKO HailGuard and Economy as 2-year labor', /TAMKO HailGuard/.test(html5) && /2-year written workmanship \(labor\) warranty/.test(html5));
     const html3 = CB.generatePageHTML({ id: 'd2', customerName: 'Pat', address: '1 Test St, Milford OH', tiers: { good: t(11000), better: t(13000), best: t(15000) } });
     ok('an older three-tier deal renders exactly its three', [...html3.matchAll(/data-deal-tier="(\w+)"/g)].map((m) => m[1]).join() === 'good,better,best');
     const html0 = CB.generatePageHTML({ id: 'd3', customerName: 'Pat', address: '1 Test St, Milford OH', tiers: { good: t(11000), better: t(0), best: t(15000) } });

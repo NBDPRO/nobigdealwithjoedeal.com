@@ -61,7 +61,7 @@ const PLEDGE = "NBD Pledge: for as long as you own the home, we'll come back and
 const CERT = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
 const CERT_JOB = 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.';
 const EST = 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.';
-const YEARS = { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
+const YEARS = { economy: 2, good: 5, better: 10, best: 20, beyond: 20 };
 const CERT_TIER = { economy: 'economy', good: 'standard', better: 'preferred', best: 'elite', beyond: 'beyond' };
 const TIERS = Object.keys(YEARS);
 const OWNER_UID = '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -94,7 +94,7 @@ const LL = (t) => (typeof CFG.laborWarrantyLine === 'function' ? CFG.laborWarran
 section('A. the one constant + the one tier→years map (estimate-config.js)');
 ok('PLEDGE_PROMISE is Jo\'s exact wording', CFG.PLEDGE_PROMISE === PLEDGE, CFG.PLEDGE_PROMISE);
 ok('ESTIMATE_WARRANTY is Joe\'s Dec 25 2026 sentence, word for word', CFG.ESTIMATE_WARRANTY === EST, CFG.ESTIMATE_WARRANTY);
-ok('TIER_LABOR_YEARS: Economy 1, Standard 5, Preferred 10, Elite 20, Beyond 20', JSON.stringify(CFG.TIER_LABOR_YEARS) === JSON.stringify(YEARS), JSON.stringify(CFG.TIER_LABOR_YEARS));
+ok('TIER_LABOR_YEARS: Economy 2 (Joe, 2026-12-29; it was 1), Standard 5, Preferred 10, Elite 20, Beyond 20', JSON.stringify(CFG.TIER_LABOR_YEARS) === JSON.stringify(YEARS), JSON.stringify(CFG.TIER_LABOR_YEARS));
 ok('TIER_DISPLAY workmanshipYears restates the same map on every tier', TIERS.every((t) => CFG.TIER_DISPLAY[t].warranty.workmanshipYears === YEARS[t]));
 for (const t of TIERS) {
   const s = CFG.tierWarrantyText(t);
@@ -113,9 +113,9 @@ section('B. every copy matches the one constant / map (pages that never load the
   const pf = (/var PLEDGE_FALLBACK = '((?:[^'\\]|\\.)*)'/.exec(tr) || [])[1];
   ok('tenant-rules.js PLEDGE_FALLBACK === PLEDGE_PROMISE', pf && pf.replace(/\\'/g, "'") === PLEDGE, pf);
   const wc = strip(read('docs/pro/js/warranty-cert.js'));
-  ok('warranty-cert.js labor-years fallback === TIER_LABOR_YEARS', wc.indexOf('|| { economy: 1, good: 5, better: 10, best: 20, beyond: 20 }') !== -1);
+  ok('warranty-cert.js labor-years fallback === TIER_LABOR_YEARS', wc.indexOf('|| { economy: 2, good: 5, better: 10, best: 20, beyond: 20 }') !== -1);
   const dg = strip(read('docs/pro/js/document-generator.js'));
-  ok('document-generator.js years fallback === TIER_LABOR_YEARS', dg.indexOf("({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier]") !== -1);
+  ok('document-generator.js years fallback === TIER_LABOR_YEARS', dg.indexOf("({ economy: 2, good: 5, better: 10, best: 20, beyond: 20 })[tier]") !== -1);
   const dgt = strip(read('docs/pro/js/document-generator-templates.js'));
   const fb = (/const _fallbackWarranty = \{([\s\S]*?)\n    \};/.exec(dgt) || [])[1] || '';
   ok('document-generator-templates.js _fallbackWarranty years === TIER_LABOR_YEARS',
@@ -124,9 +124,9 @@ section('B. every copy matches the one constant / map (pages that never load the
   ok('estimate-finalization.js card fallback years === TIER_LABOR_YEARS', TIERS.every((t) => new RegExp(t + ':\\s+\\{ workmanshipYears: ' + YEARS[t] + '\\b').test(fin)));
   const cb = strip(read('docs/pro/js/customer-bootstrap.module.js'));
   ok('customer-bootstrap.module.js certificate fallback years === TIER_LABOR_YEARS',
-    /economy: \{ workmanshipYears: 1, systemWarranty: false \}, good: \{ workmanshipYears: 5 \}, better: \{ workmanshipYears: 10 \},\s+best: \{ workmanshipYears: 20 \}, beyond: \{ workmanshipYears: 20, hailWarranty: true \}/.test(cb));
+    /economy: \{ workmanshipYears: 2, systemWarranty: false \}, good: \{ workmanshipYears: 5 \}, better: \{ workmanshipYears: 10 \},\s+best: \{ workmanshipYears: 20 \}, beyond: \{ workmanshipYears: 20, hailWarranty: true \}/.test(cb));
   const v2 = strip(read('docs/pro/js/estimate-v2-ui.js'));
-  ok('estimate-v2-ui.js tier-list fallback === TIER_LABOR_YEARS', v2.indexOf('|| { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };') !== -1);
+  ok('estimate-v2-ui.js tier-list fallback === TIER_LABOR_YEARS', v2.indexOf('|| { economy: 2, good: 5, better: 10, best: 20, beyond: 20 };') !== -1);
   // The five-sentence fallbacks (pages without the config) equal tierWarrantyText byte for byte.
   const src = (s) => s.split("'").join("\\'");
   for (const rel of ['docs/pro/js/close-board.js', 'docs/pro/js/doc-preflight.js', 'docs/pro/js/document-generator-library.js']) {

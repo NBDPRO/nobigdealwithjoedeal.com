@@ -315,7 +315,7 @@ p:last-child { margin-bottom: 0; }
 .badge.tier-standard  { background: var(--nbd-orange); }
 .badge.tier-preferred { background: #1A3260; }
 .badge.tier-elite     { background: var(--nbd-charcoal); }
-/* Five tiers (2026-10-02): Economy = 1-year labor; Beyond = Elite + HailGuard. */
+/* Five tiers (2026-10-02): Economy = 2-year labor; Beyond = Elite + HailGuard. */
 .badge.tier-economy   { background: #57534e; }
 .badge.tier-beyond    { background: #5b21b6; }
 .badge.status-paid    { background: var(--nbd-green); }

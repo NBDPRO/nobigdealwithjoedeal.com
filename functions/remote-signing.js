@@ -1795,6 +1795,8 @@ exports.countersignDocument = onCall(
       logger.error('[countersignDocument] row write failed', { leadId, docId, err: e.message });
       throw new HttpsError('unavailable', 'Your signature is on the document, but its record was not finished. Open it and sign once more to finish it.');
     }
+    // The company's signature is what puts a change order into effect (economy-term.js). Never throws.
+    if (meta.type === 'change_order') await require('./economy-term').applyTermChange(db, { leadId, docId }, { logger });
     logger.info('[countersignDocument] signed', { leadId, docId });
     // Both sides have signed: the change order is in effect, so it goes on the job (flag estimateRecord).
     if (meta.type === 'change_order') await require('./change-order-signed').fileSignedChangeOrder(db, { leadId, docId, html: before, atMs: record.signedAtMs }, { logger });

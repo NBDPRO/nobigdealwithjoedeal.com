@@ -355,6 +355,7 @@ async function handleInPersonSignature(db, auth, data, deps) {
       if (!dec.satisfied) await refuse(dec.message);
     }
   }
+  if (docMeta.type === 'change_order') await require('./economy-term').applyTermChange(db, { leadId, docId }, deps);
   if (String(docMeta.type || '') !== 'contract') return { ok: true, skipped: 'not_a_contract' };
 
   const recordJobEvent = (deps && deps.recordJobEvent) || require('./job-spine').recordJobEvent;

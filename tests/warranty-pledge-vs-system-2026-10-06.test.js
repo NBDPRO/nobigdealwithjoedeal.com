@@ -123,7 +123,7 @@ function ruleSection() {
   const none = nbd.warrantyLines({ tier: 'good', lineItems: [] });
   ok('NBD with no package info: "per manufacturer — see your estimate", no GAF guess', none.manufacturer === UNKNOWN, none.manufacturer);
   const eco = nbd.warrantyLines({ tier: 'economy', lineItems: GAF_HDZ });
-  ok('NBD Economy: still the Pledge, 1-year written labor, no system warranty', eco.pledge === PLEDGE && /: 1 year from/.test(eco.workmanship) && eco.isPledge
+  ok('NBD Economy: still the Pledge, 2-year written labor, no system warranty', eco.pledge === PLEDGE && /: 2 years from/.test(eco.workmanship) && eco.isPledge
     && /standard limited warranty on the shingles; no system warranty/.test(eco.manufacturer), JSON.stringify(eco));
   const tam = nbd.warrantyLines({ tier: 'better', lineItems: [{ code: 'RFG 240-TAMKO-TITAN', name: 'TAMKO Titan XT (Impact Class 3)' }] });
   ok('NBD TAMKO (not GAF): no System Plus claim, TAMKO\'s own warranty', !/System Plus/.test(tam.manufacturer) && /TAMKO/.test(tam.manufacturer), tam.manufacturer);

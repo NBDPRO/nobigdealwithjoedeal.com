@@ -2086,7 +2086,8 @@
                        : w.tier === 'beyond' ? '#0f5257'
                        : w.tier === 'economy' ? '#5b5f66'
                        : '#A14A22';
-      // Economy is a 1-YEAR labor warranty (Jo, 2026-10-02). The NBD Pledge
+      // A card with no saved label predates 2026-10-06, so its Economy term is
+      // the 1 YEAR it was sold with (2 years since 2026-12-29). The NBD Pledge
       // is NBD's promise on every job and never a "lifetime" warranty
       // (Jo, 2026-10-06) — even when an older card carries no saved label.
       // NBD's year is NBD's: another company's card shows its own title (2026-12-26).

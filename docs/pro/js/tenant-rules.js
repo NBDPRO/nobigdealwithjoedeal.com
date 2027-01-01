@@ -70,12 +70,15 @@
   // (tests/tenant-ready-2026-10-04.test.js pins the two together). Shown in
   // the editor for NBD; the V3 cards keep reading their own copy.
   var NBD_NOTES = Object.freeze({
-    economy: 'Builder-grade shingle · 1-yr labor warranty',
+    economy: 'Builder-grade shingle · 2-yr labor warranty',
     good: 'Architectural shingle',
     better: 'Upgraded system · most popular',
     best: 'Premium system',
     beyond: 'TAMKO HailGuard — locked · hail warranty'
   });
+
+  // Economy's note before 2026-12-29: NBD saving it unchanged meant "keep the built-in".
+  var LEGACY_ECONOMY_NOTE = 'Builder-grade shingle · 1-yr labor warranty';
 
   function _w() { return (typeof window !== 'undefined') ? window : {}; }
 
@@ -198,7 +201,7 @@
   function noteFor(tier) {
     var raw = (_rawRules().tiers || {}).notes || {};
     var v = _str(raw[tier], 80);
-    if (v && !(isPlatformTenant() && v === NBD_NOTES[tier])) return v;
+    if (v && !(isPlatformTenant() && (v === NBD_NOTES[tier] || (tier === 'economy' && v === LEGACY_ECONOMY_NOTE)))) return v;
     if (isPlatformTenant()) return null;
     return NEUTRAL.notes[tier] || '';
   }
@@ -209,12 +212,15 @@
   // Elite (2026-10-05). NBD saving one of these meant "keep the built-in", so
   // it must follow the built-in forward — not freeze the old wording (without
   // System Plus) as if it were a company-written override.
+  // Economy: its 1-year sentence, before 2 years (Joe, 2026-12-29).
   var LEGACY_BUILTIN_WARRANTY = {
+    economy: '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.',
     good: 'Lifetime workmanship warranty; does not transfer on sale of property.',
     better: 'Lifetime workmanship warranty; transferable to one subsequent owner within 30 days of sale.',
     best: 'Lifetime workmanship warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included.'
   };
   var LEGACY_BUILTIN_BLURB = {
+    economy: '1-year labor warranty · no system warranty',
     good: 'Non-transferable', better: 'Transferable to 1 subsequent owner', best: 'Fully transferable + annual inspection'
   };
   function _ownWarranty(tier) {
@@ -322,7 +328,7 @@
   // warranty was sold." Final model (Jo, 2026-10-06): the NBD Pledge is a
   // PROMISE on every NBD job — "for as long as you own the home, we'll come
   // back and make it right" — and the WRITTEN labor warranty is separate, by
-  // package (estimate-config.js TIER_LABOR_YEARS: Economy 1, Standard 5,
+  // package (estimate-config.js TIER_LABOR_YEARS: Economy 2, Standard 5,
   // Preferred 10, Elite 20). So an NBD warranty block prints THREE lines:
   //   0. pledge — NBD only, every tier: PLEDGE_PROMISE (never "lifetime
   //      warranty").

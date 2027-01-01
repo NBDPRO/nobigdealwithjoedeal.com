@@ -400,6 +400,7 @@ async function spineAfterRemoteSign(db, info, deps) {
       await db.collection('leads').doc(String(info.leadId)).update({ [filedField]: new Date(_deps(deps).now()).toISOString() })
         .catch((e) => logger.warn('[jobSpine] filed stamp failed', { leadId: info.leadId, filedField, err: e && e.message }));
     }
+    if (type === 'change_order') await require('./economy-term').applyTermChange(db, info, _deps(deps));
     if (type !== 'contract') return { filedField, skipped: 'not_a_contract' };
     const r = await recordJobEvent(db, {
       leadId: String(info.leadId), event: 'contract_signed', sourceId: 'doc_' + info.docId,
@@ -485,7 +486,7 @@ async function spineAfterDealAccept(db, info, tier, deps) {
   return recordJobEvent(db, {
     leadId: String(info.leadId), companyId: info.companyId || null, ownerUid: info.ownerUid || null, event: 'deal_accepted', sourceId: 'deal_' + info.dealId,
     actor: 'deal room acceptance',
-    meta: { dealId: String(info.dealId || ''), tier: String(tier || ''), detail: String(tier || '').toUpperCase() + ' package accepted online' },
+    meta: { dealId: String(info.dealId || ''), tier: String(tier || ''), dealPagePath: info.htmlPath || null, detail: String(tier || '').toUpperCase() + ' package accepted online' },
   }, deps);
 }
 

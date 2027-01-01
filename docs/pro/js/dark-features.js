@@ -179,7 +179,7 @@
     photolists: ['js/photo-lists-data.js?v=1', 'js/photo-lists-settings.js?v=1', 'js/roof-check-photos.js?v=1'],
     housewalk: ['js/photo-lists-data.js?v=1', 'js/house-walk.js?v=1', 'js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=4'],
-    tamko: ['js/tamko-load.js?v=2'],
+    tamko: ['js/tamko-load.js?v=3'],
     supplierbills: ['js/supplier-rebates.js?v=1'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2'],

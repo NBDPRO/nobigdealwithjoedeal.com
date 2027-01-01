@@ -57,7 +57,7 @@
     // 545/595/660). Economy and Beyond are sold in person — CRM only; the
     // public site keeps three tiers whose prices follow these.
     TIER_RATES: Object.freeze({
-      economy: 440,  // Jo's choice of economy-grade architectural (never 3-tab); 1-yr labor
+      economy: 440,  // Jo's choice of economy-grade architectural (never 3-tab); 2-yr labor
       good:    550,  // Standard system + standard accessories; GAF System Plus included
       better:  660,  // Upgraded materials; GAF System Plus included
       best:    770,  // Impact-rated; GAF System Plus included + annual inspection
@@ -248,7 +248,10 @@
     // proposal, options sheet, company page, estimate emails). PLEDGE_PROMISE stays on
     // contracts (attorney question open); certificates carry their own version (warranty-cert.js).
     ESTIMATE_WARRANTY: 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.',
-    TIER_LABOR_YEARS: Object.freeze({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 }),
+    // Economy went from 1 year to 2 on 2026-12-29 (Joe). A signed Economy roof has
+    // the years on its own signed contract: customer-estimate-rows.js
+    // economyLaborYears(est) is what a certificate or warranty email reads.
+    TIER_LABOR_YEARS: Object.freeze({ economy: 2, good: 5, better: 10, best: 20, beyond: 20 }),
 
     // ── Customer-facing tier display (2026-09-09, Jo-confirmed) ──────
     // GBB tier audit (documentation/audit/GBB-TIER-SOURCE-OF-TRUTH-2026-09-09.md)
@@ -270,12 +273,12 @@
     SYSTEM_PLUS_TEXT: 'GAF System Plus warranty included — GAF\'s manufacturer warranty on the GAF shingles and qualifying GAF accessories (GAF terms apply)',
 
     TIER_DISPLAY: Object.freeze({
-      // Economy (Jo, 2026-10-02): "only one year labor warranty, and then
+      // Economy: a 2-year labor warranty (Joe, 2026-12-29; it was 1 year) and
       // just the limited warranty from the shingle package itself — no
-      // system warranty."
+      // system warranty (Jo, 2026-10-02).
       economy: Object.freeze({
         label: 'Economy',
-        warranty: Object.freeze({ workmanshipYears: 1, systemWarranty: false, transferable: false, transferWindowDays: 0, inspection: false })
+        warranty: Object.freeze({ workmanshipYears: 2, systemWarranty: false, transferable: false, transferWindowDays: 0, inspection: false })
       }),
       // systemPlus (Jo, 2026-10-05: "System Plus is Standard and up"): the
       // GAF System Plus Limited Warranty is INCLUDED in Standard, Preferred

@@ -4044,12 +4044,19 @@ window.generateCertFromEstimate = async function(estimateId) {
   const installDay = _sd ? new Date(+_sd[1], +_sd[2] - 1, +_sd[3]) : new Date(_now.getFullYear(), _now.getMonth(), _now.getDate());
   // GBB audit, 2026-09-09: was a hardcoded `warrantyYears = 5` regardless of
   // which tier the estimate underneath was actually sold at. Jo, 2026-10-06
-  // (final): each package carries a WRITTEN labor warranty — Economy 1,
+  // (final): each package carries a WRITTEN labor warranty — Economy 2,
   // Standard 5, Preferred 10, Elite 20 years (estimate-config.js
   // TIER_LABOR_YEARS, read through TIER_DISPLAY) — and every NBD job also
   // carries the NBD Pledge, a promise that is never a "lifetime warranty".
   // A job-type warranty has no tier; a new roofing template estimate prints
   // the tier wording its flow always saved ('better').
+  // Economy's years come from the roof's own signed contract; 0 = it could not be read, so ask (warranty-cert.js).
+  let _ecoYears = _jobW ? 0 : _spApi?.economyLaborYears?.(est);
+  if (_ecoYears === 0 && !_jobW && _spApi.signedAsEconomy(est) && window.NBDTenantRules?.isPlatformTenant?.() !== false) {
+    await window.ScriptLoader?.loadBundle?.('warranty');
+    _ecoYears = await window._wcAskYears?.();
+    if (!_ecoYears) return;
+  }
   const _tierKey = _jobW ? '' : (_jw ? _jw.wordingTier : String(est.tier || est.tierName || '').toLowerCase());
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
@@ -4063,9 +4070,12 @@ window.generateCertFromEstimate = async function(estimateId) {
   // Economy: the shingle maker's standard limited warranty, NO system
   // warranty. Beyond adds TAMKO's HailGuard hail warranty.
   const _tierW = (_cfg && _cfg.TIER_DISPLAY && _cfg.TIER_DISPLAY[_tierKey] && _cfg.TIER_DISPLAY[_tierKey].warranty)
-    || ({ economy: { workmanshipYears: 1, systemWarranty: false }, good: { workmanshipYears: 5 }, better: { workmanshipYears: 10 },
+    || ({ economy: { workmanshipYears: 2, systemWarranty: false }, good: { workmanshipYears: 5 }, better: { workmanshipYears: 10 },
       best: { workmanshipYears: 20 }, beyond: { workmanshipYears: 20, hailWarranty: true } })[_tierKey] || {};
-  const _tierYears = Number(_tierW.workmanshipYears) > 0 ? Number(_tierW.workmanshipYears) : 0;
+  // An Economy roof says the years on its own signed contract (0 was asked for above).
+  const _tierYears = (_tierKey === 'economy' && _ecoYears)
+    || (Number(_tierW.workmanshipYears) > 0 ? Number(_tierW.workmanshipYears) : 0);
+  if (_tierKey === 'economy') warrantyBlurb = warrantyBlurb.replace(/^2-year labor/, _tierYears + '-year labor');
   // NBD's Pledge and years are NBD's own (Jo, 2026-10-06). Another company
   // prints ITS OWN configured warranty sentence, or no workmanship line at
   // all — never NBD's terms.

@@ -3439,7 +3439,7 @@ window.NBDDocGen = {
    * Two separate lines (Jo, 2026-10-06: "I offer a lifetime warranty but
    * that's the NBD Pledge. My system warranties are based on package selected
    * and if extended manufacturer warranty was sold."):
-   *   workmanship  — NBD: the NBD Pledge (Economy: 1-year labor). Another
+   *   workmanship  — NBD: the NBD Pledge (Economy: 2-year labor). Another
    *                  company (tenant-rules.js): its OWN configured sentence,
    *                  or no workmanship line — never NBD's lifetime ladder.
    *   manufacturer — the warranty this job bought, from the estimate's line
@@ -3477,11 +3477,11 @@ window.NBDDocGen = {
       // (Jo, 2026-10-06).
       const yrs = (cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[tier] && cfg.TIER_DISPLAY[tier].warranty && cfg.TIER_DISPLAY[tier].warranty.workmanshipYears)
         || (cfg && cfg.TIER_LABOR_YEARS && cfg.TIER_LABOR_YEARS[tier])
-        || ({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier] || 0;
+        || ({ economy: 2, good: 5, better: 10, best: 20, beyond: 20 })[tier] || 0;
       let warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
         ? cfg.tierWarrantyText(tier)
         : (tier === 'economy'
-          ? '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
+          ? '2-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
           : (yrs ? yrs + '-year written workmanship (labor) warranty.' : 'Written workmanship (labor) warranty per your package — see your estimate.'));
       // A roof that is not GAF shingles carries no GAF System Plus (tenant-rules.js, 2026-12-22).
       if (TR && typeof TR.gafSystemPlusFits === 'function' && data && (data.gafSystemPlus === false || !TR.gafSystemPlusFits(data.estimateLineItems))) warrantyText = TR.withoutSystemPlus(warrantyText);

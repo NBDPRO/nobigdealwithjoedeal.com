@@ -854,6 +854,8 @@ exports.sendEstimateEnvelope = onCall(
       // when it is signed (signed-price.js), even if the estimate is edited
       // while the link is out (review R6-2-2).
       pricedSnapshot: require('./customer-estimate-rows').signedPriceSnapshot(est),
+      // Economy's labor years when this went out (economy-term.js): the certificate says these.
+      economyLaborYears: require('./customer-estimate-rows').ECONOMY_LABOR_YEARS,
       pricedAtMs,
       title,
       sourcePath,

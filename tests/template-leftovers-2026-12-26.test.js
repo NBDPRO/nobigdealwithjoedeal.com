@@ -46,9 +46,9 @@ section('1. Another company\'s quote does not promise NBD\'s labor years');
   ok('on-screen quote: no year count, still five cards', !YEARS.test(screen(O)) && /TAMKO HailGuard/.test(screen(O)) && /Economy Architectural/.test(screen(O)), screen(O).match(/.{30}\d+[- ]year.{30}/gi));
   ok('PDF quote: no year count, no transfer terms, no yearly inspection', pdf(O).length === 5 && !/Labor warranty|\byears?\b|transferable|inspection/i.test(bullets(pdf(O))), bullets(pdf(O)));
   ok('a company that wrote its own warranty gets its own words on that package only', screen(S).split(OWN).length >= 2 && pdf(S)[2].features.includes(OWN) && bullets(pdf(S)).split(OWN).length === 2, bullets(pdf(S)));
-  ok('NBD\'s on-screen cards are unchanged', ['1-Year', '5-Year', '10-Year', '20-Year'].every((y) => screen(N).indexOf(y + ' Labor Warranty') !== -1), screen(N));
+  ok('NBD\'s on-screen cards are unchanged', ['2-Year', '5-Year', '10-Year', '20-Year'].every((y) => screen(N).indexOf(y + ' Labor Warranty') !== -1), screen(N));
   const n = pdf(N);
-  ok('NBD\'s PDF cards are unchanged', n[0].features[2] === 'Labor warranty: 1 year (written)' && n[1].features.includes('Labor warranty: 5 years (written), non-transferable')
+  ok('NBD\'s PDF cards are unchanged', n[0].features[2] === 'Labor warranty: 2 years (written)' && n[1].features.includes('Labor warranty: 5 years (written), non-transferable')
     && n[2].features.includes('Labor warranty: 10 years (written), transferable to 1 subsequent owner') && n[2].features.slice(-1)[0] === 'Full tear-off included'
     && [3, 4].every((i) => n[i].features.includes('Labor warranty: 20 years (written), fully transferable') && n[i].features.slice(-1)[0] === 'Annual courtesy inspection'), bullets(n));
 
@@ -61,7 +61,7 @@ section('1. Another company\'s quote does not promise NBD\'s labor years');
       effectiveEstimate: () => est, _ratesStop: () => '', triTierTotals: () => ({ economy: 1, good: 2, better: 3, best: 4, beyond: 5 }), _v2Tiers: () => TIERS, _v2TierLabel: (t) => t, state: { tier: 'better', customer: {} } });
     return text(shown);
   };
-  ok('present view: another company\'s Economy card has no year count, NBD\'s does', /A new roof for less\./.test(present(O)) && !YEARS.test(present(O)) && /1-year labor warranty/.test(present(N)), present(O));
+  ok('present view: another company\'s Economy card has no year count, NBD\'s does', /A new roof for less\./.test(present(O)) && !YEARS.test(present(O)) && /2-year labor warranty/.test(present(N)), present(O));
 
   const pj = js('portal.js'), at = pj.indexOf('const pledgeTitle =');
   const title = (isNbdCompany, tier) => vm.runInNewContext(pj.slice(at, pj.indexOf(';\n', at)) + '; pledgeTitle', { w: { tier }, isNbdCompany, companyName: isNbdCompany ? 'No Big Deal Home Solutions' : 'Oak Roofing LLC' });

@@ -5222,7 +5222,7 @@
 
     const tiers = triTierTotals(estimate);
     const BLURB = {
-      economy: (window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false) ? 'A new roof for less.' : 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 1) + '-year labor warranty.',
+      economy: (window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false) ? 'A new roof for less.' : 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 2) + '-year labor warranty.',
       good: 'Solid protection that fits the budget.',
       better: 'Our most popular package — the sweet spot.',
       best: 'Top-of-the-line materials and warranty.',
@@ -7235,11 +7235,11 @@
       // TIER_LABOR_YEARS (the one map; the literal below only covers a page
       // without the config), never "lifetime".
       // Economy / Beyond (2026-10-02, Jo): Economy is Jo's pick of an
-      // economy-grade architectural (never 3-tab) with a 1-YEAR labor
+      // economy-grade architectural (never 3-tab) with a 2-YEAR labor
       // warranty + the manufacturer's limited warranty, NO system warranty.
       // Beyond is TAMKO HailGuard only — the one shingle with a hail warranty.
       const _LY = (typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS)
-        || { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
+        || { economy: 2, good: 5, better: 10, best: 20, beyond: 20 };
       const _ly = (k) => _LY[k] + (_LY[k] === 1 ? ' year' : ' years') + ' (written)';
       // NBD's labor years and yearly inspection are NBD's. Another company's cards
       // print its own warranty words, or no labor line (2026-12-26).
@@ -7513,7 +7513,7 @@
         // drops the row on a falsy value) — 2026-09-25.
         // The NBD Pledge line is Joe's Dec 25 2026 sentence (ESTIMATE_WARRANTY,
         // never a "lifetime warranty"); the written labor warranty is by
-        // package (1–20 years, TIER_LABOR_YEARS). Another company's estimate
+        // package (2–20 years, TIER_LABOR_YEARS). Another company's estimate
         // never prints the Pledge: its own per-option sentences
         // (shown above) or no row; the manufacturer warranty follows the
         // package chosen plus any extended manufacturer warranty sold.
@@ -7527,7 +7527,7 @@
             }
             var _pc = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
             return 'NBD Pledge: ' + ((_pc && _pc.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
-              + ' Written labor warranty by package — 1 to 20 years; length and transferability for each option above. Manufacturer warranty: per the package you choose, plus any extended manufacturer warranty sold on this job';
+              + ' Written labor warranty by package — 2 to 20 years; length and transferability for each option above. Manufacturer warranty: per the package you choose, plus any extended manufacturer warranty sold on this job';
           })()
           : (jobWarranty || null),
       },

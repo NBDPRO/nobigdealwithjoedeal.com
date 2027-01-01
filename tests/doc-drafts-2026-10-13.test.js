@@ -163,7 +163,7 @@ const kindsOf = (db, leadId) => draftsIn(db, leadId).map((k) => db.store.get(k).
     // warranty: two separate lines, nothing invented
     const wNbd = (tier) => DL.build('warranty', ctxOf(NBDP, NBD_UID, leadOf({ soldTier: tier }))).body;
     ok('NBD + better -> 10-year written labor line AND a separate manufacturer line', /Workmanship \(labor\) warranty: 10 years/.test(wNbd('better')) && /Manufacturer warranty \(separate/.test(wNbd('better')));
-    ok('NBD + economy -> 1 year labor, manufacturer limited only, NO system warranty', /labor\) warranty: 1 year /.test(wNbd('economy')) && /No system warranty/.test(wNbd('economy')));
+    ok('NBD + economy -> 2 years labor, manufacturer limited only, NO system warranty', /labor\) warranty: 2 years /.test(wNbd('economy')) && /No system warranty/.test(wNbd('economy')));
     ok('NBD + beyond -> 20 years labor, TAMKO HailGuard on its own line', /labor\) warranty: 20 years/.test(wNbd('beyond')) && /TAMKO HailGuard/.test(wNbd('beyond')));
     ok('economy never claims a system / 10-year warranty (positive control: better does name 10)', !/10 years|System Plus/i.test(wNbd('economy')) && /10 years/.test(wNbd('better')));
     const wNone = DL.build('warranty', ctxOf(NBDP, NBD_UID, leadOf({ soldTier: '' }))).body;

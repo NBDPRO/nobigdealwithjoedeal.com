@@ -205,7 +205,7 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
   ok('options: five priced packages, cheapest first, customer labels',
     /Economy \$9,680\.00.*Standard \$12,100\.00.*Preferred (As quoted )?\$14,520\.00.*Elite \$16,940\.00.*Beyond \$19,360\.00/.test(tx));
   ok('options: the quoted package is marked', /data-tier="better"/.test(html) && /lib-tier lib-quoted" data-tier="better"/.test(html) && tx.includes('As quoted'));
-  ok('options: Economy = 1-year labor + no system warranty; Beyond = TAMKO HailGuard', tx.includes('1-year written workmanship (labor) warranty') && /no system warranty/i.test(tx) && tx.includes('TAMKO HailGuard shingles') && !/lifetime/i.test(tx));
+  ok('options: Economy = 2-year labor + no system warranty; Beyond = TAMKO HailGuard', tx.includes('2-year written workmanship (labor) warranty') && /no system warranty/i.test(tx) && tx.includes('TAMKO HailGuard shingles') && !/lifetime/i.test(tx));
   // Economy names no shingle line (Joe, 2026-12-22); another company keeps its own words.
   const eco = (h) => text((h.match(/data-tier="economy">([\s\S]*?)<\/dl><\/div>/) || [])[1] || '');
   ok('options: the Economy card says Joe\'s words', eco(html).includes('Shingles Economy shingles, three colors to pick from') && !/economy-grade/i.test(tx), eco(html));
@@ -243,7 +243,7 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
     // 2026-10-06 (Jo, final): the badge names the NBD Pledge (a promise) and
     // the package's WRITTEN labor years — never "lifetime"; the manufacturer
     // warranty is what the job bought (tenant-rules.js warrantyLines).
-    economy: ['NBD PLEDGE · 1-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', "TAMKO's standard limited warranty on the shingles; no system warranty"],
+    economy: ['NBD PLEDGE · 2-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', "TAMKO's standard limited warranty on the shingles; no system warranty"],
     good: ['NBD PLEDGE · 5-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — STANDARD TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     better: ['NBD PLEDGE · 10-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — PREFERRED TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     best: ['NBD PLEDGE · 20-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ELITE TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],

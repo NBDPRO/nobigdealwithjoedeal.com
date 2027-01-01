@@ -4,7 +4,7 @@
  *
  * Jo, 2026-10-02: five tiers, cheapest first — economy / good / better / best /
  * beyond, shown as Economy / Standard / Preferred / Elite / Beyond.
- *   Economy: an economy-grade architectural; a 1-YEAR labor (workmanship)
+ *   Economy: an economy-grade architectural; a 2-YEAR labor (workmanship)
  *            warranty + the shingle maker's standard limited warranty, NO
  *            system warranty. Never "lifetime".
  *   Beyond:  TAMKO HailGuard only; Elite's workmanship terms + TAMKO's
@@ -15,7 +15,7 @@
  * run). Each is exercised twice where the file has an inline fallback: with
  * estimate-config.js loaded, and without it (customer.html / estimate-view.html
  * don't load it). Proves, per surface:
- *   - Economy says 1-year labor and never "lifetime" / never offers a system
+ *   - Economy says 2-year labor and never "lifetime" / never offers a system
  *     warranty (the only "system warranty" allowed is a "no system warranty");
  *   - Beyond names TAMKO HailGuard and the hail warranty;
  *   - all five labels render where the surface lists tiers;
@@ -69,7 +69,7 @@ const LABELS = ['Economy', 'Standard', 'Preferred', 'Elite', 'Beyond'];
 section('0. the shared config this paperwork reads');
 ok('TIER_ORDER is the five keys, cheapest first', JSON.stringify(CFG.TIER_ORDER) === JSON.stringify(FIVE));
 ok('tierLabel gives the five customer names', FIVE.map(CFG.tierLabel).join() === LABELS.join());
-ok('config Economy warranty text is 1-year + no system warranty', !economyClean(CFG.tierWarrantyText('economy')) && /1-year/.test(CFG.tierWarrantyText('economy')));
+ok('config Economy warranty text is 2-year + no system warranty', !economyClean(CFG.tierWarrantyText('economy')) && /2-year/.test(CFG.tierWarrantyText('economy')));
 
 // ═══════════════════════════════════════════════════════════════════
 // 1. estimate-finalization.js — retail-quote tier cards
@@ -103,7 +103,7 @@ for (const withCfg of [true, false]) {
   ok('all five tier cards render (ECONOMY … BEYOND)', LABELS.every((l) => t.includes(l.toUpperCase())), t.slice(0, 200));
   ok('cards are cheapest first', LABELS.map((l) => t.indexOf(l.toUpperCase())).every((v, i, a) => i === 0 || v > a[i - 1]));
   const eco = card(t, 'Economy');
-  ok('Economy card: 1-Year Labor Warranty', /1-Year Labor Warranty/.test(eco), eco);
+  ok('Economy card: 2-Year Labor Warranty', /2-Year Labor Warranty/.test(eco), eco);
   ok('Economy card: never lifetime / never a system warranty', !economyClean(eco), economyClean(eco));
   const bey = card(t, 'Beyond');
   ok('Beyond card: TAMKO HailGuard + hail warranty', /TAMKO HailGuard/.test(bey) && /Hail Warranty/i.test(bey), bey);
@@ -139,8 +139,8 @@ for (const withCfg of [true, false]) {
   // sentence for it says "Limited Lifetime", which Economy must not print.
   const eco = text(cert('economy', [{ code: 'RFG 240-TAMKO', name: 'TAMKO Heritage' }]));
   // Jo, 2026-10-06 (final): the NBD Pledge + the package's written labor years.
-  ok('Economy cert: NBD PLEDGE · 1-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', /NBD PLEDGE · 1-YEAR WRITTEN WORKMANSHIP \(LABOR\) WARRANTY — ECONOMY TIER/.test(eco), eco.slice(0, 300));
-  ok('Economy cert: expires 1 year from issue date', /1 year from issue date/.test(eco));
+  ok('Economy cert: NBD PLEDGE · 2-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', /NBD PLEDGE · 2-YEAR WRITTEN WORKMANSHIP \(LABOR\) WARRANTY — ECONOMY TIER/.test(eco), eco.slice(0, 300));
+  ok('Economy cert: expires 2 years from issue date', /2 years from issue date/.test(eco));
   ok('Economy cert: never lifetime / never a system warranty', !economyClean(eco), economyClean(eco));
   ok('Economy cert: names the manufacturer\'s standard limited warranty', /standard limited warranty/.test(eco));
 
@@ -160,7 +160,7 @@ for (const withCfg of [true, false]) {
   }
 
   const badgeE = text(DG.renderWarrantyBadge('economy'));
-  ok('Economy badge: 1-Year Workmanship + standard limited manufacturer warranty, never lifetime', /1-Year Workmanship/.test(badgeE) && /standard limited warranty/.test(badgeE) && !economyClean(badgeE), badgeE);
+  ok('Economy badge: 2-Year Workmanship + standard limited manufacturer warranty, never lifetime', /2-Year Workmanship/.test(badgeE) && /standard limited warranty/.test(badgeE) && !economyClean(badgeE), badgeE);
   const badgeB = text(DG.renderWarrantyBadge('beyond'));
   ok('Beyond badge: Beyond + HailGuard hail warranty', /Beyond/.test(badgeB) && /HailGuard hail warranty/.test(badgeB), badgeB);
   const badgeU = text(DG.renderWarrantyBadge('platinum'));
@@ -192,7 +192,7 @@ section('3. doc-preflight warranty sentence + cards');
     vm.runInContext(fnM ? fnM[0] : '', ctx);
     const s = (k) => vm.runInContext('tierWarrantySentence(' + JSON.stringify(k) + ')', ctx);
     const tag = withCfg ? ' (config)' : ' (fallback)';
-    ok('Economy contract sentence: 1-year labor, never lifetime' + tag, /1-year written workmanship \(labor\)/.test(s('economy')) && !economyClean(s('economy')), s('economy'));
+    ok('Economy contract sentence: 2-year labor, never lifetime' + tag, /2-year written workmanship \(labor\)/.test(s('economy')) && !economyClean(s('economy')), s('economy'));
     ok('Beyond contract sentence: TAMKO HailGuard hail warranty' + tag, /HailGuard hail warranty/.test(s('beyond')), s('beyond'));
     ok('unknown tier sentence: no Elite perks (inspection/fully transferable)' + tag, !/inspection|fully transferable/.test(s('platinum')), s('platinum'));
   }
@@ -203,7 +203,7 @@ section('3. doc-preflight warranty sentence + cards');
   const ids = cardsM ? (cardsM[1].match(/id: '([a-z]+)'/g) || []).map((x) => x.slice(5, -1)) : [];
   ok('warranty cards: all five tiers, cheapest first', JSON.stringify(ids) === JSON.stringify(FIVE), ids.join());
   const ecoCard = cardsM ? (cardsM[1].split('\n').find((l) => /id: 'economy'/.test(l)) || '') : '';
-  ok('Economy card says 1-Year Labor, never lifetime', /1-Year Labor/.test(ecoCard) && !economyClean(ecoCard.replace(/id: 'economy'.*?tag:/, '')), ecoCard);
+  ok('Economy card says 2-Year Labor, never lifetime', /2-Year Labor/.test(ecoCard) && !economyClean(ecoCard.replace(/id: 'economy'.*?tag:/, '')), ecoCard);
   ok('warranty card grid wraps (auto-fill)', /\.dpf-warranty-grid\{display:grid;grid-template-columns:repeat\(auto-fill/.test(src));
 }
 
@@ -233,10 +233,10 @@ async function wcRun(tier, serverOk) {
 async function wcSection() {
   section('4. warranty-cert.js (wizard → server payload / legacy certificate)');
   const e = await wcRun('economy', true);
-  ok('wizard preview: Economy description = one (1) year, never lifetime', /one \(1\) year/.test(e.desc) && !economyClean(e.desc), e.desc);
+  ok('wizard preview: Economy description = 2 years, never lifetime', / 2 years from the installation date/.test(e.desc) && !economyClean(e.desc), e.desc);
   ok('…and the Standard option is still relabelled with Economy listed first', e.opts[1].textContent === 'Standard — NBD Pledge · 5-Year Labor', e.opts[1].textContent);
-  ok('server payload: Economy label is the NBD Pledge + 1-Year Labor Warranty, never lifetime',
-    e.payload && e.payload.tierLabel === 'Economy — NBD Pledge · 1-Year Labor Warranty', e.payload && e.payload.tierLabel);
+  ok('server payload: Economy label is the NBD Pledge + 2-Year Labor Warranty, never lifetime',
+    e.payload && e.payload.tierLabel === 'Economy — NBD Pledge · 2-Year Labor Warranty', e.payload && e.payload.tierLabel);
   ok('server payload: Economy terms never lifetime / no system warranty', e.payload && !economyClean(e.payload.tierTerms), e.payload && e.payload.tierTerms);
   ok('server payload: isEconomy set, no Elite/Preferred perks', e.payload && e.payload.isEconomy === true && !e.payload.isElite && !e.payload.isPreferred);
 
@@ -246,7 +246,7 @@ async function wcSection() {
 
   const el = await wcRun('economy', false);
   const elt = text(el.viewerHtml);
-  ok('legacy Economy certificate renders', !!el.viewerHtml && /Economy — NBD Pledge · 1-Year Labor Warranty/.test(elt), elt.slice(0, 200));
+  ok('legacy Economy certificate renders', !!el.viewerHtml && /Economy — NBD Pledge · 2-Year Labor Warranty/.test(elt), elt.slice(0, 200));
   ok('legacy Economy certificate: never lifetime / never a system warranty', !economyClean(elt), economyClean(elt));
   const bl = text((await wcRun('beyond', false)).viewerHtml);
   ok('legacy Beyond certificate: TAMKO HailGuard hail warranty, TAMKO (not GAF) disclaimer', /TAMKO HailGuard hail warranty/.test(bl) && /The TAMKO manufacturer shingle warranty/.test(bl) && !/GAF/.test(bl), bl.slice(-700));
@@ -276,14 +276,14 @@ async function printSection() {
   const body = (html) => text(String(html).split('affiliate')[0]);
 
   const eco = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'economy', isEconomy: true,
-    tierLabel: 'Economy — 1-Year Labor Warranty', tierLabelLong: 'Economy — 1-Year Labor Warranty',
+    tierLabel: 'Economy — 2-Year Labor Warranty', tierLabelLong: 'Economy — 2-Year Labor Warranty',
     tierTerms: 'NBD will return and correct any labor-related defect at no charge for one (1) year from the installation date.' })));
-  // Economy for NBD (Jo, 2026-10-06): the NBD Pledge cover + the 1-year labor feature line.
-  ok('warranty.hbs Economy (NBD): NBD Pledge cover + 1-year written labor line', /Warranty Certificate · NBD Pledge/.test(eco) && /Written workmanship \(labor\) warranty per your package|1-year|one \(1\) year/i.test(eco), eco.slice(0, 300));
+  // Economy for NBD (Jo, 2026-10-06): the NBD Pledge cover + the 2-year labor feature line.
+  ok('warranty.hbs Economy (NBD): NBD Pledge cover + 2-year written labor line', /Warranty Certificate · NBD Pledge/.test(eco) && /Written workmanship \(labor\) warranty per your package|2-year|2 years/i.test(eco), eco.slice(0, 300));
   const ecoOther = body(WARRANTY(Object.assign({}, base, { company: { footerName: 'Oaks Roofing', isNbd: false, seal: 'OAKS' }, tier: 'economy', isEconomy: true,
     tierLabel: 'Economy', tierLabelLong: 'Economy', tierTerms: '' })));
-  // 2026-12-26 (Lincoln): the 1 year is NBD's own term, so another company's Economy certificate never promises it.
-  ok('warranty.hbs Economy (another company): the plain badge + cover, no 1-year promise, no Pledge', /economy · Warranty/i.test(ecoOther) && !/1-Year|one-year|Pledge/i.test(ecoOther), ecoOther.slice(0, 300));
+  // 2026-12-26 (Lincoln): the 2 years are NBD's own term, so another company's Economy certificate never promises it.
+  ok('warranty.hbs Economy (another company): the plain badge + cover, no 2-year promise, no Pledge', /economy · Warranty/i.test(ecoOther) && !/[12]-Year|one-year|Pledge/i.test(ecoOther), ecoOther.slice(0, 300));
   ok('warranty.hbs Economy: never the Lifetime Pledge / never a system warranty', !economyClean(eco), economyClean(eco));
 
   const bey = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'beyond', isBeyond: true, isElite: true,
@@ -355,17 +355,18 @@ function liftedSection() {
   const b = cb.indexOf('\n\n  // Accent is a literal here');
   ok('certificate tier block found', a > 0 && b > a);
   const block = cb.slice(a, b);
+  const CER = require('../docs/pro/js/customer-estimate-rows.js');
   for (const withCfg of [true, false]) {
     const run = (tier) => {
-      const ctx = { window: withCfg ? { NBD_ESTIMATE_CONFIG: CFG } : {}, _jobW: null, _jw: null, est: { tier }, String, Number };
+      const ctx = { window: withCfg ? { NBD_ESTIMATE_CONFIG: CFG } : {}, _jobW: null, _jw: null, _ecoYears: CER.economyLaborYears({ tier }), est: { tier }, String, Number };
       vm.createContext(ctx);
       vm.runInContext(block + '\nthis.__o = { period: _roofPeriod, body: _roofBody, label: tierLabelStr };', ctx);
       return ctx.__o;
     };
     const tag = withCfg ? ' (config)' : ' (fallback)';
     const e = run('economy');
-    ok('customer cert Economy: 1-Year Workmanship (Labor), never lifetime' + tag,
-      e.period === '1-Year Written Workmanship (Labor)' && !economyClean(e.period + ' ' + e.body) && e.label === 'Economy', JSON.stringify(e));
+    ok('customer cert Economy: 2-Year Workmanship (Labor), never lifetime' + tag,
+      e.period === '2-Year Written Workmanship (Labor)' && !economyClean(e.period + ' ' + e.body) && e.label === 'Economy', JSON.stringify(e));
     const bb = run('beyond');
     ok('customer cert Beyond: lifetime + HailGuard hail warranty' + tag, /HailGuard hail warranty/.test(bb.body) && bb.label === 'Beyond', JSON.stringify(bb));
     ok('customer cert Standard: 5-Year Written Workmanship (Labor), never lifetime' + tag, run('good').period === '5-Year Written Workmanship (Labor)' && !/lifetime/i.test(run('good').body), JSON.stringify(run('good')));

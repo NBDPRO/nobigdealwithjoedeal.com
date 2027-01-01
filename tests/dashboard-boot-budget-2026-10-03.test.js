@@ -383,6 +383,10 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +1 KB shipped, deliberate (2026-12-29, needs Joe's OK with the merge): #3843, the 2-year Economy labor warranty: the
+// signed-term rule in customer-estimate-rows.js and the old 1-year text tenant-rules.js still recognizes. CI measured
+// 758 B over. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 // +3 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3824, the same rows plus their invoice lines in
 // invoice-pipeline.js. CI measured 2,474 B over. Own line.
 SHIPPED_CEILING.localBytes += 3 * 1024;
@@ -671,6 +675,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
+// +1.5 KB customer page, deliberate (2026-12-29, needs Joe's OK with the merge): #3843, see the dashboard line; the
+// certificate also asks for the years when the signed contract could not be read (about 370 B).
+// CI measured 849 B over before that. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
 // +384 B customer page, deliberate (2026-12-29, needs Joe's OK with the merge): the crew photo link, one line in
 // production.js that fetches js/crew-photo-link.js where flag crewPhotoLink is on, and the Crew tag on a photo tile.
 // Not measured (no esbuild where it was written); lower it to what CI reports. Own line.
