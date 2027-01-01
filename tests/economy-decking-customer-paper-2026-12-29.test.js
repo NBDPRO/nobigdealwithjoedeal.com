@@ -133,6 +133,9 @@ ok('the material order says the line still has to be picked', /60 bundles — Ar
 console.log('\nNew Economy work takes no TAMKO and no 3-tab');
 const TITAN = 'RFG 240-TAMKO-TITAN', NS = 'RFG 240-GAF-NS', said = [];
 W.showToast = (m) => said.push(m);
+// Titan XT may be picked once Economy carries 2 years of workmanship: economy-titan-xt-2027-01-01.test.js. Here it is 1.
+const pin = (w) => { const c = w.NBD_ESTIMATE_CONFIG; w.NBD_ESTIMATE_CONFIG = Object.assign({}, c, { TIER_LABOR_YEARS: Object.assign({}, c.TIER_LABOR_YEARS, { economy: 1 }) }); return w; };
+pin(W);
 const fresh = (o) => { start(Object.assign({ workKind: 'replacement', economyKept: [] }, o)); said.length = 0; };
 fresh(); V.loadPreset('standard-reroof');
 [TITAN, HER, 'RFG 240-TAMKO-SFFLEX', 'RFG 3T25'].forEach((c) => { V.addToScope(c); ok('adding ' + c + ' by hand is refused', codes().includes(ARCH) && !codes().includes(c) && /not (allowed|TAMKO)|3-tab/.test(said.pop() || ''), codes()); });
@@ -185,11 +188,11 @@ fresh({ jobMode: 'insurance', tier: 'good' }); S.scope = [{ code: HER, savedCost
 ok('a scope only passing through Beyond is not left on HailGuard', codes()[0] === HER, codes());
 const shingles = (w, tier) => { w.click('set-tier', tier); return ((w.document.getElementById('jtModalBody').innerHTML.match(/<select[\s\S]*?<\/select>/g) || []).find((x) => /RFG 240/.test(x)) || ''); };
 const opened = (w) => { w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_asphalt_good' }, checked: true }); w.JobTemplatesUI.openPreconfirm(); return w; };
-const NW = opened(world(true));
+const NW = opened(pin(world(true)));
 ok('a template offers Economy no TAMKO, and Preferred still does', /RFG 240-ARCH/.test(shingles(NW, 'economy')) && !/TAMKO/.test(shingles(NW, 'economy')) && /TAMKO/.test(shingles(NW, 'better')));
 ok('another company\'s template keeps its choices', /TAMKO/.test(shingles(opened(world(false)), 'economy')));
 const saves = (w, id, tier) => { w.input({ dataset: { jtAction: 'toggle-select', id }, checked: true }); w.JobTemplatesUI.openPreconfirm(); w.click('set-tier', tier); return w.JobTemplatesUI._economyShingleProblem(); };
-ok('the HailGuard template can\'t be saved as Economy, and still can as Beyond', /not TAMKO/.test(saves(world(true), 'jt_fr_tamko_hailguard', 'economy')) && saves(world(true), 'jt_fr_tamko_hailguard', 'beyond') === '');
+ok('the HailGuard template can\'t be saved as Economy, and still can as Beyond', /not TAMKO/.test(saves(pin(world(true)), 'jt_fr_tamko_hailguard', 'economy')) && saves(pin(world(true)), 'jt_fr_tamko_hailguard', 'beyond') === '');
 ok('the ordinary roof template can, and another company\'s HailGuard too', saves(world(true), 'jt_fr_asphalt_good', 'economy') === '' && saves(world(false), 'jt_fr_tamko_hailguard', 'economy') === '');
 const badRepairs = W.NBD_JOB_TEMPLATES.filter((t) => t.jobType === 'repair').filter((t) => saves(world(true), t.id, 'economy') !== '').map((t) => t.id);
 ok('no repair template is stopped', badRepairs.length === 0, badRepairs);

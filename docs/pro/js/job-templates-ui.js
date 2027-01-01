@@ -2026,11 +2026,12 @@
     var slot = RS.slotOf(it.code);
     if (!slot || slot === 'nails') return out;
     var add = slot === 'shingle' ? [] : [RS.codeFor(slot, state.tier, null)];
+    if (slot === 'shingle' && state.tier === 'economy' && RS.economyPick('RFG 240-TAMKO-TITAN')) add.push('RFG 240-TAMKO-TITAN');
     RS.brandList().forEach(function (b) { add.push(RS.codeFor(slot, state.tier, b.key)); });
     add.concat(choice.brandCode || it.code).forEach(function (code) {
       if (code && !out.some(function (o) { return o.code === code; })) out.push({ code: code, label: itemLabel({ code: code }) });
     });
-    // Economy offers no TAMKO and no 3-tab. The line's current pick stays in view; economyShingleProblem stops the save.
+    // Economy offers no 3-tab and no TAMKO but Titan XT. The line's current pick stays in view; economyShingleProblem stops the save.
     if (slot === 'shingle' && state.tier === 'economy') out = out.filter(function (o) { return o.code === choice.brandCode || !RS.economyProblem(o.code); });
     return out;
   }

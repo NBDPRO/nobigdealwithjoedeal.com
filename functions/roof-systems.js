@@ -9,7 +9,7 @@
  * Joe's lineup (names only; the same table is in CLAUDE.md):
  *   Economy    no line named: "Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer";
  *              inside NBD Pro an architectural
- *              shingle of the contractor's choice, not TAMKO, never a 3-tab (Joe, 2026-12-30)
+ *              shingle of the contractor's choice, never a 3-tab, and no TAMKO but Titan XT (Joe, 2026-12-30, 2027-01-01)
  *   Standard   GAF Timberline NS          | TAMKO Heritage
  *   Preferred  GAF Timberline HDZ         | TAMKO Titan XT (Class 3)
  *   Elite      GAF Timberline UHDZ (Class 4) | TAMKO StormFighter FLEX (Class 4)
@@ -37,9 +37,9 @@
   // picked: its hail warranty needs Synthetic Guard and Moisture Guard.
   var B = { shingle: HAIL, underlayment: 'RFG SYN-TAMKO-PLUS', iceWater: 'RFG IWS-TAMKO-FC', starter: 'RFG STRT-TAMKO', ridge: 'RFG RIDG-TAMKO-PL' };
   // Economy: an architectural shingle, never a 3-tab, with unbranded parts. NBD's is the contractor's choice
-  // and not TAMKO, so its code names no maker. It borrows Heritage's cost, which moves no price. Another
+  // and not TAMKO (a rep may pick Titan XT instead: economyPick), so its code names no maker. It borrows Heritage's cost, which moves no price. Another
   // company's Economy keeps the shingle it had, and so does a saved estimate that names Heritage.
-  var HERITAGE = 'RFG 240-TAMKO-HERITAGE', CHOICE = 'RFG 240-ARCH';
+  var HERITAGE = 'RFG 240-TAMKO-HERITAGE', CHOICE = 'RFG 240-ARCH', TITAN = 'RFG 240-TAMKO-TITAN';
   var E = { get shingle() { return isPlatform() ? CHOICE : HERITAGE; }, underlayment: 'RFG SYN', iceWater: 'RFG IWS', starter: 'RFG STRT', ridge: 'RFG RIDG' };
 
   // Economy is read when asked for: whose company it is isn't known when this file loads.
@@ -140,7 +140,7 @@
   /** The package a lineup shingle belongs to: the job's tier when it fits, else the shingle's own. */
   function tierOfShingle(code, tier) {
     if (code === CHOICE) return 'economy';
-    if (code === HERITAGE && tier === 'economy') return tier;   // saved before 2026-12-30, or picked by the rep
+    if (tier === 'economy' && (code === HERITAGE || economyPick(code))) return tier;   // saved before 2026-12-30, or picked by the rep
     var sys = SYSTEMS[makerOf(code)];
     if (!sys || sys.shingle[tier] === code) return tier;
     return TIERS.find(function (t) { return sys.shingle[t] === code; }) || tier;
@@ -161,13 +161,23 @@
   }
 
   /**
-   * Why this shingle can't go on new Economy work, in words, or ''. NBD only: a non-TAMKO
-   * architectural, never a 3-tab. Callers leave out repairs, which use what is on the roof.
+   * Titan XT, which a rep may pick for NBD's Economy (Joe, 2027-01-01) over the same unbranded parts. Only while
+   * Economy carries 2 years of workmanship: on 1 year, or where the years can't be read, it stays off.
+   */
+  function economyPick(code) {
+    var cfg = (typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG) || {};
+    return code === TITAN && isPlatform() && !!cfg.TIER_LABOR_YEARS && cfg.TIER_LABOR_YEARS.economy >= 2;
+  }
+
+  /**
+   * Why this shingle can't go on new Economy work, in words, or ''. NBD only: an architectural, never a
+   * 3-tab, and no TAMKO but economyPick's. Callers leave out repairs, which use what is on the roof.
    */
   function economyProblem(code) {
     var c = String(code || '');
+    if (economyPick(c)) return '';
     return isPlatform() && isShingleCode(c) && (makerOf(c) === 'tamko' || /^RFG 3T/.test(c))
-      ? 'Economy uses an architectural shingle that is not TAMKO and not a 3-tab.' : '';
+      ? 'Economy uses an architectural shingle that is not ' + (economyPick(TITAN) ? 'a 3-tab and not TAMKO, apart from Titan XT.' : 'TAMKO and not a 3-tab.') : '';
   }
 
   /** Can this code go on NEW work? false hides it from every picker. */
@@ -410,7 +420,7 @@
 
   var API = {
     TIERS: TIERS.slice(), SYSTEMS: SYSTEMS, GENERIC: GENERIC, NAILS: NAILS, SIX_NAIL_TIERS: SIX_NAIL_TIERS.slice(),
-    VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME, CHOICE: CHOICE, sameCost: sameCost, choiceFor: choiceFor, economyProblem: economyProblem,
+    VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME, CHOICE: CHOICE, sameCost: sameCost, choiceFor: choiceFor, economyPick: economyPick, economyProblem: economyProblem,
     isPlatform: isPlatform, makerOf: makerOf, isShingleCode: isShingleCode, shingleOf: shingleOf, brandOf: brandOf,
     brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, tierOfShingle: tierOfShingle, offered: offered,
     applyToScope: applyToScope, dropCollided: dropCollided, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, packageLineName: packageLineName, insuranceLineCode: insuranceLineCode, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,

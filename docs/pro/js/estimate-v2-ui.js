@@ -87,7 +87,7 @@
     good: { to: 'RFG 240-TAMKO-HERITAGE', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
     better: { to: 'RFG 240-TAMKO-TITAN', when: (it) => it.code === 'RFG 240-TAMKO-HAIL', back: true },
   };
-  // NBD's Economy takes no TAMKO and no 3-tab on new work (roof-systems.js economyProblem). A repair uses
+  // NBD's Economy takes no 3-tab and no TAMKO but Titan XT on new work (roof-systems.js economyProblem). A repair uses
   // what is on the roof. A quote saved before this keeps its shingle until someone changes the tier.
   function _economyProblem(codes, any) {
     const rs = window.NBDRoofSystems;
@@ -282,7 +282,7 @@
     state.roofBrand = brand;
     // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
     const own = rs.shingleOf(state.scope);
-    const next = rs.applyToScope(state.scope, own === rs.CHOICE ? state.tier : rs.tierOfShingle(own, state.tier), brand);
+    const next = rs.applyToScope(state.scope, own === rs.CHOICE ? state.tier : rs.tierOfShingle(own, state.tier), brand, { shingle: state.tier !== 'economy' || !rs.economyPick(own) });
     if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
     if (state.jobMode === 'insurance') _syncMakerWarranty();
     render();
@@ -356,8 +356,9 @@
   // Internal, rep-only labels here — _v2TierLabel() above is the CUSTOMER-
   // facing name and would be a confusing mismatch against the raw
   // good/better/best language the tier picker itself uses.
-  function _v2TierMismatch(itemTier) {
+  function _v2TierMismatch(itemTier, code) {
     const cfg = window.NBD_ESTIMATE_CONFIG;
+    if (state.tier === 'economy' && window.NBDRoofSystems?.economyPick?.(code)) return false;   // Titan XT is Economy's own pick
     const jobTier = (cfg && typeof cfg.productTier === 'function') ? cfg.productTier(state.tier) : state.tier;
     return !!itemTier && itemTier !== 'any' && itemTier !== jobTier;
   }
@@ -2931,7 +2932,7 @@
       if (typeof window.showToast === 'function') window.showToast(_eco, 'error');
       return;
     }
-    if (item && _v2TierMismatch(item.tier) && typeof window.showToast === 'function') {
+    if (item && _v2TierMismatch(item.tier, code) && typeof window.showToast === 'function') {
       window.showToast(
         '"' + (item.name || code) + '" is a ' + item.tier + '-tier item — this job is priced ' + state.tier + ' tier',
         'warning'
@@ -5527,7 +5528,7 @@
             <div class="code">${esc(r.code)}${r.passThru ? (r.custom ? ' · CUSTOM' : ' · PASS-THRU') : ''} ${_v2TierBadgeHtml(r.tier)}</div>
             <div class="name">${esc((r.name || '').substring(0, 60))}${(r.name || '').length > 60 ? '…' : ''}</div>
             <div style="font-size:10px;color:var(--m,#98a0ab);margin-top:2px;">${qtyStr}${r.overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}</div>
-            ${_v2TierMismatch(r.tier) ? '<div class="tier-warn">⚠ ' + esc(r.tier) + '-tier item on a ' + esc(state.tier) + '-tier job</div>' : ''}
+            ${_v2TierMismatch(r.tier, r.code) ? '<div class="tier-warn">⚠ ' + esc(r.tier) + '-tier item on a ' + esc(state.tier) + '-tier job</div>' : ''}
             ${r.upgradeOff ? '<div class="tier-warn">⚠ Not in this price: ' + esc(r.upgradeOff) + '</div>' : ''}
           </div>
           <div class="cost" style="display:flex;align-items:center;gap:8px;">
@@ -5717,7 +5718,7 @@
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
-          ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
+          ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier, line.code) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
         </div>
       `;
