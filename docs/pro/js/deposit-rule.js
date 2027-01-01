@@ -179,19 +179,24 @@
     if (input.kentucky === true || input.kyInsurance === true) return true;
     var j = input.jurisdiction;
     if (j && typeof j === 'object' && (j.kyInsurance === true || j.kentucky === true)) return true;
-    var lead = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    var hasLoc = !!lead || Object.prototype.hasOwnProperty.call(input, 'address') ||
-      Object.prototype.hasOwnProperty.call(input, 'zip') || Object.prototype.hasOwnProperty.call(input, 'state');
-    if (!hasLoc) return false;
+    if (!_hasPlace(input)) return false;
     var J = _jurisdictionApi();
-    if (!J) return false;
-    var l = lead || {};
-    return J.classify({
+    return !!J && J.classify(Object.assign(_place(input), { mode: 'insurance' })).kyInsurance === true;
+  }
+
+  // The job's location: what the caller passed, and the lead's own for any part left blank.
+  function _place(input) {
+    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
+    return {
       address: input.address || l.address || l.propertyAddress || '',
       zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || '',
-      mode: 'insurance'
-    }).kyInsurance === true;
+      state: input.state || l.state || ''
+    };
+  }
+  // Did the caller pass a location at all? A lead counts, and so does a blank address.
+  function _hasPlace(input) {
+    return !!(input.lead && typeof input.lead === 'object') ||
+      ['address', 'zip', 'state'].some(function (k) { return Object.prototype.hasOwnProperty.call(input, k); });
   }
 
   // Is the LEAD an insurance job, whatever mode the estimate was priced in?
@@ -655,12 +660,7 @@
   // reader the Kentucky hold uses), else a minimal reader of an explicit
   // state field or ", OH 45xxx" so a page that forgot to load it still caps.
   function _propertyState(input) {
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
-    var ctx = {
-      address: input.address || l.address || l.propertyAddress || '',
-      zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || ''
-    };
+    var ctx = _place(input);
     var J = _jurisdictionApi();
     if (J && typeof J.classify === 'function') return J.classify(ctx).state || '';
     var st = String(ctx.state || '').trim().toUpperCase();
@@ -838,28 +838,23 @@
   function _addressProblem(input, totalCents) {
     var c = config(input.config);
     if (!c.OH_CAP_ENABLED || !(totalCents > c.OH_CAP_MIN_CENTS)) return '';
-    var has = function (k) { return Object.prototype.hasOwnProperty.call(input, k); };
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    if (!l && !has('address') && !has('zip') && !has('state')) return '';
-    l = l || {};
-    var state = input.state || l.state || '';
+    if (!_hasPlace(input)) return '';
+    var at = _place(input);
     var J = _jurisdictionApi();
     if (!J || typeof J.classify !== 'function') return _propertyState(input) ? '' : 'none';
-    var r = J.classify({ address: input.address || l.address || l.propertyAddress || '', zip: input.zip || l.zip || l.zipCode || '', state: state });
-    var signs = [r.state, r.addressState, r.zipState, _stateWord(state)].filter(Boolean);
+    var r = J.classify(at);
+    var signs = [r.state, r.addressState, r.zipState, _stateWord(at.state)].filter(Boolean);
     if (!signs.length) return 'none';
     return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
   }
   function _addressPlan(base, problem, input) {
     var over = 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address';
     var fix = ' on the customer’s record and on the estimate, then save the estimate again.';
-    var plan = _plan({ rule: ADDRESS_RULE, mode: base.mode, totalCents: base.totalCents, depositCents: 0,
-      deductibleCents: base.deductibleCents, acvValueCents: base.acvValueCents, acvCheckCents: base.acvCheckCents,
+    var plan = _plan(Object.assign(base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
       label: 'Payment terms', valueText: 'Added once we confirm the property address',
-      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], override: base.override,
-      repNote: problem === 'none'
+      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], repNote: problem === 'none'
         ? over + ' has no state, so no payment terms print. Add the state, like OH or KY,' + fix
-        : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix });
+        : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix }));
     plan.addressHold = true;
     return plan;
   }
