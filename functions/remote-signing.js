@@ -708,11 +708,10 @@ exports.createSignRequest = onCall(
     }
 
     // Printed from this estimate before its total changed (doc-preflight.js pricedFrom): the paper and the price would differ.
-    const from = docMeta.pricedFrom;
-    if (quote && priceSnapshot && from && from.estimateId === priceSnapshot.estimateId && Number(from.totalCents) > 0
-        && Number(from.totalCents) !== priceSnapshot.totalCents) {
-      throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
-    }
+    // A payment agreement and a work authorization are signed on the same price, so they keep it on their link too (Lincoln, 2026-12-31).
+    const made = (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type))
+      ? await SWK.madeFrom(db, { docMeta, leadId, lead, quote, priceSnapshot }) : null;
+    if (made && made.stale) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
 
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
     if (quote && priceSnapshot) {
@@ -852,6 +851,8 @@ exports.createSignRequest = onCall(
       // Flag docSignPanelV1 only (security review item 3): how this bearer link was delivered; the signing evidence carries it.
       ...(signPanelOn ? { deliveryChannel: noEmailMint ? 'link_only' : 'email', mintedAtMs: now, linkSeq } : {}),
       priceSnapshot,
+      ...(made ? { madeAddr: made.madeAddr } : {}),
+      ...(made && made.termsFrom ? { termsFrom: made.termsFrom } : {}),
       ...(isContract && !priceSnapshot ? { priceSnapshotMissing: true, priceLockReason } : {}),
       // Evidence parity (2026-11-18): the clause set this document was sent under.
       ...DE.stampFor(KyLaw, lead, {}, { html: gateHtml, v1: clauseFlagOnAtMint === true }),
@@ -986,7 +987,7 @@ exports.getSignDocument = onRequest(
     if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
 
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
-    const offer = SWK.offerOf.link(tok, token);
+    const offer = SWK.offerOf.link(tok, token) || SWK.offerOf.terms(tok, token);
     const refused = offer && await SWK.refusalOnLoad(db, offer);
     if (refused) {
       if (refused.code === 'estimate_changed') {
@@ -1316,7 +1317,7 @@ exports.submitSignature = onRequest(
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
-        const offer = offered = SWK.offerOf.link(t, token);
+        const offer = offered = SWK.offerOf.link(t, token) || SWK.offerOf.terms(t, token);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
         if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),

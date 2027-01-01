@@ -1273,8 +1273,8 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
-                // The estimate this paper was made from and its total then (doc-preflight.js; remote-signing.js checks it).
-                ...((type === 'contract' || type === 'proposal') && data.pricedFrom ? { pricedFrom: data.pricedFrom } : {}),
+                // The estimate this paper was made from, its total and the address then (doc-preflight.js; remote-signing.js checks it).
+                ...(['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type) && data.pricedFrom ? { pricedFrom: data.pricedFrom } : {}),
                 // What a change order says it costs, read off the page itself (flag estimateRecord): Catch up and
                 // "What was approved" can then put a signed one on the job.
                 ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),
@@ -1447,6 +1447,15 @@ window.NBDDocGen = {
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
+    // Made before the estimate or the address changed: read here, not signed (functions/signed-work.js refuses its link the same way).
+    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows;
+    if (from && CER && CER.addressMoved) {
+      const est = [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === from.estimateId) || null;
+      const totals = est ? [est, CER.signedView(est)].map((e) => Math.round(CER.estimateValue(e) * 100)) : [];
+      if ((est && Number(from.totalCents) > 0 && !totals.includes(Number(from.totalCents))) || CER.addressMoved(from.addr, est, lead)) {
+        return { held: 'The estimate or the address changed after this was made. Make a new one to sign.', opts: { leadId, docLabel: typeName, docType: type } };
+      }
+    }
     const consent = this._inPersonConsentFor(type, signers);
     let consentState = null;
     if (consent && !window.NBDPaperCert && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {

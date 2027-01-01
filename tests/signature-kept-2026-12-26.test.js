@@ -133,6 +133,19 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     ok('a link is asked for this document, with no email when the panel says so', s && s[1].docId === 'd1' && s[1].sendEmail === false, s);
   }
   {
+    // Made from an estimate, or for an address, that has changed since (Lincoln, 2026-12-31).
+    const { G, win } = page();
+    const CER = win.NBDCustomerEstimateRows;
+    const made = (from) => G.storedDocHooks('L1', Object.assign({}, ROW, { docType: 'payment_agreement', pricedFrom: from }), HTML);
+    win._currentLead.address = '1 Test St, Cincinnati, OH 45202';
+    win._customerEstimates = [{ id: 'E1', grandTotal: 1100 }];
+    ok('this page has the rows helper', !!(CER && CER.addressMoved));
+    const good = await made({ estimateId: 'E1', totalCents: 110000, addr: { est: '', lead: '1 test st cincinnati OH' } });
+    ok('up to date: it can be signed here', !!good && !good.held && !!good.opts.onSave, good && good.held);
+    const old = await made({ estimateId: 'E1', totalCents: 100000 }), moved = await made({ addr: { est: '', lead: '9 Other Rd, Covington, KY 41011' } });
+    ok('the price or the address changed: read, not signed or sent, and the rep is told', [old, moved].every((h) => h && /Make a new one to sign/.test(h.held) && !h.opts.onSave && !h.opts.onSendForSignature), [old, moved]);
+  }
+  {
     const { G, log } = page({ uploadFails: 2 });
     const h = await G.storedDocHooks('L1', ROW, HTML);
     h.opts.onPersistFinalized('<html>signed</html>', SIGNED);

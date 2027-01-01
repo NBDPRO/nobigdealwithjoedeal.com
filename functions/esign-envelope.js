@@ -549,9 +549,15 @@ exports.sendEsignEnvelope = onCall(
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
     }
     // The estimate moved since this contract was printed: sending it again would ask for a signature on the old price.
-    if (env.pricedSnapshot && typeof env.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(env.estimateId)) {
-      const es = await db.doc(`estimates/${env.estimateId}`).get();
-      if (es.exists && SWK.priceMoved(env.pricedSnapshot, es.data())) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
+    // An uploaded contract says neither its price nor its address: it stands for the customer's address on the day it is sent.
+    if (env.leadId && SWK.isOfferEnvelope(env)) {
+      const ls = await db.doc(`leads/${env.leadId}`).get(), lead = ls.exists ? ls.data() : null;
+      if (env.pricedSnapshot && typeof env.estimateId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(env.estimateId)) {
+        const es = await db.doc(`estimates/${env.estimateId}`).get();
+        if (es.exists && SWK.paperMoved({ priced: env.pricedSnapshot, addr: env.madeAddr }, es.data(), lead)) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
+      } else if (lead && !ESL.normalizeSigners(env).some((s) => s.status === 'signed')) {
+        await ref.set({ madeAddr: require('./customer-estimate-rows').addressesOf(null, lead) }, { merge: true });
+      }
     }
     if (!Array.isArray(env.fields) || env.fields.length === 0) {
       // The exact hole the HTML path had: a document with nothing to sign
@@ -845,6 +851,7 @@ exports.sendEstimateEnvelope = onCall(
       // when it is signed (signed-price.js), even if the estimate is edited
       // while the link is out (review R6-2-2).
       pricedSnapshot: require('./customer-estimate-rows').signedPriceSnapshot(est),
+      madeAddr: require('./customer-estimate-rows').addressesOf(est, lead),
       pricedAtMs,
       title,
       sourcePath,

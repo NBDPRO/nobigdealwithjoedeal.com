@@ -72,9 +72,9 @@ const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
  * would let one person sign for both.
  *   mine(env) → is the envelope this customer's and this company's
  * → { signUrl, cosigner, changed?, envelope: {id, data} | null }. Throws on a failed read.
- * changed = the estimate moved since the contract went out (signed-work.js priceMoved): it can't be signed, so no link.
+ * changed = the estimate or the address moved since the contract went out (signed-work.js paperMoved): it can't be signed, so no link.
  */
-async function envelopeLink(db, est, mine, nowMs) {
+async function envelopeLink(db, est, mine, nowMs, lead) {
   const none = { signUrl: null, cosigner: false, envelope: null };
   if (!est || est.signatureProvider !== 'nbd-esign' || !ID_RE.test(String(est.signatureEnvelopeId || ''))) return none;
   const snap = await db.doc(`esign_envelopes/${est.signatureEnvelopeId}`).get();
@@ -82,7 +82,7 @@ async function envelopeLink(db, est, mine, nowMs) {
   if (!e || !mine(e)) return none;
   const envelope = { id: est.signatureEnvelopeId, data: e };
   if (e.status !== 'sent' && e.status !== 'viewed') return { signUrl: null, cosigner: false, envelope };
-  if (require('./signed-work').priceMoved(e.pricedSnapshot, est)) return { signUrl: null, cosigner: false, changed: true, envelope };
+  if (require('./signed-work').paperMoved({ priced: e.pricedSnapshot, addr: e.madeAddr }, est, lead)) return { signUrl: null, cosigner: false, changed: true, envelope };
   const first = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
   if ((e.currentSignerId || first) !== first) return { signUrl: null, cosigner: true, envelope };
   const toks = await db.collection('esign_tokens').where('envelopeId', '==', envelope.id).where('status', '==', 'pending').get();

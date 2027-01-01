@@ -89,6 +89,7 @@
       generated: !!(d.typeName || (d.type && !/\//.test(String(d.type)))),
       url: /^https?:/i.test(url) ? url : '',
       htmlPath: (typeof d.htmlPath === 'string' && d.htmlPath) ? d.htmlPath : null,
+      pricedFrom: d.pricedFrom || null,   // what a paper to sign was made from (document-generator.js storedDocHooks)
       // Filed PDFs (money-paper.js: NBD-500 invoice / NBD-510 receipt). No
       // stored URL — View asks getDocumentPdfUrl for a 10-minute signed link.
       pdfPath: (typeof d.pdfPath === 'string' && d.pdfPath) ? d.pdfPath : null,

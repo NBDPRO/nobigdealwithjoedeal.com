@@ -3787,10 +3787,13 @@
       mergedData.roofDetails = state.estimate.roofDetails;
     }
 
-    // Which estimate, at what total, this paper is made from: its signing link is refused once that total moves (remote-signing.js).
-    if ((state.type === 'contract' || state.type === 'proposal') && state.estimate && state.estimate.id) {
-      var _fromCents = Math.round(_estPrice(state.estimate) * 100);
-      if (_fromCents) mergedData.pricedFrom = { estimateId: state.estimate.id, totalCents: _fromCents };
+    // Which estimate, at what total and for which address, this paper is made from: once one of them moves it is not signed
+    // (remote-signing.js; document-generator.js storedDocHooks on the rep's phone).
+    if (['contract', 'proposal', 'payment_agreement', 'work_authorization'].indexOf(state.type) !== -1) {
+      var _from = state.estimate && state.estimate.id ? state.estimate : null, _CER = window.NBDCustomerEstimateRows;
+      var _fromCents = _from ? Math.round(_estPrice(_from) * 100) : 0;
+      var _madeAddr = _CER && _CER.addressesOf ? _CER.addressesOf(_from, Object.assign({}, window._leadDoc, leadUpdates)) : null;
+      if (_fromCents || _madeAddr) mergedData.pricedFrom = Object.assign({}, _from ? { estimateId: _from.id } : {}, _fromCents ? { totalCents: _fromCents } : {}, _madeAddr ? { addr: _madeAddr } : {});
     }
 
     // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the

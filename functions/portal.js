@@ -930,7 +930,7 @@ exports.getHomeownerPortalView = onRequest(
       const signed = !!est && (PAS.estimateIsSigned(est) || _deals.some((d) => PAS.dealIsAccepted(d) && d.estimateId === est.id));
       if (est) {
         try {
-          const l = await NextStep.envelopeLink(db, est, _isMyEnvelope, Date.now());
+          const l = await NextStep.envelopeLink(db, est, _isMyEnvelope, Date.now(), lead);
           signUrl = replaced ? null : l.signUrl; cosigner = l.cosigner; changed = l.changed === true;
           const e = l.envelope && l.envelope.data;
           if (e && e.status === 'completed' && e.customerHidden !== true && typeof e.signedPath === 'string' && e.signedPath) {
@@ -2835,7 +2835,7 @@ async function estimatePageNextStep(db, o) {
     const tenant = portalTenant(tok, lead);
     const now = Date.now();
     const l = replaced ? { signUrl: null, cosigner: false }
-      : await NextStep.envelopeLink(db, est, (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant), now);
+      : await NextStep.envelopeLink(db, est, (e) => e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant), now, lead);
     const rs = await db.doc(`users/${tok.ownerUid}`).get();
     const { name } = await PRep.portalRepFor(db, tok, lead || {}, rs.exists ? rs.data() : {});
     return NextStep.nextStep({
