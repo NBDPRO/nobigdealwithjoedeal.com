@@ -217,6 +217,14 @@ const reply = (o) => ({ content: [{ type: 'text', text: JSON.stringify(o) }] });
     const roofWas = J.JobTemplatesUI._resolved().measurements.rawSqft;
     J.click('import-qm'); await tick(); bring(J, wall);
     ok('a wall-only report leaves the roof numbers alone', J.JobTemplatesUI._resolved().measurements.rawSqft === roofWas, roofWas);
+    // measureOneFormat (off) says where the ROOF numbers came from: a wall-only report is not that.
+    J.NBDFlags = { enabled: (f) => f === 'measureOneFormat' || f === 'measurePdfImport' }; J.NBDMeasureFormat = require('../docs/pro/js/measure-format.js');
+    const from = []; const JT = J.JobTemplates, build = JT.resolveSelection; JT.resolveSelection = function (t, o) { from.push(o && o.measureSource); return build.apply(this, arguments); };
+    J.click('import-qm'); await tick(); bring(J, wall); J.JobTemplatesUI._resolved();
+    const afterWall = from.pop();
+    J.click('import-qm'); await tick(); bring(J, roof); J.JobTemplatesUI._resolved();
+    const afterRoof = from.pop();
+    ok('a wall-only report is not written down as the source of the roof numbers; a roof report is', afterWall === null && afterRoof && afterRoof.source === 'pdf' && afterRoof.roofSqft > 0, [afterWall, afterRoof]);
   }
   const lp = [{ custom: { name: 'LP SmartSide lap siding, installed', unit: 'SQ' } }, { custom: { name: 'House wrap (whole house)', unit: 'SF' } }];
   ok('LP siding is priced by the square with its 10% waste', P.wallQty(lp, lp[0], wall) === 22, P.wallQty(lp, lp[0], wall));
