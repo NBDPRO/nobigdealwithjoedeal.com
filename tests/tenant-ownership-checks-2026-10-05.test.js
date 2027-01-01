@@ -19,6 +19,7 @@
  * Run: node tests/tenant-ownership-checks-2026-10-05.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const path = require('path');
 const fs = require('fs');

@@ -18,6 +18,7 @@
  * scripts. Zero deps, zero network.
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

@@ -29,6 +29,7 @@
  * Run: node tests/signed-price-r6-2026-10-07.test.js   (needs functions/node_modules)
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

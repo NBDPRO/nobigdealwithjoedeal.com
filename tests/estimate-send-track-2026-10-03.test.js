@@ -31,6 +31,7 @@
  * Run: node tests/estimate-send-track-2026-10-03.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 // A link lasts to the end of its last day (functions/esign-logic.js linkEnd).
 const endsIn = (ms, days) => { const left = (ms - Date.now()) / 86400000 - days; return left > -0.05 && left < 1.05; };
 

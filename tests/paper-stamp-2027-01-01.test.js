@@ -62,6 +62,8 @@ const LD = (o) => Object.assign({ userId: REP, companyId: CO, firstName: 'Zed', 
     const noZip = PA.paperStamp(EST({ addr: '12 Oak St' }), LD({ address: '12 Oak St' }), 'e1');
     ok('a ZIP code added to an address that had none is a change', PA.paperMoved(noZip, EST({ addr: '12 Oak St, 45211' }), LD({ address: '12 Oak St' })) === 'address');
     const bare = PA.paperStamp(EST({ addr: '' }), LD(), 'e1');
+    const un = (a) => PA.paperMoved(PA.paperStamp(EST({ addr: a }), LD({ address: a }), 'e1'), EST({ addr: a }), LD({ address: a }));
+    ok('made for no address, a stand-in for one, or a state and a ZIP code that don\'t agree: not clear enough to sign on', ['', 'TBD', 'Unknown address', '12 Oak St, Florence, OH 41042'].every((a) => un(a) === 'unclear') && un('12 Oak St') === '', ['', 'TBD', '12 Oak St, Florence, OH 41042'].map(un));
     ok('a blank filled in with the address the paper already had is not; with another one it is', PA.paperMoved(bare, EST(), LD()) === '' && PA.paperMoved(bare, EST({ addr: MOVED }), LD()) === 'address');
     ok('its estimate deleted, or gone', why(null) === 'gone' && why({ deleted: true }) === 'gone');
     ok('billed on another estimate than it was made from', why({}, {}, { bills: 'e2' }) === 'other' && why({}, {}, { bills: 'e1' }) === '');
@@ -74,7 +76,7 @@ const LD = (o) => Object.assign({ userId: REP, companyId: CO, firstName: 'Zed', 
     const signed = EST({ signatureStatus: 'signed' }); signed.signedPrice = { fields: CER.signedPriceSnapshot(signed), totalCents: 900000 };
     const after = PA.paperStamp(Object.assign({}, signed, { grandTotal: 9500 }), LD(), 'e1'), now = Object.assign({}, signed, { grandTotal: 9900 });
     ok('once the estimate is signed, a payment agreement stands on the signed price; a contract on the price as saved', PA.paperMoved(after, now, LD(), { terms: true }) === '' && PA.paperMoved(after, now, LD()) === 'price');
-    ok('every reason has words that say what to do', ['unstamped', 'gone', 'address', 'price', 'terms', 'scope', 'insurance', 'other'].every((k) => /again|new one/.test(PA.paperWhy(k))) && PA.paperWhy('') === '');
+    ok('every reason has words that say what to do', ['unstamped', 'gone', 'address', 'price', 'terms', 'scope', 'insurance', 'other', 'unclear'].every((k) => /again|new one/.test(PA.paperWhy(k))) && PA.paperWhy('') === '');
     ok('the browser and the server read the same file', read('docs/pro/js/doc-send-checks.js') === read('functions/doc-send-checks.js'));
   }
 
@@ -134,7 +136,7 @@ const LD = (o) => Object.assign({ userId: REP, companyId: CO, firstName: 'Zed', 
 
   const send = async (docId) => { try { await SIGN.createSignRequest(Object.assign({ data: { leadId: LEAD, docId: docId || 'doc1', signerEmail: 'zed@example.com' } }, auth(REP, { companyId: CO }))); return 'sent'; } catch (e) { return e.message; } };
   world('payment_agreement'); ok('CONTROL: a paper that is up to date goes out, and its link keeps the stamp', (await send()) === 'sent' && Object.keys(W.docs).some((k) => k.startsWith('doc_sign_tokens/') && !k.endsWith(DTOK) && W.docs[k].madeFrom && W.docs[k].madeFrom.estimateId === 'e1'), await send());
-  for (const [c, words] of [['the scope', /scope of work changed/], ['the warranty', /work, warranty or payment terms/], ['an insurance claim', /state or the insurance claim/], ['the customer\'s address', /address is missing, unclear or different/]]) {
+  for (const [c, words] of [['the scope', /scope of work changed/], ['the warranty', /work, warranty or payment terms/], ['an insurance claim', /state or the insurance claim/], ['the customer\'s address', /address changed after this was made/]]) {
     world('payment_agreement'); CHANGES[c](); const m = await send();
     ok('not sent after a change to ' + c + ': the rep reads why', words.test(m) && /Nothing was sent\.$/.test(m), m);
   }

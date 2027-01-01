@@ -17,6 +17,7 @@
  * Made-up data. Run: node tests/customer-action-push-2026-12-22.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

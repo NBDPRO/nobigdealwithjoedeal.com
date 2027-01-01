@@ -10,6 +10,7 @@
  * Run: node tests/deal-page-terms-hold-2026-12-31.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 const path = require('path');
 const vm = require('vm');
 const kit = require('./lib/doc-evidence-kit');

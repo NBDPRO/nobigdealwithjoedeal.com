@@ -344,13 +344,6 @@ async function mintDealLink(db, o) {
     if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
   }
 
-  // What the page is made from: once the address, the scope, the work, the warranty or the insurance side of it changes, it is
-  // not accepted (signed-work.js). Its price has its own rule (checkDealPrice, below).
-  if (leadId) {
-    const addrOpen = SWK.addressOpen(dealEstimate, leadDocData);
-    if (addrOpen) throw new HttpsError('failed-precondition', addrOpen);
-  }
-
   // Only the packages the estimate can be REBUILT at are offered (review
   // R6-2-3, Jo 2026-10-07): a line-item estimate's rows are priced at the
   // rep's tier, so it offers that tier plus the tiers the builder stored
@@ -532,6 +525,8 @@ async function mintDealLink(db, o) {
     tierPrices,
     estimateId,
     estimateFingerprint,
+    // What the page is made from: once the address, the scope, the work, the warranty or the insurance side of it changes, it is
+    // not accepted (signed-work.js). Its price has its own rule (checkDealPrice, below).
     ...(leadId ? { madeFrom: SWK.paperOf(dealEstimate, leadDocData, estimateId) } : {}),
     ...(choices && choices.choicesV1 ? { choicesV1: choices.choicesV1 } : {}),
     status: 'pending',

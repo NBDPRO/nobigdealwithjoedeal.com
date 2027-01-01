@@ -447,6 +447,8 @@
   /**
    * Pure. Why a paper with this stamp may not be signed on the estimate and the customer as they are now, or ''.
    *   'unstamped' made before stamps | 'gone' its estimate was deleted | 'address' | 'price' | 'terms' | 'scope' | 'insurance'
+   *   'unclear' the address is the one it was made for, but there is nothing to go by in it: blank, or a state and a ZIP code
+   *   that don't agree (the package page can be read then, and has its own rule: deal-terms-hold.js)
    *   'other' it was made from a different estimate than o.bills, the one this signature is billed on
    * o.terms: a payment agreement or work authorization, which stands on the signed price once there is one.
    * o.price === false: the route checks its own price (the package page, deal-acceptance.js).
@@ -459,9 +461,9 @@
     if (s.estimateId && !e) return 'gone';
     if (opt.bills && opt.bills !== s.estimateId) return 'other';
     var now = _addresses(e, lead), other = { est: 'lead', lead: 'est' };
-    if (_addrUnclear(now, lead, e)) return 'address';
     // A blank filled in with the address the paper already had is the same address.
     if (['est', 'lead'].some(function (k) { return now[k] !== s.addr[k] && !(!s.addr[k] && now[k] && now[k] === s.addr[other[k]]); })) return 'address';
+    if (opt.price !== false && _addrUnclear(now, lead, e)) return 'unclear';
     var ins = _ins(e, lead);
     if (ins.insurance !== s.ins.insurance || ins.ky !== s.ins.ky || ins.state !== s.ins.state) return 'insurance';
     if (_scope(e, lead) !== s.scope) return 'scope';
@@ -481,7 +483,8 @@
   var PAPER_WHY = {
     unstamped: 'This was made before NBD Pro kept what a paper was made from, so it can’t be checked. Make it again.',
     gone: 'The estimate this was made from was deleted. Make a new one from the estimate you want signed.',
-    address: 'The address is missing, unclear or different from when this was made. Check it on the customer, then make this again.',
+    address: 'The address changed after this was made. Make it again.',
+    unclear: 'The address on this customer is missing, or its state and ZIP code don’t match. Correct it, then make this again.',
     price: 'The price on the estimate changed after this was made. Make it again.',
     terms: 'The work, warranty or payment terms on the estimate changed after this was made. Make it again.',
     scope: 'The scope of work changed after this was made. Make it again.',

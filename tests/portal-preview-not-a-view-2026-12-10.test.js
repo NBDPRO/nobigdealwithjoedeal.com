@@ -30,6 +30,7 @@
  * Run: node tests/portal-preview-not-a-view-2026-12-10.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

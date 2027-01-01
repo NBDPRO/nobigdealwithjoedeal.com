@@ -24,6 +24,7 @@
  * Run: node tests/cancel-paper-ky-hold-2026-10-08.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

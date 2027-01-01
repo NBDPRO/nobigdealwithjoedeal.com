@@ -177,7 +177,7 @@ function paperCode(o, est, lead) {
 /** The stamp for a paper the server makes or takes in. */
 const paperOf = (est, lead, estimateId) => PA.paperStamp(est, lead, estimateId);
 /** Pure. A paper about to be made and sent for an address nobody can go by: the rep's words, or ''. */
-const addressOpen = (est, lead) => (PA.paperMoved(paperOf(est, lead), est, lead) === 'address'
+const addressOpen = (est, lead) => (PA.paperMoved(paperOf(est, lead), est, lead) === 'unclear'
   ? 'The address on this customer is missing, or its state and ZIP code don’t match. Correct it, then send this. Nothing was sent.' : '');
 /** Pure. Is this envelope out of date? One from before stamps that a signer has already signed is not: the other may finish it. */
 function envelopeMoved(env, est, lead) {
@@ -276,7 +276,7 @@ async function refusal(db, get, o) {
   // An uploaded contract bills the customer's main estimate: once that is another one, this paper is not for it.
   const bills = o.uploaded === true ? lead.primaryEstimateId : null;
   const why = held ? '' : paperCode(Object.assign({ bills }, o), from ? await get1(from) : null, lead);
-  const hold = held ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG }
+  const hold = held || why === 'unclear' ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG }
     : why === 'gone' ? { status: 410, code: 'estimate_gone', reason: 'revoked', message: GONE_MSG }
       : old || why ? { status: 410, code: 'paper_changed', reason: 'changed', message: CHANGED_MSG } : null;
   if (o.route === 'terms') return hold;

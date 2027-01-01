@@ -31,6 +31,7 @@
  * Run: node tests/line-item-tiers-r6-2026-10-07.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

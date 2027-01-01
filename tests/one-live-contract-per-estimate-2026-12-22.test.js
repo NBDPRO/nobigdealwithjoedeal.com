@@ -356,7 +356,7 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
 
     w = world(); let e = await w.sendEnvelope(); lead(w, { address: MOVED });
     ok('an e-sign contract the same', await asks(w, e.token, 'Envelope') === '410 410 changed');
-    ok('... and it is not sent again', /address is missing, unclear or different.*Nothing was sent/.test(await refusedAtSend(() => w.resend(e.id))));
+    ok('... and it is not sent again', /address changed after this was made.*Nothing was sent/.test(await refusedAtSend(() => w.resend(e.id))));
     w.mails.length = 0;
     w.db._store.set('esign_envelopes/' + e.id, Object.assign({}, w.env(e.id), { reminders: { enabled: true, count: 0 }, remindNextAt: Date.now() }));
     await w.sweep(Date.now() + MIN);
@@ -380,7 +380,7 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
       w = world(); row(w, { type }); w.makePaper(); w.price(10100);
       ok('... made before the price changed: it is not sent', /price on the estimate changed.*Nothing was sent/.test(await refusedAtSend(() => w.sendLink())));
       w = world(); row(w, { type }); w.makePaper(); lead(w, { address: MOVED });
-      ok('... made for another address: it is not sent', /different from when this was made/.test(await refusedAtSend(() => w.sendLink())));
+      ok('... made for another address: it is not sent', /address changed after this was made/.test(await refusedAtSend(() => w.sendLink())));
       w = world(); est(w, { signatureStatus: 'signed', signedPrice: { fields: snapAt(10000), totalCents: 1000000 } }); row(w, { type }); t = await w.sendLink(); w.price(10100);
       ok('... once the estimate is signed, a later edit to it does not close them: the signed price stands', (await w.openLink(t)).statusCode === 200);
     }
