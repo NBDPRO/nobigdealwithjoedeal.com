@@ -519,10 +519,11 @@ async function waitFor(page, fn, arg, ms) {
     await page.waitForTimeout(800);
     const money = await page.evaluate(async () => {
       const F = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
-      const year = new Date().getFullYear();
+      const year = new Date().getFullYear();   // the page's heading; each payment counts by Eastern time (money-dashboard.js etYear)
+      const etYear = (at) => Number(at.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 4));
       const s = await F.getDocs(F.collection(F.getFirestore(), 'invoices'));
       let cents = 0, all = 0;
-      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { all += Math.round(p.amount * 100); const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (at.getFullYear() === year) cents += Math.round(p.amount * 100); }));
+      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { all += Math.round(p.amount * 100); const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (etYear(at) === year) cents += Math.round(p.amount * 100); }));
       return { text: document.getElementById('view-money').innerText, cents, all, year };
     });
     const cashM = new RegExp('CASH\\W+' + money.year + '[^$]*?COLLECTED\\s*\\$([\\d,]+)', 'i').exec(money.text);
