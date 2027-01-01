@@ -711,6 +711,7 @@ exports.createSignRequest = onCall(
     if (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type)) {
       const held = await SWK.heldReason(db, (x) => x.get(), { leadId, lead });
       if (held) throw new HttpsError('failed-precondition', held);
+      if (await SWK.isOutdated(db, (x) => x.get(), { leadId, lead, madeMs: docMeta.createdAt })) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
     }
 
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).

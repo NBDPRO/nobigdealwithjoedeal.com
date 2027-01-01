@@ -119,14 +119,14 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   console.log('\n4. a saved paper opened again on the rep\'s phone');
   const JS = path.join(__dirname, '..', 'docs', 'pro', 'js');
   const DR = require(path.join(JS, 'deposit-rule.js'));
-  const load = (est, lead) => {
+  const load = (est, lead, row) => {
     const w = { NBDDepositRule: DR, _customerEstimates: [Object.assign({ id: 'e1' }, est)], _leadDoc: Object.assign({ id: LEAD, primaryEstimateId: 'e1' }, lead), auth: { currentUser: { uid: REP } },
       db: {}, doc: () => ({}), updateDoc: () => {}, NBDFlags: { enabled: () => false } };
     w.window = w;
     const ctx = vm.createContext(Object.assign(w, { console, document: { addEventListener() {}, querySelector: () => null }, navigator: {}, setTimeout, Blob: function () {} }));
     vm.runInContext(fs.readFileSync(path.join(JS, 'document-generator.js'), 'utf8'), ctx);
     w.NBDDocGen._fetchSavedSignatures = async () => ({});
-    return (type) => w.NBDDocGen.storedDocHooks(LEAD, { id: 'doc1', docType: type, htmlPath: file }, HTML);
+    return (type) => w.NBDDocGen.storedDocHooks(LEAD, Object.assign({ id: 'doc1', docType: type, htmlPath: file }, row), HTML);
   };
   const bad = load({ grandTotal: 30000, mode: 'cash', addr: MIXED }, { address: MIXED }), good = load({ grandTotal: 30000, mode: 'cash', addr: OH }, { address: OH });
   const h = await bad('contract');
@@ -135,6 +135,46 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   ok('so does an insurance job that may be in Kentucky', /nothing can be signed yet/.test(k.held) && !k.opts.onPersistFinalized, k);
   const c = await bad('certificate_of_completion'), g = await good('contract');
   ok('CONTROL: a completion certificate, and a contract with a clear address, sign as before', !c.held && !!c.opts.onPersistFinalized && !g.held && !!g.opts.onPersistFinalized);
+
+  // Lincoln, 2027-01-01: a $30,000 link still signed once the estimate was corrected to $31,950.
+  console.log('\n5. the quote is corrected: what was made before is out of date');
+  const H = 3600000, fixed = (d, more) => Object.assign({ grandTotal: 31950, tax: 1950, taxToConfirm: false, heldTax: true, heldTaxAt: Date.now() + d, updatedAt: ts(d) }, more);
+  const CHANGED = /^This document has been updated, so this copy can\u2019t be signed\. Nothing was signed\. Your rep will send you/;
+  const stale = (r) => r.statusCode === 410 && r.body.reason === 'changed' && CHANGED.test(r.body.error);
+  for (const type of ['contract', 'proposal', 'payment_agreement', 'work_authorization']) {
+    world({ docType: type, est: fixed(-H) });
+    const a = await openLink(), b = await signLink();
+    ok(type + ' sent before the correction: not opened, not signed', stale(a) && stale(b) && W.docs[`doc_sign_tokens/${DTOK}`].status === 'pending', [a.statusCode, a.body, b.statusCode, b.body]);
+    world({ docType: type, est: fixed(-2 * DAY) });
+    ok('CONTROL: one sent after it opens', (await openLink()).statusCode === 200);
+  }
+  for (const [why, env] of [['an e-sign contract', {}], ['an uploaded contract', PDF]]) {
+    world({ est: fixed(-H), env: Object.assign({}, env, { status: 'sent' }) });
+    ok(why + ' as well, opened, signed or sent again', stale(await openEnv()) && await signEnv() === 'paper_changed' && /Make it again/.test(await sendEnv()), [(await openEnv()).body, await signEnv(), await sendEnv()]);
+  }
+  world({ est: fixed(-H), env: { sentAtMs: Date.now(), pricedAtMs: Date.now() } });
+  ok('an envelope sent again after the correction is still the old paper', await signEnv() === 'paper_changed');
+  world({ est: fixed(-2 * DAY) });
+  ok('CONTROL: an envelope made after it signs', (await openEnv()).statusCode !== 410 && await signEnv() === 'signed');
+  const paper = (d) => ({ [`leads/${LEAD}/documents/doc1`]: { type: 'contract', userId: REP, htmlPath: file, status: 'draft', createdAt: ts(d) } });
+  world({ est: fixed(-H), more: paper(-DAY) });
+  ok('a paper made before the correction can\'t go out on a new link', /Make it again, then send the new one/.test(await makeLink()), await makeLink());
+  world({ est: fixed(-H), more: paper(-60000) });
+  ok('CONTROL: one made after it can', !/Make it again/.test(await makeLink()), await makeLink());
+  world({ est: fixed(5 * H, { updatedAt: ts(-2 * DAY) }) });
+  ok('a computer whose clock runs ahead does not stop the new paper', (await openLink()).statusCode === 200);
+  world({ est: fixed(-H, { heldTax: undefined }) });
+  ok('a quote that was never held is not touched', (await openLink()).statusCode === 200 && await signEnv() === 'signed');
+  world({ docType: 'certificate_of_completion', est: fixed(-H) });
+  ok('nor is a paper that is not signed on the price', (await openLink()).statusCode === 200);
+  world({ est: fixed(-H, { addr: MIXED }), addr: MIXED });
+  ok('held again: the words say so', held(await openLink()));
+  const deal = { leadId: LEAD, ownerUid: REP, dealId: 'd1', estimateId: 'e1' }, dealNo = async (at) => { const r = await SWK.refusal(PW.DB, (x) => x.get(), SWK.offerOf.deal(Object.assign({ mintedAt: ts(at) }, deal))); return r && r.code; };
+  world({ est: fixed(-H) });
+  ok('a deal page made before it is out of date, one made after it is not', await dealNo(-DAY) === 'paper_changed' && await dealNo(0) === null, [await dealNo(-DAY), await dealNo(0)]);
+  const was = Date.now() - DAY, cor = { grandTotal: 31950, mode: 'cash', addr: OH, heldTax: true, heldTaxAt: Date.now() - H };
+  const o = await load(cor, { address: OH }, { date: new Date(was) })('contract'), n = await load(cor, { address: OH }, { date: new Date() })('contract');
+  ok('on the phone: an old one opens to read only, a new one signs', /Make it again/.test(o.held) && !o.opts.onPersistFinalized && !n.held && !!n.opts.onPersistFinalized, o);
 
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

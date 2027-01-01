@@ -123,7 +123,7 @@
     return {
       lines: rows(qq.lines).concat(blankRows(1)),
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
-      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && (rec.taxToConfirm === true || !!rec.heldTax), heldState: (rec && typeof rec.heldTax === 'string' && rec.heldTax) || '',
+      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && (rec.taxToConfirm === true || !!rec.heldTax), heldState: (rec && typeof rec.heldTax === 'string' && rec.heldTax) || '', heldKey: (rec && rec.heldTaxKey) || '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
       intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
@@ -455,7 +455,11 @@
       var ids = Object.keys(s.photos);
       var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
       rec.leadId = window._customerId || null;
-      if (isNbd() && (s.taxHeld || rec.taxToConfirm === true)) rec.heldTax = s.heldState || true;
+      if (isNbd() && (s.taxHeld || rec.taxToConfirm === true)) {
+        rec.heldTax = s.heldState || true;
+        // Its price or address changed: papers made before this save are out of date (held-tax.js stamp).
+        if (window.NBDHeldTax) Object.assign(rec, window.NBDHeldTax.stamp(s.heldKey, QQ.moneyKey(rec), QQ.customerFromLead(s.lead).address, s.lead));
+      }
       rec.updatedAt = window.serverTimestamp();
       var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
@@ -472,6 +476,7 @@
       if (ER) ER.afterSave({ id: ref.id, prev: prev, next: rec });
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
+      if (rec.heldTaxKey) s.heldKey = rec.heldTaxKey;
       toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents)
         + (repriced ? '. The customer already paid ' + QQ.fmtCents(s.paidCents) + ' on the earlier price.' : ''), repriced ? 'warn' : 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }

@@ -4,6 +4,9 @@
  * address is right. Joe's flat rate for the state until his CPA confirms it (2026-12-31),
  * not the county's. Asked only for NBD, and only for one so marked: by quick-quote.js,
  * which loads this file when it opens one, and by the estimate builder (estimates bundle).
+ *
+ * Each save also marks when such a quote's price or address last changed, so a paper made
+ * before that can no longer be signed (functions/signed-work.js isOutdated).
  */
 (function () {
   'use strict';
@@ -19,5 +22,12 @@
     return RATE[st] ? { state: st, rate: RATE[st] } : null;
   }
 
-  window.NBDHeldTax = { rateFor: rateFor };
+  // The two fields to save with it: {} while `money` (its figures) and the address are those of the last save (`was`).
+  function stamp(was, money, address, lead) {
+    var l = lead || {};
+    var key = [money, String(address || l.address || l.propertyAddress || '').trim(), l.state || '', l.zip || l.zipCode || ''].join('|');
+    return key === was ? {} : { heldTaxKey: key, heldTaxAt: Date.now() };
+  }
+
+  window.NBDHeldTax = { rateFor: rateFor, stamp: stamp };
 })();

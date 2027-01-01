@@ -42,6 +42,10 @@ const HIDDEN_MSG = 'This estimate is no longer shared. Ask your rep for an updat
 
 // Over $25,000 with an unclear address: the papers' own words (quick-quote-logic.js SIGN_LATER).
 const HELD_MSG = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
+// An older paper of a quote whose price or address was corrected (Lincoln, 2027-01-01).
+const CHANGED_MSG = 'This document has been updated, so this copy can’t be signed. Nothing was signed. Your rep will send you the updated document to sign.';
+// The same for the rep who tries to send one.
+const REMAKE_MSG = 'This paper was made before the quote’s price or address was corrected. Make it again, then send the new one. Nothing was sent.';
 // Papers signed on the estimate's price or terms, besides a contract and a proposal.
 const TERMS_DOC_TYPES = ['payment_agreement', 'work_authorization'];
 
@@ -138,6 +142,26 @@ function replacedIds(d, jobStartMs) {
 }
 
 /**
+ * Pure. When a quote whose sales tax was once "to be confirmed" last had its price or address changed (ms), 0 = never.
+ * The CRM saves heldTaxAt with that change (docs/pro/js/held-tax.js stamp) by the computer's own clock, so one that
+ * runs ahead is held to the save itself.
+ */
+function correctedMs(est) {
+  const at = est && est.heldTax ? ms(est.heldTaxAt) : 0, saved = ms(est && est.updatedAt);
+  return at && saved ? Math.min(at, saved) : at;
+}
+
+/** Was this paper made before its quote was corrected? No estimateId: the customer's main one. A paper with no date is an old one. */
+async function isOutdated(db, get, { leadId, lead, estimateId, madeMs }) {
+  const id = okId(estimateId) ? estimateId : (lead || {}).primaryEstimateId;
+  if (!okId(id)) return false;
+  const s = await get(db.doc(`estimates/${id}`));
+  const est = s && s.exists ? (s.data() || {}) : null;
+  if (!est || est.deleted === true || (est.leadId && est.leadId !== leadId)) return false;
+  return ms(madeMs) < correctedMs(est);
+}
+
+/**
  * Why nothing may be signed on this estimate yet, or '': it is over $25,000 and its address, tax or terms are still
  * open (deposit-plan-view.js noTermsReason; Joe, 2026-12-31). Rep-facing words. With no estimateId the paper is judged
  * by the customer's main estimate, unless that one is already signed. `get` as in `refusal`.
@@ -159,7 +183,8 @@ async function heldReason(db, get, { leadId, lead, estimateId }) {
  *   get  ref or query → snapshot: `(x) => x.get()` when a page loads, `(x) => tx.get(x)` when it is signed
  *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract'|'terms', estimateId, madeMs }
  * A held price (heldReason) stops every route but the package page, which can be read and has its own check
- * (deal-terms-hold.js). 'terms' = a paper that is not an offer: only the hold is asked.
+ * (deal-terms-hold.js). 'terms' = a paper that is not an offer: only the hold, and whether its quote was corrected
+ * since (isOutdated, every route), are asked.
  * Throws when a read fails: a signature is not taken on a guess.
  */
 async function refusal(db, get, o) {
@@ -168,7 +193,9 @@ async function refusal(db, get, o) {
   const lead = ls && ls.exists ? (ls.data() || {}) : null;
   if (!lead) return null;   // each route decides for itself what a missing customer means
   const held = o.route === 'deal' ? '' : await heldReason(db, get, { leadId: o.leadId, lead, estimateId: o.estimateId });
-  const hold = held ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG } : null;
+  const old = !held && await isOutdated(db, get, { leadId: o.leadId, lead, estimateId: o.estimateId, madeMs: o.paperMs || o.madeMs });
+  const hold = held ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG }
+    : old ? { status: 410, code: 'paper_changed', reason: 'changed', message: CHANGED_MSG } : null;
   if (o.route === 'terms') return hold;
   const d = await load(db, get, o.leadId, lead, o.ownerUid);
   const est = d.estimates.find((e) => e.id === o.estimateId) || null;
@@ -201,12 +228,13 @@ const offerOf = {
     estimateId: okId(t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null), madeMs: ms(t.mintedAt) }),
   /** null = not an offer (a change order, a completion certificate): never refused here. */
   envelope: (env, id) => (isOfferEnvelope(env) ? { leadId: env.leadId, ownerUid: env.ownerUid, key: 'envelope:' + id, route: 'esign',
-    estimateId: okId(env.estimateId) ? env.estimateId : null, madeMs: envelopeOfferMs(env) } : null),
+    estimateId: okId(env.estimateId) ? env.estimateId : null, madeMs: envelopeOfferMs(env),
+    paperMs: ms(env.createdAt) } : null),   // sent again, it is still the paper it was made as
   link: (t, id) => (CONTRACT_DOC_TYPES.includes(t.docType || (t.priceSnapshot ? 'contract' : '')) ? { leadId: t.leadId, ownerUid: t.ownerUid, key: 'link:' + id, docId: t.docId, route: 'contract',
     estimateId: t.priceSnapshot && okId(t.priceSnapshot.estimateId) ? t.priceSnapshot.estimateId : null,
     madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt) } : null),
   /** A link to a paper signed on the price that is not an offer itself: asked about the hold only. */
-  terms: (t) => (TERMS_DOC_TYPES.includes(t.docType) ? { leadId: t.leadId, ownerUid: t.ownerUid, route: 'terms', estimateId: null } : null),
+  terms: (t) => (TERMS_DOC_TYPES.includes(t.docType) ? { leadId: t.leadId, ownerUid: t.ownerUid, route: 'terms', estimateId: null, madeMs: ms(t.mintedAt) } : null),
 };
 
 /**
@@ -282,4 +310,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { heldReason, TERMS_DOC_TYPES, HELD_MSG, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };
+module.exports = { heldReason, isOutdated, correctedMs, CHANGED_MSG, REMAKE_MSG, TERMS_DOC_TYPES, HELD_MSG, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };

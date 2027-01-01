@@ -1453,6 +1453,8 @@ window.NBDDocGen = {
     if (R && est && est.signatureStatus !== 'signed') {
       const plan = R.fromEstimate(est, { lead });
       const held = plan.signHold
+        // Made before its quote's price or address was corrected (signed-work.js isOutdated).
+        || (est.heldTax && Number(est.heldTaxAt) > (Number(row.date) || 0) ? 'The quote\u2019s price or address was corrected after this paper was made. Make it again, then have them sign the new one.' : '')
         || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
       if (held) return { held, opts: { leadId, docLabel: typeName, docType: type } };
     }

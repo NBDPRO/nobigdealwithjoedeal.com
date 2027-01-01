@@ -550,6 +550,9 @@ exports.sendEsignEnvelope = onCall(
       const ls = await db.doc(`leads/${env.leadId}`).get();
       const held = ls.exists && await SWK.heldReason(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId });
       if (held) throw new HttpsError('failed-precondition', held);
+      if (ls.exists && await SWK.isOutdated(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId, madeMs: env.createdAt })) {
+        throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
+      }
     }
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');

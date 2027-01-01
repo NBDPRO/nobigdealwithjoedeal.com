@@ -4997,6 +4997,7 @@
       flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
       taxHeld:         doc.taxToConfirm === true || doc.heldTax === true,
+      heldKey:         doc.heldTaxKey || '',
       // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
       stateTax:        doc.stateTax && doc.stateTax.state === '' ? undefined
         : doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
@@ -7964,6 +7965,10 @@
       if (text) out.coverNote = Object.assign({}, state.coverNote, { v: (R && R.pricedFingerprint) ? R.pricedFingerprint(out) : '' });
       else if (state._coverSaved) out.coverNote = null;
     }
+    // Its price or address changed since the last save: papers made before this one are out of date (held-tax.js stamp).
+    if (out.heldTax === true && _isLiveState(state) && window.NBDHeldTax) {
+      Object.assign(out, window.NBDHeldTax.stamp(state.measurements.heldKey, [out.grandTotal, out.tax, JSON.stringify(out.prices)].join('|'), out.addr, _linkedLeadForDeposit()));
+    }
     return out;
   }
 
@@ -9034,6 +9039,7 @@
 
       if (savedId) {
         if (payload.taxToConfirm === true) state.measurements.taxHeld = true;   // corrected without closing it: _stateTax
+        if (payload.heldTaxKey) state.measurements.heldKey = payload.heldTaxKey;
         // Expose the id so sendForSignature() can send THIS estimate (the
         // server builds the contract from the saved doc).
         window._v2SavedEstimateId = savedId;

@@ -606,7 +606,7 @@ exports.getDealRoom = onRequest(
     } catch (e) { logger.warn('[getDealRoom] signed check failed', { msg: e && e.message }); }
     if (signedRefusal) {
       const portalUrl = await portalUrlForLead(db, tok);
-      if (signedRefusal.code === 'not_shared') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
+      if (signedRefusal.code === 'not_shared' || signedRefusal.code === 'paper_changed') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
       errPage(signedRefusal.status, signedRefusal.message + (portalUrl
         ? ' Your project page has your paperwork, your payments and what is due.'
         : ' Your rep can send you a link to your project page.'), portalUrl, 'Open your project page');
@@ -1125,7 +1125,7 @@ async function refuseIfSigned(db, tx, t, room) {
   const r = await dealRefusal(db, (ref) => tx.get(ref), t, room);
   if (!r) return;
   const e = new Error('signed'); e._http = r.status;
-  e._msg = r.message + (r.code === 'not_shared' ? '' : ' Your rep can send you a link to your project page.');
+  e._msg = r.message + (r.code === 'not_shared' || r.code === 'paper_changed' ? '' : ' Your rep can send you a link to your project page.');
   e._json = { error: e._msg, code: r.code };
   throw e;
 }

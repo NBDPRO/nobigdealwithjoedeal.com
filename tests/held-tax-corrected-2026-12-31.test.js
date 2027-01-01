@@ -93,10 +93,18 @@ const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer
     ok(who + 'if the rate file did not load, it stays held and is saved held', down.taxToConfirm === true && down.tax === 0 && down.heldTax === true, [down.taxToConfirm, down.taxRate]);
   }
   const held = made(boot(true), MIXED, 'hamilton-oh');
+  // Papers made before its price or address changed are out of date (functions/signed-work.js isOutdated).
+  const fix = reopen(boot(true), held, OH), w1 = boot(true), same = reopen(w1, Object.assign({}, fix, { heldTaxAt: 5 }), OH);
+  ok('a correction is marked with its time', held.heldTaxAt > 0 && fix.heldTaxAt > 0 && fix.heldTaxKey !== held.heldTaxKey, [held.heldTaxKey, fix.heldTaxKey]);
+  ok('saved again with the same price and address, the time is left alone', !('heldTaxAt' in same) && !('heldTaxKey' in same), same.heldTaxAt);
+  ok('another address at the same price moves it', edit(w1, '2 Test St, Milford, OH 45150').heldTaxAt > 5);
+  w1.EstimateV2UI.getState().measurements.rawSqft += 900;
+  ok('so does another price', edit(w1, OH).heldTaxAt > 5);
   ok('a name that was only the old address follows the correction, and a typed one stays', held.name === MIXED && (() => { const w = boot(true); w._estimates = [Object.assign({ id: 'e1' }, clone(held), { addr: MIXED })]; w.EstimateV2UI._test.rehydrateFromSaved('e1'); return edit(w, OH).name; })() === OH && reopen(boot(true), Object.assign({}, held, { name: 'Back roof' }), OH).name === 'Back roof', held.name);
 }
 {
   const plain = made(boot(true), OH, 'hamilton-oh'), w = boot(true); reopen(w, plain, OH); w.EstimateV2UI.getState()._reopenedClean = false;
+  ok('and has no such mark', !('heldTaxAt' in plain));
   ok('one that was never held keeps the county rate, new or reopened', doc(w).taxRate === 0.09 && doc(w).grandTotal === plain.grandTotal);
   const off = made(boot(true), MIXED, 'hamilton-oh', { noSalesTax: true });
   ok('"no sales tax" stays at none', off.taxToConfirm !== true && reopen(boot(true), off, OH).tax === 0);
@@ -114,7 +122,7 @@ const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer
     vm.runInNewContext(fs.readFileSync(path.join(JS, 'quick-quote.js'), 'utf8'), { window: W, document: dom.document, location: { hostname: 'x' }, console, setTimeout, clearTimeout });
     await W.openQuickQuote(Object.assign({ type: 'quick_quote', id: 'q1', taxToConfirm: true, quickQuote: { lines: [{ text: 'New roof', cents: 3000000 }], options: [], taxOn: true, taxPct: 7 } }, over));
     const $ = (id) => dom.document.getElementById(id);
-    return { dom, box: $('qqTaxPct'), text: () => ($('qqTotals') || {}).textContent };
+    return { W, dom, box: $('qqTaxPct'), text: () => ($('qqTotals') || {}).textContent };
   };
   const oh = await open(OH), ky = await open(KY);
   ok('corrected to Ohio: the box and the price say 6.5%, not the 7% typed before', oh.box.value === '6.5' && /\(6\.5%\)\$1,950\.00/.test(oh.text()), [oh.box.value, oh.text()]);
@@ -156,7 +164,18 @@ const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer
   ok('its state did not: the saved rate, also one the rep typed', same.box.value === '6.5' && typed.box.value === '5');
   const lost = await open(IN, q), small = await open(NONE, Object.assign({}, q, { quickQuote: Object.assign({}, q.quickQuote, { lines: [{ text: 'New roof', cents: 900000 }] }) }));
   ok('no Ohio or Kentucky address: held, whatever the price', /to be confirmed/.test(lost.text()) && /to be confirmed/.test(small.text()), [lost.text(), small.text()]);
-  const S = fs.readFileSync(path.join(JS, 'quick-quote.js'), 'utf8');
-  ok('the mark is saved with NBD\'s quote, with its state', /if \(isNbd\(\) && \(s\.taxHeld \|\| rec\.taxToConfirm === true\)\) rec\.heldTax = s\.heldState \|\| true;/.test(S) && 'heldTax' in QQ.updatePatch({ heldTax: 'OH', quickQuote: {} }, ''));
+  // Pressing Save: the mark, its state, and when the price or address last changed (held-tax.js stamp).
+  const press = async (address, over) => {
+    let out = null;
+    const o = await open(address, over), toasts = [];
+    Object.assign(o.W, { auth: { currentUser: { uid: 'u1' } }, doc: () => ({ id: 'q1' }), serverTimestamp: () => 'now', updateDoc: async (ref, patch) => { out = patch; }, showToast: (m) => toasts.push(m) });
+    K.click(o.dom, o.dom.document.getElementById('qqSave'));
+    for (let i = 0; i < 20 && !out; i++) await new Promise((r) => setTimeout(r, 5));
+    return out || { toasts };
+  };
+  const was = await press(OH, q), again = await press(OH, Object.assign({}, q, { heldTaxKey: was.heldTaxKey, heldTaxAt: 5 })), next = await press(KY, Object.assign({}, q, { heldTaxKey: was.heldTaxKey, heldTaxAt: 5 })), none = await press(OH, { taxToConfirm: false });
+  ok('the mark is saved with NBD\'s quote, with its state and its time', was.heldTax === 'OH' && was.heldTaxAt > 5 && !!was.heldTaxKey, was);
+  ok('saved with nothing changed, the time is left alone; a new address moves it', again.heldTax === 'OH' && !('heldTaxAt' in again) && next.heldTax === 'KY' && next.heldTaxAt > 5, [again.heldTaxAt, next.heldTax, next.heldTaxAt]);
+  ok('a quote that was never held gets no mark', none.grandTotal > 0 && !('heldTax' in none) && !('heldTaxAt' in none), none);
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });
