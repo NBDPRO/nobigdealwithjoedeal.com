@@ -2722,7 +2722,8 @@ function getCustomerDocData() {
   const id = window._customerId;
   const estimates = window._customerEstimates || [];
   const photos = window._allPhotos || [];
-  const est = estimates.length > 0 ? estimates[0] : null;
+  // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js): the next one is used.
+  const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.pickState?.(e)?.open) || null;
   // Job Template estimates (2026-09-25) carry a job-type warranty and no
   // tier; null for every other estimate, which keeps its tier wording.
   const _jw = (window.NBDCustomerEstimateRows?.estimateWarranty?.(est)) || null;

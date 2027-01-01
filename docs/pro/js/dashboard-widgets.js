@@ -29,6 +29,7 @@
 // canonical reader (customer-estimate-rows.js, loaded on this page) with a
 // fallback that mirrors its numFrom so a missing script degrades to the same
 // answer rather than to zero.
+const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e);   // "$9,000 or $1,200" while it waits for a pick
 function _estVal(e) {
   const api = window.NBDCustomerEstimateRows;
   if (api && typeof api.estimateValue === 'function') return api.estimateValue(e);
@@ -239,7 +240,7 @@ function renderEstimatesList(ests) {
               + '<span class="est-date">' + esc(formatDate(e.createdAt || e.updatedAt)) + '</span>'
             + '</div>'
           + '</div>'
-          + '<div class="est-card-total">$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>'
+          + '<div class="est-card-total">' + esc(_pickPrices(e) || '$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 })) + '</div>'
         + '</div>'
         + '<div class="est-card-actions">'
           + (_oldEstimateLocked(e) ? '<button class="est-act-btn" data-act="open" title="Open to read or print">Open</button>'
@@ -1623,7 +1624,7 @@ function openMobileJobDetail(leadId) {
         '<button type="button" class="m-jd-act-item" data-action="call" data-fn="_mJdOpenEstimate" data-arg="' + esc(e.id) + '">'
         + '<span class="m-jd-act-item-ico">📄</span>'
         + '<span class="m-jd-act-item-body">'
-        +   '<span class="m-jd-act-item-t">Estimate' + (amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
+        +   '<span class="m-jd-act-item-t">Estimate' + (_pickPrices(e) ? ' · ' + esc(_pickPrices(e)) : amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
         + (sub ? '<span class="m-jd-act-item-s">' + sub + '</span>' : '')
         + '</span><span class="m-jd-act-item-chev">›</span></button>' });
     });

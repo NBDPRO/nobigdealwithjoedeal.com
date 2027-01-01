@@ -60,6 +60,7 @@ function world(o) {
     ok('a good quote has no problems', TO.validate(TWO).length === 0, TO.validate(TWO));
     const bad = (i, o) => TO.validate({ options: TWO.options.map((x, k) => (k === i ? Object.assign({}, x, o) : x)) })[0] || '';
     ok('no name, no price, zero, words for a price, and nothing included are each stopped', /Option 1 needs a name/.test(bad(0, { name: ' ' })) && ['', '0', 'abc', '-5'].every((p) => /Option 2 needs a price/.test(bad(1, { price: p }))) && /what.s included/.test(bad(1, { items: '\n - \n' })));
+    ok('a last day past what the customer\'s link can reach is stopped', TO.validate(TWO, { validThrough: '2027-01-29', now: new Date('2026-12-30T12:00:00') }).length === 0 && /within 80 days/.test(TO.validate(TWO, { validThrough: '2027-06-01', now: new Date('2026-12-30T12:00:00') })[0]));
     ok('two options with one name are stopped', /different names/.test(bad(1, { name: 'full roof REPLACEMENT' })));
     ok('one option, three options or none is not a two-option quote', !TO.isOpen({ type: 'quick_quote', quickQuote: { twoOptions: { options: [{}] } } }) && !TO.isOpen({ type: 'quick_quote', quickQuote: {} }) && !TO.isOpen(null) && TO.normalize({ options: [{}, {}, {}] }).options.length === 2);
   }
@@ -85,6 +86,8 @@ function world(o) {
     const m = model(), html = words(TO.renderHtml(m)), mail = TO.buildEmail(m), all = html + mail.text;
     ok('both names, both prices and what each includes are on the paper', ['Full roof replacement', '$9,000.00', 'Clean up the yard', 'Roof repair', '$1,200.00', 'Replace the damaged shingles', 'Joe recommends', 'Valid through: January 29, 2027'].every((s) => html.includes(s)), html);
     ok('each option has the house payment terms for its own price', html.includes('50% deposit ($4,500.00) to schedule the work.') && html.includes('Payment in full ($1,200.00) is due at completion.'), html);
+    const bare = TO.renderHtml(Object.assign({}, m, { options: m.options.map((o, i) => Object.assign({}, o, i ? {} : { terms: '' })) }));
+    ok('an option whose terms are held back has no empty Payment terms heading', bare.split('Payment terms').length === 2 && TO.renderHtml(m).split('Payment terms').length === 3);
     ok('the prices are never added up', !/10,200/.test(all));
     ok('the paper has no place to sign or accept', !/I accept|signature\|Date|Acceptance|Customer signature/i.test(html));
     ok('the paper and the email say a pick is not signing or paying, with the contract sentence', html.includes('You aren\u2019t signing or paying anything yet.') && mail.text.includes('It isn\u2019t a signature or a payment.') && html.includes(TO.FINAL_CONTRACT) && mail.text.includes(TO.FINAL_CONTRACT), mail.text);

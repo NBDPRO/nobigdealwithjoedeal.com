@@ -244,7 +244,7 @@
       return (window._customerEstimates || [])
         .filter((e) => e && e.id && e.type === 'quick_quote' && !e.deleted
           && !(rows && typeof rows.isJunkEstimate === 'function' && rows.isJunkEstimate(e)))
-        .map((e) => ({ id: e.id, label: (e.title ? String(e.title) : 'Quick Quote') + ' · ' + money(e.grandTotal != null ? e.grandTotal : e.amount) }));
+        .map((e) => ({ id: e.id, label: (e.title ? String(e.title) : 'Quick Quote') + ' · ' + ((rows && typeof rows.pickState === 'function' && rows.pickState(e) || {}).prices || money(e.grandTotal != null ? e.grandTotal : e.amount)) }));
     };
     const _confirmSend = async (channel, lead, draft, hadLink) => {
       const first = String(lead.firstName || '').trim();

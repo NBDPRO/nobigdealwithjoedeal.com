@@ -110,6 +110,41 @@
     return box;
   }
 
+  function money(cents) { return window.NBDQuickQuote.fmtCents(cents); }
+  /**
+   * Who picked what, or what they are choosing between, on a saved quote. saved: two-option-logic.js read().
+   * h: { signed, main (the job's primary estimate, which a contract reads), record(option, words) }. Recording one is the server's to do (quick-quote.js 'pick').
+   */
+  function pickPanel(saved, h) {
+    var box = el('div', 'ui-panel qq-opt'), p = saved.picked;
+    // h.ranOut: the last day these prices were good, once it has passed. A pick by phone is still the company's call, so say so first.
+    var past = h.ranOut ? 'These prices ran out on ' + h.ranOut + '. ' : '';
+    var one = function (o, label, words) { return button(label, 'btn btn-ghost btn-sm', function () { h.record(o, past + words); }); };
+    var warn = function () { if (past) box.appendChild(el('div', 'ui-hint qq-warn', past + 'Record a pick only if you still stand by them, and set a new valid through date before you send a contract.')); };
+    if (!p) {
+      box.appendChild(el('div', 'ui-sec-title', 'Waiting on their pick'));
+      box.appendChild(el('div', 'ui-hint', 'If they tell you by phone, record it here. The quote and the job value change to that price. A pick isn\u2019t a signature.'));
+      warn();
+      var row = el('div', 'qq-kind');
+      saved.options.forEach(function (o) { row.appendChild(one(o, 'They picked ' + o.name + ', ' + money(o.cents), 'Record that they picked ' + o.name + ' at ' + money(o.cents) + '? The quote and the job value change to that price.')); });
+      box.appendChild(row);
+      return box;
+    }
+    var other = saved.options.filter(function (o) { return o.id !== p.id; })[0];
+    var when = Number(p.atMs) ? ' on ' + new Date(Number(p.atMs)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    box.appendChild(el('div', 'ui-sec-title', h.signed ? 'Picked and signed' : 'Picked, not signed'));
+    box.appendChild(el('div', '', p.name + ', ' + money(p.cents) + '. ' + (p.by === 'staff' ? 'Recorded by your team' : 'Picked by the customer') + when + '.'));
+    box.appendChild(el('div', 'ui-hint', 'Not picked: ' + other.name + ', ' + money(other.cents) + '.'));
+    if (!h.signed) {
+      box.appendChild(el('div', 'ui-hint', h.main ? 'Go over the details with them, then send the contract. It carries this quote\u2019s price.'
+        : 'This isn\u2019t the job\u2019s primary estimate. Make it primary before you send a contract, so the contract carries this price.'));
+      warn();
+      var sw = el('div', 'qq-kind'); sw.appendChild(one(other, 'Switch to ' + other.name, 'Switch their pick to ' + other.name + ' at ' + money(other.cents) + '? The quote and the job value change to that price.'));
+      box.appendChild(sw);
+    }
+    return box;
+  }
+
   /** Payment terms under each option, from the built quote. */
   function terms(model) {
     model.options.forEach(function (o, i) {
@@ -118,5 +153,5 @@
     });
   }
 
-  window.NBDTwoOptionEditor = { on: on, blank: blank, fromRecord: fromRecord, kindSwitch: kindSwitch, fields: fields, terms: terms };
+  window.NBDTwoOptionEditor = { on: on, blank: blank, fromRecord: fromRecord, kindSwitch: kindSwitch, fields: fields, terms: terms, pickPanel: pickPanel };
 })();
