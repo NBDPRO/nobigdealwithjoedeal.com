@@ -3477,7 +3477,7 @@ window.NBDDocGen = {
       ? cfg.tierLabel(tier)
       : (own('labelOverride') || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[tier] || tier);
     const lines = (TR && typeof TR.warrantyLines === 'function')
-      ? TR.warrantyLines({ tier, isNbd: !tenant, estimate: !!(opts && opts.estimate), lineItems: data && data.estimateLineItems, extendedWarranty: data && data.extendedWarranty })
+      ? TR.warrantyLines({ tier, isNbd: !tenant, lineItems: data && data.estimateLineItems, extendedWarranty: data && data.extendedWarranty })
       : { workmanship: null, manufacturer: 'Manufacturer warranty: ' + (tier === 'economy'
         ? 'the shingle manufacturer’s standard limited warranty on the shingles; no system warranty'
         : (tier === 'beyond' ? 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)' : 'per manufacturer — see your estimate')) };

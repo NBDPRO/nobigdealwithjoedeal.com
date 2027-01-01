@@ -243,7 +243,7 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
     // 2026-10-06 (Jo, final): the badge names the NBD Pledge (a promise) and
     // the package's WRITTEN labor years — never "lifetime"; the manufacturer
     // warranty is what the job bought (tenant-rules.js warrantyLines).
-    economy: ['NBD PLEDGE · 1-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', "TAMKO's standard limited warranty on the shingles; no system warranty"],
+    economy: ['NBD PLEDGE · 1-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ECONOMY TIER', "The shingle manufacturer's standard limited warranty on the shingles; no system warranty"],
     good: ['NBD PLEDGE · 5-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — STANDARD TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     better: ['NBD PLEDGE · 10-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — PREFERRED TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     best: ['NBD PLEDGE · 20-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ELITE TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
