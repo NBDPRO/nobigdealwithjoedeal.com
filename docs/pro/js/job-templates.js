@@ -2547,7 +2547,7 @@
       const tpl = get(entry.templateId);
       if (!tpl) return;
       // The builder has no all-in gutter price, so it would sell this job at starter prices.
-      if (subPlusOn && GSP.handles(tpl) && !GSP.forBuilder(tpl, i => itemChoice(entry.itemChoices, i))) {
+      if (subPlusOn && GSP.handles(tpl) && !GSP.forBuilder(tpl, i => itemChoice(entry.itemChoices, i), i => measuredQty(tpl.items[i], tpl.measurements, opts))) {
         warnings.push(tpl.name + ' was not added: say who hangs it and price it in Job Templates. Quote it there.');
         return;
       }

@@ -6,9 +6,12 @@ Proposal quote is what it was. No price, crew rate or margin is written here, in
 ## What it does when it is on
 
 - **Who hangs it (J-138):** every new gutter job opens on "Pick one": the company's own crew or the hired gutter crew.
-  Until somebody picks, nothing is priced, saved or sent. There is no footage rule and no default.
+  Until somebody picks, nothing is priced, saved or sent. Footage never picks the crew, and there is no default.
   - *Own crew:* the company's own prices, exactly as with the switch off. A size or template the company has no crew
-    price for (6-inch, new construction) stops and asks.
+    price for (6-inch, new construction) stops and asks. So does a partial run over 20 ft (`rules.ownRunLf`; Joe,
+    2026-12-30, "Stop and ask me"), until somebody types a price a foot on the gutter line. All of its gutter lines count.
+    Whole-house templates and the hired crew are not held to it. "Insert into estimate" and Quick Proposal leave a long
+    run out and say to price it in Job Templates.
   - *Hired crew:* everything below. A hired job under the company's smallest price gets one line that brings it up to
     that price, "Minimum charge for a small gutter job". Only the hired job's own lines count toward it, and a
     template with a higher minimum keeps its own. No smallest price on file stops and asks. The crew's own smallest

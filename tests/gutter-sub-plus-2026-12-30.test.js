@@ -45,6 +45,14 @@ function entry(w, id, set) {
   return { templateId: id, itemChoices: t.items.map((it, i) => Object.assign({ index: i, include: JT.startsIncluded(t, it), qty: it.follows ? null : (it.custom ? it.custom.qty : it.qty),
     brandCode: it.code || null, unitPriceOverride: null }, it.gsp === 'who' ? HIRED : {}, (set && (set[it.gsp] || set[it.code])) || {})) };
 }
+// What "Insert into estimate" hands the line-item builder (the open builder keeps it, so it is caught on the way in).
+function built(win, sel, o) {
+  const U = win.EstimateV2UI, was = U && U.addScopeEntries; let got = null;
+  if (U) U.addScopeEntries = (e) => { got = e; return {}; };
+  const r = win.JobTemplates.insertIntoV2(sel, o || {});
+  if (U) U.addScopeEntries = was;
+  return { entries: got || r.entries || [], warnings: r.warnings || [] };
+}
 const at = (feet, stories) => ({ measurements: { eaveLf: feet, stories }, measTyped: { eaveLf: feet, stories } });
 const go = (w, sel, o) => w.JobTemplates.resolveSelection(Array.isArray(sel) ? sel : [sel], Object.assign({ taxOn: false }, o || {}));
 const sub = (r) => r.totals.subtotal;
@@ -240,11 +248,11 @@ const w = boot(true);
   const est = T.effectiveEstimate();
   ok('a saved estimate keeps its price, its line and its margin', Math.abs(est.total - doc.grandTotal) < 0.01 && est.lines.some((l) => l.code === 'JT GUTTER-JOB' && l.name === before.lines[0].name)
     && Math.abs(est.laborCost - before.totals.laborCost) < 0.01, [est.total, doc.grandTotal, est.laborCost, before.totals.laborCost, est.lines.map((l) => l.code)]);
-  const insIn = (win) => JSON.stringify(win.JobTemplates.insertIntoV2([entry(win, K5)], Object.assign({ jobMode: 'insurance' }, at(200, 2))).entries);
-  ok('an insurance scope goes to the builder as before', insIn(boot(true)) === insIn(boot(false)), [insIn(boot(true)), insIn(boot(false))]);
+  const insIn = (win) => JSON.stringify(built(win, [entry(win, K5)], Object.assign({ jobMode: 'insurance' }, at(200, 2))).entries);
+  ok('an insurance scope goes to the builder as before', insIn(boot(false)).length > 50 && insIn(boot(true)) === insIn(boot(false)), [insIn(boot(true)), insIn(boot(false))]);
 
-  const res = w.JobTemplates.insertIntoV2([entry(w, K5), entry(w, 'jt_rr_pipe_boot_1')], {});
-  ok('the line-item builder will not take it at starter prices', res.warnings.some((x) => /say who hangs it and price it in Job Templates/.test(x)) && !JSON.stringify(res.entries || []).match(/GTR/));
+  const res = built(w, [entry(w, K5), entry(w, 'jt_rr_pipe_boot_1')]);
+  ok('the line-item builder will not take it at starter prices', res.warnings.some((x) => /say who hangs it and price it in Job Templates/.test(x)) && res.entries.length > 0 && !JSON.stringify(res.entries).match(/GTR/));
   const offers = w.JobTemplates.upgradeOffers(go(w, entry(w, K5), at(150, 1)), {}).map((x) => x.id);
   ok('the old one-price Alu-Rex upgrade is not offered beside the two guards', offers.indexOf('alurex') === -1);
   vm.runInNewContext(read('company-prices.js'), { window: w, document: w.document, console });
@@ -304,7 +312,7 @@ const w = boot(true);
     }
     ok('16 the pick is one list on the build screen, opening on nothing', ALL.every((id) => { const t = w.JobTemplates.get(id).items, r = t[t.length - 1]; return r.gsp === 'who' && r.slot === 9107 && r.brandOptions[0].code === '' && r.brandOptions.length === 3; }));
     // The own crew: today's price to the cent, wherever the company has one.
-    [K5, PACK, PART].forEach((id) => [[60, 1], [150, 1], [150, 2], [220, 2]].forEach(([ft, st]) => {
+    [K5, PACK].forEach((id) => [[60, 1], [150, 1], [150, 2], [220, 2]].forEach(([ft, st]) => {
       const a = go(w, entry(w, id, { who: OWN }), at(ft, st)), b = go(off2, entry(off2, id), at(ft, st));
       ok('17 own crew = today: ' + id + ' ' + ft + ' ft ' + st, a.totals.total === b.totals.total && JSON.stringify(a.lines) === JSON.stringify(b.lines) && !unset(a).length, [a.totals.total, b.totals.total]);
     }));
@@ -312,8 +320,36 @@ const w = boot(true);
     ok('17 own crew on a size the template never sold stops', unset(go(w, entry(w, K5, Object.assign({ who: OWN }, SIX)), A(150))).length === 2);
     ok('17 a price typed on those lines clears it', !unset(go(w, entry(w, K6, { who: OWN, 'GTR 6K-AL': { unitPriceOverride: 20 }, 'GTR DSP34-AL': { unitPriceOverride: 20 } }), A(150))).length);
     ok('17 own crew is a crew of the company\'s', !go(w, entry(w, K5, { who: OWN }), A(150)).gutterSubPlus);
-    ok('17 own crew goes to the line-item builder as today', JSON.stringify(w.JobTemplates.insertIntoV2([entry(w, PART, { who: OWN })], {}).entries) === JSON.stringify(off2.JobTemplates.insertIntoV2([entry(off2, PART)], {}).entries)
-      && [NOBODY, HIRED].every((who) => !(w.JobTemplates.insertIntoV2([entry(w, PART, { who })], {}).entries || []).length) && !(w.JobTemplates.insertIntoV2([entry(w, K6, { who: OWN })], {}).entries || []).length);
+    ok('17 own crew goes to the line-item builder as today', [[K5, {}], [PART, { 'GTR 5K-AL': { qty: 20 } }]].every(([id, s]) => { const a = built(w, [entry(w, id, Object.assign({ who: OWN }, s))]).entries; return a.length && JSON.stringify(a) === JSON.stringify(built(off2, [entry(off2, id, s)]).entries); })
+      && [NOBODY, HIRED].every((who) => !built(w, [entry(w, PART, { who })]).entries.length) && !built(w, [entry(w, K6, { who: OWN })]).entries.length);
+
+    // A partial run over 20 ft by the own crew stops until a person types the price (Joe, 2026-12-30).
+    {
+      const g = 'GTR 5K-AL', run = (ft, more) => entry(w, PART, { who: OWN, [g]: Object.assign({ qty: ft }, more) }), ex = (e, o) => go(w, e, o || {});
+      [5, 20].forEach((ft) => { const a = ex(run(ft)), b = go(off2, entry(off2, PART, { [g]: { qty: ft } }), {});
+        ok('23 up to 20 ft = today, ' + ft, a.totals.total === b.totals.total && JSON.stringify(a.lines) === JSON.stringify(b.lines) && !unset(a).length, [a.totals.total, b.totals.total]); });
+      for (const ft of [20.5, 21, 60, 150]) {
+        const r = ex(run(ft));
+        ok('23 over it stops, ' + ft, unset(r).length === 1 && r.warnings.some((x) => /over 20 ft\. Type your price for each foot/.test(x)), [unset(r), r.warnings]);
+        ok('23 and will not save, ' + ft, Array.isArray(await save(w, [run(ft)], {})));
+      }
+      ok('23 nothing typed is the template\'s own 60 ft: it stops', unset(ex(entry(w, PART, { who: OWN }))).length === 1 && unset(go(w, entry(w, PART, { who: OWN }), at(150, 2))).length === 1);
+      ['GTR 5K-ST', 'GTR 5K-CU'].forEach((c) => ok('23 so does ' + c, unset(ex(run(60, { brandCode: c }))).length === 1 && !unset(ex(run(20, { brandCode: c }))).length));
+      const typed = ex(run(60, { unitPriceOverride: 23 })), base = go(off2, entry(off2, PART, { [g]: { qty: 60, unitPriceOverride: 23 } }), {});
+      ok('23 a price typed on the gutter line clears it and is the price', !unset(typed).length && typed.totals.total === base.totals.total && !typed.warnings.some((x) => /over 20 ft/.test(x)), [typed.totals.total, base.totals.total, typed.warnings]);
+      ok('23 whole-house jobs, the hired crew and insurance are not held to it', !unset(ex(entry(w, K5, { who: OWN }), A(150))).length && !unset(ex(entry(w, PACK, { who: OWN }), A(150))).length && !unset(ex(entry(w, PART, { [g]: { qty: 150 } }))).length && !unset(go(w, entry(w, PART, { who: OWN, [g]: { qty: 60 } }), { jobMode: 'insurance' })).length);
+      const orders = [[run(60), entry(w, 'jt_rr_pipe_boot_1')], [entry(w, 'jt_rr_pipe_boot_1'), run(60)]].map((x) => unset(ex(x)).length);
+      ok('23 with other work on the quote, in either order', orders.join() === '1,1', orders);
+      ok('23 a long run is not put in the line-item builder', !built(w, [run(60)]).entries.length && !built(w, [run(60, { unitPriceOverride: 23 })]).entries.length);
+      const other = boot(true, Object.assign(BOOK(), { rules: { ownRunLf: 80 } }));
+      ok('23 a company can set its own length', !unset(go(other, entry(other, PART, { who: OWN, [g]: { qty: 80 } }), {})).length && unset(go(other, entry(other, PART, { who: OWN, [g]: { qty: 81 } }), {})).length === 1);
+      // A company's own copy with the run split over two gutter lines is still one long run.
+      const T = off2.JobTemplates.get(PART), copy = Object.assign(JSON.parse(JSON.stringify(T)), { id: 'cust_zz_run', basedOn: PART, isCustom: true });
+      copy.items.push({ code: g, qty: 15 }); copy.items.find((i) => i.code === g).qty = 15;
+      const G2 = w.NBDGutterSubPlus, dressed = G2.dress(copy, [copy]);
+      const two = G2.plan([{ tpl: dressed, choice: (i) => dressed.items[i].gsp === 'who' ? OWN : null, included: (i) => i !== -1 && !dressed.items[i].startsOff, picked: (i) => dressed.items[i].code || null, measured: () => null }], {});
+      ok('23 two gutter lines on one copy count together', dressed.items.filter((it, i) => it.code === g && two.at[0].items[i] && two.at[0].items[i].unset).length === 2, two.at[0].items);
+    }
 
     // The hired crew's smallest price. Invented: 1,700 to the customer, 640 to the crew.
     const b = BOOK(); b.sell.jobMin = 1700; b.cost.jobMin = 640;
@@ -357,7 +393,7 @@ const w = boot(true);
       const s1 = QP.selection(Object.assign({ template: tplOf }, p, { answers: { [K5]: { who: 'own', ft, stories: st, guards, size: 6, drops: 9 } } })), c1 = G.withPicks(s1.gutters, () => w.JobTemplatesUI.quickPaper({ picks: s1.picks, jobMode: 'cash' })).totalCents;
       ok('22 own crew in Quick Proposal = today, ' + ft + ' ' + guards, c0 > 0 && c0 === c1, [c0, c1]);
     }));
-    ok('22 a partial run by the own crew = today', quick(PART, { who: 'own' }).p.totalCents === Math.round(tot(off2, entry(off2, PART), {}) * 100), [quick(PART, { who: 'own' }).p.totalCents, tot(off2, entry(off2, PART), {})]);
+    ok('22 a partial run by the own crew is a long one there: no price', quick(PART, { who: 'own' }).p.rows.some((x) => x.unset));
     ok('22 a partial run by the hired crew agrees', quick(PART, { ft: 60, stories: 1 }).p.totalCents === cents(entry(w, PART), at(60, 1)), [quick(PART, { ft: 60, stories: 1 }).p.totalCents, cents(entry(w, PART), at(60, 1))]);
     ok('22 six-inch or new construction by the own crew: no price', [K6, NEW].every((id) => quick(id, { who: 'own', ft: 150, stories: 1 }).p.rows.some((x) => x.unset)));
     QP.useSubPlus(() => null);

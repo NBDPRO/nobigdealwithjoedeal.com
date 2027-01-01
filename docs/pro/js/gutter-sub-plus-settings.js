@@ -20,7 +20,7 @@
     ['No price = the estimate stops and asks', ['drainAdapterEach']],
     ['Kept for reference, on no template yet', ['gutter7Lf', 'downspout45Lf', 'elbow45Each', 'fasciaUnprimedLf', 'fasciaPrimedLf', 'metalWrapLaborLf', 'soffitLaborLf']]
   ];
-  var RULES = [['lfPerDrop1', 'Feet of downspout on a one-story house'], ['lfPerDrop2', 'Feet of downspout on a two-story house'], ['elbowsPerDrop', 'Elbows on each downspout']];
+  var RULES = [['lfPerDrop1', 'Feet of downspout on a one-story house'], ['lfPerDrop2', 'Feet of downspout on a two-story house'], ['elbowsPerDrop', 'Elbows on each downspout'], ['ownRunLf', 'Longest partial run your own crew is priced for, in feet']];
   var TARGETS = [['netPct', 'Profit you want to keep, %'], ['leadPct', 'Lead cost, %'], ['overheadPct', 'Office and overhead, %']];
   var NOTES = [['source', 'Where the crew\'s rates come from'], ['asOf', 'Date of those rates'], ['review', 'Check them again by']];
   var busy = false, msg = '', kind = '';
