@@ -783,7 +783,11 @@ service cloud.firestore {
     // What may still change on a locked record: who can see it, not what it says.
     function lockedRecordTouchOk() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['sharedWithHomeowner', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
+        .hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
+    }
+    // Sharing a photo, or taking it back, and nothing else (/photos, an owner or manager on a teammate's photo).
+    function sharingTouchOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt']);
     }
     // signatureEvidence (2026-11-18, evidence and clause foundation) is server-owned: the
     // record of who signed from where (IP, user agent), the clause-set version, the
@@ -1577,6 +1581,35 @@ service cloud.firestore {
           || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
           || parentLeadInMyCompany(leadId));
         allow write: if false;
+      }
+
+      // ── PHOTO NUMBERS and the one shared set (2026-12-30, functions/photo-set.js, flag photoNumbers) ──
+      // photoSets/{jobId}: each photo's internal and shared number on that job. photoSets/{jobId}/changes/{v}: what was
+      // shared or taken back, and when. photoPapers: which shared photos each paper showed. All written by the server,
+      // so no browser can hand out, change or reuse a number. A person who may edit this customer's documents may write
+      // down who got a paper (gaveTo), and nothing else on it.
+      match /photoSets/{setId} {
+        allow read: if isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+        allow write: if false;
+        match /changes/{changeId} {
+          allow read: if isAuth() && (isAdmin()
+            || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+            || parentLeadInMyCompany(leadId));
+          allow write: if false;
+        }
+      }
+      match /photoPapers/{paperId} {
+        allow read: if isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+        allow update: if isAuth() && notViewer()
+          && (isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+              || (isCompanyStaff() && parentLeadInMyCompany(leadId)))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gaveTo'])
+          && request.resource.data.gaveTo is string && request.resource.data.gaveTo.size() <= 120;
+        allow create, delete: if false;
       }
 
       // ── DOCUMENTS attached to a lead ──────────────────
@@ -2681,6 +2714,9 @@ service cloud.firestore {
         && (didNotChange(['testSquare']) || testSquareOk(request.resource.data.get('testSquare', null)))
         && (didNotChange(['storagePath']) || photoPathFieldOk('storagePath'))
         && (didNotChange(['thumbStoragePath']) || photoPathFieldOk('thumbStoragePath'));
+      // An owner or manager may share a teammate's photo, or take it back, and change nothing else on it (2026-12-30,
+      // photo-numbers.js): a report prints shared photos only, and theirs may be of a photo a rep took.
+      allow update: if isCompanyStaff() && sameCompanyAsResource() && sharingTouchOnly();
       allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
       // CREATE (2026-10-05): a photo that names a lead must name one the
       // writer owns or can reach in their own tenant — the flat collection

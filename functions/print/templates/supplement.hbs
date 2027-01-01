@@ -90,7 +90,8 @@
 
 {{#if photos.length}}
 <section class="page-break">
-  <h2>Photos</h2>
+  <h2>{{photosTitle}}</h2>
+  {{#if sharedSet}}<p class="meta">{{sharedSet.line}}{{#if sharedSet.full}} {{sharedSet.full}}{{/if}}</p>{{/if}}
   <div class="sp-photos">
     {{#each photos}}
     {{#if this.heading}}<h3 class="sp-place">{{this.heading}}</h3>{{/if}}

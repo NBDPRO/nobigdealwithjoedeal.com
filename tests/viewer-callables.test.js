@@ -356,6 +356,7 @@ const CASES = [
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
   { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
+  { fn: 'setPhotoOrder', file: 'photo-numbers.js', kind: 'call', data: { leadId: 'lead-1', jobId: 'j1', ids: ['p1'] } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
@@ -589,7 +590,7 @@ const VERDICTS = {
   replyToPortalMessage: 'refused', requestAccountErasure: 'self', requestMeasurement: 'refused',
   reserveCompanyPrefix: 'self', resolveAddress: 'refused', reverifyCompanyKnocks: 'role-gated',
   // What the customer sees, and show / hide (2026-12-30, portal-share.js).
-  getPortalStatus: 'refused', setPortalVisibility: 'refused',
+  getPortalStatus: 'refused', setPortalVisibility: 'refused', setPhotoOrder: 'refused',
   revokeMySessions: 'self', revokePortalToken: 'refused', rotateAccessCodes: 'role-gated',
   runMigrations: 'role-gated', saveEsignFields: 'refused', sendEsignEnvelope: 'refused',
   sendEstimateEnvelope: 'refused', sendVerificationCode: 'public', setCompanySeatCount: 'role-gated',
