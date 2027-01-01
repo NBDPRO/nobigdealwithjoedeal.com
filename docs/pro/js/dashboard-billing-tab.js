@@ -6,6 +6,19 @@
         const info = window.NBDBilling.getPlan();
         const limits = info.limits;
 
+        // Who may start a plan checkout or open the billing portal (Jo 2026-12-16): the company owner, a company_admin
+        // and a platform admin, the same people createCheckoutSession and the portal let through
+        // (billingPortalRefusal, functions/shared.js). The rule is NBDAuth.canChangePlan (nbd-auth.js), its one copy;
+        // it mirrors the claims half only, the server also reads companies/{id}.ownerId and stays the authority.
+        // Anyone else (a rep, manager, member, viewer) is offered none of it (Jo 2026-12-20): the panel's own
+        // "View All Plans", "Manage Subscription" and pricing links are hidden here, ahead of the early return below
+        // (so also when the plan failed to load), and the plan cards get no buttons, just a note.
+        // NBDAuth not loaded yet reads as allowed (the old behaviour).
+        var canChangePlan = !window.NBDAuth?.askOwner?.();
+        document.querySelectorAll('#stab-panel-billing a[href="/pro/pricing.html"], #stab-panel-billing [data-billing-action="managePortal"]').forEach(function (el) {
+          el.style.display = canChangePlan ? '' : 'none';
+        });
+
         // Plan unknown (load still in flight, or loadSubscription failed).
         // Never paint Free + Upgrade from the default _plan='free' seed — that
         // was the post-sprint "scary Free flash" for paid tenants on a blip.
@@ -69,21 +82,6 @@
         // An owner is never billing-gated and can't self-checkout a tier — hide
         // per-card actions for them (they're enterprise/uncapped by claim).
         var isOwner = !!(window._userClaims && window._userClaims.owner === true);
-        // Who may start a plan checkout (Jo 2026-12-16): the company owner, a
-        // company_admin and a platform admin, the same people createCheckoutSession
-        // and the billing portal now let through (billingPortalRefusal,
-        // functions/shared.js). A rep or manager is not offered a button the
-        // server would refuse; they get a short note instead. This mirrors the
-        // claims half of that rule only: the server also reads
-        // companies/{id}.ownerId, which the browser has no claim for, so it stays
-        // the authority. Claims not loaded yet reads as a solo owner (the old
-        // behaviour); the server still refuses.
-        var _cl = window._userClaims || {};
-        var _role = typeof _cl.role === 'string' ? _cl.role.trim().toLowerCase() : '';
-        var _me = window._user || (window.auth && window.auth.currentUser) || {};
-        var canChangePlan = _role === 'admin' || _role === 'company_admin'
-          || ((!_cl.companyId || _cl.companyId === _me.uid) && ['member', 'manager', 'sales_rep', 'viewer'].indexOf(_role) < 0);
-        var upgradeWithheld = false;
         // DOUBLE-BILL GUARD. createCheckoutSession mints a BRAND-NEW Stripe
         // subscription with no dedupe, and its webhook overwrites this tenant's
         // stripeSubscriptionId — so a one-click "Upgrade" for anyone who already
@@ -98,6 +96,7 @@
         var LIVE_SUB_STATUS = { active: 1, trialing: 1, past_due: 1, unpaid: 1, incomplete: 1 };
         var hasLiveSub = !!(info.status && LIVE_SUB_STATUS[info.status]);
         var isEnterprise = info.plan === 'enterprise';
+        var upgradeWithheld = !canChangePlan && !isOwner && !isEnterprise;
         var PAID = { starter: 1, team: 1, growth: 1 };
         var btnCss = 'margin-top:8px;width:100%;border:none;border-radius:6px;padding:7px 0;font-size:11px;font-weight:700;cursor:pointer;letter-spacing:.04em;';
         var cards = document.getElementById('billingPlanCards');
@@ -119,11 +118,9 @@
             var action = '';
             if (isCurrent) {
               action = '<div style="font-size:9px;color:var(--orange);font-weight:700;margin-top:6px;letter-spacing:.08em;">CURRENT PLAN</div>';
-            } else if (!isOwner && !isEnterprise) {
+            } else if (!isOwner && !isEnterprise && canChangePlan) {
               if (key === 'enterprise') {
                 action = '<a href="mailto:jd@nobigdealwithjoedeal.com?subject=NBD%20Pro%20Enterprise" style="' + btnCss + 'display:block;background:var(--s3);color:var(--t);text-decoration:none;box-sizing:border-box;">Contact sales</a>';
-              } else if (PAID[key] && !hasLiveSub && !canChangePlan) {
-                upgradeWithheld = true;
               } else if (PAID[key] && !hasLiveSub) {
                 action = '<button type="button" data-billing-action="checkout" data-plan="' + key + '" style="' + btnCss + 'background:var(--orange);color:var(--accent-fg);">Upgrade</button>';
               } else if (PAID[key] && hasLiveSub) {

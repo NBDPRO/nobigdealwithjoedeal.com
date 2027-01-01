@@ -1926,7 +1926,7 @@
         banner.style.cssText = 'background:linear-gradient(90deg,var(--s),var(--s2));border-top:2px solid var(--orange);color:rgba(255,255,255,.8);';
         banner.innerHTML = `
           <span>🚀 You're on the <strong class="fg-orange">NBD Pro Free plan</strong> (10 leads/month)</span>
-          <a href="/pro/pricing.html" class="dbx-bgorange-caccentfg-p6px16px">Upgrade — Starter $99/mo →</a>
+          ${window.NBDAuth?.askOwner?.() || '<a href="/pro/pricing.html" class="dbx-bgorange-caccentfg-p6px16px">Upgrade — Starter $99/mo →</a>'}
           <button data-action="removeParent" class="dbx-bgnone-bdnone-crgba2552">✕</button>
         `;
         document.body.appendChild(banner);
@@ -1975,7 +1975,8 @@
         x.setAttribute('aria-label', 'Dismiss');
         x.style.cssText = 'background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-size:16px;margin-left:8px;';
         x.addEventListener('click', () => banner.remove());
-        banner.append(span, cta, x);
+        // Only the owner, a company_admin and a platform admin can resubscribe (Jo 2026-12-20): everyone else is told who to ask.
+        banner.append(span, window.NBDAuth?.askOwner?.('resubscribe') || cta, x);
         document.body.appendChild(banner);
       }, 2000);
     }
@@ -3984,7 +3985,7 @@
       if ((!editId || editId.startsWith('d-')) && window._userPlan === 'lite') {
         const currentCount = (window._leads || []).length;
         if (currentCount >= 10) {
-          showToast('Free plan lead limit reached. Upgrade to Starter ($99/mo) for more leads.', 'error');
+          showToast('Free plan lead limit reached. ' + (window.NBDAuth?.askOwner?.() || 'Upgrade to Starter ($99/mo) for more leads.'), 'error');
           return null;
         }
       }

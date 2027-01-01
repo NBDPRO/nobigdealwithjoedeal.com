@@ -58,10 +58,114 @@ finish refuse a viewer first, through one shared guard. Branch
 > live-subscription guard, and the owner, company_admin, platform admin and
 > solo-owner paths are unchanged. `createStripePaymentLink` was not part of
 > this change. Pinned by
-> `tests/checkout-owner-admin-only-2026-12-16.test.js`. Still open: the
-> portal buttons on that tab ("Change plan", "Downgrade", "Manage
-> Subscription") are still shown to a rep and end in the same message from the
-> server.
+> `tests/checkout-owner-admin-only-2026-12-16.test.js`. (Update 2026-12-20,
+> below: the portal buttons on that tab and the other Upgrade prompts are now
+> hidden from a rep too.)
+
+> **Update 2026-12-20 (the other Upgrade prompts and the billing-portal
+> buttons are hidden from anyone who cannot change the plan).** Joe's answer
+> to the "Still open" question that stood here ("Yes, hide them from reps").
+> One predicate, `NBDAuth.canChangePlan()` in `docs/pro/js/nbd-auth.js`, is the
+> claims half of the server's `billingPortalRefusal`: role `admin` or
+> `company_admin`, or a user with no company claim (or, since the 2026-12-23
+> update below, a company claim equal to their own uid, any role) whose role
+> is not `member`, `manager`, `sales_rep` or
+> `viewer`. The Billing tab used to carry its own copy of that rule; it now
+> uses the shared one, so the role list lives in one browser file (pinned).
+> The server stays the authority (it also reads `companies/{id}.ownerId`).
+> `NBDAuth.askOwner(verb)` is the one line every site shows instead: "Ask your
+> owner to upgrade." ("... to resubscribe." on the lapsed-subscription strip),
+> and an empty string for anyone who may change the plan, so a site reads
+> `window.NBDAuth?.askOwner?.() || '<the prompt>'`. Unknown or missing role,
+> a solo owner, claims not loaded yet, and a page where `NBDAuth` never
+> loaded (or a cached older `nbd-auth.js` without `askOwner`, which the
+> `?.()` tolerates) all still get the prompt, byte for byte as before.
+> Sites changed: the upgrade wall (`showUpgradeWall`, `nbd-auth.js`: the
+> sentence and the Upgrade button); the trial banners
+> (`dashboard-auth-gate.module.js`; the two copies of the link now share
+> one, which also saved bytes); the Free-plan strip, the lapsed-subscription
+> strip and the lead-limit toast (`dashboard-bootstrap.module.js`); the 80%
+> usage toast and the plan-limit modal (`billing-gate.js`: the pitch and the
+> "View Plans" button, "Maybe Later" stays); the locked-feature toast (`goTo`
+> in `dashboard-actions.js`); the CSV import's two "Upgrade your plan to
+> import ..." lines (`data-import.js`); and the Billing tab: View All Plans,
+> Manage Subscription and the pricing-page link are hidden, and the plan
+> cards lose Upgrade, Contact sales, Change plan and Downgrade (the "Ask the
+> owner or an admin to change the plan." note stays). The hide runs at the
+> top of `renderBillingTab`, before its "plan unknown" return, so a failed
+> plan read hides them too. Not done: hiding them in the moment between
+> opening the tab and the plan read finishing (the billing gate is primed at
+> login, so that is normally instant); a hook-level hide cost 147 B of the
+> shared boot headroom. The footer line in the plan-limit modal ("New leads
+> pause until you upgrade or your cycle resets") is a status, not a prompt,
+> and stays.
+> Pinned by `tests/upgrade-prompts-owner-admin-only-2026-12-20.test.js` (the
+> real shipped code in a fake DOM, every site against rep, manager, member,
+> viewer, owner, company_admin, platform admin and unknown role, and the
+> browser predicate against `billingPortalRefusal` on 17 claim sets, 23 since 2026-12-23) and
+> section B of `tests/checkout-owner-admin-only-2026-12-16.test.js`.
+> Left alone on purpose: the public pricing page; the team-tab seat
+> purchase (already owner/admin only); the Agent Bots "See plans" button
+> (already behind `canManage`); the Stripe Connect settings link in
+> `invoice-pipeline.js` (not plan checkout). Known edge: a user with a
+> company claim, no role claim, and a company id that is not their own uid is
+> treated as unable to change the plan, as on the Billing tab and on the
+> server when `ownerId` is unknown; the server would admit them if
+> `companies/{id}.ownerId` names them. Byte note: the boot ceiling counts
+> `<script src>` tags in `dashboard.html`, not files a module imports, so
+> the +405 B shipped in `nbd-auth.js` (the predicate and `askOwner`) is not
+> in that number; the counted growth is +55 B (dashboard) and 0 (customer).
+
+> **Update 2026-12-23 (review of the 2026-12-20 change; one rule fixed, the
+> rest recorded).** An adversarial review compared the browser predicate with
+> the real `billingPortalRefusal`. (1) Fixed: `validateAccessCode`
+> (`functions/handlers/portal.js`) MERGES role `member` or `manager` over an
+> existing claim set, and its own comment expects a code configured with an
+> existing owner's email, so that owner ends up as `{companyId: their own uid,
+> role: member}`. The server still admits them (clause 2: `companies/{uid}.ownerId`
+> is their uid) while the browser hid every Upgrade prompt and portal button and
+> said "Ask your owner to upgrade." to the owner. `canChangePlan()` now allows
+> ANY role on a company keyed by the user's own uid (only an owner or a solo
+> tenant has one); a former owner demoted on their own uid-keyed company is
+> shown the prompt and the server refuses them, the safe direction (Joe:
+> wrongly hiding Upgrade from an owner is worse than showing it to a rep). The
+> suite now feeds the server the owner a uid-keyed company really has (its own
+> uid) instead of always `null`, on 23 claim sets, and asserts the browser never
+> hides what the server admits on any uid-keyed claim set. (2) Pinned, no code
+> change: the role read trims and lower-cases like the server (`' Company_Admin '`
+> on a company and `'ADMIN'` allowed, `' Member '` with no company withheld), and
+> a rep on an Enterprise plan gets no note and no card actions.
+> **Still true, shapes the browser cannot tell apart from a rep** (the server
+> decides them from `companies/{id}.ownerId`, which the browser has no claim
+> for): a company claim that is not the user's uid with no role claim; an owner
+> by hand-off (`transferCompanyOwnership` keeps the company id, so
+> `companyId` is the former owner's uid) whose role claim an access code later
+> overwrote; and a user with NO company claim and a subordinate role, who is
+> either an access-code login (no company doc, the server refuses) or a legacy
+> solo owner whose claims an access code overwrote and who has
+> `companies/{uid}.ownerId` set (the server admits). Open question for Joe: an
+> access-code member or manager with no company (a trial login,
+> `trialEndsAt` has no other writer) now reads "Ask your owner to upgrade." when
+> no owner exists; should they be able to buy a plan? If yes, change
+> `billingPortalRefusal` and `canChangePlan` together; if no, give them a
+> different line.
+> **Left on purpose: three plan-prompt sentences with no control.** The
+> read-only-grace toast in `enforceGate` (`billing-gate.js`: "Export your data
+> in Settings, or pick a plan to keep working."), the same notice in
+> `role-gate.js` (`PLAN_READ_ONLY`, shown to every member while a cancelled
+> plan's grace runs), and the trial banners' own sentences ("upgrade now to keep
+> all features", "Upgrade — plans start at $99/mo — to keep full access.",
+> "Upgrade to unlock everything.") still read as before for a rep, next to
+> "Ask your owner to upgrade." They do not fit the shared boot headroom:
+> measured on the minified build, rewording them costs +88 B (`billing-gate.js`),
+> +182 B (`role-gate.js`, which `customer.html` also loads) and +66 B (the auth
+> gate module), against 72 B left on the dashboard and 49 B on the customer
+> page. Doing it needs a ceiling raise, which is Joe's call. The server refuses
+> a rep's checkout either way.
+> **Joe, 2026-12-25 ("Go with all your recommended answers"): leave all of this as built.**
+> An access-code trial member or manager with no company keeps reading "Ask your owner to
+> upgrade." (the server refuses them too), the three plan-prompt sentences above are not
+> reworded, and no boot ceiling is raised for them.
 
 Prod today (read-only counts, 2026-09-25): 10 Auth users, **0** with a `viewer`
 role claim (admin 1, company_admin 2, member 1, demo 1, no role 5); 0

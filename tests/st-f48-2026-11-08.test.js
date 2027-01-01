@@ -48,7 +48,7 @@ const PLANS = plansSrc ? vm.runInNewContext('(' + plansSrc + ')') : {};
 ok('control: renderBillingTab and PLANS are found', FN.length > 2000 && Object.keys(PLANS).length >= 5, FN.length + ' / ' + Object.keys(PLANS).join());
 function cardCount(plan, status) {
   const els = {};
-  const document = { getElementById: (id) => (els[id] = els[id] || { textContent: '', innerHTML: '', style: {} }) };
+  const document = { getElementById: (id) => (els[id] = els[id] || { textContent: '', innerHTML: '', style: {} }), querySelectorAll: () => [] };
   const info = { loaded: true, plan, status, isActive: status === 'active', isTrialing: false, isPastDue: false, isCancelled: false, label: (PLANS[plan] || {}).label, usage: {}, limits: PLANS[plan] || {} };
   const sb = { window: { NBDBilling: { PLANS, getPlan: () => info, usagePct: () => 0 }, _userClaims: {} }, document };
   vm.createContext(sb);

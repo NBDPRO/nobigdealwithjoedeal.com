@@ -37,7 +37,7 @@ console.log('BILLING TAB STATES (ST-F37)');
   function run(info) {
     const els = {};
     ['billingPlanTitle', 'billingPlanBadge', 'billingPlanName', 'billingPlanDesc', 'billingStatusBadge', 'billingPlanCards'].forEach((id) => { els[id] = { textContent: '', innerHTML: '', style: {} }; });
-    const sb = { window: { NBDBilling: { getPlan: () => Object.assign({ limits: {} }, info) } }, document: { getElementById: (id) => els[id] || null } };
+    const sb = { window: { NBDBilling: { getPlan: () => Object.assign({ limits: {} }, info) } }, document: { getElementById: (id) => els[id] || null, querySelectorAll: () => [] } };
     vm.createContext(sb);
     vm.runInContext(fn + '\nrenderBillingTab();', sb);
     return els;

@@ -21,6 +21,10 @@
  *      409 live-subscription guard is unchanged.
  *   B. the REAL renderBillingTab, run per role in a vm: reps and managers get
  *      no Upgrade button and the "ask the owner" note; everyone else is as before.
+ *      (2026-12-20: the rule moved to NBDAuth.canChangePlan, so the real nbd-auth.js
+ *      is loaded here too, and a rep on a live subscription loses Change plan /
+ *      Downgrade as well. The rest of that change is in
+ *      tests/upgrade-prompts-owner-admin-only-2026-12-20.test.js.)
  *   C. deploy skew: an old client that still shows the button gets a readable
  *      message and a restored button (not a stuck spinner) from the new server's 403.
  *
@@ -32,6 +36,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const Module = require('module');
+const { loadNbdAuth } = require('./lib/load-nbd-auth');
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -251,7 +256,9 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
       growth: { label: 'Growth', price: 299, leads: 5000, reports: 500, aiCalls: 10000 },
       enterprise: { label: 'Enterprise', price: null, leads: Infinity, reports: Infinity, aiCalls: Infinity },
     };
+    const AUTH = loadNbdAuth();   // the real nbd-auth.js: NBDAuth.canChangePlan is the one copy of the rule
     function paint(claims, uid, plan, status) {
+      AUTH.win._userClaims = claims; AUTH.win._user = uid ? { uid } : undefined;
       // The note is not in dashboard.html (that page sits at its boot-byte ceiling): the renderer creates it next to the
       // plan cards the first time it is needed, and finds it again on a later paint.
       const els = {}; let inserted = 0;
@@ -261,12 +268,13 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
           ? (els[id] || null)
           : (els[id] = els[id] || { textContent: '', innerHTML: '', style: {}, parentNode: cardsParent, nextSibling: 'after-cards' })),
         createElement: (tag) => ({ tagName: tag, textContent: '', className: '', id: '', hidden: false }),
+        querySelectorAll: () => [],   // the page's own portal / pricing controls: covered in the 2026-12-20 suite
       };
       const info = {
         loaded: true, plan, status, isActive: status === 'active', isTrialing: false, isPastDue: false, isCancelled: false,
         label: PLANS[plan].label, usage: {}, limits: PLANS[plan],
       };
-      const sb = { window: { NBDBilling: { PLANS, getPlan: () => info, usagePct: () => 0 }, _userClaims: claims, _user: uid ? { uid } : undefined }, document };
+      const sb = { window: { NBDBilling: { PLANS, getPlan: () => info, usagePct: () => 0 }, _userClaims: claims, _user: uid ? { uid } : undefined, NBDAuth: AUTH.NBDAuth }, document };
       vm.createContext(sb);
       vm.runInContext(RENDER + '\nrenderBillingTab(); renderBillingTab();', sb);   // twice: the second paint finds the note again
       const note = els.billingPlanChangeNote;
@@ -303,7 +311,8 @@ const refusedAsPortal = (r) => r.status === REFUSAL.status && r.body && r.body.c
     ok('the platform-owner claim: no per-card actions and no note, as before', platformOwner.upgrades === 0 && !platformOwner.noteShown);
 
     const repLive = paint({ role: 'sales_rep', companyId: 'co1' }, 'u-1', 'growth', 'active');
-    ok('a rep on a company with a live subscription sees no Upgrade (it never existed there) and no note', repLive.upgrades === 0 && !repLive.noteShown);
+    ok('a rep on a company with a live subscription sees no Upgrade, and (Jo 2026-12-20) no Change plan or Downgrade either: the note instead',
+      repLive.upgrades === 0 && !/data-billing-action="managePortal"/.test(repLive.html) && repLive.noteShown);
     const adminLive = paint({ role: 'company_admin', companyId: 'co1' }, 'u-1', 'growth', 'active');
     ok('an admin on a live subscription is unchanged: Change plan, no Upgrade', adminLive.upgrades === 0 && /data-billing-action="managePortal"/.test(adminLive.html));
 
