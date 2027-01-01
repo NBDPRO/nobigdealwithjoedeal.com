@@ -783,7 +783,11 @@ service cloud.firestore {
     // What may still change on a locked record: who can see it, not what it says.
     function lockedRecordTouchOk() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['sharedWithHomeowner', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
+        .hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt', 'updatedAt', 'acceptedTierDismissed']);
+    }
+    // Sharing a photo, or taking it back, and nothing else (/photos, an owner or manager on a teammate's photo).
+    function sharingTouchOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharedWithHomeowner', 'sharedSet', 'sharedAt']);
     }
     // signatureEvidence (2026-11-18, evidence and clause foundation) is server-owned: the
     // record of who signed from where (IP, user agent), the clause-set version, the
@@ -1531,6 +1535,55 @@ service cloud.firestore {
         allow write: if false;  // admin SDK only — immutable evidence
       }
 
+      // ── FILE EXPLORER FOLDERS (J-132, 2026-12-30) ──────
+      // A customer's own folders under Documents, and which file was put in which.
+      // Labels only: no file, path or sharing flag lives here, and moving a file
+      // writes nothing on the file. Read = who can read the lead's documents.
+      // Write = who can add a document (the lead's owner, or a company_admin /
+      // manager of its company; never a viewer). The standard folders are code,
+      // not rows, so there is nothing here to remove them with. A folder can be
+      // renamed, not deleted. tests/firestore-rules.explorer-folders.test.js.
+      function explorerWriter() {
+        return isAuth() && notViewer()
+          && (isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+              || (isCompanyStaff() && parentLeadInMyCompany(leadId)));
+      }
+      function explorerReader() {
+        return isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+      }
+      function explorerFolderShapeOk() {
+        return request.resource.data.keys().hasOnly(['name', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+          && request.resource.data.name.trim() == request.resource.data.name
+          && request.resource.data.updatedAt == request.time;
+      }
+      match /explorerFolders/{folderId} {
+        allow read: if explorerReader();
+        allow create: if explorerWriter() && explorerFolderShapeOk()
+          && folderId.matches('^[A-Za-z0-9]{1,40}$')
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if explorerWriter() && explorerFolderShapeOk()
+          && didNotChange(['createdBy', 'createdAt']);
+        allow delete: if false;
+      }
+      // {fileKey} is the file's kind and id. Gone = back in the folder it goes to by itself.
+      match /explorerPlaces/{fileKey} {
+        allow read: if explorerReader();
+        allow create, update: if explorerWriter()
+          && fileKey.matches('^(doc|env|report)_.{1,200}$')
+          && request.resource.data.keys().hasOnly(['folder', 'by', 'at'])
+          && request.resource.data.folder is string
+          && request.resource.data.folder.matches('^[A-Za-z0-9]{1,40}$')
+          && exists(/databases/$(database)/documents/leads/$(leadId)/explorerFolders/$(request.resource.data.folder))
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow delete: if explorerWriter();
+      }
+
       // ── PORTAL MESSAGES (homeowner ↔ rep async chat) ──
       // Wave 123: bidirectional messaging surface. The homeowner
       // sends via the portal token-authed Cloud Function
@@ -1560,6 +1613,35 @@ service cloud.firestore {
           || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
           || parentLeadInMyCompany(leadId));
         allow write: if false;
+      }
+
+      // ── PHOTO NUMBERS and the one shared set (2026-12-30, functions/photo-set.js, flag photoNumbers) ──
+      // photoSets/{jobId}: each photo's internal and shared number on that job. photoSets/{jobId}/changes/{v}: what was
+      // shared or taken back, and when. photoPapers: which shared photos each paper showed. All written by the server,
+      // so no browser can hand out, change or reuse a number. A person who may edit this customer's documents may write
+      // down who got a paper (gaveTo), and nothing else on it.
+      match /photoSets/{setId} {
+        allow read: if isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+        allow write: if false;
+        match /changes/{changeId} {
+          allow read: if isAuth() && (isAdmin()
+            || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+            || parentLeadInMyCompany(leadId));
+          allow write: if false;
+        }
+      }
+      match /photoPapers/{paperId} {
+        allow read: if isAuth() && (isAdmin()
+          || isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+          || parentLeadInMyCompany(leadId));
+        allow update: if isAuth() && notViewer()
+          && (isOwner(get(/databases/$(database)/documents/leads/$(leadId)).data.userId)
+              || (isCompanyStaff() && parentLeadInMyCompany(leadId)))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gaveTo'])
+          && request.resource.data.gaveTo is string && request.resource.data.gaveTo.size() <= 120;
+        allow create, delete: if false;
       }
 
       // ── DOCUMENTS attached to a lead ──────────────────
@@ -2664,6 +2746,9 @@ service cloud.firestore {
         && (didNotChange(['testSquare']) || testSquareOk(request.resource.data.get('testSquare', null)))
         && (didNotChange(['storagePath']) || photoPathFieldOk('storagePath'))
         && (didNotChange(['thumbStoragePath']) || photoPathFieldOk('thumbStoragePath'));
+      // An owner or manager may share a teammate's photo, or take it back, and change nothing else on it (2026-12-30,
+      // photo-numbers.js): a report prints shared photos only, and theirs may be of a photo a rep took.
+      allow update: if isCompanyStaff() && sameCompanyAsResource() && sharingTouchOnly();
       allow delete: if ((isOwner(resource.data.userId) && notViewer()) || isAdmin()) && recordUnlocked();
       // CREATE (2026-10-05): a photo that names a lead must name one the
       // writer owns or can reach in their own tenant — the flat collection
@@ -4368,6 +4453,59 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ── SAVED REPORT VIEWS (2026-12-29, flag reportsPage) ──
+      // companies/{companyId}/reportViews/{viewId}: a saved question for Reports -> My views (js/report-views.js): which
+      // list, which columns, which filters. It never holds a customer or a number, and it opens no record: whoever
+      // opens it reads the records with their own login.
+      //   - private to the login that made it, or shared: every login of the company reads it. A viewer never writes.
+      //   - `cost` true = it asks for costs, profit or the expense list. Only the company's owner saves, lists or opens
+      //     one (the uid the company is keyed by, the uid the company doc names, or this company's own 'admin' role:
+      //     the Job Profit screen's gate). A view saved with `cost` false may name only the lists and columns below, so
+      //     the word can't be a lie. The three lists are report-views-logic.js SAFE_DATASETS / SAFE_COLUMNS /
+      //     SAFE_GROUPS (tests/report-views-2026-12-29.test.js keeps them equal).
+      match /reportViews/{viewId} {
+        function rvMember() {
+          return ownsTenantByUid(companyId)
+            || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        }
+        function rvOwner() {
+          return notViewer()
+            && (ownsTenantByUid(companyId)
+                || (isAdmin() && request.auth.token.get('companyId', '') == companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function rvNoCost(s) {
+          return s.dataset in ['jobs', 'estimates', 'invoices', 'payments']
+            && s.columns.hasOnly(['customer', 'address', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'created', 'sold', 'lost', 'value', 'collected', 'owed', 'estimate', 'sent', 'signed', 'total', 'invoice', 'paid', 'kind', 'amount'])
+            && s.measure in ['', 'customer', 'address', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'created', 'sold', 'lost', 'value', 'collected', 'owed', 'estimate', 'sent', 'signed', 'total', 'invoice', 'paid', 'kind', 'amount']
+            && s.groupBy in ['', 'stage', 'status', 'source', 'package', 'pay', 'rep', 'lost', 'month', 'kind'];
+        }
+        function rvDocOk() {
+          let d = request.resource.data;
+          return viewId.size() <= 60
+            && d.keys().hasOnly(['name', 'ownerUid', 'shared', 'cost', 'spec', 'createdAt', 'updatedAt'])
+            && d.keys().hasAll(['name', 'ownerUid', 'shared', 'cost', 'spec', 'createdAt', 'updatedAt'])
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+            && d.ownerUid == request.auth.uid
+            && d.shared is bool && d.cost is bool && d.updatedAt == request.time
+            && d.spec is map
+            && d.spec.keys().hasOnly(['v', 'dataset', 'columns', 'range', 'from', 'to', 'filters', 'groupBy', 'fn', 'measure'])
+            && d.spec.columns is list && d.spec.columns.size() <= 17
+            && d.spec.filters is map && d.spec.filters.keys().hasOnly(['stage', 'rep', 'source', 'package', 'pay'])
+            && (d.cost ? rvOwner() : rvNoCost(d.spec));
+        }
+        allow read: if notCrew() && rvMember()
+          && (resource.data.ownerUid == request.auth.uid || resource.data.shared == true)
+          && (resource.data.cost == false || rvOwner());
+        allow create: if rvMember() && notViewer() && rvDocOk() && request.resource.data.createdAt == request.time;
+        allow update: if rvMember() && notViewer() && rvDocOk()
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        // Whoever made it, or the owner for one the whole company sees.
+        allow delete: if rvMember() && notViewer()
+          && (resource.data.ownerUid == request.auth.uid || (resource.data.shared == true && rvOwner()));
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.
@@ -5283,6 +5421,13 @@ service cloud.firestore {
     // functions/crew-photo-link.js (2026-12-29): the doc id is the SHA-256 of a
     // no-login link's token. The office page asks the crewPhotoLink callable.
     match /crew_photo_links/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // ── JOB SHEET LINKS FOR A SUB (admin-SDK only) ─────
+    // functions/sub-signoff.js (2026-12-29): the doc id is the SHA-256 of a
+    // no-login link's token. The office page asks the subSignoffLink callable.
+    match /sub_signoff_links/{tokenHash} {
       allow read, write: if false;
     }
 

@@ -42,6 +42,7 @@ const FEATURES = {
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
+  reportsPage: ['reportspage', 'docs/pro/js/reports-page.js'], // 2026-12-29: tabs over the Reports page, and saved views
   jobCommissions: ['commissions', 'docs/pro/js/commissions.js'], // 2026-12-29: commissions on an approved job profit sheet
   funnelExplain: ['funnelexplain', 'docs/pro/js/funnel-explain.js'], // 2026-12-29: step to step rates and Explain, on Reports
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
@@ -49,8 +50,10 @@ const FEATURES = {
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
+  yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   followUpGuard: ['followupguard', 'docs/pro/js/follow-up-guard.js'], // 2026-12-29: hold a follow-up when the customer answered or got this week's most
+  dailyStreaks: ['dailystreak', 'docs/pro/js/daily-streak.js'], // 2026-12-29: work days in a row with every follow-up done on its day
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
   weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board

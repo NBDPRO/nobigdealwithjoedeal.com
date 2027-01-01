@@ -175,6 +175,10 @@ test.describe.serial('phone production flow at 390px, installed app @shard3', ()
     await page.locator('[data-pr-step="permit"]').tap();
     await page.locator('input[name="prPermit"][value="none"]').check();
     await page.locator('#prPermitCity').fill('Mason');
+    // New data coming in mid-form redraws the panel: the pick and the city stay.
+    await safeEvaluate(page, () => { window.dispatchEvent(new CustomEvent('nbd:data-refreshed')); });
+    await expect(page.locator('#prPermitCity')).toHaveValue('Mason');
+    await expect(page.locator('input[name="prPermit"][value="none"]')).toBeChecked();
     await page.locator('[data-pr-action="save-permit"]').tap();
     await expect.poll(async () => (await readLead(page, leadA)).permitNotRequired, { timeout: 10_000 }).toBe(true);
     const l1 = await readLead(page, leadA);

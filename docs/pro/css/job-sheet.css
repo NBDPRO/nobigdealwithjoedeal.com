@@ -1,0 +1,21 @@
+/* job-sheet.css: the no-login page where a sub reads one job sheet (docs/pro/job-sheet.html, 2026-12-29).
+   Tokens from nbd-brand.css. Big type and targets: it is read on a phone in a truck. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--nbd-bg); color: var(--nbd-ink); font: 17px/1.5 var(--nbd-font-body); -webkit-text-size-adjust: 100%; }
+.js-page { max-width: 640px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom)); }
+.js-page p { margin: 0; }
+.js-page h1 { margin: 2px 0 4px; font: 800 34px/1.1 var(--nbd-font-display); }
+.js-co { font-weight: 600; color: var(--nbd-ink-muted); overflow-wrap: anywhere; }
+.js-for { font-size: 18px; overflow-wrap: anywhere; }
+.js-page .js-msg { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--nbd-line-strong); border-radius: 10px; background: var(--nbd-bg-elevated); }
+.js-sheet { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--nbd-line-strong); border-radius: 10px; background: var(--nbd-bg-elevated); font: 16px/1.5 var(--nbd-font-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.js-line { font-size: 19px; font-weight: 600; }
+.js-lab { display: block; margin-top: 12px; font-weight: 600; }
+.js-in { width: 100%; min-height: 52px; margin-top: 4px; padding: 0 14px; border: 2px solid var(--nbd-line-strong); border-radius: 10px; background: var(--nbd-bg-elevated); color: var(--nbd-ink); font: inherit; }
+.js-btn { display: block; width: 100%; min-height: 56px; margin-top: 12px; padding: 0 16px; border: 2px solid var(--nbd-orange-cta); border-radius: 10px; background: var(--nbd-bg-elevated); color: var(--nbd-orange-cta-deep); font: 700 18px/1.2 var(--nbd-font-body); cursor: pointer; }
+.js-main { background: var(--nbd-orange-cta); color: var(--nbd-ink-on-orange); }
+.js-btn:disabled { opacity: .6; cursor: default; }
+.js-btn:focus-visible, .js-in:focus-visible, .js-sheet:focus-visible { outline: 3px solid var(--nbd-ink); outline-offset: 2px; }
+.js-page .js-done { padding: 14px 16px; border: 2px solid #166534; border-radius: 10px; color: #166534; font-weight: 600; background: var(--nbd-bg-elevated); overflow-wrap: anywhere; }
+.js-page .js-foot { margin-top: 20px; font-size: 15px; color: var(--nbd-ink-muted); }

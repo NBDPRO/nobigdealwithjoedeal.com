@@ -25,6 +25,8 @@
  *   estimateFollowBoard → estimatefollowboard (js/estimate-follow-board.js)
  *   callOutcomes        → calloutcomes        (js/call-outcomes.js: one tap on a call says how it went, 2026-12-29;
  *                                              the customer page loads it from customer-calls.js)
+ *   reportsPage         → reportspage         (js/reports-page.js: tabs over the Reports page, which fetches
+ *                                              js/report-views-logic.js and js/report-views.js for My views, 2026-12-29)
  *   jobCommissions      → commissions         (js/commissions.js: commissions on an approved job profit sheet, and each
  *                                              person's own statement, on Settings > Profile, 2026-12-29)
  *   funnelExplain       → funnelexplain       (js/funnel-explain.js: step to step rates under the Reports funnel, and an
@@ -41,6 +43,8 @@
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
+ *   yardSignCodes       → signcodes           (js/qr-code.js, js/yard-sign-codes.js: a code and a printable QR per
+ *                                              yard sign in the Yard Signs view, 2026-12-29)
  *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
@@ -50,6 +54,8 @@
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
  *                                              list on the Follow-up board, 2026-12-29; the customer page loads
  *                                              the first two from customer-smart-followup-panel.js)
+ *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
+ *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -127,6 +133,7 @@
     conversation: ['css/conversation.css?v=1', 'js/conversation-logic.js?v=1', 'js/conversation-inbox.js?v=1'],
     reputation: ['js/reputation.js?v=3'],
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
+    reportspage: ['css/reports-page.css?v=1', 'js/reports-page.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
     funnelexplain: ['css/funnel-explain.css?v=1', 'js/funnel-explain.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
@@ -141,8 +148,10 @@
       'js/lead-cadence-logic.js?v=1',
       'js/lead-cadence.js?v=1'
     ],
+    signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
+    dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
@@ -171,14 +180,17 @@
     customerConversation: 'conversation',
     reputationLoop: 'reputation',
     callOutcomes: 'calloutcomes',
+    reportsPage: 'reportspage',
     jobCommissions: 'commissions',
     funnelExplain: 'funnelexplain',
     estimateFollowBoard: 'estimatefollowboard',
     jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
+    yardSignCodes: 'signcodes',
     supplierPricing: 'supplierpricing',
     followUpGuard: 'followupguard',
+    dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
