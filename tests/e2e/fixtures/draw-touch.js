@@ -125,6 +125,9 @@ async function openDraw(page) {
     && !!document.querySelector('#drawMap .leaflet-map-pane')
     && typeof window.setDrawMode === 'function' && typeof window.clearDraw === 'function'
     && drawMap.getSize().y > 200, null, { timeout: 20_000 });
+  // A new tab opens under the "Starting your workspace" screen (os/system.js boot()) until the
+  // customers are in, 6 s at most. On a slow runner it was still up at the first click.
+  await page.waitForFunction(() => !document.getElementById('osBoot'), null, { timeout: 10_000 });
   // initDrawMap re-runs invalidateSize at 100/500/1500ms; let those land
   // before any view is set, so nothing re-centres under a finger.
   await page.waitForTimeout(1700);

@@ -343,6 +343,8 @@
     }
     S.html = QQ.renderHtml(S.model);
     S.step = 'paper';
+    // The customer reads this screen, so not the rep's own line, which stays in Quick Quote (Lincoln, 2026-12-31).
+    if (S.model.terms.kind === 'unclear') S.err = 'Payment terms will be added once we confirm the property address.';
     if (!S.shownAt) S.shownAt = Date.now();
     paint();
     prepare();

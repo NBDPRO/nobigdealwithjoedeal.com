@@ -28,6 +28,13 @@
 .qq-pct { width: 88px; }
 .qq-check { cursor: pointer; }
 
+/* Two options (two-option-editor.js) */
+.qq-kind { display: flex; flex-wrap: wrap; gap: 8px; }
+.qq-kind .btn { min-height: 44px; }
+.qq-kind .btn[aria-pressed="true"] { border-color: var(--orange); font-weight: 700; }
+.qq-two, .qq-opt { display: flex; flex-direction: column; gap: 10px; }
+.qq-two > .ui-btn-quiet { align-self: flex-start; min-height: 44px; }
+
 .qq-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .qq-field { display: flex; flex-direction: column; gap: 4px; }
 .qq-field > .ui-btn-quiet { align-self: flex-start; }

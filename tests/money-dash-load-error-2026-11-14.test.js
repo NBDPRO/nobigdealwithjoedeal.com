@@ -13,6 +13,7 @@
  * Run: node tests/money-dash-load-error-2026-11-14.test.js
  */
 'use strict';
+process.env.TZ = 'America/New_York';   // the dashboard's own clock: from 7 PM on New Year's Eve a UTC machine is already in the next year
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

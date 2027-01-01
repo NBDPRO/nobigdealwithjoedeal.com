@@ -226,6 +226,7 @@ const WOULD = {
   createSignRequest: 'send a signing request',
   cancelSignRequest: 'turn off a signing link',
   countersignDocument: 'sign your side of a document the homeowner signed',
+  signerStamp: 'save your own signature',
   createTeamInvite: 'email a team invite',
   crewLogins: 'give a crew its own login',
   createPortalToken: 'create a customer portal link',
@@ -261,6 +262,7 @@ const WOULD = {
   attestWetSigned: 'certify a paper-signed document on NBD Pro servers',
   recordAtticOverride: 'record that a job proceeds without a signed attic page, on NBD Pro servers',
   // Wave 3: on a real address only.
+  propertyFacts: 'look up the FEMA flood zone and city building permits for this address',
   attachStormProof: 'look up verified hail reports near this address and attach a server-stamped storm proof to the customer',
   reverifyCompanyKnocks: 're-check every door address against Google and county parcel records',
   lookupParcel: 'look up the county parcel record for this door',
@@ -296,6 +298,7 @@ const WOULD = {
   revokeMySessions: 'sign you out everywhere',
   revokePortalToken: "turn off this customer's portal link",
   setPortalVisibility: 'change what this customer can see',
+  setPhotoOrder: 'put the shared photos in order',
   routeDrive: "plan the drive between today's stops",
   saveEsignFields: 'save the signature fields on this document',
   voidEsignEnvelope: 'void this signing request',

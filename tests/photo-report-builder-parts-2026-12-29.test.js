@@ -41,7 +41,7 @@ const legacy = full(undefined); delete legacy.details;
 ok('a report from before this has no details key and comes back untouched, the very same object', G.applyDetails(legacy) === legacy && G.applyDetails(null) === null);
 P = G.applyDetails(full({}, { coverPhoto: PHOTOS[0].url, sections: [{ title: 'Before', photos: [{ url: PHOTOS[0].url, caption: 'raw' }] }], pairs: [{ before: { url: PHOTOS[0].url }, after: { url: copies('rep', 'a1').full } }] }));
 ok('an untouched original is never printed: not a photo, not a pair, not the cover', P.coverPhoto === null && !P.sections[0].photos.length && !P.pairs.length);
-ok('the renderer runs every photo report through it', /if \(templateKey === 'photoReport'\) payload = require\('\.\/photo-report-gallery'\)\.applyDetails\(payload\);/.test(read('functions/render-pdf.js')));
+ok('the renderer runs every photo report through it', /if \(templateKey === 'photoReport'\) payload = require\('\.\/photo-report-gallery'\)\.applyDetails\(payload, ownUrls\);/.test(read('functions/render-pdf.js')));
 const HBS = read('functions/print/templates/photoReport.hbs');
 ok('the PDF prints a pair’s caption, and the way the camera faced', /pr-pair-caption[^>]*>\{\{this\.caption\}\}/.test(HBS) && /\{\{#if this\.direction\}\}<div class="photo-loc">Facing \{\{this\.direction\}\}<\/div>\{\{\/if\}\}/.test(HBS));
 

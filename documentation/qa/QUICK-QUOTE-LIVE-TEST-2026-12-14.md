@@ -311,3 +311,19 @@ only. `quoteLine` in #3546 still prints 3% and needs the same change there.
 - **Unchanged.** The printed terms, other states, and every job at $25,000.00 or less.
 - **For the attorney.** Whether the card fee counts toward the 10%, and whether an Ohio
   insurance job may take a card payment before work at all. The fee is on top today.
+
+## Payment terms when the address disagrees (Joe 2026-12-30)
+
+- **The gap.** An address that says Ohio beside a state or ZIP that says Kentucky is read as
+  Kentucky, so a quote over $25,000 printed a 50% deposit on what may be an Ohio job.
+- **Now.** Over $25,000 (tax and open options included), when the address, state and ZIP
+  disagree about Ohio, the quote prints no payment terms and no card fee line on the PDF, the
+  email or the customer page. The rep sees why in the editor, on the send screen and in Quick
+  Proposal. The quote can still be sent. The terms come back once the record is corrected.
+- **Unchanged.** A possible Kentucky insurance job keeps "Nothing is due at signing", which is
+  inside both states' rules.
+- **No state at all** (Joe, same evening): the same rule. No terms print until the address has
+  a state or a ZIP, and the rep is told. A state spelled out in full ("Ohio") counts.
+- **Not covered: every other paper.** Estimates, Job Templates, the contract, package prices,
+  the deal page and deposit invoices all ask `deposit-rule.js`. With a mixed address it gives
+  50% over $25,000 and says nothing; with no state it gives 50% and warns the rep.

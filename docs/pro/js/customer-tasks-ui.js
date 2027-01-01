@@ -18,6 +18,7 @@ Object.assign(window.__NBD_CALL_REGISTRY, {
   setupContactTab: setupContactTab,             // customer-bootstrap.module.js
   loadCommunicationLog: loadCommunicationLog,   // customer-ai-drafts-panel.js
   logGeneratedDoc: logGeneratedDoc,             // doc-preflight.js
+  redrawPhotos: renderPhotoGrid,                // photo-numbers.js
 });
 
 // ── RoofLink-parity count badges ────────────────────────────────────
@@ -1615,6 +1616,8 @@ function buildPhotoBadges(photo, esc) {
     badges += '<span class="nbd-photo-badge" style="font-size:9px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb, ' + sc + ' 20%, transparent);color:' + sc + ';text-transform:capitalize;">' + esc(photo.severity) + '</span>';
   }
   if (photo.isAnnotated) badges += '<span class="nbd-photo-badge ct-badge ct-badge-purple">Annotated</span>';
+  // Internal and shared photo numbers (photo-numbers.js, flag photoNumbers) take the Share badge's place.
+  if (window.NBDPhotoNumbers) return badges + window.NBDPhotoNumbers.badges(photo);
   // Homeowner-share badge — clickable. data-action triggers the
   // delegated handler in attachCustomerPhotoStripHandlers /
   // wirePhotoGridDelegate to flip sharedWithHomeowner via
@@ -1640,6 +1643,7 @@ window.toggleHomeownerShare = async function (photoId) {
   var byId = window._photoById;
   var photo = byId && byId.get ? byId.get(photoId) : null;
   if (!photo) return;
+  if (window.NBDPhotoNumbers) return window.NBDPhotoNumbers.share([photoId], !window.NBDPhotoNumbersLogic.isShared(photo));
   var prev = !!photo.sharedWithHomeowner;
   photo.sharedWithHomeowner = !prev;
   if (typeof updatePhotoTile === 'function') updatePhotoTile(photoId);
@@ -1983,6 +1987,7 @@ function renderPhotoGrid() {
   } else if (filter === 'annotated') {
     filtered = photos.filter(function(p){ return p.isAnnotated; });
   }
+  if (window.NBDPhotoNumbers) filtered = window.NBDPhotoNumbers.filter(filtered);
 
   if (filtered.length === 0) {
     document.getElementById('photosByPhase').innerHTML = '<div class="empty"><div class="empty-icon">&#128248;</div>' + (photos.length ? 'No photos match this filter' : 'No photos yet') + '</div>';
@@ -2058,6 +2063,9 @@ function photoDocToView(id, d) {
     tags: d.tags || [],
     isAnnotated: d.isAnnotated || false,
     sharedWithHomeowner: !!d.sharedWithHomeowner,
+    sharedSet: d.sharedSet === true,
+    jobId: d.jobId || '',
+    source: d.source || '',
     homeownerCaption: d.homeownerCaption || '',
     date: d.date,
     uploadedAt: d.uploadedAt
@@ -2453,7 +2461,7 @@ window.showPhotoActions = function(idx, event) {
   card.innerHTML = '<div class="ct-head">' +
     '<div class="ct-row10">' +
     '<img src="' + _thumbUrl + '" alt="" loading="lazy" decoding="async" class="ct-thumb">' +
-    '<div class="ct-title">Edit Photo</div></div>' +
+    '<div class="ct-title">Edit Photo' + (window.NBDPhotoNumbers ? '<div class="pn-m">' + nbdEscFn()(window.NBDPhotoNumbers.label(photo)) + '</div>' : '') + '</div></div>' +
     // The × was a bare 13x26 glyph; 40x40 is a thumb-sized target (2026-09-25).
     '<button data-action="_closePhotoActionPopup" aria-label="Close" class="ct-close">&times;</button></div>' +
     

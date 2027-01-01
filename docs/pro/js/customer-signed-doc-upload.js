@@ -12,7 +12,9 @@
 function uploadSignedDoc(mode) {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
-  if (mode === 'camera') {
+  if (mode === 'pages') {   // doc-scan.js, behind the docScanner flag
+    if (window.ScriptLoader) window.ScriptLoader.load('js/doc-scan.js?v=1').then(() => { if (window.NBDDocScan) window.NBDDocScan.open(); });
+  } else if (mode === 'camera') {
     document.getElementById('signedDocFileInput').click();
   } else {
     document.getElementById('signedDocBrowseInput').click();
@@ -56,7 +58,9 @@ async function certifyPaperDoc(docId) {
   }
 }
 
-async function handleSignedDocUpload(input) {
+// scan (doc-scan.js): { kind } for a scanned paper that is not a signed one. It is filed as what it is, never as signed.
+// → true once the row is written.
+async function handleSignedDocUpload(input, scan) {
   const file = input.files && input.files[0];
   if (!file) return;
   input.value = ''; // reset for re-use
@@ -79,7 +83,7 @@ async function handleSignedDocUpload(input) {
   // "Uploaded, not certified") until the attestWetSigned callable certifies it. Flag off: nothing below runs
   // and the record is exactly what it always was.
   let paper = null;
-  if (_signedDocPaperCertOn()) {
+  if (!scan && _signedDocPaperCertOn()) {
     paper = await _signedDocCollectPaper(file);
     if (paper === 'unavailable') {
       if (typeof showToast === 'function') showToast('The paper-signed form did not load. Try again in a moment.', 'error');
@@ -106,11 +110,12 @@ async function handleSignedDocUpload(input) {
       size: file.size,
       uploadedAt: window.serverTimestamp(),
       uploadedBy: uid,
-      source: 'signed_upload',
+      source: scan ? 'scan_upload' : 'signed_upload',
+      ...(scan ? { scanKind: scan.kind } : {
       // Already an executed document the rep is attaching, not something
       // moving through draft/sent — status starts (and stays) 'signed'.
       // Paper certification on: it waits as 'wet_signed_uploaded' until the server certifies it.
-      status: paper ? 'wet_signed_uploaded' : 'signed',
+      status: paper ? 'wet_signed_uploaded' : 'signed' }),
       ...(paper ? Object.assign({ wetSignedDocType: paper.docType, wetSignedOn: paper.signedOn, storagePath: path },
         paper.originalDocId ? { originalDocId: paper.originalDocId } : {},
         paper.witnessName ? { witnessName: paper.witnessName } : {}) : {})
@@ -118,9 +123,16 @@ async function handleSignedDocUpload(input) {
 
     if (typeof showToast === 'function') showToast('Document uploaded successfully', 'success');
     if (window.NBDCustomerDocs) await window.NBDCustomerDocs.refresh();
+    return true;
   } catch (e) {
     console.error('Signed doc upload failed:', e);
     if (typeof showToast === 'function') showToast('Upload failed: ' + (e.message || 'unknown'), 'error');
   }
 }
+
+// Several pages into one PDF (doc-scan.js): fetched only with the docScanner flag on (default off).
+function _docScanLoad() {
+  if (window.NBDFlags && window.NBDFlags.enabled('docScanner') && window.ScriptLoader && document.getElementById('signedDocsFold')) window.ScriptLoader.load('js/doc-scan.js?v=1');
+}
+if (window.addEventListener) { window.addEventListener('nbd:flags-loaded', _docScanLoad); _docScanLoad(); }
 
