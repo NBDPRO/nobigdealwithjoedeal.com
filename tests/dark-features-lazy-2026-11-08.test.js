@@ -48,6 +48,7 @@ const FEATURES = {
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
   jobBoardMonth: ['jobboard30', 'docs/pro/js/job-board-30.js'], // 2026-12-29: the next 30 days of jobs in lanes, and the job card badges
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
+  materialOrderSteps: ['materialorders', 'docs/pro/js/material-orders.js'], // 2026-12-29: the materials badge on the board (orders, kits and deliveries on the customer page)
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign

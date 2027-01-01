@@ -41,6 +41,9 @@
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
+ *   materialOrderSteps  → materialorders      (js/material-orders.js: the "Materials: ordered / part delivered / late"
+ *                                              badge on the board, 2026-12-29; the customer page loads it from
+ *                                              production.js for the check before ordering, kits and deliveries)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
@@ -144,6 +147,7 @@
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
+    materialorders: ['js/material-orders.js?v=1'],
     followupboard: [
       'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
@@ -192,6 +196,7 @@
     estimateFollowBoard: 'estimatefollowboard',
     jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
+    materialOrderSteps: 'materialorders',
     followUpBoard: 'followupboard',
     yardSignCodes: 'signcodes',
     supplierPricing: 'supplierpricing',

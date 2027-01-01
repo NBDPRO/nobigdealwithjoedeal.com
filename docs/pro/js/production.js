@@ -496,6 +496,8 @@
     if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    // The check before an order is placed, kits, deliveries in parts and the materials badge: that file draws itself.
+    if (window.NBDFlags?.enabled('materialOrderSteps')) window.ScriptLoader.load('/pro/js/material-orders.js?v=1');
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
     // Internal and shared photo numbers in the Photos tab (flag photoNumbers).
     if (window.NBDFlags?.enabled('photoNumbers')) {
