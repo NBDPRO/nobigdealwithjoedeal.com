@@ -34,6 +34,8 @@
   var PATH_RE = /^(?:receipts\/[A-Za-z0-9_-]{1,128}\/sub-proofs|payment-proofs\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,80}|sub-papers\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128})\/[A-Za-z0-9._-]{1,160}$/;
 
   function pathOk(p) { return typeof p === 'string' && PATH_RE.test(p) && p.indexOf('..') === -1; }
+  // A receipt logged with a cost (receipts/{uid}/{file} or receipts/{uid}/inbox/{file}, expenses.js and the receipt inbox): shown the same way, never a place to put a proof.
+  function receiptOk(p) { return typeof p === 'string' && /^receipts\/[A-Za-z0-9_-]{1,128}\/(?:inbox\/)?[A-Za-z0-9._-]{1,160}$/.test(p) && p.indexOf('..') === -1; }
   function isPdfPath(p) { return /\.pdf$/i.test(String(p || '')); }
   function typeOk(file) {
     var t = String((file && file.type) || '');
@@ -116,7 +118,7 @@
   }
   var blobUrls = {};
   async function urlFor(path) {
-    if (!pathOk(path) || !w.storage) return '';
+    if (!(pathOk(path) || receiptOk(path)) || !w.storage) return '';
     if (blobUrls[path]) return blobUrls[path];
     try {
       var st = await sdk();
@@ -134,7 +136,7 @@
 
   /** A strip of thumbnails; call hydrate(root) after the HTML is on the page. */
   function thumbsHtml(paths) {
-    var ok = (paths || []).filter(pathOk);
+    var ok = (paths || []).filter(function (p) { return pathOk(p) || receiptOk(p); });
     if (!ok.length) return '';
     return '<div class="pp-strip">' + ok.map(function (p) {
       return '<button type="button" class="pp-thumb" data-pp-open="' + esc(p) + '" aria-label="Open proof">' +

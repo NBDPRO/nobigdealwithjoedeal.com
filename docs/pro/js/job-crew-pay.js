@@ -38,10 +38,11 @@
   function paymentHtml(e, v) {
     const PP = root && root.NBDProofPhotos, open = v.voiding && v.voiding.id === e.id, paths = e.proofPaths || [];
     return '<div class="jcp-pay"><div class="jcp-row"><span>' + esc(nice(e.date)) + ', ' + howSaid(e) + '</span><b>' + L().usd((parseInt(e.amountCents, 10) || 0) * (e.entryType === 'credit' ? -1 : 1)) + '</b></div>'
+      + (e.splitCents ? '<div class="pr-muted">Part of one ' + L().usd(e.splitCents) + ' payment over several jobs</div>' : '')
       + (e.note ? '<div class="pr-muted">' + esc(e.note) + '</div>' : '') + (PP && PP.thumbsHtml ? PP.thumbsHtml(paths) : '')
       + (e.userId !== v.uid ? '' : open
-        ? '<div class="pr-edit"><label class="pr-field pr-field-wide">Why cross it out?<input id="jcpWhy" type="text" maxlength="200" autocomplete="off" value="' + esc(v.voiding.why) + '"></label>' + act('void-yes', 'Cross it out', 'btn-orange', ' data-id="' + esc(e.id) + '"') + act('void-no', 'Keep it') + '</div>'
-        : '<div class="pr-row">' + (paths.length < 6 ? act('proof', 'Add a photo', '', ' data-id="' + esc(e.id) + '"') : '') + act('void', 'Cross out', '', ' data-id="' + esc(e.id) + '"') + '</div>') + '</div>';
+        ? '<div class="pr-edit">' + (e.splitCents ? '<div class="pr-warn">This takes the whole ' + L().usd(e.splitCents) + ' payment off every job it covers.</div>' : '') + '<label class="pr-field pr-field-wide">Why cross it out?<input id="jcpWhy" type="text" maxlength="200" autocomplete="off" value="' + esc(v.voiding.why) + '"></label>' + act('void-yes', 'Cross it out', 'btn-orange', ' data-id="' + esc(e.id) + '"') + act('void-no', 'Keep it') + '</div>'
+        : '<div class="pr-row">' + act('proof', paths.length || e.note ? 'Note and photos' : 'Add a note or photo', '', ' data-id="' + esc(e.id) + '"') + act('void', 'Cross out', '', ' data-id="' + esc(e.id) + '"') + '</div>') + '</div>';
   }
 
   /** The panel on the customer page. v: { rec, job, now, stand, priceCents, uid, voiding, said, busy } */
@@ -93,12 +94,23 @@
     }
     return h;
   }
+  /** The other jobs one payment covers. f.others = [{ key, leadId, jobId, name, amount }], sh.jobs = this person's other jobs once read. */
+  function splitHtml(f, sh) {
+    const G = L(), list = f.others || [];
+    if (!f.how) return '';
+    if (!list.length) return '<div>' + act('split', 'This payment covers another job too') + '</div>';
+    const got = G.splitOf(f.now, list), jobs = sh.jobs || [];
+    return '<div class="jcp-lab">The other jobs it covers</div>' + (!sh.jobs ? '<div class="pr-muted">Looking for ' + esc(f.name) + '’s other jobs…</div>' : !jobs.length ? '<div class="pr-muted">' + esc(f.name) + ' isn’t on any other job here yet. Say who went on that job first, or put its part in from that job.</div>' : list.map((o, n) => '<div class="pr-edit"><label class="pr-field">Job<select data-jcp-split="job" data-n="' + n + '" id="jcp-split-job-' + n + '"><option value="">Pick one</option>' + jobs.map((j) => '<option value="' + esc(j.key) + '"' + (o.key === j.key ? ' selected' : '') + (list.some((x) => x !== o && x.key === j.key) ? ' disabled' : '') + '>' + esc(j.name) + '</option>').join('') + '</select></label>'
+      + '<label class="pr-field">How much of it<input data-jcp-split="amount" data-n="' + n + '" id="jcp-split-amount-' + n + '" type="text" inputmode="decimal" autocomplete="off" value="' + esc(o.amount) + '"></label></div>').join(''))
+      + '<div class="pr-muted" id="jcpSplitSay">' + esc(splitSay(got)) + '</div><div class="pr-row">' + (jobs.length > list.length && list.length < 4 ? act('split', 'One more job') : '') + act('unsplit', 'Only this job') + '</div>';
+  }
+  const splitSay = (got) => (got.error || !got.parts.length ? 'What’s left stays on this job.' : L().usd(got.here) + ' stays on this job.');
   const basisOf = (f) => (f.basis === 'day' ? (+f.full ? 'full' : +f.half ? 'half' : 'full') : f.basis);
   const step = (k, i, label, n) => '<div class="pr-field">' + label + '<div class="jcp-step"><button type="button" data-jcp="step" data-k="' + k + '" data-i="' + i + '" data-v="-1" aria-label="Fewer ' + label.toLowerCase() + '">−</button><b>' + (+n || 0) + '</b><button type="button" data-jcp="step" data-k="' + k + '" data-i="' + i + '" data-v="1" aria-label="More ' + label.toLowerCase() + '">+</button></div></div>';
   function lineHtml(f, i, sh) {
     const G = L(), after = sh.mode === 'did', c = G.cleanLine(f);
     let h = '<fieldset class="jcp-line"><legend>' + esc(f.name) + '</legend>';
-    if (sh.mode === 'pay') return h + '<div class="pr-muted">' + (f.owedCents ? 'You still owe ' + G.usd(f.owedCents) + ' on this job.' : 'Nothing is owed on this job right now.') + '</div>' + payFields(f, i, sh) + '</fieldset>';
+    if (sh.mode === 'pay') return h + '<div class="pr-muted">' + (f.owedCents ? 'You still owe ' + G.usd(f.owedCents) + ' on this job.' : 'Nothing is owed on this job right now.') + '</div>' + payFields(f, i, sh) + splitHtml(f, sh) + '</fieldset>';
     if (f.stop) h += '<div class="pr-warn">' + esc(f.stop) + '</div>';
     if (after) h += chips('went', i, [['1', 'Went'], ['', 'Didn’t go']], f.went, 'Did ' + f.name + ' go?');
     if (!after || f.went) {
@@ -150,7 +162,7 @@
     const r = String(claims().role || '');
     return !!(root.NBDFlags && root.NBDFlags.enabled('jobCrewPay')) && !!uid() && (tenant() === uid() ? r !== 'viewer' && r !== 'crew' : r === 'admin' || r === 'company_admin');
   };
-  const NEEDS = ['/pro/css/job-crew-pay.css?v=1', '/pro/css/proof-photos.css?v=1', '/pro/js/sub-payments-logic.js?v=2', '/pro/js/proof-photos.js?v=1', '/pro/js/job-crew-pay-logic.js?v=1'];
+  const NEEDS = ['/pro/css/job-crew-pay.css?v=1', '/pro/css/proof-photos.css?v=1', '/pro/js/sub-payments-logic.js?v=2', '/pro/js/proof-photos.js?v=1', '/pro/js/job-crew-pay-logic.js?v=1', '/pro/js/pay-photos.js?v=1', '/pro/js/job-payments.js?v=1'];
   const S = { key: '', state: 'loading', jobs: [], rec: null, recId: '', rows: [], people: {}, rates: null, sheet: null, busy: false, voiding: null, said: '' };
 
   const col = (...p) => root.collection(root.db, ...p);
@@ -188,7 +200,7 @@
       paint(); load();
     }
     const P = root.NBDProductionLogic || {}, quiet = S.state === 'ready' && !L().shows(S.rec, S.rows, jobNow(), P.COMMITTED, now());
-    if (!allowed() || S.state === 'hidden' || S.state === 'loading' || quiet) { if (el) el.hidden = true; return; }
+    if (!allowed() || S.state === 'hidden' || S.state === 'loading' || quiet) { if (el) el.hidden = true; payments(el || host, quiet); return; }
     if (!el) { el = doc.createElement('div'); el.className = 'panel'; el.id = 'jobCrewPay'; host.parentNode.insertBefore(el, host.nextSibling); }
     el.hidden = false;
     const G = L();
@@ -197,10 +209,19 @@
         : panelHtml({ rec: S.rec, job: jobNow(), now: now(), stand: stand(), priceCents: jobNow().priceCents, uid: uid(), voiding: S.voiding, busy: S.busy }))
       + '<div class="pr-msg" aria-live="polite">' + esc(S.said) + '</div>';
     if (root.NBDProofPhotos) root.NBDProofPhotos.hydrate(el);
+    payments(el, false);
     // Home's "Answer" and the line shown when a job is finished come here (job-crew-pay-book.js).
     const from = /^#crew-pay-(did|plan)$/.exec(root.location.hash || ''), want = /[?&]job=([^&]+)/.exec(root.location.search || '');
     // The link can name another of their jobs: wait until that one is on the page, so an answer never lands on the wrong job.
     if (S.state === 'ready' && from && !S.came && (!want || decodeURIComponent(want[1]) === jobNow().jobId)) { S.came = true; askNow(from[1]); }
+  }
+  /** What the homeowner and the suppliers were paid sits right under this panel (job-payments.js), for the same login. */
+  function payments(after, quiet) {
+    const JP = root.NBDJobPayments;
+    // Still reading this job: don't leave the last one's payments under its name.
+    if (!JP || S.state === 'loading') { const x = $('jobPayments'); if (x) x.hidden = true; return; }
+    if (!allowed() || S.state !== 'ready') { JP.hide(); return; }
+    JP.render({ after: after, quiet: quiet, leadId: cp().leadId, jobId: jobNow().jobId, current: jobNow().current, jobs: S.jobs, rows: S.rows, uid: uid(), companyId: claims().companyId || '', today: now().today, fresh: fresh, mine: mine, reload: load });
   }
   /** Bring the panel up and open the question, unless it has been answered since. */
   function askNow(mode) {
@@ -295,10 +316,25 @@
     S.sheet.adding = false; S.sheet.newName = '';
     return pickWho(s.id);
   }
+  /** The other jobs this person is on (planned or went), newest first: what one payment can also cover. */
+  async function otherJobs(sh, f) {
+    let out = [];
+    try {
+      const at = (x) => (x.updatedAt && x.updatedAt.toMillis ? x.updatedAt.toMillis() : +new Date(x.updatedAt || 0) || 0);
+      const recs = (await fresh(col('companies', tenant(), 'jobCrewPay'))).filter((r) => r.id !== S.recId && (r.plan || []).concat(r.did || [])
+        .some((l) => l.subId === f.subId || L().whoIs({ supplier: l.name, subId: l.subId }, roster()) === f.subId)).sort((a, b) => at(b) - at(a)).slice(0, 20);
+      out = (await Promise.all(recs.map((r) => root.getDoc(root.doc(root.db, 'leads', r.leadId)).then((d) => {
+        const l = d.exists() ? d.data() : null, date = r.updatedAt ? ', ' + nice(r.updatedAt) : '';
+        return !l || l.deleted === true ? null : { key: r.id, leadId: r.leadId, jobId: r.jobId || null, name: (root.NBDSubPaymentsLogic.leadName(l) || 'No name') + (r.leadId === cp().leadId ? ', another job' : '') + date };
+      }, (e) => { if (/permission-denied/.test(String(e && e.code))) return null; throw e; })))).filter(Boolean);
+    } catch (e) { console.warn('[job-crew-pay] other jobs:', e && e.code); if (S.sheet === sh) { f.others = []; err('Their other jobs didn’t load. Check your signal and try again.'); } return; }
+    if (S.sheet !== sh || sh.lines[0] !== f) return;
+    sh.jobs = out; paint(true);
+  }
   function pickWho(id) {
     const sh = S.sheet, i = sh.lines.findIndex((f) => f.subId === id), sub = roster().find((s) => s.id === id);
     sh.err = ''; sh.touched = true;
-    if (sh.mode === 'pay') { if (sub) sh.lines = [lineFor(sub, null)]; return paint(true); }
+    if (sh.mode === 'pay') { if (sub) { sh.lines = [lineFor(sub, null)]; sh.jobs = null; } return paint(true); }
     if (i !== -1) { if (sh.mode === 'plan') sh.lines.splice(i, 1); return paint(true); }
     if (sh.lines.length >= L().MAX_PEOPLE) return err('That is as many people as one job holds here.');
     const f = sub && lineFor(sub, null, sh.mode === 'did' ? { stop: '' } : null);
@@ -364,7 +400,10 @@
       if (f.sure || f.same) return;
       const s = people0.find((p) => p.subId === L().whoIs({ supplier: f.name, subId: f.subId }, roster()));
       if (s) { f.paidCents = s.paidCents; f.backCents = s.backCents; f.owedCents = s.owedCents; }
-      const hit = L().alreadyThere({ rows: rows, roster: roster(), subId: f.subId, name: f.name, cents: L().cents(f.now), date: f.date, owedCents: owes(f) });
+      const same = (list, cents, owed) => L().alreadyThere({ rows: list, roster: roster(), subId: f.subId, name: f.name, cents: cents, date: f.date, owedCents: owed });
+      const cut = (f.others || []).length ? L().splitOf(f.now, f.others) : null;
+      // A payment over several jobs: the whole amount anywhere, then each job's own part on that job.
+      const hit = same(rows, L().cents(f.now), cut ? 0 : owes(f)) || (cut && [{ leadId: lead0, cents: cut.here }].concat(cut.parts).map((p) => same(rows.filter((e) => e.leadId === p.leadId), p.cents, 0)).find(Boolean));
       if (!hit) return;
       const lead = hit.leadId && hit.leadId !== cp().leadId ? (root._leads || []).find((x) => x && x.id === hit.leadId) : null;
       f.dup = Object.assign({}, hit, { theirs: hit.userId !== uid(), where: hit.leadId === cp().leadId ? 'this job' : lead ? root.NBDSubPaymentsLogic.leadName(lead) : hit.leadId ? 'another job' : '' }); any = true;
@@ -384,13 +423,19 @@
     const pays = sh.mode === 'plan' ? [] : on.filter((f) => f.how && !f.same);
     const j = jobNow(), make = (f) => G.paymentFields({ name: f.name, subId: f.subId, amount: f.now, how: f.how, card: f.card, checkNo: f.checkNo, date: f.date || '-', note: f.payNote, leadId: c.leadId, jobId: j.jobId, proofPaths: f.paths, roster: roster(), today: now().today });
     for (const f of pays) { const m = make(f); if (m.error) { err(m.error); return; } }
+    const cut = sh.mode === 'pay' && pays[0] && (pays[0].others || []).length ? G.splitOf(pays[0].now, pays[0].others) : null;
+    if (cut && cut.error) { err(cut.error); return; }
+    const whole = cut && G.cents(pays[0].now);
     await run(async () => {
       if (pays.length && await findRepeats(pays)) { sh.err = 'Check the payment marked below. Nothing is saved yet.'; return; }
       for (const f of pays) {
         if (!f.files.length || f.paths) continue;
         try { f.paths = (await slow(root.NBDProofPhotos.upload(f.files, (i, base, ext) => 'receipts/' + me + '/sub-proofs/' + Date.now() + '_' + i + '_' + base + '.' + ext), WAIT)).map((x) => x.path); } catch (e) { sh.err = 'A photo for ' + f.name + ' could not be uploaded. Use a photo, screenshot or PDF under 25 MB, or take it off. Nothing is saved yet.'; return; }
       }
-      const extras = pays.map((f) => (b) => b.set(root.doc(col('expenses')), Object.assign(make(f).fields, {
+      // One payment over several jobs: a row on each for its part, tied together, all saved in the same step or not at all.
+      const tie = cut && 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const rows = cut ? [{ leadId: c.leadId, jobId: j.jobId, cents: cut.here }].concat(cut.parts).map((p) => () => Object.assign(make(pays[0]).fields, { leadId: p.leadId, jobId: p.jobId || null, amountCents: p.cents, splitId: tie, splitCents: whole })) : pays.map((f) => () => make(f).fields);
+      const extras = rows.map((fields) => (b) => b.set(root.doc(col('expenses')), Object.assign(fields(), {
         userId: me, companyId: claims().companyId || me, source: 'job_crew_pay', needsReview: false, editLog: [SP.logEntry(me, 'create', 'Logged from crew and pay on the job', Date.now())],
         createdAt: root.serverTimestamp(), createdBy: me, updatedAt: root.serverTimestamp(),
       })));
@@ -408,18 +453,22 @@
     });
   }
 
-  /** A change to one payment that is already saved: cross it out with a reason, or add photos. */
+  /** A change to one payment that is already saved: cross it out with a reason. Its note and photos are pay-photos.js. */
   async function patchPayment(id, patchOf, done) {
     if (!S.rows.some((x) => x.id === id && x.userId === uid())) return;
     await run(async () => {
       // As it stands now: another screen may have added a photo or crossed it out since.
       const e = (await fresh(root.query(col('expenses'), mine(), root.where('leadId', '==', cp().leadId)))).find((x) => x.id === id);
       if (!e || e.deleted === true) { await load(); S.said = 'That payment was changed somewhere else. Here is what’s saved now.'; return; }
-      const p = await patchOf(e);
+      const p = patchOf(e);
       if (!p) return;
       if (p.error) { S.said = p.error; return; }
-      await slow(root.updateDoc(root.doc(root.db, 'expenses', id), Object.assign({}, p.patch || p, { updatedAt: root.serverTimestamp() })), WAIT);
+      // One payment over several jobs is crossed out on all of them, or not at all.
+      const all = e.splitId ? (await fresh(root.query(col('expenses'), root.where('userId', '==', uid()), root.where('splitId', '==', e.splitId)))).filter((x) => x.deleted !== true) : [e], b = root.writeBatch(root.db);
+      all.forEach((x) => { const q = patchOf(x); b.update(root.doc(root.db, 'expenses', x.id), Object.assign({}, q.patch || q, { updatedAt: root.serverTimestamp() })); });
+      await slow(b.commit(), WAIT);
       S.said = ''; await load(); toast(done, 'success');
+      if (all.length > 1) { try { root.dispatchEvent(new CustomEvent('nbd:crew-pay-saved', { detail: {} })); } catch (x) { /* the other screens read again when opened */ } }
     });
   }
 
@@ -436,13 +485,7 @@
     if (a === 'void') { S.voiding = { id: id, why: '' }; render(); if ($('jcpWhy')) $('jcpWhy').focus(); return; }
     if (a === 'void-no') { S.voiding = null; render(); return; }
     if (a === 'void-yes') { const why = $('jcpWhy') ? $('jcpWhy').value : ''; patchPayment(id, (e) => root.NBDSubPaymentsLogic.voidPatch(e, why, uid(), Date.now()), 'Crossed out. It no longer counts.'); return; }
-    if (a === 'proof') {
-      root.NBDProofPhotos.choose((files) => patchPayment(id, async (e) => {
-        const room = 6 - (e.proofPaths || []).length, got = await root.NBDProofPhotos.upload(files.slice(0, room), (n, base, ext) => 'receipts/' + uid() + '/sub-proofs/' + Date.now() + '_' + n + '_' + base + '.' + ext);
-        return root.NBDSubPaymentsLogic.proofPatch(e, got.map((x) => x.path), uid(), Date.now());
-      }, 'Photo added.'));
-      return;
-    }
+    if (a === 'proof') { root.NBDPayPhotos.openCost(id, load); return; }
     if (!sh) return;
     if (a === 'close') { closeSheet(); return; }
     if (a === 'save') { save(); return; }
@@ -450,15 +493,24 @@
     if (a === 'new') { sh.adding = !sh.adding; paint(true); if (sh.adding && $('jcp--1-newName')) $('jcp--1-newName').focus(); return; }
     if (a === 'new-save') { run(addNew); return; }
     sh.touched = true; sh.err = '';
-    if (a === 'set' && k === 'as-planned') { sh.asPlannedHow = v; sh.lines.forEach((x) => { if (x.went && owes(x) > 0) setHow(x, v); }); } else if (!f) return;
+    if (a === 'set' && k === 'as-planned') { sh.asPlannedHow = v; sh.lines.forEach((x) => { if (x.went && owes(x) > 0) setHow(x, v); }); } else if (!f && a !== 'split' && a !== 'unsplit') return;
     else if (a === 'set' && k === 'basis') {
       if (v === 'full' || v === 'half') { f.basis = 'day'; f.full = v === 'full' ? 1 : 0; f.half = v === 'half' ? 1 : 0; } else { if (f.basis !== v) f.rate = f.known.basis === v ? L().money(f.known.rateCents) : ''; f.basis = v; if (v === 'sq' && !f.qty) f.qty = jobNow().squares || ''; }
     } else if (a === 'set' && k === 'how') setHow(f, v);
     else if (a === 'set') f[k] = v;
     else if (a === 'step') f[k] = Math.max(0, Math.min(60, (+f[k] || 0) + +v));
     else if (a === 'drop') sh.lines.splice(i, 1);
+    else if (a === 'split') { const p0 = sh.lines[0]; p0.others = (p0.others || []).concat({ key: '', leadId: '', jobId: null, name: 'the other job', amount: '' }); if (!sh.jobs) otherJobs(sh, p0); }
+    else if (a === 'unsplit') sh.lines[0].others = [];
     else if (a === 'unfile') { f.files.splice(+t.getAttribute('data-n'), 1); f.paths = null; }
     else if (a === 'file') { root.NBDProofPhotos.choose((files) => { if (S.sheet !== sh) return; const bad = files.map((x) => root.NBDProofPhotos.check(x)).find((x) => !x.ok); f.files = f.files.concat(files.filter((x) => root.NBDProofPhotos.check(x).ok)).slice(0, 6); f.paths = null; sh.err = bad ? bad.reason + '.' : ''; paint(true); }); return; }
+    else if (a === 'dup-same' && (f.others || []).length && f.dup.splitCents !== L().cents(f.now)) {
+      // What is saved isn't this same payment over the same jobs, so closing here would leave a job without its part.
+      const whole = (parseInt(f.dup.amountCents, 10) || 0) + (parseInt(f.dup.taxCents, 10) || 0) === L().cents(f.now);
+      sh.err = !whole ? 'Then that part is already in. Take that job off here, or make the amount only what isn’t saved yet.'
+        : f.dup.leadId ? 'That one is saved whole on one job, so it can’t be split from here. Cross it out there first, then put it in again over the jobs it covers.'
+          : 'That one has no job on it yet, so it can’t be split from here. Tap “Only this job” first to put all of it on this job.';
+    }
     else if (a === 'dup-same') { if (sh.mode === 'pay' && (f.dup.leadId || f.dup.theirs)) { S.sheet = null; paint(); toast('Nothing added. It’s the one you already have.', 'info'); return; } f.same = f.dup; f.dup = null; f.how = ''; save(); return; }
     else if (a === 'dup-new') { f.dup = null; f.sure = true; save(); return; }
     if (f && f.how && !f.typed) f.now = L().money(owes(f));
@@ -467,7 +519,15 @@
   function onInput(ev) {
     const el = ev.target, k = el && el.getAttribute && el.getAttribute('data-jcp-in'), sh = S.sheet;
     if (el && el.id === 'jcpWhy' && S.voiding) { S.voiding.why = el.value; return; }
-    if (!k || !sh) return;
+    const part = el && el.getAttribute && el.getAttribute('data-jcp-split'), of = part && sh && !S.busy && sh.lines[0] && (sh.lines[0].others || [])[+el.getAttribute('data-n')];
+    if (of) {
+      sh.touched = true; sh.err = '';
+      if (part === 'amount') { of.amount = el.value; const say = $('jcpSplitSay'); if (say) say.textContent = splitSay(L().splitOf(sh.lines[0].now, sh.lines[0].others)); return; }
+      const job = (sh.jobs || []).find((x) => x.key === el.value) || { key: '', leadId: '', jobId: null, name: 'the other job' };
+      if (of.key !== job.key) { Object.assign(of, { key: job.key, leadId: job.leadId, jobId: job.jobId, name: job.name }); paint(true); }
+      return;
+    }
+    if (!k || !sh || S.busy) return;
     const i = +el.getAttribute('data-i'), f = sh.lines[i];
     sh.touched = true;
     if (k === 'newName') { sh.newName = el.value; return; }
@@ -483,6 +543,7 @@
     const c = L().cleanLine(f), live = doc.querySelector('[data-jcp-live="' + i + '"]'), foot = $('jcpFoot'), nowEl = $('jcp-' + i + '-now');
     if (live) live.textContent = c.line ? L().usd(c.line.payCents) : 'Not set yet';
     if (foot) foot.textContent = footText(sh, jobNow().priceCents);
+    if (k === 'now' && $('jcpSplitSay')) $('jcpSplitSay').textContent = splitSay(L().splitOf(f.now, f.others));
     if (k !== 'now' && f.how && !f.typed) { f.now = L().money(owes(f)); if (nowEl) nowEl.value = f.now; }
   }
   async function closeSheet() {

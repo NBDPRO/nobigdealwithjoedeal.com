@@ -989,10 +989,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         acct = `<label class="ipx-m11 ipx-mt2">Deposited to <select class="fi ipx-field" data-ip-deposit data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>${depositedToOptionsHtml(r.depositedTo)}</select></label>`;
       }
       let proof = '';
-      if (r.proofStoragePath) {
+      const more = _payMoreOn(), n = (r.proofStoragePath ? 1 : 0) + (((inv.payments || [])[r.index] || {}).proofPaths || []).length;
+      if (r.proofStoragePath && !more) {
         proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="viewProof" data-ip-id="${id}" data-ip-idx="${r.index}" title="${escHtml(r.proofName || 'Proof')}">📎 View</button>`;
-      } else if (r.canAttach) {
-        proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="attachProof" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>📎 Attach proof</button>`;
+      } else if (r.canAttach || r.proofStoragePath) {
+        proof = `<button type="button" class="btn btn-ghost ipx-btn40" data-ip-action="attachProof" data-ip-id="${id}" data-ip-idx="${r.index}"${Number.isFinite(r.keyRecordedAtMs) ? ` data-ip-rec="${r.keyRecordedAtMs}"` : ''}>📎 ${!more ? 'Attach proof' : 'Note and photos' + (n ? ` (${n})` : '')}</button>`;
       }
       // The receipt draft for this payment: one tap sends it (2026-10-04).
       const p = (inv.payments || [])[r.index];
@@ -4471,6 +4472,10 @@ td:first-child { word-break: break-word; }
     });
   }
 
+  // A note and several photos on any payment (flag jobCrewPay, pay-photos.js): nothing loads with it off.
+  const _payMoreOn = () => !!(typeof window !== 'undefined' && window.NBDFlags && window.NBDFlags.enabled('jobCrewPay') && window.ScriptLoader);
+  const _payMore = (use) => window.ScriptLoader.load('/pro/js/pay-photos.js?v=1').then(() => use(window.NBDPayPhotos)).catch(() => null);
+
   // Upload one proof file to payment-proofs/{uid}/{invoiceId}/{ts}_{name}.
   // Returns { proofStoragePath, proofName }.
   async function uploadPaymentProof(invoiceId, file) {
@@ -4641,6 +4646,7 @@ td:first-child { word-break: break-word; }
 
   async function attachProofUI(invoiceId, index, recordedAtMs) {
     if (!invoiceId) return false;
+    if (_payMoreOn()) return _payMore((P) => P.openPayment(invoiceId, index, recordedAtMs) || true).then((r) => r || _toast('That did not load. Try again.', 'error'));
     const db = getDb();
     const invRef = window.doc(db, 'invoices', invoiceId);
     let key;
@@ -4823,6 +4829,8 @@ td:first-child { word-break: break-word; }
       </div>
     `;
     const closeModal = openOverlay(overlay);
+    let more = null;
+    if (_payMoreOn()) _payMore((P) => P.mount(overlay)).then((f) => { more = f; });
 
     // RESOLVE WHEN THE PAYMENT SETTLES, NOT WHEN THE MODAL OPENS.
     //
@@ -4927,6 +4935,7 @@ td:first-child { word-break: break-word; }
           }
         }
         try {
+          if (more) Object.assign(details, await more(invoiceId, details));
           _toast('Recording payment...', 'info');
           await markPaid(invoiceId, amount, method, details);
           _toast('Payment recorded', 'success');
@@ -5141,9 +5150,9 @@ td:first-child { word-break: break-word; }
     if (cur.exists() && String((cur.data() || {}).status || '') === 'paid') {
       throw new Error('The invoice for this job is already paid in full — record extra money on the invoice itself.');
     }
-    await markPaid(invoiceId, o.amount, o.method, {
+    await markPaid(invoiceId, o.amount, o.method, Object.assign({
       at: o.at, reference: o.reference, payer: o.payer, basis: o.basis, depositedTo: o.depositedTo,
-    });
+    }, o.more ? await o.more(invoiceId) : null));
     return invoiceId;
   }
 
@@ -5272,6 +5281,8 @@ td:first-child { word-break: break-word; }
       </div>
     `;
     const closeModal = openOverlay(overlay);
+    let more = null;
+    if (_payMoreOn()) _payMore((P) => P.mount(overlay)).then((f) => { more = f; });
 
     return await new Promise((resolve) => {
       let settled = false;
@@ -5352,6 +5363,7 @@ td:first-child { word-break: break-word; }
             invoiceId: (target.kind === 'existing') ? (invSel ? invSel.value : target.invoices[0].id) : null,
             reference: $('#nbd-rp-ref').value,
             depositedTo: ($('#nbd-rp-dep') || {}).value || undefined,
+            more,
           });
           _toast('Payment recorded — receipt drafted (tap Send receipt to email it)', 'success');
           mo.disconnect();

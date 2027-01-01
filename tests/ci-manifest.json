@@ -219,6 +219,7 @@
     "ds-volume-range-2026-11-04.test.js",
     "layout-bento-2026-10-12.test.js",
     "layout-crew-2026-10-12.test.js",
+    "pay-photos-2026-12-31.test.js",
     "quick-quote-pay-2026-12-29.test.js",
     "portal-finished-job-2026-12-30.test.js",
     "layout-kit-2026-10-11.test.js",

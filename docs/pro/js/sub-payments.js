@@ -513,6 +513,7 @@
   }
   async function voidRow(id) {
     const row = rowById(id); if (!row) return;
+    if (row.splitId) { showErr('This is part of one payment over several jobs. Cross it out from Crew and pay on the job, so every part goes together.'); return; }
     const built = logic().voidPatch(row, S.voidNote, uid(), Date.now());
     if (built.error) { showErr(built.error); return; }
     const patch = Object.assign({}, built.patch, { deletedAt: w.serverTimestamp() });

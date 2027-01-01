@@ -234,7 +234,7 @@
     var seen = {}, order = [];
     (costs || []).forEach(function (e) {
       if (!isLiveDirect(e)) return;
-      var k = [e.category || '', centsOf(e), dayKey(toMs(e.date)), normName(e.supplier)].join('|');
+      var k = [e.category || '', centsOf(e), dayKey(toMs(e.date)), normName(e.supplier), e.splitId ? e.id : ''].join('|');
       if (!seen[k]) { seen[k] = []; order.push(k); }
       seen[k].push(e);
     });

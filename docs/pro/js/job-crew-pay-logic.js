@@ -226,12 +226,14 @@
   function alreadyThere(o) {
     const d = dayNum(o.date), mine = whoIs({ supplier: o.name, subId: o.subId }, o.roster) || o.subId, key = SP().payeeKey(o.name);
     return (o.rows || []).find((e) => {
-      if (!isLaborPayment(e) || SP().centsOf(e) !== o.cents) return false;
+      // One payment over several jobs is several rows: the whole amount counts as well as this part of it.
+      if (!isLaborPayment(e) || (SP().centsOf(e) !== o.cents && e.splitCents !== o.cents)) return false;
       const id = whoIs(e, o.roster), close = !id && SP().similarKeys(SP().payeeKey(e.supplier), key);
       if (id !== mine && !close) return false;
       const x = dayNum(e.date);
       if (x == null || d == null || Math.abs(x - d) > DUP_DAYS) return false;
-      return SP().needsJob(e) || close || o.owedCents < o.cents;
+      // The whole of a payment over several jobs, again: pay still owed on this one job doesn't explain that.
+      return SP().needsJob(e) || close || e.splitCents === o.cents || o.owedCents < o.cents;
     }) || null;
   }
 
@@ -246,6 +248,22 @@
     if (no) b.fields.checkNumber = no;
     if (o.how === 'card') b.fields.paidFrom = o.card;
     return b;
+  }
+
+  /**
+   * One payment over several jobs. total = what was typed, others = [{ leadId, jobId, name, amount }].
+   * -> { here (cents left for this job), parts: [{ leadId, jobId, cents }] } or { error }. The parts always add up to the payment.
+   */
+  function splitOf(total, others) {
+    const whole = cents(total), parts = [];
+    for (const o of others || []) {
+      const c = cents(o.amount);
+      if (!str(o.leadId)) return { error: 'Pick the other job this payment covers.' };
+      if (!(c > 0)) return { error: 'How much of it was for ' + o.name + '?' };
+      parts.push({ leadId: str(o.leadId), jobId: str(o.jobId) || null, cents: c });
+    }
+    const here = whole - parts.reduce((n, p) => n + p.cents, 0);
+    return parts.length && !(here > 0) ? { error: 'The other jobs add up to the whole payment or more, so nothing is left for this one.' } : { here: here, parts: parts };
   }
 
   /**
@@ -327,7 +345,7 @@
 
   const api = {
     MAX_PEOPLE, MAX_LOG, BASES, ADJUST, HOW, CARDS, LABELS, usd, count, labelIn, docIdFor, jobOf, pick, payOf, sayLine, cleanLine, cleanLines, formOf, blankForm,
-    rememberOf, isLaborPayment, rowsForJob, rosterOf, whoIs, standing, pctOf, alreadyThere, paymentFields, insuranceStop, dueOf, crewRows, withCrewRows, homeAsks, FINISHED, shows, diff, next, money, cents,
+    rememberOf, isLaborPayment, rowsForJob, rosterOf, whoIs, standing, pctOf, alreadyThere, paymentFields, splitOf, insuranceStop, dueOf, crewRows, withCrewRows, homeAsks, FINISHED, shows, diff, next, money, cents,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDJobCrewPayLogic = api;

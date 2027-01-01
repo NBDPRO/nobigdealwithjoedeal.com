@@ -129,10 +129,22 @@ ok('someone whose insurance ended: not pickable before, pickable after', /data-i
 ok('the running total and its share of the price', /Labor \$200, 10% of the \$2,000 price/.test(sheet));
 ok('no inline handler, style or script in any screen', ![sheet, done, UI.sheetHtml(Object.assign({}, sh, { mode: 'pay' }), folk, 0, true)].some((h) => /\son\w+=|style=|<script/i.test(h)));
 
+const cutOf = (t, o) => G.splitOf(t, o), oak = { leadId: 'oak', jobId: 'k1', name: 'Oak', amount: '200' };
+ok('one payment over jobs: the parts add up to it', cutOf('500', [oak]).here === 30000 && cutOf('500', [oak]).parts[0].cents === 20000 && cutOf('500', []).here === 50000 && cutOf('100.10', [Object.assign({}, oak, { amount: '33.37' })]).here === 6673);
+ok('no job picked, no amount, or nothing left here: refused', [[{ name: 'x', amount: '5' }], [Object.assign({}, oak, { amount: '' })], [Object.assign({}, oak, { amount: '500' })], [Object.assign({}, oak, { amount: '600' })]].every((o) => !!cutOf('500', o).error));
+ok('the whole amount is what a repeat is checked against', !!G.alreadyThere({ rows: [pay({ amountCents: 20000, splitCents: 50000, leadId: 'oak' })], roster: [{ id: 'marco', name: 'Marco' }], subId: 'marco', name: 'Marco', cents: 50000, date: '2026-12-10', owedCents: 0 }));
+
+const EI = require('../docs/pro/js/expense-import-logic.js'), halves = [30000, 20000].map((c, i) => pay({ id: 's' + i, amountCents: c, splitId: 'sp_1', splitCents: 50000, date: '2026-12-10', leadId: 'l' + i }));
+const look = (rows) => EI.classify([Object.assign(Object.fromEntries(Object.keys(EI.LIMIT).map((k) => [k, ''])), { line: 2, date: '2026-12-10', vendor: 'Marco', entryType: 'cost', costType: '', job: 'overhead', cents: 50000, taxCents: 0, category: 'subcontractor', paidFrom: 'other', errors: [] })], { ledger: rows.map((e) => EI.ledgerRow(e.id, e, (d) => d)), leads: [] })[0];
+ok('a bank line for the whole payment finds its parts, instead of adding it again', look(halves).matched === true && !look(halves.map((e) => Object.assign({}, e, { splitCents: 0 }))).matched, look(halves));
+
 console.log('J. where it is, and where it is not');
 const words = ['job-crew-pay.js', 'job-crew-pay-logic.js'].map((f) => read('docs/pro/js/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 const readers = [].concat(...['functions', 'docs/pro/js'].map((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js') && !f.startsWith('job-crew-pay') && /'jobCrewPay'|'\/jobCrewPay'|'crewPeople'/.test(read(d + '/' + f)))));
-ok('on the server only the math and a merge of two customers read it, and one screen file loads this', readers.sort().join() === 'crew-pay-owed.js,customer-merge.js,production.js', readers);
+// The payment forms and Expenses ask the same switch before they load pay-photos.js; none of them reads who went or anyone's pay.
+const forms = ['cash-payouts.js', 'expenses.js', 'invoice-pipeline.js'];
+ok('on the server only the math and a merge of two customers read it, and one screen file loads this', readers.filter((f) => forms.indexOf(f) === -1).sort().join() === 'crew-pay-owed.js,customer-merge.js,production.js', readers);
+ok('the payment forms never read the pay records', !forms.some((f) => /NBDJobCrewPay|crewPeople|'jobCrewPay'\s*[,)]\s*(?:,|window\.where)|collection\([^)]*jobCrewPay/.test(read('docs/pro/js/' + f))));
 ok('no lasting link to a photo, no photo reader, nothing sent or paid', !/getDownloadURL|token=|claudeProxy|httpsCallable|fetch\(|sms:|mailto:/.test(words));
 ok('no word that decides what someone is, and no pay amount in the code', !/employee|payroll|\bwages?\b|our team|in-house|\$\d/i.test(words));
 

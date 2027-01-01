@@ -107,6 +107,8 @@
       if (amount !== was.amountCents && amount <= 0) return { error: 'Enter an amount greater than $0. To take a cost out, delete it.' };
     }
     if (amount > MAX_CENTS) return { error: 'That amount is too large.' };
+    // Its other jobs carry the rest of the same payment, so what makes it that payment only changes all together.
+    if (row.splitId && (amount !== was.amountCents || tax !== was.taxCents || str(form.date) !== was.date || str(form.supplier).slice(0, 120) !== was.supplier)) return { error: 'This is part of one payment over several jobs. To change the amount, day or name, cross it out from Crew and pay on the job and put it in again.' };
     if (amount !== was.amountCents) { patch.amountCents = amount; said('Amount', money(was.amountCents), money(amount)); }
     if (tax !== was.taxCents) { patch.taxCents = tax; said('Sales tax', money(was.taxCents), money(tax)); }
     if (str(form.date) !== was.date) { patch.date = day; said('Date', was.date, str(form.date)); }

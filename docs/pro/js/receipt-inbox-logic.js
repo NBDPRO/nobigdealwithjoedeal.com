@@ -373,7 +373,7 @@ function findInboxDuplicates(read, expenses) {
     var e = expenses[i];
     if (!e || e.deleted) continue;
     if (inboxEntryType(e) !== wantType) continue;             // a credit is never a duplicate of a cost
-    if (inboxRowTotal(e) !== read.totalCents) continue;
+    if (inboxRowTotal(e) !== read.totalCents && e.splitCents !== read.totalCents) continue; // splitCents: one payment over several jobs
     if (!inboxSameVendor(read.vendor, e.supplier)) continue;
     var rowRefs = inboxRowRefs(e), shared = false, i2;
     for (i2 = 0; i2 < readRefs.length; i2++) if (rowRefs.indexOf(readRefs[i2]) !== -1) shared = true;
