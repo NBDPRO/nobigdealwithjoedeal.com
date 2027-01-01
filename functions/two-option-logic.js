@@ -86,9 +86,16 @@
   function isOpen(est) { var t = read(est); return !!t && !t.picked; }
   function isPicked(est) { var t = read(est); return !!t && !!t.picked; }
 
+  // The customer's link is made for 90 days at most (portal-link-life.js), and the quote can't outlast the page they pick on.
+  var MAX_DAYS = 80;
+  function _lastDay(now) {
+    var d = new Date((now || new Date()).valueOf() + MAX_DAYS * 86400000);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
   /** Problems that stop it from being saved or sent, in the CRM's words. -> [string] */
   function validate(raw, o) {
-    var t = normalize(raw), errs = [], max = QQ().lastDayMax((o || {}).now);
+    var t = normalize(raw), errs = [], max = _lastDay((o || {}).now);
     t.options.forEach(function (x, i) {
       if (!x.name) errs.push('Option ' + (i + 1) + ' needs a name.');
       if (!(x.cents > 0)) errs.push('Option ' + (i + 1) + ' needs a price above zero.');
@@ -97,7 +104,7 @@
     var a = t.options[0].name.toLowerCase(), b = t.options[1].name.toLowerCase();
     if (a && a === b) errs.push('The two options need different names.');
     var vt = o && o.validThrough;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(vt || '') && vt > max) errs.push('Pick a valid through date no more than a year from now.');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(vt || '') && vt > max) errs.push('Pick a valid through date within ' + MAX_DAYS + ' days. The customer\u2019s link works that long.');
     return errs;
   }
 
@@ -187,6 +194,20 @@
   }
 
   /**
+   * Duplicate on the estimates list (dashboard-bootstrap.module.js, which fetches this file only for such a quote):
+   * a copy, given without its id, keeps both options and has no pick, no price, and was never sent.
+   */
+  function asCopy(rec) {
+    var q = rec.quickQuote, t = q.twoOptions, qq = Object.assign({}, q, {
+      twoOptions: { v: t.v, recommended: t.recommended, options: t.options, picked: null },
+      paymentLink: null, lines: [], baseTotalCents: null, totalWithOptionCents: null, depositCents: 0
+    });
+    ['paid', 'sentFrom', 'sentTo', 'sentAtMs', 'sentWithLink', 'emailId', 'number'].forEach(function (k) { delete qq[k]; });
+    ['sentAt', 'sharedWithHomeowner', 'sharedAt', 'customerHidden', 'viewedAt'].forEach(function (k) { delete rec[k]; });
+    return Object.assign(rec, { status: 'Draft', grandTotal: null, amount: null, subtotal: null, taxAmount: null, lineItems: [], quickQuote: qq });
+  }
+
+  /**
    * What is included, on the priced line itself: a contract and an invoice read the line and never
    * the quote's scope box. A one-line quote with a scope says "Roof repair: ...; ...".
    */
@@ -260,7 +281,7 @@
     m.options.forEach(function (o) {
       h.push('<div class="card' + (o.recommended ? ' rec' : '') + '">' + (o.recommended ? '<div class="tag">' + e(m.recommendLabel) + '</div>' : '')
         + '<h2>' + e(o.name) + '</h2><div class="price">' + L.fmtCents(o.cents) + '</div><ul>'
-        + o.items.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul><div class="pay"><b>Payment terms</b>' + para(o.terms) + '</div></div>');
+        + o.items.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' + (o.terms ? '<div class="pay"><b>Payment terms</b>' + para(o.terms) + '</div>' : '') + '</div>');
     });
     h.push('</div><div class="next"><h2>How to pick</h2><p>Use the link in our email, or call ' + e(m.who || 'us') + (c.phone ? ' at ' + e(c.phone) : '') + '. ' + e(pickMeans(m.who)) + '</p><p>' + FINAL_CONTRACT + '</p></div>');
     if (m.cardFeeNote) h.push('<p class="small">' + e(m.cardFeeNote) + '</p>');
@@ -305,7 +326,7 @@
     FINAL_CONTRACT: FINAL_CONTRACT, NOT_PICKED: NOT_PICKED, INSURANCE: INSURANCE, OFF: OFF, pickMeans: pickMeans,
     itemsOf: itemsOf, normalize: normalize, read: read, isOpen: isOpen, isPicked: isPicked, validate: validate, insuranceJob: insuranceJob,
     priceWords: priceWords, whoFor: whoFor, buildModel: buildModel, customerText: customerText, version: version,
-    toEstimateRecord: toEstimateRecord, updatePatch: updatePatch, scopeOnLine: scopeOnLine, pickedRecord: pickedRecord,
+    toEstimateRecord: toEstimateRecord, updatePatch: updatePatch, asCopy: asCopy, scopeOnLine: scopeOnLine, pickedRecord: pickedRecord,
     renderHtml: renderHtml, buildEmail: buildEmail, withLink: withLink, mailWords: mailWords
   };
 });
