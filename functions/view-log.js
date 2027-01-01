@@ -23,6 +23,7 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const L = require('./doc-link-logic');
 const V = require('./view-log-logic');
 const PA = require('./portal-authz');
+const PO = require('./path-owner');
 const DOCS = require('./portal-doc-policy');
 const VK = require('./viewer-kind');
 const { isNbdTenant } = require('./alert-recipients');
@@ -58,12 +59,16 @@ async function labelFor(db, surface, tok, refId) {
   return '';
 }
 
-/** The token, with what its page would know: an e-sign link names its company on the envelope. */
+/**
+ * The token, with what its page would know: an e-sign link names its company on the envelope, and its customer too: a
+ * customer merge moves the envelope and leaves the link row naming the record merged away.
+ */
 async function tokenOf(db, surface, token) {
   const tok = await read(db, V.SURFACES[surface].tokens + '/' + token);
   if (!tok || surface !== 'esign') return tok;
   const envelope = ID_RE.test(String(tok.envelopeId || '')) ? await read(db, 'esign_envelopes/' + tok.envelopeId) : null;
-  return Object.assign({}, tok, { envelope, companyId: tok.companyId || (envelope && envelope.companyId) || null });
+  const moved = envelope && ID_RE.test(String(envelope.leadId || '')) ? { leadId: envelope.leadId, mergedFromLeadId: envelope.mergedFromLeadId || null } : {};
+  return Object.assign({}, tok, moved, { envelope, companyId: tok.companyId || (envelope && envelope.companyId) || null });
 }
 
 /** The lead the token names, when it is live, still belongs to the token's company, and that company has the log. */
@@ -72,8 +77,10 @@ async function leadFor(db, tok) {
   const lead = await read(db, 'leads/' + tok.leadId);
   if (PA.leadIsGone(lead) || !PA.tokenMatchesLead(tok, lead)) return null;
   if (!isNbdTenant(String(lead.companyId || lead.userId || ''))) return null;
-  // A token with no company of its own must at least name the lead's owner.
-  if (!tok.companyId && tok.ownerUid && lead.userId && tok.ownerUid !== lead.userId) return null;
+  // A token with no company of its own (every signing link) must at least name the lead's owner, or be one a customer
+  // merge moved here from another rep's: the server's merge trail says so (path-owner.js).
+  if (!tok.companyId && tok.ownerUid && lead.userId && tok.ownerUid !== lead.userId
+    && !(await PO.mergedInto(db, tok.mergedFromLeadId, tok.leadId, PO.tenantOf(lead)))) return null;
   return lead;
 }
 
