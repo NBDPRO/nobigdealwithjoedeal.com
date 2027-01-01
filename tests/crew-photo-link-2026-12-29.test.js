@@ -256,7 +256,9 @@ const linkOf = (token) => W.docs['crew_photo_links/' + L.sha256(token)];
   ok('200 for the link, then it says to ask for a new one', r.statusCode === 429 && r.body.code === 'full' && (await post({ action: 'open', token: K })).body.notice === L.REFUSE.full.error);
 
   console.log('nothing leaks');
-  const leaked = bodies.filter((b) => PRIVATE.some((x) => b && b.includes(x)) || /https?:|photos\/|rep-1|lead-1|co-1/.test(b || ''));
+  // The link's end time is a long number that changes every run, so it can hold "4321" or "1000" by chance: leave it out.
+  const noTime = (b) => String(b || '').replace(/"expiresAt":\d+/g, '');
+  const leaked = bodies.filter((b) => PRIVATE.some((x) => noTime(b).includes(x)) || /https?:|photos\/|rep-1|lead-1|co-1/.test(b || ''));
   ok('not one of ' + bodies.length + ' answers holds a customer detail, a link to a photo or an id', bodies.length > 40 && !leaked.length, leaked[0]);
   ok('nor does any log line hold a token', ![T, S, S2, G, old, second, K].some((t) => JSON.stringify(logs).includes(t)));
 

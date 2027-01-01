@@ -244,14 +244,17 @@
       '</button>'
     ).join('');
 
-    const tile = (label, value, deltaPct, sub) =>
-      '<div style="background:var(--s, #13171d);border:1px solid var(--br, #2a2f35);border-radius:8px;padding:14px 16px;flex:1;min-width:160px;">' +
+    const tiles = []; // each tile as printed, for funnel-explain.js (flag funnelExplain)
+    const tile = (label, value, deltaPct, sub) => {
+      tiles.push([label, value, _deltaBadge(deltaPct).replace(/<[^>]*>/g, ''), sub || '']);
+      return '<div style="background:var(--s, #13171d);border:1px solid var(--br, #2a2f35);border-radius:8px;padding:14px 16px;flex:1;min-width:160px;">' +
         '<div style="font-size:10px;color:var(--m, #888);letter-spacing:0.08em;text-transform:uppercase;font-weight:600;margin-bottom:5px;">' + _esc(label) + '</div>' +
         '<div style="font-size:22px;font-weight:800;color:var(--t, #e8eaf0);font-variant-numeric:tabular-nums;line-height:1.05;">' +
           _esc(value) + _deltaBadge(deltaPct) +
         '</div>' +
         (sub ? '<div style="font-size:11px;color:var(--m, #888);margin-top:5px;">' + _esc(sub) + '</div>' : '') +
       '</div>';
+    };
 
     // Funnel rendering — horizontal bars with proportional widths.
     const f = cur.funnel;
@@ -300,6 +303,7 @@
         funnelRow('Signed',         f.signed,         'rgba(16, 185, 129, 0.85)') +
       '</div>';
 
+    host.__nbdFacts = { cur, range, tiles, period: (PERIODS.find(p => p.key === period) || PERIODS[1]).label };
     Array.from(host.querySelectorAll('.nbd-rdash-period')).forEach(b => {
       b.addEventListener('click', () => {
         _writePeriod(b.dataset.period);

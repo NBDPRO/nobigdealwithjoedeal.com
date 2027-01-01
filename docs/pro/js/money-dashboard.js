@@ -676,6 +676,7 @@
     html += monthCloseHtml(m.monthClose);
 
     html += yearEndCardHtml();
+    html += checkLogCardHtml();
 
     // Cash (this year)
     html += '<div class="mdx-caps12">Cash — ' + m.year + ' (collected vs spent)</div>';
@@ -923,6 +924,26 @@
     }
   }
 
+  // Check log (flag progressBills, 2026-12-29): the checks already recorded on invoices, and which are deposited.
+  var CHECK_LOG_FILES = ['css/progress-bills.css?v=1', 'js/check-log.js?v=1'];
+  function canCheckLog() { return !!(uid() && claims().role !== 'viewer' && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('progressBills')); }
+  function checkLogCardHtml() {
+    if (!canCheckLog()) return '';
+    return '<div class="ui-card mdx-mb20"><h3 class="mdx-h3">Check log</h3>' +
+      '<div class="mdx-m12-mb">Every check recorded on an invoice, and which ones are not deposited yet.</div>' +
+      '<button type="button" class="btn btn-ghost mdx-btn-wrap" data-action="module" data-target="MoneyDashboard.openCheckLog">Open the check log</button></div>';
+  }
+  async function openCheckLog() {
+    if (!canCheckLog()) return;
+    try {
+      for (var i = 0; i < CHECK_LOG_FILES.length; i++) await window.ScriptLoader.load(CHECK_LOG_FILES[i]);
+      window.NBDCheckLog.open(_lastData && !(_lastData.loadErrors || {}).invoices ? _lastData.invoices : null);
+    } catch (e) {
+      console.warn('[money] check log did not load', e);
+      if (typeof showToast === 'function') showToast('That did not load. Check your connection and press it again.', 'error');
+    }
+  }
+
   var _loaded = false;
   async function refreshAndRender() {
     var scroll = document.querySelector('#view-money .view-scroll');
@@ -944,6 +965,7 @@
     monthClose: monthClose, // pure — previous ET calendar month's close checklist
     monthCloseHtml: monthCloseHtml, // the card's markup (exported for tests)
     markMonthClosed: markMonthClosed, // month-close button's data-action="module" target
+    openCheckLog: openCheckLog, // Check log button's data-action="module" target
     openYearEnd: openYearEnd, // Year-end package button's data-action="module" target
     _setLastData: function (d) { _lastData = d; }, // test hook
   };

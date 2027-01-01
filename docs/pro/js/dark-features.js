@@ -32,6 +32,8 @@
  *                                              js/report-views-logic.js and js/report-views.js for My views, 2026-12-29)
  *   jobCommissions      → commissions         (js/commissions.js: commissions on an approved job profit sheet, and each
  *                                              person's own statement, on Settings > Profile, 2026-12-29)
+ *   funnelExplain       → funnelexplain       (js/funnel-explain.js: step to step rates under the Reports funnel, and an
+ *                                              Explain button on the charts, 2026-12-29)
  *   followUpBoard       → followupboard       (estimate board, logic, screen,
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
@@ -147,6 +149,7 @@
     calloutcomes: ['css/call-outcomes.css?v=1', 'js/call-outcomes.js?v=1'],
     reportspage: ['css/reports-page.css?v=1', 'js/reports-page.js?v=1'],
     commissions: ['js/commissions.js?v=1'],
+    funnelexplain: ['css/funnel-explain.css?v=1', 'js/funnel-explain.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     jobboard30: ['js/job-board-30.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
@@ -197,6 +200,7 @@
     callOutcomes: 'calloutcomes',
     reportsPage: 'reportspage',
     jobCommissions: 'commissions',
+    funnelExplain: 'funnelexplain',
     estimateFollowBoard: 'estimatefollowboard',
     jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
