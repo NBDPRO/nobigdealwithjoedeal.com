@@ -589,7 +589,8 @@
         (p.name && p.name.toLowerCase().includes(q)) ||
         (p.manufacturer && p.manufacturer.toLowerCase().includes(q)) ||
         (p.description && p.description.toLowerCase().includes(q)) ||
-        (p.tags && p.tags.some(t => t.toLowerCase().includes(q)))
+        (p.tags && p.tags.some(t => t.toLowerCase().includes(q))) ||
+        (window.NBDProductNicknames && window.NBDProductNicknames.hit(p.id, q))
       );
     }
     return list;
@@ -759,7 +760,7 @@
             <button type="button" class="btn btn-ghost" data-prl-action="openUnlinked" title="Receipt items not linked to a product yet">Unlinked items</button>` : ''}${prlAdmin ? `
             <button type="button" class="btn btn-ghost" data-pri-action="open" title="A supplier's quote, price sheet or invoice as a CSV file">Import prices</button>
             <button type="button" class="btn btn-ghost" data-prc-action="open" title="Price moves and cheaper suppliers">Compare suppliers <span class="prc-count" data-prc-count hidden></span></button>` : ''}
-            <button type="button" data-pl-action="exportCSV" class="btn btn-ghost">Export CSV</button>${catalog && catalog.available() ? `
+            ${window.NBDProductNicknames ? window.NBDProductNicknames.buttonHtml() : ''}<button type="button" data-pl-action="exportCSV" class="btn btn-ghost">Export CSV</button>${catalog && catalog.available() ? `
             <button type="button" class="btn btn-ghost" data-pct-action="modern">New view</button>` : ''}
             ${editable ? `<button type="button" data-pl-action="resetDefaults" class="btn btn-ghost plx-btn-reset">Reset</button>` : ''}
           </div>
@@ -1272,6 +1273,11 @@
   // bundle also loads on customer.html, where the guard reuses the registry.
   window.__NBD_CALL_REGISTRY = window.__NBD_CALL_REGISTRY || Object.create(null);
   Object.assign(window.__NBD_CALL_REGISTRY, { renderProductLibrary: render });
+
+  // The company's own words for a product (2026-12-29, flag supplierBillCheck): fetched only with the flag on.
+  const loadNicknames = () => { if (window.NBDFlags && window.NBDFlags.enabled('supplierBillCheck') && window.ScriptLoader) window.ScriptLoader.load('/pro/js/product-nicknames.js?v=1'); };
+  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:flags-loaded', loadNicknames);
+  loadNicknames();
 
   // ============================================================================
   // EVENT WIRING — CSP-safe delegates (inline on* never executes on /pro pages)

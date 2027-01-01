@@ -802,6 +802,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
+      .v2-src { font-size:12px; line-height:1.5; margin:4px 0 8px; }
       .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
@@ -1531,6 +1532,7 @@
             </button>
           </div>
           <div id="v2measureStatus" style="font-size:11px;color:var(--m,#8b8e96);min-height:14px;margin-top:-6px;"></div>
+          <div id="v2measureSource" class="v2-src" role="status" hidden></div>
 
           <div class="v2-field">
             <label for="v2rawSqft">Roof surface area (SF), slope included</label>
@@ -1539,7 +1541,7 @@
           </div>
           <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
           <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
-            📎 Import a QuickMeasure PDF
+            📎 ${window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF'}
           </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
@@ -2212,6 +2214,9 @@
         case 'auto-measure':
           autoMeasure();
           break;
+        case 'measure-again':
+          measureAgain();
+          break;
         case 'import-quickmeasure':
           importQuickMeasure();
           break;
@@ -2727,6 +2732,9 @@
       if (key === 'rawSqft' && window.NBDRoofArea) window.NBDRoofArea.typed(state.measurements, value, state.measurements.rawSqft);
       state.measurements[key] = Number(value) || 0;
     }
+    // The first number typed on an estimate with no report: say it was typed by hand.
+    if (_mfOn() && !state.measurements.src && !_stateFromSavedDoc && typeof state.measurements[key] === 'number' && /Lf$|^rawSqft$|^pitch$/.test(key)) _stampSource('hand');
+    else if (state.measurements.src) _paintSource();
     // QA-fix (V2-7, estimate-qa-2026-06-08): keep the stored waste factor in sync
     // with the selected pitch so the line-item / persisted path uses the same
     // (correct) waste the per-SQ engine derives. measurements.pitch is the RISE
@@ -2862,12 +2870,16 @@
   }
   // Picking another line for a part swaps it, keeping a typed quantity unless ice and
   // water goes between the eaves and the whole deck. Picking a shingle brings its maker's parts.
+  function _swapped(was, code) {
+    const deck = (c) => /-FC$/.test(c), n = Object.assign({}, was, { code });
+    delete n.savedCost; delete n.savedItem;
+    if (deck(code) !== deck(was.code)) delete n.overrides;
+    return n;
+  }
   function _putPart(code) {
-    const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
+    const rs = window.NBDRoofSystems, was = _samePart(code);
     if (was) {
-      const n = Object.assign({}, was, { code });
-      delete n.savedCost; delete n.savedItem;
-      if (deck(code) !== deck(was.code)) delete n.overrides;
+      const n = _swapped(was, code);
       state.scope = state.scope.map((s) => (s === was ? n : s));
     } else state.scope.push({ code });
     if (rs.slotOf(code) === 'shingle') {
@@ -2912,6 +2924,44 @@
     }
     state._reopenedClean = false;   // 3B: edit → re-resolve live, stop replaying
     render();
+  }
+
+  // ── Tap the roof (2026-12-29, flag tapRoofLines, js/tap-roof.js) ─────
+  // What each of these lines would count if it were added now: the engine's own count on
+  // this scope with that one line on it. Changes nothing. Lines whose work is already on
+  // the estimate are left out. swaps = the name of the line it takes the place of.
+  function _ifAdded(codes) {
+    const cat = window.NBD_XACT_CATALOG, EL = window.EstimateLogic, scope = state.scope || [];
+    if (!cat || !EL) return [];
+    const items = scope.map((s) => _scopeItems([s])[0]);
+    // Only the count is read, so the tax tables are not looked up for each line.
+    const set = { tier: state.tier, mode: state.jobMode, countyTax: {}, fallbackTaxRate: 0 };
+    return codes.filter((code) => cat.find(code) && !_sameJob(code)).map((code) => {
+      const was = _samePart(code), one = _scopeItems([was ? _swapped(was, code) : { code }])[0];
+      const next = was ? items.map((it, i) => (scope[i] === was ? one : it)) : items.concat(one);
+      const r = EL.resolveEstimate(next.filter(Boolean), state.measurements, set);
+      const line = (r.lines || []).find((l) => l.code === code), quantity = line ? Number(line.quantity) || 0 : 0;
+      return { code, quantity, count: fmtQty(quantity, one.unit) + ' ' + one.unit, swaps: was ? (_itemFor(cat, was) || {}).name || was.code : '' };
+    });
+  }
+  // The catalog lines on the estimate, as they count on it. key is what removeFromScope takes.
+  function _linesOnEstimate() {
+    const cat = window.NBD_XACT_CATALOG, scope = state.scope || [], est = scope.length ? effectiveEstimate() : null;
+    const lines = (est && est.lines) || [], lineKeys = _lineKeys(lines);
+    return _lineKeys(scope).map((key, i) => {
+      const l = lines[lineKeys.indexOf(key)], it = (cat && _itemFor(cat, scope[i])) || {};
+      return { key, code: scope[i].code, sub: it.sub, name: (l && l.name) || it.name || scope[i].code, count: l ? fmtQty(l.quantity, l.unit) + ' ' + l.unit : '', typed: !!(l && l.qtyOverridden) };
+    });
+  }
+  // Loaded once per builder open, only with the flag on, so a flag that arrives late still shows it.
+  let _tapRoofAsked = -1;
+  function _tapRoof() {
+    if (window.NBDTapRoof) { window.NBDTapRoof.onRender(); return; }
+    const F = window.NBDFlags, SL = window.ScriptLoader;
+    if (_tapRoofAsked === _openCount || !F || !F.enabled || !F.enabled('tapRoofLines') || !SL || !SL.loadBundle) return;
+    _tapRoofAsked = _openCount;
+    // estimate-keep.js names the drawing's files (they stay out of script-loader.js, which is start-up weight).
+    SL.loadBundle('estimatekeep').then(() => SL.loadBundle('taproof')).then(() => { if (window.NBDTapRoof) window.NBDTapRoof.onRender(); }).catch(() => {});
   }
 
   // Undo for a removed line (phone audit 2026-09-25, estimate#6). × sat 4px
@@ -3178,7 +3228,56 @@
   // surfaces a toast — we still update the status line for clarity.
   // ═════════════════════════════════════════════════════════
   let _measurePollTimer = null;
-  async function autoMeasure() {
+
+  // One measurement shape (switch measureOneFormat, off, 2026-12-29): every
+  // source goes through js/measure-format.js, which gives the builder the same
+  // numbers it reads today plus where they came from, when, and which way each
+  // slope faces. Kept on the estimate as measureSource. Off, none of it runs.
+  const _mfOn = () => !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('measureOneFormat'));
+  const _mf = () => (_mfOn() && window.NBDMeasureFormat) || null;
+  function _mfLoad() {
+    if (!_mfOn() || window.NBDMeasureFormat || !window.ScriptLoader) return Promise.resolve();
+    return Promise.resolve(window.ScriptLoader.load('js/measure-format.js?v=1')).catch(() => {});
+  }
+  let _stampNo = 0;
+  function _stampSource(kind, raw, meta) {
+    const no = ++_stampNo;
+    if (!_mfOn()) { if (state.measurements.src) state.measurements.src = null; return; }   // the old source is not this roof's
+    state.measurements.src = null;
+    const at = Date.now(), gen = _openGen;
+    const put = () => {
+      const F = _mf();
+      if (!F || no !== _stampNo || gen !== _openGen) return;
+      state.measurements.src = F.from(kind, raw, Object.assign({ at }, meta));
+      _paintSource();
+    };
+    if (_mf()) put(); else _mfLoad().then(put);
+  }
+  let _reused = null;   // { line } while the report on the screen is an earlier one
+  function _paintSource() {
+    const box = document.getElementById('v2measureSource');
+    if (!box) return;
+    const F = _mf(), src = state.measurements.src;
+    const lines = F && src ? [_reused ? _reused.line : F.describe(src, state.measurements.rawSqft)].concat(F.slopeLines(src)).filter(Boolean) : [];
+    box.textContent = '';
+    lines.forEach((t) => { const p = document.createElement('div'); p.textContent = t; box.appendChild(p); });
+    if (lines.length && _reused) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn-ghost v2-qm'; b.setAttribute('data-action', 'measure-again');
+      b.textContent = 'Measure again';
+      box.appendChild(b);
+    }
+    box.hidden = !lines.length;
+  }
+  // A new report instead of the earlier one: the same question the door-to-door
+  // screen asks before it buys one.
+  async function measureAgain() {
+    const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    const yes = await ask('Order a precise aerial roof measurement for this address? This buys a paid report from our measurement provider (used to build an exact estimate).');
+    if (yes) autoMeasure(true);
+  }
+
+  async function autoMeasure(again) {
     const addrEl = document.getElementById('v2measureAddr');
     const btn    = document.getElementById('v2measureBtn');
     const statusEl = document.getElementById('v2measureStatus');
@@ -3210,7 +3309,10 @@
     // and suppressed the confirm-the-pin warning on exactly the leads most
     // likely to be sitting on the neighbour's roof.
     const leadId = (state.customer && state.customer.leadId) || state.leadId || null;
-    const result = await window.NBDIntegrations.requestMeasurement({ address, leadId });
+    await _mfLoad();
+    const result = _mfOn()
+      ? await window.NBDIntegrations.requestMeasurement({ address, leadId, reuse: again === true ? 'none' : 'near' })
+      : await window.NBDIntegrations.requestMeasurement({ address, leadId });
 
     if (btn) { btn.disabled = false; btn.textContent = '📐 Auto-measure'; }
 
@@ -3224,6 +3326,8 @@
     if (result.status === 'ready' && result.measurements) {
       clearInterval(_measurePollTimer);
       applyMeasurementResult(result.measurements, result);
+      const F = _mf(), had = result.reusedAtMs || result.measurements.solarCachedAtMs || null;
+      if (F && had) { _reused = { line: F.reusedLine(had, result.reusedMeters) }; _paintSource(); }
       setStatus(measurementStatusLine(result), 'var(--green, #2ecc8a)');
       return;
     }
@@ -3320,6 +3424,8 @@
   // reportType, passThruEligible, passThruHasDocument, coordPrecision, cached.
   function applyMeasurementResult(m, meta) {
     meta = meta || {};
+    const F = _mf(), given = m;
+    if (F) m = F.toBuilder(F.from('provider', m, meta));
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
@@ -3369,6 +3475,8 @@
     const size = _dumpsterSize();
     state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
     _syncWaste();
+    _reused = null;
+    _stampSource('provider', given, meta);
 
     // A measurement change has to re-resolve the document live, exactly as
     // updateMeasurement (:1202) and applyImportedMeasurements (:3741) already
@@ -3456,6 +3564,7 @@
       const v = state.measurements[key];
       el.value = (v == null ? '' : String(v));
     });
+    if (_mfOn()) _paintSource();
   }
 
   // Presets are objects, not bare code lists. Each preset declares:
@@ -4965,6 +5074,7 @@
     return {
       rawSqft: Number(doc.raw) || 0,
       reportSqft: Number(doc.reportSqft) || 0,
+      ...(doc.measureSource ? { src: doc.measureSource } : {}),   // where the numbers came from (measure-format.js)
       pitch: _parsePitchRise(doc.pl),
       waste: Number(doc.wf) || 1.15,
       ridgeLf: Number(doc.ridge) || 0,
@@ -6095,6 +6205,7 @@
     _paintAreaNote();
     _paintScopePages();
     _paintLineView();
+    _tapRoof();   // before V3
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -7785,6 +7896,7 @@
       // Measurements (echoed so the estimate list can show them)
       raw:              Math.round(ctx.rawSqft || 0),
       reportSqft:       Math.round(Number(state.measurements.reportSqft) || 0),
+      ...(state.measurements.src !== undefined ? { measureSource: state.measurements.src || null } : {}),
       adj:              Math.round(ctx.adjustedSqft || 0),
       sq:               Number((ctx.sq || 0).toFixed(2)),
       wf:               ctx.waste || 1.17,
@@ -9481,6 +9593,8 @@
   // silently won while the success toast still fired (NEW-D39, d8 sweep).
   function applyImportedMeasurements(imp) {
     const size = _dumpsterSize();
+    const F = _mf(), given = imp;
+    if (F) imp = F.toBuilder(F.from('import', imp));
     if (imp.rawSqft != null && window.NBDRoofArea) window.NBDRoofArea.clear(state.measurements);   // a measured area, slope included
     Object.keys(imp).forEach(k => {
       if (imp[k] == null) return;
@@ -9491,6 +9605,8 @@
     // recommended waste, so an earlier report's goes with the report.
     if (imp.reportWaste == null) state.measurements.reportWaste = 0;
     _syncWaste();
+    _reused = null;
+    _stampSource('import', given);
     state._reopenedClean = false;
     _syncDumpster(size);
     syncMeasurementInputs();
@@ -9505,11 +9621,11 @@
     if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     const QM = window.NBDQuickMeasure;
     if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
-    QM.open({ onApply: (meas) => {
+    QM.open({ onApply: (meas, report) => {
       if (gen !== _openGen) return;
       applyImportedMeasurements(meas);
       render();
-      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+      say(QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
     } });
   }
 
@@ -9610,6 +9726,8 @@
     if (!drawReturn) _clearDrawTrip();
     _openGen++;
     _openCount++;
+    _reused = null;
+    if (_mfOn()) _mfLoad().then(_paintSource);
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
     // A previous session's pending undo / open row editor belong to it.
     _dismissUndo();
@@ -10634,6 +10752,7 @@
     setCategory,
     addToScope,
     removeFromScope,
+    tapRoof: { ifAdded: _ifAdded, lines: _linesOnEstimate },   // js/tap-roof.js, reads only
     clearScope,
     loadPreset,
     // GAF or TAMKO on this estimate (roof-systems.js); null = another maker's shingle.
@@ -10708,6 +10827,7 @@
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       enforceTierShingles: _v2EnforceTierShingles, lineKeys: _lineKeys, applyQtyOverride: applyQtyOverride,   // tests/repeated-lines-2026-12-28.test.js
       applyLineCost: applyLineCost,   // tests/estimate-leftovers-2026-12-26.test.js
+      autoMeasure: autoMeasure, measureAgain: measureAgain,   // tests/measure-format-2026-12-29.test.js
       importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
