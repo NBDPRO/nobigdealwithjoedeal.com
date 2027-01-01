@@ -46,11 +46,13 @@ function words(text, mode) {
 
 // ── the PDF ───────────────────────────────────────────────────────────
 /** A copy the image pipeline made, by its address. The original upload never has /_variants/ in it. */
-const isStripped = (url) => typeof url === 'string' && /^https:\/\//i.test(url) && /(?:\/|%2F)_variants(?:\/|%2F)/i.test(url);
+const STRIPPED = (url) => typeof url === 'string' && /^https:\/\//i.test(url) && /(?:\/|%2F)_variants(?:\/|%2F)/i.test(url);
 
-function applyDetails(payload) {
+/** ownUrls: addresses this server made itself (photo-set.js shelf), good to print beside the pipeline's copies. */
+function applyDetails(payload, ownUrls) {
   if (!payload || !Object.prototype.hasOwnProperty.call(payload, 'details')) return payload;
   const d = details(payload.details), mode = payload.mode === 'adjuster' ? 'adjuster' : 'homeowner', w = (t) => words(t, mode);
+  const isStripped = (u) => STRIPPED(u) || (!!ownUrls && ownUrls.has(u));
   const photo = (p) => {
     const x = obj(p);
     if (!isStripped(x.url)) return null;
@@ -75,7 +77,8 @@ function applyDetails(payload) {
     sections: list(payload.sections).map((s) => Object.assign({}, obj(s), { title: w(obj(s).title), note: w(obj(s).note), photos: list(obj(s).photos).map(photo).filter(Boolean) })),
     toc: list(payload.toc).map((t) => ({ title: w(obj(t).title), count: Number(obj(t).count) || 0 })),
     pairs: list(payload.pairs).filter((p) => isStripped(obj(obj(p).before).url) && isStripped(obj(obj(p).after).url)).map((p) => {
-      const pair = { before: { url: p.before.url }, after: { url: p.after.url }, caption: w(p.caption) };
+      const side = (x) => (Number(x.n) > 0 ? { url: x.url, n: Number(x.n) } : { url: x.url });
+      const pair = { before: side(p.before), after: side(p.after), caption: w(p.caption) };
       if (d.location) pair.location = w(p.location);
       return pair;
     }),
@@ -111,7 +114,8 @@ async function brandName(db, companyId, platformId) {
 }
 
 /**
- * o: { gallery, lead, leadId, bucketName, companyId, platformId }. Answers the record kept on the link, or null when
+ * o: { gallery, lead, leadId, bucketName, companyId, platformId, shelf }. shelf: the one shared set (photo-set.js) while its
+ * switch is on, and then only its photos are listed, each under its shared number. Answers the record kept on the link, or null when
  * no photo on the list can be served (the link then opens the PDF, as every link did before).
  */
 async function pin(db, o) {
@@ -134,13 +138,16 @@ async function pin(db, o) {
 
   const snaps = await db.getAll(...asked.map((x) => db.doc(`photos/${x.id}`)));
   const place = [], items = [];
+  let kept = 0;   // on the report, but not a shared photo
   asked.forEach((x, i) => {
     const photo = snaps[i] && snaps[i].exists ? snaps[i].data() : null;
     if (!mayUse(photo, o.lead, o.leadId)) return;
+    const shared = o.shelf ? o.shelf.find({ id: x.id }) : null;
+    if (o.shelf && !shared) { kept++; return; }
     const urls = obj(photo.urls), mine = (p) => (p && p.split('/')[1] === photo.userId ? p : '');
     const full = mine(variantPath(urls.full, o.bucketName)), med = mine(variantPath(urls.med, o.bucketName));
     if (!full && !med) return;
-    const f = x.facts, it = { full: full || med, med: med || full, s: x.s, n: Number(f.n) > 0 ? Math.floor(Number(f.n)) : 0, caption: w(f.caption), tag: w(f.tag, 120), scale: w(f.scale, 160) };
+    const f = x.facts, it = { full: full || med, med: med || full, s: x.s, ...(shared ? { id: x.id } : {}), n: shared ? shared.n : (Number(f.n) > 0 ? Math.floor(Number(f.n)) : 0), caption: w(f.caption), tag: w(f.tag, 120), scale: w(f.scale, 160) };
     if (d.location) it.location = w(f.location, 160);
     if (d.direction) it.direction = w(f.direction, 40);
     if (d.dateTime) it.when = str(f.when, 60);
@@ -150,7 +157,7 @@ async function pin(db, o) {
   });
   if (!items.length) return null;
   return {
-    v: 1, mode, details: d, title: w(raw.title, 120), brand: await brandName(db, o.companyId, o.platformId), sections, items, missing: asked.length - items.length,
+    v: 1, mode, details: d, title: w(raw.title, 120), brand: await brandName(db, o.companyId, o.platformId), sections, items, missing: asked.length - items.length - kept, ...(o.shelf ? { shared: true } : {}),
     pairs: pairs.map((p) => ({ b: place[p.b], a: place[p.a], caption: p.caption })).filter((p) => p.b != null && p.a != null),
   };
 }
@@ -180,17 +187,18 @@ function pageHtml(token, g) {
       + (label ? '<b class="rg-stamp">' + esc(label) + '</b>' : (it.n ? '<b class="rg-num">' + it.n + '</b>' : ''))
       + (label || !lines.length ? '' : '<span class="rg-cap">' + lines.map((l) => '<span>' + esc(l) + '</span>').join('') + '</span>') + '</a>';
   };
-  const pairs = g.pairs.map((p) => '<figure class="rg-pair"><div class="rg-two">' + tile(g.items[p.b], p.b, 'Before') + tile(g.items[p.a], p.a, 'After') + '</div>' + (p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : '') + '</figure>').join('');
+  const here = (i) => !g.items[i].off;   // taken back since (photo-set.js trim)
+  const pairs = g.pairs.filter((p) => here(p.b) && here(p.a)).map((p) => '<figure class="rg-pair"><div class="rg-two">' + tile(g.items[p.b], p.b, 'Before') + tile(g.items[p.a], p.a, 'After') + '</div>' + (p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : '') + '</figure>').join('');
   const sections = g.sections.map((s, i) => {
-    const tiles = g.items.map((it, k) => (it.s === i ? tile(it, k) : '')).join('');
+    const tiles = g.items.map((it, k) => (it.s === i && !it.off ? tile(it, k) : '')).join('');
     return tiles ? '<section class="rg-sec"><h2>' + esc(s.title || 'Photos') + '</h2>' + (s.note ? '<p>' + esc(s.note) + '</p>' : '') + '<div class="rg-grid">' + tiles + '</div></section>' : '';
   }).join('');
-  const n = zipsOf(g), total = g.items.length;
-  const zips = Array.from({ length: n }, (_, i) => '<a class="rg-btn" data-rg-zip href="' + base + '/zip/' + i + '" download>' + (n === 1 ? 'Download the photos' : 'Download photos ' + (i * ZIP_PHOTOS + 1) + ' to ' + Math.min(total, (i + 1) * ZIP_PHOTOS)) + '</a>').join('');
+  const total = g.items.filter((it) => !it.off).length, n = total ? zipsOf(g) : 0;
+  const zips = Array.from({ length: n }, (_, i) => '<a class="rg-btn" data-rg-zip href="' + base + '/zip/' + i + '" download>' + (n === 1 ? 'Download the photos' : 'Download photos ' + (i * ZIP_PHOTOS + 1) + ' to ' + Math.min(g.items.length, (i + 1) * ZIP_PHOTOS)) + '</a>').join('');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">'
     + '<meta name="referrer" content="no-referrer"><title>' + esc(g.title || 'Photo report') + '</title><link rel="stylesheet" href="/pro/css/report-gallery.css?v=1">'
     + '<meta name="nbd-report-token" content="' + esc(token) + '"><script src="/pro/js/view-beacon.js?v=1" defer></script><script src="/pro/js/report-gallery.js?v=1" defer></script></head><body class="rg">'
-    + '<header class="rg-top">' + (g.brand ? '<p>' + esc(g.brand) + '</p>' : '') + '<h1>' + esc(g.title || 'Photo report') + '</h1><p>' + total + ' photo' + (total === 1 ? '' : 's') + '. Tap one to see it large.</p></header>'
+    + '<header class="rg-top">' + (g.brand ? '<p>' + esc(g.brand) + '</p>' : '') + '<h1>' + esc(g.title || 'Photo report') + '</h1><p>' + total + (g.shared ? ' selected project photo' : ' photo') + (total === 1 ? '' : 's') + '. Tap one to see it large.</p></header>'
     + '<main>' + (pairs ? '<section class="rg-sec"><h2>Before and after</h2>' + pairs + '</section>' : '') + sections
     + (g.missing > 0 ? '<p class="rg-note">' + g.missing + ' more ' + (g.missing === 1 ? 'photo is' : 'photos are') + ' in the PDF only.</p>' : '')
     + '<div class="rg-get"><a class="rg-btn rg-btn-main" href="' + base + '/pdf">Open the full report (PDF)</a>' + zips + '</div></main></body></html>';
@@ -227,6 +235,7 @@ async function zipOf(g, part, bucket) {
   let bytes = 0, k = part * ZIP_PHOTOS;
   for (const it of g.items.slice(k, k + ZIP_PHOTOS)) {
     k++;
+    if (it.off) continue;
     let data;
     // A photo the company has deleted since is gone from the page too; the rest still download.
     try { data = await readCopy(bucket, it.full); } catch (_) { continue; }
@@ -256,7 +265,7 @@ async function serve(o) {
   try {
     if (way.what === 'photo') {
       const it = g.items[way.i];
-      if (!it) { errPage(404, 'This photo is no longer available.'); return; }
+      if (!it || it.off) { errPage(404, 'This photo is no longer available.'); return; }
       const buf = await readCopy(o.bucket, way.full ? it.full : it.med);
       // Kept by this visitor's own browser for ten minutes at most, so a link that is turned off stops soon after.
       head('image/webp', 'private, max-age=600').set('Content-Security-Policy', "default-src 'none'; sandbox").send(buf);
@@ -275,4 +284,4 @@ async function serve(o) {
   }
 }
 
-module.exports = { applyDetails, details, words, isStripped, variantPath, mayUse, pin, pageHtml, route, photoAllowed, serve, PAGE_CSP, ZIP_PHOTOS, NEVER_MATCHING, NEVER_INSPECTION };
+module.exports = { applyDetails, details, words, isStripped: STRIPPED, variantPath, mayUse, pin, pageHtml, route, photoAllowed, serve, PAGE_CSP, ZIP_PHOTOS, NEVER_MATCHING, NEVER_INSPECTION };

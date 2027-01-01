@@ -35,6 +35,12 @@
       "purpose": "maskable"
     }
   ],
+  "share_target": {
+    "action": "/pro/share-photos",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "files": [{ "name": "photos", "accept": ["image/*"] }] }
+  },
   "shortcuts": [
     {
       "name": "CRM Pipeline",

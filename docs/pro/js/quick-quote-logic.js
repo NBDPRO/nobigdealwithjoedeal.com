@@ -29,7 +29,8 @@
     email: 'info@nobigdealwithjoedeal.com',
     phone: '(859) 420-7382',
     website: 'nobigdealwithjoedeal.com',
-    signoff: 'Joe Deal, Owner', // the covering email only
+    signoff: 'Joe Deal', // the covering email only
+    mailName: 'No Big Deal Home Solutions', // under Joe's name in a customer email (Joe, 2026-12-30); papers keep the LLC
     // Who signs for the LLC on the paper: Managing Member, never "Owner"
     // (document-generator.js NBD_REP_SIGNER, Joe 2026-12-19).
     signer: 'Jonathan Deal, Managing Member'
@@ -272,6 +273,20 @@
   // an Ohio job over $25,000 is held to its 10% at signing, and another
   // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
   // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  //
+  // Any other insurance job (2026-12-30) follows the signed agreement's one
+  // schedule, never the cash deposit: deposit-rule.js 'insurance-schedule',
+  // 50% before work begins over $2,000 and the balance when the work is
+  // complete, with Ohio's 10% over $25,000. Another company has no such
+  // schedule on file, so its quote asks for nothing and points to its contract.
+  //
+  // Typed terms (2026-12-30): on an Ohio property whose price, with or without
+  // the option, is over $25,000, no more than 10% may be taken before work
+  // begins (ORC 4722.04). "Half to order the shingles" has no number to check,
+  // so typed terms are not printed on such a quote at all: terms.locked.
+  //
+  // Card links (2026-12-30) are held to the same 10%, option or not: see
+  // paymentLinkPlan. terms.linkLimit carries what deposit-rule.js found.
   var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
   function _depositRule() {
     if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
@@ -280,7 +295,36 @@
     }
     return null;
   }
-  // -> { depositCents, pct, laterCents, warning } for one total.
+  // What deposit-rule.js says may be taken before work begins on one total:
+  // capCents null = no Ohio limit; unknown = over $25,000 with no readable state.
+  function _limitOf(p) { return { capCents: p.ohio && p.ohio.applies ? p.ohio.limitCents : null, unknown: !!p.stateWarning }; }
+  // Does one part of the address read Ohio and another a different state? The
+  // record is read as Kentucky then, which is right for the claim rules but
+  // would lift Ohio's limit, so a card link treats the state as not known and,
+  // over $25,000, the quote prints no payment terms until it is corrected
+  // (Joe, 2026-12-30). null = the law file is not here to ask.
+  var MIXED_ADDRESS = 'This job is over $25,000 and its address, state and ZIP don\u2019t agree on the state, so the quote prints no payment terms. Correct them on the customer\u2019s record.';
+  // The same when no state can be read at all (Joe, 2026-12-30: "no payment terms print until the state is filled in").
+  var NO_STATE = 'This job is over $25,000 and its address has no state, so the quote prints no payment terms. Add the state, like OH or KY, to the address on the customer\u2019s record.';
+  function _stateWord(v) { var m = /^\s*(oh|ohio|ky|kentucky|in|indiana)\s*$/i.exec(v || ''); return m ? { o: 'OH', k: 'KY', i: 'IN' }[m[1].charAt(0).toLowerCase()] : ''; }
+  // -> 'mixed', 'none' or '' (the state is clear); null = not checked.
+  function _stateProblem(o) {
+    var J = typeof window !== 'undefined' && window.NBDJurisdiction;
+    if (!J && typeof require === 'function') { try { J = require('./ky-insurance-law'); } catch (_) { /* browser / sandbox */ } }
+    if (!J || typeof J.classify !== 'function') return null;
+    var c = J.classify({ address: o.address || '', zip: o.zip || '', state: o.state || '' });
+    var signs = [c.state, c.addressState, c.zipState, _stateWord(o.state)].filter(Boolean);
+    if (!signs.length) return 'none';
+    return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
+  }
+  // The two together. The option is not chosen yet, so the lower limit holds.
+  function _linkLimit(base, withOption, o) {
+    if (!base || withOption === undefined) return null;
+    var caps = [base.capCents, withOption && withOption.capCents].filter(function (c) { return typeof c === 'number'; });
+    return { capCents: caps.length ? Math.min.apply(null, caps) : null, unknown: base.unknown || !!(withOption && withOption.unknown) || _stateProblem(o) !== '',
+      byOption: base.capCents === null && !base.unknown };
+  }
+  // -> { depositCents, pct, laterCents, warning, limit } for one total.
   function _depositFor(total, o) {
     var R = _depositRule();
     if (!R) {
@@ -292,7 +336,7 @@
     var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
       config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
     var capped = !!(p.ohio && p.ohio.reduced);
-    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '', limited: !!(p.ohio && p.ohio.applies), limit: _limitOf(p) };
   }
   function _depositText(total, d, optionPct) {
     var bal = total - d.depositCents - d.laterCents;
@@ -301,17 +345,43 @@
       + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
       + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
   }
+  var CONTRACT_TERMS = 'Nothing is due with this quote. Payment follows the schedule in your contract.';
+  // An insurance job outside the Kentucky hold. The words never say insurance.
+  function _scheduleFor(total, o) {
+    var R = _depositRule();
+    var p = R && R.compute({ totalCents: total, mode: 'insurance', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || { INSURANCE_SCHEDULE: 1 }, roundToCents: o.depositConfig ? null : 1 });
+    if (p && p.kyHold) return { kind: 'ky', depositCents: 0, text: KY_TERMS };
+    if (!p || p.rule !== 'insurance-schedule') return { kind: 'contract', depositCents: 0, text: CONTRACT_TERMS, limit: p ? _limitOf(p) : undefined };
+    var dep = p.depositCents;
+    if (!(dep > 0)) return { kind: 'completion', depositCents: 0, text: 'Payment in full (' + fmtCents(total) + ') is due when the work is complete.', limit: _limitOf(p) };
+    var capped = !!(p.ohio && p.ohio.reduced), later = capped ? p.ohio.milestoneCents : 0, bal = total - dep - later, pct = capped ? p.ohio.capPct : p.pct;
+    return { kind: 'schedule', depositCents: dep, pct: pct, warning: p.stateWarning || '', limit: _limitOf(p),
+      text: pct + '% of the contract price (' + fmtCents(dep) + ') is due before work begins.'
+        + (later > 0 ? ' ' + fmtCents(later) + ' is due when your materials are delivered or work begins.' : '')
+        + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due when the work is complete.' : '') };
+  }
   function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
-    o = o || {};
+    o = Object.assign({}, o);
+    o.state = _stateWord(o.state) || o.state;   // "Ohio" typed out in full is still Ohio
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
     if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
-    var d = _depositFor(total, o);
-    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
     var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
+    var problem = (o.hasOption ? withOpt : total) > LINK_CHECK_OVER_CENTS ? _stateProblem(o) : '';
+    if (problem) {
+      return { kind: 'unclear', depositCents: 0, dueNowCents: 0, text: '', warning: problem === 'none' ? NO_STATE : MIXED_ADDRESS, locked: true, linkLimit: { capCents: null, unknown: true, byOption: false } };
+    }
+    if (o.insurance === true) {
+      var s = _scheduleFor(total, o), more = o.hasOption ? _scheduleFor(withOpt, o) : null;
+      return { kind: s.kind, depositCents: s.depositCents, dueNowCents: s.depositCents, warning: s.warning || '', linkLimit: _linkLimit(s.limit, more ? more.limit : null, o),
+        text: s.text + (more && more.kind === 'schedule' ? ' If you add the option, the payment before work begins is ' + more.pct + '% of the new total.' : '') };
+    }
+    var d = _depositFor(total, o), opt = o.hasOption ? _depositFor(withOpt, o) : null, locked = d.limited || !!(opt && opt.limited), linkLimit = _linkLimit(d.limit, opt ? opt.limit : null, o);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total), locked: locked, linkLimit: linkLimit };
     return {
       kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
-      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
+      text: _depositText(total, d, opt ? opt.pct : 0), warning: d.warning, locked: locked, linkLimit: linkLimit
     };
   }
   function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
@@ -352,20 +422,30 @@
 
   var FINAL_CONTRACT = 'Work will begin only after the homeowner and the contractor sign the final contract.';
 
+  var LINK_CHECK_OVER_CENTS = 2500000;   // deposit-rule.js OH_CAP_MIN_CENTS
+
   /**
    * What a payment link would charge. choice: 'deposit' | 'base' | 'withOption'.
    * -> { ok, amountCents, feeCents, totalCents, label, reason }
    * The fee and total are what a credit card pays. A debit card pays amountCents.
+   *
+   * Ohio (2026-12-30): over $25,000, no link asks for more than 10% of the
+   * price before work begins (ORC 4722.04), so the full price is refused:
+   * OHIO_LIMIT. While an option could take the job over $25,000, its limit
+   * already holds (byOption). Over $25,000 with no clear state, or with terms
+   * that carry no linkLimit, every amount is refused: STATE_UNKNOWN.
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
     // Nothing is due at signing on a Kentucky insurance job, so its quote never carries a link.
     if (kyInsurance === true) return { ok: false, reason: 'KY_INSURANCE' };
+    var unclear = { ok: false, reason: 'STATE_UNKNOWN', byOption: !((t.baseTotalCents || 0) > LINK_CHECK_OVER_CENTS) };
+    if (tm.kind === 'unclear') return unclear;
     var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
       if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
-      amount = tm.depositCents; label = 'Deposit to schedule the work';
+      amount = tm.depositCents; label = tm.kind === 'schedule' ? 'Payment due before work begins' : 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
       amount = t.totalWithOptionCents; label = 'Quote total with option';
@@ -373,8 +453,47 @@
       amount = t.baseTotalCents; label = 'Quote total';
     }
     if (!(amount > 0)) return { ok: false, reason: 'ZERO' };
+    var lim = tm.linkLimit, most = Math.max(t.baseTotalCents || 0, t.optionTotalCents > 0 ? t.totalWithOptionCents || 0 : 0);
+    if (most > LINK_CHECK_OVER_CENTS && (!lim || lim.unknown)) return unclear;
+    if (lim && typeof lim.capCents === 'number' && amount > lim.capCents) return { ok: false, reason: 'OHIO_LIMIT', byOption: lim.byOption === true };
     var fee = cardFeeCents(amount, kyInsurance);
     return { ok: true, choice: c, amountCents: amount, feeCents: fee, totalCents: amount + fee, label: label };
+  }
+
+  // ── Is it an insurance job? ─────────────────────────────────────────────
+  /**
+   * Read from the customer's record AND their jobs (2026-12-30): a customer
+   * marked cash with an insurance job used to get cash deposit terms. One sign
+   * is enough on either: type, funding, carrier, claim number, claim status, an
+   * insurance stage, or a job title that says insurance or claim. A job that is
+   * lost, or closed and paid in full (isOpen), is over and does not count.
+   *   J: ky-insurance-law.js.   isOpen: jobs-store.js / jobs-logic.js.
+   *   jobs: every job on the customer, or null when they could not be read.
+   * -> { insurance, ky, job: the title of the job that says so, unread }
+   * ky fails closed: any Kentucky address, or no state on the customer's record.
+   */
+  function customerKind(lead, jobs, J, isOpen) {
+    var l = lead || {};
+    if (!J || typeof J.classify !== 'function' || !Array.isArray(jobs)) return { insurance: false, ky: false, job: '', unread: true };
+    var says = function (r) { return J.isInsurance(r) || J.hasClaimSignals(r); };
+    var title = function (j) { return _text(j.title, 60); };
+    var hits = jobs.filter(function (j) {
+      if (!j || j.deleted === true || (isOpen && !isOpen(j))) return false;
+      // The job on the customer's card is the record itself: the record is the newer of the two.
+      return (j.id !== l.activeJobId && says(j)) || /\binsur|\bclaim/i.test(title(j));
+    });
+    if (!hits.length && !says(l)) return { insurance: false, ky: false, job: '', unread: false };
+    var at = J.classify({ address: customerFromLead(l).address, zip: l.zip || l.zipCode || '', state: l.state || '', mode: 'insurance' });
+    var kyJob = hits.some(function (j) { return J.classify({ address: (j.property && j.property.address) || '', mode: 'insurance' }).kentucky; });
+    return { insurance: true, ky: at.kyInsurance || kyJob, job: hits.length ? title(hits[0]) : '', unread: false };
+  }
+  /** The browser's read of those jobs. null = not readable (or an empty answer from this device's own copy). */
+  async function readJobs(w, leadId) {
+    try {
+      var snap = await w.getDocs(w.collection(w.db, 'leads', String(leadId), 'jobs')), out = [];
+      snap.forEach(function (d) { out.push(Object.assign({ id: d.id }, d.data())); });
+      return !out.length && snap.metadata && snap.metadata.fromCache ? null : out;
+    } catch (_) { return null; }
   }
 
   // ── Company and customer ────────────────────────────────────────────────
@@ -468,16 +587,19 @@
     var dates = defaultDates(q.now);
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
-    var ky = q.kyInsurance === true;
+    var ky = q.kyInsurance === true, ins = ky || q.insurance === true;
     var feeCap = feeCapOn(q);
     var customer = q.customer || customerFromLead(q.lead);
     var where = q.lead || {};
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, insurance: ins, hasOption: totals.options.length > 0,
       withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
       depositConfig: q.depositConfig });
+    ky = terms.kind === 'ky';
     var termsText = _note(q.termsText) || terms.text;
-    // A Kentucky insurance job keeps the statutory wording whatever was typed.
-    if (ky) termsText = terms.text;
+    // An insurance job keeps its own wording whatever was typed: the statute's
+    // in Kentucky, the agreement's schedule anywhere else. So does an Ohio job
+    // over $25,000, which may ask for no more than 10% before work begins.
+    if (ins || terms.locked) termsText = terms.text;
     var photos = (Array.isArray(q.photos) ? q.photos : []).slice(0, MAX_PHOTOS).map(function (p) {
       return { src: String((p && p.src) || ''), caption: _text(p && p.caption, 160) };
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
@@ -495,8 +617,9 @@
       totals: totals,
       paper: paperFor(q, totals),
       brand: q.brand || brandFor(''),
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '', locked: ins || terms.locked === true, linkLimit: terms.linkLimit || null },
       kyInsurance: ky,
+      insurance: ins,
       feeCap: feeCap,
       cardFeeNote: (ky || q.cardFee === false) ? '' : feeCap ? 'Credit card payments include a card processing fee: ' + FEE_CAP_RULE + '. Debit and prepaid cards, check, cash, bank transfer (ACH) and Zelle carry no fee.'
         : 'Credit card payments include a ' + CARD_FEE_PCT + '% card processing fee. Debit cards, check, cash or Zelle carry no fee.',
@@ -630,7 +753,7 @@
       h.push('</tbody></table><div class="tots"><div class="g"><span>With options</span><span>' + fmtCents(t.totalWithOptionCents) + '</span></div></div>');
     }
     if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
-    h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
+    if (m.terms && m.terms.text) h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
     h.push('<p class="small">Pricing reflects the selected scope and is valid through ' + esc(longDate(m.validThrough)) + '. Final invoice follows the signed agreement.</p>');
     h.push('<div class="accept"><h2>Acceptance</h2><div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the options for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
@@ -682,9 +805,11 @@
       h.push('</tbody></table>');
       h.push('<div class="withopt">Total with option' + (t.options.length > 1 ? 's' : '') + ': ' + fmtCents(t.totalWithOptionCents) + '</div>');
     }
-    h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms && m.terms.text));
-    if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
-    h.push('</div>');
+    if (m.terms && m.terms.text) {
+      h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms.text));
+      if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
+      h.push('</div>');
+    }
     h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
@@ -776,6 +901,7 @@
         depositCents: m.terms.depositCents,
         termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
+        insurance: m.insurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
         lines: t.lines,
@@ -794,7 +920,7 @@
   /** What a card link was made for: the figures it could charge. */
   function moneyKey(rec) {
     var qq = (rec && rec.quickQuote) || {};
-    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, qq.termsKind === 'deposit' ? qq.depositCents : '', qq.kyInsurance === true].join('|');
+    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, /^(deposit|schedule)$/.test(qq.termsKind) ? qq.depositCents : '', qq.kyInsurance === true].join('|');
   }
 
   /**
@@ -827,6 +953,7 @@
       scope: qq.scope,
       termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
+      insurance: qq.insurance === true,
       number: qq.number,
       paper: qq.paper
     };
@@ -863,6 +990,8 @@
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
     customerFromLead: customerFromLead,
+    customerKind: customerKind,
+    readJobs: readJobs,
     quoteNumber: quoteNumber,
     paperKey: paperKey,
     brandFor: brandFor,

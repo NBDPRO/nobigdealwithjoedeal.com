@@ -191,7 +191,6 @@ async function share(d, auth, data) {
     try {
       await d.bucket.file(silent).copy(d.bucket.file(customer.videoPath));
       await d.bucket.file(poster).copy(d.bucket.file(customer.posterPath));
-      Object.assign(customer, await customerLinks(d, customer));
       kept = await d.db.runTransaction(async (tx) => {
         const s = await tx.get(ref), c = s.exists ? s.data() || {} : null;
         if (!c || c.customerVisible === true || c.deletedAtMs) return false;
@@ -208,9 +207,6 @@ async function share(d, auth, data) {
   await ref.update({ customerVisible: false, customer: null });
   await stampLead(d, leadId);
   return { on: false };
-}
-async function customerLinks(d, x) {
-  return { url: await sign(d, x.videoPath, L.CUSTOMER_LINK_MS), posterUrl: await sign(d, x.posterPath, L.CUSTOMER_LINK_MS), expiresAtMs: now(d) + L.CUSTOMER_LINK_MS };
 }
 
 /** Delete puts a clip in the job's video Trash for 30 days, and takes it away from the customer at once. */
@@ -265,34 +261,33 @@ async function voice(d, auth, data) {
 
 const ACTIONS = { start, link, share, trash, restore, remove, retry, voice };
 
+/** May this homeowner see this clip right now? Marked by a person, on this company's row, and that person's switch is on. */
+async function showing(d, c, inTenant, flags) {
+  if (!L.customerFiles(c) || !inTenant(c)) return false;
+  const by = c.sharedBy || c.userId;
+  if (!flags.has(by)) flags.set(by, await d.flagFor(by));
+  return flags.get(by) === true;
+}
 /**
- * The clips on the homeowner's page: marked by a person, the silent copy, a signed link. Read only when the lead says
- * there is one, and only while the switch is on for the person who marked it. A failure shows no video, never an error.
+ * The clips on the homeowner's page: marked by a person, the silent copy, at our own addresses (urls: portal-files.js
+ * clipUrls). Read only when the lead says there is one. A failure shows no video, never an error.
  */
-async function forCustomer(d, leadId, lead, inTenant) {
+async function forCustomer(d, leadId, lead, inTenant, urls) {
   if (!lead || lead.clipsShared !== true || await d.killed()) return [];
   const snap = await d.db.collection('leads/' + leadId + '/clips').where('customerVisible', '==', true).limit(L.MAX_PER_JOB).get();
   const flags = new Map(), out = [];
   for (const s of snap.docs) {
     const c = s.data() || {};
-    if (!inTenant(c)) continue;
-    const by = c.sharedBy || c.userId;
-    if (!flags.has(by)) flags.set(by, await d.flagFor(by));
-    if (flags.get(by) !== true) continue;
-    const x = c.customer || {};
-    // A link near its end, or one to where the file used to be (a removed member's files move to the owner), is made again.
-    const good = Number(x.expiresAtMs) > now(d) + L.DAY && String(x.url || '').includes(String(x.videoPath));
-    if (!good && x.videoPath && L.fileOf({ uploadPath: c.uploadPath, p: x.videoPath }, 'p')) {
-      try {
-        const customer = Object.assign({}, x, await customerLinks(d, x));
-        await d.db.runTransaction(async (tx) => { const f = await tx.get(s.ref); if (f.exists && f.data().customerVisible === true) tx.update(s.ref, { customer }); });
-        c.customer = customer;
-      } catch (e) { if (d.logger) d.logger.warn('job clip link refresh failed', { leadId, detail: String(e && e.message) }); }
-    }
-    const v = L.customerView(s.id, c);
-    if (v) out.push(v);
+    if (await showing(d, c, inTenant, flags)) out.push(L.customerView(s.id, c, urls));
   }
   return out.sort((a, b) => (b.atMs || 0) - (a.atMs || 0));
+}
+/** One of those addresses opened: the clip's two files, asked by the same rules on every load, or null. */
+async function customerClip(d, leadId, lead, clipId, inTenant) {
+  if (!lead || lead.clipsShared !== true || !L.CLIP_ID_RE.test(String(clipId)) || await d.killed()) return null;
+  const s = await d.db.doc('leads/' + leadId + '/clips/' + clipId).get();
+  const c = s.exists ? s.data() || {} : null;
+  return c && await showing(d, c, inTenant, new Map()) ? L.customerFiles(c) : null;
 }
 
 /** Daily (reelCleanup): 30 days in the Trash, and slots nobody finished uploading to. */
@@ -313,4 +308,4 @@ async function sweep(d) {
   return counts;
 }
 
-module.exports = { ACTIONS, start, landed, convert, link, share, trash, restore, remove, retry, voice, forCustomer, sweep };
+module.exports = { ACTIONS, start, landed, convert, link, share, trash, restore, remove, retry, voice, forCustomer, customerClip, sweep };

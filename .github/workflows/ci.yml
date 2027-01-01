@@ -606,7 +606,8 @@ jobs:
   firestore-rules:
     name: Firestore rules tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Each suite below starts its own emulator, about 13 s: 14.5 min in all on 2026-12-31, and 15 stopped a passing run.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -709,6 +710,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-subjobs-test 'node firestore-rules.sub-jobs.test.js'
+      # Saved report views (2026-12-29, flag reportsPage): companies/{cid}/reportViews. A view with costs in it is the owner's alone. Own file (positive controls inside).
+      - name: Run report-views rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-rviews-test 'node firestore-rules.report-views.test.js'
       # W-9 / insurance certificates (2026-10-19): sub-papers/{companyId}/{subId}/ is owner + company_admin only. Own file (positive control inside).
       - name: Run sub-papers storage rules tests under emulator
         run: |
@@ -758,6 +764,16 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only storage --project nbd-joblockst-test 'node storage-rules.job-lock.test.js'
+      # Photo numbers and the one shared set (2026-12-30, flag photoNumbers): no client hands out, changes or reuses a number. Own file.
+      - name: Run photo-numbers rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-photonum-test 'node firestore-rules.photo-numbers.test.js'
+      # Crew login (2026-12-29): role 'crew' reads and writes nothing, in every collection; the same reads by the team still work. Own file.
+      - name: Run crew-login rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-crewlogin-test 'node firestore-rules.crew-login.test.js'
       # Project-page consent tick (2026-11-09): leads/{id}.projectConsent, owner side only, {on, by, at}. Own file.
       - name: Run project-consent rules tests under emulator
         run: |
@@ -803,6 +819,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-ddrafts-test 'node firestore-rules.doc-drafts.test.js'
+      # File Explorer (J-132, 2026-12-30): leads/{id}/explorerFolders + explorerPlaces.
+      - name: Run explorer-folders rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-xfolders-test 'node firestore-rules.explorer-folders.test.js'
       # Call to Close P0 (2026-11-09): leads/{id}/call_briefs/{callId} — callCenterAction's audience read off the call, server-only writes. Own file (positive controls inside).
       - name: Run call-briefs rules tests under emulator
         run: |
@@ -843,6 +864,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-apptoutcome-test 'node firestore-rules.appt-outcome-2026-12-29.test.js'
+      # Daily log on a job (2026-12-29): leads/{id}/dailyLogs, office only, bounded shape, one author for good. Own file (positive controls inside).
+      - name: Run daily log rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-dailylog-test 'node firestore-rules.daily-log-2026-12-29.test.js'
       # Paper certification (2026-11-18): wetSignedAttestation / wetSignedEvidence server-owned, the wet_signed_uploaded status is not client-movable. Own file (positive controls inside).
       - name: Run paper-cert rules tests under emulator
         run: |
@@ -1747,6 +1773,20 @@ jobs:
         run: |
           cd tests
           node pro-demo-zero-network-2026-10-06.test.js
+      # File Explorer on the customer page (2026-12-30, J-132, flag customerFileExplorer): every section on its own, on a
+      # desktop and a phone, dark and light. The pictures are kept a week; every customer in them is made up.
+      - name: Walk the customer File Explorer
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/customer-file-explorer-screens" node customer-file-explorer-ui-2026-12-30.test.js
+      - name: Keep the File Explorer pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: customer-file-explorer-screens
+          path: tests/customer-file-explorer-screens/
+          retention-days: 7
       # Daily Success KPI tiles removed (Joe, 2026-11-14): no door / close / revenue tiles, stored pages keep their fields. Same server, same Chromium.
       - name: Run the Daily Success KPI-tiles-removed check
         run: |

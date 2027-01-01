@@ -51,7 +51,7 @@
     ['#v2jobInsurance', 'job'],
     ['#v2custName', 'job'], ['#v2custEmail', 'job'], ['#v2custPhone', 'job'], ['#v2custAddress', 'job'],
     ['#v2county', 'job'],
-    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'],
+    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'], ['#v2measureSource', 'measure'],
     ['#v2rawSqft', 'measure'], ['#v2pitch', 'measure'],
     ['#v2eaveLf', 'lines'], ['#v2rakeLf', 'lines'], ['#v2ridgeLf', 'lines'], ['#v2hipLf', 'lines'], ['#v2valleyLf', 'lines'], ['#v2wallLf', 'lines'], ['#v2eaveOverhangIn', 'lines'],
     ['#v2layers', 'details'], ['#v2stories', 'details'], ['#v2access', 'details'], ['#v2cutup', 'details'],
@@ -65,6 +65,7 @@
     ['#v2customLines', 'scope items review'],   // custom flat lines + O&P / tax opt-in (J-021)
     ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
+    ['#v2coverNote', 'review'],   // the note to the homeowner (2026-12-29)
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
     ['#v2lineView', 'review'],   // what the homeowner sees on each line (2026-12-29)
     ['.v2-total-card', 'review'],
@@ -731,7 +732,7 @@
       '#estV2Modal .v3-stepper { display:contents; }',
       '#estV2Modal .v3-toggle { background:transparent; border:1px solid var(--br,#2a2f35); color:var(--t,#e8eaf0); border-radius:6px; min-height:44px; padding:0 14px; font:inherit; font-weight:700; font-size:13px; cursor:pointer; margin-left:auto; }',
       '#estV2Modal.v3-on .v2-mstep-bar, #estV2Modal.v3-on .v2-section { display:none !important; }',
-      '#estV2Modal.v3-on .v2-body { display:block !important; overflow-y:auto !important; padding:12px 16px 24px !important; width:100%; max-width:560px; margin:0 auto; -webkit-overflow-scrolling:touch; }',
+      '#estV2Modal.v3-on .v2-body { display:block !important; background:var(--s,#111418); overflow-y:auto !important; padding:12px 16px 24px !important; width:100%; max-width:560px; margin:0 auto; -webkit-overflow-scrolling:touch; }',
       '#estV2Modal.v3-on .v2-pane { display:block !important; overflow:visible !important; padding:0 !important; border:0 !important; background:transparent !important; max-height:none !important; }',
       '#estV2Modal.v3-on .v2-section-content { display:block !important; max-height:none !important; opacity:1 !important; pointer-events:auto !important; overflow:visible !important; margin:0 !important; }',
       '#estV2Modal.v3-on .v2-section-content > :not(.v3-cur), #estV2Modal.v3-on .v3-extra > :not(.v3-cur) { display:none !important; }',

@@ -142,6 +142,7 @@ function fakeDeps(opts) {
   };
   const writes = [], sent = [], expired = [];
   const db = {
+    collection: (p) => ({ get: async () => { if (opts.jobs === null) throw new Error('unavailable'); return { docs: /\/jobs$/.test(p) ? (opts.jobs || []).map((j, i) => ({ id: j.id || 'j' + i, data: () => j })) : [] }; } }),
     doc(p) {
       return {
         get: async () => ({ exists: !!docs[p], data: () => docs[p] }),
@@ -155,7 +156,7 @@ function fakeDeps(opts) {
     now: () => 1765700000000, serverTimestamp: () => 'TS',
     SendGuard: { callerCanAccessLead: (d, l) => l.companyId === d.companyId, leadIsDoNotContact: (l) => l.doNotContact === true, plainTextToHtml: (s) => '<p>' + s + '</p>' },
     MessagingControls: { guardEmail: async (_db, msg) => ({ send: true, msg }), REFUSAL: {} },
-    KyLaw: { classifyLead: (l) => ({ kyInsurance: l.state === 'KY' && !!l.claimNumber }) },
+    KyLaw: require('../functions/ky-insurance-law'),
     isValidEmail: (e) => /@/.test(e),
     isPlatformTenant: () => opts.platform !== false,
     stripeKey: () => (opts.key === undefined ? 'sk_' + 'test_abc' : opts.key),

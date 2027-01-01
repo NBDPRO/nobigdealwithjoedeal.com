@@ -101,7 +101,8 @@
         '<a class="ph-viewer-full" target="_blank" rel="noopener">Open full size</a>' +
         '<button type="button" class="ph-viewer-close" aria-label="Close">✕</button>' +
       '</div>' +
-      '<div class="ph-viewer-stage"><img class="ph-viewer-img" alt=""></div>' +
+      '<div class="ph-viewer-stage"><p class="ph-viewer-wait" role="status">Loading photo…</p><p class="ph-viewer-bad">This photo isn’t available right now.</p></div>' +
+      '<p class="ph-viewer-cap" hidden></p>' +
       '<div class="ph-viewer-nav">' +
         '<button type="button" class="ph-viewer-prev" aria-label="Previous photo">‹</button>' +
         '<button type="button" class="ph-viewer-next" aria-label="Next photo">›</button>' +
@@ -125,6 +126,21 @@
     return dlg;
   }
   let _photoIdx = 0;
+  // One picture under one counter (J-135 A18, 2026-12-30: the last photo stayed up under the next one's number, and
+  // the first opened on black). The old picture goes at once; the new one shows when it, and not a later one, is in.
+  function _photoLoad(dlg, href, alt) {
+    const stage = dlg.querySelector('.ph-viewer-stage');
+    const old = stage.querySelector('.ph-viewer-img');
+    const img = document.createElement('img');
+    img.className = 'ph-viewer-img';
+    img.alt = alt;
+    const say = function (state) { if (img.parentNode === stage) stage.setAttribute('data-photo', state); };
+    img.addEventListener('load', function () { say('shown'); });
+    img.addEventListener('error', function () { say('failed'); });
+    if (old) old.replaceWith(img); else stage.insertBefore(img, stage.firstChild);
+    stage.setAttribute('data-photo', 'loading');
+    img.src = href;
+  }
   function _photoTiles() { return Array.prototype.slice.call(document.querySelectorAll('#portalPhotoGrid .ph-tile')); }
   function _photoShow(i) {
     const tiles = _photoTiles();
@@ -132,11 +148,13 @@
     _photoIdx = (i + tiles.length) % tiles.length;
     const t = tiles[_photoIdx];
     const dlg = _photoViewer();
-    const img = dlg.querySelector('.ph-viewer-img');
-    img.src = t.getAttribute('href');
-    img.alt = t.getAttribute('aria-label') || 'Project photo';
+    _photoLoad(dlg, t.getAttribute('href'), t.getAttribute('aria-label') || 'Project photo');
+    [1, -1].forEach(function (d) { if (tiles.length > 1) new Image().src = tiles[(_photoIdx + d + tiles.length) % tiles.length].getAttribute('href'); });
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
-    dlg.querySelector('.ph-viewer-count').textContent = (_photoIdx + 1) + ' of ' + tiles.length;
+    dlg.querySelector('.ph-viewer-count').textContent = t.dataset.n ? 'Photo ' + t.dataset.n : (_photoIdx + 1) + ' of ' + tiles.length;
+    // The words that go with a shared photo, the same as on its reports (flag photoNumbers).
+    const cap = dlg.querySelector('.ph-viewer-cap');
+    cap.textContent = t.dataset.cap || ''; cap.hidden = !t.dataset.cap;
     const many = tiles.length > 1;
     dlg.querySelector('.ph-viewer-prev').hidden = !many;
     dlg.querySelector('.ph-viewer-next').hidden = !many;
@@ -279,7 +297,8 @@
 
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
-    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
+    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>'
+      : o && o.priceText ? '<div class="big-num">' + esc(o.priceText) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
         '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
@@ -558,13 +577,14 @@
     return events.length ? events : null;
   }
 
-  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy on a signed
-  // link. One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
+  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy at an
+  // address of ours (functions/portal-files.js). One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
   function _clipsHtml(clips) {
-    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && /^https:\/\//.test(c.url || ''));
+    const ours = (u) => /^\/portal-file\/[\w/-]+$/.test(u || '');
+    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && ours(c.url));
     if (!list.length) return '';
     return '<div class="card" id="portalClipCard"><div class="card-label">Project Videos</div><div class="card-title">' + list.length + ' video' + (list.length === 1 ? '' : 's') + ' from your project</div>' +
-      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (/^https:\/\//.test(c.posterUrl || '') ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
+      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (ours(c.posterUrl) ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
         esc((c.atMs ? new Date(c.atMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. ' : '') + 'This video has no sound.') + '</figcaption></figure>').join('') + '</div>';
   }
   function _dropGoneClips(view) {
@@ -610,29 +630,17 @@
     }, 8000);
   }
 
-  // Tiny "🟢 Live" indicator pinned to the page corner so the homeowner
+  // Tiny "🟢 Live" indicator beside the company name so the homeowner
   // sees this is current data, not a snapshot. Gently pulses when a
   // poll fires so they get visual confirmation the page is alive.
-  //
-  // Phone audit (2026-09-25): it is a label, not a control, but it was
-  // pointer-events:auto at z-index 9998 — so on a phone, whatever scrolled
-  // under the bottom-right corner (the right end of "Choose a photo", the
-  // warranty box, Send) ignored taps there, and it sat undimmed ON TOP of
-  // the document viewer (.doc-modal-overlay was z-index 1000). Now taps pass
-  // through it, and it sits on the rep side's z ladder (dashboard-app.css):
-  // --z-fab, "floating — always UNDER overlays", with the viewer at
-  // --z-overlay and the update banner at --z-toast. That stylesheet is not
-  // loaded here, so the fallbacks carry the same numbers.
+  // It floated in the page corner until 2026-12-30 (J-135 A21): whatever it
+  // floats over, it covers. In the header it covers nothing.
   function _showLivePill() {
     if (document.getElementById('livePill')) return;
     const pill = document.createElement('div');
     pill.id = 'livePill';
-    // On a phone it floats over the cards' text, so it says "Live" and steps back
-    // (portal.html .live-quiet).
-    setTimeout(() => pill.classList.add('live-quiet'), 4000);
-    pill.style.cssText = 'position:fixed;bottom:calc(14px + var(--jump-bottom, 0px));right:14px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:6px 10px;border-radius:999px;font-weight:500;letter-spacing:.04em;backdrop-filter:blur(6px);z-index:var(--z-fab, 9900);pointer-events:none;display:flex;align-items:center;gap:6px;';
     pill.innerHTML = '<span id="livePillDot" style="width:6px;height:6px;border-radius:50%;background:#2ecc8a;display:inline-block;transition:transform .2s;"></span><span>Live</span>';
-    document.body.appendChild(pill);
+    (document.querySelector('#heroWrap .hero-mark') || document.body).appendChild(pill);
   }
   function _pulseLivePill() {
     const dot = document.getElementById('livePillDot');
@@ -640,6 +648,26 @@
     dot.style.transform = 'scale(1.8)';
     setTimeout(() => { dot.style.transform = 'scale(1)'; }, 220);
   }
+
+  // ─── The booking calendar's height ───
+  // Cal.com's page tells the frame around it how tall it is (its own embed script listens for the same message).
+  // Nothing listened here, so a 1,445px calendar sat in a 680px frame, cut off in the middle of the month
+  // (J-135 A17, 2026-12-30). Kept for the next live refresh, which draws the frame again.
+  let _calHeight = 0;
+  function _fitCalendar() {
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    if (f && _calHeight) f.style.height = _calHeight + 'px';
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://cal.com' && e.origin !== 'https://app.cal.com') return;
+    const f = document.querySelector('.cal-embed[data-embed="booking"]');
+    const d = e.data;
+    if (!f || e.source !== f.contentWindow || !d || d.originator !== 'CAL' || d.type !== '__dimensionChanged') return;
+    const h = Math.ceil(Number(d.data && d.data.iframeHeight));
+    if (!(h > 0)) return;
+    _calHeight = Math.min(2600, Math.max(560, h));
+    _fitCalendar();
+  });
 
   // ─── Poll loop ──────────────────────────────────────────────────
   function _startLivePolling() {
@@ -833,7 +861,7 @@
     const late = ['walkthrough', 'payment', 'warranty', 'review'].indexOf(p.currentKey) !== -1;
     return late
       ? { label: 'Send Us a Photo', title: 'Send us a photo', text: 'Anything you want us to see? Add a photo here and your rep gets it.' }
-      : { label: 'Show Us What You See', title: 'Upload a photo', text: 'Spotted damage? Mid-job concern? Snap a photo — your rep gets it in seconds.' };
+      : { label: 'Show Us What You See', title: 'Upload a photo', text: 'Something you want us to look at? Take a photo and your rep gets it.' };
   }
 
   // ─── The install date ───────────────────────────────────────────
@@ -1501,6 +1529,9 @@
                 ? '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is confirming the signed price.</div>'
                 : hasTotal
                   ? '<div class="kv-key">Total</div><div class="big-num">' + esc(fmtMoney(e.grandTotal)) + '</div>'
+                  // Two options and no pick yet: both prices, never one of them as a total.
+                  : e.priceText
+                  ? '<div class="kv-key">Your options</div><div class="big-num">' + esc(e.priceText) + '</div>'
                   : '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is still putting the numbers together.</div>') +
               (e.tierName ? '<div class="kv-val" style="margin-top:6px;color:var(--muted);">' + esc(e.tierName) + '</div>' : '') +
               // Payment terms (2026-09-25): the deposit rule's own sentence,
@@ -1529,7 +1560,7 @@
               (e.id
                 ? '<div style="margin-top:12px;">' +
                     '<a class="btn" href="' + esc(_estimateScopeHref(e.id)) + '"'
-                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
+                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">' + (e.priceText ? 'See your options →' : 'See what\'s included →') + '</a>' +
                   '</div>'
                 : '') +
             '</div>' +
@@ -1794,7 +1825,8 @@
       }
 
       // Anything else this rep offers, as plain links under the embed.
-      const others = primary ? bookOpts.filter((o) => o.url !== primary.url) : [];
+      // The adjuster meeting is for an insurance job (J-135 A20: a gutter customer's "Meeting at Your Home" was one).
+      const others = primary ? bookOpts.filter((o) => o.url !== primary.url && (o.kind !== 'adjuster' || offer.insurance === true)) : [];
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
@@ -1828,7 +1860,9 @@
     const photos = Array.isArray(view.photos) ? view.photos : [];
     if (photos.length) {
       const phaseOrder = { 'Before': 0, 'During': 1, 'After': 2 };
-      const sorted = photos.slice().sort(function (a, b) {
+      // Shared numbers (flag photoNumbers): the server sends the photos in number order, and that order stays.
+      const numbered = photos.some(function (p) { return p.n; });
+      const sorted = numbered ? photos : photos.slice().sort(function (a, b) {
         const pa = phaseOrder[a.phase] != null ? phaseOrder[a.phase] : 1;
         const pb = phaseOrder[b.phase] != null ? phaseOrder[b.phase] : 1;
         return pa - pb;
@@ -1841,8 +1875,12 @@
       // Phase counts for tab labels. (Location chips were removed — the server
       // redacts photo `location` from the homeowner payload, so the chips never
       // had data and the location filter was dead code.)
-      const phaseCount = { all: sorted.length, Before: 0, During: 0, After: 0 };
-      sorted.forEach(function (p) {
+      // Two jobs with shared photos (photoJobs, by name): one job's photos at a time, because each job counts from 1.
+      const jobs = Array.isArray(view.photoJobs) ? view.photoJobs : [];
+      const jobOn = jobs.length && (window._portalPhotoFilter || {}).job < jobs.length ? window._portalPhotoFilter.job : 0;
+      const shown = jobs.length ? sorted.filter(function (p) { return p.j === jobOn; }) : sorted;
+      const phaseCount = { all: shown.length, Before: 0, During: 0, After: 0 };
+      shown.forEach(function (p) {
         if (p.phase === 'Before' || p.phase === 'During' || p.phase === 'After') {
           phaseCount[p.phase]++;
         }
@@ -1850,8 +1888,9 @@
       // The tab the customer is on outlives a live refresh.
       const was = (window._portalPhotoFilter || {}).phase;
       const phaseOn = phaseCount[was] > 0 ? was : 'all';
-      window._portalPhotoFilter = { phase: phaseOn };
-      const phaseTabs = ['all', 'Before', 'During', 'After']
+      window._portalPhotoFilter = { phase: phaseOn, job: jobs.length ? jobOn : null };
+      const jobTabs = jobs.map(function (t, i) { return '<button class="ph-tab" data-job="' + i + '"' + (i === jobOn ? ' aria-pressed="true"' : '') + '>' + esc(t) + '</button>'; }).join('');
+      const phaseTabs = jobs.length ? '' : ['all', 'Before', 'During', 'After']
         .filter(function (k) { return phaseCount[k] > 0; })
         .map(function (k) {
           const label = k === 'all' ? 'All' : k;
@@ -1862,8 +1901,10 @@
 
       parts.push(
         '<div class="card" id="portalPhotoCard" data-jump="photos">' +
-          '<div class="card-label">Project Photos</div>' +
-          '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' from your project</div>' +
+          '<div class="card-label">' + (numbered ? 'Selected project photos' : 'Project Photos') + '</div>' +
+          '<div class="card-title" id="portalPhotoCount">' + shown.length + ' photo' + (shown.length === 1 ? '' : 's') + (numbered ? '' : ' from your project') + '</div>' +
+          (numbered ? '<p class="ph-say">Ask us about any photo by its number.</p>' : '') +
+          (jobTabs ? '<div class="ph-tabs" id="portalJobTabs">' + jobTabs + '</div>' : '') +
           (phaseTabs ? '<div class="ph-tabs" role="tablist" id="portalPhaseTabs">' + phaseTabs + '</div>' : '') +
           '<div class="ph-grid" id="portalPhotoGrid"></div>' +
           '<button type="button" class="btn btn-ghost ph-more" id="portalPhotoMore" hidden></button>' +
@@ -2239,6 +2280,7 @@
     const inUse = _cardsInUse();
     const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
     if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
+    _fitCalendar();
 
     // Each card's label is a heading a screen reader can jump to (the page had
     // only its h1).
@@ -2542,8 +2584,10 @@
       // Audit batch 7: data-photo-id powers the photo_view event emission
       // via the delegated grid click handler below. Server validates token
       // → leadId binding, so a tampered photoId can't leak across leads.
-      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
-               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(p.caption || p.phase || '') + '">' +
+      const what = (p.n ? 'Photo ' + p.n + (p.caption ? ': ' + p.caption : '') : p.caption || p.phase || '');
+      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '"' + (p.n ? ' data-n="' + esc(p.n) + '"' + (p.caption ? ' data-cap="' + esc(p.caption) + '"' : '') : '') + ' aria-label="' + esc(what || 'Project photo') + '">' +
+               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(what) + '">' +
+               (p.n ? '<span class="ph-n" aria-hidden="true">' + esc(p.n) + '</span>' : '') +
              '</a>';
     }
 
@@ -2569,6 +2613,7 @@
     function renderFiltered() {
       const f = window._portalPhotoFilter || { phase: 'all' };
       const filtered = window._portalPhotos.filter(function (p) {
+        if (f.job != null && p.j !== f.job) return false;
         if (f.phase !== 'all' && p.phase !== f.phase) return false;
         return true;
       });
@@ -2587,6 +2632,20 @@
     }
     // Initial render — show all photos before any filter is tapped.
     renderFiltered();
+
+    const jobTabs = document.getElementById('portalJobTabs');
+    if (jobTabs) {
+      jobTabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('.ph-tab');
+        if (!btn) return;
+        Array.from(jobTabs.querySelectorAll('.ph-tab')).forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+        window._portalPhotoFilter = { phase: 'all', job: Number(btn.dataset.job) };
+        const n = window._portalPhotos.filter(function (p) { return p.j === window._portalPhotoFilter.job; }).length;
+        document.getElementById('portalPhotoCount').textContent = n + ' photo' + (n === 1 ? '' : 's');
+        _photosAll = false;
+        renderFiltered();
+      });
+    }
 
     const tabs = document.getElementById('portalPhaseTabs');
     if (tabs) {

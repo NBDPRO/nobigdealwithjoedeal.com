@@ -29,6 +29,7 @@
 // canonical reader (customer-estimate-rows.js, loaded on this page) with a
 // fallback that mirrors its numFrom so a missing script degrades to the same
 // answer rather than to zero.
+const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e);   // "$9,000 or $1,200" while it waits for a pick
 function _estVal(e) {
   const api = window.NBDCustomerEstimateRows;
   if (api && typeof api.estimateValue === 'function') return api.estimateValue(e);
@@ -54,6 +55,14 @@ function _isLoggedEstimate(e) {
   if (Number(e.raw) > 0 || Number(e.sq) > 0) return false;
   return Number(e.amount) > 0;
 }
+
+// A real estimate in the old format: everything viewEstimate would put in the Classic builder.
+function _isOldFormat(e) { return !!e && e.builder !== 'v2' && e.estimateVersion !== 'v2' && !_isLoggedEstimate(e); }
+// Open to read and print only (flag oldEstimatesReadOnly, 2026-12-29, js/old-estimate-view.js).
+function _oldEstimateLocked(e) {
+  return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('oldEstimatesReadOnly')) && _isOldFormat(e);
+}
+window._oldEstimateLocked = _oldEstimateLocked;
 
 // Dashboard "Latest Estimates" panel (#recentEsts, lives in view-dash).
 function _renderRecentEstimates(ests, esc) {
@@ -231,10 +240,11 @@ function renderEstimatesList(ests) {
               + '<span class="est-date">' + esc(formatDate(e.createdAt || e.updatedAt)) + '</span>'
             + '</div>'
           + '</div>'
-          + '<div class="est-card-total">$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>'
+          + '<div class="est-card-total">' + esc(_pickPrices(e) || '$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 })) + '</div>'
         + '</div>'
         + '<div class="est-card-actions">'
-          + '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>'
+          + (_oldEstimateLocked(e) ? '<button class="est-act-btn" data-act="open" title="Open to read or print">Open</button>'
+            : '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>')
           + '<button class="est-act-btn" data-act="duplicate" title="Duplicate this estimate">⎘ Duplicate</button>'
           + '<button class="est-act-btn" data-act="rename" title="Rename estimate">✏ Rename</button>'
           + '<button class="est-act-btn" data-act="assign" title="Assign to customer">👤 Assign</button>'
@@ -547,6 +557,17 @@ function viewEstimate(id) {
   // guard lives here, not at each caller.
   if (_isLoggedEstimate(est)) {
     _openLoggedEstimateEditor(est);
+    return;
+  }
+
+  // Never the Classic builder with the flag on, not even while the reader is still on its way.
+  if (_oldEstimateLocked(est)) {
+    const read = () => {
+      if (window.NBDOldEstimate) window.NBDOldEstimate.show(est, _estVal(est));
+      else showToast('That estimate could not be opened. Check the connection and try again.', 'error');
+    };
+    if (window.NBDOldEstimate || !window.ScriptLoader) read();
+    else window.ScriptLoader.loadBundle('estimates').then(() => window.ScriptLoader.load('js/old-estimate-view.js?v=1')).then(read);
     return;
   }
 
@@ -1141,6 +1162,8 @@ function openCardDetailModal(leadId, jobId) {
   // fetched for (storm-integration.js) — drop it when a different card opens.
   const _stormWind = document.getElementById('cdStormWind');
   if (_stormWind && _stormWind.getAttribute('data-lead-id') !== leadId) _stormWind.remove();
+  const _stormFema = document.getElementById('cdStormFema'); // same rule: it belongs to the card it was read for
+  if (_stormFema && _stormFema.getAttribute('data-lead-id') !== leadId) _stormFema.remove();
 
   // Populate modal
   document.getElementById('cardDetailName').textContent =
@@ -1601,7 +1624,7 @@ function openMobileJobDetail(leadId) {
         '<button type="button" class="m-jd-act-item" data-action="call" data-fn="_mJdOpenEstimate" data-arg="' + esc(e.id) + '">'
         + '<span class="m-jd-act-item-ico">📄</span>'
         + '<span class="m-jd-act-item-body">'
-        +   '<span class="m-jd-act-item-t">Estimate' + (amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
+        +   '<span class="m-jd-act-item-t">Estimate' + (_pickPrices(e) ? ' · ' + esc(_pickPrices(e)) : amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
         + (sub ? '<span class="m-jd-act-item-s">' + sub + '</span>' : '')
         + '</span><span class="m-jd-act-item-chev">›</span></button>' });
     });

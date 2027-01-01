@@ -161,6 +161,8 @@
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
+    // A full gutter job is one priced line (gutter-sub-plus.js, J-133): its parts sit under it at no price.
+    const gutterJob = (est.rows || []).some(function (r) { return r && /^JT GUTTER-JOB/.test(String(r.code || '')); });
     let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
@@ -205,12 +207,14 @@
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
+        // A gutter job's price and its small-job minimum were set as whole prices: they print to the cent.
+        _set: /^JT GUTTER-(JOB|MIN)/.test(String(row.code || '')) && row.fixedRetail != null && numFrom(row.qty) === 1 ? Number(row.fixedRetail) : null,
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0 || (gutterJob && row.fixedRetail === 0))
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
-    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
+    if (gutterJob || rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
     // A line saved at quantity 0 with no price is not work included: it used to
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
@@ -224,9 +228,16 @@
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      let take = rows.filter(function (r) { return !r._face; });
-      if (!take.length) take = rows;
-      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      let left = Math.round(ohp * 100);
+      const set = rows.filter(function (r) { return r._set != null; });
+      set.forEach(function (r) {
+        left -= Math.round(r._set * 100) - Math.round(r.total * 100);
+        r.total = round2(r._set);
+        r.rate = '$' + r.total.toFixed(2);
+      });
+      let take = rows.filter(function (r) { return !r._face && r._set == null; });
+      if (!take.length && !set.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), left);
       take.forEach(function (r, i) {
         r.total = spread[i] / 100;
         if (r._retail) {
@@ -251,7 +262,7 @@
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._set;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
@@ -479,6 +490,25 @@
     const n = numFrom(v);
     return isFinite(n) ? n : 0;
   }
+
+  /** Cents as dollars: "$1,200", "$1,200.50", "-$40". */
+  const usd = (c) => (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+  /**
+   * A quote with two options (two-option-logic.js, which holds the rules; J-135, 2026-12-30), for the lists.
+   * Not picked yet it has no price of its own, so a list says "$9,000 or $1,200" where the total goes.
+   * -> { open, prices } or { open, prices: '', name } once picked; null for every other estimate.
+   */
+  function pickState(est) {
+    const t = est?.type === 'quick_quote' && est.quickQuote?.twoOptions;
+    if (!Array.isArray(t?.options) || t.options.length !== 2) return null;
+    const p = t.picked;
+    if (p?.id === 'a' || p?.id === 'b') return { open: false, prices: '', name: p.name };
+    return { open: true, prices: t.options.map((o) => usd(o?.cents || 0)).join(' or ') };
+  }
+
+  /** "$9,000 or $1,200" while a quote waits for a pick; '' for every other estimate. */
+  const openPrices = (est) => (pickState(est) || {}).prices || '';
 
   function estimateName(est) {
     if (!est) return 'Estimate';
@@ -1088,7 +1118,6 @@
   /** What the rep reads about the change orders on a bill ('' = none logged). Never printed for the customer. */
   function changeOrderNote(plan, o) {
     const p = plan || {};
-    const usd = function (c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
     const out = (p.left || []).map(function (c) { return 'Change order "' + c.label + '" (' + usd(c.cents) + ') is not included: ' + CHANGE_ORDER_LEFT[c.why] + '.'; });
     if (o && o.taxed && (p.bill || []).length) out.push('Change orders are billed at the amount you typed, with no sales tax added.');
     return out.join(' ');
@@ -1112,6 +1141,7 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    pickState, openPrices,
     isJunkEstimate: isJunkEstimate,
     partitionEstimates: partitionEstimates,
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,

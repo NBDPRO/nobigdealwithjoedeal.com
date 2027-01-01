@@ -3,6 +3,8 @@
  * card itself is the shared .modal-bg > .modal (a bottom sheet on phones).
  */
 .qq-modal { max-width: 760px; }
+/* a class that sets display beats the browser's own [hidden] rule */
+.qq-modal [hidden] { display: none !important; }
 .qq-body { display: flex; flex-direction: column; gap: 12px; }
 .qq-h { margin-top: 8px; }
 
@@ -25,6 +27,13 @@
 .qq-tax input[type="checkbox"] { width: 20px; height: 20px; }
 .qq-pct { width: 88px; }
 .qq-check { cursor: pointer; }
+
+/* Two options (two-option-editor.js) */
+.qq-kind { display: flex; flex-wrap: wrap; gap: 8px; }
+.qq-kind .btn { min-height: 44px; }
+.qq-kind .btn[aria-pressed="true"] { border-color: var(--orange); font-weight: 700; }
+.qq-two, .qq-opt { display: flex; flex-direction: column; gap: 10px; }
+.qq-two > .ui-btn-quiet { align-self: flex-start; min-height: 44px; }
 
 .qq-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .qq-field { display: flex; flex-direction: column; gap: 4px; }

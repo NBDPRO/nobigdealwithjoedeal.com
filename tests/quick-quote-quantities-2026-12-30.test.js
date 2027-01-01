@@ -20,6 +20,7 @@ const ok = t.ok;
 const QQ = require(path.join(ROOT, 'docs/pro/js/quick-quote-logic.js'));
 const PDF = require(path.join(ROOT, 'docs/pro/js/customer-estimate-pdf.js'));
 const CR = require(path.join(ROOT, 'docs/pro/js/customer-estimate-rows.js'));
+const LAW = require(path.join(ROOT, 'docs/pro/js/ky-insurance-law.js'));
 const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js'));
 const LEAD = { firstName: 'Pat', lastName: 'Sample', address: '100 Example Street, Dayton, OH 45402', customerId: 'NBD-0000' };
 // The test quote: $6,600.00. Unit prices are odd on purpose, so none can be mistaken for a total.
@@ -30,7 +31,7 @@ const model = (over) => QQ.buildModel(Object.assign({ lines: LINES, lead: LEAD, 
 const saved = (over) => JSON.parse(JSON.stringify(Object.assign({ id: 'abc123def456' }, QQ.toEstimateRecord(model(over)))));
 const draw = (est) => {
   const pdf = new jsPDF('p', 'mm', 'letter');
-  PDF.draw(pdf, est, { lead: LEAD, brand: { legalName: 'No Big Deal Home Solutions', entityName: 'No Big Deal Solutions LLC' }, rows: CR, quickQuote: QQ });
+  PDF.draw(pdf, est, { lead: LEAD, brand: { legalName: 'No Big Deal Home Solutions', entityName: 'No Big Deal Solutions LLC' }, rows: CR, quickQuote: QQ, jurisdiction: LAW, jobs: [] });
   return [...Buffer.from(pdf.output('arraybuffer')).toString('latin1').matchAll(/([\d.]+) ([\d.]+) Td\s*\n?\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[3].replace(/\\([()\\])/g, '$1'));
 };
 const text = (html) => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');

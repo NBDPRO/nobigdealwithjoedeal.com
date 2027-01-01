@@ -974,9 +974,11 @@ async function loadCustomerData(id) {
       // Audit CC: String() coerces non-string firstName before .trim().
       const custName = String(lead.firstName || '').trim();
       const suggested = window.NBDBooking.suggest(lead);
-      const initialKind = bookingOptions.some((o) => o.kind === suggested)
-        ? suggested
-        : bookingOptions[0].kind;
+      const offers = (k) => bookingOptions.some((o) => o.kind === k);
+      // The visit picked for this job last time wins (J-135 A14); the customer's page offers the same one.
+      const pickedKind = window.NBDBooking.picked(lead);
+      const initialKind = offers(pickedKind) ? pickedKind
+        : (offers(suggested) ? suggested : bookingOptions[0].kind);
 
       const smsBtn = document.getElementById('smsBookingLink');
       const smsLabel = document.getElementById('smsBookingLabel');
@@ -1036,7 +1038,7 @@ async function loadCustomerData(id) {
         });
         kindSel.style.display = '';
         // CSP: script-src-attr 'none' — listener, never an on* attribute.
-        kindSel.addEventListener('change', () => applyBookingKind(kindSel.value));
+        window.NBDBooking.keep(kindSel, () => window._currentLead || lead, window._customerId, applyBookingKind);
       }
 
       applyBookingKind(initialKind);
@@ -1822,6 +1824,8 @@ function renderCustomerPhotoStrip() {
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
          // Sent in through a crew photo link (functions/crew-photo-link.js).
          + (photo.source === 'crew_link' ? '<span class="crew-tag" title="From the crew' + (photo.crewName ? ': ' + esc(photo.crewName) : '') + '">Crew</span>' : '')
+         // Filed by a crew login (functions/crew-login.js): who took it.
+         + (photo.source === 'crew_login' ? '<span class="crew-by">' + esc(photo.crewName || 'Crew') + '</span>' : '')
          + '</div>';
   }
   html += '</div>';
@@ -2100,6 +2104,10 @@ async function setPrimaryEstimate(estId) {
   // deal. customer-estimate-rows.js is loaded on customer.html; the inline
   // fallback mirrors its ladder so a missing script can't resurrect the $0 write.
   const _rowsApi = window.NBDCustomerEstimateRows || {};
+  if (_rowsApi.pickState?.(est)?.open) {   // no price to make the job value until they pick
+    if (typeof showToast === 'function') showToast('This quote is waiting on the customer\u2019s pick. It becomes the primary estimate when they pick.', 'info');
+    return;
+  }
   const newVal = typeof _rowsApi.estimateValue === 'function'
     ? _rowsApi.estimateValue(est)
     : Number(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount) || 0;
@@ -2289,6 +2297,7 @@ async function loadEstimates(leadId) {
       const dateStr = _ed ? new Date(_ed[0], _ed[1] - 1, _ed[2]).toLocaleDateString()
         : (est.createdAt?.toDate ? est.createdAt.toDate().toLocaleDateString() : '—');
       const isPrimary = primaryId && String(est.id) === String(primaryId);
+      const pickInfo = window.NBDCustomerEstimateRows?.pickState?.(est) || null;   // a quote with two options
       const primaryControl = isPrimary
         ? '<span class="nbd-est-primary-badge cbx-primary-badge">★ Primary</span>'
         : `<button class="nbd-est-primary cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Make this the lead&#39;s primary estimate">☆ Make primary</button>`;
@@ -2296,7 +2305,7 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.open ? 'Waiting on their pick' : 'Picked: ' + (pickInfo.name || '')) : ''}</div>
             ${(() => {
               // The valid-through date prints once (J-006 SWP-018): the record
               // flags line under the date shows it, with "(expired)" when past,
@@ -2307,7 +2316,7 @@ async function loadEstimates(leadId) {
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
-            <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
+            <div class="estimate-amount cbx-amount">${pickInfo && pickInfo.open ? esc(pickInfo.prices) : est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
             <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
             <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
@@ -2410,7 +2419,9 @@ window.shareEstimateViewLink = async function(estId) {
   // not-yet-sent estimate asks first, and one with no price is refused.
   const _shEst = (window._customerEstimates || []).find((e) => e && String(e.id) === String(estId)) || null;
   if (_shEst && !_estimateAlreadyOut(_shEst)) {
-    if (!(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
+    // A quote with two options has no total until the customer picks one, on this very page (two-option-logic.js).
+    const _shTwo = _shEst.quickQuote && _shEst.quickQuote.twoOptions;
+    if (!(_shTwo && !_shTwo.picked) && !(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
       if (typeof showToast === 'function') showToast('This estimate has no price yet. Finish it before sharing it with the customer.', 'error');
       return;
     }
@@ -4425,6 +4436,8 @@ function _reportEstimatePrice(e) {
   const rows = window.NBDCustomerEstimateRows || {};
   const v = typeof rows.estimateValue === 'function' ? rows.estimateValue(e)
     : Number(e.grandTotal != null ? e.grandTotal : e.total != null ? e.total : e.amount) || 0;
+  const pick = typeof rows.pickState === 'function' ? rows.pickState(e) : null;
+  if (pick && pick.open) return pick.prices;
   if (!(v > 0)) return 'Draft';
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 }

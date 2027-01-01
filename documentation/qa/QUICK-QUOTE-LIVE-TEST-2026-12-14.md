@@ -280,10 +280,10 @@ actual cost, so the fee is now the lower of the two. Switched off: flag
   before the switch or a rate change stops working if its fee is no longer right.
 - **Unchanged.** No fee on debit or prepaid cards, no link on a Kentucky insurance job.
 
-**Still says a flat 3% elsewhere (not changed here):** the invoice sentence in
-`card-fee.js` `disclosureLine` ("Credit cards carry a 3% fee", behind `docCardFeeV1`)
-and the "(3%)" beside the fee on a receipt line (`receiptFeeLine`, and `quoteLine` in
-#3546), which would read 3% even when the cap made it less.
+**Invoices and receipts say the same (same day, its own draft).** With the switch on,
+the invoice sentence in `card-fee.js` `disclosureLine` gives the capped rule and the
+fee line on the invoice and receipt (`receiptFeeLine`) gives the amount alone. NBD's papers
+only. `quoteLine` in #3546 still prints 3% and needs the same change there.
 
 **Before it is switched on** (Lincoln's check, same day):
 
@@ -295,3 +295,35 @@ and the "(3%)" beside the fee on a receipt line (`receiptFeeLine`, and `quoteLin
   days, per Lincoln; no record that it was given), and ask Stripe which field the fee
   belongs in: this sends it as an ordinary line item.
 - Run the test-card steps above, then Apple Pay, Google Pay and a card of unknown type.
+
+## Card links on Ohio jobs over $25,000 (Joe 2026-12-30)
+
+- **The rule.** On an Ohio job over $25,000 a card link carries no more than 10% of the
+  price (ORC 4722.04, `paymentLinkPlan` in both copies of `quick-quote-logic.js`). So the
+  deposit link works and the full-price links are refused, cash or insurance.
+- **An open option counts.** At $24,000 with a $1,000.01 option the job could be over
+  $25,000, so its $12,000.00 deposit link is refused too. To make a link, put the option
+  in the price or take it off the quote.
+- **No clear state, no link.** Over $25,000, a job with no readable state gets no link. The
+  same goes for one whose address, state and ZIP disagree about Ohio.
+- **Where it holds.** Listing the choices, making a link, sending it, and paying through
+  a link made earlier. A Stripe page opened before the change can stay open for an hour.
+- **Unchanged.** The printed terms, other states, and every job at $25,000.00 or less.
+- **For the attorney.** Whether the card fee counts toward the 10%, and whether an Ohio
+  insurance job may take a card payment before work at all. The fee is on top today.
+
+## Payment terms when the address disagrees (Joe 2026-12-30)
+
+- **The gap.** An address that says Ohio beside a state or ZIP that says Kentucky is read as
+  Kentucky, so a quote over $25,000 printed a 50% deposit on what may be an Ohio job.
+- **Now.** Over $25,000 (tax and open options included), when the address, state and ZIP
+  disagree about Ohio, the quote prints no payment terms and no card fee line on the PDF, the
+  email or the customer page. The rep sees why in the editor, on the send screen and in Quick
+  Proposal. The quote can still be sent. The terms come back once the record is corrected.
+- **Unchanged.** A possible Kentucky insurance job keeps "Nothing is due at signing", which is
+  inside both states' rules.
+- **No state at all** (Joe, same evening): the same rule. No terms print until the address has
+  a state or a ZIP, and the rep is told. A state spelled out in full ("Ohio") counts.
+- **Not covered: every other paper.** Estimates, Job Templates, the contract, package prices,
+  the deal page and deposit invoices all ask `deposit-rule.js`. With a mixed address it gives
+  50% over $25,000 and says nothing; with no state it gives 50% and warns the rep.

@@ -72,13 +72,16 @@ function tradesOfEstimate(est) {
   return tradesInText([e.title, e.name, e.templateName, e.jobType, e.scope].filter((x) => typeof x === 'string').join(' '));
 }
 
-/** The job's trades: what the CRM says, else its estimate, else its own words. [] = cannot tell. */
+const VISIT_TRADE = Object.freeze({ inspection: 'roofing', lexington: 'roofing', gutters: 'gutters', interior: 'interior' });
+/** The job's trades: what the CRM says, else its estimate, else the visit picked for it, else its own words. [] = cannot tell. */
 function tradesOfJob(lead, estimate) {
   const l = lead || {};
   const own = normalizeTrades(l.trades);
   if (own.length) return own;
   const est = estimate ? tradesOfEstimate(estimate) : [];
   if (est.length) return est;
+  // The visit the rep picked says it too, when nothing else on file does (J-135 A14).
+  if (VISIT_TRADE[l.bookingKind]) return [VISIT_TRADE[l.bookingKind]];
   return tradesInText([l.title, l.serviceType, l.service, l.subType, l.damageType].filter((x) => typeof x === 'string').join(' '));
 }
 
