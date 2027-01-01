@@ -1596,6 +1596,17 @@
   }
 
   function resolveSelection(selection, opts) {
+    const res = _resolve(selection, opts);
+    if (!opts || !('addr' in opts) || opts.holdTax || !res.totals || !taxWaits(res.totals, opts)) return res;
+    return resolveSelection(selection, Object.assign({}, opts, { holdTax: res.totals.taxRate }));
+  }
+  // Over $25,000 with no clear state, the sales tax waits for the address (deposit-rule.js taxWaits, 2026-12-31).
+  // Then opts.holdTax carries the rate it would have been, and everything is priced with no tax.
+  function taxWaits(t, opts) {
+    const R = (typeof window !== 'undefined' && window.NBDDepositRule) || null;
+    return !!(R && R.taxWaits) && R.taxWaits({ total: t.grandTotal != null ? t.grandTotal : t.total, tax: t.tax, address: (opts && opts.addr) || '', lead: _templateLead(opts) });
+  }
+  function _resolve(selection, opts) {
     opts = opts || {};
     const picks = normalizeSelection(selection), repairs = repairPlan(picks, opts);
     const sel = repairs ? repairs.picks : picks;
@@ -1908,7 +1919,7 @@
     // Sales tax off (2026-12-14, J-021): the Job Templates screen sends
     // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
     // no tax line by default. Any other caller (no taxOn) prices as before.
-    if (opts.taxOn === false) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
+    if (opts.taxOn === false || opts.holdTax) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
     const ratesNote = settingsRatesNote(settings);
 
     let totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
@@ -1953,7 +1964,8 @@
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
       // The tax choice travels to the saved estimate, so reopening it in the
       // V2 builder prices with the same choice (true / false / null = default).
-      taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
+      taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null),
+      ...(opts.holdTax ? { taxToConfirm: true, heldTaxRate: opts.holdTax } : {})
     };
   }
 
@@ -1999,6 +2011,7 @@
       deductible: meta.deductible,
       // Kentucky hold (2026-09-27): the job's address decides.
       address: meta.addr || '',
+      taxToConfirm: meta.taxToConfirm === true,
       overrideAmount: (meta.deposit != null && meta.deposit !== '') ? meta.deposit : undefined
     };
     // The lead (2026-10-03): its claim number / carrier / jobType make a
@@ -2052,7 +2065,8 @@
       && warrantyParts.some(p => p && p.kind === 'siding');
     const pkg = String(meta.warrantyPackage || '').toLowerCase();
     const warrantyPackage = hasSiding ? (WARRANTY_PACKAGES.indexOf(pkg) !== -1 ? pkg : 'standard') : null;
-    const dep = depositStamp(est.total, est.mode || 'cash', meta);
+    const held = resolved.taxToConfirm === true ? { taxToConfirm: true } : null;
+    const dep = depositStamp(est.total, est.mode || 'cash', Object.assign({}, meta, held));
 
     return {
       // Identity
@@ -2158,6 +2172,7 @@
       // "Charge sales tax" as the rep left it (2026-12-14, J-021). V2 reads it
       // on reopen; without it V2 re-added county tax to a no-tax quote.
       ...((resolved.taxOn === true || resolved.taxOn === false) ? { taxOn: resolved.taxOn } : {}),
+      ...held,
       // B-8 retail-scope reconstruction inputs
       materialMarkupPct: num(est.materialMarkupPct),
       retailBeforeOHP:   num(est.retailBeforeOHP),
@@ -2418,7 +2433,7 @@
 
   async function createEstimate(selection, opts) {
     opts = opts || {};
-    const resolved = resolveSelection(selection, opts);
+    const resolved = resolveSelection(selection, opts), stampOpts = Object.assign({}, opts, { taxToConfirm: resolved.taxToConfirm === true });
     if (!resolved.totals) {
       throw new Error('[JobTemplates] resolve failed: ' + resolved.warnings.join('; '));
     }
@@ -2475,7 +2490,7 @@
       // Upgrades move grandTotal; the deposit follows it (2026-09-25) — a
       // $1,900 base with a $300 upgrade is a $2,200 job, not a no-deposit one.
       if (payload && payload.grandTotal !== undefined) {
-        const dep = depositStamp(payload.grandTotal, payload.mode, opts);
+        const dep = depositStamp(payload.grandTotal, payload.mode, stampOpts);
         payload = Object.assign({}, payload, { deposit: dep.deposit, depositPlan: dep.depositPlan });
       }
     }
@@ -2485,9 +2500,13 @@
     if (md !== payload) {
       payload = md;
       if (payload.memberDiscount && payload.grandTotal !== undefined) {
-        const dep = depositStamp(payload.grandTotal, payload.mode, opts);
+        const dep = depositStamp(payload.grandTotal, payload.mode, stampOpts);
         payload = Object.assign({}, payload, { deposit: dep.deposit, depositPlan: dep.depositPlan });
       }
+    }
+    // Priced with tax, and it is over the limit only now: the upgrades, or no address was passed above.
+    if (payload && !resolved.taxToConfirm && taxWaits(payload, opts)) {
+      return createEstimate(selection, Object.assign({}, opts, { holdTax: payload.taxRate }));
     }
     if (typeof window._saveEstimate !== 'function') {
       throw new Error('[JobTemplates] _saveEstimate not loaded');
@@ -2711,6 +2730,7 @@
     buildEstimatePayload,
     upgradeOffers,
     applyUpgrades,
+    taxWaits,
     createEstimate,
     ratesStop,
     lastCreated,

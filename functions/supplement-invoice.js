@@ -207,6 +207,7 @@ function isStaffFor(auth, companyId) {
  */
 function planSupplementInvoice(o) {
   const est = o.est || {};
+  if (est.taxToConfirm === true) throw new PlanRefusal('Invoice not made. ' + DR.TAX_SAVE_AGAIN);
   const lead = o.lead || null;
   const t = IFE.invoiceTotalsFromEstimate(est, { estimateValue: CER.estimateValue });
   const billed = o.billed || [];
@@ -302,12 +303,13 @@ function planSupplementInvoice(o) {
     depositRepNote: [(depositSplit && depositSplit.awaitingCarrierNumbers) ? depositSplit.note
       : ((depositPlan && depositPlan.repNote) ? depositPlan.repNote : ''), coNote].filter(Boolean).join(' '),
     awaitingCarrierNumbers: !!(depositSplit && depositSplit.awaitingCarrierNumbers),
+    awaitingAddress: !!(depositSplit && depositSplit.awaitingAddress),
     ohioHold: !!(depositPlan && depositPlan.ohio && depositPlan.ohio.reduced === true),
     milestoneAmount: (depositSplit && depositSplit.milestoneCents > 0) ? depositSplit.milestoneCents / 100 : 0,
     milestoneReleased: false,
     kyInsuranceHold: !!(depositPlan && depositPlan.kyHold),
     emergencyServices: false,
-    terms: DR.netTermsText() + (depositPlan && depositPlan.summary ? ' ' + depositPlan.summary : ''),
+    terms: DR.invoiceTerms(depositPlan),
     createdAt: now,
     updatedAt: now,
     createdBy: o.uid,

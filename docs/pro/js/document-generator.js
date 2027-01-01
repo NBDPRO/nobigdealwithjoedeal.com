@@ -1184,7 +1184,7 @@ window.NBDDocGen = {
     // would skip the interactive canvas blocks entirely. Force client
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
-    const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
+    const hasSigners = !data.signLater && Array.isArray(data.signers) && data.signers.length > 0;   // signLater: nothing to sign yet
     // A blank form to fill by hand: the server templates have no line to write
     // an amount on, so it prints from the page (see getHTML).
     if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
@@ -1515,6 +1515,17 @@ window.NBDDocGen = {
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
+    // Over $25,000 with the address, tax or terms still open, a paper made earlier is read here, not signed
+    // (functions/signed-work.js heldReason, which refuses its link the same way).
+    const R = window.NBDDepositRule;
+    const est = ['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type)
+      && [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === lead.primaryEstimateId);
+    if (R && est && est.signatureStatus !== 'signed') {
+      const plan = R.fromEstimate(est, { lead });
+      const held = plan.signHold
+        || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
+      if (held) return { held, opts: { leadId, docLabel: typeName, docType: type } };
+    }
     const consent = this._inPersonConsentFor(type, signers);
     let consentState = null;
     if (consent && !window.NBDPaperCert && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
@@ -3613,12 +3624,12 @@ window.NBDDocGen = {
 
     lineItemsHTML += `
       <tr class="total-row">
-        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
+        <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST${merged.taxNote ? ' BEFORE SALES TAX' : ''}</td>
         <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
     if (merged.customerLines) {
-      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST', html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
+      lineItemsHTML = this._pickedLinesTable(merged.customerLines, { label: 'TOTAL PROJECT COST' + (merged.taxNote ? ' BEFORE SALES TAX' : ''), html: `<span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span>` });
     }
 
     // Build scope list
@@ -3641,6 +3652,7 @@ window.NBDDocGen = {
     // never prints (the AOB is retired, 2026-09-27); a saved tenant
     // boilerplate that still carries it is stripped.
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
+    if (merged.signLater) stat.forms = stat.cancelPacket = '';   // nothing is signed, so nothing to cancel
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
     // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
@@ -3659,7 +3671,7 @@ window.NBDDocGen = {
     const termsHTML = `
       ${repNoteHTML}
       <div style="font-size: 10px; line-height: 1.4; color: #555;">
-        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}
+        <strong>Payment Terms:</strong> ${(merged.depositPlan && merged.depositPlan.summary) ? this._escHtml(merged.depositPlan.summary) : this._escClause(proposalTerms)}${merged.taxNote ? ' ' + this._escHtml(merged.taxNote) : ''}
         <br/><br/>
         <strong>Change Orders:</strong> ${this._escClause(cp.changeOrderClauseShort)}
         <br/><br/>
@@ -3743,7 +3755,7 @@ window.NBDDocGen = {
               ${stat.notices}
             </div>` : ''}
 
-            <!-- ACCEPTANCE -->
+            ${merged.signLater ? `<div class="section">${this._escHtml(merged.signLater)}</div>` : `<!-- ACCEPTANCE -->
             <div class="section">
               <div class="section-title">Acceptance</div>
               ${stat.ftcStatement}
@@ -3752,7 +3764,7 @@ window.NBDDocGen = {
                   ? data.signers
                   : ['Homeowner', this._repSignerLabel()]
               )}
-            </div>
+            </div>`}
             ${stat.forms}
             ${stat.cancelPacket}
           </div>
