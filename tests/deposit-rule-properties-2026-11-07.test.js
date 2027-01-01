@@ -132,7 +132,7 @@ prop('2b. a company\'s own rounding step rounds down: never more than its percen
 prop('2c. a paper already made keeps the deposit it asks for (nearest $25, before 2026-12-30), until its price changes', totalCents, (t) => {
   if (t <= D.CASH_NO_DEPOSIT_UNDER_CENTS) return true;
   const was = Math.round(t / 2 / 2500) * 2500;
-  const est = (total) => ({ grandTotal: total / 100, mode: 'cash', depositPlan: { v: 1, rule: 'cash-percent', kind: 'cash-percent', mode: 'cash', label: 'Due before work begins', totalCents: t, depositCents: was } });
+  const est = (total) => ({ grandTotal: total / 100, mode: 'cash', addr: '9 Pike St, Florence, KY 41042', depositPlan: { v: 1, rule: 'cash-percent', kind: 'cash-percent', mode: 'cash', label: 'Due before work begins', totalCents: t, depositCents: was } });
   return CLIENT.fromEstimate(est(t)).depositCents === was && CLIENT.fromEstimate(est(t + 100000)).depositCents === Math.round((t + 100000) / 2);
 });
 

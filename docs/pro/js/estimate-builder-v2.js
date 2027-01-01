@@ -782,6 +782,39 @@
     return (Number.isFinite(n) && n > 0 && n <= 1000) ? n : 0;
   }
 
+  // How a new roof counts its squares (companyProfile.pricing.wholeSquares, Joe
+  // 2026-12-31, so a quote matches his paper estimate form):
+  //   1  the squares measured, no fewer than minHouseSq, total up to the next $25
+  //   2  every roof up to the next whole square, no house minimum, total to the cent
+  // Saved on the estimate as minSqRule, so one already saved keeps its own rule
+  // (0 = saved before the house minimum). Off unless the company ticks it.
+  function sqRuleNow() {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    return cp && cp.wholeSquares === true ? 2 : 1;
+  }
+
+  // The dumpster and delivery on a big roof, as one price (companyProfile.pricing
+  // .bigRoofHaul { over25, over40 } dollars, Joe 2026-12-31). At 25 squares or fewer,
+  // and wherever a price is blank, the company's two flat fees apply as before. The
+  // squares are the whole job's. The breaks are the dumpster sizes in
+  // estimate-logic-engine.js (30-yard over 25, 40-yard over 40). null = flat fees.
+  function bigRoofHaulFor(squares) {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    const t = (cp && cp.bigRoofHaul) || {}, sq = Math.round(Number(squares) * 100) / 100;
+    const usd = (v) => (v != null && v !== '' && Number(v) > 0 && Number.isFinite(Number(v))) ? Number(v) : null;
+    if (sq > 40 && usd(t.over40) !== null) return usd(t.over40);
+    return sq > 25 ? usd(t.over25) : null;
+  }
+
+  // Chimney and skylight flashing: false = one charge however many there are, true =
+  // the price for each one counted (companyProfile.pricing.flashingEach, Joe
+  // 2026-12-31, as his paper form charges). Saved on the estimate as flashEach, so
+  // one already saved keeps its own rule. Off unless the company ticks it.
+  function flashEachNow() {
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    return !!cp && cp.flashingEach === true;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -1000,6 +1033,27 @@
     return _withTenantCounties(loadSettings()).countyTax;
   }
 
+  // Sales tax by the state the job is in (Joe, 2026-12-31): companyProfile.pricing.stateTax
+  // { OH, KY }, decimals. Once a company sets a state's rate, a new estimate charges it on
+  // every job there, ahead of every county, jurisdiction, fallback and device rate. The
+  // address decides; with no state in it, the county picked does. null = no rate set for
+  // this job, so the county rates apply as before.
+  // saved: { state, rate } off a saved estimate, which keeps its rate while the job stays
+  // in that state.
+  const STATE_TAX = ['OH', 'KY'];
+  function stateTaxFor(address, county, saved) {
+    const J = (typeof window !== 'undefined' && window.NBDJurisdiction) || null;
+    const st = (J && J.stateFromAddress && J.stateFromAddress(address)) || ((/-(oh|ky)$/.exec(String(county || '')) || [])[1] || '').toUpperCase();
+    if (saved && saved.state && (!st || st === saved.state)) return { state: saved.state, rate: Number(saved.rate) };
+    const rate = stateTaxRates()[st];
+    return rate == null ? null : { state: st, rate: rate };
+  }
+  function stateTaxRates() {
+    const own = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.stateTax) || {}, out = {};
+    STATE_TAX.forEach((k) => { const v = own[k], n = Number(v); if (v != null && v !== '' && Number.isFinite(n) && n >= 0 && n <= 0.25) out[k] = n; });
+    return out;
+  }
+
   // The tenant-overlaid settings the SETTINGS PANEL should display: county
   // policy is company-wide now, so the 14 permit/tax inputs must show what the
   // company uses, not whatever this device last saved. Everything else is
@@ -1129,9 +1183,14 @@
     // A house under the company's minimum squares is billed at the minimum. A
     // garage, shed or porch (input.smallBuilding), and an estimate saved before
     // this rule (input.minSqRule 0), are billed at their own size.
-    const minSq = (input.smallBuilding === true || input.minSqRule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
+    // Under rule 2 (sqRuleNow) every roof is billed up to the next whole square
+    // instead; a hundredth of a square is measuring noise, never one more square.
+    const rule = input.minSqRule == null ? sqRuleNow() : input.minSqRule;
+    const wholeSq = rule === 2;
+    const minSq = (wholeSq || input.smallBuilding === true || rule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
     const minSqApplied = g.sq > 0 && g.sq < minSq;
-    const sq = minSqApplied ? minSq : g.sq;
+    const sq = minSqApplied ? minSq
+      : (wholeSq && g.sq > 0) ? Math.max(1, Math.ceil(Math.round(g.sq * 100) / 100)) : g.sq;
 
     // Base from per-SQ flat rate. Money runs in integer cents from here to
     // the return boundary (2026-08-07) — see the cents-helpers note above.
@@ -1171,6 +1230,16 @@
       input.matDeliveryOverride != null ? input.matDeliveryOverride : s.addonPrices.matDelivery
     );
 
+    // A big roof's one price for the two (bigRoofHaulFor), by the whole job's squares:
+    // this roof's and input.otherSq (a garage, a low-slope section). A third layer's
+    // second load is still charged on top. input.bigHaul false = saved before this rule.
+    const bigHaul = (input.bigHaul === false || input.dumpFeeOverride != null || input.matDeliveryOverride != null) ? null
+      : bigRoofHaulFor(sq + (Number(input.otherSq) || 0));
+    if (bigHaul !== null) {
+      addOnsCents.matDelivery = Math.min(addOnsCents.matDelivery, _toCents(bigHaul));
+      addOnsCents.dumpFee = _toCents(bigHaul) - addOnsCents.matDelivery + _toCents(s.dumpFee) * (dumpLoadsFor(input.tearOffLayers) - 1);
+    }
+
     const layers = Math.max(1, Number(input.tearOffLayers) || 1);
     if (layers > 1) {
       addOnsCents.tearOffExtra = _toCents((layers - 1) * sq * Number(s.tearOffExtraPerSq));
@@ -1181,8 +1250,10 @@
       s.addonPrices.extraPipeBoot
     ));
 
-    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge));
-    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash);
+    const flashEach = input.flashEach == null ? flashEachNow() : input.flashEach === true;
+    const howMany = (n) => flashEach ? Math.max(1, Math.floor(Number(n)) || 1) : 1;
+    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge)) * howMany(input.chimneys);
+    if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash) * howMany(input.skylights);
 
     if (input.valleyMetalLf) {
       addOnsCents.valleyMetal = _toCents(Number(input.valleyMetalLf) * Number(s.addonPrices.valleyMetalLf));
@@ -1245,13 +1316,14 @@
     const subtotalCents = baseTotalCents + addOnsTotalCents;
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
     const taxCents = Math.round(subtotalCents * taxRate);
 
-    // Grand total
-    const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
+    // Grand total (rule 2: the subtotal plus tax, to the cent)
+    const roundToCents = wholeSq ? 1 : (_toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT);
     let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum job, in precedence order:
@@ -1311,6 +1383,8 @@
       sq,                      // squares billed
       measuredSq: g.sq,        // squares measured, waste included
       minSqApplied,
+      wholeSq,                 // billed under rule 2
+      flashEach,               // chimney and skylight flashing charged for each one
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1542,6 +1616,7 @@
     // estimate's own choice — 2026-12-17, off by default)
     const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
+      : input.stateTaxRate != null ? Number(input.stateTaxRate)   // stateTaxFor
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
           : Number(s.fallbackTaxRate));
@@ -1780,6 +1855,8 @@
     saveSettings,
     updateSettings,
     getCountyTaxMap,
+    stateTaxFor,
+    stateTaxRates,
     getResolvedCountySettings,
     getFallbackTaxRate,
     effectiveTierRates,
@@ -1788,6 +1865,9 @@
     gutterRateFor,
     chimneyRateFor,
     minHouseSqOf,
+    sqRuleNow,
+    bigRoofHaulFor,
+    flashEachNow,
 
     // Calculation
     calcDeposit,

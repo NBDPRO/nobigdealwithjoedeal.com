@@ -125,7 +125,7 @@
     return {
       lines: rows(qq.lines).concat(blankRows(1)),
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
-      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
+      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '', taxHeld: !!rec && (rec.taxToConfirm === true || !!rec.heldTax), heldState: (rec && typeof rec.heldTax === 'string' && rec.heldTax) || '', heldKey: (rec && rec.heldTaxKey) || '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
       intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
@@ -160,9 +160,23 @@
     return p && typeof window._brand === 'function' ? Object.assign({}, p, { brand: window._brand() }) : p;
   }
 
+  // NBD's quote saved at some time with its tax to be confirmed (heldTax on the saved quote,
+  // for good): each time its address comes to a clear state, that state's rate goes in the
+  // tax box (held-tax.js), and the rep can change it. With no such state the tax is held.
+  function correctHeldTax(s) {
+    var H = window.NBDHeldTax;
+    if (!s.taxHeld || !s.taxOn || !isNbd()) return false;
+    var now = H ? H.rateFor(QQ.customerFromLead(s.lead).address, s.lead) : null;
+    if (now && now.state !== s.heldState) { s.taxPct = String(Math.round(now.rate * 100000) / 1000); s.heldState = now.state; if ($('qqTaxPct')) $('qqTaxPct').value = s.taxPct; }
+    return !now;
+  }
+  function isNbd() { var key = tenantKey(); return !key || key === QQ.NBD_OWNER_UID; }
+
   function inputForModel() {
     var s = state;
+    var wait = correctHeldTax(s);
     return Object.assign({
+      taxToConfirm: wait,
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
       termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky, insurance: s.ins,
@@ -303,7 +317,7 @@
     taxBox.checked = s.taxOn;
     var taxLbl = el('label', 'qq-check', 'Add sales tax');
     taxLbl.setAttribute('for', 'qqTaxOn');
-    var taxPct = input('text', 'ui-input qq-pct', { 'aria-label': 'Sales tax percent', placeholder: '%', inputmode: 'decimal' });
+    var taxPct = input('text', 'ui-input qq-pct', { id: 'qqTaxPct', 'aria-label': 'Sales tax percent', placeholder: '%', inputmode: 'decimal' });
     taxPct.value = s.taxPct;
     taxPct.hidden = !s.taxOn;
     taxBox.addEventListener('change', function () { s.taxOn = taxBox.checked; taxPct.hidden = !s.taxOn; refresh(); });
@@ -419,8 +433,9 @@
     if (tot) {
       tot.textContent = '';
       var rows = [];
-      if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
-      rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
+      if (t.taxNote) rows.push([t.taxNote, '']);
+      else if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
+      rows.push([t.taxNote ? 'Total before sales tax' : 'Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
       if (model.terms.depositCents > 0) rows.push([model.terms.kind === 'schedule' ? 'Due before work begins' : 'Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
@@ -497,6 +512,11 @@
       var rec = (s.two ? TO : QQ).toEstimateRecord(model, extra);
       if (s.picked) TO.scopeOnLine(rec);
       rec.leadId = window._customerId || null;
+      if (isNbd() && (s.taxHeld || rec.taxToConfirm === true)) {
+        rec.heldTax = s.heldState || true;
+        // Its price or address changed: papers made before this save are out of date (held-tax.js stamp).
+        if (window.NBDHeldTax) Object.assign(rec, window.NBDHeldTax.stamp(s.heldKey, QQ.moneyKey(rec), QQ.customerFromLead(s.lead).address, s.lead));
+      }
       rec.updatedAt = window.serverTimestamp();
       var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
@@ -517,6 +537,7 @@
       if (ER) ER.afterSave({ id: ref.id, prev: prev, next: rec });
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
+      if (rec.heldTaxKey) s.heldKey = rec.heldTaxKey;
       s.hadTwo = !!s.two || !!s.picked;
       if (!s.picked) s.savedTwo = s.two ? TO.read(rec) : null;
       s.opened = snap();
@@ -735,7 +756,17 @@
     if (opening) return;
     opening = true;
     var kind, who = window._customerId;
-    try { kind = await kindFor(lead); } finally { opening = false; }
+    try {
+      kind = await kindFor(lead);
+      if (rec && (rec.taxToConfirm === true || rec.heldTax) && !window.NBDHeldTax && window.ScriptLoader && isNbd()) {
+        await window.ScriptLoader.load('/pro/js/held-tax.js?v=1');
+        if (!window.NBDHeldTax) throw new Error('held-tax.js');   // the loader answers the same when a file does not load
+      }
+    } catch (e) {
+      if (!kind) throw e;
+      toast('Quick Quote did not load. Refresh the page.', 'error');   // never at the old rate
+      return;
+    } finally { opening = false; }
     if (window._customerId !== who) return;   // the page moved to another customer meanwhile
     var d = QQ.defaultDates();
     var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', color: '', scope: '', termsText: '', termsEdited: false, number: '', photos: {} };

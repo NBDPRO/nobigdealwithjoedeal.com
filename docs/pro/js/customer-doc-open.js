@@ -28,6 +28,15 @@
     return '<!DOCTYPE html>\n' + d.documentElement.outerHTML;
   }
 
+  // An unsigned paper whose quote was corrected after it was made says so at the top, on the screen, in print and in the PDF.
+  function withLine(html, words) {
+    var d = new DOMParser().parseFromString(html, 'text/html'), line = d.createElement('div');
+    line.textContent = words;
+    line.style.cssText = 'margin:0 0 16px;padding:12px 16px;border:2px solid #b3261e;color:#b3261e;font:700 14px/1.4 Arial,sans-serif';
+    d.body.insertBefore(line, d.body.firstChild);
+    return '<!DOCTYPE html>\n' + d.documentElement.outerHTML;
+  }
+
   function callFn(name, data) { return window.NBDCustomerDocs.call(name, data); }
 
   // Re-open a generated document. Its HTML never had a public URL — fetch it
@@ -53,7 +62,7 @@
       var locked = !_row || _row.signed || !!data.signedAt || _row.status === 'wet_signed_uploaded';
       if (pads && (!locked || _row && _row.signedSaveFailed) && !(window.NBDRole && window.NBDRole.isViewer && window.NBDRole.isViewer())) {
         if (!window.NBDDocGen && window.ScriptLoader && window.ScriptLoader.loadBundle) await window.ScriptLoader.loadBundle('docgen');
-        if (window.NBDDocGen && window.NBDDocGen.storedDocHooks) sign = await window.NBDDocGen.storedDocHooks(window._customerId, _row, data.html);
+        if (window.NBDDocGen && window.NBDDocGen.storedDocHooks) sign = await window.NBDDocGen.storedDocHooks(window._customerId, _row, data.html, data.outdated);
         if (sign && sign.refused) { if (typeof showToast === 'function') showToast(sign.refused, 'error'); sign = null; }
         else if (!sign && typeof showToast === 'function') showToast('Signing did not load. Check your signal and open it again to sign.', 'error');
       }
@@ -93,7 +102,11 @@
           }
         }
       }
-      if (pads && (locked || !sign)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
+      // Nothing is signed while the price waits for the address: the pad closes, and the rep is told what to fix.
+      var held = sign && !locked && sign.held;
+      if (held && typeof showToast === 'function') showToast('Not ready to sign. ' + held, 'warning');
+      if (pads && (locked || !sign || held)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
+      if (data.outdated) viewHtml = withLine(viewHtml, data.outdated);
       if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
         window.NBDDocViewer.open(Object.assign({
           html: viewHtml,

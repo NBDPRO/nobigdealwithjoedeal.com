@@ -88,6 +88,7 @@
     superseded: ['🔗', 'This link was replaced'],
     revoked: ['🚫', 'This link was cancelled'],
     changed: ['🔄', 'This document changed'],
+    terms_held: ['⏳', 'Not ready to sign yet'],
   };
   function closedMsg(data) {
     var c = CLOSED[data.reason] || ['⚠️', 'This link no longer works'];

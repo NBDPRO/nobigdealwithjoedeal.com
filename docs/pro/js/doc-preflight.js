@@ -294,6 +294,7 @@
       case 'computed.depositTerms':
         return plan.summary || '';
       case 'computed.depositPayment1':
+        if (plan.addressHold) return dollars(0);   // the form says why; collectLegalNotes stops it
         // Due at signing. On a claim that is the deductible — the ACV check
         // is Payment 2, due when the carrier releases it, not "today" — and
         // blank when nobody has entered the deductible, so the rep must.
@@ -636,7 +637,11 @@
     var rate = Number(est && est.taxRate);
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
-    var step = quoteRoundStepCents();
+    // A roof package priced by whole squares (minSqRule 2) is not rounded, nor is a low-slope roof billed that way.
+    var rows = est && Array.isArray(est.rows) ? est.rows : [];
+    var exact = rows.some(function (r) { return r && /^JT PKG-/.test(String(r.code)); }) ? est.minSqRule === 2
+      : rows.some(function (r) { return r && r.wholeSq === true; });
+    var step = exact ? 1 : quoteRoundStepCents();
     var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
@@ -2399,6 +2404,12 @@
 
   function collectLegalNotes() {
     var J = window.NBDJurisdiction;
+    // Over $25,000 with no clear state there are no payment terms to print, so
+    // the papers that are signed on them wait for the address (2026-12-31).
+    if (state.type === 'contract' || state.type === 'payment_agreement' || state.type === 'work_authorization') {
+      var held = currentDepositPlan() || depositPlanFor({ lead: window._leadDoc, estimate: state.estimate });
+      if (held && held.signHold) return [{ level: 'block', message: held.signHold }];
+    }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];
     var j = legalJurisdiction();
     if (!j || !j.kyInsurance) return [];
@@ -3339,6 +3350,11 @@
       estUpdate.minJobApplied = totals.minJobApplied;
       // Keep the floor known after a re-total lifts the job above it.
       if (totals.floorCents > 0) estUpdate.minJobCharge = totals.floorCents / 100;
+      // A quote once saved with its tax to be confirmed: papers made at the old price are out of date (held-tax.js).
+      if (est.heldTax) {
+        estUpdate.heldTaxKey = ['lines', totals.totalCents, Date.now()].join('|');
+        estUpdate.heldTaxAt = estUpdate.updatedAt;
+      }
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
@@ -3351,6 +3367,7 @@
         est.tax = estUpdate.tax;
         est.grandTotal = estUpdate.grandTotal;
         est.minJobApplied = estUpdate.minJobApplied;
+        if (estUpdate.heldTaxKey) est.heldTaxKey = estUpdate.heldTaxKey;
         if (estUpdate.minJobCharge != null) est.minJobCharge = estUpdate.minJobCharge;
         await restampPrimaryJobValue(est, estUpdate.grandTotal);
       }
@@ -3814,6 +3831,10 @@
     // filed nothing and the invoice was gone after a reload.
     if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
 
+    // The estimate this paper is made from, and which price and address it had (held-tax.js): saved with the document, so a
+    // later correction is judged against this one (functions/signed-work.js).
+    if (state.estimate && state.estimate.id) mergedData.madeFrom = { estimateId: String(state.estimate.id), key: String(state.estimate.heldTaxKey || '') };
+
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {
       try {
@@ -3977,6 +3998,13 @@
     var _est = state.estimate || null;
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
+    }
+    if (state.type === 'proposal' || state.type === 'proposal_options') {
+      if (_est && _est.taxToConfirm === true) data.taxNote = window.NBDCustomerEstimateRows.taxNote(_est);
+      // No signature or initials while the price or its terms wait for the address (deposit-rule.js signLater).
+      var _DR = window.NBDDepositRule, _dp = currentDepositPlan();
+      var _later = _DR && _DR.signLater && ((_dp && _dp.signHold) ? _DR.SIGN_LATER : _DR.signLater(_est, window._leadDoc));
+      if (_later) data.signLater = _later;
     }
     // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
     // saved valid-through date (YYYY-MM-DD), not a second "date + 30".

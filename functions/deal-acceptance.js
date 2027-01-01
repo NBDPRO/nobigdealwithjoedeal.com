@@ -336,6 +336,24 @@ async function mintDealLink(db, o) {
     throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
   }
 
+  // A page drawn before its quote's price or address was corrected gets no link (Lincoln, 2027-01-01). The client draws it
+  // again from the saved deal each time, so the deal says which version of the quote its prices are (close-board.js
+  // madeFromKey), and the stored file says when it was last drawn.
+  let pageMs = 0;
+  try { pageMs = Date.parse((await getStorage().bucket().file(htmlPath).getMetadata())[0].updated) || 0; } catch (e) {
+    logger.warn('[createDealAcceptToken] page time unreadable', { dealId, msg: e && e.message });
+  }
+  // A deal with no quote behind it keeps the prices it was made with, however often its page is drawn again.
+  const pageMadeMs = dealEstimate ? pageMs : Math.min(Date.parse(deal.createdAt) || Infinity, pageMs || Date.now());
+  {
+    const dealKey = typeof deal.madeFromKey === 'string' ? deal.madeFromKey : null;
+    const fixedAt = dealEstimate ? SWK.correctedMs(dealEstimate) : 0;
+    const old = dealEstimate ? !!fixedAt && (dealKey !== String(dealEstimate.heldTaxKey || '') || (!!pageMs && pageMs < fixedAt))
+      : !!leadId && await SWK.isOutdated(db, (x) => x.get(), { leadId, lead: leadDocData, paperMs: pageMadeMs });
+    if (old) throw new HttpsError('failed-precondition', SWK.REMAKE_DEAL_MSG);
+    if (fixedAt && !pageMs) throw new HttpsError('unavailable', 'Could not check when this deal page was made. Nothing was sent. Try again in a moment.');
+  }
+
   // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
   if (leadId && estimateId) {
     const overlap = await SWK.refusalAtSend(db, { leadId, lead: leadDocData, ownerUid: deal.userId, estimateId, separateWork: o.separateWork, by: o.mintedBy || uid });
@@ -506,6 +524,9 @@ async function mintDealLink(db, o) {
     }
   }
 
+  // Made while the address is not clear: it is never signed, only the page made after the fix (deal-terms-hold.js).
+  const HOLD = require('./deal-terms-hold');
+  const addressOpen = HOLD.holdOver({ est: dealEstimate, lead: leadDocData, room: deal }) != null;
   const tokenDoc = {
     dealId,
     ownerUid: deal.userId,
@@ -514,6 +535,10 @@ async function mintDealLink(db, o) {
     customerName: String(deal.customerName || '').slice(0, 120),
     htmlPath,
     pageSha256, pageArchivePath, pageArchiveReason,
+    // Which version of the quote the page was made from, and when it was drawn: a later correction closes it (signed-work.js).
+    paper: { estimateId, key: estimateId && typeof deal.madeFromKey === 'string' ? deal.madeFromKey.slice(0, 2000) : null, madeAtMs: pageMadeMs || null },
+    ...(addressOpen || (pbuf && pbuf.includes(HOLD.PAGE_MARK)) ? { termsWaiting: true } : {}),
+    ...(pbuf && pbuf.includes(require('./customer-estimate-rows').TAX_TO_CONFIRM) ? { taxWaiting: true } : {}),
     ...(clauseSetV1 ? { clauseSetV1 } : {}),
     tierPrices,
     estimateId,
@@ -604,7 +629,7 @@ exports.getDealRoom = onRequest(
     } catch (e) { logger.warn('[getDealRoom] signed check failed', { msg: e && e.message }); }
     if (signedRefusal) {
       const portalUrl = await portalUrlForLead(db, tok);
-      if (signedRefusal.code === 'not_shared') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
+      if (signedRefusal.code === 'not_shared' || signedRefusal.code === 'paper_changed') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
       errPage(signedRefusal.status, signedRefusal.message + (portalUrl
         ? ' Your project page has your paperwork, your payments and what is due.'
         : ' Your rep can send you a link to your project page.'), portalUrl, 'Open your project page');
@@ -685,12 +710,20 @@ exports.getDealRoom = onRequest(
     // inline script is kept as a fallback for any serving path without the
     // strict CSP (it is simply ignored where the CSP applies). Tokens are
     // hex, but escape for the attribute anyway.
+    // Over this price the page can be read but not signed yet; submitDealAcceptance asks again.
+    let holdOver = null;
+    try {
+      const reader = { get: (ref) => ref.get() };
+      const room = dealRoomSnap.data() || {};
+      holdOver = await require('./deal-terms-hold').holdOverFor(db, reader, tok, room, await acceptanceEstimate(db, reader, tok, room));
+    } catch (e) { logger.warn('[getDealRoom] terms check failed', { msg: e && e.message }); }
     const escAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const withThursday = ThursdayGate.isNbdTenant(tok.companyId || tok.ownerUid);
     const inject = `<meta name="nbd-deal-token" content="${escAttr(token)}">`
       + `<meta name="nbd-deal-submit" content="${escAttr(SUBMIT_PATH)}">`
       + `<meta name="nbd-deal-read" content="${escAttr(READ_PATH)}">`
       + `<meta name="nbd-deal-prequal" content="${escAttr(PREQUAL_PATH)}">`
+      + (holdOver != null ? `<meta name="nbd-deal-hold-over" content="${escAttr(holdOver)}">` : '')
       // "Ask a question" / "Request a change": only where there is a customer to file it on.
       + (tok.leadId ? `<meta name="nbd-quote-question" content="${escAttr(QUESTION_PATH)}"><script src="/pro/js/quote-question.js?v=1" defer></script>` : '')
       + `<script>window.__NBD_DEAL_TOKEN=${JSON.stringify(token)};window.__NBD_DEAL_SUBMIT_URL=${JSON.stringify(SUBMIT_PATH)};</script>`
@@ -861,6 +894,8 @@ exports.submitDealAcceptance = onRequest(
         const accepted = await staleDealPrice(db, tx, t, dealRoomSnap.data() || {}, tier, price, confirmPrice);
         const acceptedPrice = chosen && chosen.addOns.length ? chosen.price : accepted.price;
         if (accepted.changedFrom != null) evidence.priceChangedFrom = accepted.changedFrom;
+        // No payment terms until the address is right, so no signature either (deal-terms-hold.js).
+        await refuseIfTermsHeld(db, tx, t, dealRoomSnap.data() || {}, offerEst, acceptedPrice);
         // The page digest comes from the token (finding 5): what the homeowner was last served, else
         // the page as minted, else null with the reason. No Storage read happens after this commits.
         const hex = (v) => (typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null);
@@ -1113,8 +1148,17 @@ async function refuseIfSigned(db, tx, t, room) {
   const r = await dealRefusal(db, (ref) => tx.get(ref), t, room);
   if (!r) return;
   const e = new Error('signed'); e._http = r.status;
-  e._msg = r.message + (r.code === 'not_shared' ? '' : ' Your rep can send you a link to your project page.');
+  e._msg = r.message + (r.code === 'not_shared' || r.code === 'paper_changed' ? '' : ' Your rep can send you a link to your project page.');
   e._json = { error: e._msg, code: r.code };
+  throw e;
+}
+
+/** Inside submitDealAcceptance's transaction, before the link is used up: throws the 409 { code: 'terms_held' }. */
+async function refuseIfTermsHeld(db, tx, t, room, est, price) {
+  const over = await require('./deal-terms-hold').holdOverFor(db, tx, t, room, est);
+  if (over == null || !(Math.round(Number(price) * 100) > over)) return;
+  const e = new Error('terms_held'); e._http = 409; e._msg = require('./deal-terms-hold').SAYS;
+  e._json = { error: e._msg, code: 'terms_held', holdOverCents: over };
   throw e;
 }
 
@@ -1191,7 +1235,8 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
       const depositConfig = await DAT.tenantDepositConfig(db, tx, lead, est);
       const DR = require('./deposit-rule');
       const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: DR, depositConfig });
-      depositDue = Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
+      const held = !!(f.depositPlan && f.depositPlan.rule === 'address-hold');   // no terms yet: say no amount, not $0
+      depositDue = !held && Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
       depositBeforeWork = DR.dueBeforeWork(f.depositPlan);
     } catch (_) { depositDue = null; }
   }

@@ -61,6 +61,29 @@ const sha256Hex = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /**
+ * The linked paper's quote had its price or address corrected after the paper was made (signed-work.js): a signature from a
+ * day before the correction stands, one from after it is on the wrong paper, and one from that same day could be either, so
+ * it is not certified here. The day is the company's own.
+ */
+async function refuseOutdated(db, { leadId, lead, orig, on }) {
+  const SWK = require('./signed-work');
+  if (SWK.PRICED_DOC_TYPES.indexOf(String(orig.type || '')) === -1) return;
+  let fixedOn = '';
+  try {
+    const at = await SWK.outdatedSince(db, (x) => x.get(), Object.assign({ leadId, lead }, SWK.paperOf(orig)));
+    if (at) {
+      const key = lead.companyId || lead.userId;
+      const cp = key ? await db.doc('companyProfile/' + key).get() : null;
+      fixedOn = new Intl.DateTimeFormat('en-CA', { timeZone: require('./ky-insurance-law').resolveTimeZone(cp && cp.exists ? cp.data() : null), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+    }
+  } catch (_) { throw new RefusalError('unavailable', 'Could not check this customer\u2019s quotes just now. Try again in a moment.'); }
+  if (!fixedOn || on < fixedOn) return;
+  throw new RefusalError('failed-precondition', on === fixedOn
+    ? 'The quote\u2019s price or address was corrected on the day this paper was signed, so it can\u2019t be certified here. Make the paper again and have them sign the new one.'
+    : 'This paper was signed after the quote\u2019s price or address was corrected, so it shows the old one. Make the paper again and have them sign the new one.');
+}
+
+/**
  * auth = { uid, token }. data = { leadId, docId, witnessName? }.
  * deps = { flagOn(), readBytes(path, max), toTimestamp(ms), now(), facts:{ip,ipSource,ua}, fileSigned(db, info) }
  * Returns { ok, already?, filedField? }. Throws RefusalError(code, message).
@@ -141,6 +164,7 @@ async function attestWetSigned(db, auth, data, deps) {
     if (orig.deleted === true) throw new RefusalError('failed-precondition', 'The linked original document was deleted.');
     if (orig.source === 'signed_upload') throw new RefusalError('failed-precondition', 'The linked original is itself an upload, not a generated document.');
     if (String(orig.type || '') !== docType) throw new RefusalError('failed-precondition', 'The linked original is a different kind of document.');
+    await refuseOutdated(db, { leadId, lead, orig, on });
     originalDigestStatus = 'unreadable';
     const p = typeof orig.htmlPath === 'string' ? orig.htmlPath : '';
     if (p && typeof dp.readBytes === 'function') {

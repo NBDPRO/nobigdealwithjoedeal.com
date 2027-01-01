@@ -161,8 +161,9 @@
 
   /** One work or material name → Spanish, or '' when it is not a known name. */
   function name(en) {
-    if (Object.prototype.hasOwnProperty.call(BY, key(en))) return BY[key(en)];
-    const p = /^(Economy|Standard|Preferred|Elite|Beyond) roof system \(([\d.]+) SQ\)$/.exec(str(en));
+    const own = key(en).replace(/, included with the new roof$/, '');   // a low-slope tear-off (job-templates.js lowSlopeAllIn)
+    if (Object.prototype.hasOwnProperty.call(BY, own)) return BY[own];
+    const p = /^(Economy|Standard|Preferred|Elite|Beyond) roof system \(([\d.]+) SQ(?:, rounded up from [\d.]+ including waste)?\)$/.exec(str(en));
     if (p) return 'Sistema de techo ' + p[1] + ' (' + amount(p[2], 'SQ') + ')';
     const m = SHINGLE.exec(str(en));
     return m && !NOT_SHINGLE.test(m[1]) ? 'Tejas ' + m[1] + (m[2] ? ' (Clase ' + m[2] + ')' : '') : '';

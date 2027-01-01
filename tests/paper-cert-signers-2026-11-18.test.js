@@ -879,7 +879,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
     W.collection = (_d, ...p) => ({ path: p.join('/') }); W.doc = (c, ...p) => ({ id: p.length ? p[p.length - 1] : 'AUTO1234', path: (c && c.path ? c.path : 'x') + '/' + p.join('/') });
     W.serverTimestamp = () => 'TS'; W.ref = (_s, p) => ({ p }); W.uploadBytes = async () => {};
     W.addDoc = async () => ({ id: 'ADDED1' }); W.setDoc = async () => {}; W.updateDoc = async (r, patch) => { updates.push({ path: r.path, patch }); };
-    W._functions = {}; W._httpsCallable = (_f, name) => async (payload) => { calls.push({ name, payload }); return { data: { ok: true } }; };
+    W._functions = {}; W._httpsCallable = (_f, name) => async (payload) => { calls.push({ name, payload }); return { data: { ok: true, refuse: '' } }; };
     W.NBDDocViewer = { open: (o) => { viewer = o; return {}; } };
     const consentState = { agreed: false }; const mounts = []; const loads = [];
     const stubModule = { mountConsent: (doc, iframe, consent) => { mounts.push(consent); return consentState; } };

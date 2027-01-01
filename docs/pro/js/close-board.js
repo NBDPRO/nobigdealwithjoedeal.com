@@ -577,6 +577,9 @@
       // The estimate's deposit inputs (review R2-2-5) — see _depositBasisOf.
       depositBasis: opts.depositBasis || null,
       payTerms: 'contract',   // made since 2026-12-27; see _dealPayTerms
+      // Which price and address of the estimate this was made from (held-tax.js heldTaxKey): the server makes no link for
+      // a deal whose estimate was corrected after it (functions/deal-acceptance.js).
+      ...(typeof opts.madeFromKey === 'string' ? { madeFromKey: opts.madeFromKey } : {}),
 
       // What the homeowner's link carries (2026-10-04): 'full' (default —
       // photos, scope summary, reviews) or 'paperwork' (tiers, terms,
@@ -771,6 +774,8 @@
       // Ohio ORC 4722.04 inputs (2026-10-11), read back by fromEstimate.
       specialOrderAmount: _num(src.specialOrderAmount),
       constructionLoan: src.constructionLoan === true,
+      ...(src.taxToConfirm === true ? { taxToConfirm: true } : {}),   // no sales tax in these prices yet (deposit-rule.js taxWaits)
+      ...(DR && DR.topCents && DR.topCents(src) > 0 ? { topCents: DR.topCents(src) } : {}),
     };
     const any = basis.mode || basis.claim.deductible != null || basis.claim.acv != null || basis.depositPlan || basis.depositPctOverride != null;
     if (!any) return null;
@@ -869,6 +874,7 @@
         // The estimate may have been attached to a customer since the first send.
         leadId: leadData?.id || existing.leadId || null,
         tiers,
+        ...(typeof estimateData?.madeFromKey === 'string' ? { madeFromKey: estimateData.madeFromKey } : {}),
         depositBasis: _depBasis || existing.depositBasis || null,
         jobWarranty: _jobWarranty,
         onePrice: _isOnePrice(estimateData),
@@ -887,6 +893,7 @@
       address: leadData?.address || '',
       leadId: leadData?.id || null,
       tiers,
+      madeFromKey: estimateData?.madeFromKey,
       packet: _packet.packet,
       packetPhotoIds: _packet.packetPhotoIds,
       scopeSummary: _scope,

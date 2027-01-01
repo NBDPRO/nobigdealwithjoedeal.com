@@ -48,6 +48,25 @@ function serverHandle(auth, data) {
   const quiet = { info() {}, warn() {}, error() {} };
   return IPS.handleInPersonSignature(adb(), auth, data, { FieldValue, logger: quiet });
 }
+// getDocumentHtml: with signing: true, the check the page makes right before it saves a signature (functions/signed-work.js,
+// the real rule on the emulator's own records); otherwise the document, which document() gives.
+async function answerDocument(page, document) {
+  const SWK = require(path.join(__dirname, '..', '..', 'functions', 'signed-work.js'));
+  const asked = [];
+  await page.route(/getDocumentHtml/, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    const data = JSON.parse(route.request().postData() || '{}').data || {};
+    let result = null;
+    if (data.signing === true) {
+      const lead = (await adb().doc('leads/' + data.leadId).get()).data() || {};
+      const row = (await adb().doc('leads/' + data.leadId + '/documents/' + data.docId).get()).data() || {};
+      result = { refuse: await SWK.paperRefusal(adb(), (x) => x.get(), { leadId: data.leadId, lead, row }) };
+      asked.push(result.refuse);
+    } else result = document();
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ result }) });
+  });
+  return asked;
+}
 // The callable's caller, from the Bearer ID token the client SDK sends
 // (emulator tokens are unsigned; the payload is all we need).
 function callerOf(req) {
@@ -130,6 +149,7 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
   test('sign in person on the phone → Contract Signed + one draft deposit invoice, nothing sent', async ({ page }) => {
     test.setTimeout(180_000);
     const calls = []; const results = [];
+    const asked = await answerDocument(page);
     await page.route(/recordInPersonSignature/, async (route) => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
@@ -158,6 +178,7 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
     const docSnap = await adb().doc(`leads/${leadId}/documents/${calls[0].docId}`).get();
     expect(docSnap.exists, 'the call names the saved document').toBe(true);
     expect(docSnap.data().status, 'the contract was saved signed BEFORE the call').toBe('signed');
+    expect(asked, 'the server was asked before the signature was saved').toEqual(['']);
 
     const leadOf = async () => (await adb().doc('leads/' + leadId).get()).data() || {};
     await expect.poll(async () => (await leadOf()).stage, { message: 'the card moved to Contract Signed', timeout: 20_000 }).toBe('contract_signed');
@@ -185,6 +206,7 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
   test('the call fails → the contract is still saved, the card stays, the rep is told', async ({ page }) => {
     test.setTimeout(180_000);
     let hits = 0;
+    await answerDocument(page);
     await page.route(/recordInPersonSignature/, async (route) => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       hits++;
@@ -211,10 +233,7 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
   test('a saved contract, opened again and signed on a turned phone, is saved whole', async ({ page }) => {
     test.setTimeout(180_000);
     let html = '';
-    await page.route(/getDocumentHtml/, async (route) => {
-      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
-      return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ result: { html, typeName: 'Roofing Contract', filename: 'c.pdf', signedAt: null } }) });
-    });
+    await answerDocument(page, () => ({ html, typeName: 'Roofing Contract', filename: 'c.pdf', signedAt: null }));
     await page.route(/recordInPersonSignature/, async (route) => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       const data = JSON.parse(route.request().postData() || '{}').data || {};

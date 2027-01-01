@@ -438,7 +438,7 @@ const tick = () => new Promise((r) => setImmediate(r));
         addDoc: async () => ({ id: 'docAbc' }), updateDoc: async (r, d) => { rec.updates.push([r && r.path, d]); },
         setDoc: async () => {}, serverTimestamp: () => '__TS__', getDocs: async () => ({ docs: [], empty: true }),
         NBDDocViewer: { open: (o) => { rec.viewer = o; } },
-        _functions: {}, _httpsCallable: (f, name) => async (data) => { rec.calls.push([name, data]); return callable(data); },
+        _functions: {}, _httpsCallable: (f, name) => async (data) => { if (name === 'getDocumentHtml') return { data: { refuse: '' } }; rec.calls.push([name, data]); return callable(data); },
       };
       win.window = win;
       const el = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} });

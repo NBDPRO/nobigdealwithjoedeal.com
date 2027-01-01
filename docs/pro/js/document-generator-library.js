@@ -504,7 +504,7 @@
       var shingle = (t === 'economy' && !tenant) ? 'Economy shingles, three colors to pick from' : TIER_SHINGLE[t];
       if (R && typeof R.fromEstimate === 'function') {
         try {
-          var plan = R.fromEstimate({ mode: insurance ? 'insurance' : '', claim: { deductible: d.deductible } },
+          var plan = R.fromEstimate({ mode: insurance ? 'insurance' : '', claim: { deductible: d.deductible }, taxToConfirm: !!d.taxNote, prices: prices },
             { totalCents: c, address: d.address || '', jurisdiction: jur || null, lead: d.lead || window._leadDoc || null });
           if (plan && plan.totalCents > 0) {
             due = plan.label + ': ' + plan.valueText;
@@ -538,7 +538,8 @@
       (cards ? '<div class="lib-tiers">' + cards + '</div>'
         : '<p class="lib-body">Option prices appear here once the estimate has been priced for each package.</p>') +
       (d.projectDescription ? '<div class="section"><div class="section-title">Scope (all options)</div><p class="lib-body">' + esc(d.projectDescription) + '</p></div>' : '') +
-      '<div class="section lib-body">Option chosen: <span class="lib-blank">&nbsp;</span> &nbsp; Initials: <span class="lib-blank">&nbsp;</span></div>' +
+      (d.taxNote ? '<p class="lib-body">' + esc(d.taxNote) + '</p>' : '') +
+      (d.signLater ? '<p class="lib-body">' + esc(d.signLater) + '</p>' : '<div class="section lib-body">Option chosen: <span class="lib-blank">&nbsp;</span> &nbsp; Initials: <span class="lib-blank">&nbsp;</span></div>') +
       '<p class="lib-fine">Prices are for the scope in your proposal from ' + esc(co) + '. Manufacturer warranties are the manufacturer’s, on the manufacturer’s terms.</p>' +
       T.affiliateRow() +
       T.footer('Roof System Options')

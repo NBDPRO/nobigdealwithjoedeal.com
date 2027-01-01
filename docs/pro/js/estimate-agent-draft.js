@@ -167,7 +167,7 @@
     if (other) charges.push({ label: 'Other charges', cents: other });
     return {
       roofSqft: Number(t.rawSqft) || 0, wastePct: Math.round(((Number(t.waste) || 1) - 1) * 1000) / 10, squares: Math.round((Number(t.sq) || 0) * 100) / 100,
-      minSquares: t.minSqApplied === true, perSquare: usd(c(t.rate)),
+      minSquares: t.minSqApplied === true, roundedUp: t.wholeSq === true && t.sq > t.measuredSq, perSquare: usd(c(t.rate)),
       charges: charges.map((x) => ({ label: x.label, amount: usd(x.cents) })),
       subtotal: usd(c(e.subtotal)), taxRate: Number(e.taxRate) || 0, tax: usd(c(e.tax)),
       rounding: usd(c(e.total) - c(e.subtotal) - c(e.tax)), jobMinimum: e.minJobApplied === true, total: usd(c(e.total)),

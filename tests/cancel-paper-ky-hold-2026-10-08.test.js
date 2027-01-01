@@ -100,7 +100,7 @@ function makeStorage(files, failPath, failSaves) {
   };
   return st;
 }
-const REAL = ['./viewer-kind', './signed-work', './two-option-gate', './path-owner', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic',
+const REAL = ['./viewer-kind', './signed-work', './deal-terms-hold', './two-option-gate', './path-owner', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic',
   './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', './attic-ack', './attic-gate', 'crypto'];
 function loadFn(rel, db, storage, extra) {
   const file = path.join(FN, rel);
@@ -274,6 +274,7 @@ const DEAL_STUBS = {
       ref: (_s, p) => ({ path: p }),
       uploadBytes: async (r) => { uploads.push(r.path); },
       NBDDocViewer: { open: (o) => { opened = o; } },
+      _functions: {}, _httpsCallable: () => async () => ({ data: { refuse: '' } }),   // the check before a signature is saved
     };
     const env = loadDocgen({ id: 'L-OH', address: OH_ADDR, jobType: 'retail' }, extraWin);
     env.DG.getHTML = () => unreadable(ohContract);

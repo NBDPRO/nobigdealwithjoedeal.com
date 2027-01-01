@@ -687,6 +687,12 @@
     sel.querySelectorAll('option[data-tenant-option]').forEach(o => o.remove());
     const html = _tenantCountyOptions();
     if (html) sel.insertAdjacentHTML('beforeend', html);
+    const other = sel.querySelector('option[value=""]');
+    if (other && _stateTaxOn()) other.textContent = 'Other / My county — default permit, sales tax by the job\'s state';
+  }
+  function _stateTaxOn() {
+    const B = window.EstimateBuilderV2;
+    return !!(B && B.stateTaxRates) && Object.keys(B.stateTaxRates()).length > 0;
   }
 
   // The Add-Ons labels quote the price the engine charges (CRM audit
@@ -714,7 +720,7 @@
     const minSq = B.minHouseSqOf(cp.minHouseSq);
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('v2chimneyLargeRow', Number((cp.addonPrices || {}).chimneyFlashLarge) > 0);
-    show('v2smallBuildingRow', minSq > 0);
+    show('v2smallBuildingRow', minSq > 0 && _sqRule(state) !== 2);
     const n = document.getElementById('v2minHouseSq');
     if (n) n.textContent = minSq ? String(minSq) : '';
   }
@@ -2326,6 +2332,7 @@
           if (measureAddr && !measureAddr.value) measureAddr.value = el.value;
           // The address decides whether e-mail signing is on (Kentucky gate).
           _applyKySigningGate();
+          if (ev.type === 'change' && _stateTaxOn()) render();   // and the sales tax
         }
         saveDraftDebounced();
         return;
@@ -3189,7 +3196,12 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.bigHaul;
+    delete state.measurements.stateTax;
+    delete state.measurements.flashEach;
     delete state.measurements.deckRule;
+    delete state.measurements.jtKey;
+    delete state.measurements.ownPriced;
     state._valleyMetalOff = null;
     state.presetExtras = null;
     state._reopenedClean = false;   // 3B
@@ -3799,6 +3811,50 @@
   // Rendering
   // ═════════════════════════════════════════════════════════
 
+  // How this estimate counts its squares: the rule it was saved under, else the
+  // company's today (EstimateBuilderV2.sqRuleNow).
+  function _sqRule(st) {
+    const saved = ((st && st.measurements) || {}).minSqRule, B = window.EstimateBuilderV2;
+    if (saved === 0 || saved === 1 || saved === 2) return saved;
+    return B && typeof B.sqRuleNow === 'function' ? B.sqRuleNow() : 1;
+  }
+
+  // Is the dumpster on a big roof priced by size? The saved estimate's own answer,
+  // else whether the company has typed such a price (EstimateBuilderV2.bigRoofHaulFor).
+  function _bigHaul(st) {
+    const saved = ((st && st.measurements) || {}).bigHaul, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.bigRoofHaulFor && B.bigRoofHaulFor(1000) !== null);
+  }
+
+  // The state whose sales tax this estimate charges, and its rate (EstimateBuilderV2
+  // stateTaxFor), or null = by county. One saved by county (null) stays by county.
+  function _stateTax(st) {
+    const saved = ((st && st.measurements) || {}).stateTax, B = window.EstimateBuilderV2;
+    const address = ((st && st.customer) || {}).address;
+    if (_onceHeld(st)) {
+      const now = window.NBDHeldTax ? window.NBDHeldTax.rateFor(address, _linkedLeadForDeposit()) : null, own = now && B && B.stateTaxRates ? B.stateTaxRates()[now.state] : null;
+      return !now ? null : { state: now.state, rate: saved && saved.state === now.state ? Number(saved.rate) : own != null ? own : now.rate };
+    }
+    if (saved === null || !B || typeof B.stateTaxFor !== 'function') return null;
+    return B.stateTaxFor(address, st && st.county, saved);
+  }
+  // NBD's, and saved at some time with its tax to be confirmed (heldTax on the saved
+  // estimate, for good). Its tax is the state's flat rate (held-tax.js), by the address on
+  // it or the customer record's, never the county's. No state, or that file missing = held.
+  function _onceHeld(st) {
+    const T = window.NBDTenantRules;
+    return ((st && st.measurements) || {}).taxHeld === true && !!(T && T.isPlatformTenant && T.isPlatformTenant());
+  }
+
+  // Chimney and skylight flashing charged for each one? The saved estimate's own
+  // answer, else the company's today (EstimateBuilderV2.flashEachNow).
+  function _flashEach(st) {
+    const saved = ((st && st.measurements) || {}).flashEach, B = window.EstimateBuilderV2;
+    if (typeof saved === 'boolean') return saved;
+    return !!(B && B.flashEachNow && B.flashEachNow());
+  }
+
   // Shared per-SQ engine input. Used both for the retail-quote tier
   // cards (finalize) and for the canonical customer total in
   // getCurrentEstimate (V2-2/V2-pkb fix). Single source so the headline,
@@ -3826,13 +3882,19 @@
       chimneyLarge:     m.chimneyLarge === true,
       // Repair work is billed at its own size too (Joe, 2026-12-27).
       smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
-      minSqRule:        m.minSqRule === 0 ? 0 : 1,
+      // Whole squares are for a new roof; a repair stays at its own size.
+      minSqRule:        state.workKind === 'repair' ? Math.min(1, _sqRule(state)) : _sqRule(state),
       hasSkylightFlash: m.hasSkylightFlash,
+      bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
+      chimneys:         m.chimneys,
+      skylights:        m.skylights,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
       stories:          m.stories,        // Phase 1: two-story / three-story+ adders
       accessLevel:      m.accessLevel,    // Phase 1: moderate / difficult access tier
       county:           state.county,
+      stateTaxRate:     (_stateTax(state) || {}).rate,
       city:             state.county,   // permit lookup uses city or county
       mode:             state.jobMode,
       tier:             state.tier,
@@ -4041,7 +4103,7 @@
   function shopLineItemRates() {
     try {
       if (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.lineItemSettings === 'function') {
-        return window.EstimateBuilderV2.lineItemSettings() || {};
+        return _exactRoofTotal(window.EstimateBuilderV2.lineItemSettings() || {});
       }
     } catch (_) { /* fall through to the local read */ }
     const s = shopSettings();
@@ -4056,7 +4118,14 @@
     });
     const r = (s.roundTo === null || s.roundTo === undefined || s.roundTo === '') ? NaN : Number(s.roundTo);
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
-    return out;
+    return _exactRoofTotal(out);
+  }
+  // A Job Templates roof package saved under rule 2 keeps its total to the cent. So does a
+  // low-slope roof billed by the whole square (job-templates.js lowSlopeAllIn).
+  function _exactRoofTotal(rates) {
+    const scope = state.scope || [];
+    if (scope.some((s) => /^JT PKG-/.test(String(s.code))) ? _sqRule(state) === 2 : scope.some((s) => s.savedCost && s.savedCost.wholeSq === true)) rates.roundTo = 0.01;
+    return rates;
   }
 
   // This estimate's tax / O&P line choices (2026-12-17) as engine settings.
@@ -4066,6 +4135,8 @@
     const out = {};
     if (state.ohpInPrices === true) out.ohpInPrices = true;
     if (state.noSalesTax === true) out.noSalesTax = true;
+    const tax = _stateTax(state);
+    if (tax) out.stateTaxRate = tax.rate;
     return out;
   }
 
@@ -4108,12 +4179,39 @@
       && !!state.measurements && Number(state.measurements.rawSqft) > 0;
   }
 
+  // A roof priced in Job Templates (Joe, 2026-12-31). Its package, dumpster and minimum
+  // are worked out there, so here a changed size, or a low-slope roof under the
+  // small-roof minimum, stops the quote instead of keeping a price for another roof.
+  // The size is kept off the saved rows (jtKey). '' = nothing to hold it to: not one of
+  // these estimates, or one saved before whole squares, which edits as it always did.
+  const LOW_SLOPE = 'RFG MOD-BIT', PRICE_IN_JT = 'Price it in Job Templates.';
+  function _jtKey(rows, m) {
+    const low = (rows || []).filter((r) => r && r.wholeSq === true), pkg = (rows || []).some((r) => r && /^JT PKG-/.test(String(r.code)));
+    if (!low.length && !(pkg && m.minSqRule === 2)) return '';
+    return [low.reduce((n, r) => n + (Number(r.quantity) || 0), 0), Number(m.tearOffLayers) || 1].concat(pkg ? [Math.round(Number(m.rawSqft) || 0), Number(m.pitch) || 6, m.cutUpRoof === true] : []).join('|');
+  }
+  function _roofStop(estimate) {
+    const m = state.measurements || {}, lines = estimate && estimate.lines, B = window.EstimateBuilderV2;
+    if (!lines || state.jobMode === 'insurance' || state._reopenedClean) return '';
+    const now = m.jtKey ? _jtKey(lines, m) : '';
+    if (now && now !== m.jtKey) return 'This quote is stopped: the roof size changed, and its price was worked out for another size. ' + PRICE_IN_JT;
+    const pr = (window._companyProfile && window._companyProfile.pricing) || {}, T = window.NBDTenantRules;
+    const min = B && B.smallRoofMinimumOf && !(T && T.isPlatformTenant && T.isPlatformTenant() === false) ? B.smallRoofMinimumOf(pr.smallRoofMinimum) : null;
+    if (min && m.jtKey && !m.ownPriced && Number(estimate.subtotal) < min.amount && lines.some((l) => l.wholeSq === true) && !lines.some((l) => /^JT PKG-/.test(String(l.code)))) {
+      return 'This quote is stopped: a low-slope roof on its own, under your small-roof minimum, gets your own price. ' + PRICE_IN_JT;
+    }
+    if (pr.lowSlopeAllIn === true && state.workKind !== 'repair' && (state.scope || []).some((s) => s && s.code === LOW_SLOPE && !s.savedCost)) {
+      return 'This quote is stopped: a two-ply low-slope roof has its own price and warranty. ' + PRICE_IN_JT;
+    }
+    return '';
+  }
   // Why this estimate's per-square price must not go out, or '' (Joe, 2026-12-29;
   // the rule is EstimateBuilderV2.ratesStop). Only a price worked out now counts:
   // a reopened, unchanged estimate replays its saved numbers and has no
   // perSqTiers, and a line-item or insurance price uses no package rate.
   function _ratesStop(estimate, retry) {
-    const B = window.EstimateBuilderV2;
+    const B = window.EstimateBuilderV2, own = _roofStop(estimate);
+    if (own) return own;
     if (!estimate || !estimate.perSqTiers || !B || typeof B.ratesStop !== 'function') return '';
     return B.ratesStop({ retry: retry === true });
   }
@@ -4351,7 +4449,32 @@
     }).filter((x) => { const c = x && x.code; if (/^PRM RES-/.test(c)) { if (seen[c]) return false; seen[c] = true; } return true; });
     if (changed) state.scope = next;
   }
+  // While the job's state is not clear, an estimate over $25,000 is priced with no
+  // sales tax and says it is to be confirmed (deposit-rule.js taxWaits). The rep's
+  // own tax box is left as it is, so the tax comes back when the address is right.
+  // _taxHold: the chosen package's answer, while the other packages are priced beside it.
+  let _taxHold = null;
   function getCurrentEstimate() {
+    const est = _priceEstimate();
+    if (!est || !(Number(est.tax) > 0) || !((_onceHeld(state) && !_stateTax(state)) || (_taxHold === null ? _taxWaits(est) : _taxHold))) return est;
+    state.noSalesTax = true;
+    try { return _stampDeposit(Object.assign(_withTaxHold({ taxToConfirm: true }, _priceEstimate), { taxToConfirm: true })); } finally { state.noSalesTax = false; }
+  }
+  function _taxWaits(est) {
+    const R = window.NBDDepositRule;
+    return !!(R && R.taxWaits && est) && R.taxWaits({ total: Math.max(est.total, (est.topCents || 0) / 100), tax: est.tax, address: (state.customer && state.customer.address) || '', lead: _linkedLeadForDeposit() });
+  }
+  // While the address is not clear: the dearest package or option this estimate offers.
+  function _topOf(est) {
+    if (!_taxWaits({ total: 1e9, tax: 1 })) return 0;
+    return window.NBDDepositRule.topCents(Object.assign({}, est, { topCents: 0, grandTotal: est.total, prices: _taxHold === null ? triTierTotals(est) : null }));
+  }
+  function _withTaxHold(estimate, price) {
+    const was = _taxHold;
+    _taxHold = !!estimate && estimate.taxToConfirm === true;
+    try { return price(); } finally { _taxHold = was; }
+  }
+  function _priceEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
     _v2SyncPermit();
@@ -4474,6 +4597,13 @@
           if (tiers[k]) tiers[k].total = (Math.round((Number(tiers[k].total) || 0) * 100) + Math.round(passThruSum * 100)) / 100;
         });
       }
+      // The flat-price lines (a new skylight) are taxed with the roof, as on the paper
+      // form, on an estimate whose sales tax goes by state (Joe, 2026-12-31). By county
+      // they carry none, as before. Fees passed on at face never do.
+      const flatTax = _packageFlatTaxCents(tiers.better && tiers.better.taxRate);
+      if (flatTax) _v2Tiers().forEach(k => {
+        if (tiers[k]) { tiers[k].tax = (Math.round(tiers[k].tax * 100) + flatTax) / 100; tiers[k].total = (Math.round(tiers[k].total * 100) + flatTax) / 100; }
+      });
       const chosen = tiers[state.tier] || tiers.better;
       if (chosen) {
         estimate.internalLineItemTotal = estimate.total;   // cost basis (Internal View)
@@ -4538,10 +4668,17 @@
   // resolves for this job; and the optional add-ons,
   // listed with their price and a "total with option", never in the total.
   // Cents throughout; the deposit is stamped on the base total after this.
-  function _applyCustomLineTotals(estimate, settings) {
-    const customCents = (state.passThru || []).filter((p) => p && p.source === 'custom')
+  function _customLineCents() {
+    return (state.passThru || []).filter((p) => p && p.source === 'custom')
       .reduce((s, p) => s + Math.round((Number(p.amount) || 0) * 100), 0);
-    let rate = 0;
+  }
+  function _packageFlatTaxCents(rate) {
+    return _stateTax(state) ? Math.max(0, Math.round(_customLineCents() * (Number(rate) || 0))) : 0;
+  }
+  function _applyCustomLineTotals(estimate, settings) {
+    const customCents = _customLineCents();
+    // A roof package's flat lines are already taxed above; the options below use its rate.
+    let rate = estimate.priceMode === 'per-sq' && _stateTax(state) ? Number(estimate.taxRate) || 0 : 0;
     if (state.noSalesTax !== true && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
       if (estimate.taxRate != null) rate = Number(estimate.taxRate) || 0;
       else if (window.EstimateLogic) {
@@ -4771,6 +4908,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
+      taxToConfirm: estimate.taxToConfirm === true, topCents: estimate.topCents,
       stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
@@ -4797,6 +4935,7 @@
   }
   function _stampDeposit(estimate) {
     if (!estimate) return estimate;
+    estimate.topCents = _topOf(estimate);
     const plan = _depositPlanFor(estimate, state.claim, state.jobMode);
     estimate.depositPlan = plan;
     estimate.deposit = plan ? plan.depositCents / 100 : null;
@@ -4963,8 +5102,15 @@
       hasChimneyFlash: !!doc.hasChimneyFlash,
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
-      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      minSqRule:       doc.minSqRule === 1 || doc.minSqRule === 2 ? doc.minSqRule : 0,
+      bigHaul:         doc.bigHaul === true,
+      flashEach:       doc.flashEach === true,
       deckRule:        doc.deckRule === 1 ? 1 : 0,
+      taxHeld:         doc.taxToConfirm === true || doc.heldTax === true,
+      heldKey:         doc.heldTaxKey || '',
+      // No state in the address when it was saved (state ''): undefined, so the state decides once it is known.
+      stateTax:        doc.stateTax && doc.stateTax.state === '' ? undefined
+        : doc.stateTax && doc.stateTax.state && Number.isFinite(Number(doc.stateTax.rate)) ? { state: String(doc.stateTax.state), rate: Number(doc.stateTax.rate) } : null,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -5167,7 +5313,7 @@
       try {
         state.scope = _v2ScopeForTier(origScope, t);
         state.tier = t;
-        const e = getCurrentEstimate();
+        const e = _withTaxHold(current, getCurrentEstimate);
         out[t] = e ? e.total : null;
       } catch (err) {
         out[t] = null;
@@ -5704,10 +5850,11 @@
     renderDiscountImpact(estimate);
 
     const taxDisplay = estimate.taxRate > 0
-      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
+      ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)${
+        _stateTaxOn() && state.measurements.stateTax !== null && !_stateTax(state) ? '. ⚠ Put the job\'s state in the address: sales tax goes by state' : ''}`
       : (state.noSalesTax === true && state.jobMode !== 'insurance')
         ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
-        : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
+        : '<br>Tax: <strong>' + (estimate.taxToConfirm === true ? 'To be confirmed</strong>, ' + (_onceHeld(state) && !window.NBDHeldTax ? 'the tax rate did not load. Refresh the page' : 'the address has no clear state') : 'Insurance mode (no tax)</strong>');
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
     const ivBtn = document.querySelector ? document.querySelector('[data-action="finalize"][data-arg="internal-view"]') : null;
@@ -7214,7 +7361,7 @@
         // Terms section's deposit is the selected tier's, so a homeowner
         // weighing Good against Best otherwise saw a dollar deposit for a
         // price they were not choosing.
-        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode },
+        const tierPlan = _depositPlanFor({ total: tierTotal, mode: estimate.mode, taxToConfirm: estimate.taxToConfirm, topCents: estimate.topCents },
           meta.claim || state.claim, estimate.mode || state.jobMode || null);
         return {
           name,
@@ -7388,7 +7535,7 @@
       _material ? { label: 'Material', value: _material, sub: '' } : null,
       // Pre-formatted here, so the server's money helper never sees it: the
       // same cents rule as the on-screen total (review of #1763).
-      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: 'incl. tax' },
+      { label: 'Estimate',    value: _fmtTotal(estimate.total), sub: estimate.taxToConfirm === true ? 'before sales tax' : 'incl. tax' },
     ].filter(Boolean);
 
     // (isSingleQuote defined above, before the tier block.) Zeroing the lines
@@ -7481,6 +7628,8 @@
       subtotal: Number(estimate.subtotal || 0),
       tax:      Number(estimate.tax || 0),
       total:    Number(estimate.total || 0),
+      ...(estimate.taxToConfirm === true ? { taxNote: window.NBDCustomerEstimateRows.TAX_TO_CONFIRM + '.' } : {}),
+      ...(estimate.taxToConfirm === true || (_dp && _dp.signHold) ? { signLater: window.NBDDepositRule.SIGN_LATER } : {}),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
       // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.
@@ -7599,7 +7748,7 @@
       qtyOverride:         (own?.overrides?.qty ?? null),
       // Per-line rep note — annotation printed under the line on documents.
       note:                (own?.overrides?.note ?? null),
-      }, _upgradeTagsOf(line), _memberDiscountTagOf(line), _fixedRetailTagOf(line));
+      }, _upgradeTagsOf(line), line.wholeSq ? { wholeSq: true } : {}, _memberDiscountTagOf(line), _fixedRetailTagOf(line));
     });
   }
 
@@ -7650,7 +7799,7 @@
         const tierScope = _v2ScopeForTier(origScope, t);
         state.scope = tierScope;
         state.tier = t;
-        const e = getCurrentEstimate();
+        const e = _withTaxHold(estimate, getCurrentEstimate);
         state.tier = orig;
         state.scope = origScope;
         if (!e || Math.round(Number(e.total) * 100) !== Math.round(Number(offered[t]) * 100)) return;
@@ -7784,10 +7933,15 @@
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
       chimneyLarge:     state.measurements.chimneyLarge === true,
       smallBuilding:    state.measurements.smallBuilding === true,
-      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
-      minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
+      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares. 2 = whole squares (2026-12-31).
+      minSqRule:        _sqRule(state),
+      bigHaul:          _bigHaul(state),
+      flashEach:        _flashEach(state),
+      ...(state.measurements.ownPriced === true ? { ownPriced: true } : {}),   // Job Templates: the owner priced this roof
       // 0 = a package saved before decking was billed on top (2026-12-28).
       deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
+      // The state and rate its sales tax was quoted at (2026-12-31); null = by county.
+      stateTax:         _stateTax(state) || (_stateTaxOn() && state.measurements.stateTax !== null ? { state: '' } : null),
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
@@ -7883,6 +8037,8 @@
       ohpInPrices:       state.ohpInPrices === true,
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
+      taxToConfirm:      estimate.taxToConfirm === true,
+      ...(estimate.taxToConfirm === true || state.measurements.taxHeld === true ? { heldTax: true } : {}),   // for good: _onceHeld
       ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
@@ -7920,6 +8076,10 @@
       const text = _coverNoteText(estimate), R = window.NBDCustomerEstimateRows;
       if (text) out.coverNote = Object.assign({}, state.coverNote, { v: (R && R.pricedFingerprint) ? R.pricedFingerprint(out) : '' });
       else if (state._coverSaved) out.coverNote = null;
+    }
+    // Its price or address changed since the last save: papers made before this one are out of date (held-tax.js stamp).
+    if (out.heldTax === true && _isLiveState(state) && window.NBDHeldTax) {
+      Object.assign(out, window.NBDHeldTax.stamp(state.measurements.heldKey, [out.grandTotal, out.tax, JSON.stringify(out.prices)].join('|'), out.addr, _linkedLeadForDeposit()));
     }
     return out;
   }
@@ -8048,6 +8208,7 @@
       overhead: n(doc.overhead), overheadPct: n(doc.overheadPct),
       profit: n(doc.profit), profitPct: n(doc.profitPct),
       subtotal: n(doc.subtotal), tax: n(doc.tax), taxRate: n(doc.taxRate),
+      ...(doc.taxToConfirm === true ? { taxToConfirm: true } : {}),
       // The O&P a doc carried in its line prices (Internal View; 2026-12-17).
       ohpInPrices: doc.ohpInPrices === true, ohpInPricesAmount: n(doc.ohpInPricesAmount),
       // Read the persisted flag rather than hardcoding false — a saved
@@ -8158,7 +8319,8 @@
           policyNumber: doc.claim.policyNumber || '',
         }
       : { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
-    state.estimateName = doc.name || '';
+    // A held one named only by its address takes the corrected address as its name.
+    state.estimateName = (doc.taxToConfirm === true || doc.heldTax === true) && doc.name === doc.addr ? '' : doc.name || '';
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
@@ -8196,6 +8358,8 @@
     // a PREVIOUS reopen/session set (stories, accessLevel, chimney flags, …)
     // that this doc doesn't carry can't bleed into the reopened estimate.
     state.measurements = _measurementsOf(doc);
+    state.measurements.jtKey = _jtKey(doc.rows, state.measurements);
+    state.measurements.ownPriced = doc.ownPriced === true;
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
     //
@@ -8221,7 +8385,8 @@
           ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
               laborCost:    Number(r.laborCostPerUnit) },
             // A garage's line (job-templates.js) shares its code with the house's: keep its name.
-            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {},
+            r.wholeSq === true ? { wholeSq: true } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
@@ -8331,6 +8496,9 @@
   // The estimate to render/save RIGHT NOW: on a clean reopen of a 3A-capable
   // doc, replay the saved numbers faithfully; otherwise re-resolve live.
   function effectiveEstimate() {
+    // Saved with its tax held, and the address is right now: priced again, with the tax (any job over the limit asks).
+    if (state._reopenedClean && state._reopenedDoc && state._reopenedDoc.taxToConfirm === true
+      && !_taxWaits({ total: 1e9, tax: 1 })) state._reopenedClean = false;
     if (state._reopenedClean && state._reopenedDoc) {
       const replay = _reconstructEstimateFromSaved(state._reopenedDoc);
       // The replay carries the doc's SAVED deposit, which may predate the
@@ -8982,6 +9150,8 @@
       finally { if (theirs) window._editingEstimateId = theirs; }
 
       if (savedId) {
+        if (payload.taxToConfirm === true) state.measurements.taxHeld = true;   // corrected without closing it: _stateTax
+        if (payload.heldTaxKey) state.measurements.heldKey = payload.heldTaxKey;
         // Expose the id so sendForSignature() can send THIS estimate (the
         // server builds the contract from the saved doc).
         window._v2SavedEstimateId = savedId;
@@ -10265,11 +10435,12 @@
   function _roofMinNoteOf(estimate) {
     const R = window.NBDCustomerEstimateRows;
     const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
-    if (own) return own;
+    const tax = own && R.taxNote ? R.taxNote(estimate) : '';
+    if (own !== tax) return own;
     const said = ((estimate && estimate.lines) || []).filter((x) => x && / — (Garage roof\. )?Roof size used for this estimate/.test(String(x.name || '')))
       .map((l) => String(l.name).split(' — ').slice(1).join(' — '));
     const unit = ' One roofing square = 100 square feet.';   // said once, at the end
-    return said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : (said[0] || '');
+    return [tax, said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : said[0]].filter(Boolean).join(' ');
   }
 
   let _dealBusy = false;
@@ -10357,6 +10528,8 @@
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan: state.constructionLoan === true,
       depositStamp: estimate.depositPlan || null,
+      ...(estimate.taxToConfirm === true ? { taxToConfirm: true } : {}),
+      topCents: estimate.topCents,
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,
@@ -10365,7 +10538,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, madeFromKey: String((state.measurements || {}).heldKey || ''), packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       ...(_coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
