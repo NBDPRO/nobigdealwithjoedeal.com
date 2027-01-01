@@ -558,6 +558,17 @@ el.save.addEventListener('click', save);
 const term = window.NBDSendTerm.field({});
 $('suTerm').appendChild(term.el);
 
+// A customer with a two-option quote: the server asks when it can't tell a contract by the title (two-option-gate.js).
+async function sendEnvelope(data) {
+  const go = httpsCallable(fns, 'sendEsignEnvelope');
+  try { return await go(data); } catch (e) {
+    if (!(e && e.details && e.details.askNotContract)) throw e;
+    const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m.message)));
+    if (!(await ask({ title: 'Is this a contract?', message: e.message, confirmText: 'It isn\u2019t, send it', cancelText: 'Don\u2019t send' }))) throw new Error('Not sent.');
+    return go(Object.assign({}, data, { notContract: true }));
+  }
+}
+
 el.send.addEventListener('click', async () => {
   if (!term.ok()) { status('Pick a last day from tomorrow up to a year from now.', true); return; }
   if (!fields.length) { status('Place at least one field before sending.', true); return; }
@@ -565,7 +576,7 @@ el.send.addEventListener('click', async () => {
   const saved = await save();
   if (!saved) { el.send.disabled = false; return; }
   try {
-    const r = await httpsCallable(fns, 'sendEsignEnvelope')({
+    const r = await sendEnvelope({
       envelopeId,
       signerName: el.signerName.value.trim(),
       signerEmail: el.signerEmail.value.trim(),

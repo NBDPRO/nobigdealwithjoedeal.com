@@ -49,6 +49,9 @@ async function run() {
   // the control that the same upload is otherwise legal.
   const vic   = env.authenticatedContext('vic',   { role: 'viewer', companyId: 'co-v' }).storage();
   const solo  = env.authenticatedContext('solo1', {}).storage();
+  // A crew login (2026-12-29, functions/crew-login.js): touches no file, not even under its own uid. The second one also
+  // carries the company's companyId, which nothing mints.
+  const crews = [{ role: 'crew', crewCompanyId: 'co-a' }, { role: 'crew', crewCompanyId: 'co-a', companyId: 'co-a' }].map((c, i) => env.authenticatedContext('crew' + i, c).storage());
 
   const { ref, uploadBytes, getBytes, deleteObject } = require('firebase/storage');
 
@@ -58,6 +61,12 @@ async function run() {
     buf(1024),
     { contentType: 'image/jpeg' }
   ));
+  for (let i = 0; i < crews.length; i++) {
+    await assertFails(uploadBytes(ref(crews[i], 'photos/crew' + i + '/roof.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(crews[i], 'photos/alice/crew.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+    await assertFails(getBytes(ref(crews[i], 'photos/alice/roof.jpg')));
+    await assertFails(deleteObject(ref(crews[i], 'photos/alice/roof.jpg')));
+  }
 
   // 2. alice CANNOT upload octet-stream as photos (D2 fix: null /
   //    bogus content-type no longer passes the image check).

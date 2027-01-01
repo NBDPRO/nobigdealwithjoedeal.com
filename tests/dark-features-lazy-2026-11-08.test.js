@@ -35,6 +35,7 @@ function ok(name, cond, detail) {
 const SRC = read('docs/pro/js/dark-features.js');
 const FEATURES = {
   photoSoftMetal: ['softmetal', 'docs/pro/js/photo-soft-metal.js'], // 2026-12-29: soft metal and a hand-counted test square on a photo
+  tapRoofLines: ['estimatekeep', 'docs/pro/js/estimate-keep.js'], // 2026-12-29: the estimate builder's files stay on the phone (Tap the roof)
   bulkCloseStaleLeads: ['staleleads', 'docs/pro/js/stale-leads-cleanup.js'],
   leadSourceFixer: ['leadsourcefixer', 'docs/pro/js/lead-source-fixer.js'],
   jobClips: ['jobclips', 'docs/pro/js/job-clips.js'], // 2026-12-29: walkthrough videos on a job's Photos tab
@@ -42,14 +43,20 @@ const FEATURES = {
   customerConversation: ['conversation', 'docs/pro/js/conversation-inbox.js'], // 2026-12-29: customers whose last message is from them
   reputationLoop: ['reputation', 'docs/pro/js/reputation.js'],
   callOutcomes: ['calloutcomes', 'docs/pro/js/call-outcomes.js'], // 2026-12-29: one tap on a call says how it went
+  reportsPage: ['reportspage', 'docs/pro/js/reports-page.js'], // 2026-12-29: tabs over the Reports page, and saved views
   jobCommissions: ['commissions', 'docs/pro/js/commissions.js'], // 2026-12-29: commissions on an approved job profit sheet
+  funnelExplain: ['funnelexplain', 'docs/pro/js/funnel-explain.js'], // 2026-12-29: step to step rates and Explain, on Reports
   estimateFollowBoard: ['estimatefollowboard', 'docs/pro/js/estimate-follow-board.js'],
   jobBoardMonth: ['jobboard30', 'docs/pro/js/job-board-30.js'], // 2026-12-29: the next 30 days of jobs in lanes, and the job card badges
   reviewReplies: ['reviewreplies', 'docs/pro/js/review-replies.js'], // 2026-12-29: reply drafts and monthly counts on the Reputation screen
+  materialOrderSteps: ['materialorders', 'docs/pro/js/material-orders.js'], // 2026-12-29: the materials badge on the board (orders, kits and deliveries on the customer page)
   followUpBoard: ['followupboard', 'docs/pro/js/follow-up-board.js'],
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
+  yardSignCodes: ['signcodes', 'docs/pro/js/yard-sign-codes.js'], // 2026-12-29: a code and a printable QR per yard sign
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
+  shareToCrm: ['sharephotos', 'docs/pro/js/share-photos.js'], // 2026-12-29: photos shared from the gallery, and a folder of drone photos
   followUpGuard: ['followupguard', 'docs/pro/js/follow-up-guard.js'], // 2026-12-29: hold a follow-up when the customer answered or got this week's most
+  dailyStreaks: ['dailystreak', 'docs/pro/js/daily-streak.js'], // 2026-12-29: work days in a row with every follow-up done on its day
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
   weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
@@ -61,11 +68,13 @@ const FEATURES = {
   guidedHouseWalk: ['housewalk', 'docs/pro/js/house-walk.js'], // 2026-12-29: a guided walk around the outside of the house
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
+  supplierBillCheck: ['supplierbills', 'docs/pro/js/supplier-rebates.js'], // 2026-12-29: the company's own rebate list (the bill check is on the customer page)
   shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
   serviceAreaAndWindows: ['servicearea', 'docs/pro/js/service-area.js'], // 2026-12-29: how far away an online lead is
   subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
   estimateRecord: ['estimaterecord', 'docs/pro/js/estimate-record.js'], // 2026-12-29: a signed estimate opens locked, and estimates keep a change log
   fasterPhotos: ['photofast', 'docs/pro/js/photo-fast.js'], // 2026-12-29: picks that stay, GPS pill, nearby job, picked photos sorted by place
+  savedSignature: ['savedsignature', 'docs/pro/js/saved-signature.js'], // 2026-12-30: your own signature and initials in Settings, one tap to stamp a paper
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────

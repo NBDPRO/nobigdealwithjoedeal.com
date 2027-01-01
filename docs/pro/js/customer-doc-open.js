@@ -54,7 +54,8 @@
       if (pads && (!locked || _row && _row.signedSaveFailed) && !(window.NBDRole && window.NBDRole.isViewer && window.NBDRole.isViewer())) {
         if (!window.NBDDocGen && window.ScriptLoader && window.ScriptLoader.loadBundle) await window.ScriptLoader.loadBundle('docgen');
         if (window.NBDDocGen && window.NBDDocGen.storedDocHooks) sign = await window.NBDDocGen.storedDocHooks(window._customerId, _row, data.html);
-        if (!sign && typeof showToast === 'function') showToast('Signing did not load. Check your signal and open it again to sign.', 'error');
+        if (sign && sign.refused) { if (typeof showToast === 'function') showToast(sign.refused, 'error'); sign = null; }
+        else if (!sign && typeof showToast === 'function') showToast('Signing did not load. Check your signal and open it again to sign.', 'error');
       }
       try {
         if (_row && !_row.signed && window.NBDDocGen && typeof window.NBDDocGen.paperFooterForStored === 'function') {
@@ -75,10 +76,21 @@
         if (cosign && !window.NBDCompanySign && typeof showToast === 'function') showToast('The signature box could not load. Check your signal and try again', 'error');
         if (window.NBDCompanySign && window.NBDCompanySign.waiting(data.html)) {
           var leadId = window._customerId;
+          // Flag savedSignature (saved-signature.js): the company's signature, saved or drawn, asks for its signer's face, fingerprint or PIN.
+          var checked = window.NBDFlags && window.NBDFlags.enabled('savedSignature');
+          if (checked && !window.NBDSavedSignature && window.ScriptLoader && window.ScriptLoader.load) await window.ScriptLoader.load('js/saved-signature.js?v=1').catch(function () {});
           co = cosign ? window.NBDCompanySign.viewerOpts({
-            send: function (png) { return callFn('countersignDocument', { leadId: leadId, docId: docId, png: png }); },
+            send: async function (png) {
+              var proof = checked && window.NBDSavedSignature ? await window.NBDSavedSignature.drawProof({ leadId: leadId, docId: docId, html: data.html }) : {};
+              return callFn('countersignDocument', Object.assign({ leadId: leadId, docId: docId, png: png }, proof));
+            },
             done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); }
           }) : { action: { label: '✍️ Sign your side', run: function () { viewGeneratedDoc(docId, null, true); } } };
+          if (checked && !cosign) { // one tap here instead of the pad, on the papers a saved one may go on
+            var stamp = window.NBDSavedSignature && await window.NBDSavedSignature.actionFor({ leadId: leadId, docId: docId, type: _row.docType, html: data.html,
+              done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); } });
+            if (stamp) co.action = stamp;
+          }
         }
       }
       // Nothing is signed while the price waits for the address: the pad closes, and the rep is told what to fix.

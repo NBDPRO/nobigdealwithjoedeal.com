@@ -179,19 +179,24 @@
     if (input.kentucky === true || input.kyInsurance === true) return true;
     var j = input.jurisdiction;
     if (j && typeof j === 'object' && (j.kyInsurance === true || j.kentucky === true)) return true;
-    var lead = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    var hasLoc = !!lead || Object.prototype.hasOwnProperty.call(input, 'address') ||
-      Object.prototype.hasOwnProperty.call(input, 'zip') || Object.prototype.hasOwnProperty.call(input, 'state');
-    if (!hasLoc) return false;
+    if (!_hasPlace(input)) return false;
     var J = _jurisdictionApi();
-    if (!J) return false;
-    var l = lead || {};
-    return J.classify({
+    return !!J && J.classify(Object.assign(_place(input), { mode: 'insurance' })).kyInsurance === true;
+  }
+
+  // The job's location: what the caller passed, and the lead's own for any part left blank.
+  function _place(input) {
+    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
+    return {
       address: input.address || l.address || l.propertyAddress || '',
       zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || '',
-      mode: 'insurance'
-    }).kyInsurance === true;
+      state: input.state || l.state || ''
+    };
+  }
+  // Did the caller pass a location at all? A lead counts, and so does a blank address.
+  function _hasPlace(input) {
+    return !!(input.lead && typeof input.lead === 'object') ||
+      ['address', 'zip', 'state'].some(function (k) { return Object.prototype.hasOwnProperty.call(input, k); });
   }
 
   // Is the LEAD an insurance job, whatever mode the estimate was priced in?
@@ -654,14 +659,6 @@
   // The PROPERTY's state: ky-insurance-law.js classify() when loaded (same
   // reader the Kentucky hold uses), else a minimal reader of an explicit
   // state field or ", OH 45xxx" so a page that forgot to load it still caps.
-  function _place(input) {
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
-    return {
-      address: input.address || l.address || l.propertyAddress || '',
-      zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || ''
-    };
-  }
   function _propertyState(input) {
     var ctx = _place(input);
     var J = _jurisdictionApi();
@@ -841,7 +838,7 @@
   function _addressProblem(input, totalCents) {
     var c = config(input.config);
     if (!c.OH_CAP_ENABLED || !(totalCents > c.OH_CAP_MIN_CENTS)) return '';
-    if (!(input.lead && typeof input.lead === 'object') && !['address', 'zip', 'state'].some(function (k) { return k in input; })) return '';
+    if (!_hasPlace(input)) return '';
     var at = _place(input);
     var J = _jurisdictionApi();
     if (!J || typeof J.classify !== 'function') return _propertyState(input) ? '' : 'none';

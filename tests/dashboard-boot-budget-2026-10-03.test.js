@@ -386,6 +386,10 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +3 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3824, the same rows plus their invoice lines in
 // invoice-pipeline.js. CI measured 2,474 B over. Own line.
 SHIPPED_CEILING.localBytes += 3 * 1024;
+// +2 KB dashboard, deliberate (2026-12-31, Joe OK in chat 4:30 PM ET: "Raise both limits"): #3926, lead texts with the real company name
+// (smart-followup.js, nbd-comms.js), and the drafts stacked behind it. CI measured 51 B to spare for #3926 before
+// #3915 and #3946 merged and used it. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 // +4 KB dashboard, deliberate (2026-12-29, Joe's OK that day): #3833, invoices show only the line numbers their quote
 // showed (invoice-pipeline.js, the same rule the server uses). CI measured 3,459 B over. Own line.
 SHIPPED_CEILING.localBytes += 4 * 1024;
@@ -682,6 +686,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // a matching argument (claim-wording-filter.js). CI measured 2,623 B
 // over for the first version; Lincoln's stricter word list adds the rest. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
+// +6 KB customer page, deliberate (2026-12-31, Joe OK in chat 4:30 PM ET: "Raise both limits"): #3926 (3.3 KB: the lien clock and lead
+// texts), #3972, #3979 and #3980 (deposit-rule.js, customer-estimate-rows.js) and #3865 together. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 6 * 1024;
 // +1 KB customer page, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. 545 B over.
 // Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024;

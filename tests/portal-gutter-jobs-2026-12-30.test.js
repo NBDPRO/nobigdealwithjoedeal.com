@@ -120,6 +120,26 @@ function picker(value) {
     ok('…and on an insurance job it is', (await view(Object.assign({}, own1, { jobType: 'insurance' }), docs)).bookingOffer.kind === 'adjuster');
   }
 
+  {
+    // The text and copy buttons on the customer page read the same pick (Lincoln, 2026-12-30). The real claim rule, as customer.html loads it.
+    const window = { NBDJurisdiction: require(path.join(PW.ROOT, 'docs/pro/js/ky-insurance-law.js')) };
+    const said2 = [], wrote = [];
+    const B = crm(Object.assign(window, { updateDoc: async (ref, p) => { wrote.push(p); }, showToast: (m) => said2.push(m) }));
+    const cash = { jobType: 'cash', trades: ['gutters'], stage: 'new', bookingKind: 'adjuster', bookingKindStage: 'new' };
+    ok('the CRM’s text drops an adjuster meeting saved on a cash job', B.picked(cash) === '' && B.suggest(cash) === 'gutters', [B.picked(cash), B.suggest(cash)]);
+    ok('…and keeps it on an insurance job', B.picked(Object.assign({}, cash, { jobType: 'insurance' })) === 'adjuster');
+    ok('…or a cash job with a claim on file, as the page does', B.picked(Object.assign({}, cash, { claimNumber: 'ZZ-1' })) === 'adjuster');
+    ok('a job with a roof in it still gets the roof visit', B.suggest({ stage: 'new', trades: ['gutters', 'roofing'] }) === 'inspection' && B.suggest({ stage: 'new', trades: ['interior'] }) === 'interior');
+    ok('a cash job marked "No Claim" is not steered to one either', B.suggest({ jobType: 'cash', trades: ['gutters'], stage: 'new', claimStatus: 'No Claim' }) === 'gutters');
+    const sel = picker('gutters'), used = [];
+    B.keep(sel, () => cash, 'L9', (k) => used.push(k));
+    await sel.pick('adjuster');
+    ok('picking one on a cash job: nothing saved, the buttons and the picker stay as they were, and it says why', !wrote.length && !used.includes('adjuster') && sel.value === 'gutters' && /only on an insurance job/.test(said2.join()), { wrote, used, said2 });
+    cash.jobType = 'insurance';
+    await sel.pick('adjuster');
+    ok('marked insurance on the same page: it saves', wrote.length === 1 && used.join() === 'adjuster' && sel.value === 'adjuster', { wrote, used });
+  }
+
   console.log('\n4. progress follows a shared quote (A6)');
   v = await view({ trades: ['gutters'] }, Object.assign(est('e1'), appt()));
   ok('visit been and gone, estimate shared, stage never moved: at Estimate', v.progress.currentKey === 'estimate' && /written quote/.test(v.progress.currentBlurb), said(v));
