@@ -1448,7 +1448,7 @@ window.NBDDocGen = {
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
     // Made before the estimate or the address changed: read here, not signed (functions/signed-work.js refuses its link the same way).
-    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows, PA = window.NBDPaperAddress;
+    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows, PA = window.NBDDocSendChecks;
     if (from && CER && PA) {
       const est = [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === from.estimateId) || null;
       const totals = est ? [est, CER.signedView(est)].map((e) => Math.round(CER.estimateValue(e) * 100)) : [];

@@ -252,7 +252,6 @@
       // 2026-11-18: the fail-closed contract check (flag docEvidenceFoundation); the generator
       // reads window.NBDDocSendChecks at call time, so load order does not matter.
       'js/doc-send-checks.js?v=11',
-      'js/paper-address.js?v=1', // the address a paper was made for, read at call time
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.

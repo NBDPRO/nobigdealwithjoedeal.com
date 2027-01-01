@@ -3790,7 +3790,7 @@
     // Which estimate, at what total and for which address, this paper is made from: once one of them moves it is not signed
     // (remote-signing.js; document-generator.js storedDocHooks on the rep's phone).
     if (['contract', 'proposal', 'payment_agreement', 'work_authorization'].indexOf(state.type) !== -1) {
-      var _from = state.estimate && state.estimate.id ? state.estimate : null, _PA = window.NBDPaperAddress;
+      var _from = state.estimate && state.estimate.id ? state.estimate : null, _PA = window.NBDDocSendChecks;
       var _fromCents = _from ? Math.round(_estPrice(_from) * 100) : 0;
       var _madeAddr = _PA ? _PA.addressesOf(_from, Object.assign({}, window._leadDoc, leadUpdates)) : null;
       if (_fromCents || _madeAddr) mergedData.pricedFrom = Object.assign({}, _from ? { estimateId: _from.id } : {}, _fromCents ? { totalCents: _fromCents } : {}, _madeAddr ? { addr: _madeAddr } : {});

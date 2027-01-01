@@ -386,6 +386,33 @@
     return out;
   }
 
+  // ── the address a paper to sign was made for (Lincoln, 2026-12-31) ──
+  // A contract-class paper made for one address is not signed once the job's address is another (functions/signed-work.js;
+  // document-generator.js storedDocHooks on the rep's phone).
+  // Capitals, punctuation, a country at the end, and a ZIP code only one side has are the same address.
+  function _addrKey(v) {
+    return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/ (usa|us|united states( of america)?)$/, '');
+  }
+  function _sameAddr(a, b) {
+    var zip = / \d{5}( \d{4})?$/, bare = function (k) { return k.replace(zip, ''); };
+    return a === b || (!(zip.test(a) && zip.test(b)) && bare(a) === bare(b)) || a.replace(/( \d{5}) \d{4}$/, '$1') === b.replace(/( \d{5}) \d{4}$/, '$1');
+  }
+  /** The addresses a paper prints from: the estimate's own and the customer's. Kept with the paper when it is made or sent. */
+  function addressesOf(est, lead) {
+    var of = function (x) { return String((x && (x.addr || x.address || x.propertyAddress)) || '').trim().slice(0, 300); };
+    return { est: of(est), lead: of(lead) };
+  }
+  /** Was either one changed since? A blank filled in with the address the paper already had is not a change. */
+  function addressMoved(was, est, lead) {
+    if (!was || typeof was !== 'object') return false;
+    var had = { est: _addrKey(was.est), lead: _addrKey(was.lead) }, now = addressesOf(est, lead);
+    if (!had.est && !had.lead) return false;
+    return ['est', 'lead'].some(function (k) {
+      var n = _addrKey(now[k]);
+      return !!n && !(had[k] ? _sameAddr(n, had[k]) : _sameAddr(n, had.est || had.lead));
+    });
+  }
+
   return {
     CONTRACT_CLASS: CONTRACT_CLASS.slice(),
     isContractClass: isContractClass,
@@ -402,6 +429,8 @@
     printedText: printedText,
     printedRows: printedRows,
     cutOff: cutOff,
-    estimateFindings: estimateFindings
+    estimateFindings: estimateFindings,
+    addressesOf: addressesOf,
+    addressMoved: addressMoved
   };
 });

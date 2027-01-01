@@ -32,7 +32,7 @@
 const PAS = require('./portal-after-signing');
 const JW = require('./job-words');
 const CER = require('./customer-estimate-rows');
-const PA = require('./paper-address');
+const PA = require('./doc-send-checks');
 const { isShared, jobStart, load, CONTRACT_DOC_TYPES } = require('./signing-records');
 const { envelopeOfferMs, normalizeSigners } = require('./esign-logic');
 
