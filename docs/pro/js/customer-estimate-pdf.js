@@ -156,6 +156,9 @@
    */
   function quoteOf(est, o) {
     if (!est || est.type !== 'quick_quote' || !est.quickQuote) return null;
+    // Two options and no pick: this paper has one total to print, and there is none yet.
+    var two = est.quickQuote.twoOptions;
+    if (two && !two.picked) throw new Error('this quote has two options. Open it and use Preview PDF.');
     var w = root || {}, QQ = o.quickQuote || w.NBDQuickQuote, law = o.jurisdiction || w.NBDJurisdiction, tr = o.tenantRules, lead = o.lead || {};
     if (!QQ) throw new Error('the quote\u2019s note and payment terms did not load. Try again.');
     var N = o.jobsStore || w.NBDJobs, kind = QQ.customerKind(lead, o.jobs, law, N && N.isOpen);
@@ -319,11 +322,14 @@
       }
       if (quote.paper && quote.paper.note) { para(quote.paper.note, 9, [60, 60, 60], wide, LINE_H); y += 2; }
       if (quote.paper && quote.paper.warranty) { para('Workmanship warranty: ' + quote.paper.warranty, 9, [60, 60, 60], wide, LINE_H); y += 2; }
-      y += 2; room(16);
-      type(11, P.primary, true); pdf.text('Payment terms', LEFT, y); y += 6;
-      para(quote.terms.text, 10, INK, wide, 4.8);
-      if (quote.cardFeeNote) { y += 1; para(quote.cardFeeNote, 8.5, GREY, wide, 4.2); }
-      y += 2;
+      // None while the address and the state don't agree on a job over $25,000 (quick-quote-logic.js).
+      if (quote.terms.text) {
+        y += 2; room(16);
+        type(11, P.primary, true); pdf.text('Payment terms', LEFT, y); y += 6;
+        para(quote.terms.text, 10, INK, wide, 4.8);
+        if (quote.cardFeeNote) { y += 1; para(quote.cardFeeNote, 8.5, GREY, wide, 4.2); }
+        y += 2;
+      }
     }
 
     if (est.notes) {
