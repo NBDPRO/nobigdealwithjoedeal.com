@@ -581,6 +581,7 @@
     repair:          { years: 1, optIn: true },
     none:            { years: 0 },
     roof:            { tierWording: true },
+    low_slope:       { years: 5 },
     siding:          { byPackage: {
       standard:  { label: 'Standard', years: 5, transferable: false, transferWindowDays: 0 },
       preferred: { label: 'Preferred', years: 10, transferable: true, transferWindowDays: 30 },

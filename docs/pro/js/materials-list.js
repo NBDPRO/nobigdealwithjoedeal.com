@@ -25,7 +25,7 @@
   // it. Same label as price-materials.js, which puts the real supplier in.
   const DISTRIBUTOR = 'Your roofing distributor';
   const HOME_DEPOT = 'Home Depot';
-  const SKIP_CODE = /^(LAB|DSP|PRM|EQP|INS|ADM|OH)\b/;
+  const SKIP_CODE = /^(LAB|DSP|PRM|EQP|INS|ADM|OH)\b|^JT HAUL$/;   // JT HAUL: job-templates.js lowSlopeAllIn
 
   function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 
