@@ -559,6 +559,18 @@ exports.sendEsignEnvelope = onCall(
         await ref.set({ madeAddr: SWK.addressesOf(null, lead) }, { merge: true });
       }
     }
+    // A quote with two options: no contract before the customer picks, nor one from before the pick (two-option-gate.js).
+    let gate = {};
+    try { gate = await require('./two-option-gate').envelopeCheck(db, env); } catch (e) {
+      logger.warn('[sendEsignEnvelope] two-option check failed', { envelopeId, err: e.message });
+      throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Nothing was sent. Try again in a moment.');
+    }
+    if (gate.refuse) throw new HttpsError('failed-precondition', gate.refuse);
+    // Its title doesn't say what it is: staff say it isn't the contract, and that is kept with the envelope.
+    if (gate.ask) {
+      if ((request.data || {}).notContract !== true) throw new HttpsError('failed-precondition', gate.ask, { askNotContract: true });
+      await ref.set({ audit: FieldValue.arrayUnion({ event: 'said_not_a_contract', at: Date.now(), by: uid }) }, { merge: true });
+    }
     if (!Array.isArray(env.fields) || env.fields.length === 0) {
       // The exact hole the HTML path had: a document with nothing to sign
       // that still reported a successful signature.
@@ -718,6 +730,8 @@ exports.sendEstimateEnvelope = onCall(
     if (!j || j.kyInsurance === true) throw new HttpsError('failed-precondition', KY_REFUSAL);
 
     const price = Number(est.grandTotal != null ? est.grandTotal : est.total);
+    const twoGate = require('./two-option-gate');
+    if (twoGate.isOpen(est)) throw new HttpsError('failed-precondition', twoGate.NOT_PICKED);
     if (!Number.isFinite(price) || !(price > 0)) {
       throw new HttpsError('failed-precondition', 'Price the estimate first — it has no total to sign for.');
     }

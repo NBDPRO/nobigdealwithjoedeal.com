@@ -15,6 +15,7 @@
 'use strict';
 
 const ESL = require('./esign-logic');
+const TO = require('./two-option-logic');
 
 const COPY = Object.freeze({
   signed:   Object.freeze({ title: 'Signed', text: 'You have signed this. There is nothing more to sign on this page.' }),
@@ -25,6 +26,8 @@ const COPY = Object.freeze({
   expired:  Object.freeze({ title: 'This estimate has expired', text: 'Ask {rep} for an updated one.' }),
   changed:  Object.freeze({ title: 'This estimate was updated', text: 'The copy you were sent to sign is out of date. Ask {rep} for a new one.' }),
   declined: Object.freeze({ title: 'You declined this one', text: 'Changed your mind, or want something different? Send {rep} a message.' }),
+  choose:   Object.freeze({ title: 'Two options to pick from', text: 'Open it to see what each one includes and pick the one you want. Picking isn’t signing or paying.' }),
+  picked:   Object.freeze({ title: 'You picked an option', text: 'Nothing is signed yet. Go over the details with {rep}, then you get the contract to read and sign.' }),
   review:   Object.freeze({ title: 'For review only', text: 'There is nothing to sign yet. When you are ready, tell {rep} and you will get a copy to sign.' }),
   preview:  Object.freeze({ title: 'Ready to sign', text: 'This is your preview. The customer sees a button here to review and sign.' }),
 });
@@ -57,6 +60,9 @@ function nextStep(o) {
   if (o.changed) return out('changed');
   if (asked) return o.cosigner ? out('cosigner') : out('email');
   if (e.signatureStatus === 'declined') return out('declined');
+  // A quote with two options (two-option-logic.js): pick one, or picked and not signed.
+  if (TO.isOpen(e)) return out('choose');
+  if (TO.isPicked(e)) return out('picked');
   return out('review');
 }
 

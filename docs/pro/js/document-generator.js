@@ -208,6 +208,71 @@ window.NBDDocGen = {
   },
 
   /**
+   * No contract while a quote has two options and no pick (J-135, 2026-12-30; the server refuses too, functions/two-option-gate.js).
+   * Its price would be the job value from before the quote, or none. A quote with a price on file, the primary one, is fine.
+   * -> the words to refuse it with, or ''.
+   */
+  async _pickGate(type, data) {
+    if ((data && data._isBlankPreview) || ['contract', 'proposal', 'work_authorization', 'payment_agreement', 'invoice'].indexOf(type) === -1) return '';
+    const paper = ['payment_agreement', 'invoice'].indexOf(type) === -1 ? 'contract' : 'bill';
+    const R = window.NBDCustomerEstimateRows;
+    const leadId = (data && (data.leadId || (data.customer && data.customer.id))) || window._customerId || null;
+    if (!leadId || !R || typeof R.pickState !== 'function') return '';
+    const all = {};
+    [window._estimates, window._customerEstimates].forEach((list) => (list || []).forEach((e) => { if (e && e.id && e.leadId === leadId && !e.deleted) all[e.id] = e; }));
+    const rows = Object.keys(all).map((k) => all[k]);
+    const open = rows.filter((e) => (R.pickState(e) || {}).open);
+    if (!open.length) {
+      // Picked already. If the pick was switched since this page loaded, the price in hand is the other option's.
+      for (const e of rows.filter((x) => this._pickOf(x))) {
+        const now = await this._pickNow(e);
+        if (now && now.id !== this._pickOf(e).id) return 'The pick on this quote changed. Reload the page, so the ' + paper + ' carries that price.';
+      }
+      return '';
+    }
+    // They may have picked since this page loaded. The price in hand is then still the old one.
+    try {
+      const s = await window.getDoc(window.doc(window.db, 'estimates', open[0].id));
+      if (s && s.exists() && (R.pickState(s.data()) || {}).open === false) return 'The customer just picked an option on this quote. Reload the page, so the ' + paper + ' carries that price.';
+    } catch (_) { /* unreadable: still not picked, as far as this page knows */ }
+    const lead = [window._currentLead, window._leadDoc].concat(window._leads || []).find((l) => l && l.id === leadId) || {};
+    const primary = lead.primaryEstimateId ? all[lead.primaryEstimateId] : null;
+    if (primary && R.estimateValue(primary) > 0) return '';
+    return 'This quote still has two options, and no one has picked. Record the pick on the quote first, so the ' + paper + ' carries the right price.';
+  },
+
+  _pickOf(e) { return (((e || {}).quickQuote || {}).twoOptions || {}).picked || null; },
+  /** The pick as it is saved now; null when it can't be read in 4 seconds (no signal), and this page's own copy answers. */
+  async _pickNow(e) {
+    try {
+      const s = await Promise.race([window.getDoc(window.doc(window.db, 'estimates', e.id)), new Promise((r) => setTimeout(r, 4000))]);
+      return s && s.exists() ? this._pickOf(s.data()) : null;
+    } catch (_) { return null; }
+  },
+
+  /**
+   * A saved contract opened again to be signed on this phone: not before the customer picks an option, and not one from
+   * before the pick. Asked before the pads open, so nobody signs a paper that is then thrown away; in-person-signing-logic.js
+   * refuses it on its own. -> the words to stop it with, or ''. No signal: this page's own copy of the quotes answers.
+   */
+  async _signGate(type, leadId, madeAt) {
+    if (type !== 'contract' && type !== 'proposal') return '';
+    const wait = await this._pickGate(type, { leadId });
+    if (wait) return wait;
+    const all = {};
+    [window._estimates, window._customerEstimates].forEach((list) => (list || []).forEach((e) => { if (e && e.id && e.leadId === leadId && !e.deleted) all[e.id] = e; }));
+    const lead = [window._currentLead, window._leadDoc].concat(window._leads || []).find((l) => l && l.id === leadId) || {};
+    const main = all[lead.primaryEstimateId], R = window.NBDCustomerEstimateRows;
+    const rows = Object.keys(all).map((k) => all[k]).filter((e) => this._pickOf(e) && (e === main || !main || !R || !(R.estimateValue(main) > 0)));
+    const made = madeAt instanceof Date ? madeAt.getTime() : Number(madeAt) || 0;
+    for (const e of rows) {
+      const p = (await this._pickNow(e)) || this._pickOf(e);
+      if (!(made >= Number(p.atMs || 0))) return 'This ' + type + ' was made before the customer\u2019s pick, so it may show the wrong price. Generate it again, then sign that one.';
+    }
+    return '';
+  },
+
+  /**
    * Client side of the re-roof gate (UX only: functions/attic-gate.js decide() is the gate). A re-roof contract is
    * not generated for signing until the signed attic form, the signed not-inspected page or an owner override exists.
    * What the browser cannot read (an override it may not list) counts as "unknown", never as a refusal: the server decides.
@@ -1025,6 +1090,8 @@ window.NBDDocGen = {
 
     // Phase 3 (flag docAtticAckV1, default OFF): a re-roof contract is not generated for signing until the attic form is
     // signed (the server is the gate); the warranty certificate reads the signed result for its WAR-2 attic line.
+    const _unpicked = await this._pickGate(type, data);
+    if (_unpicked) { if (typeof showToast === 'function') showToast(_unpicked, 'error'); return; }
     if (!(await this._atticGate(type, data))) return;
     if (type === 'warranty_certificate') await this._atticWarrantyLine(data);
 
@@ -1434,7 +1501,8 @@ window.NBDDocGen = {
    * (customer-documents.js viewGeneratedDoc). Until 2026-12-26 a reopened document showed live signature pads and nothing
    * behind Save: both people signed, and the signatures were gone. Same save, consent and send as a new document's.
    * row: a customer-documents.js row. Resolves null when the document has no open pad or cannot be saved from here (the
-   * caller then shows it with its pads closed), else { opts, opened() } where opened() runs once the viewer is up.
+   * caller then shows it with its pads closed), { refused: words } when it must not be signed (_signGate; pads closed too),
+   * else { opts, opened() } where opened() runs once the viewer is up.
    */
   async storedDocHooks(leadId, row, html) {
     const uid = window.auth?.currentUser?.uid || window._user?.uid || null;
@@ -1444,6 +1512,8 @@ window.NBDDocGen = {
       .map((t) => ({ role: (/\bdata-nbd-sig="([^"]*)"/i.exec(t) || [])[1] || 'signer' }));
     if (!signers.length) return null;
     const type = row.docType || '';
+    const refused = await this._signGate(type, leadId, row.date);
+    if (refused) return { refused };
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
@@ -1754,6 +1824,8 @@ window.NBDDocGen = {
       return out;
     } catch (e) {
       console.warn('recordInPersonSignature failed:', e && e.message);
+      // A two-option quote (two-option-gate.js): the paper has the wrong price or none, so moving the card by hand is not the fix.
+      if (e && e.details && e.details.twoOptions) { if (typeof showToast === 'function') showToast(e.message + ' The card did not move.', 'error'); return null; }
       if (!opts.evidenceOnly && typeof showToast === 'function') showToast('Contract saved — but the card did not move. Move it to Contract Signed by hand.', 'warning');
       return null;
     }

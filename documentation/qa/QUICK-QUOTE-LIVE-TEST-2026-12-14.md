@@ -321,5 +321,9 @@ only. `quoteLine` in #3546 still prints 3% and needs the same change there.
   email or the customer page. The rep sees why in the editor, on the send screen and in Quick
   Proposal. The quote can still be sent. The terms come back once the record is corrected.
 - **Unchanged.** A possible Kentucky insurance job keeps "Nothing is due at signing", which is
-  inside both states' rules. A job over $25,000 with no state at all still prints 50% and warns
-  the rep. Other papers read the address as before.
+  inside both states' rules.
+- **No state at all** (Joe, same evening): the same rule. No terms print until the address has
+  a state or a ZIP, and the rep is told. A state spelled out in full ("Ohio") counts.
+- **Not covered: every other paper.** Estimates, Job Templates, the contract, package prices,
+  the deal page and deposit invoices all ask `deposit-rule.js`. With a mixed address it gives
+  50% over $25,000 and says nothing; with no state it gives 50% and warns the rep.

@@ -207,6 +207,8 @@
     if (window.NBDRoofCheck) html += window.NBDRoofCheck.card(_leadId);
     // Walkthrough videos (js/job-clips.js), only there with its flag on.
     if (window.NBDJobClips) html += window.NBDJobClips.card(_leadId);
+    // A folder of drone photos, on a computer (js/share-photos.js), only there with its flag on.
+    if (window.NBDSharePhotos) html += window.NBDSharePhotos.button(_leadId);
 
     // 3. Tag filters — only tags actually present, so the row can't lie.
     var present = {};

@@ -244,7 +244,7 @@
       return (window._customerEstimates || [])
         .filter((e) => e && e.id && e.type === 'quick_quote' && !e.deleted
           && !(rows && typeof rows.isJunkEstimate === 'function' && rows.isJunkEstimate(e)))
-        .map((e) => ({ id: e.id, label: (e.title ? String(e.title) : 'Quick Quote') + ' · ' + money(e.grandTotal != null ? e.grandTotal : e.amount) }));
+        .map((e) => ({ id: e.id, label: (e.title ? String(e.title) : 'Quick Quote') + ' · ' + ((rows && typeof rows.pickState === 'function' && rows.pickState(e) || {}).prices || money(e.grandTotal != null ? e.grandTotal : e.amount)) }));
     };
     const _confirmSend = async (channel, lead, draft, hadLink) => {
       const first = String(lead.firstName || '').trim();
@@ -257,7 +257,7 @@
           name: ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name,
           to: String((email ? lead.email : lead.phone) || '').trim(),
           draft: draft || ('Hi' + (first ? ' ' + first : '') + (email ? ',\n\nWanted to check in on your project. When is a good time to connect?\n' : ', checking in on your project — any questions?')),
-          subject: 'Quick note about your roof project' + (first ? ', ' + first : ''),
+          subject: 'Quick note about ' + (window.SmartFollowup && window.SmartFollowup.projectWords ? window.SmartFollowup.projectWords(lead) : 'your project') + (first ? ', ' + first : ''),
           portalLink: !!hadLink,
           from: email ? ((C && typeof C.peekEmailSender === 'function') ? C.peekEmailSender().catch(() => null) : null) : undefined,
           quotes: email && typeof window.openQuickQuote === 'function' ? _quickQuotes() : undefined
