@@ -249,7 +249,7 @@ async function waitFor(page, fn, arg, ms) {
     ok('the estimate (proposal) renders with the sample photos as real images', /Sample Roofing Co\./.test(textOf(proposal.html)) && /\/pro\/demo-sdk\/media\/[\w-]+\.svg/.test(proposal.html) && !/object Object/.test(proposal.html));
     const report = await generateDoc('inspectionHomeowner');
     const rt = textOf(report.html);
-    ok('the inspection report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Inspection/i.test(rt));
+    ok('the roof condition report renders from the sample photos', (report.html.match(/\/pro\/demo-sdk\/media\/[\w-]+\.svg/g) || []).length >= 4 && /Jordan Avery/.test(rt) && /Roof Condition Report/.test(rt));
     ok('no document promises a lifetime warranty', ![contract, proposal, report].some((d) => /lifetime workmanship/i.test(textOf(d.html))));
 
     console.log('9. e-sign from the viewer: a read-only preview, nothing sent');
@@ -258,6 +258,9 @@ async function waitFor(page, fn, arg, ms) {
     await page.locator('#nbdv-sign-btn').click(); // a real click: the strip must not cover the viewer's row
     await page.fill('#nbd-dialog-input', 'jordan.avery@example.com'); // the in-tab prompt (was a native prompt)
     await page.click('#nbd-dialog-confirm');
+    await page.waitForSelector('dialog.stm-win', { timeout: 15000 });   // how long it is good for (send-term.js)
+    ok('asks how long the link lasts, 30 days unless changed or the quote says its own day', /ends? \w+, \w+ \d+, \d{4}\./.test(await page.innerText('dialog.stm-win')));
+    await page.click('dialog.stm-win .stm-go');
     await page.waitForSelector('#nbd-send-preview[data-kind="sign-request"]', { timeout: 15000 });
     const sp1 = await page.evaluate(() => {
       const s = document.getElementById('nbd-send-preview');
@@ -315,6 +318,7 @@ async function waitFor(page, fn, arg, ms) {
     console.log('11. Send for Signature and Send to homeowner: previews, nothing sent');
     await page.locator('#estV2Modal [data-v3-act="more"]').first().click().catch(() => {});
     await page.locator('#v2signBtn').click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     await page.waitForSelector('#nbd-send-preview[data-kind="esign-envelope"]', { timeout: 15000 });
     const sp2 = await page.evaluate(() => document.getElementById('nbd-send-preview').innerText);
     ok('e-sign preview: to Caleb, the contract subject, the package, total and deposit', /Nothing was sent/.test(sp2) && /Caleb Ross <caleb\.ross@example\.com>/.test(sp2) && /Preferred/.test(sp2) && /50% deposit/.test(sp2), sp2.slice(0, 700));
@@ -322,6 +326,7 @@ async function waitFor(page, fn, arg, ms) {
     const signStatus = await page.evaluate(() => (document.getElementById('v2signStatus') || {}).textContent || '');
     ok('the builder\'s own status line says it was not sent', /In your real account this would/.test(signStatus), signStatus);
     await page.locator('#estV2Modal [data-action="send-to-homeowner"]').first().click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     await page.waitForSelector('#nbd-send-preview[data-kind="deal-link"]', { timeout: 20000 });
     const sp3 = await page.evaluate(() => { const s = document.getElementById('nbd-send-preview'); const f = s.querySelector('iframe'); return { text: s.innerText, sandbox: f && f.getAttribute('sandbox'), doc: f ? f.srcdoc : '' }; });
     ok('deal-link preview: the text Caleb would get and his deal page, read-only', /Hi Caleb!/.test(sp3.text) && sp3.sandbox === '' && /Sample Roofing Co\./.test(sp3.doc) && /Due at signing: <strong>\$[1-9]/.test(sp3.doc), sp3.text.slice(0, 400));
@@ -334,6 +339,7 @@ async function waitFor(page, fn, arg, ms) {
     ok('Kentucky insurance: "Due at signing $0", nothing is due at signing', /Due at signing\s*\$0\b/.test(ins.deposit || '') && /Nothing is due at signing/.test(ins.deposit || ''), ins.deposit);
     ok('e-mail e-sign is off for a Kentucky insurance job (the real KY gate)', await page.evaluate(() => document.getElementById('v2signBtn').classList.contains('v2-ky-off')));
     await page.locator('#estV2Modal [data-action="send-to-homeowner"]').first().click();
+    await page.click('dialog.stm-win .stm-go', { timeout: 15000 });   // how long it is good for: as it stands
     // "Use this new estimate's value instead?" used to be a native confirm that Playwright
     // auto-dismissed (= Cancel). It is an in-tab dialog now: answer Cancel, same as before.
     await page.click('#nbd-dialog-cancel', { timeout: 8000 });
@@ -513,18 +519,21 @@ async function waitFor(page, fn, arg, ms) {
     await page.waitForTimeout(800);
     const money = await page.evaluate(async () => {
       const F = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
-      const year = new Date().getFullYear();
+      const year = new Date().getFullYear();   // the page's heading; each payment counts by Eastern time (money-dashboard.js etYear)
+      const etYear = (at) => Number(at.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 4));
       const s = await F.getDocs(F.collection(F.getFirestore(), 'invoices'));
-      let cents = 0;
-      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (at.getFullYear() === year) cents += Math.round(p.amount * 100); }));
-      return { text: document.getElementById('view-money').innerText, cents, year };
+      let cents = 0, all = 0;
+      s.docs.forEach((d) => (d.data().payments || []).forEach((p) => { all += Math.round(p.amount * 100); const at = p.at && p.at.toDate ? p.at.toDate() : new Date(p.at); if (etYear(at) === year) cents += Math.round(p.amount * 100); }));
+      return { text: document.getElementById('view-money').innerText, cents, all, year };
     });
     const cashM = new RegExp('CASH\\W+' + money.year + '[^$]*?COLLECTED\\s*\\$([\\d,]+)', 'i').exec(money.text);
     // The label must sit inside the Cash section itself (header -> label -> first tile). The
     // month-close card repeats the words but is collapsed after the 10th of the month, so
     // matching anywhere in the view passed or failed with the calendar (red on 2026-10-13).
     ok('the Money view labels revenue as collected money only (payments by payment date)', /CASH\W+\d{4}\s*\(COLLECTED VS SPENT\)[^$]*?collected money only[^$]*?COLLECTED\s*\$/i.test(money.text), money.text.slice(0, 300));
-    ok('…and its collected total is exactly the sample payments dated this year', !!cashM && Number(cashM[1].replace(/,/g, '')) * 100 === money.cents && money.cents > 0, JSON.stringify({ shown: cashM && cashM[1], cents: money.cents }));
+    // The sample payments are dated days back from today, so in the first days of January none is dated this
+    // year and the right total is $0 (red on 2027-01-01 UTC): the samples must hold payments, not this year's.
+    ok('…and its collected total is exactly the sample payments dated this year', !!cashM && Number(cashM[1].replace(/,/g, '')) * 100 === money.cents && money.all > 0, JSON.stringify({ shown: cashM && cashM[1], cents: money.cents, all: money.all }));
 
     console.log('19. Create an invoice from an estimate: the real deposit rule, a sample pay link; a Kentucky insurance job holds it');
     async function createInvoice(leadId) {
@@ -543,7 +552,7 @@ async function waitFor(page, fn, arg, ms) {
     }
     const cInv = await createInvoice('sample-lead-13');
     ok('a retail invoice: 50% deposit at signing from the real rule, and a SAMPLE pay link for it (never Stripe)',
-      cInv.total >= 2000 && cInv.deposit === Math.round(cInv.total * 0.5 / 25) * 25 && /50% deposit of \$[\d,]+ due at signing/.test(cInv.terms) &&
+      cInv.total >= 2000 && cInv.deposit === Math.floor(cInv.total * 0.5 / 25) * 25 && /50% deposit of \$[\d,]+ due at signing/.test(cInv.terms) &&
       new RegExp('^' + ORIGIN.replace(/[.]/g, '\\.') + '/pro/explore/sample-pay\\?invoice=[\\w-]+&amount=\\d+\\.\\d\\d$').test(cInv.link || ''), JSON.stringify(cInv).slice(0, 400));
     ok('…the new invoice\'s dates are real Timestamps (no "Invalid Date" on the invoice)', cInv.created && !/Invalid Date/.test(cInv.detail), cInv.detail.slice(0, 300));
     const kInv = await createInvoice('sample-lead-01');

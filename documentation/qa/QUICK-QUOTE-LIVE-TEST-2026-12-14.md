@@ -233,3 +233,97 @@ version, a surcharge provider app) in place of our own fee line.
   tier text says "annual courtesy inspection".
 - The NBD-0308 bugs (scheduling, stages, notes, portal-link confirm, ZIP
   45011 town) went in on their own branch, merged as #3482 on 2026-12-15.
+
+## Update 2026-12-29: no fee on debit cards
+
+Joe: "Draft no debit fee". This replaces the 2026-12-14 choice above (3% on every card).
+
+- **Why the link changed.** A Stripe Payment Link has one price for every card and
+  cannot tell debit from credit. The card link now opens our own page,
+  `/pay/quote/<quoteId>/<token>` (`functions/quick-quote-pay.js`), with two buttons:
+  debit or prepaid card at the quote price, credit card with the 3% fee.
+- **How the card type is held.** Each button makes a one-hour Stripe Checkout page
+  that refuses the other card type (`funding_types_blocked`, Stripe API
+  `2026-08-26.dahlia`). Stripe's Link wallet skips that check, so it is hidden.
+- **One payment.** Picking the other card closes the first Stripe page. A new link
+  stops the old one. Links saved before this change are treated as out of date.
+- **Paid.** `quick-quote-paid.js` marks the quote paid at the debit price or the
+  credit total, whichever was picked, and records the fee as $0.00 on debit.
+- **Unchanged.** 3% on credit cards, no link on a Kentucky insurance job, NBD only,
+  test mode only while `QUICK_QUOTE_LIVE_LINKS` is unset.
+
+**Before live links are ever turned on:** make a test link, then pay it with
+Stripe's test debit card on both buttons and its test credit card on both. The
+wrong card type must be refused each time. The unit tests use a stand-in for
+Stripe, so only that run proves Stripe's side. Also check what Stripe does with a
+card whose type it does not know.
+
+## Update 2026-12-30: the credit card fee is held to what the card costs
+
+Joe: "Draft the cap". The pay page charged a flat 3%. His 2026-11-18 decision
+([card fee v1](../projects/CARD-FEE-V1-2026-11-18.md)) caps the fee at the card's
+actual cost, so the fee is now the lower of the two. Switched off: flag
+`quickQuoteFeeCap`, set on the NBD owner or for everyone.
+
+- **The figure.** `functions/card-cost.js` `costCapCents` works out what the card
+  company takes from the whole charge, fee included, rounded down. It is the function
+  from draft #3546 in a file of its own; #3546 should require this copy.
+- **Why it is worked out from a rate.** Stripe reports a payment's exact cost only
+  after it is taken, and the customer has to see the total before that. The rate is
+  the private setting `cardFeeConfig/{NBD owner}` (`costPctBps`, `costFixedCents`,
+  the same one #3546 reads). Put in the **lowest** rate Stripe charges for a credit
+  card, so a dearer card never makes the fee more than its cost.
+- **Wording.** The quote note, the PDF, the email, the pay page and the customer page
+  say "3% of the payment, or our estimated cost to process the card if that is less" and show the figure.
+- **It fails safe.** With the switch on and no rate saved, no link is made. A live
+  link is never made while the switch is off, so a flat 3% can't go live. A link made
+  before the switch or a rate change stops working if its fee is no longer right.
+- **Unchanged.** No fee on debit or prepaid cards, no link on a Kentucky insurance job.
+
+**Invoices and receipts say the same (same day, its own draft).** With the switch on,
+the invoice sentence in `card-fee.js` `disclosureLine` gives the capped rule and the
+fee line on the invoice and receipt (`receiptFeeLine`) gives the amount alone. NBD's papers
+only. `quoteLine` in #3546 still prints 3% and needs the same change there.
+
+**Before it is switched on** (Lincoln's check, same day):
+
+- Save the rate: the lowest percentage and the lowest fixed charge.
+- Have the attorney answer the card fee questions for Ohio and Kentucky (AQ12, AQ13),
+  whether an estimate made before payment satisfies contract clause PAY-7, and whether
+  Quick Quote may charge the fee before a contract with PAY-7 is signed.
+- Give Visa and Mastercard the notice they ask for before a first fee (at least 30
+  days, per Lincoln; no record that it was given), and ask Stripe which field the fee
+  belongs in: this sends it as an ordinary line item.
+- Run the test-card steps above, then Apple Pay, Google Pay and a card of unknown type.
+
+## Card links on Ohio jobs over $25,000 (Joe 2026-12-30)
+
+- **The rule.** On an Ohio job over $25,000 a card link carries no more than 10% of the
+  price (ORC 4722.04, `paymentLinkPlan` in both copies of `quick-quote-logic.js`). So the
+  deposit link works and the full-price links are refused, cash or insurance.
+- **An open option counts.** At $24,000 with a $1,000.01 option the job could be over
+  $25,000, so its $12,000.00 deposit link is refused too. To make a link, put the option
+  in the price or take it off the quote.
+- **No clear state, no link.** Over $25,000, a job with no readable state gets no link. The
+  same goes for one whose address, state and ZIP disagree about Ohio.
+- **Where it holds.** Listing the choices, making a link, sending it, and paying through
+  a link made earlier. A Stripe page opened before the change can stay open for an hour.
+- **Unchanged.** The printed terms, other states, and every job at $25,000.00 or less.
+- **For the attorney.** Whether the card fee counts toward the 10%, and whether an Ohio
+  insurance job may take a card payment before work at all. The fee is on top today.
+
+## Payment terms when the address disagrees (Joe 2026-12-30)
+
+- **The gap.** An address that says Ohio beside a state or ZIP that says Kentucky is read as
+  Kentucky, so a quote over $25,000 printed a 50% deposit on what may be an Ohio job.
+- **Now.** Over $25,000 (tax and open options included), when the address, state and ZIP
+  disagree about Ohio, the quote prints no payment terms and no card fee line on the PDF, the
+  email or the customer page. The rep sees why in the editor, on the send screen and in Quick
+  Proposal. The quote can still be sent. The terms come back once the record is corrected.
+- **Unchanged.** A possible Kentucky insurance job keeps "Nothing is due at signing", which is
+  inside both states' rules.
+- **No state at all** (Joe, same evening): the same rule. No terms print until the address has
+  a state or a ZIP, and the rep is told. A state spelled out in full ("Ohio") counts.
+- **Not covered: every other paper.** Estimates, Job Templates, the contract, package prices,
+  the deal page and deposit invoices all ask `deposit-rule.js`. With a mixed address it gives
+  50% over $25,000 and says nothing; with no state it gives 50% and warns the rep.

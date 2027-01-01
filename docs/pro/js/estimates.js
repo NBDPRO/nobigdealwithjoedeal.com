@@ -134,6 +134,17 @@ function _warnDeprecatedOnce(name, replacement) {
 // startNewEstimate() + showNewEstimateChooser() moved to estimate-entry.js
 // (Rock 2 PR 6) — pure V2 routing, not part of the classic engine.
 
+// The estimate being edited is in the old format and those are read and print only (flag oldEstimatesReadOnly,
+// dashboard-widgets.js _oldEstimateLocked). It normally opens in old-estimate-view.js; this holds when it was opened
+// here before the flags had arrived.
+function _refuseOldEdit() {
+  const id = window._editingEstimateId;
+  const est = id && typeof window._oldEstimateLocked === 'function' && (window._estimates || []).find((e) => e && e.id === id);
+  if (!est || !window._oldEstimateLocked(est)) return false;
+  showToast('This estimate is in the old format, so it can be read and printed but not changed. Open it again to make a new one from it.', 'warning');
+  return true;
+}
+
 function startNewEstimateOriginal() {
   // Rock 2 PR 5: no UI path reaches this for NEW estimates anymore (V2-only
   // per Jo, 2026-07-04). Reachable only via console/legacy bookmarks; the
@@ -145,6 +156,7 @@ function startNewEstimateOriginal() {
   if (list)    list.style.display='none';
   builder.style.display='flex';
   builder.style.flexDirection='column';
+  builder.classList.remove('est-readonly');
   estCurrentStep=0; selectedTier=null; estData={};
   window._estLinkedLeadId = null;
   window._editingEstimateId = null;
@@ -163,7 +175,7 @@ function cancelEstimate() {
   const list    = document.getElementById('est-list');
   const builder = document.getElementById('est-builder');
   if (list)    list.style.display='block';
-  if (builder) builder.style.display='none';
+  if (builder) { builder.style.display='none'; builder.classList.remove('est-readonly'); }
   window._editingEstimateId = null;
   window._estLinkedLeadId = null;
   // Reset shared state so the next New Estimate / Edit starts clean.
@@ -340,6 +352,27 @@ function calcEstimateTotalCents(sq, tier, addOns, opts) {
   return _applyJobMin(_roundNearest25(subtotalCents + taxCents));
 }
 
+// Why this older builder must not price a package, or '' (Joe, 2026-12-29).
+// It only knows the starter rates above and never reads the company's saved
+// ones, so reopening an old estimate re-priced it at them with no warning.
+// Stopped when the company's rates were not read, and when they were read and
+// this package's saved rate is not the one this builder would charge.
+const CLASSIC_RATES_STOP = 'This quote is stopped: this older builder does not use your saved roof prices. Start it again in the Estimate Builder.';
+function classicRatesStop(tier, askAgain) {
+  const B = window.EstimateBuilderV2;
+  const cp = (window._companyProfile && window._companyProfile.pricing) || {};
+  const t = TIER_RATES[tier] ? tier : 'better';
+  if (B && typeof B.ratesStop === 'function') {
+    const unread = B.ratesStop({ retry: askAgain === true });
+    if (unread) return unread;
+  } else if (typeof window._loadCompanyProfile === 'function' && window._companyProfileLoaded !== true && !(Number((cp.tierRates || {})[t]) > 0)) {
+    return CLASSIC_RATES_STOP;   // the Estimate Builder's engine did not load: the same test, asked here
+  }
+  const own = (B && typeof B.effectiveTierRates === 'function') ? B.effectiveTierRates() : (cp.tierRates || {});
+  return Number(own[t]) > 0 && Number(own[t]) !== Number(TIER_RATES[t]) ? CLASSIC_RATES_STOP : '';
+}
+window.classicRatesStop = classicRatesStop;
+
 /** @deprecated Use EstimateBuilderV2.calculateAllTiers — see docs/dev/estimate-engines-audit.md */
 function calcTierPrices() {
   _warnDeprecatedOnce('calcTierPrices', 'EstimateBuilderV2.calculateAllTiers');
@@ -388,9 +421,14 @@ function calcTierPrices() {
   const setPrice = (id, cents) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = '$' + _fromCents(cents).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    el.textContent = cents == null ? '—' : '$' + _fromCents(cents).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
   };
-  TIER_ORDER.forEach((t) => setPrice('price-' + t, tierCents[t]));
+  TIER_ORDER.forEach((t) => {
+    const off = !!classicRatesStop(t);
+    setPrice('price-' + t, off ? null : tierCents[t]);
+    const rateEl = document.getElementById('rate-' + t);
+    if (rateEl) rateEl.hidden = off;
+  });
 }
 
 // Step 3 package cards — one per tier in TIER_ORDER, built from
@@ -414,7 +452,9 @@ function renderTierCards() {
     const blurb = (_NBD_CFG && typeof _NBD_CFG.tierWarrantyBlurb === 'function') ? _NBD_CFG.tierWarrantyBlurb(t) : '';
     card.appendChild(div('tier-badge tier-' + t, t.charAt(0).toUpperCase() + t.slice(1)));
     card.appendChild(div('tier-name', tierLabel(t)));
-    card.appendChild(div('tier-items', '$' + TIER_RATES[t] + '/SQ' + (blurb ? ' · ' + blurb : '')));
+    const rate = div('tier-items', '$' + TIER_RATES[t] + '/SQ' + (blurb ? ' · ' + blurb : ''));
+    rate.id = 'rate-' + t;
+    card.appendChild(rate);
     const price = div('tier-price', '—');
     price.id = 'price-' + t;
     card.appendChild(price);
@@ -565,6 +605,13 @@ function buildReview() {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+  // The company's rates are not in this price: say so in place of the review.
+  const ratesOff = classicRatesStop(selectedTier);
+  if (ratesOff) {
+    reviewEl.innerHTML = `<div class="erx-w700-corange-mb8px" role="alert" data-rates-off>${esc(ratesOff)}</div>
+      <div class="erx-fs12px-cm">${esc(addr)} · ${esc(owner)}${window._editingEstimateId ? '. The price it was saved at is still in your estimates list.' : ''}</div>`;
+    return;
+  }
   // reviewEl resolved at top of buildReview (early-exit guard).
   // 2026-11-17: the Internal View margin is measured before sales tax, on the
   // price the customer pays, and banded against the COMPANY's floor and target
@@ -615,7 +662,7 @@ function buildReview() {
         <tr><td class="code">TAX</td><td>Sales tax${d.county ? ' — ' + esc(d.county) + ' County' : ''} (${((d.taxRate||0)*100).toFixed(2)}%)</td><td></td><td></td><td><strong>${fmt(d.taxAmount)}</strong></td></tr>
         ` : ''}
         ${(d.mode === 'insurance') ? `
-        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance mode — tax covered by adjuster (ACV/RCV)</td><td></td></tr>
+        <tr><td class="code erx-cblue">INS</td><td colspan="3" class="erx-cm-fstitalic">Insurance job: sales tax is not added as a separate line</td><td></td></tr>
         ` : ''}
         <tr class="total-row grand"><td colspan="4"><strong>ESTIMATE TOTAL</strong></td><td><strong>${fmt(grandTotal)}</strong></td></tr>
       </tbody>
@@ -757,7 +804,10 @@ async function saveEstimate() {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
   if(_savingEstimate) return;
+  if (estData.readOnly || _refuseOldEdit()) return;
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
+  const ratesOff = classicRatesStop(selectedTier, true);
+  if (ratesOff) { showToast(ratesOff, 'error'); return; }
 
   // Which customer is this estimate for? From the link in the address bar, a
   // Quick Measure import or an estimate that already has one, it is known.
@@ -884,7 +934,7 @@ async function saveEstimate() {
     cancelEstimate();
   } catch(e) {
     console.error('saveEstimate error:', e);
-    showToast('Failed to save estimate — check connection and try again', 'error');
+    showToast(e && (e.code === 'job-locked' || e.locked) ? e.message : 'Failed to save estimate — check connection and try again', 'error');
   } finally {
     _savingEstimate = false;
     saveBtns.forEach((b, i) => { b.disabled = false; if (saveBtnOrigText[i]) b.textContent = saveBtnOrigText[i]; });
@@ -898,8 +948,11 @@ async function saveEstimate() {
 // data-action="call" data-fn="exportEstimate" and discard the return value.
 async function exportEstimate() {
   if(!estData.grandTotal){showToast('Build estimate first','error');return;}
+  const ratesOff=classicRatesStop(selectedTier,true);
+  if(ratesOff){showToast(ratesOff,'error');return;}
   const d=estData;
-  const fmt=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  // A row saved with no total (an old estimate, old-estimate-view.js) prints none.
+  const fmt=n=>n==null?'':'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   // estData.rows is only ever set by this classic builder (buildReview →
   // getLineItems, retail tier rates) — saved V2 docs never flow into estData,
   // so rate/total here are customer prices and print verbatim safely.
@@ -912,8 +965,9 @@ async function exportEstimate() {
     rows.push({code:'TAX',desc:'Sales tax'+(d.county?' — '+d.county+' County':'')+' ('+((d.taxRate||0)*100).toFixed(2)+'%)',qty:'',rate:'',total:d.taxAmount});
     restC-=_toCents(d.taxAmount);
   }
-  if(restC) rows.push({code:'',desc:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
-  const dateStr=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  if(restC) rows.push({code:'',desc:d.readOnly?d.readOnly.restLabel:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
+  // An old estimate printed again keeps its own date: its price is from then.
+  const dateStr=((d.readOnly&&d.readOnly.on)||new Date()).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // Escape every user-typed interpolation. This HTML is written to
   // a brand-new window via document.write — if any field contains
   // </script> or <img onerror> we'd execute attacker code in the
@@ -937,7 +991,9 @@ async function exportEstimate() {
   const _tName = _tIsNbd ? 'No Big Deal Home Solutions' : String(_tB.legalName || _tB.displayName || '');
   const _tTitle = _tIsNbd ? 'NBD Roofing Estimate' : ((_tName ? _tName + ' ' : '') + 'Estimate');
   const _tMark = _tIsNbd ? '<div class="brand">No Big <span>Deal</span></div><div class="sub">Home Solutions</div>' : '<div class="brand">' + esc(_tName) + '</div>';
-  const _tFoot = _tIsNbd ? 'No Big Deal Home Solutions — Greater Cincinnati' : esc(_tName);
+  // The footer names the registered entity (brand.entityName) when it is set, else the brand name as before.
+  const _tEntity = String(_tB.entityName || '').trim();
+  const _tFoot = _tIsNbd ? esc(_tEntity || 'No Big Deal Home Solutions') + ' — Greater Cincinnati' : esc(_tEntity || _tName);
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(_tTitle)} — ${esc(d.addr)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif;padding:36px;max-width:860px;margin:0 auto;}
@@ -963,7 +1019,7 @@ async function exportEstimate() {
   .total-cell{font-weight:700;color:#111;}
   .grand-row td{font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;color:var(--orange);border-top:3px solid #111;background:#fff8f5;padding:12px 10px;}
   .footer{margin-top:32px;padding-top:14px;border-top:1px solid #eee;display:flex;justify-content:space-between;font-size:10px;color:#999;}
-  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;}}
+  @media print{body{padding:20px;}@page{margin:1.5cm;size:letter;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#666;}}}
   </style></head><body>
   <div class="hdr">
     <div>${_tMark}<div class="badge">Insurance Restoration</div></div>
@@ -993,6 +1049,12 @@ async function exportEstimate() {
   </table>
   <div class="footer"><span>${_tFoot}</span></div>
   </body></html>`;
+  // The estimate check (J-104). This builder prices at its own rates, so they are held against the saved ones.
+  if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+  if (window.NBDEstimateCheck) {
+    const _tier = selectedTier || 'better';
+    if (!(await window.NBDEstimateCheck.clear({ paper: 'classic', html, estimate: d, rates: { [_tier]: TIER_RATES[_tier] } }))) return;
+  } else if (typeof showToast === 'function') showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
   // Route through the Universal Document Viewer so the user gets
   // Save to Customer / Email / Print / Download PDF / Close action
   // bar instead of being dumped into a blank popup with no way back.
@@ -1008,7 +1070,8 @@ async function exportEstimate() {
       html: html,
       title: tierDisplayName + (d.addr ? ' — ' + d.addr : ''),
       filename: _estExportName,
-      onSave: async () => {
+      onFile: !!(d.readOnly && window._estLinkedLeadId),   // its Save button then says it is already saved
+      onSave: d.readOnly ? null : async () => {
         // Route the doc viewer's "Save to Customer" button to the
         // same Firestore write the classic builder's Save uses.
         if (typeof window.saveEstimate === 'function') {
@@ -1295,6 +1358,7 @@ window.createEstimateRevision = function createEstimateRevision() {
     if (typeof showToast === 'function') showToast('Nothing to revise — build an estimate first', 'error');
     return;
   }
+  if (_refuseOldEdit()) return;
   const prev = parseInt(estData.version) || 1;
   estData.version = prev + 1;
   estData.revisedFrom = window._editingEstimateId || null;

@@ -8,7 +8,8 @@
  *            From, To, subject, message, the PDF link, the payment-link choices.
  *            Sends nothing and charges nothing.
  *   link     Creates a Stripe card payment link for the deposit or the total,
- *            with the 3% card fee as its own line. TEST MODE ONLY unless the
+ *            with the card fee as its own line (3%, never more than the card costs
+ *            once quickQuoteFeeCap is on). TEST MODE ONLY unless the
  *            owner sets QUICK_QUOTE_LIVE_LINKS=on: with a live key and the flag
  *            unset, nothing is created and the call says why.
  *   send     Emails the quote, PDF attached, from the address the preview
@@ -25,12 +26,19 @@
  */
 'use strict';
 
+const crypto = require('crypto');
 const QQ = require('./quick-quote-logic');
+const TO = require('./two-option-logic');
+const { lapsed } = require('./two-option-gate');
 const RepEmail = require('./rep-email-html');
 const TenantOps = require('./tenant-ops-logic');
+const JOBS = require('./jobs-logic');
+const { flagForUid } = require('./doc-evidence');
+const { costCapCents } = require('./card-cost');
 
+const PAY_URL = 'https://nobigdealwithjoedeal.com/pay/quote/';
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const NBD_REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const NBD_REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -58,12 +66,56 @@ function secretText(secret) { const v = secret.value(); return typeof v === 'str
 
 function isTestKey(key) { return /^(sk|rk)_test_/.test(String(key || '').trim()); }
 
-/** -> { allowed, livemode, reason } */
-function linkModeFor(key, env) {
+/**
+ * The card fee cap (Joe, 2026-11-18 and 2026-12-30): the fee is never more than the card costs.
+ * null while quickQuoteFeeCap is off, else the private setting cardFeeConfig/{NBD}
+ * { costPctBps, costFixedCents }: the lowest rate Stripe charges NBD for a credit card (the same
+ * setting the invoice card page reads, draft #3546). It is never in this repo.
+ * Stripe reports a payment's exact cost only after it is taken, and the customer sees the total
+ * before that, so the cap comes from the rate. The lowest rate keeps it at or under every card's cost.
+ * Throws when the switch can't be read: an unread switch must not turn back into a flat 3%.
+ */
+async function feeCapFor(db) {
+  if (!(await flagForUid(db, QQ.NBD_OWNER_UID, { strict: true, flag: QQ.FEE_CAP_FLAG }))) return null;
+  const s = await db.doc(`cardFeeConfig/${QQ.NBD_OWNER_UID}`).get();
+  const c = (s.exists && s.data()) || {};
+  return { costPctBps: c.costPctBps, costFixedCents: c.costFixedCents };
+}
+
+/** What a card link would charge: QQ.paymentLinkPlan with the credit fee held to the card's cost. */
+function linkPlan(model, choice, kyInsurance, feeCap) {
+  const plan = QQ.paymentLinkPlan(model.totals, model.terms, choice, kyInsurance);
+  if (!plan.ok || !feeCap) return plan;
+  const cost = costCapCents(plan.amountCents, feeCap);
+  // Rounded down, so the fee is never a cent over the 3% either ($100.50 is $3.01, not $3.02).
+  const feeCents = cost === null ? 0 : Math.min(plan.feeCents, Math.floor(plan.amountCents * QQ.CARD_FEE_PCT / 100), cost);
+  return { ...plan, feeCents, totalCents: plan.amountCents + feeCents };
+}
+
+/** Why a link is refused for its size (Lincoln, 2026-12-30), or null when that is not the reason. */
+function limitText(plan) {
+  if (!plan || plan.ok || !/^(OHIO_LIMIT|STATE_UNKNOWN)$/.test(plan.reason)) return null;
+  const job = (plan.byOption ? 'With the option, this ' : 'This ') + (plan.reason === 'OHIO_LIMIT' ? 'Ohio job' : 'job') + ' is over $25,000';
+  return { reason: plan.reason, text: job + (plan.reason === 'OHIO_LIMIT'
+    ? '. A payment link before work begins can be no more than 10%.'
+    : ' and the property’s state isn’t clear, so it gets no payment link. Check the property address, state and ZIP.') };
+}
+
+const LINK_REFUSAL = {
+  stripe_not_configured: 'Stripe is not set up, so no link was made.',
+  live_links_off: 'Stripe is on a live key and live Quick Quote links are off, so no link was made. They stay off until the owner turns them on.',
+  fee_cap_off: 'The credit card fee is not held to what the card costs yet, so no live link was made.',
+  fee_cost_unset: 'What Stripe charges for a credit card is not saved yet, so the fee can’t be worked out and no link was made.',
+};
+
+/** -> { allowed, livemode, reason }. feeCap: feeCapFor's answer. Live links need the cap. */
+function linkModeFor(key, env, feeCap) {
   if (!String(key || '').trim()) return { allowed: false, livemode: false, reason: 'stripe_not_configured' };
-  if (isTestKey(key)) return { allowed: true, livemode: false, reason: null };
-  if (env && env.QUICK_QUOTE_LIVE_LINKS === 'on') return { allowed: true, livemode: true, reason: null };
-  return { allowed: false, livemode: true, reason: 'live_links_off' };
+  const livemode = !isTestKey(key);
+  const reason = livemode && !(env && env.QUICK_QUOTE_LIVE_LINKS === 'on') ? 'live_links_off'
+    : livemode && !feeCap ? 'fee_cap_off'
+      : feeCap && costCapCents(100, feeCap) === null ? 'fee_cost_unset' : null;
+  return { allowed: !reason, livemode, reason };
 }
 
 function senderFor(tenantKey, fallbackSender) {
@@ -96,10 +148,23 @@ async function loadContext(deps, decoded, quoteId) {
   if (tenantKey && tenantKey !== QQ.NBD_OWNER_UID) {
     try { const p = await deps.db.doc(`companyProfile/${tenantKey}`).get(); profile = p.exists ? p.data() : null; } catch (_) { profile = null; }
   }
-  // Kentucky insurance is read from the LEAD on the server, never from what
-  // the browser saved (ky-insurance-law.js, the same test the contract uses).
-  const kyInsurance = deps.KyLaw.classifyLead(lead, {}).kyInsurance === true;
-  return { quote, lead, tenantKey, profile, kyInsurance };
+  const feeCap = !tenantKey || tenantKey === QQ.NBD_OWNER_UID ? await feeCapFor(deps.db) : null;
+  return { quote, lead, tenantKey, profile, feeCap, ...(await payerOf(deps, quote.leadId, lead)) };
+}
+
+/**
+ * Insurance is read on the server from the customer's record and their jobs,
+ * never from what the browser saved. Jobs that cannot be read stop the quote:
+ * no cash terms go out on a guess.
+ */
+async function payerOf(deps, leadId, lead) {
+  let jobs = null;
+  try { jobs = (await deps.db.collection(`leads/${leadId}/jobs`).get()).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) {
+    deps.logger.warn('quickQuote jobs_unread', { err: e && e.message });
+  }
+  const kind = QQ.customerKind(lead, jobs, deps.KyLaw, JOBS.isOpen);
+  if (kind.unread) throw new QuoteError(503, 'jobs_unread', 'This customer\u2019s jobs could not be checked for insurance, so nothing was made. Try again.');
+  return { kyInsurance: kind.ky, insurance: kind.insurance };
 }
 
 async function loadPhotos(deps, ctx) {
@@ -127,6 +192,7 @@ async function loadPhotos(deps, ctx) {
 function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
+  input.insurance = ctx.insurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
@@ -134,8 +200,32 @@ function modelFor(ctx, photos) {
   // Another company's own deposit rule, and no NBD card fee line.
   input.depositConfig = TenantOps.depositConfigFor(ctx.tenantKey, ctx.profile);
   input.cardFee = !input.depositConfig;
+  input.feeCap = !!ctx.feeCap;
   input.photos = photos || [];
+  // Two whole choices and no pick yet: its own paper and email (two-option-logic.js).
+  if (TO.isOpen(ctx.quote)) return TO.buildModel({ ...input, two: ctx.quote.quickQuote.twoOptions, who: TO.whoFor(ctx.tenantKey, input.company) });
   return QQ.buildModel(input);
+}
+const wordsOf = (model) => (model.twoOptions ? TO : QQ).customerText(model);
+
+/**
+ * May this two-option quote be shown to anyone? The browser checks the same things; this is the check
+ * that counts. Only a quote with two options and no pick is looked at.
+ */
+async function checkTwoOptions(deps, decoded, ctx) {
+  if (!TO.isOpen(ctx.quote)) return;
+  // On for the person sending it and for whoever the customer belongs to: the customer's page goes by the second one.
+  for (const uid of new Set([decoded.uid, ctx.lead.userId].filter(Boolean))) {
+    let on = false;
+    try { on = await flagForUid(deps.db, uid, { strict: true, flag: TO.FLAG }); } catch (_) {
+      throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was sent. Try again in a moment.');
+    }
+    if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
+  }
+  if (ctx.insurance || TO.insuranceJob(ctx.lead, deps.KyLaw)) throw new QuoteError(422, 'insurance_job', TO.INSURANCE);
+  const errs = TO.validate(ctx.quote.quickQuote.twoOptions, { validThrough: ctx.quote.quickQuote.validThrough });
+  if (errs.length) throw new QuoteError(422, 'two_options_incomplete', errs.join(' '));
+  if (lapsed(ctx.quote, ctx.profile, deps.now())) throw new QuoteError(422, 'two_options_expired', 'The valid through date has passed, so the customer could not pick. Set a new one and save. Nothing was sent.');
 }
 
 function checkWording(text) {
@@ -147,7 +237,7 @@ function checkWording(text) {
 }
 
 async function renderAndStore(deps, decoded, model) {
-  const html = QQ.renderHtml(model);
+  const html = (model.twoOptions ? TO : QQ).renderHtml(model);
   // page.pdf() answers a Uint8Array, and its toString('base64') is "37,80,68,...",
   // so the PDF on the email would not open. A Buffer encodes it properly.
   const pdf = Buffer.from(await deps.renderPdf(html, model));
@@ -172,17 +262,19 @@ function pdfName(model) {
 
 async function actionPreview(deps, decoded, body) {
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  await checkTwoOptions(deps, decoded, ctx);
   const photos = await loadPhotos(deps, ctx);
   const model = modelFor(ctx, photos);
-  checkWording(QQ.customerText(model));
+  checkWording(wordsOf(model));
   const rendered = await renderAndStore(deps, decoded, model);
+  if (model.twoOptions) return previewTwo(deps, ctx, model, rendered);
   const saved = (ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null;
-  const link = saved && linkMatches(saved, model, ctx.kyInsurance) ? saved : null;
+  const link = saved && linkMatches(saved, model, ctx.kyInsurance, ctx.feeCap) ? saved : null;
   const email = QQ.buildEmail(model, link);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
-  const terms = { kind: model.terms.kind, depositCents: model.terms.depositCents };
-  const choices = ['deposit', 'base', 'withOption'].map((c) => QQ.paymentLinkPlan(model.totals, terms, c, ctx.kyInsurance)).filter((p) => p.ok);
-  const mode = linkModeFor(deps.stripeKey(), deps.env);
+  const plans = ['deposit', 'base', 'withOption'].map((c) => linkPlan(model, c, ctx.kyInsurance, ctx.feeCap));
+  const choices = plans.filter((p) => p.ok), limit = plans.map(limitText).find(Boolean);
+  const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
   return {
     ok: true,
     from: sender.from,
@@ -196,63 +288,57 @@ async function actionPreview(deps, decoded, body) {
     totals: model.totals,
     terms: model.terms,
     kyInsurance: ctx.kyInsurance,
+    insurance: ctx.insurance,
     linkChoices: choices,
-    linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason },
+    linkLimit: limit ? limit.text : null,
+    linkMode: { allowed: mode.allowed, livemode: mode.livemode, reason: mode.reason, message: LINK_REFUSAL[mode.reason] || null },
     paymentLink: link,
     linkStale: !!(saved && !link),
   };
 }
 
+/** The send screen for two options: no total and no card link, because nothing has one price yet. */
+async function previewTwo(deps, ctx, model, rendered) {
+  const email = TO.buildEmail(model);
+  const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
+  return {
+    ok: true, from: sender.from, replyTo: sender.replyTo, to: model.customer.email || null,
+    subject: email.subject, text: email.text,
+    pdfUrl: rendered.url, pdfName: pdfName(model), pdfBytes: rendered.pdf.length,
+    twoOptions: { options: model.options.map((o) => ({ id: o.id, name: o.name, cents: o.cents, terms: o.terms })) },
+    linkChoices: [], linkMode: { allowed: false, livemode: false, reason: 'not_picked', message: null }, paymentLink: null, linkStale: false,
+  };
+}
+
 async function actionLink(deps, decoded, body) {
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  if (TO.isOpen(ctx.quote)) throw new QuoteError(409, 'not_picked', 'There is no price to pay until the customer picks an option. No link was made.');
   if (!deps.isPlatformTenant(decoded)) throw new QuoteError(403, 'platform_only', 'Card links from Quick Quote are only set up for the NBD account so far.');
-  const mode = linkModeFor(deps.stripeKey(), deps.env);
-  if (!mode.allowed) {
-    throw new QuoteError(409, mode.reason, mode.reason === 'live_links_off'
-      ? 'Stripe is on a live key and live Quick Quote links are off, so no link was made. They stay off until the owner turns them on.'
-      : 'Stripe is not set up, so no link was made.');
-  }
+  const mode = linkModeFor(deps.stripeKey(), deps.env, ctx.feeCap);
+  if (!mode.allowed) throw new QuoteError(409, mode.reason, LINK_REFUSAL[mode.reason]);
   const model = modelFor(ctx, []);
   checkWording(QQ.customerText(model));
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, body.choice, ctx.kyInsurance);
+  const plan = linkPlan(model, body.choice, ctx.kyInsurance, ctx.feeCap);
+  const limit = limitText(plan);
+  if (limit) throw new QuoteError(422, 'link_limit', limit.text);
   if (!plan.ok) throw new QuoteError(422, 'bad_choice', 'That payment amount does not apply to this quote.');
   const quoteId = body.quoteId;
-  const meta = {
-    nbdProduct: 'quick_quote', quoteId, leadId: ctx.quote.leadId,
-    userId: decoded.uid, companyId: ctx.tenantKey || '', choice: plan.choice,
-    amountCents: String(plan.amountCents), feeCents: String(plan.feeCents),
-  };
-  const ref = model.number || quoteId;
-  const lineItems = [{
-    price_data: { currency: 'usd', product_data: { name: plan.label + ' (' + ref + ')' }, unit_amount: plan.amountCents },
-    quantity: 1,
-  }];
-  if (plan.feeCents > 0) {
-    lineItems.push({
-      price_data: { currency: 'usd', product_data: { name: 'Card processing fee (' + QQ.CARD_FEE_PCT + '%)' }, unit_amount: plan.feeCents },
-      quantity: 1,
-    });
-  }
-  const stripe = deps.stripe();
-  const created = await stripe.paymentLinks.create({
-    line_items: lineItems,
-    // Card only: the fee is a card fee, so a bank payment must never carry it.
-    payment_method_types: ['card'],
-    restrictions: { completed_sessions: { limit: 1 } },
-    metadata: meta,
-    payment_intent_data: { metadata: meta },
-  });
-  if (!mode.livemode && created && created.livemode === true) {
-    // Belt and braces: a key that claims test but made a live object.
-    try { await stripe.paymentLinks.update(created.id, { active: false }); } catch (_) { /* logged below */ }
-    deps.logger.error('quickQuote live_object_from_test_key', { quoteId });
-    throw new QuoteError(500, 'mode_mismatch', 'Stripe made a live link from a test key. It was switched off.');
-  }
+  // The link is our own page, not a Stripe Payment Link: a Payment Link has one
+  // price for every card, and a debit card pays no fee (Joe, 2026-12-29).
+  // quick-quote-pay.js asks for the card type and makes the Stripe page then.
+  const token = crypto.randomBytes(16).toString('hex');
   const saved = {
-    url: created.url, id: created.id, livemode: created.livemode === true,
+    v: 2, url: PAY_URL + quoteId + '/' + token, id: 'qql_' + crypto.randomBytes(8).toString('hex'), token, livemode: mode.livemode,
     choice: plan.choice, amountCents: plan.amountCents, feeCents: plan.feeCents, totalCents: plan.totalCents,
-    createdAtMs: deps.now(), createdBy: decoded.uid,
+    session: null, createdAtMs: deps.now(), createdBy: decoded.uid,
   };
+  // The old link stops working here. Close its open Stripe page too, so the old amount can't be paid.
+  const old = (ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null;
+  if (old && old.session && old.session.id) {
+    try { await deps.stripe().checkout.sessions.expire(old.session.id); } catch (e) {
+      deps.logger.warn('quickQuote old_session_not_closed', { quoteId, err: e && e.message });
+    }
+  }
   await deps.db.doc(`estimates/${quoteId}`).set({ quickQuote: { paymentLink: saved } }, { merge: true });
   deps.logger.info('quickQuote link_created', { quoteId, livemode: saved.livemode, amountCents: plan.amountCents, feeCents: plan.feeCents });
   return { ok: true, paymentLink: saved };
@@ -263,12 +349,12 @@ async function actionLink(deps, decoded, body) {
  * amount and fee the current quote gives for that choice. The browser can
  * write the estimate, so the server never trusts the saved link blindly.
  */
-function linkMatches(link, model, kyInsurance) {
+function linkMatches(link, model, kyInsurance, feeCap) {
   if (!link || typeof link.url !== 'string') return false;
-  let host = '';
-  try { host = new URL(link.url).host; } catch (_) { return false; }
-  if (!/^https:/.test(link.url) || (host !== 'buy.stripe.com' && !/\.stripe\.com$/.test(host))) return false;
-  const plan = QQ.paymentLinkPlan(model.totals, { kind: model.terms.kind, depositCents: model.terms.depositCents }, link.choice, kyInsurance);
+  // Payment Links saved before 2026-12-29 (no v) charged the fee on debit cards too: a new link replaces them.
+  if (link.v !== 2 || !/^[a-f0-9]{32}$/.test(String(link.token || ''))) return false;
+  if (!link.url.startsWith(PAY_URL) || !link.url.endsWith('/' + link.token)) return false;
+  const plan = linkPlan(model, link.choice, kyInsurance, feeCap);
   return plan.ok && plan.amountCents === link.amountCents && plan.feeCents === link.feeCents;
 }
 
@@ -277,6 +363,7 @@ async function actionSend(deps, decoded, body) {
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your account role cannot send email.');
   if (decoded.email_verified !== true) throw new QuoteError(403, 'email_unverified', 'Verify your email address before sending email from NBD Pro.');
   const ctx = await loadContext(deps, decoded, body.quoteId);
+  await checkTwoOptions(deps, decoded, ctx);
   if (deps.SendGuard.leadIsDoNotContact(ctx.lead)) throw new QuoteError(403, 'do_not_contact', 'This customer is on your do-not-contact list. Nothing was sent.');
   const photos = await loadPhotos(deps, ctx);
   const model = modelFor(ctx, photos);
@@ -286,17 +373,20 @@ async function actionSend(deps, decoded, body) {
   if (body.to && String(body.to).trim().toLowerCase() !== to.toLowerCase()) {
     throw new QuoteError(409, 'recipient_changed', 'The customer email changed since the send screen opened. Open it again. Nothing was sent.');
   }
-  const link = body.includeLink === true ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
-  if (body.includeLink === true && !link) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
-  if (link && !linkMatches(link, model, ctx.kyInsurance)) {
+  const two = model.twoOptions === true;
+  const link = body.includeLink === true && !two ? ((ctx.quote.quickQuote && ctx.quote.quickQuote.paymentLink) || null) : null;
+  if (body.includeLink === true && !link && !two) throw new QuoteError(422, 'no_link', 'Make the payment link first, or untick it. Nothing was sent.');
+  const limit = link && limitText(linkPlan(model, link.choice, ctx.kyInsurance, ctx.feeCap));
+  if (limit) throw new QuoteError(409, 'link_limit', limit.text + ' Nothing was sent.');
+  if (link && !linkMatches(link, model, ctx.kyInsurance, ctx.feeCap)) {
     throw new QuoteError(409, 'link_stale', 'The quote changed after the payment link was made. Make a new link. Nothing was sent.');
   }
-  const email = QQ.buildEmail(model, link);
+  const email = two ? TO.buildEmail(model) : QQ.buildEmail(model, link);
   let text = typeof body.message === 'string' && body.message.trim() ? body.message.replace(/\r\n?/g, '\n').slice(0, 5000) : email.text;
   if (link && link.url && text.indexOf(link.url) === -1) {
-    text += '\n\nPay by card (' + QQ.CARD_FEE_PCT + '% card processing fee included): ' + link.url;
+    text += '\n\nPay by card (no fee on a debit card, ' + (model.feeCap ? 'a card processing fee of ' + QQ.fmtCents(link.feeCents) : QQ.CARD_FEE_PCT + '% card processing fee') + ' on a credit card): ' + link.url;
   }
-  checkWording(QQ.customerText(model) + '\n' + text + '\n' + email.subject);
+  checkWording(wordsOf(model) + '\n' + (two ? TO.mailWords(text, model) : text) + '\n' + email.subject);
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 200) : email.subject;
   checkWording(subject);
   const sender = senderFor(ctx.tenantKey, deps.tenantSender ? await deps.tenantSender(ctx.tenantKey) : null);
@@ -305,6 +395,12 @@ async function actionSend(deps, decoded, body) {
     throw new QuoteError(409, 'sender_changed', 'The From address changed since the send screen opened. Open it again. Nothing was sent.');
   }
   await deps.rateLimit(decoded.uid);
+  // The customer's own page, where they pick. It is their one project link (portal-link-life.js), good at least to the quote's last day.
+  if (two) {
+    const page = await deps.customerPage({ leadId: ctx.quote.leadId, lead: ctx.lead, estimateId: body.quoteId, uid: decoded.uid, validThrough: model.validThrough });
+    if (!page) throw new QuoteError(503, 'no_page', 'Could not make the customer\u2019s link just now. Nothing was sent. Try again in a moment.');
+    text = TO.withLink(text, page);
+  }
   const rendered = await renderAndStore(deps, decoded, model);
   const message = {
     from: sender.from,
@@ -330,10 +426,35 @@ async function actionSend(deps, decoded, body) {
   await deps.db.doc(`estimates/${body.quoteId}`).set({
     status: 'Sent',
     sentAt: deps.serverTimestamp(),
+    ...(two ? { sharedWithHomeowner: true, customerHidden: false, sharedAt: deps.serverTimestamp() } : {}),
     quickQuote: { sentFrom: sender.from, sentTo, sentAtMs: deps.now(), sentWithLink: !!link, emailId: (resp && resp.data && resp.data.id) || null },
   }, { merge: true });
   await deps.logEmail(to, subject, decoded.uid, 'sent', ctx.quote.leadId, ctx.tenantKey);
   return { ok: true, from: sender.from, to: sentTo, canary: sentTo.toLowerCase() !== to.toLowerCase() };
+}
+
+/**
+ * The customer said which option they want, by phone or in person, or changed it before signing. The
+ * price on the button comes along, so a quote someone changed meanwhile is refused. Nothing is sent.
+ */
+async function actionPick(deps, decoded, body) {
+  const ctx = await loadContext(deps, decoded, body.quoteId);
+  if (!TO.read(ctx.quote) || TO.IDS.indexOf(body.optionId) === -1 || !Number.isInteger(body.cents)) throw new QuoteError(400, 'bad_request', 'That option is not on this quote. Close it and open it again.');
+  let on = false;
+  try { on = await flagForUid(deps.db, decoded.uid, { strict: true, flag: TO.FLAG }); } catch (_) {
+    throw new QuoteError(503, 'switch_unread', 'Could not check the two-option switch just now. Nothing was saved. Try again in a moment.');
+  }
+  if (!on) throw new QuoteError(409, 'two_options_off', TO.OFF);
+  try {
+    const r = await deps.staffPick(deps.db, { estimateId: body.quoteId, leadId: ctx.quote.leadId, optionId: body.optionId, cents: body.cents, uid: decoded.uid, profile: ctx.profile, nowMs: deps.now() });
+    // A card page opened from the old price's link can't be paid after this (actionLink does the same).
+    const old = r.oldLink && r.oldLink.session && r.oldLink.session.id;
+    if (old) { try { await deps.stripe().checkout.sessions.expire(old); } catch (e) { deps.logger.warn('quickQuote old_session_not_closed', { quoteId: body.quoteId, err: e && e.message }); } }
+    return { ok: true, picked: { id: body.optionId, name: r.option.name, cents: r.option.cents }, jobValueSet: r.jobValueSet === true, held: r.held || '', repeat: r.repeat === true };
+  } catch (e) {
+    if (e && e.answer) throw new QuoteError(e.answer.status, e.answer.body.code, e.answer.body.error);
+    throw e;
+  }
 }
 
 async function handle(deps, decoded, body) {
@@ -342,14 +463,17 @@ async function handle(deps, decoded, body) {
   // makes a Stripe link and saves it, send emails (viewer-callables decision B).
   const role = decoded.role || '';
   if (role === 'viewer' || role === 'member') throw new QuoteError(403, 'role', 'Your role is view-only. Nothing was changed.');
+  const crew = require('./crew-guard').crewRefusal(decoded); // a crew login only opens its own jobs
+  if (crew) throw new QuoteError(crew.status, crew.body.code, crew.body.error);
   const b = body || {};
   if (b.action === 'preview') return actionPreview(deps, decoded, b);
   if (b.action === 'link') return actionLink(deps, decoded, b);
   if (b.action === 'send') return actionSend(deps, decoded, b);
+  if (b.action === 'pick') return actionPick(deps, decoded, b);
   throw new QuoteError(400, 'bad_action', 'Unknown action.');
 }
 
-Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
+Object.assign(module.exports, { handle, QuoteError, linkMatches, linkModeFor, linkPlan, limitText, feeCapFor, modelFor, payerOf, isTestKey, senderFor, canAccess, NBD_FROM, NBD_REPLY_TO });
 
 // ── Cloud Function wiring. The pure test requires this file without
 // functions/node_modules, so the SDK calls fall back to plain stubs there.
@@ -416,6 +540,14 @@ exports.quickQuote = onRequest({
       if (!tenantKey || tenantKey === NBD_OWNER) return null;
       const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
       try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
+    },
+    staffPick: (...a) => require('./two-option-pick').staffPick(...a),
+    customerPage: async ({ leadId, lead, estimateId, uid, validThrough }) => {
+      try {
+        const days = Math.ceil((Date.parse(validThrough + 'T12:00:00Z') - Date.now()) / 86400000) + 7;
+        const t = await require('./portal-link-life').linkFor(db, leadId, lead, uid, Math.max(30, days || 30));
+        return t && t.token ? `https://nobigdealwithjoedeal.com/pro/estimate-view.html?token=${encodeURIComponent(t.token)}&estimateId=${encodeURIComponent(estimateId)}` : null;
+      } catch (e) { logger.warn('quickQuote customer_page_failed', { err: e && e.message }); return null; }
     },
     renderPdf: async (html, model) => {
       const R = require('./render-pdf');

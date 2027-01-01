@@ -554,26 +554,42 @@ async function save() {
 }
 el.save.addEventListener('click', save);
 
+// How long the link lasts (send-term.js): 30 days unless the rep changes it. A PDF prints its own words, so match them.
+const term = window.NBDSendTerm.field({});
+$('suTerm').appendChild(term.el);
+
+// A customer with a two-option quote: the server asks when it can't tell a contract by the title (two-option-gate.js).
+async function sendEnvelope(data) {
+  const go = httpsCallable(fns, 'sendEsignEnvelope');
+  try { return await go(data); } catch (e) {
+    if (!(e && e.details && e.details.askNotContract)) throw e;
+    const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m.message)));
+    if (!(await ask({ title: 'Is this a contract?', message: e.message, confirmText: 'It isn\u2019t, send it', cancelText: 'Don\u2019t send' }))) throw new Error('Not sent.');
+    return go(Object.assign({}, data, { notContract: true }));
+  }
+}
+
 el.send.addEventListener('click', async () => {
+  if (!term.ok()) { status('Pick a last day from tomorrow up to a year from now.', true); return; }
   if (!fields.length) { status('Place at least one field before sending.', true); return; }
   el.send.disabled = true;
   const saved = await save();
   if (!saved) { el.send.disabled = false; return; }
   try {
-    const r = await httpsCallable(fns, 'sendEsignEnvelope')({
+    const r = await sendEnvelope({
       envelopeId,
       signerName: el.signerName.value.trim(),
       signerEmail: el.signerEmail.value.trim(),
       // With no email address, still mint the link so the rep can text it or
       // hand the phone over at the kitchen table.
       sendEmail: !!el.signerEmail.value.trim(),
+      validThrough: term.value(),   // '' = 30 days
     });
     const d = r.data || {};
     el.link.value = d.link || '';
     el.open.href = d.link || '#';
-    // The server decides how long the link lasts: 30 days for a contract, 14 for anything else, and never past the quote.
-    const days = Math.max(1, Math.ceil((Number(d.expiresAt) - Date.now()) / 86400000)) || 14;
-    const ends = `expires in ${days} day${days === 1 ? '' : 's'} and can only be used once.`;
+    // The day the server says it ends.
+    const ends = `ends ${new Date(Number(d.expiresAt)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} and can only be used once.`;
     el.sentNote.textContent = d.emailed
       ? `Emailed to ${el.signerEmail.value.trim()}. The link ${ends}`
       : `Link ready — text it to the signer or hand them the phone. It ${ends}`;
@@ -627,6 +643,7 @@ async function openTemplate() {
     // style, not the hidden attribute: these carry author display rules.
     el.signerName.closest('.su-signer').style.display = 'none';
     el.send.style.display = 'none';
+    $('suTerm').style.display = 'none';
     el.void.style.display = 'none';
     el.save.textContent = 'Save template';
     const fillTools = $('suFillTools');

@@ -208,7 +208,7 @@ await group('call sites use loadAllCustomerPhotos instead of two separate calls'
   const initialLoad = BOOT.slice(anchor1, anchor1 + 700);
   ok('initial customer-page load calls loadAllCustomerPhotos', /await loadAllCustomerPhotos\(id\)/.test(initialLoad), initialLoad);
 
-  const anchor2 = BOOT.indexOf('closeUploadModal();');
+  const anchor2 = BOOT.indexOf('\n  if (uploaded > 0');
   const uploadComplete = BOOT.slice(anchor2, anchor2 + 400);
   ok('upload-complete calls loadAllCustomerPhotos, not two sequential loader calls',
     /await loadAllCustomerPhotos\(window\._customerId\)/.test(uploadComplete)

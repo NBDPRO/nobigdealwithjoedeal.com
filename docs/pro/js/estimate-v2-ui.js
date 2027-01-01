@@ -372,6 +372,22 @@
   // today's rule (30 days from the estimate date). The save payload, the
   // customer record and the server PDF (terms.validityDays / validUntil) all
   // read this, so they cannot disagree.
+  const V2_MAX_TERM_DAYS = 365;   // a quote is good for a year at most (Joe, 2026-12-29); functions/esign-logic.js has the same
+  // The box's own hint in ensureModal, put back once the day is fine.
+  const V2_TERM_HINT = 'Blank = 30 days from the estimate date. A year from now at most.';
+  /** What the "valid through" box does with what was typed: { day: 'YYYY-MM-DD' or '', hint }. Over a year away is not taken. */
+  function _v2TypedDay(v) {
+    const t = _v2ValidThrough(v);
+    if (!t.set) return { day: '', hint: V2_TERM_HINT };
+    return t.days > V2_MAX_TERM_DAYS
+      ? { day: '', hint: 'Pick a date no more than a year from now. Until you do, this estimate is good for 30 days.' }
+      : { day: t.ymd, hint: V2_TERM_HINT };
+  }
+  /** Why an estimate good for that long is not printed for a customer; '' when it is fine. */
+  function _v2TermProblem(term) {
+    if (term.days < 1) return 'This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.';
+    return term.days > V2_MAX_TERM_DAYS ? 'Pick a valid-through date no more than a year from now (or clear it for 30 days) before you print it.' : '';
+  }
   function _v2ValidThrough(setYmd, fromYmd) {
     const re = /^\d{4}-\d{2}-\d{2}$/;
     const utc = (y) => Date.UTC(+y.slice(0, 4), +y.slice(5, 7) - 1, +y.slice(8, 10));
@@ -452,6 +468,11 @@
     // and the drip edge color. '' = not picked: no line on the quote, and a
     // reminder on this screen (estimate-scope-standard.js). They price nothing.
     roofDetails: { valley: '', boot: '', drip: '' },
+    // The note to the homeowner a person approved (2026-12-29): { text, key, who }, or null. _coverNoteText says when it prints.
+    coverNote: null,
+    // What the homeowner sees on each line (2026-12-29, estimate-line-view.js): { qty, unit, line, section }, false =
+    // the papers as they always print, null = nobody has picked (a new estimate then starts from the company's own picks).
+    lineView: null,
     // Game plan row 20 (2026-12-17): two per-estimate choices, both OFF by
     // default so no saved estimate's total moves. ohpInPrices carries the
     // Overhead & Profit in the line prices (same total, no O&P line on the
@@ -559,6 +580,8 @@
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
     roofDetails: state.roofDetails,
+    lineView: state.lineView,
+    coverNote: null,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
@@ -616,6 +639,7 @@
     const out = { upgrade: true };
     _UPGRADE_TAG_KEYS.forEach((k) => { out[k] = (src[k] === undefined) ? null : src[k]; });
     out.upgradeCents = _upgradeRowCents(src);
+    if (src.pickedOnline === true) out.pickedOnline = true;   // only where it is: other rows keep their shape
     return out;
   }
 
@@ -772,6 +796,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
+      .v2-src { font-size:12px; line-height:1.5; margin:4px 0 8px; }
       .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
@@ -1020,6 +1045,9 @@
       .v2-rd-title { font-size:13px; font-weight:700; color:var(--m,#888); margin:4px 0 8px; }
       .v2-rd-row { display:flex; gap:8px; margin-top:8px; }
       .v2-rd-row > div { flex:1; min-width:0; }
+      .v2-cn-text { margin:0; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+      .v2-cn-box { width:100%; box-sizing:border-box; min-height:120px; padding:10px; font:inherit; font-size:16px; line-height:1.5; resize:vertical; background:var(--s2,#fff); color:var(--t,#111); border:1px solid var(--br,#ccc); border-radius:8px; }
+      .v2-cn-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
       .v2-rd-note { margin-top:6px; font-size:12px; line-height:1.5; color:var(--m,#888); overflow-wrap:anywhere; }
       .v2-opt-use {
         background:none; border:1px solid var(--br,#2a2f35); color:inherit; border-radius:4px;
@@ -1410,6 +1438,10 @@
       .v2-call-tpl { min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--br,#2a2f35); background:var(--s2,#181c22); color:var(--t,#e8eaf0); font:inherit; font-size:13px; font-weight:700; text-align:left; cursor:pointer; }
       .v2-call-meta { font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
       .v2-call-hint { margin-top:6px; padding-left:8px; border-left:3px solid var(--orange,#BD5728); font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
+      /* Under the roof area: was that the flat footprint? (roof-area-basis.js) */
+      .v2-area-note { font-size:12px; line-height:1.45; color:var(--m,#8b8e96); }
+      .v2-area-note:not(:empty) { margin-top:6px; }
+      .v2-area-btn { display:inline-flex; align-items:center; min-height:44px; margin:4px 8px 0 0; padding:0 12px; border-radius:6px; border:1px solid var(--br,#2a2f35); background:var(--s2,#181c22); color:var(--t,#e8eaf0); font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
       /* The V3 wizard's step body is a centred 560 px column: the strip takes it too. */
       #estV2Modal.v3-on .v2-call-wrap { width:100%; max-width:560px; margin:0 auto; box-sizing:border-box; }
       @media (max-width: 600px) { .v2-call-wrap { max-height:32vh; } }
@@ -1494,14 +1526,16 @@
             </button>
           </div>
           <div id="v2measureStatus" style="font-size:11px;color:var(--m,#8b8e96);min-height:14px;margin-top:-6px;"></div>
+          <div id="v2measureSource" class="v2-src" role="status" hidden></div>
 
           <div class="v2-field">
-            <label>Raw Roof Area (SF)</label>
+            <label for="v2rawSqft">Roof surface area (SF), slope included</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
+            <div id="v2areaNote" class="v2-area-note" role="status"></div>
           </div>
           <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
           <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
-            📎 Import a QuickMeasure PDF
+            📎 ${window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF'}
           </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
@@ -1789,12 +1823,15 @@
             </label>
           </div>
 
+          <!-- Cover note (2026-12-29, switch estimateCoverNote): estimate-cover-note.js draws it. -->
+          <div class="v2-field" id="v2coverNote" hidden></div>
+
           <!-- CRM-046 (2026-12-14): one structured valid-through date, shown on
                the customer record and printed on the PDF from the same value. -->
           <div class="v2-field" id="v2validThroughField">
             <label for="v2validThrough">Estimate valid through</label>
             <input type="date" id="v2validThrough" data-state="validThrough" aria-describedby="v2validThroughHint">
-            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date.</div>
+            <div class="v2-hint" id="v2validThroughHint" style="font-size:11px;color:var(--m,#888);">Blank = 30 days from the estimate date. A year from now at most.</div>
           </div>
 
           <!-- Game plan row 20 (2026-12-17): the tax and Overhead & Profit lines
@@ -1835,6 +1872,22 @@
           </div>
           <div id="v2photosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;"></div>
           <div id="v2ownPages" hidden></div>
+
+          <!-- What the homeowner sees on each line (2026-12-29, flag quoteLineSwitches; estimate-line-view.js). -->
+          <div class="v2-field" id="v2lineView" role="group" aria-labelledby="v2lineViewTitle" hidden>
+            <div class="v2-rd-title" id="v2lineViewTitle">What the homeowner sees on each line</div>
+            <label class="v2-field inline v2-check" for="v2lvPick">
+              <span>Choose for this estimate</span>
+              <input type="checkbox" id="v2lvPick" data-lineview="pick">
+            </label>
+            <div id="v2lvBoxes" hidden>
+              <label class="v2-field inline v2-check" for="v2lv-qty"><span>Quantity</span><input type="checkbox" id="v2lv-qty" data-lineview="qty"></label>
+              <label class="v2-field inline v2-check" for="v2lv-unit"><span>Unit price (needs quantity and line total)</span><input type="checkbox" id="v2lv-unit" data-lineview="unit"></label>
+              <label class="v2-field inline v2-check" for="v2lv-line"><span>Line total</span><input type="checkbox" id="v2lv-line" data-lineview="line"></label>
+              <label class="v2-field inline v2-check" for="v2lv-section"><span>Section totals (Labor, Roofing Materials...)</span><input type="checkbox" id="v2lv-section" data-lineview="section"></label>
+            </div>
+            <div class="v2-rd-note" id="v2lvNote" role="status" aria-live="polite"></div>
+          </div>
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
@@ -2155,8 +2208,14 @@
         case 'auto-measure':
           autoMeasure();
           break;
+        case 'measure-again':
+          measureAgain();
+          break;
         case 'import-quickmeasure':
           importQuickMeasure();
+          break;
+        case 'area-slope':
+          _areaSlope(arg === 'undo');
           break;
         case 'send-for-signature':
           sendForSignature();
@@ -2292,6 +2351,11 @@
         saveDraftDebounced();
         return;
       }
+      if (el.dataset.lineview) {
+        _setLineView(el.dataset.lineview, el.checked === true);
+        saveDraftDebounced();
+        return;
+      }
       if (el.dataset.crew) { _crewTyped(el.dataset.crew, el.value); return; }
       if (el.dataset.state) {
         const key = el.dataset.state;
@@ -2311,7 +2375,10 @@
           return;
         }
         if (key === 'validThrough') {
-          state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(el.value || '') ? el.value : '';
+          const typed = _v2TypedDay(el.value);
+          state.validThrough = typed.day;
+          const hint = document.getElementById('v2validThroughHint');
+          if (hint) hint.textContent = typed.hint;
           saveDraftDebounced();
           return;
         }
@@ -2446,6 +2513,62 @@
     state.roofDetails = Object.assign({}, state.roofDetails, { [key]: value });
     if (key === 'valley' && _syncValleyMetal()) render(); else _paintRoofDetails();
   }
+  // ── What the homeowner sees on each line (2026-12-29) ──────────────
+  // estimate-line-view.js decides what prints; here the rep picks. The box is
+  // behind flag quoteLineSwitches. An estimate that already carries picks keeps
+  // and prints them with the flag off.
+  function _lineViewOn() {
+    return !!(window.NBDEstimateLineView && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quoteLineSwitches'));
+  }
+  function _lineViewPicks(from) {
+    const V = window.NBDEstimateLineView, lv = (from || state).lineView;
+    if (!V || lv === false) return null;
+    return lv || (_lineViewOn() ? V.companyDefault(window._companyProfile) : null);
+  }
+  // The estimate with its picks and the fields that say whether they apply (package, insurance), as it saves.
+  function _withLineView(estimate, from) {
+    return Object.assign({}, estimate, { lineView: _lineViewPicks(from), mode: estimate.mode || from.jobMode, depositPlan: estimate.depositPlan || _depositPlanFor(estimate, from.claim, from.jobMode) });
+  }
+  // The rows of the estimate as it saves, so this screen's copies and the saved estimate's papers print the same ones.
+  function _customerLinesOf(estimate) {
+    const V = window.NBDEstimateLineView;
+    if (!V || !estimate || !_lineViewPicks()) return null;
+    return V.customerLines(Object.assign(_withLineView(estimate, state), { rows: _savedRowsOf(estimate, state), grandTotal: estimate.total }));
+  }
+  function _setLineView(key, on) {
+    const V = window.NBDEstimateLineView, now = _lineViewPicks();
+    if (!V) return;
+    if (key !== 'pick') state.lineView = Object.assign({}, now || V.START, { [key]: on });
+    else if (!on) state.lineView = false;
+    else if (!now) state.lineView = V.companyDefault(window._companyProfile) || Object.assign({}, V.START);
+    _paintLineView();
+  }
+  function _paintLineView() {
+    const box = document.getElementById('v2lineView');
+    if (!box) return;
+    const V = window.NBDEstimateLineView;
+    // An insurance scope keeps its own lines; so does a claim customer priced in Cash (the deposit rule's Kentucky hold).
+    box.hidden = !_lineViewOn() || V.blocked({ mode: state.jobMode, depositPlan: _depositPlanFor({ total: 1000, mode: state.jobMode }, state.claim, state.jobMode) }) === 'insurance';
+    if (box.hidden) return;
+    const pack = _perSqOverlayApplies(), raw = pack ? null : _lineViewPicks(), v = V.clean(raw);
+    const pick = document.getElementById('v2lvPick'), boxes = document.getElementById('v2lvBoxes'), note = document.getElementById('v2lvNote');
+    if (pick) { pick.checked = !!v; pick.disabled = pack; }
+    if (boxes) boxes.hidden = !v;
+    V.KEYS.forEach((k) => {
+      const el = document.getElementById('v2lv-' + k);
+      if (!el || !v) return;
+      el.checked = v[k];
+      if (k === 'unit') el.disabled = !(v.qty && v.line);
+    });
+    if (note) {
+      note.textContent = pack ? 'This roof is sold as a package: every paper shows the package and one price, never lines.'
+        : !v ? 'Not picked: every paper prints the way it always has.'
+          : 'The Customer Total copy, the link, the deal page and the contract all show this. The total and the deposit always show. '
+            + 'Unit price prints only with quantity and line total, because any two of them give away the third.'
+            + (v.section ? ' A section with one line in it shows that line\'s price.' : '')
+            + ' The Itemized copy still prints every number, and Single Quote prints none.';
+    }
+  }
   // Shown on a shingle roof replacement only (EstimateFinalization decides, the
   // same answer the quote prints by). The note is for the rep, never on paper.
   function _paintRoofDetails() {
@@ -2475,6 +2598,78 @@
     // The rep can add the metal back by hand and keep the pick: then it is not off.
     if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
     note.textContent = gaps.join(' ');
+  }
+  // ── Cover note (2026-12-29, switch estimateCoverNote) ─────────────
+  // The drafting and the words' rules are on the server; this keeps the note a
+  // person approved. It prints only on the estimate it was approved for: `key`
+  // is what it was written from (package names, scope, first name), never a price.
+  function _coverNoteFacts(estimate) {
+    const EF = window.EstimateFinalization, TR = window.NBDTenantRules, keys = Object.keys(_dealPricesFor(estimate) || {});
+    // Only the packages this estimate prints side by side: a line-item estimate prints one price.
+    let packs = String(estimate.priceMode || state.mode) === 'per-sq' ? keys : [];
+    if (packs.length > 1 && TR && typeof TR.presentTiers === 'function') packs = TR.presentTiers(packs, { keep: estimate.tier || state.tier });
+    const D = (EF && EF.scopeData) ? EF.scopeData(estimate, { customer: {}, measurements: state.measurements }) : null;
+    return {
+      firstName: _coverNoteWho(), company: _brandName(), oneLine: (D && D.oneLine) || '',
+      packages: packs.length > 1 ? packs.map(_v2TierLabel) : [], lines: _scopeNames(estimate, keys.length > 1),
+    };
+  }
+  function _coverNoteWho() { return String((state.customer || {}).name || '').trim().split(/\s+/)[0]; }
+  function _coverNoteKey(estimate) {
+    const f = _coverNoteFacts(estimate), s = JSON.stringify([f.firstName, f.oneLine, f.packages, f.lines]);
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return s.length + '-' + h.toString(36);
+  }
+  // An insurance job has none: its own mode, or a linked customer with a claim on file.
+  function _coverNoteBlocked() {
+    if (state.jobMode === 'insurance') return true;
+    const j = _kyClassification();
+    return !!(j && j.insurance);
+  }
+  // The note this estimate prints, or ''. An untouched reopen prints it as saved.
+  function _coverNoteText(estimate) {
+    const n = state.coverNote;
+    if (!n || !n.text || !estimate || _coverNoteBlocked()) return '';
+    return (state._reopenedClean && n.who === _coverNoteWho()) || n.key === _coverNoteKey(estimate) ? n.text : '';
+  }
+  // Has the saved estimate gone out or been signed? Then its note is locked (firestore.rules coverNoteOk says the same).
+  function _coverNoteSentOn(est) {
+    return !!est && (!!est.signedPrice || !!est.sentAt || est.sharedWithHomeowner === true || (!!est.coverNoteSentId && est.coverNoteSentId === est.id)
+      || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(est.signatureStatus) !== -1);
+  }
+  // What the saved estimate says about its note: read at a reopen, and fresh around every save.
+  function _coverNoteFromSaved(est) {
+    state._coverSent = _coverNoteSentOn(est);
+    state._coverSaved = !!(est && est.coverNote);
+    if (state._coverSent) state.coverNote = _cleanCoverNote(est.coverNote);
+  }
+  function _cleanCoverNote(n) {
+    return n && typeof n === 'object' && typeof n.text === 'string' && n.text.trim() ? { text: n.text.trim().slice(0, 900), key: String(n.key || ''), who: String(n.who || '') } : null;
+  }
+  let _coverNoteLoad = null;
+  function _paintCoverNote() {
+    const box = document.getElementById('v2coverNote');
+    if (!box) return;
+    const on = !!(window.NBDFlags && window.NBDFlags.enabled('estimateCoverNote'));
+    if ((!on && !state.coverNote) || !(state.scope || []).length || _coverNoteBlocked()) { box.hidden = true; return; }
+    const M = window.NBDEstimateCoverNote;
+    if (!M) {
+      if (!_coverNoteLoad && window.ScriptLoader && window.ScriptLoader.load) {
+        _coverNoteLoad = window.ScriptLoader.load('/pro/js/estimate-cover-note.js?v=1').then(() => { if (window.NBDEstimateCoverNote) _paintCoverNote(); }, () => { _coverNoteLoad = null; });
+      }
+      return;
+    }
+    M.paint(box, {
+      on, mode: state.jobMode, session: _openGen, sent: state._coverSent === true,
+      note: (state.coverNote && state.coverNote.text) || '', stale: !!state.coverNote && !_coverNoteText(effectiveEstimate()),
+      facts: () => _coverNoteFacts(effectiveEstimate() || { lines: [] }),
+      set: (text) => {
+        state.coverNote = text ? { text, key: _coverNoteKey(effectiveEstimate()), who: _coverNoteWho() } : null;
+        saveDraftDebounced();
+        _paintCoverNote();
+      },
+    });
   }
   function _paintModeHint() {
     const el = document.getElementById('v2modeHint');
@@ -2527,8 +2722,12 @@
     } else if (STRING_FIELDS.has(key)) {
       state.measurements[key] = String(value || 'standard');
     } else {
+      if (key === 'rawSqft' && window.NBDRoofArea) window.NBDRoofArea.typed(state.measurements, value, state.measurements.rawSqft);
       state.measurements[key] = Number(value) || 0;
     }
+    // The first number typed on an estimate with no report: say it was typed by hand.
+    if (_mfOn() && !state.measurements.src && !_stateFromSavedDoc && typeof state.measurements[key] === 'number' && /Lf$|^rawSqft$|^pitch$/.test(key)) _stampSource('hand');
+    else if (state.measurements.src) _paintSource();
     // QA-fix (V2-7, estimate-qa-2026-06-08): keep the stored waste factor in sync
     // with the selected pitch so the line-item / persisted path uses the same
     // (correct) waste the per-SQ engine derives. measurements.pitch is the RISE
@@ -2539,6 +2738,36 @@
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
     _syncDumpster(size);
     render();
+  }
+
+  // A roof area typed by hand may be the flat footprint (roof-area-basis.js): the note
+  // under the box offers the pitch's slope, once, and Undo. Only a tap changes the area.
+  function _areaCtx() {
+    const m = state.measurements, id = (state.customer && state.customer.leadId) || state.leadId;
+    return { area: m.rawSqft, rise: Number(m.pitch) || 6, basis: m, reportSqft: m.reportSqft,
+      lead: id ? (window._leads || []).find((l) => l && l.id === id) : null };
+  }
+  function _areaSlope(back) {
+    const A = window.NBDRoofArea;
+    const next = A ? A[back ? 'undo' : 'apply'](_areaCtx()) : null;
+    if (next === null) return;
+    const size = _dumpsterSize();
+    state.measurements.rawSqft = next;
+    state._reopenedClean = false;   // a measurement change → re-resolve live
+    _syncDumpster(size);
+    const input = document.getElementById('v2rawSqft');
+    if (input) input.value = String(next);
+    render();
+    const btn = document.querySelector('#v2areaNote button');   // the tapped button is gone
+    if (btn) btn.focus();
+  }
+  function _paintAreaNote() {
+    const A = window.NBDRoofArea, host = document.getElementById('v2areaNote');
+    if (!A || !host) return;
+    const html = A.html(A.view(_areaCtx()), (act, label) =>
+      '<button type="button" class="v2-area-btn" data-action="area-slope" data-arg="' + act + '">' + label + '</button>');
+    // Left alone when nothing changed: a box's change event repaints between a press and its click.
+    if (host._html !== html) { host.innerHTML = html; host._html = html; }
   }
 
   // The tear-off line follows the typed layers (estimate-logic-engine.js
@@ -2634,12 +2863,16 @@
   }
   // Picking another line for a part swaps it, keeping a typed quantity unless ice and
   // water goes between the eaves and the whole deck. Picking a shingle brings its maker's parts.
+  function _swapped(was, code) {
+    const deck = (c) => /-FC$/.test(c), n = Object.assign({}, was, { code });
+    delete n.savedCost; delete n.savedItem;
+    if (deck(code) !== deck(was.code)) delete n.overrides;
+    return n;
+  }
   function _putPart(code) {
-    const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
+    const rs = window.NBDRoofSystems, was = _samePart(code);
     if (was) {
-      const n = Object.assign({}, was, { code });
-      delete n.savedCost; delete n.savedItem;
-      if (deck(code) !== deck(was.code)) delete n.overrides;
+      const n = _swapped(was, code);
       state.scope = state.scope.map((s) => (s === was ? n : s));
     } else state.scope.push({ code });
     if (rs.slotOf(code) === 'shingle') {
@@ -2684,6 +2917,44 @@
     }
     state._reopenedClean = false;   // 3B: edit → re-resolve live, stop replaying
     render();
+  }
+
+  // ── Tap the roof (2026-12-29, flag tapRoofLines, js/tap-roof.js) ─────
+  // What each of these lines would count if it were added now: the engine's own count on
+  // this scope with that one line on it. Changes nothing. Lines whose work is already on
+  // the estimate are left out. swaps = the name of the line it takes the place of.
+  function _ifAdded(codes) {
+    const cat = window.NBD_XACT_CATALOG, EL = window.EstimateLogic, scope = state.scope || [];
+    if (!cat || !EL) return [];
+    const items = scope.map((s) => _scopeItems([s])[0]);
+    // Only the count is read, so the tax tables are not looked up for each line.
+    const set = { tier: state.tier, mode: state.jobMode, countyTax: {}, fallbackTaxRate: 0 };
+    return codes.filter((code) => cat.find(code) && !_sameJob(code)).map((code) => {
+      const was = _samePart(code), one = _scopeItems([was ? _swapped(was, code) : { code }])[0];
+      const next = was ? items.map((it, i) => (scope[i] === was ? one : it)) : items.concat(one);
+      const r = EL.resolveEstimate(next.filter(Boolean), state.measurements, set);
+      const line = (r.lines || []).find((l) => l.code === code), quantity = line ? Number(line.quantity) || 0 : 0;
+      return { code, quantity, count: fmtQty(quantity, one.unit) + ' ' + one.unit, swaps: was ? (_itemFor(cat, was) || {}).name || was.code : '' };
+    });
+  }
+  // The catalog lines on the estimate, as they count on it. key is what removeFromScope takes.
+  function _linesOnEstimate() {
+    const cat = window.NBD_XACT_CATALOG, scope = state.scope || [], est = scope.length ? effectiveEstimate() : null;
+    const lines = (est && est.lines) || [], lineKeys = _lineKeys(lines);
+    return _lineKeys(scope).map((key, i) => {
+      const l = lines[lineKeys.indexOf(key)], it = (cat && _itemFor(cat, scope[i])) || {};
+      return { key, code: scope[i].code, sub: it.sub, name: (l && l.name) || it.name || scope[i].code, count: l ? fmtQty(l.quantity, l.unit) + ' ' + l.unit : '', typed: !!(l && l.qtyOverridden) };
+    });
+  }
+  // Loaded once per builder open, only with the flag on, so a flag that arrives late still shows it.
+  let _tapRoofAsked = -1;
+  function _tapRoof() {
+    if (window.NBDTapRoof) { window.NBDTapRoof.onRender(); return; }
+    const F = window.NBDFlags, SL = window.ScriptLoader;
+    if (_tapRoofAsked === _openCount || !F || !F.enabled || !F.enabled('tapRoofLines') || !SL || !SL.loadBundle) return;
+    _tapRoofAsked = _openCount;
+    // estimate-keep.js names the drawing's files (they stay out of script-loader.js, which is start-up weight).
+    SL.loadBundle('estimatekeep').then(() => SL.loadBundle('taproof')).then(() => { if (window.NBDTapRoof) window.NBDTapRoof.onRender(); }).catch(() => {});
   }
 
   // Undo for a removed line (phone audit 2026-09-25, estimate#6). × sat 4px
@@ -2945,7 +3216,56 @@
   // surfaces a toast — we still update the status line for clarity.
   // ═════════════════════════════════════════════════════════
   let _measurePollTimer = null;
-  async function autoMeasure() {
+
+  // One measurement shape (switch measureOneFormat, off, 2026-12-29): every
+  // source goes through js/measure-format.js, which gives the builder the same
+  // numbers it reads today plus where they came from, when, and which way each
+  // slope faces. Kept on the estimate as measureSource. Off, none of it runs.
+  const _mfOn = () => !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('measureOneFormat'));
+  const _mf = () => (_mfOn() && window.NBDMeasureFormat) || null;
+  function _mfLoad() {
+    if (!_mfOn() || window.NBDMeasureFormat || !window.ScriptLoader) return Promise.resolve();
+    return Promise.resolve(window.ScriptLoader.load('js/measure-format.js?v=1')).catch(() => {});
+  }
+  let _stampNo = 0;
+  function _stampSource(kind, raw, meta) {
+    const no = ++_stampNo;
+    if (!_mfOn()) { if (state.measurements.src) state.measurements.src = null; return; }   // the old source is not this roof's
+    state.measurements.src = null;
+    const at = Date.now(), gen = _openGen;
+    const put = () => {
+      const F = _mf();
+      if (!F || no !== _stampNo || gen !== _openGen) return;
+      state.measurements.src = F.from(kind, raw, Object.assign({ at }, meta));
+      _paintSource();
+    };
+    if (_mf()) put(); else _mfLoad().then(put);
+  }
+  let _reused = null;   // { line } while the report on the screen is an earlier one
+  function _paintSource() {
+    const box = document.getElementById('v2measureSource');
+    if (!box) return;
+    const F = _mf(), src = state.measurements.src;
+    const lines = F && src ? [_reused ? _reused.line : F.describe(src, state.measurements.rawSqft)].concat(F.slopeLines(src)).filter(Boolean) : [];
+    box.textContent = '';
+    lines.forEach((t) => { const p = document.createElement('div'); p.textContent = t; box.appendChild(p); });
+    if (lines.length && _reused) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn-ghost v2-qm'; b.setAttribute('data-action', 'measure-again');
+      b.textContent = 'Measure again';
+      box.appendChild(b);
+    }
+    box.hidden = !lines.length;
+  }
+  // A new report instead of the earlier one: the same question the door-to-door
+  // screen asks before it buys one.
+  async function measureAgain() {
+    const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    const yes = await ask('Order a precise aerial roof measurement for this address? This buys a paid report from our measurement provider (used to build an exact estimate).');
+    if (yes) autoMeasure(true);
+  }
+
+  async function autoMeasure(again) {
     const addrEl = document.getElementById('v2measureAddr');
     const btn    = document.getElementById('v2measureBtn');
     const statusEl = document.getElementById('v2measureStatus');
@@ -2977,7 +3297,10 @@
     // and suppressed the confirm-the-pin warning on exactly the leads most
     // likely to be sitting on the neighbour's roof.
     const leadId = (state.customer && state.customer.leadId) || state.leadId || null;
-    const result = await window.NBDIntegrations.requestMeasurement({ address, leadId });
+    await _mfLoad();
+    const result = _mfOn()
+      ? await window.NBDIntegrations.requestMeasurement({ address, leadId, reuse: again === true ? 'none' : 'near' })
+      : await window.NBDIntegrations.requestMeasurement({ address, leadId });
 
     if (btn) { btn.disabled = false; btn.textContent = '📐 Auto-measure'; }
 
@@ -2991,6 +3314,8 @@
     if (result.status === 'ready' && result.measurements) {
       clearInterval(_measurePollTimer);
       applyMeasurementResult(result.measurements, result);
+      const F = _mf(), had = result.reusedAtMs || result.measurements.solarCachedAtMs || null;
+      if (F && had) { _reused = { line: F.reusedLine(had, result.reusedMeters) }; _paintSource(); }
       setStatus(measurementStatusLine(result), 'var(--green, #2ecc8a)');
       return;
     }
@@ -3087,6 +3412,8 @@
   // reportType, passThruEligible, passThruHasDocument, coordPrecision, cached.
   function applyMeasurementResult(m, meta) {
     meta = meta || {};
+    const F = _mf(), given = m;
+    if (F) m = F.toBuilder(F.from('provider', m, meta));
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
@@ -3136,6 +3463,8 @@
     const size = _dumpsterSize();
     state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
     _syncWaste();
+    _reused = null;
+    _stampSource('provider', given, meta);
 
     // A measurement change has to re-resolve the document live, exactly as
     // updateMeasurement (:1202) and applyImportedMeasurements (:3741) already
@@ -3223,6 +3552,7 @@
       const v = state.measurements[key];
       el.value = (v == null ? '' : String(v));
     });
+    if (_mfOn()) _paintSource();
   }
 
   // Presets are objects, not bare code lists. Each preset declares:
@@ -3293,7 +3623,8 @@
     // Small Repair: 2 squares, ~20 LF of eave. Uses DSP HAUL (manual)
     // so a 10-yd dumpster doesn't get auto-zero'd by its sq-gate.
     // User can tweak rawSqft/eaveLf for their specific repair area.
-    // $2,500 min-job floor applies — a crew roll-out isn't worth less.
+    // The floor is the company's own Repair Minimum (Settings, Estimates) when it set one: Joe, 2026-12-29. The $2,500
+    // here is what a company that left that box at 0 keeps, as before.
     'small-repair': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG STRT', 'RFG DRPE-AL',
@@ -3305,13 +3636,15 @@
         pipes: 0, chimneys: 0, skylights: 0, stories: 1,
         tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
       },
-      minJobCharge: 2500
+      minJobCharge: 2500,
+      useRepairMinimum: true
     },
     // Shingle Patch: truly tiny — 10 SF / ~1 square foot of repair.
     // Barebones scope: tear-off labor, shingles, detail hourly,
     // haul-it disposal. User fills in DSP HAUL + LAB DTL-HR with
     // real numbers via the qty-override pencil.
-    // $500 min-job floor — this is a trip charge, not a job-level min.
+    // The floor is the company's own Repair Minimum when it set one, as on Small Repair (Joe, 2026-12-29). The $500
+    // here is what a company that left that box at 0 keeps.
     'shingle-patch': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG NAIL-C',
@@ -3323,7 +3656,8 @@
         pipes: 0, chimneys: 0, skylights: 0, stories: 1,
         tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
       },
-      minJobCharge: 500
+      minJobCharge: 500,
+      useRepairMinimum: true
     },
     // Full Redeck: 100% deck replacement. Without this override the
     // engine used deckReplacePct=0.15 (15%) from the default — a
@@ -3393,11 +3727,9 @@
       state.measurements = Object.assign({}, state.measurements, preset.measurements);
       syncMeasurementInputs();
     }
-    // Per-preset min job charge. Presets without a floor fall back
-    // to the engine default ($2500). Repair presets drop it to $500
-    // so a Shingle Patch quote shows the real cost instead of the
-    // full-job crew-rollout minimum.
-    state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
+    // The preset's own minimum charge, or none. The two repair buttons charge the company's own Repair Minimum when
+    // there is one, set on the estimate as its floor so a saved quote keeps the number it was priced on.
+    state.minJobCharge = (preset.useRepairMinimum && shopRepairMinimum()) || (preset.minJobCharge != null ? preset.minJobCharge : null);
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
     state.presetExtras = preset.extras || null;
@@ -3437,7 +3769,7 @@
       if (before.some(s => one(s.code) === one(e.code))) { skipped++; return; }   // the same job under its other line
       if (hadDumpster && typedQty(e) && sizes.indexOf(e.code) !== -1) { skipped++; return; }   // one dumpster on the job
       existing[e.code] = true;
-      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
+      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}, e.savedCost ? { savedCost: e.savedCost } : {}));
       added++;
     });
     if (wasEmpty) {
@@ -3776,6 +4108,26 @@
       && !!state.measurements && Number(state.measurements.rawSqft) > 0;
   }
 
+  // Why this estimate's per-square price must not go out, or '' (Joe, 2026-12-29;
+  // the rule is EstimateBuilderV2.ratesStop). Only a price worked out now counts:
+  // a reopened, unchanged estimate replays its saved numbers and has no
+  // perSqTiers, and a line-item or insurance price uses no package rate.
+  function _ratesStop(estimate, retry) {
+    const B = window.EstimateBuilderV2;
+    if (!estimate || !estimate.perSqTiers || !B || typeof B.ratesStop !== 'function') return '';
+    return B.ratesStop({ retry: retry === true });
+  }
+  // The company's settings landed while the builder is open: price the screen
+  // again, and say so when a stopped quote can go on.
+  function _onRatesLanded() {
+    const modal = document.getElementById('estV2Modal');
+    if (!modal || !modal.classList || !modal.classList.contains('open')) return;
+    const was = _ratesWereOff;
+    render();
+    if (was && !_ratesWereOff) _toast('Your saved roof prices loaded. Check the price, then go on.', 'success');
+  }
+  let _ratesWereOff = false;   // the last paint showed a stopped quote
+
   // Why this estimate's upgrade rows are NOT in the price right now, or null
   // when they are (review of #1763, 2026-09-25). They stay in state.upgrades
   // either way, so undoing the cause brings them back; while a reason holds,
@@ -3785,15 +4137,22 @@
   function _upgradesOffReason(itemsCount) {
     if (!(state.upgrades || []).length) return null;
     if (state.jobMode === 'insurance') return 'upgrades are never part of an insurance claim';
-    if (_perSqOverlayApplies()) return 'a per-SQ quote prints no line items — switch to line-item to include them';
+    if (_perSqOverlayApplies()) return state.upgrades.every(_isPackageAddOn) ? null : 'a per-SQ quote prints no line items — switch to line-item to include them';
     if (!itemsCount) return 'upgrades add onto the job’s scope, and the scope is empty';
     return null;
+  }
+
+  // An add-on the homeowner accepted on the deal page, while the price is a
+  // per-square package: it is in the price, on top of the package, and the paper
+  // prints it (customer-estimate-rows.js packageAddOns, 2026-12-29).
+  function _isPackageAddOn(r) {
+    return !!r && r.pickedOnline === true && _perSqOverlayApplies();
   }
 
   // The scope list's warning while upgrades are out of the price ('' when
   // they are in it, or there are none).
   function _upgradesOffHtml(reason) {
-    const n = (state.upgrades || []).length;
+    const n = (state.upgrades || []).filter((r) => !_isPackageAddOn(r)).length;
     if (!n || !reason) return '';
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     return '<div class="v2-upg-off" role="status" data-upg-off>⚠ ' + n + ' upgrade' + (n === 1 ? '' : 's') +
@@ -3822,6 +4181,8 @@
   // Not on an insurance claim and not on a per-SQ quote: upgrades never go
   // inside a claim, and a per-SQ customer paper prints no lines. The rows
   // stay in state.upgrades (switching back restores them) but price nothing.
+  // One kind does go on a per-SQ package, after its price is set: the add-ons
+  // the homeowner accepted online (_applyPackageAddOns).
   //
   // Review of #1763 (2026-09-25): whether upgrades price is decided by
   // _upgradesOffReason — ONE rule for the price, the scope list's warning,
@@ -3832,16 +4193,9 @@
   function _applyUpgradeLines(estimate, itemsCount) {
     const ups = state.upgrades || [];
     if (!ups.length || !estimate) return;
-    if (_upgradesOffReason(itemsCount)) return;
+    if (_perSqOverlayApplies() || _upgradesOffReason(itemsCount)) return;
     const U = window.NBDUpgrades;
-    const rate = Number(estimate.taxRate) || 0;
-    let upgCents = 0;
-    ups.forEach((r) => { upgCents += _upgradeRowCents(r); });
-    const taxCents = (U && typeof U.taxCentsAt === 'function')
-      ? U.taxCentsAt(upgCents, rate)
-      // Same half-up integer rounding as upgrade-pricing.js taxOn — only
-      // reached if the upgrade files failed to load with this bundle.
-      : Math.floor((upgCents * Math.round(rate * 1e6) + 500000) / 1e6);
+    const { cents: upgCents, taxCents } = _upgradeMoney(ups, estimate.taxRate);
     if (U && typeof U.totalsWithUpgrades === 'function') {
       const t = U.totalsWithUpgrades({
         subtotal: estimate.subtotal, tax: estimate.tax, grandTotal: estimate.total,
@@ -3856,6 +4210,36 @@
       estimate.tax = (Math.round((Number(estimate.tax) || 0) * 100) + taxCents) / 100;
       estimate.total = (Math.round((Number(estimate.total) || 0) * 100) + upgCents + taxCents) / 100;
     }
+    _pushUpgradeLines(estimate, ups, upgCents, taxCents);
+  }
+  // What a list of upgrade rows adds: their cents, and the tax on all of them, rounded once.
+  function _upgradeMoney(ups, taxRate) {
+    const U = window.NBDUpgrades;
+    const rate = Number(taxRate) || 0;
+    const cents = ups.reduce((s, r) => s + _upgradeRowCents(r), 0);
+    return { cents, taxCents: (U && typeof U.taxCentsAt === 'function')
+      ? U.taxCentsAt(cents, rate)
+      // Same half-up integer rounding as upgrade-pricing.js taxOn — only
+      // reached if the upgrade files failed to load with this bundle.
+      : Math.floor((cents * Math.round(rate * 1e6) + 500000) / 1e6) };
+  }
+  // The add-ons a homeowner accepted online, on top of the per-SQ package price
+  // just set: the same cents functions/deal-choices.js wrote when they accepted,
+  // so a reopen that changes nothing keeps the total. Every package's price goes
+  // up alike, as it does for a pass-through fee. The job minimum is the
+  // package's own and never takes an accepted add-on in.
+  function _applyPackageAddOns(estimate, tiers) {
+    const ups = (state.upgrades || []).filter(_isPackageAddOn);
+    if (!ups.length) return;
+    const { cents, taxCents } = _upgradeMoney(ups, estimate.taxRate);
+    const plus = (n, c) => (Math.round((Number(n) || 0) * 100) + c) / 100;
+    estimate.subtotal = plus(estimate.subtotal, cents);
+    estimate.tax = plus(estimate.tax, taxCents);
+    estimate.total = plus(estimate.total, cents + taxCents);
+    _v2Tiers().forEach((k) => { if (tiers[k]) tiers[k].total = plus(tiers[k].total, cents + taxCents); });
+    _pushUpgradeLines(estimate, ups, cents, taxCents);
+  }
+  function _pushUpgradeLines(estimate, ups, upgCents, taxCents) {
     estimate.lines = estimate.lines || [];
     ups.forEach((r) => {
       const cents = _upgradeRowCents(r);
@@ -4102,6 +4486,7 @@
         // as "Rounding" and the Internal View said "Min job applied: No".
         estimate.minJobApplied = !!chosen.minJobApplied;
         estimate.minJobCharge  = Number(chosen.minJobCharge) || 0;   // floor in force, like resolveEstimate
+        _applyPackageAddOns(estimate, tiers);
         // The deposit is stamped on the ALL-IN customer total at the end of
         // getCurrentEstimate (_stampDeposit → deposit-rule.js). This line used
         // to be its own "cash 50% / insurance 0%" copy (2026-09-25).
@@ -4386,6 +4771,7 @@
       constructionLoan: state.constructionLoan === true,
       priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
       priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
+      stamp: _keepsPriorTerms((d) => !!d.depositPlan) ? state._reopenedDoc.depositPlan : null,
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
       // mode — the same test that puts the KY notices on the contract
@@ -4549,6 +4935,7 @@
     return {
       rawSqft: Number(doc.raw) || 0,
       reportSqft: Number(doc.reportSqft) || 0,
+      ...(doc.measureSource ? { src: doc.measureSource } : {}),   // where the numbers came from (measure-format.js)
       pitch: _parsePitchRise(doc.pl),
       waste: Number(doc.wf) || 1.15,
       ridgeLf: Number(doc.ridge) || 0,
@@ -4614,10 +5001,11 @@
   }
 
   // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
-  // given and nothing in the builder. Returns '' or what went wrong, in words.
-  async function openBuildScope(doc, lead) {
+  // given and nothing in the builder. Returns '' or what went wrong, in words. opts.fallback: job-pdfs.js opens it when
+  // the server can't make the crew sheet PDF, on that button's own switch.
+  async function openBuildScope(doc, lead, opts) {
     const page = SCOPE_PAGES['build-scope'], l = lead || {};
-    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    if (!(opts && opts.fallback) && !_scopePageOn(page)) return 'The build scope is switched off.';
     await _awaitBrandHydration();
     try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
     if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';
@@ -4658,8 +5046,8 @@
     }
     const selected = new Set((state.photos || []).map(p => p.id || p.url));
     if (hint) hint.textContent = (state.photos || []).length
-      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation, printed quote, and shared link.')
-      : 'Tap photos to include them on this estimate — they show in the homeowner presentation, the printed quote, and the shared link.';
+      ? (state.photos.length + ' photo' + (state.photos.length === 1 ? '' : 's') + ' will ride this estimate — presentation and printed quote, and the shared link for each photo you’ve shared with the customer.')
+      : 'Tap photos to include them on this estimate — they show in the homeowner presentation and the printed quote, and in the shared link once the photo is shared with the customer.';
     grid.innerHTML = photos.map(p => {
       const on = selected.has(p.id) || selected.has(p.url);
       return '<button type="button" data-action="toggle-photo" data-arg="' + escP(p.id) + '"' +
@@ -4825,6 +5213,8 @@
       if (window.showToast) window.showToast('Add line items to the scope first', 'info');
       return;
     }
+    const ratesOff = _ratesStop(estimate, true);
+    if (ratesOff) { _toast(ratesOff, 'error'); return; }
     const escP = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = (n) => (n == null || !isFinite(Number(n)))
@@ -5073,7 +5463,7 @@
     (state.upgrades || []).forEach(r => {
       rows.push({
         code: r.code, name: r.desc || 'Upgrade', qty: Number(r.quantity) || 1, unit: r.unit || '',
-        total: upOff ? null : _upgradeRowCents(r) / 100, overridden: false, upgradeOff: upOff
+        total: upOff && !_isPackageAddOn(r) ? null : _upgradeRowCents(r) / 100, overridden: false, upgradeOff: _isPackageAddOn(r) ? null : upOff
       });
     });
 
@@ -5237,7 +5627,14 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    // Rates not read: no price on screen, and why. A reopened, unchanged
+    // estimate still shows (and saves, and prints) the price it was saved at.
+    const rateStop = _ratesStop(estimate);
+    const replay = rateStop && state._reopenedClean ? effectiveEstimate() : null;
+    const ratesOff = replay && !replay.perSqTiers ? '' : rateStop;
+    _ratesWereOff = !!ratesOff;
+
+    listDiv.innerHTML = (ratesOff ? '<div class="v2-upg-off" role="alert" data-rates-off>⚠ ' + escLocal(ratesOff) + '</div>' : '') + _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
       const key = lineKeys[estimate.lines.indexOf(line)];
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
@@ -5291,10 +5688,18 @@
       }
     }
 
-    totalEl.textContent = _fmtTotal(estimate.total);
+    const totalText = ratesOff ? '—' : _fmtTotal((rateStop ? replay : estimate).total);
+    totalEl.textContent = totalText;
     // Phase 1b: mirror into the mobile step bar's always-visible total.
     const mT = document.getElementById('v2mTotal');
-    if (mT) mT.textContent = _fmtTotal(estimate.total);
+    if (mT) mT.textContent = totalText;
+    if (ratesOff) {
+      rollupEl.innerHTML = '';
+      renderDepositLine({});
+      renderDiscountImpact(null);
+      _renderCrew(null);
+      return;
+    }
     renderDepositLine(estimate);
     renderDiscountImpact(estimate);
 
@@ -5649,7 +6054,11 @@
     saveDraftDebounced();
     _v2PaintRoofBrand();
     _paintRoofDetails();
+    _paintCoverNote();
+    _paintAreaNote();
     _paintScopePages();
+    _paintLineView();
+    _tapRoof();   // before V3
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -5693,6 +6102,8 @@
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
       roofDetails: state.roofDetails,
+      coverNote: state.coverNote || null,
+      lineView: state.lineView,
       _valleyMetalOff: state._valleyMetalOff || null,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
@@ -5845,7 +6256,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'coverNote', 'lineView', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6041,6 +6452,19 @@
     const typed = ['name', 'address', 'phone', 'email', 'leadId'].some((k) => String(c[k] || '').trim());
     return (opts.leadId && !typed && !work.wasSaved) ? opts.leadId : null;
   }
+  // The unsaved work names a customer, and it is not the one this open is for
+  // (J-135 A8, 2026-12-30). A typed name or address that fits the caller's
+  // customer is not somebody else's. Without the caller's record: only a link says so.
+  function _isSomeoneElses(work, opts) {
+    const c = (work.draft && work.draft.customer) || {};
+    if (!opts.leadId || opts.keptDraftId || !_unsavedLabel(work.draft)) return false;
+    if (c.leadId) return c.leadId !== opts.leadId;
+    const L = _custMod();
+    const lead = L && (window._leads || []).find((l) => l && l.id === opts.leadId);
+    if (!lead) return false;
+    const same = (a, b) => { const n = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); return !!n(a) && n(a) === n(b); };
+    return !(same(c.name, L.displayName(lead)) || same(c.address, L.displayAddress(lead)));
+  }
   function _leadWords(id) {
     const L = _custMod();
     const lead = (window._leads || []).find((l) => l && l.id === id);
@@ -6119,6 +6543,13 @@
   // for this same customer, or with no customer named, stays open; anything
   // else is kept as a draft and the new estimate starts.
   function _askAboutWork(work, opts, startNew) {
+    // Opened for one customer: another customer's unsaved estimate is put away
+    // as a draft and said so, never offered to carry on with. (Until 2026-12-30
+    // the question came up over a blank builder: no customer, Insurance on.)
+    if (_isSomeoneElses(work, opts)) {
+      _settleWork(work, opts, 'new', () => startNew(false), work.kind === 'stored');
+      return;
+    }
     const L = _linkMod();
     if (!L || typeof L.ask !== 'function') {
       const lead = (state.customer && state.customer.leadId) || state.leadId || null;
@@ -6169,6 +6600,8 @@
     }
     if (callSrc) _callPrefillStart(leadId, callSrc);
     else if (first && !leadId && !kept) _offerRemoteDraft(opts);
+    // A bot's draft from the Agent inbox puts its roof facts in now (estimate-agent-draft.js).
+    if (typeof opts.onStarted === 'function') opts.onStarted();
   }
 
   // The cross-device copy (estimate_drafts/{uid}), looked at on the first new
@@ -6584,6 +7017,17 @@
   // Tries the renderPdf callable first. Returns true on success so
   // the legacy formatter path can short-circuit. Throws on real
   // errors (which the caller catches and falls back from).
+  // The estimate check (J-104, estimate-check.js): true = open the PDF. It warns; it never changes the estimate.
+  async function _estimateCheck(paper, estimate, html, server) {
+    // Loaded on first use: the bundle lists are boot bytes on every page load.
+    if (!window.NBDEstimateCheck && window.ScriptLoader) try { await window.ScriptLoader.load('/pro/js/estimate-check.js?v=1'); } catch (e) {}   // said below
+    if (!window.NBDEstimateCheck) {
+      if (typeof window.showToast === 'function') window.showToast('This estimate was not checked. Read it through before it goes out.', 'warning');
+      return true;
+    }
+    return window.NBDEstimateCheck.clear({ paper, html, server, estimate, permitNeeded: state.permitNeeded, rateAdd: _floorRateAdd() });
+  }
+
   async function _tryServerRenderEstimate(format, estimate, meta, previewHtml) {
     if (!window._functions || !window._httpsCallable) {
       const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
@@ -6629,6 +7073,7 @@
     }
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
+    if (!(await _estimateCheck('server', estimate, previewHtml, data.printed))) return true; // back to the builder
 
     if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
       window.NBDDocViewer.open({
@@ -6862,6 +7307,9 @@
     // Total copy (retail-quote) lists the work by name: no unit price, no line total, no quantity, no O&P row.
     // estimate.hbs is the second lock: it prints a price only when linePricing is true.
     const linePricing = format === 'insurance-scope' || format === 'internal-view';
+    // The numbers the rep chose to show on each line (estimate-line-view.js), on the Customer Total copy only. With no
+    // number on any line this is the same list of names as below.
+    const picked = (format === 'retail-quote' && meta.customerLines && meta.customerLines.numbers) ? meta.customerLines : null;
     // The same no-price list the on-screen Customer Total copy prints: each line named once. A line at quantity 0
     // with no price (EstimateFinalization.isZeroLine) is not work included: it is not named and not counted.
     const scopeNames = [];
@@ -6964,7 +7412,9 @@
           ? 'One clear number for the full scope we discussed — materials, labor, and overhead included. No tiers, no upsell pressure, no fine-print surprises.'
           : linePricing
             ? 'Itemized breakdown below covers materials, labor, and overhead. Subtotal and final total at the foot of the table.'
-            : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
+            : picked && !picked.amounts
+              ? 'The work included is listed below, with the total under it.'
+              : 'The work included is listed below. Subtotal and final total are at the foot of the list.',
     };
 
     const validUntilFmt = _vt.label;
@@ -7020,6 +7470,8 @@
       // Body content
       summary,
       stats,
+      ...(picked ? { lineTable: { qty: picked.show.qty, unit: picked.show.unit, amount: picked.amounts,
+        rows: picked.rows.map((r) => ({ desc: r.desc, qty: r.qty || '', rate: r.rate || '', amount: r.amount || '', sum: r.k !== 'line' })) } } : {}),
       tierList,
       totalPayLine,
       financeNote: (_payShown && _EF && _EF.financeNote) ? (_EF.financeNote() || null) : null,
@@ -7031,6 +7483,8 @@
       total:    Number(estimate.total || 0),
       // "Option 1 or Option 2": the same rows the on-screen quote prints.
       options: (_EF && _EF.optionRows && !linePricing) ? _EF.optionRows(estimate, !!tierList) : null,
+      // Add-ons accepted online with a per-square package: the same rows the on-screen quote prints.
+      ...((_EF && _EF.packagePriceRows && _EF.packagePriceRows(estimate)) ? { priceRows: _EF.packagePriceRows(estimate), priceNote: tierList ? _EF.PACKAGE_PRICE_NOTE : null } : {}),
       // Subtotal + Tax never foots to Total by itself: the engine rounds the
       // total to the nearest $25 (either way) and lifts it to the shop
       // minimum. Print the difference as its own row so the ladder adds up.
@@ -7087,6 +7541,7 @@
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,
+      ...(meta.coverNote ? { coverNote: meta.coverNote } : {}),   // the approved cover note; no note, no key
     };
   }
 
@@ -7101,7 +7556,7 @@
   // fixedRetailTagOf.
   function _fixedRetailTagOf(line) {
     const v = line ? line.fixedRetail : null;
-    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? { fixedRetail: Number(v) } : {};
+    return (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) ? Object.assign({ fixedRetail: Number(v) }, line.inRepair ? { inRepair: line.inRepair } : {}) : {};
   }
 
   function _savedRowsOf(estimate, state) {
@@ -7243,7 +7698,7 @@
       || (state.customer.name ? state.customer.name.trim() + ' estimate' : '')
       || 'V2 Estimate ' + new Date().toLocaleDateString();
     const num = (v) => (v != null && isFinite(Number(v)) ? Number(v) : null);
-    return Object.assign({
+    const out = Object.assign({
       // Identity
       name:             existingName || fallbackName,
       builder:          'v2',
@@ -7292,6 +7747,7 @@
       // Measurements (echoed so the estimate list can show them)
       raw:              Math.round(ctx.rawSqft || 0),
       reportSqft:       Math.round(Number(state.measurements.reportSqft) || 0),
+      ...(state.measurements.src !== undefined ? { measureSource: state.measurements.src || null } : {}),
       adj:              Math.round(ctx.adjustedSqft || 0),
       sq:               Number((ctx.sq || 0).toFixed(2)),
       wf:               ctx.waste || 1.17,
@@ -7404,6 +7860,9 @@
       // what is saved here (functions/esign-envelope.js, doc-preflight.js). Always written, because the edit save
       // merges top-level keys and a cleared pick has to clear.
       roofDetails:        _roofDetailsPrint(estimate) ? _roofDetailsOf(state) : null,
+      // What the homeowner sees on each line, or null: every paper as it always printed. Kept only on an estimate
+      // whose lines print (never a package price or an insurance job). Always written, so clearing it clears it.
+      lineView:           _lineViewPicks(state) ? window.NBDEstimateLineView.viewOf(_withLineView(estimate, state)) : null,
       // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
       materialCost:     num(estimate.materialCost),
       laborCost:        num(estimate.laborCost),
@@ -7455,6 +7914,14 @@
       optionalCents: Number.isSafeInteger(estimate.optionalCents) ? estimate.optionalCents : 0,
       ohpOn: state.ohpOn === true ? true : (state.ohpOn === false ? false : null),
     });
+    // The approved cover note, tied to this price and scope (`v`, so the shared estimate page shows it on no other).
+    // The key is written only for a note, or to take a saved one off; one that went out is left as it went.
+    if (_isLiveState(state) && !state._coverSent) {
+      const text = _coverNoteText(estimate), R = window.NBDCustomerEstimateRows;
+      if (text) out.coverNote = Object.assign({}, state.coverNote, { v: (R && R.pricedFingerprint) ? R.pricedFingerprint(out) : '' });
+      else if (state._coverSaved) out.coverNote = null;
+    }
+    return out;
   }
 
   // The estimate-level upgrade fields a re-save must carry (stage 2,
@@ -7540,7 +8007,8 @@
         : Number(r.total) || 0,
       retailTotal: n(r.retailTotal),
       codeRefs: {},
-    }, _isUpgradeRow(r) ? Object.assign({
+      // A whole-job repair and the parts in it keep their price through a save with no edit (repair-prices.js).
+    }, r.inRepair || /^JT .*-9001$/.test(r.code) ? _fixedRetailTagOf(r) : {}, _isUpgradeRow(r) ? Object.assign({
       // An upgrade row replays at its face unit price (a re-save would
       // otherwise rebuild its rate from the null cost split as $0.00) and
       // keeps its tag, so the re-saved row is still an upgrade on the next
@@ -7697,6 +8165,10 @@
     // An estimate saved before roof details reopens with none picked.
     state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
     state._valleyMetalOff = null;
+    state.coverNote = _cleanCoverNote(doc.coverNote);
+    _coverNoteFromSaved(doc);
+    // Saved without picks: its papers stay as they are, whatever the company starts new estimates with.
+    state.lineView = (window.NBDEstimateLineView && window.NBDEstimateLineView.clean(doc.lineView)) || false;
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
@@ -7816,7 +8288,30 @@
     // left pane shows the PRIOR session's values and the rep's first edit writes
     // one key over a stale-DOM baseline (the rest stays wrong).
     if (typeof syncMeasurementInputs === 'function') syncMeasurementInputs();
+    _lockUi(doc);
     return true;
+  }
+
+  // A signed estimate opens read only (flag estimateRecord, estimate-record.js); anything else opens as always.
+  function _lockUi(doc) {
+    const paint = () => { const r = window.NBDEstimateRecord; if (r && (!doc || window._v2SavedEstimateId === doc.id)) r.lockBuilder(doc); };
+    const f = window.NBDFlags;
+    if (window.NBDEstimateRecord || !doc || !f || !f.enabled || !f.enabled('estimateRecord') || !window.ScriptLoader) { paint(); return; }
+    window.ScriptLoader.loadBundle('estimaterecord').then(paint);
+  }
+
+  // "Make a copy to change": what is on screen is a new, unsaved estimate from here, for the same customer.
+  function startCopy() {
+    window._editingEstimateId = null;
+    window._v2SavedEstimateId = null;
+    _lastSavedStamp = null;
+    state.validThrough = '';
+    state.floorConfirm = null;
+    if (state.estimateName) state.estimateName = String(state.estimateName).slice(0, 80) + ' (copy)';
+    _clearSendUi();
+    _applySaveCopyGate();
+    syncCustomerInputs();
+    render();
   }
 
   // Stamp per-line rep notes (state.scope[].overrides.note) onto resolved
@@ -7929,10 +8424,18 @@
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
     }
+    // The build scope carries no price. A clean reopen saved without its
+    // package prices builds the retail quote's cards live, so that stops too.
+    const liveCards = format === 'retail-quote' && state.mode === 'per-sq' && state.jobMode !== 'insurance' && !estimate.prices;
+    const ratesOff = format === 'build-scope' ? '' : _ratesStop(liveCards ? { perSqTiers: true } : estimate, true);
+    if (ratesOff) { toast(ratesOff, 'error'); return; }
     if (!window.EstimateFinalization) {
       toast('Preview engine still loading — try again in a moment.', 'error');
       return;
     }
+    // A Single Quote prints one price, so a note that names the packages would not fit it.
+    const _noteOff = format === 'single-quote' && !!_coverNoteText(estimate) && _coverNoteFacts(estimate).packages.length > 1;
+    if (_noteOff) toast('The cover note names your packages, so it is left off the Single Quote.', 'info');
     const meta = {
       customer: state.customer,
       claim: state.claim,
@@ -7942,6 +8445,8 @@
       measurements: state.measurements,
       // Roof details picked on this estimate (null = none, no lines).
       roofDetails: _roofDetailsOf(state),
+      // The note a person approved for this estimate, or nothing at all (the customer copies print it).
+      ...(_noteOff ? {} : _coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -7956,8 +8461,9 @@
     meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
     // A signed estimate changed since keeps no roof size on the crew's copy (the crew sheet's rule).
     if (src) { meta.build = src.build; if (src.build.changed) meta.measurements = null; }
-    if (!inHouse && meta.estimate.validThrough.days < 1) {
-      toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
+    const termProblem = inHouse ? '' : _v2TermProblem(meta.estimate.validThrough);
+    if (termProblem) {
+      toast(termProblem, 'warning');
       const vtEl = document.getElementById('v2validThrough');
       if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
       return;
@@ -8005,7 +8511,9 @@
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
       }
-      // Mark the rep's selected tier so the formatter highlights the matching
+      // The lines as the homeowner sees them, when the rep picked (null: as always).
+    if (format === 'retail-quote') meta.customerLines = _customerLinesOf(estimate);
+    // Mark the rep's selected tier so the formatter highlights the matching
       // card by KEY (not float-equality on totals — see estimate-finalization.js).
       if (meta.tiers) meta.tiers.recommended = state.tier;
     }
@@ -8052,6 +8560,11 @@
       }
     }
 
+    if (!inHouse) {
+      const paper = format === 'insurance-scope' ? 'itemized' : (format === 'claim-version' || format === 'plain-scope') ? 'scope' : 'quote';
+      if (!(await _estimateCheck(paper, estimate, result.html))) return;
+    }
+
     // Route through the Universal Document Viewer so the user
     // can Save, Email, Print, or Download PDF without being
     // dumped into a blank popup with no way back.
@@ -8077,6 +8590,7 @@
       window.NBDDocViewer.open({
         html: result.html,
         title: _docTitle + titleSuffix,
+        emailSubject: _insurerSubject(format, estimate, meta),
         filename: _estName,
         onSave: async () => {
           // Wire the doc viewer's "Save to Customer" button to
@@ -8101,6 +8615,17 @@
   // (same function the classic builder uses, so V2 estimates
   // appear in the existing Estimates list + customer records)
   // ═════════════════════════════════════════════════════════
+
+  // The three scopes written for the insurer carry the claim in their email's subject (claim-core.js), on an insurance
+  // job only: the itemized copy of a cash job goes to the homeowner.
+  function _insurerSubject(format, estimate, meta) {
+    const parts = (window.EstimateFinalization || {}).docParts;
+    if (['insurance-scope', 'claim-version', 'plain-scope'].indexOf(format) === -1 || !window.ClaimCore
+        || !parts || !parts.isInsuranceJob(estimate, meta)) return '';
+    const lead = parts.quoteLead({ leadId: state.leadId, customer: state.customer }) || {};
+    return window.ClaimCore.emailSubject({ claimNumber: (state.claim && state.claim.number) || lead.claimNumber,
+      address: (state.customer && state.customer.address) || lead.address }, 'scope of work');
+  }
 
   // Resolves to the saved estimate id, or null when nothing was saved
   // (Send to homeowner / Sign on this phone need the id; the Save button
@@ -8148,6 +8673,9 @@
   // Signature and the two deal-room buttons ask it before the customer card, so
   // a send that cannot be saved makes no customer and writes nothing to one.
   function _unpricedRefusal(estimate) {
+    // The same three buttons stop when the company's rates were not read (2026-12-29).
+    const ratesOff = _ratesStop(estimate, true);
+    if (ratesOff) return ratesOff;
     const noPrice = ((estimate && estimate.lines) || []).filter(l => l && l.costUnset && !(Number(l.unitCost) > 0) && l.fixedRetail == null && Number(l.quantity != null ? l.quantity : l.qty) > 0);
     if (!noPrice.length) return '';
     return 'Not saved — ' + noPrice.length + ' item' + (noPrice.length === 1 ? ' has' : 's have') + ' no price: '
@@ -8210,6 +8738,7 @@
   async function _rememberSaved(id) {
     const r = await _readSavedEstimate(id);
     const est = (r.ok && r.est) || null;
+    if (est) _coverNoteFromSaved(est);
     // Unread: ms null, so the next Save again asks rather than assume unchanged
     // (and leadId undefined: the moved-customer check has nothing to compare).
     _lastSavedStamp = { id, ms: est ? _estimateStampMs(est) : null, lock: _lockOf(est), leadId: est ? (est.leadId || null) : undefined };
@@ -8254,6 +8783,7 @@
       }
       return null;
     }
+    _coverNoteFromSaved(est);
     // Signed / sent for signature SINCE this builder saved it. An estimate that
     // already was when it was saved here came through a reopen, whose re-price
     // of a signed estimate is allowed (bills keep the signed price, R6-2-2) —
@@ -8304,8 +8834,11 @@
     window._v2SavedEstimateId = null;
     _savedIdOut = null;
     _saveAsCopyOn = true;
+    // A copy never went out: its note is its own.
+    const sentNote = state._coverSent, savedNote = state._coverSaved;
+    state._coverSent = state._coverSaved = false;
     try { await _saveInner(); }
-    finally { _saveAsCopyOn = false; }
+    finally { _saveAsCopyOn = false; if (!_savedIdOut) { state._coverSent = sentNote; state._coverSaved = savedNote; } }
     if (!_savedIdOut) {
       // Nothing saved: Save still means the estimate it meant before.
       window._editingEstimateId = prevEdit;
@@ -8503,6 +9036,27 @@
   // The homeowner gets the signed PDF by email; the rep gets a bell, the
   // estimate flips to signed, and the PDF files on the customer.
   // ═════════════════════════════════════════════════════════
+  // How long the quote is good for (Joe, 2026-12-28; send-term.js): asked when it is
+  // sent, and otherwise only when its own last day has passed. The save that follows
+  // puts the day on the quote, and its link ends that same day. false = the rep backed out.
+  async function _askLastDay(say, sending) {
+    const term = _v2ValidThrough(state.validThrough);
+    if (!sending && term.days >= 0 && term.days <= V2_MAX_TERM_DAYS) return true;
+    if (!window.NBDSendTerm && window.ScriptLoader) {
+      await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm) { say('Could not load the next step. Check your connection and try again. Nothing was sent.', 'error'); return false; }
+    }
+    if (!window.NBDSendTerm) return true;
+    const pick = await window.NBDSendTerm.ask({ lastDay: term.ymd, quote: true, send: sending ? 'Send' : 'Continue' });
+    if (!pick) { say('Nothing was sent.'); return false; }
+    if (pick.validThrough) {
+      state.validThrough = pick.validThrough;
+      const box = document.getElementById('v2validThrough');
+      if (box) box.value = pick.validThrough;
+    }
+    return true;
+  }
+
   let _signBusy = false;
   let _lastSignLink = '';
   async function sendForSignature(opts) {
@@ -8537,6 +9091,7 @@
     // customer card is up must not start a second request (repair F1).
     _signBusy = true;
     if (btn) btn.disabled = true;
+    if (!(await _askLastDay(say, !inPerson))) { _signBusy = false; if (btn) btn.disabled = false; return 'cancel'; }
     let w = null;
     const heldHere = _holdOpen();   // "Attached to" and "Saved this email" wait for the save: one toast
     try {
@@ -8661,7 +9216,8 @@
       let data = null;
       try {
         const fn = window._httpsCallable(window._functions, 'sendEstimateEnvelope');
-        const r = await fn({ estimateId, signers, sendEmail: !inPerson });
+        const ask = { estimateId, signers, sendEmail: !inPerson };
+        const r = window.NBDSendTerm ? await window.NBDSendTerm.sending(fn, ask) : await fn(ask);
         data = (r && r.data) || null;
       } catch (e) {
         closeTab(w);
@@ -8708,6 +9264,7 @@
       if (!Number.isFinite(cents) || cents <= 0) return;
       if (!window.db || typeof window.doc !== 'function' || typeof window.updateDoc !== 'function' || typeof window.serverTimestamp !== 'function') return;
       await window.updateDoc(window.doc(window.db, 'estimates', estimateId), { signatureSentAt: window.serverTimestamp(), signatureSentCents: cents });
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.sent(estimateId, est.leadId, cents);
     } catch (e) {
       console.warn('[EstimateV2UI] estimate-sent stamp failed:', e && (e.code || e.name));
     }
@@ -8866,6 +9423,9 @@
   // silently won while the success toast still fired (NEW-D39, d8 sweep).
   function applyImportedMeasurements(imp) {
     const size = _dumpsterSize();
+    const F = _mf(), given = imp;
+    if (F) imp = F.toBuilder(F.from('import', imp));
+    if (imp.rawSqft != null && window.NBDRoofArea) window.NBDRoofArea.clear(state.measurements);   // a measured area, slope included
     Object.keys(imp).forEach(k => {
       if (imp[k] == null) return;
       state.measurements[k] = Number(imp[k]) || 0;
@@ -8875,6 +9435,8 @@
     // recommended waste, so an earlier report's goes with the report.
     if (imp.reportWaste == null) state.measurements.reportWaste = 0;
     _syncWaste();
+    _reused = null;
+    _stampSource('import', given);
     state._reopenedClean = false;
     _syncDumpster(size);
     syncMeasurementInputs();
@@ -8889,11 +9451,11 @@
     if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     const QM = window.NBDQuickMeasure;
     if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
-    QM.open({ onApply: (meas) => {
+    QM.open({ onApply: (meas, report) => {
       if (gen !== _openGen) return;
       applyImportedMeasurements(meas);
       render();
-      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+      say(QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
     } });
   }
 
@@ -8925,12 +9487,14 @@
     _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
     state._valleyMetalOff = null;
+    state._coverSent = state._coverSaved = false;
     state.estimateName = '';
     state.leadId = null;
     state._leadPhotos = null;
     state._reopenedDoc = null;
     state._reopenedClean = false;
     _stateFromSavedDoc = null;
+    _lockUi(null);
     _rowEdit = null;
     _dismissUndo();
     window._v2SavedEstimateId = null;
@@ -8992,6 +9556,8 @@
     if (!drawReturn) _clearDrawTrip();
     _openGen++;
     _openCount++;
+    _reused = null;
+    if (_mfOn()) _mfLoad().then(_paintSource);
     _callPrefillReset();   // Call to Close P1: an untouched earlier prefill is undone
     // A previous session's pending undo / open row editor belong to it.
     _dismissUndo();
@@ -9663,9 +10229,19 @@
       if (n && out.indexOf(n) === -1 && out.length < 40) out.push(n);
     });
     // The roof details the rep picked, in the same list (2026-12-28).
-    const S = window.NBDEstimateScope;
-    if (S && S.roofDetailNames && _roofDetailsPrint(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
+    out.push(..._roofDetailNamesOf(estimate));
     return out;
+  }
+  // What the deal page lists as included. One price on the page: its lines with the numbers the rep picked. Several
+  // packages: names only, because line prices belong to one package.
+  function _dealScopeOf(estimate, prices) {
+    const p = Object.values(prices), picked = (p.length === 1 && Math.round(p[0] * 100) === Math.round(estimate.total * 100)) ? _customerLinesOf(estimate) : null;
+    if (picked && picked.numbers) return { scopeLines: picked.rows, scopeSummary: _roofDetailNamesOf(estimate) };
+    return { scopeLines: null, scopeSummary: _scopeNames(estimate, p.length > 1) };
+  }
+  function _roofDetailNamesOf(estimate) {
+    const S = window.NBDEstimateScope;
+    return (S && S.roofDetailNames && _roofDetailsPrint(estimate)) ? S.roofDetailNames(state.roofDetails) : [];
   }
 
   // { good: 'GAF Timberline NS', ... } for the packages offered, so the page still says
@@ -9701,7 +10277,7 @@
   let _lastShare = null;
 
   // Steps 1–3. Resolves { deal, url } or null (the reason is on `say`).
-  async function _prepareDealLink(say) {
+  async function _prepareDealLink(say, sending) {
     let estimate = effectiveEstimate();
     if (!estimate) { say('Add line items to the scope first.', 'error'); return null; }
     // Before the customer card, as in sendForSignature: no customer for a send that cannot be saved.
@@ -9726,6 +10302,8 @@
     estimate = effectiveEstimate();
     prices = _dealPricesFor(estimate);
     if (!estimate || !prices) { say('Price the estimate first — no package has a total yet.', 'error'); return null; }
+
+    if (!(await _askLastDay(say, sending))) return null;
 
     // 1. Save. Re-sending the same estimate updates it instead of adding a
     //    copy; save() pins it, runs the signed / changed-elsewhere checks and
@@ -9778,6 +10356,7 @@
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,
       constructionLoan: state.constructionLoan === true,
+      depositStamp: estimate.depositPlan || null,
     };
     // The fields estimateWarranty() reads (2026-10-07, audit H4): the deal
     // room prints a repair's or Job Template job's own warranty on its cards,
@@ -9786,7 +10365,8 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate, Object.keys(prices).length > 1), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+      ...(_coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -9811,6 +10391,7 @@
       else say('Could not create the link — see the message and try again.', 'error');
       return null;
     }
+    if (state.coverNote) { state._coverSent = true; _paintCoverNote(); }   // the server locked it with the link
     return { deal, url };
   }
 
@@ -9935,7 +10516,7 @@
     const say = _statusSetter('v2shareStatus');
     if (btn) btn.disabled = true;
     try {
-      const r = await _prepareDealLink(say);
+      const r = await _prepareDealLink(say, true);
       if (!r) return 'failed';
       const c = state.customer || {};
       _lastShare = {
@@ -9984,9 +10565,12 @@
     }
   }
 
+  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:company-profile-loaded', () => { try { _onRatesLanded(); } catch (e) { console.warn('[EstimateV2UI] repaint after settings loaded:', e); } });
+
   window.EstimateV2UI = {
     open,
     openBuildScope,
+    startCopy,
     close,
     setMode,
     setJobMode,
@@ -9995,6 +10579,7 @@
     setCategory,
     addToScope,
     removeFromScope,
+    tapRoof: { ifAdded: _ifAdded, lines: _linesOnEstimate },   // js/tap-roof.js, reads only
     clearScope,
     loadPreset,
     // GAF or TAMKO on this estimate (roof-systems.js); null = another maker's shingle.
@@ -10033,6 +10618,8 @@
     // Per-tier totals for the V3 Package cards — the same numbers the
     // homeowner presentation compares (an absent tier reads null).
     tierTotals: () => triTierTotals(effectiveEstimate()),
+    // Why this estimate's price is stopped, or '' (the Package cards read it).
+    ratesStop: () => _ratesStop(effectiveEstimate()),
     // V3 Photos step: photos taken from inside the estimate (PhotoEngine
     // upload to the linked customer) refresh the pick grid and ride the
     // estimate — a photo shot here is one the rep wants on the quote.
@@ -10052,11 +10639,14 @@
       presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
+      coverNoteFacts: _coverNoteFacts, coverNoteKey: _coverNoteKey, coverNoteText: _coverNoteText, coverNoteFromSaved: _coverNoteFromSaved,   // tests/estimate-cover-note-2026-12-29.test.js
+      typedDay: _v2TypedDay, termProblem: _v2TermProblem,   // tests/send-term-2026-12-28.test.js
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
       paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
+      setLineView: _setLineView, customerLinesOf: _customerLinesOf, dealScopeOf: _dealScopeOf,   // tests/quote-line-switches-2026-12-29.test.js
       setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
       dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
@@ -10064,6 +10654,7 @@
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       enforceTierShingles: _v2EnforceTierShingles, lineKeys: _lineKeys, applyQtyOverride: applyQtyOverride,   // tests/repeated-lines-2026-12-28.test.js
       applyLineCost: applyLineCost,   // tests/estimate-leftovers-2026-12-26.test.js
+      autoMeasure: autoMeasure, measureAgain: measureAgain,   // tests/measure-format-2026-12-29.test.js
       importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js

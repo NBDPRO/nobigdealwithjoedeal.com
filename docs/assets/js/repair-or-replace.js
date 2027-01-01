@@ -33,10 +33,10 @@
 
   var LEANS = {
     repair: 'Likely a repair',
-    inspect: 'Worth an inspection to decide',
+    inspect: 'Worth a Roof Check to decide',
     replace: 'Likely nearing replacement'
   };
-  var CONFIRM = 'An inspection confirms it.';
+  var CONFIRM = 'A Roof Check confirms it.';
 
   function has(table, key) { return Object.prototype.hasOwnProperty.call(table, key); }
 
@@ -194,7 +194,7 @@
       }
       if (r.notes.indexOf('storm') >= 0) {
         var st = el('p', 'rr-note');
-        st.appendChild(doc.createTextNode('If a storm caused this, get it documented before you pay for a repair yourself. I document the damage with photos so you can decide whether to file a claim. '));
+        st.appendChild(doc.createTextNode('If a storm caused this, get it documented before you pay for a repair yourself. I document the damage with dated photos and write you a line-item estimate. '));
         var rc = el('a', '', 'Check your address’s storm history'); rc.href = '/roof-check';
         st.appendChild(rc);
         out.appendChild(st);

@@ -143,6 +143,7 @@ function loadPage(opts) {
   console.log('\nFLOW — the lead is saved FIRST, then the AI note, then the result');
   p.el('rc-email').value = 'pat@example.com';
   p.el('rc-consent').checked = true;
+  p.el('rc-consent').dataset = { consentVersion: 'wording-on-this-page' };
   p.act('submit'); await settle();
   const iLead = p.log.findIndex((x) => x.what === 'lead'), iAi = p.log.findIndex((x) => x.what === 'ai');
   ok('submitPublicLead ran, then the AI call (never before)', iLead !== -1 && iAi > iLead, p.log.map((x) => x.what));
@@ -150,14 +151,15 @@ function loadPage(opts) {
   ok('kind "inspect", source "/roof-check"', p.log[iLead] && p.log[iLead].kind === 'inspect' && lead.source === '/roof-check', lead.source);
   ok('name, phone, typed email, consent and the storm point ride along',
     lead.name === 'Pat' && lead.phone === '(513) 555-0101' && lead.email === 'pat@example.com' && lead.tcpaConsent === true && lead.lat === LAT && lead.lon === LON, lead);
+  ok('...and the version of the wording this page showed (J-097, 2026-12-29)', lead.tcpaConsentShown === 'wording-on-this-page', lead.tcpaConsentShown);
   ok('the story carries the storm numbers in the email\'s shape plus the roof answers',
     lead.story === 'ROOF CHECK | 4 events/5yr (2 hail, 2 wind, 0 tornado, max 1.75″) | roof age: 20+ (asphalt) | signs: leak, dents', lead.story);
   ok('a follow-up grant is asked for (the optional details step)', lead.wantsFollowUp === true);
   const ai = (p.log[iAi] || {}).body || {};
   ok('the AI gets structured answers only (no prompt, no storm text)', ai.kind === 'stormCheck' && ai.roofAge === '20+' && Array.isArray(ai.signs) && !('prompt' in ai), ai);
   ok('the result opens', p.active === 'rc-result', p.active);
-  ok('…the verdict recommends an inspection, never a claim outcome',
-    /free inspection/i.test(p.el('rc-result-headline').textContent) && !/claimable|will (cover|pay)|approved/i.test(p.el('rc-result-headline').textContent + ' ' + p.el('rc-result-detail').textContent),
+  ok('…the verdict recommends a Free Roof Check, never a claim outcome',
+    /free roof check/i.test(p.el('rc-result-headline').textContent) && !/claimable|will (cover|pay)|approved/i.test(p.el('rc-result-headline').textContent + ' ' + p.el('rc-result-detail').textContent),
     p.el('rc-result-headline').textContent);
   ok('…the water-stains sign gets its own plain sentence', /Water stains inside mean water is getting in somewhere/.test(p.el('rc-result-detail').textContent), p.el('rc-result-detail').textContent);
   ok('…the official-records line names the counts', /NWS records show 4 storm reports/.test(p.el('rc-result-data').textContent), p.el('rc-result-data').textContent);

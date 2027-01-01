@@ -198,6 +198,10 @@
     const o = opts || {};
     const counts = { d2: { opened: 0, notOpened: 0 }, d5: { opened: 0, notOpened: 0 }, d10: { opened: 0, notOpened: 0 } };
     const rows = [];
+    // Follow-up guard (follow-up-guard.js, flag followUpGuard; off = null and nothing below changes): a customer who
+    // answered, or already got this week's most, goes to `held` with the reason and is not offered.
+    const G = o.guard || guardOn();
+    const held = [];
     (leads || []).forEach((l) => {
       if (!l || !l.id || !isEstimateLead(l) || isSnoozed(l, now)) return;
       const sent = sentAtMs(l);
@@ -205,10 +209,13 @@
       const daysOut = Math.floor((now - sent) / DAY);
       const bucket = bucketFor(daysOut);
       if (!bucket || !isDue(l, now)) return;
+      const skipAt = G ? G.skippedAt(l, 'estimate') : 0;
+      if (skipAt > sent && !isDue(Object.assign({}, l, { lastEstimateNudgeAt: skipAt }), now)) return;
+      const hold = G && G.hold(l, 'estimate');
       const opened = openedAtMs(l);
       const url = linkLive(l, now);
-      counts[bucket][opened ? 'opened' : 'notOpened']++;
-      rows.push({
+      if (!hold) counts[bucket][opened ? 'opened' : 'notOpened']++;
+      (hold ? held : rows).push({
         leadId: l.id, name: nameOf(l), firstName: firstNameOf(l),
         phone: l.phone || '', email: l.email || '', stage: l.stage || '',
         sentAtMs: sent, daysOut, bucket, opened: !!opened, openedAtMs: opened,
@@ -217,12 +224,17 @@
         message: followupMessage({ firstName: firstNameOf(l), from: o.from || '', url, bucket, opened: !!opened }),
         lead: l,
       });
+      if (hold) held[held.length - 1].hold = hold;
     });
     // Oldest bucket first; inside it, not-opened first (they need the nudge
     // most), then longest out.
     rows.sort((a, b) => (BUCKET_RANK[b.bucket] - BUCKET_RANK[a.bucket])
       || (Number(a.opened) - Number(b.opened)) || (b.daysOut - a.daysOut));
-    return { rows, counts, total: rows.length };
+    return G ? { rows, counts, total: rows.length, held } : { rows, counts, total: rows.length };
+  }
+  function guardOn() {
+    const g = root && root.NBDFollowUpGuard;
+    return g && g.on() ? g : null;
   }
 
   const api = {
@@ -306,7 +318,7 @@
     return res;
   }
 
-  function findRow(leadId) { return _last && _last.rows.find((r) => r.leadId === leadId); }
+  function findRow(leadId) { return _last && _last.rows.concat(_last.held || []).find((r) => r.leadId === leadId); }
   function toast(m, t) { if (typeof w.showToast === 'function') w.showToast(m, t || 'info'); }
 
   function patchLead(leadId, patch) {
@@ -319,22 +331,25 @@
   async function stampNudge(leadId, via) {
     const now = new Date();
     const lead = (Array.isArray(w._leads) ? w._leads.find((l) => l && l.id === leadId) : null) || {};
-    patchLead(leadId, { lastEstimateNudgeAt: now, estimateNudgeCount: (Number(lead.estimateNudgeCount) || 0) + 1 });
+    // The stamp keeps one moment; with the guard on the lead also keeps its last few, so the weekly limit can count them.
+    const G = guardOn();
+    const log = G ? { followUpSentLog: G.sentLog(lead, 'estimate', now.getTime()) } : null;
+    patchLead(leadId, Object.assign({ lastEstimateNudgeAt: now, estimateNudgeCount: (Number(lead.estimateNudgeCount) || 0) + 1 }, log));
     render();
     let saved = false;
     try {
       if (w.db && w.doc && w.updateDoc) {
-        await w.updateDoc(w.doc(w.db, 'leads', leadId), {
+        await w.updateDoc(w.doc(w.db, 'leads', leadId), Object.assign({
           lastEstimateNudgeAt: w.serverTimestamp ? w.serverTimestamp() : now,
           lastEstimateNudgeVia: via || 'phone_share',
           estimateNudgeCount: (Number(lead.estimateNudgeCount) || 0) + 1,
-        });
+        }, log));
         saved = true;
       }
     } catch (e) { console.warn('[estimate-followups] nudge stamp failed', e && e.message); }
     // Returned so the follow-up board can say so when the write did not land; the local stamp is undone then,
     // so the row does not look handled when the server never heard about it.
-    if (!saved) { patchLead(leadId, { lastEstimateNudgeAt: lead.lastEstimateNudgeAt, estimateNudgeCount: lead.estimateNudgeCount }); render(); }
+    if (!saved) { patchLead(leadId, Object.assign({ lastEstimateNudgeAt: lead.lastEstimateNudgeAt, estimateNudgeCount: lead.estimateNudgeCount }, log && { followUpSentLog: lead.followUpSentLog })); render(); }
     return saved;
   }
 
@@ -381,7 +396,16 @@
     try {
       const pre = findRow(leadId);
       if (pre && w.NBDPhoneShare && typeof w.NBDPhoneShare.precheck === 'function') w.NBDPhoneShare.precheck({ phone: pre.phone, leadId });
-      const out = await callable('freshEstimateLink', { leadId });
+      let out;
+      try { out = await callable('freshEstimateLink', { leadId }); }
+      catch (e) {
+        // The quote's last day has passed: the rep picks a new one, or stops here (send-term.js).
+        if (!(e && e.details && e.details.quoteEnded)) throw e;
+        if (!w.NBDSendTerm && w.ScriptLoader) await w.ScriptLoader.load('js/send-term.js?v=1');
+        const term = w.NBDSendTerm ? await w.NBDSendTerm.ask({ lastDay: e.details.quoteEnded, quote: true, send: 'Make the link' }) : null;
+        if (!term) throw e;
+        out = await callable('freshEstimateLink', { leadId, validThrough: term.validThrough });
+      }
       if (!out.url) throw new Error('No link came back');
       const patch = { sharedLinkUrl: out.url, sharedLinkExpiresAt: out.expiresAt || null };
       patchLead(leadId, patch);
@@ -422,6 +446,10 @@
   // The follow-up board (estimate-follow-board.js, flag estimateFollowBoard) shares this one stamp and callable.
   api.stampNudge = stampNudge;
   api.callable = callable;
+  // The approval list (follow-up-approve.js) sends an edited message down the same path.
+  api.shareFor = shareFor;
+  api.current = () => _last || render();
+  api.currentFrom = currentFrom;
   // Today shows "Share now" for a row whose link is ready but needs a second tap.
   api.isPending = (leadId) => !!pending[leadId];
 })(typeof window !== 'undefined' ? window : null);

@@ -37,7 +37,7 @@ const SITE = 'https://nobigdealwithjoedeal.com';
 const PHONE_DISPLAY = '(859) 420-7382';
 const PHONE_TEL = 'tel:+18594207382';
 const FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const CONSENT_VERSION = 'guide-storm-tips-2026-11-26';
 const SOURCE = 'storm-tips';
 
@@ -65,7 +65,7 @@ const ISSUES = Object.freeze([
       'You asked for one of my homeowner guides and ticked the box for storm tips, so here is the first one. I’ll keep these short and I won’t send them often.',
       'Before the next storm: take a few dated photos of your roof, gutters and siding from the ground. If something changes later, you’ll have a clear before picture. My photo baseline sheet walks you through it.',
       'After hail or high wind: look from the ground, not from a ladder. Dents in gutters, downspouts, mailbox tops and the AC unit fins are the easiest clues. Missing or creased shingles and granules piling up at the downspouts are the next ones.',
-      'If you see something and want a second set of eyes, I’ll come look. The inspection is free, and I’ll tell you straight what I see, even when that’s “you’re fine.”',
+      'If you see something and want a second set of eyes, I’ll come look. The Roof Check is free, and I’ll tell you straight what I see, even when that’s “you’re fine.”',
     ],
     link: { href: SITE + '/guides/hail-photo-baseline-sheet', text: 'The photo baseline sheet' },
   },
@@ -89,10 +89,10 @@ const ISSUES = Object.freeze([
     paras: [
       'If a storm rolled through near you, here is what I’d do in the first couple of days.',
       'Stay off the roof. Walk around the house and take dated photos of anything that looks different: gutters, siding, window screens, the AC unit, anything on the ground.',
-      'Check the attic or top-floor ceilings for drips or stains. If water is coming in, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
-      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm claim guide explains how the process works in Kentucky and Ohio.',
+      'Check the attic or top-floor ceilings for drips or stains. If water is near a light fixture, ceiling fan, switch, outlet or electrical panel, stay away and call a licensed electrician. If it’s safe, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
+      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm damage guide explains how I document roof damage in Kentucky and Ohio.',
     ],
-    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm claim guide (KY & OH)' },
+    link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm damage guide (KY & OH)' },
   },
   {
     id: 'fall-gutters',
@@ -296,10 +296,10 @@ function renderIssue(issueId) {
       <p>Hi there,</p>
 ${paras}${link}
       <p style="text-align:center;">
-        <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
+        <a class="cta-button" href="${SITE}/roof-health-report">Book a Free Roof Check</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
-      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>
+      <p style="margin-top:22px;">Joe Deal<br><span class="muted">No Big Deal Home Solutions</span></p>
       <p class="muted">You’re getting this because you ticked “email me storm-season tips” when you asked for one of my guides. One click below stops them.</p>
     </div>
   </div>
@@ -309,9 +309,9 @@ ${paras}${link}
     i.heading, '', 'Hi there,', '',
     ...i.paras.flatMap((p) => [p, '']),
     i.link ? i.link.text + ': ' + i.link.href : '',
-    'Book a free inspection: ' + SITE + '/roof-health-report',
+    'Book a Free Roof Check: ' + SITE + '/roof-health-report',
     'Or call or text me at ' + PHONE_DISPLAY + ', or just reply to this email.',
-    '', 'Joe Deal, Owner', 'No Big Deal Home Solutions', '',
+    '', 'Joe Deal', 'No Big Deal Home Solutions', '',
     'You’re getting this because you ticked "email me storm-season tips" when you asked for one of my guides.',
   ].join('\n');
   return { subject: i.subject, html, text };

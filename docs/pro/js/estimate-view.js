@@ -9,10 +9,20 @@
   const FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
+  // Signed in to the CRM on this browser: say so, and the server counts no customer view (functions/viewer-kind.js).
+  function viewer() {
+    try { var m = /(?:^|;\s*)__session=(staff\.[\w.-]+)/.exec(document.cookie); return m ? { viewer: m[1] } : {}; } catch (_) { return {}; }
+  }
   const params = new URLSearchParams(window.location.search);
   const token = (params.get('token') || '').trim();
   const estimateId = (params.get('estimateId') || params.get('id') || '').trim();
   const root = document.getElementById('evRoot');
+  // A photo with no safe copy, or taken off since, answers "not found" (functions/portal-files.js):
+  // leave it out of the page and the print. 'error' does not bubble, so it is caught on the way down.
+  document.addEventListener && document.addEventListener('error', function (ev) {
+    const img = ev.target;
+    if (img && img.tagName === 'IMG' && String(img.getAttribute('src') || '').indexOf('/portal-file/') === 0) img.remove();
+  }, true);
 
   // Customer-facing tier name (GBB audit, 2026-09-09). This page is a
   // minimal standalone homeowner viewer and does not load estimate-config.js
@@ -29,6 +39,13 @@
     const cfg = window.NBD_ESTIMATE_CONFIG;
     if (cfg && Array.isArray(cfg.TIER_ORDER)) return cfg.TIER_ORDER.slice();
     return ['economy', 'good', 'better', 'best', 'beyond'];
+  }
+
+  function nextStepHtml(ns) {
+    if (!ns || !ns.text) return '';
+    const url = ns.kind === 'sign' && /^https:\/\/nobigdealwithjoedeal\.com\/(deal\/|pro\/esign\.html\?t=)[A-Za-z0-9]{10,64}$/.test(String(ns.url || '')) ? ns.url : '';
+    return '<div class="ev-next" data-next="' + escHtml(ns.kind) + '"><strong>' + escHtml(ns.title) + '</strong><p>' + escHtml(ns.text) + '</p>'
+      + (url ? '<a class="ev-next-btn" href="' + escHtml(url) + '">' + escHtml(ns.button || 'Review and sign') + '</a>' : '') + '</div>';
   }
 
   function escHtml(s) {
@@ -178,7 +195,7 @@
     fetch(FUNCTIONS_BASE + '/getEstimateForView', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: token, estimateId: estimateId }),
+      body: JSON.stringify(Object.assign({ token: token, estimateId: estimateId }, viewer())),
       signal: ctl ? ctl.signal : undefined,
     })
       .then(function (res) { done(); return res; }, function (e) { done(); throw e; })
@@ -269,6 +286,8 @@
       : (est.grandTotal == null && est.total == null) ? 'Your rep is still putting the numbers together.' : '';
     const lines = Array.isArray(est.lines) ? est.lines : [];
     const tiers = est.tiers || null;
+    // Two whole options (js/two-option-page.js): the box it fills. Unpicked, there is no scope and no total to print here.
+    const two = est.twoOptions || null, choosing = !!(two && two.open);
 
     let html = '';
     html += '<div class="ev-header">';
@@ -317,6 +336,9 @@
       return String(t || '').split(/\n{2,}/).filter(Boolean).map(function (p) { return '<p class="ev-pay-terms">' + escHtml(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
     };
     if (quote && quote.intro) html += paras(quote.intro);
+    if (est.coverNote) html += paras(est.coverNote);   // the approved cover note (2026-12-29)
+
+    if (two) html += '<div id="evTwo"><p class="ev-pay-terms">Your options did not load. Reload the page, or call us.</p></div>';
 
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
@@ -349,12 +371,22 @@
         inc.forEach(function (n) { html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(n) + '</span></li>'; });
         html += '</ul>';
       }
-    } else {
+    } else if (!choosing) {
       // Single-tier line-item view
       html += '<h2 class="ev-section-title">Scope of work</h2>';
       if (lines.length) {
         html += '<ul class="ev-line-list">';
         lines.forEach(function (l) {
+          // est.linesPicked: the rep chose what shows (estimate-line-view.js). A number left out prints nothing,
+          // never $0; a kind is a section's name or total, the subtotal, tax or rounding.
+          if (est.linesPicked) {
+            html += '<li class="ev-line' + (l.kind ? ' ev-line-sum' : '') + '"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>';
+            const q = [l.quantity, l.unitPrice ? 'at ' + l.unitPrice : ''].filter(Boolean).join(' ');
+            if (q) html += '<span class="ev-line-qty">' + escHtml(q) + '</span>';
+            if (l.lineTotal != null) html += '<span class="ev-line-amt">' + money(l.lineTotal) + '</span>';
+            html += '</li>';
+            return;
+          }
           html += '<li class="ev-line">';
           html +=   '<span class="ev-line-name">' + escHtml(l.name || l.description || l.code || 'Line item') + '</span>';
           if (l.quantity != null) {
@@ -367,6 +399,19 @@
       } else {
         html += '<p style="color:var(--nbd-ink-muted);font-style:italic;">Detailed line items will be reviewed in person.</p>';
       }
+    }
+
+    // Add-ons accepted online with a per-square package (2026-12-29): the
+    // package, each add-on and their tax, adding up to the total below.
+    if (Array.isArray(est.priceLines) && est.priceLines.length && !est.pricePending) {
+      html += '<h2 class="ev-section-title">Your price</h2>';
+      html += '<p class="ev-pay-terms">The package prices above include the upgrades listed here, and the breakdown below shows the package, each upgrade, and the sales tax on the upgrades.</p><ul class="ev-line-list">';
+      est.priceLines.forEach(function (l) {
+        html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>'
+          + (l.quantity ? '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + '</span>' : '')
+          + '<span class="ev-line-amt">' + money(l.lineTotal || 0) + '</span></li>';
+      });
+      html += '</ul>';
     }
 
     // Photo embeds (2026-07): the rep-selected job photos ride the shared
@@ -384,10 +429,12 @@
       html += '</div>';
     }
 
+    if (!choosing) {
     html += '<div class="ev-grand">';
     html +=   '<span class="ev-grand-lbl">Project Total</span>';
     html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
+    }
 
     if (quote) {
       const many = quote.optionCount > 1 ? 's' : '';
@@ -423,6 +470,8 @@
       html += '<p class="ev-pay-terms">' + escHtml(dp.summary) + '</p>';
     }
 
+    // What to do with it, in the server's words (functions/estimate-next-step.js): sign, wait, ask for a new one.
+    if (!two) html += nextStepHtml(est.nextStep);   // the two-option box says its own
     html += '<div class="ev-cta-row">';
     html +=   '<button type="button" class="ghost" data-ev-action="print">Print / Save PDF</button>';
     html +=   backLinkHtml();
@@ -472,6 +521,12 @@
     html += '</div>';
 
     root.innerHTML = html;
+    var _two = document.getElementById('evTwo');
+    if (two && _two && window.NBDTwoOptionPage) {
+      window.NBDTwoOptionPage.mount({ box: _two, two: two, phone: company && company.phone, url: FUNCTIONS_BASE + '/sendPortalMessage',
+        token: token, estimateId: estimateId, viewer: viewer(), reload: load });
+    }
+    if (window.NBDViewBeacon) window.NBDViewBeacon.page('estimate', token, estimateId); // time on screen (J-129)
 
     // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
     // above Print and Back. The same thread as the project page's messages.

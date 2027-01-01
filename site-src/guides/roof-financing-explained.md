@@ -21,14 +21,14 @@ compliance:
 # Three ways to pay
 
 ::: lede
-Most homeowners pay for a roof one of three ways: cash, a loan, or an insurance claim when there's covered storm damage. Plenty use two of them together. Here's how each one works, without the fine print hiding anything.
+Most homeowners pay for a roof with cash, a loan, or some of each. When a storm did the damage, an insurer may be involved too. Here's how each one works, without the fine print hiding anything.
 :::
 
 | | How it works | Good to know |
 |---|---|---|
 | Cash or check | You pay from savings, on the schedule in your contract. | Simple, no interest. Keep enough set aside for emergencies. |
 | Financing | A lender pays for the work and you repay the lender over time, with interest. | Your rate and terms come from the lender, based on your credit. |
-| Insurance | If there's covered storm damage, your insurer pays its share under your policy. | The deductible is always yours to pay. Whether insurance covers it depends on your policy and the damage. |
+| Insurance | What your insurer pays is between you and your insurer. My part is dated photos of the damage and a line-item estimate. | The deductible is always yours to pay. Whether insurance covers it depends on your policy and the damage. |
 
 My price is the same however you pay. I don't add anything to a job for financing, and I don't get a cut of your loan.
 
@@ -51,7 +51,7 @@ Rates and terms depend on your credit and on the lender you pick. Any ad that pr
 
 ## The steps
 
-1. **Get a written estimate** from your inspection, so you know the real price of the job.
+1. **Get a written estimate** from your Roof Check, so you know the real price of the job.
 2. **Pre-qualify** through the marketplace. Soft pull only.
 3. **Compare the offers:** the rate, the full cost of the loan and your estimated payment, side by side.
 4. **Choose one, or don't.** No obligation either way.
@@ -76,22 +76,21 @@ Rates and terms depend on your credit and on the lender you pick. Any ad that pr
 
 - **The roof can't wait.** An active leak keeps causing damage inside, and waiting to save up can cost more in the end.
 - **You want to keep your emergency fund.** Spreading the cost so your savings stay intact is a reasonable choice.
-- **There's a deductible to cover on an insurance claim.** The deductible is yours to pay, always. No contractor can legally waive or absorb it. Financing it can be better than draining your savings.
 
 ## I'll tell you not to when
 
 - A repair really fixes the problem. If a few hundred dollars of repair solves it, I'll quote the repair.
 - The offers you get don't fit your budget. A roof loan you can't comfortably repay isn't a fix.
 
-# Insurance and financing together
+# If a storm did the damage
 
-If you have covered storm damage, your insurer pays its share under your policy and you pay the deductible. Some homeowners use financing for the deductible or for upgrades the policy doesn't cover, like a better shingle. Whether insurance covers it depends on your policy and the damage. I document the damage with photos so you can decide whether to file a claim. Our free [storm-claim guide](https://nobigdealwithjoedeal.com/guides/kentucky-ohio-storm-claim-guide) walks through the claim side step by step.
+I document the damage with dated photos and write you a line-item estimate. No Big Deal Home Solutions documents damage and writes estimates. We do not advise on insurance coverage or negotiate with insurers. Our free [Kentucky and Ohio storm guide](https://nobigdealwithjoedeal.com/guides/kentucky-ohio-storm-claim-guide) covers what to look for.
 
 > [!KY] Kentucky insurance jobs
-> On our Kentucky insurance jobs, nothing is due at signing. Your deductible and the insurer's first payment are due after the insurer's written decision and the five-business-day cancellation window.
+> On our Kentucky insurance jobs, nothing is due at signing.
 
 # Next step
 
-Start with a free inspection and a written estimate at nobigdealwithjoedeal.com/roof-health-report, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
+Start with a Free Roof Check and a written estimate at nobigdealwithjoedeal.com/roof-health-report, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
 
 Joe Deal, No Big Deal Home Solutions

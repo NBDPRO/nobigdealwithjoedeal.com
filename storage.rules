@@ -24,7 +24,10 @@ service firebase.storage {
     // emulator's default) must not throw (NEW-5).
     function isAuth() {
       return request.auth != null
-        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous'
+        // A crew login (2026-12-29) touches no file here: functions/crew-login.js
+        // hands it short-lived picture links and files its photos.
+        && request.auth.token.get('role', '') != 'crew';
     }
     // 2026-10-06 (Jo): a REMOVED team member's files move to the company
     // owner (functions/member-storage-move.js). removeMember sets the
@@ -118,14 +121,46 @@ service firebase.storage {
         && resource.metadata.get('signed', '') == 'true';
     }
 
+    // Finished-job lock (2026-12-29, functions/job-lock.js, flag jobLock): the EXISTING object belongs to a locked job
+    // (customMetadata jobLocked: 'true', set and cleared by the server only while a job is locked). It is neither
+    // overwritten nor deleted. A NEW file has no stored object, so adding photos to a locked job always works. The mark is
+    // on the object, like `signed` above, so no Firestore read (and no extra IAM grant) is needed here.
+    function storedObjectIsJobLocked() {
+      return resource != null
+        && resource.metadata != null
+        && resource.metadata.get('jobLocked', '') == 'true';
+    }
+
     // ── PHOTOS ─────────────────────────────────────────
     // Path: photos/{uid}/{file}
+    // Walkthrough videos (2026-12-29, flag jobClips) live inside the job's photo
+    // folder: photos/{uid}/{leadId}/clips/{clipId}/. No client reads, changes or
+    // deletes anything there, not even the uploader: the phone's own file holds
+    // the house's location, and getDownloadURL would hand out a permanent link.
+    // The office and the homeowner get short signed links from jobClip and the
+    // portal; the server (admin SDK) writes every copy and does every delete.
+    // resource is null on a new upload and on a folder listing.
+    function isClipObject(o) {
+      return o != null && o.name.matches('photos/[^/]+/[^/]+/clips/.*');
+    }
     match /photos/{uid}/{allPaths=**} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if (isOwner(uid) || isAdmin()) && !isClipObject(resource);
       allow write: if ownerWrites(uid)
         && request.resource.size < 15 * 1024 * 1024
-        && isImage();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isImage()
+        && !isClipObject(request.resource) && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !isClipObject(resource) && !storedObjectIsJobLocked();
+    }
+    // The one client write: the phone's file, once, by its uploader, under their
+    // own uid. A file with no clip waiting for it (jobClip 'start') is never
+    // converted or shown (job-clips-core.js landed).
+    match /photos/{uid}/{leadId}/clips/{clipId}/original {
+      allow create: if ownerWrites(uid)
+        && resource == null
+        && clipId.matches('^[A-Za-z0-9]{16,32}$')
+        && request.resource.size <= 300 * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('video/(mp4|quicktime|x-m4v|webm|3gpp)');
     }
     // Legacy un-scoped path: blocked.
     match /photos/{file} {
@@ -141,8 +176,9 @@ service firebase.storage {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if ownerWrites(uid)
         && request.resource.size < 25 * 1024 * 1024
-        && isDocType();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isDocType()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
     }
     match /docs/{file} {
       allow read, write: if false;
@@ -182,8 +218,9 @@ service firebase.storage {
       allow write: if ownerWrites(uid)
         && request.resource.size < 5 * 1024 * 1024
         && isHtmlOnly()
-        && !storedObjectIsSigned();
-      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsSigned();
+        && !storedObjectIsSigned()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsSigned() && !storedObjectIsJobLocked();
     }
 
     // ── E-SIGN ENVELOPES ───────────────────────────────
@@ -272,8 +309,9 @@ service firebase.storage {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if ownerWrites(uid)
         && request.resource.size < 10 * 1024 * 1024
-        && isDocType();
-      allow delete: if ownerWrites(uid) || isAdmin();
+        && isDocType()
+        && !storedObjectIsJobLocked();
+      allow delete: if (ownerWrites(uid) || isAdmin()) && !storedObjectIsJobLocked();
     }
 
     // ── SHARED DOCUMENTS ──────────────────────────────

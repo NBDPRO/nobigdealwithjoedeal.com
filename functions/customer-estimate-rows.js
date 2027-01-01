@@ -19,7 +19,9 @@
  * plus the same two structural rules:
  *   - per-SQ docs return NO rows: their rows are the internal cost basis and
  *     can never foot to the selected-tier grandTotal (the invoice bills these
- *     as one summary line; the server quote suppresses lines the same way)
+ *     as one summary line; the server quote suppresses lines the same way).
+ *     One exception (2026-12-29): with add-ons the homeowner accepted online,
+ *     the package, each add-on and the add-ons' tax come back (packageAddOns)
  *   - V2 docs with an O&P ladder have the Overhead & Profit amount SPREAD into
  *     the line prices (in proportion, to the cent), so the printed lines foot
  *     to the subtotal with no O&P row. Joe 2026-12-14: O&P is internal only;
@@ -85,6 +87,67 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  // Customer-facing label, not the raw internal good/better/best key
+  // (GBB audit 2026-09-09 §9 — this line was still printing "Better
+  // tier" on invoices/receipts after every other surface moved to
+  // Standard/Preferred/Elite). No shared-config import: this file ships
+  // as a byte-identical mirror to BOTH docs/pro/js/ (browser, has
+  // estimate-config.js) and functions/ (server, no window/DOM, no
+  // estimate-config.js) — a 3-entry literal map is the simplest thing
+  // that stays correct in both runtimes. Unknown/future tier keys fall
+  // back to the old capitalize-first-letter behavior rather than
+  // printing blank.
+  const TIER_LABELS = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+  function packageName(est) {
+    const rawTier = String(est.selectedTier || est.tier || '');
+    const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
+    return 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '');
+  }
+
+  /**
+   * The add-ons a homeowner accepted on the deal page, on a PER-SQUARE package
+   * (functions/deal-choices.js fold; 2026-12-29). Its other rows are internal
+   * cost lines, so only a row carrying both `upgrade` and `pickedOnline` is a
+   * customer line. The price is the package's own, tax inside it, plus the
+   * add-ons, plus the tax on the add-ons (rounded once on all of them, as the
+   * builder does), so whole cents foot to the total:
+   *   packageCents + cents + taxCents === total
+   * Reads a saved estimate (rows, grandTotal) and the builder's live one
+   * (lines, total). null = no such add-on: the paper is the one line it was.
+   */
+  function packageAddOns(est) {
+    if (!est || est.priceMode !== 'per-sq') return null;
+    const list = Array.isArray(est.rows) ? est.rows : (Array.isArray(est.lines) ? est.lines : []);
+    const items = list.filter(function (r) { return r && r.upgrade === true && r.pickedOnline === true; }).map(function (r) {
+      const c = Number.isSafeInteger(r.upgradeCents) && r.upgradeCents >= 0 ? r.upgradeCents
+        : Math.round((Number(r.retailTotal != null ? r.retailTotal : r.total) || 0) * 100);
+      const q = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+      return { code: String(r.code || ''), desc: String(r.desc || r.name || 'Upgrade'), quantity: q, unit: String(r.unit || 'EA'),
+        qty: q.toFixed(2) + String(r.unit || 'EA'), unitPrice: round2(c / 100 / q), cents: c };
+    });
+    if (!items.length) return null;
+    const rate = Number(est.taxRate);
+    const taxed = est.taxRate != null && est.taxRate !== '' && rate > 0 && rate < 1;
+    const cents = items.reduce(function (s, i) { return s + i.cents; }, 0);
+    const taxCents = taxed ? Math.floor((cents * Math.round(rate * 1e6) + 500000) / 1e6) : 0;
+    const packageCents = Math.round(estimateValue(est) * 100) - cents - taxCents;
+    if (!(packageCents > 0)) return null;
+    return {
+      name: packageName(est), taxed: taxed, items: items, packageCents: packageCents, cents: cents, taxCents: taxCents,
+      taxName: 'Sales tax on upgrades' + (taxed ? ' (' + String(Math.round(rate * 100000) / 1000) + '%)' : '')
+    };
+  }
+  /** packageAddOns as printed rows: the package, each add-on, their tax. [] for null. */
+  function packageRows(p) {
+    if (!p) return [];
+    const plain = function (code, desc, cents) { return { code: code, desc: desc, qty: '', rate: '', total: cents / 100 }; };
+    // Its price has always had the tax inside; beside a tax line, it says so.
+    return [plain('', p.name + (p.taxed ? ' (sales tax included)' : ''), p.packageCents)]
+      .concat(p.items.map(function (i) { return { code: i.code, desc: i.desc, qty: i.qty, rate: '$' + i.unitPrice.toFixed(2), total: i.cents / 100 }; }))
+      // Not 'TAX': that is the whole job's tax, which readers strip and bill apart.
+      .concat(p.taxCents ? [plain('UPGTAX', p.taxName, p.taxCents)] : []);
+  }
+
   /**
    * @param {object} est saved estimate doc (classic or V2 shape)
    * @returns {Array<{code:string,desc:string,qty:string,rate:string,total:number}>}
@@ -93,11 +156,13 @@
     if (!est) return [];
     // Per-SQ: rows are internal cost lines; the tier price is the only
     // customer number. Same detection as InvoicePipeline.createInvoiceFromEstimate.
-    if (est.priceMode === 'per-sq' || est.prices != null) return [];
+    if (est.priceMode === 'per-sq' || est.prices != null) return packageRows(packageAddOns(est));
 
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
+    // A full gutter job is one priced line (gutter-sub-plus.js, J-133): its parts sit under it at no price.
+    const gutterJob = (est.rows || []).some(function (r) { return r && /^JT GUTTER-JOB/.test(String(r.code || '')); });
     let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
@@ -127,6 +192,9 @@
 
       const qtyStr = row.qty == null ? '' : String(row.qty);
       return {
+        // The whole-job repair line this row is a part of (repair-prices.js).
+        _job: row.inRepair || null,
+        _whole: /^JT .*-9001$/.test(String(row.code || '')) && numFrom(row.qty) === 1 && row.fixedRetail > 0 ? round2(Number(row.fixedRetail)) : null,
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
         qty: qtyStr,
@@ -139,25 +207,37 @@
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
         _face: isFaceValueRow(row),
+        // A gutter job's price and its small-job minimum were set as whole prices: they print to the cent.
+        _set: /^JT GUTTER-(JOB|MIN)/.test(String(row.code || '')) && row.fixedRetail != null && numFrom(row.qty) === 1 ? Number(row.fixedRetail) : null,
         // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
-        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0 || (gutterJob && row.fixedRetail === 0))
       };
     });
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
-    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
+    if (gutterJob || rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
     // A line saved at quantity 0 with no price is not work included: it used to
     // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
     // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
     rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
+    // A repair sold at one price for the whole job (repair-prices.js, line 9001) prints that line, never its own parts at
+    // $0.00. Another job's $0.00 rows stay: that is work the customer is told is included.
+    rows = rows.filter(function (r) { return !(r._job && r.total === 0 && rows.some(function (x) { return x.code === r._job; })); });
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      let take = rows.filter(function (r) { return !r._face; });
-      if (!take.length) take = rows;
-      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      let left = Math.round(ohp * 100);
+      const set = rows.filter(function (r) { return r._set != null; });
+      set.forEach(function (r) {
+        left -= Math.round(r._set * 100) - Math.round(r.total * 100);
+        r.total = round2(r._set);
+        r.rate = '$' + r.total.toFixed(2);
+      });
+      let take = rows.filter(function (r) { return !r._face && r._set == null; });
+      if (!take.length && !set.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), left);
       take.forEach(function (r, i) {
         r.total = spread[i] / 100;
         if (r._retail) {
@@ -166,10 +246,23 @@
         }
       });
     }
+    // The spread can leave a whole-job price a cent or two off. It prints as saved, and the cents go on another line.
+    rows.forEach(function (r) {
+      const off = r._whole == null ? 0 : round2(r.total - r._whole);
+      if (!off || Math.abs(off) > 0.05) return;
+      const to = rows.find(function (x) { return x._whole == null && !x._face && x.total > 1; });
+      [[r, r._whole], to ? [to, round2(to.total + off)] : null].forEach(function (p) {
+        if (!p) return;
+        const q = numFrom(p[0].qty);
+        p[0].total = p[1];
+        p[0].rate = '$' + round2((Number.isFinite(q) && q !== 0) ? p[1] / q : p[1]).toFixed(2);
+      });
+    });
+    rows.forEach(function (r) { delete r._job; delete r._whole; });
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+      delete r._retail; delete r._hourly; delete r._face; delete r._in; delete r._set;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
@@ -260,7 +353,9 @@
    *                            (the rows are internal cost lines that cannot
    *                            foot to the tier price) — but a CONTRACT with no
    *                            scope is the bug being fixed, so summarise
-   *                            rather than emit nothing.
+   *                            rather than emit nothing. With add-ons accepted
+   *                            online: that line at the package's own price, each
+   *                            add-on, and the add-ons' tax (packageAddOns).
    *   - row-based V2/classic → buildDisplayRows, i.e. the retail ladder + O&P
    *
    * Emits both naming conventions on purpose: `description`/`qty`/`rate` for
@@ -319,21 +414,17 @@
     if (isPerSq) {
       const grand = estimateValue(est);
       if (!grand) return [];
-      // Customer-facing label, not the raw internal good/better/best key
-      // (GBB audit 2026-09-09 §9 — this line was still printing "Better
-      // tier" on invoices/receipts after every other surface moved to
-      // Standard/Preferred/Elite). No shared-config import: this file ships
-      // as a byte-identical mirror to BOTH docs/pro/js/ (browser, has
-      // estimate-config.js) and functions/ (server, no window/DOM, no
-      // estimate-config.js) — a 3-entry literal map is the simplest thing
-      // that stays correct in both runtimes. Unknown/future tier keys fall
-      // back to the old capitalize-first-letter behavior rather than
-      // printing blank.
-      const TIER_LABELS = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
-      const rawTier = String(est.selectedTier || est.tier || '');
-      const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
+      const note = minRoofNote(est) ? '. ' + minRoofNote(est) : '';
+      const priced = packageAddOns(est);
+      if (priced) {
+        return packageRows(priced).map(function (r, i) {
+          const item = priced.items[i - 1];
+          if (item) return shape({ code: item.code, desc: item.desc, unit: item.unit, qty: item.quantity, rate: item.unitPrice, total: r.total });
+          return footShape(i === 0 ? Object.assign({}, r, { desc: r.desc + note }) : r);
+        });
+      }
       return [shape({
-        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '') + (minRoofNote(est) ? '. ' + minRoofNote(est) : ''),
+        code: '', desc: packageName(est) + note,
         unit: 'ea', qty: 1, rate: grand, total: grand,
       })];
     }
@@ -399,6 +490,25 @@
     const n = numFrom(v);
     return isFinite(n) ? n : 0;
   }
+
+  /** Cents as dollars: "$1,200", "$1,200.50", "-$40". */
+  const usd = (c) => (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+  /**
+   * A quote with two options (two-option-logic.js, which holds the rules; J-135, 2026-12-30), for the lists.
+   * Not picked yet it has no price of its own, so a list says "$9,000 or $1,200" where the total goes.
+   * -> { open, prices } or { open, prices: '', name } once picked; null for every other estimate.
+   */
+  function pickState(est) {
+    const t = est?.type === 'quick_quote' && est.quickQuote?.twoOptions;
+    if (!Array.isArray(t?.options) || t.options.length !== 2) return null;
+    const p = t.picked;
+    if (p?.id === 'a' || p?.id === 'b') return { open: false, prices: '', name: p.name };
+    return { open: true, prices: t.options.map((o) => usd(o?.cents || 0)).join(' or ') };
+  }
+
+  /** "$9,000 or $1,200" while a quote waits for a pick; '' for every other estimate. */
+  const openPrices = (est) => (pickState(est) || {}).prices || '';
 
   function estimateName(est) {
     if (!est) return 'Estimate';
@@ -799,13 +909,14 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails',
+    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails', 'lineView',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text), and the roof
   // details (valleys, pipe boot and drip edge color) price nothing: the crew
-  // sheet and the material order read the ones that were signed.
-  const UNVERSIONED = { deposit: true, depositPlan: true, roofDetails: true };
+  // sheet and the material order read the ones that were signed. So does what
+  // each line shows (lineView, estimate-line-view.js): a signed paper keeps it.
+  const UNVERSIONED = { deposit: true, depositPlan: true, roofDetails: true, lineView: true };
   // Locked fields that a stamp made before their lock does not carry: for such
   // a stamp they stay as saved (signedView) and out of the comparison.
   const LEGACY_UNLOCKED = ['repairWarranty'];
@@ -855,8 +966,8 @@
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change. The same goes
-      // for roofMin, deckIn and roofDetails.
-      if (est[k] == null && /^(warranty|roof|deckIn$)/.test(k)) return;
+      // for roofMin, deckIn, roofDetails and lineView.
+      if (est[k] == null && /^(warranty|roof|deckIn$|lineV)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
@@ -1034,7 +1145,6 @@
   /** What the rep reads about the change orders on a bill ('' = none logged). Never printed for the customer. */
   function changeOrderNote(plan, o) {
     const p = plan || {};
-    const usd = function (c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
     const out = (p.left || []).map(function (c) { return 'Change order "' + c.label + '" (' + usd(c.cents) + ') is not included: ' + CHANGE_ORDER_LEFT[c.why] + '.'; });
     if (o && o.taxed && (p.bill || []).length) out.push('Change orders are billed at the amount you typed, with no sales tax added.');
     return out.join(' ');
@@ -1047,6 +1157,8 @@
     buildDocLineItems: buildDocLineItems,
     minRoofNote: minRoofNote,
     buildDisplayRows: buildDisplayRows,
+    packageAddOns: packageAddOns,
+    packageRows: packageRows,
     footingRows: footingRows,
     spreadCents: spreadCents,
     isFaceValueRow: isFaceValueRow,
@@ -1056,6 +1168,7 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    pickState, openPrices,
     isJunkEstimate: isJunkEstimate,
     partitionEstimates: partitionEstimates,
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,

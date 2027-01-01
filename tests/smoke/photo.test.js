@@ -120,11 +120,13 @@ section('Image pipeline (Storage trigger → WebP variants → srcset)');
     /\burls:\s*generated\b/.test(pipeline)
     && /variantsGeneratedAt:[\s\S]{0,80}serverTimestamp\(\)/.test(pipeline));
 
-  // Upload write path: customer.html must persist storagePath so
-  // the trigger has something to query against.
-  assert('customer.html upload stores storagePath alongside url',
-    /storagePath:\s*storagePath/.test(customer)
-    && /const storagePath\s*=\s*`photos\/\$\{uid\}\/\$\{filename\}`/.test(customer));
+  // Upload write path: every picker writes its record through photo-engine.js,
+  // which must persist storagePath so the trigger has something to query against.
+  const engineSrc = read(path.join(PRO_JS, 'photo-engine.js'));
+  assert('the photo record stores storagePath alongside url',
+    /url: photoUrl,[\s\S]{0,300}storagePath: photoPath,/.test(engineSrc)
+    && /photoPath: `photos\/\$\{uid\}\/\$\{leadId\}\/\$\{uploadId\}_\$\{preset\}\.jpg`/.test(engineSrc)
+    && /PhotoEngine\.sendPicked\(/.test(customer));
 
   // Render path: <img srcset> helper present + used by both the
   // overview strip and the phase grid tiles.
@@ -192,9 +194,8 @@ section('Image pipeline: nested upload shapes (2026-08-16)');
   // above; pin the dashboard + photo-editor writers that joined in
   // the nested-shapes fix.
   const dashboardBoot = read(path.join(PRO_JS, 'dashboard-bootstrap.module.js'));
-  assert('dashboard _uploadPhoto uploads to a storagePath var and stamps it on the doc',
-    /const storagePath = `photos\/\$\{uid\}\/\$\{leadId\}\/\$\{Date\.now\(\)\}_\$\{safeName\}`/.test(dashboardBoot)
-    && /addDoc\(collection\(db,'photos'\),\s*\{leadId, url, name:file\.name, userId:uid, createdAt:serverTimestamp\(\),[\s\S]{0,400}\bstoragePath,/.test(dashboardBoot));
+  assert('dashboard _uploadPhotos hands its files to photo-engine.js (the storagePath writer above)',
+    /async function _uploadPhotos\(leadId, files\)[\s\S]{0,600}PhotoEngine\.uploadFiles\(leadId, files\)/.test(dashboardBoot));
 
   const editor = read(path.join(PRO_JS, 'photo-editor.js'));
   assert('photo-editor stamps storagePath on save-as (addDoc)',
@@ -732,7 +733,7 @@ section('Photos §3.1: three-tier before/after pairing heuristic');
   assert('_buildPairs is exposed on window for testing',
     /window\._buildPhotoReportPairs\s*=\s*_buildPairs/.test(pr));
   assert('_tryServerRenderPhotoReport now calls _buildPairs (no inline IIFE)',
-    /const pairs\s*=\s*_buildPairs\(allPhotos\)/.test(pr));
+    /const pairs\s*=\s*extra \? extra\.pairs : _buildPairs\(allPhotos\)/.test(pr));
   // The old inline byLoc map is gone — make sure we didn't leave both
   // implementations in the file.
   assert('inline IIFE pairing block was removed',
@@ -834,7 +835,7 @@ section('doc-template cards: per-card ⓘ blank-preview button');
   assert('watermark injected before </body> via regex replace',
     /html\.replace\(\s*\/<\\\/body>\/i\s*,\s*wm\s*\+\s*['"]<\/body>['"]\s*\)/.test(docGen));
   assert('html declared with let (mutation required for watermark injection)',
-    /let\s+html\s*=\s*this\.getHTML\(type,\s*data\)/.test(docGen));
+    /let\s+html;\s*try\s*\{\s*html\s*=\s*this\.getHTML\(type,\s*data\)/.test(docGen));
 }
 
 section('2026-09-17: blank preview no longer persists a fake draft document');
@@ -1733,7 +1734,7 @@ section('D2D photo variants: knock-doc stamping end-to-end (2026-08-17)');
     /image_pipeline_knock_create_owner_mismatch/.test(pipeline)
     && /p\.split\('\/'\)\[1\] !== data\.userId/.test(pipeline));
   assert('heal trigger defers to the Storage trigger when variants are incomplete',
-    /if \(!complete\) continue/.test(pipeline));
+    /if \(!urls\) continue/.test(pipeline));
 
   // Conversion + render legs: variants survive knock→lead conversion and
   // both thumb grids prefer the 200px variant over the full original.

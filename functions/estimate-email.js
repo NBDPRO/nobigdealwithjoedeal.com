@@ -60,7 +60,7 @@ const EmailLogic = require('./estimate-email-logic');
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 const BOOKING_URL = 'https://cal.com/nobigdeal/roof-inspection';
 const PHONE_DISPLAY = '(859) 420-7382';
 
@@ -107,13 +107,13 @@ function buildEstimateEmailHtml({ firstName, estimateSummary, generic }) {
       <div style="background:#f5f3ef;border-left:4px solid #12223d;border-radius:6px;padding:16px 18px;margin:18px 0;font-family:'Courier New',Courier,monospace;font-size:14px;white-space:pre-line;">${escapeHtml(estimateSummary)}</div>
       <p style="font-size:16px;margin:0 0 16px;">The next step is simple, and it's free: I'll come out, walk the roof myself, and confirm exactly what you need (and what you don't).</p>
       <div style="text-align:center;margin:28px 0;">
-        <a href="${BOOKING_URL}" style="display:inline-block;background:#bd5728;color:#fff;padding:14px 28px;border-radius:8px;font-weight:800;font-size:15px;text-decoration:none;letter-spacing:.02em;">Book my free inspection →</a>
+        <a href="${BOOKING_URL}" style="display:inline-block;background:#bd5728;color:#fff;padding:14px 28px;border-radius:8px;font-weight:800;font-size:15px;text-decoration:none;letter-spacing:.02em;">Book my Free Roof Check →</a>
       </div>
       <p style="font-size:15px;margin:0 0 16px;">Or if it's easier, just call or text me directly — I answer my own phone:</p>
       <p style="font-size:15px;margin:0 0 16px;"><strong>📞 ${PHONE_DISPLAY}</strong></p>
       <p style="font-size:13px;color:#6b7280;margin:0 0 16px;">This is a ballpark — final pricing is confirmed after Joe walks the roof.</p>
       <p style="font-size:15px;margin:0 0 8px;">Either way, no big deal.</p>
-      <p style="font-size:15px;margin:0;">Joe Deal, Owner<br>No Big Deal Home Solutions</p>
+      <p style="font-size:15px;margin:0;">Joe Deal<br>No Big Deal Home Solutions</p>
     </div>
     <div style="text-align:center;font-size:12px;color:#6b7280;padding:20px 16px;">
       <p style="margin:0 0 6px;">No Big Deal Home Solutions · Greater Cincinnati, OH</p>
@@ -135,7 +135,7 @@ function buildEstimateEmailText({ firstName, estimateSummary, generic }) {
     '',
     "The next step is simple, and it's free: I'll come out, walk the roof myself, and confirm exactly what you need (and what you don't).",
     '',
-    'Book your free inspection here:',
+    'Book your Free Roof Check here:',
     BOOKING_URL,
     '',
     "Or if it's easier, just call or text me directly — I answer my own phone:",
@@ -146,7 +146,7 @@ function buildEstimateEmailText({ firstName, estimateSummary, generic }) {
     '',
     'Either way, no big deal.',
     '',
-    'Joe Deal, Owner',
+    'Joe Deal',
     'No Big Deal Home Solutions',
     '',
     '---',

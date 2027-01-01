@@ -155,6 +155,23 @@
     color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (estimate-view.js) */
     margin-top: var(--nbd-space-2);
   }
+  /* Two options to pick from (js/two-option-page.js): stacked on a phone, side by side when there is room. */
+  .ev-two { display: grid; gap: var(--nbd-space-4); margin: var(--nbd-space-4) 0; }
+  @media (min-width: 640px) { .ev-two { grid-template-columns: 1fr 1fr; } }
+  .ev-opt { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; background: var(--nbd-bg-elevated); border: 1px solid var(--nbd-line); border-radius: var(--nbd-radius-md); padding: var(--nbd-space-5); }
+  .ev-opt.featured { border: 2px solid var(--nbd-orange); }
+  .ev-opt .ev-tier-name { margin: 0; }
+  .ev-opt .ev-pay-terms { margin: auto 0 var(--nbd-space-4); }
+  .ev-opt-tag { align-self: flex-start; margin-bottom: var(--nbd-space-2); padding: 2px 10px; border-radius: var(--nbd-radius-sm); background: var(--nbd-orange-cta); color: var(--nbd-ink-on-orange); font-size: var(--nbd-text-xs); font-weight: 700; }
+  .ev-opt-items { margin: var(--nbd-space-3) 0 var(--nbd-space-4); padding-left: 20px; }
+  .ev-opt-items li { margin-bottom: 6px; }
+  .ev-opt-btn { min-height: 48px; padding: var(--nbd-space-3); border: 0; border-radius: var(--nbd-radius-md); background: var(--nbd-orange-cta); color: var(--nbd-ink-on-orange); font: inherit; font-weight: 700; cursor: pointer; }
+  .ev-opt-btn[aria-pressed="true"] { background: transparent; color: var(--nbd-orange-deep); box-shadow: inset 0 0 0 2px var(--nbd-orange); }
+  .ev-two-ask, .ev-two-done { margin: var(--nbd-space-4) 0; padding: var(--nbd-space-5); border: 2px solid var(--nbd-orange); border-radius: var(--nbd-radius-md); overflow-wrap: anywhere; }
+  .ev-two-ask h2, .ev-two-done h2 { margin: 0 0 var(--nbd-space-2); font-size: var(--nbd-text-xl); line-height: var(--nbd-leading-tight); }
+  .ev-two-ask h2:focus, .ev-two-done h2:focus { outline: none; }
+  .ev-two-ask a, .ev-two-done a, #evTwo .ev-next a { color: var(--nbd-orange-deep); font-weight: 600; white-space: nowrap; }
+  .ev-two-ask .ev-cta-row { margin: var(--nbd-space-4) 0 0; }
   .ev-line-list {
     list-style: none;
     padding: 0;
@@ -174,6 +191,7 @@
   }
   .ev-line:last-child { border-bottom: none; }
   .ev-line-name { flex: 1; }
+  .ev-line-sum { font-weight: 700; }
   .ev-line-qty {
     color: var(--nbd-ink-muted);
     font-size: var(--nbd-text-xs);
@@ -300,6 +318,10 @@
   }
   .ev-cta-row a.ghost:hover,
   .ev-cta-row button.ghost:hover { background: var(--nbd-orange-soft); }
+  /* What to do with this estimate (J-127 item 3): sign, wait, or ask for a new one. */
+  .ev-next { margin: var(--nbd-space-6) 0 0; padding: var(--nbd-space-4) var(--nbd-space-5); border: 1px solid var(--nbd-orange); border-radius: var(--nbd-radius-md); }
+  .ev-next p { margin: 4px 0 0; color: var(--nbd-ink-muted); line-height: 1.5; }
+  .ev-next-btn { display: block; margin-top: var(--nbd-space-4); min-height: 48px; padding: var(--nbd-space-4) var(--nbd-space-5); text-align: center; text-decoration: none; font-weight: 700; background: var(--nbd-orange-cta); color: var(--nbd-ink-on-orange); border-radius: var(--nbd-radius-md); }
   .ev-error, .ev-loading {
     text-align: center;
     padding: 60px 20px;
@@ -360,13 +382,15 @@
   }
   /* "Ask a question" (js/quote-question.js): its button rows are .ev-cta-row. */
   .ev-ask .ev-cta-row { margin-bottom: 0; }
-  @media print { body { background: #fff; } .ev-cta-row, .ev-ask { display: none; } }
+  @media print { body { background: #fff; } .ev-cta-row, .ev-opt-btn, .ev-ask { display: none; } }
 </style>
 </head>
 <body class="nbd-brand">
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
+<script defer src="js/view-beacon.js?v=1"></script>
+<script src="js/two-option-page.js?v=1" defer></script>
 <script src="js/quote-question.js?v=1" defer></script>
 <script src="js/estimate-view.js?v=16" defer></script>
 </body>

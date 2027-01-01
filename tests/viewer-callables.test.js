@@ -351,7 +351,12 @@ const CASES = [
   { fn: 'attachStormProof', file: 'handlers/storm-proof.js', kind: 'call', data: LEAD },
   { fn: 'requestMeasurement', file: 'integrations/measurement.js', kind: 'call', data: { address: '123 Main St, Cincinnati OH', leadId: 'lead-1' } },
   { fn: 'createPortalToken', file: 'portal.js', kind: 'call', data: LEAD },
+  { fn: 'crewPhotoLink', file: 'crew-photo-link.js', kind: 'call', data: Object.assign({ action: 'create', crewName: 'Test crew' }, LEAD) },
+  { fn: 'subSignoffLink', file: 'sub-signoff.js', kind: 'call', data: Object.assign({ action: 'create', subId: 's1', sheet: 'Test sheet' }, LEAD) },
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
+  { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
+  { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
+  { fn: 'setPhotoOrder', file: 'photo-numbers.js', kind: 'call', data: { leadId: 'lead-1', jobId: 'j1', ids: ['p1'] } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
@@ -364,6 +369,8 @@ const CASES = [
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
   { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
+  // 2026-12-30: a person's own saved signature. A viewer signs nothing, so has none.
+  { fn: 'signerStamp', file: 'signer-stamp.js', kind: 'call', data: { action: 'ask', purpose: 'save', what: 'signature' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   // 2026-11-18: paper certification (a viewer is refused before anything else).
@@ -402,15 +409,27 @@ const CASES = [
   { fn: 'submitInboxReceipt', file: 'receipt-inbox.js', kind: 'call', data: { storagePath: 'receipts/u-rep/inbox/r1.jpg' } },
   // 2026-12-27: the one-file cost import (assertNotViewer runs before the flag read and before any row is read).
   { fn: 'expenseImport', file: 'expense-import.js', kind: 'call', data: { action: 'list' } },
+  // 2026-12-29: drafts words for the supplement window; only someone who may write a supplement asks.
+  { fn: 'supplementDraft', file: 'supplement-writer.js', kind: 'call', data: { leadId: 'lead-1', lines: [{ name: 'Ridge cap' }] } },
   // 2026-12-27: the CPA year-end package (assertNotViewer runs before the owner check and before any read).
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
+  // 2026-12-29: commissions (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'jobCommissions', file: 'job-commissions.js', kind: 'call', data: { action: 'mine' } },
+  // 2026-12-29: billing stages (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'progressBills', file: 'progress-bills.js', kind: 'call', data: { action: 'get', leadId: 'L1', estimateId: 'E1' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
+  // 2026-12-29: walkthrough videos on a job (assertNotViewer runs before the rate limit and before any read).
+  { fn: 'jobClip', file: 'job-clips.js', kind: 'call', data: { op: 'start', leadId: 'lead-1', bytes: 1000, contentType: 'video/mp4' } },
   // 2026-11-18: the supplier document reader (slice 9): priceCaller refuses a viewer before anything is read or paid.
   { fn: 'priceDocRead', file: 'price-doc-read.js', kind: 'call', data: { file: 'data:application/pdf;base64,JVBERg==', fileName: 'q.pdf' } },
+  // 2026-12-29: the scanned page reader (owner only): a viewer is refused before anything is read or paid.
+  { fn: 'carrierPageRead', file: 'carrier-page-read.js', kind: 'call', data: { image: 'data:image/jpeg;base64,/9j/' } },
   // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
   { fn: 'priceCheckRetail', file: 'price-retail-check.js', kind: 'call', data: { offerIds: ['homedepot_TEST-0001'] } },
+  // 2026-12-29: the cover note on an estimate (assertNotViewer runs before the switch is read and before any model call).
+  { fn: 'estimateCoverNote', file: 'estimate-cover-note.js', kind: 'call', data: { action: 'draft', facts: {} } },
   { fn: 'resolveAddress', file: 'handlers/geocode.js', kind: 'call', data: { mode: 'forward', address: '123 Main St, Cincinnati OH' } },
 ];
 
@@ -460,7 +479,13 @@ const COMPLETE_CASES = [
 const VERDICTS = {
   // callables
   expenseImport: 'refused',
+  supplementDraft: 'refused',
+  // Lock or unlock a finished job (2026-12-29): the owner or a manager only (job-lock-logic.js mayChangeLock).
+  setJobLock: 'role-gated',
+  jobClip: 'refused',
   yearEndPackage: 'refused',
+  jobCommissions: 'refused',
+  progressBills: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
@@ -481,15 +506,20 @@ const VERDICTS = {
   // Reel Studio (2026-10-04): the same requireSocialManager gate (viewer / rep / manager refused).
   reelStartUpload: 'role-gated', reelJobMedia: 'role-gated', reelCreate: 'role-gated', reelConfirmPrivacy: 'role-gated',
   reelApplyBlur: 'role-gated', reelRetry: 'role-gated', reelToPosts: 'role-gated', reelAiImagePost: 'role-gated',
+  propertyFacts: 'read', // 2026-12-29: public flood and permit records, no vendor bill, nothing written to the lead
   attachStormProof: 'refused', backfillAnalytics: 'refused', claimInvite: 'self',
   cleanupE2ETestData: 'role-gated', convertUnmatchedSms: 'role-gated',
   createCalendarFeedToken: 'refused', createCompany: 'self', createConnectAccount: 'role-gated',
   createConnectDashboardLink: 'role-gated', createConnectOnboardingLink: 'role-gated',
-  createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused',
+  createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused', crewPhotoLink: 'refused',
+  subSignoffLink: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
+  // Crew logins (2026-12-29, crew-login.js): crewLogins is requireTeamAdmin (a viewer is refused there). The other two take
+  // only a crew login, or an account with no company at all joining as one: a viewer has a company, so both turn it away.
+  crewLogins: 'role-gated', crewPortal: 'self', crewPhotoAdd: 'self',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
-  cancelSignRequest: 'refused', countersignDocument: 'refused',
+  cancelSignRequest: 'refused', countersignDocument: 'refused', signerStamp: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',
@@ -501,7 +531,7 @@ const VERDICTS = {
   getJobWeather: 'role-gated',
   createTeamMember: 'role-gated', deactivateUser: 'role-gated', dictate: 'read-paid',
   exportMyData: 'self', extractReceiptData: 'refused', submitInboxReceipt: 'refused', getAdjusterTacticBoard: 'read',
-  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused', priceCheckRetail: 'refused',
+  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused', carrierPageRead: 'refused', priceCheckRetail: 'refused',
   getAdminAnalytics: 'role-gated', getAiTextingStats: 'read', getAiUsageAnalytics: 'role-gated',
   getConnectStatus: 'read', getDocumentHtml: 'read', getDocumentPdfUrl: 'read', getEsignEnvelopeForOwner: 'read',
   getHailHistory: 'read-paid',
@@ -562,6 +592,8 @@ const VERDICTS = {
   registerDeviceFingerprint: 'self', removeMember: 'role-gated', transferCompanyOwnership: 'role-gated', renderPdf: 'refused',
   replyToPortalMessage: 'refused', requestAccountErasure: 'self', requestMeasurement: 'refused',
   reserveCompanyPrefix: 'self', resolveAddress: 'refused', reverifyCompanyKnocks: 'role-gated',
+  // What the customer sees, and show / hide (2026-12-30, portal-share.js).
+  getPortalStatus: 'refused', setPortalVisibility: 'refused', setPhotoOrder: 'refused',
   revokeMySessions: 'self', revokePortalToken: 'refused', rotateAccessCodes: 'role-gated',
   runMigrations: 'role-gated', saveEsignFields: 'refused', sendEsignEnvelope: 'refused',
   sendEstimateEnvelope: 'refused', sendVerificationCode: 'public', setCompanySeatCount: 'role-gated',
@@ -629,6 +661,8 @@ const VERDICTS = {
   // Workout Coach AI read (workout-coach-read.js, 2026-12-02): two or three sentences on counts the caller sends
   // about their OWN lifting; writes only the server's own daily caps. Nothing of a customer's is read.
   workoutCoachRead: 'read-paid',
+  // Cover note on an estimate (estimate-cover-note.js, 2026-12-29): a viewer cannot save an estimate, so cannot draft for one.
+  estimateCoverNote: 'refused',
   // Real drive times (route-drive.js, 2026-10-16): minutes and miles between
   // points the caller sends; writes only the server's own route_cache (a hash,
   // no coordinates). A viewer looking at the day route may see road times.
@@ -642,8 +676,11 @@ const VERDICTS = {
   confirmAccountErasure: 'public', createCheckoutSession: 'refused', createCustomerPortalSession: 'refused',
   createStripePaymentLink: 'refused', cspReport: 'public', clientError: 'public', emailUnsubscribe: 'public',
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
-  getCalendarFeed: 'public', getDealRoom: 'public', getDealPhoto: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
+  getCalendarFeed: 'public', getDealRoom: 'public', getDealPhoto: 'public', getPortalFile: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
   createStripePaymentLink: 'refused', cspReport: 'public', emailUnsubscribe: 'public',
+  // The PDF preview of a bot's DRAFT estimate (2026-12-29): opened from a one-time link (hashed 256-bit token, 30
+  // minutes), no signed-in caller; the item, the key and its permission are checked on every open. Reads only.
+  draftEstimatePdf: 'public',
   // The signer's Decline button (2026-10-04): token-authed like getEsignEnvelope.
   declineEsignEnvelope: 'public',
   getCalendarFeed: 'public', getDealRoom: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
@@ -656,8 +693,10 @@ const VERDICTS = {
   saveFunnelProgress: 'public', sendD2DSMS: 'refused', sendEmail: 'already', sendPortalMessage: 'public',
   sendQueuedSMS: 'refused', sendSMS: 'refused', shareSSR: 'public',
   signImageUrl: 'read', stormReport: 'public', stripeConnectWebhook: 'public', stripeWebhook: 'public',
-  submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
+  submitCustomerRating: 'public', submitDealAcceptance: 'public', dealRoomReadPing: 'public', docLinkPing: 'public', crewPhotoUpload: 'public', dealPrequalStarted: 'public', crmMcp: 'public', submitEsignEnvelope: 'public',
+  subSignoffPage: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', referralLinkOpened: 'public', submitSignature: 'public',
+  yardSignScanned: 'public',
   submitPublicLead: 'public', uploadPublicLeadPhoto: 'public', updatePublicLeadIntake: 'public', submitReferral: 'public', submitSignature: 'public',
   thumbtackWebhook: 'public', yelpLeadWebhook: 'public', uploadHomeownerPhoto: 'public', visualizerImageGen: 'public',
   // Thursday: Bland's signed post-call webhook, and the mid-call caller lookup
@@ -675,6 +714,8 @@ const VERDICTS = {
   // Quick Quote (2026-12-14, J-021, functions/quick-quote.js): handle() refuses a
   // viewer / member before any action (preview stores a PDF, link saves a Stripe link).
   quickQuote: 'role-gated',
+  // The customer's pay page (2026-12-29, functions/quick-quote-pay.js): token-authed, no login.
+  quickQuotePay: 'public',
 };
 const VERDICT_KINDS = new Set(['refused', 'role-gated', 'already', 'read', 'read-paid', 'self', 'public']);
 

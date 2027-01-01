@@ -138,7 +138,8 @@
     const L = LG();
     const kinds = L.KINDS.map((k) => '<option value="' + k.key + '"' + (S.kind === k.key ? ' selected' : '') + '>' + esc(k.label) + '</option>').join('');
     const items = S.papers.map((p) => '<li class="spw-paper"><span>' + esc(L.kindLabel(p.kind)) + ' <span class="spw-sub">' + esc(p.fileName || '') + '</span></span>' +
-      PP().thumbsHtml([p.storagePath]) + '<button type="button" class="spw-btn" data-spw-act="del-paper" data-spw-paper="' + esc(p.id) + '">Remove</button></li>').join('');
+      // No thumbnail: a W-9 photo shows a tax number, so nothing is drawn until someone taps Open.
+      '<button type="button" class="spw-btn" data-pp-open="' + esc(p.storagePath) + '">Open</button><button type="button" class="spw-btn" data-spw-act="del-paper" data-spw-paper="' + esc(p.id) + '">Remove</button></li>').join('');
     return '<div class="spw-sec"><div class="spw-lab">Private files</div>' +
       '<p class="spw-hint">Photos and PDFs only. Only you can open these; they never leave the CRM. Re-saved photos have their location data stripped.</p>' +
       (items ? '<ul class="spw-papers">' + items + '</ul>' : '<div class="spw-sub">No files yet.</div>') +
@@ -196,7 +197,6 @@
       (canWrite() ? '<button type="button" class="spw-tab" data-spw-act="tab-export" aria-pressed="' + (S.view === 'export') + '">1099 prep</button>' : '') + '</div>';
     const body = S.view === 'sheet' ? sheetHtml() : S.view === 'export' ? exportHtml() : listHtml();
     el.innerHTML = '<div class="spw-sheet"><div class="spw-head"><h2 class="spw-title">' + esc(title) + '</h2><button type="button" class="spw-x" data-spw-act="close" aria-label="Close">✕</button></div>' + tabs + body + '</div>';
-    if (S.view === 'sheet' && PP()) PP().hydrate(el);
   }
 
   // ── actions ───────────────────────────────────────────────────────────

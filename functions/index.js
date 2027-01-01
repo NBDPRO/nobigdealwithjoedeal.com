@@ -133,6 +133,8 @@ exports.reverifyCompanyKnocks = reverifyKnocksHandlers.reverifyCompanyKnocks;
 // frozen leads/{id}/storm_proofs subcollection.
 const stormProofHandlers = require('./handlers/storm-proof');
 exports.attachStormProof = stormProofHandlers.attachStormProof;
+// Flood zone and City of Cincinnati permits on a customer card (2026-12-29). Refuses while flag propertyFacts is off.
+exports.propertyFacts = require('./property-facts').propertyFacts;
 
 // Admin / team-management callables
 const adminHandlers = require('./handlers/admin');
@@ -243,6 +245,12 @@ exports.claimInvite = inviteHandlers.claimInvite;
 exports.teamInviteEmail = inviteHandlers.teamInviteEmail;
 // Pillar 4 — invites create server-side so plan seat limits hold.
 exports.createTeamInvite = inviteHandlers.createTeamInvite;
+// Crew logins (2026-12-29, plan 4.3a, off behind the flag crewLogin on the company's owner): a login that opens only the
+// jobs it is put on. Not team members: no companyId claim, and refused by every other function (crew-guard.js).
+const crewLogin = require('./crew-login');
+exports.crewLogins = crewLogin.crewLogins;
+exports.crewPortal = crewLogin.crewPortal;
+exports.crewPhotoAdd = crewLogin.crewPhotoAdd;
 // Seat picker — owner/admin chooses which reps hold the plan's limited seats
 // when over-capacity (cap-enforced; benches the rest).
 exports.assignSeats = inviteHandlers.assignSeats;
@@ -291,6 +299,9 @@ exports.stormTipsSweep = require('./storm-tips-email').stormTipsSweep;
 // Text + email Joe the moment any public marketing lead lands (additive triggers).
 const leadAlertFns = require('./lead-alert');
 Object.assign(exports, leadAlertFns);
+// A Yelp or Thumbtack request added to an existing customer's card makes no new lead, so it alerts here (2026-12-29, J-100).
+exports.leadAlertAttachedYelp = require('./marketplace-alert').leadAlertAttachedYelp;
+exports.leadAlertAttachedThumbtack = require('./marketplace-alert').leadAlertAttachedThumbtack;
 // Every 10 min: a new NBD lead that no channel confirmed reaching Joe is
 // re-sent by email + push (2026-10-07). LEAD_ALERT_WATCHDOG_DISABLED=true → dry run.
 exports.leadAlertWatchdog = require('./lead-alert-watchdog').leadAlertWatchdog;
@@ -426,11 +437,21 @@ Object.assign(exports, thursdayIntegration);
 // ═══════════════════════════════════════════════════════════════
 const portalFunctions = require('./portal');
 Object.assign(exports, portalFunctions);
+// What the customer can see right now, and show / hide (portal-share.js, 2026-12-30).
+const portalShare = require('./portal-share');
+exports.getPortalStatus = portalShare.getPortalStatus;
+exports.setPortalVisibility = portalShare.setPortalVisibility;
+// Every photo and file on the customer's page, checked on each load (portal-files.js, 2026-12-30).
+exports.getPortalFile = require('./portal-files').getPortalFile;
 
 // Signatures PR4/5: canvas remote signing (doc_sign_tokens + public
 // homeowner endpoints). Same token-auth model as portal.js.
 const remoteSigningFunctions = require('./remote-signing');
 Object.assign(exports, remoteSigningFunctions);
+
+// A person's own saved signature and initials (2026-12-30, flag savedSignature, OFF). By name only: signer-stamp.js also
+// exports what countersignDocument needs.
+exports.signerStamp = require('./signer-stamp').signerStamp;
 
 // In-person signing (2026-10-03): the rep's doc viewer saves the signed
 // contract from the browser, then calls this so the job spine moves the card
@@ -445,6 +466,12 @@ exports.recordAtticOverride = require('./attic-override').recordAtticOverride;
 exports.expenseImport = require('./expense-import').expenseImport;
 // Year-end package for the CPA (2026-12-27, J-086, flag cpaYearEndPackage): one spreadsheet, to the company's owner only. Reads, writes nothing. By name only: it also exports _test.
 exports.yearEndPackage = require('./year-end-package').yearEndPackage;
+// Commissions on a finished job (2026-12-29, flag jobCommissions): the owner approves the profit sheet; a rep reads only their own lines. By name only: it also exports _test.
+exports.jobCommissions = require('./job-commissions').jobCommissions;
+// Billing stages on a job (2026-12-29, flag progressBills): one draft invoice per stage, never past the contract price. By name only: it also exports _test.
+exports.progressBills = require('./progress-bills').progressBills;
+// One page of an insurer's scanned estimate, copied by AI for the owner's private comparison (2026-12-29, flag carrierScopeCheck). Owner only; stores no paper. By name only: it also exports _internal.
+exports.carrierPageRead = require('./carrier-page-read').carrierPageRead;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;
@@ -489,6 +516,17 @@ exports.revokeDocumentLink = estimateSend.revokeDocumentLink;
 exports.docLinkPing = require('./doc-link-ping').docLinkPing;
 exports.docLinkFollowupSweep = require('./doc-link-followup').docLinkFollowupSweep;
 
+// Crew photo link (2026-12-29, plan 4.3b, off behind the per-login flag crewPhotoLink): the office makes a link that
+// lets a crew add photos to one job with no login; crewPhotoUpload (/api/crew-photos) is the page's only door.
+const crewPhotoLink = require('./crew-photo-link');
+exports.crewPhotoLink = crewPhotoLink.crewPhotoLink;
+exports.crewPhotoUpload = crewPhotoLink.crewPhotoUpload;
+// Job sheet link for a sub (2026-12-29, off behind the per-login flag subSignoff): the office makes a link one sub opens
+// with no login to read one job's no-price sheet and confirm they read it. subSignoffPage (/api/job-sheet) is its door.
+const subSignoff = require('./sub-signoff');
+exports.subSignoffLink = subSignoff.subSignoffLink;
+exports.subSignoffPage = subSignoff.subSignoffPage;
+
 // Pixel World DRAFT TEXT (2026-10-11): ONE template text draft for ONE lead into
 // the Agent inbox, server-built wording, never sent. See functions/pixel-draft.js.
 const pixelDraft = require('./pixel-draft');
@@ -523,6 +561,8 @@ exports.saveAgentSettings = agentMcp.saveAgentSettings;
 // Agent inbox drafts (2026-10-06): the owner sends a bot draft from their own
 // phone / mail app; this re-checks the Do-Not-Text / unsubscribe lists and logs it.
 exports.agentDraftAction = agentMcp.agentDraftAction;
+// PDF preview of a bot's DRAFT estimate (J-110, 2026-12-29): a 30-minute private link, stamped DRAFT. See functions/estimate-draft-pdf.js.
+exports.draftEstimatePdf = require('./estimate-draft-pdf').draftEstimatePdf;
 // Storm Mode (2026-10-11): post-storm check-in DRAFTS into the Agent inbox, nothing sent.
 exports.fileStormDrafts = agentMcp.fileStormDrafts;
 // Storm REPORT outreach (2026-10-22): list past customers / open leads near a recorded storm + file approve-first drafts. Nothing sent.
@@ -676,6 +716,12 @@ exports.invoiceOverdueSweep = require('./invoice-overdue').invoiceOverdueSweep;
 exports.jobsMirrorOnLead = require('./jobs-mirror').jobsMirrorOnLead;
 // Stage 2b: a job changed → promote the next open job when the active one is done.
 exports.jobsOnJobWrite = require('./jobs-mirror').jobsOnJobWrite;
+// Lock a finished job's record when it becomes closed and paid; owner / manager unlock (2026-12-29, flag jobLock, OFF).
+exports.jobLockOnJobWrite = require('./job-lock').jobLockOnJobWrite;
+exports.setJobLock = require('./job-lock').setJobLock;
+// Photo numbers and the one shared set per job (2026-12-30, flag photoNumbers, OFF).
+exports.photoNumbersOnWrite = require('./photo-numbers').photoNumbersOnWrite;
+exports.setPhotoOrder = require('./photo-numbers').setPhotoOrder;
 // Today home (2026-10-03): a new lead task gets its lead's userId/companyId
 // (the one collection-group task load filters on them).
 exports.tasksStampOwner = require('./tasks-stamp').tasksStampOwner;
@@ -751,6 +797,7 @@ exports.migrationsTick = _migrations.migrationsTick;
 const _imagePipeline = require('./image-pipeline');
 exports.onPhotoUploaded = _imagePipeline.onPhotoUploaded;
 exports.onKnockCreated = _imagePipeline.onKnockCreated;
+exports.onPhotoRecordCreated = _imagePipeline.onPhotoRecordCreated;
 
 // ═══════════════════════════════════════════════════════════════
 // SHARE SSR — server-rendered preview at /share/:token. Renders
@@ -880,6 +927,8 @@ exports.renderPdf = renderPdfMod.renderPdf;
 // Quick Quote (2026-12-14, J-021): preview / test-mode card link / send for
 // the flat-price quote built on the customer page. functions/quick-quote.js.
 exports.quickQuote = require('./quick-quote').quickQuote;
+// The page its card link opens: debit (no fee) or credit (3% fee). functions/quick-quote-pay.js.
+exports.quickQuotePay = require('./quick-quote-pay').quickQuotePay;
 
 // ═══════════════════════════════════════════════════════════════
 // ANNIVERSARY AUTO-TOUCH — daily 1-year customer touch nudge
@@ -1001,6 +1050,12 @@ exports.coachLine = require('./coach-line').coachLine;
 // Workout Coach's AI read (2026-12-02, coach-9): two or three sentences on the lifter's own counted history, on a tap;
 // server-built prompt, fenced lift names, number post-check, 5 a day per user (functions/workout-coach-read.js).
 exports.workoutCoachRead = require('./workout-coach-read').workoutCoachRead;
+// The supplement writer (2026-12-29): a first draft of the letter's own words, for the edit boxes; every sentence is
+// checked in code. Switch supplementWriter, off (functions/supplement-writer.js).
+exports.supplementDraft = require('./supplement-writer').supplementDraft;
+// "Write a cover note" on an estimate (2026-12-29, switch estimateCoverNote, off): a short note to the homeowner to read and
+// approve; no price goes in and none may come out (functions/estimate-cover-note.js).
+exports.estimateCoverNote = require('./estimate-cover-note').estimateCoverNote;
 // Call to Close P1 (2026-11-09): "Transcribe now" — one stored call through
 // the callCenterTranscribe pass now instead of at the next half hour.
 // callCenterAction's roles, 10 per user / 30 per company a day, the AI kill
@@ -1135,6 +1190,11 @@ exports.submitReferral = referrals.submitReferral;
 // session; counter only — no lead lookup result is ever returned.
 exports.referralLinkOpened = require('./referral-clicks').referralLinkOpened;
 
+// Scans of a yard sign's own QR code, counted per sign (2026-12-29,
+// functions/yard-sign-scan.js). Always an empty 204; no sign has a code while
+// the yardSignCodes flag is off, so nothing is counted.
+exports.yardSignScanned = require('./yard-sign-scan').yardSignScanned;
+
 // Referral-CODE redemption + $100 bonus crediting once paid in full. A single
 // leads/{leadId} onWrite trigger: attributes a redeemed code to its referrer,
 // then records the bonus as OWED when the referred job is paid in full. Self-
@@ -1217,6 +1277,12 @@ exports.reelAiImagePost = reelStudio.reelAiImagePost;
 exports.reelRenderWorker = reelStudio.reelRenderWorker;
 exports.reelIngestUpload = reelStudio.reelIngestUpload;
 exports.reelCleanup = reelStudio.reelCleanup;
+
+// Walkthrough videos on a job (2026-12-29, flag jobClips, off): the uploaded clip becomes a playable copy and a
+// silent one, both without its location; a homeowner sees only a clip a person marked. functions/job-clips.js.
+const jobClips = require('./job-clips');
+exports.jobClip = jobClips.jobClip;
+exports.jobClipWorker = jobClips.jobClipWorker;
 
 // My Skin storage caps (2026-10-11, Jo): Storage Security Rules cannot sum
 // objects, so a finalize trigger enforces a person's 1 GB (skins/{uid}/**) and

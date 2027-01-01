@@ -28,6 +28,7 @@ import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stag
 import { archiveEstimateAndSyncLead } from "./estimate-lead-sync.js";
 import { stageHistoryRow as _stageHistoryRow, stageHistoryTimeText as _stageHistoryTimeText } from "./stage-history-view.js";
 import "./customer-estimate-log.js"; // window.NBDEstimateLog (CRM-004): Log Estimate's extra fields + unlogged-PDF strip
+import "./stage-outbox.js"; // window.NBDStageOutbox: stage moves made with no signal
 import "./job-close-prompts.js"; // window.NBDJobClosePrompts (CRM-006): paid in full → ask to close; closed → ask about reminders
 // dashboard-bootstrap.module.js exposes these identically; mirrored here so
 // stage-checklist.js's auto-task generator (window.StageChecklist, a plain
@@ -108,7 +109,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=13';
+const QQ_SRC = '/pro/js/quick-quote.js?v=14';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -500,6 +501,7 @@ function _revalidateLeadInBackground(id, hydratedLead) {
       ]);
       if (!fetched || !fetched.exists?.()) return;
       const fresh = { id: fetched.id, ...fetched.data() };
+      window.NBDStageOutbox?.overlay(fresh);   // a move still waiting for signal
       const _toMs = (v) => {
         if (!v) return 0;
         if (typeof v.toMillis === 'function') return v.toMillis();
@@ -628,6 +630,8 @@ async function loadCustomerData(id) {
       lead = { id: leadSnap.id, ...leadSnap.data() };
     }
 
+
+    window.NBDStageOutbox?.overlay(lead);   // a move still waiting for signal shows over what was read
 
     // CRITICAL: Populate window._leads so external modules can find this lead
     window._leads = [lead];
@@ -777,6 +781,7 @@ async function loadCustomerData(id) {
     stageBadge.textContent = window.stageLabel(stage) || stage;
     stageBadge.className = 'stage-badge stage-' + stage.toLowerCase().replace(/[_\s]+/g, '-');
     _renderCancelWindowChip(lead);
+    _paintStageWait();
 
     // ── Days-in-stage badge ──
     // Spec gap closed: shows how many days the lead has sat at the
@@ -829,6 +834,7 @@ async function loadCustomerData(id) {
 
     document.getElementById('customerAddress').textContent = lead.address || '—';
     window.ScriptLoader?.load?.('/pro/js/customer-record-flags.js?v=1')?.then(() => window.NBDRecordFlags?.paint());   // CRM-046/047
+    window.ScriptLoader?.load?.('/pro/js/customer-share-panel.js?v=1')?.then(() => window.NBDSharePanel?.refresh());   // what the customer can see (J-127)
     document.getElementById('customerPhone').textContent = lead.phone || '—';
     document.getElementById('customerEmail').textContent = lead.email || '—';
     // Email unsubscribe badge + rep "Mark unsubscribed" (2026-09-22). Advisory
@@ -968,9 +974,11 @@ async function loadCustomerData(id) {
       // Audit CC: String() coerces non-string firstName before .trim().
       const custName = String(lead.firstName || '').trim();
       const suggested = window.NBDBooking.suggest(lead);
-      const initialKind = bookingOptions.some((o) => o.kind === suggested)
-        ? suggested
-        : bookingOptions[0].kind;
+      const offers = (k) => bookingOptions.some((o) => o.kind === k);
+      // The visit picked for this job last time wins (J-135 A14); the customer's page offers the same one.
+      const pickedKind = window.NBDBooking.picked(lead);
+      const initialKind = offers(pickedKind) ? pickedKind
+        : (offers(suggested) ? suggested : bookingOptions[0].kind);
 
       const smsBtn = document.getElementById('smsBookingLink');
       const smsLabel = document.getElementById('smsBookingLabel');
@@ -984,14 +992,15 @@ async function loadCustomerData(id) {
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
+      const _visitAsk = window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection';
       const ASK = {
-        inspection: 'set up a free roof inspection',
+        inspection: _visitAsk,
         question:   'answer your roofing questions on a quick 15-minute call',
         adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
         interior:   'get you an interior repair estimate',
-        lexington:  'set up a free roof inspection'
+        lexington:  _visitAsk
       };
 
       const applyBookingKind = (kind) => {
@@ -1029,7 +1038,7 @@ async function loadCustomerData(id) {
         });
         kindSel.style.display = '';
         // CSP: script-src-attr 'none' — listener, never an on* attribute.
-        kindSel.addEventListener('change', () => applyBookingKind(kindSel.value));
+        window.NBDBooking.keep(kindSel, () => window._currentLead || lead, window._customerId, applyBookingKind);
       }
 
       applyBookingKind(initialKind);
@@ -1290,6 +1299,18 @@ async function logCommunication(leadId, type, content, extra = {}) {
 // customer-quick-action-bar.js's Comm Log tap listener (there are no inline
 // handlers on this page; CSP forbids them). No longer a bare window global.
 
+// The customer view log (J-129): rows exist only once it is switched on, and
+// the file that draws them loads only then. Null = show the older list.
+async function _viewLogHtml(leadId, events) {
+  try {
+    const snap = await getDocs(query(collection(db, 'leads', leadId, 'docViews'), orderBy('openedAt', 'desc'), limit(100)));
+    const rows = snap.docs.map(d => d.data()).filter(r => r.openedAt);
+    if (!rows.some(r => r.surface)) return null; // only secure-link rows: the log was never on
+    if (!window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+    return (window.NBDViewLog && window.NBDViewLog.html(rows, events)) || null;
+  } catch (e) { return null; }
+}
+
 // Audit batch 7: load customer-side audit events for this lead and
 // render them into #customerActivityList. Fire-and-forget alongside
 // loadTimeline — telemetry, not load-bearing for the rest of the page.
@@ -1305,6 +1326,8 @@ async function loadCustomerActivity(leadId) {
       limit(50)
     ));
     const events = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const visitsHtml = await _viewLogHtml(leadId, events);
+    if (visitsHtml) { listEl.innerHTML = visitsHtml; return; }
     if (events.length === 0) {
       listEl.innerHTML = '<div class="empty cbx-empty-pad">No activity yet. Activity appears here when the homeowner opens their portal link.</div>';
       return;
@@ -1799,6 +1822,10 @@ function renderCustomerPhotoStrip() {
     })(photo, esc, { sizes: '160px' });
     html += '<div class="photo-item nbd-photo-item" draggable="true" data-photo-id="' + esc(photo.id) + '" data-photo-idx="' + i + '">'
          + '<img ' + imgAttrs + ' alt="Property photo" referrerpolicy="no-referrer" loading="lazy" decoding="async">'
+         // Sent in through a crew photo link (functions/crew-photo-link.js).
+         + (photo.source === 'crew_link' ? '<span class="crew-tag" title="From the crew' + (photo.crewName ? ': ' + esc(photo.crewName) : '') + '">Crew</span>' : '')
+         // Filed by a crew login (functions/crew-login.js): who took it.
+         + (photo.source === 'crew_login' ? '<span class="crew-by">' + esc(photo.crewName || 'Crew') + '</span>' : '')
          + '</div>';
   }
   html += '</div>';
@@ -2077,6 +2104,10 @@ async function setPrimaryEstimate(estId) {
   // deal. customer-estimate-rows.js is loaded on customer.html; the inline
   // fallback mirrors its ladder so a missing script can't resurrect the $0 write.
   const _rowsApi = window.NBDCustomerEstimateRows || {};
+  if (_rowsApi.pickState?.(est)?.open) {   // no price to make the job value until they pick
+    if (typeof showToast === 'function') showToast('This quote is waiting on the customer\u2019s pick. It becomes the primary estimate when they pick.', 'info');
+    return;
+  }
   const newVal = typeof _rowsApi.estimateValue === 'function'
     ? _rowsApi.estimateValue(est)
     : Number(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount) || 0;
@@ -2266,6 +2297,7 @@ async function loadEstimates(leadId) {
       const dateStr = _ed ? new Date(_ed[0], _ed[1] - 1, _ed[2]).toLocaleDateString()
         : (est.createdAt?.toDate ? est.createdAt.toDate().toLocaleDateString() : '—');
       const isPrimary = primaryId && String(est.id) === String(primaryId);
+      const pickInfo = window.NBDCustomerEstimateRows?.pickState?.(est) || null;   // a quote with two options
       const primaryControl = isPrimary
         ? '<span class="nbd-est-primary-badge cbx-primary-badge">★ Primary</span>'
         : `<button class="nbd-est-primary cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Make this the lead&#39;s primary estimate">☆ Make primary</button>`;
@@ -2273,7 +2305,7 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.open ? 'Waiting on their pick' : 'Picked: ' + (pickInfo.name || '')) : ''}</div>
             ${(() => {
               // The valid-through date prints once (J-006 SWP-018): the record
               // flags line under the date shows it, with "(expired)" when past,
@@ -2284,7 +2316,7 @@ async function loadEstimates(leadId) {
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
-            <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
+            <div class="estimate-amount cbx-amount">${pickInfo && pickInfo.open ? esc(pickInfo.prices) : est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
             <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
             <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
@@ -2369,6 +2401,7 @@ function _estShareTitle() {
 }
 function _estimateAlreadyOut(est) {
   const e = est || {};
+  if (e.customerHidden === true) return false;   // "Stop sharing" (customer-share-panel.js): ask before it goes out again
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
   return /^(sent|viewed|signed|accepted|approved|won)$/i.test(String(e.status || ''));
 }
@@ -2386,7 +2419,9 @@ window.shareEstimateViewLink = async function(estId) {
   // not-yet-sent estimate asks first, and one with no price is refused.
   const _shEst = (window._customerEstimates || []).find((e) => e && String(e.id) === String(estId)) || null;
   if (_shEst && !_estimateAlreadyOut(_shEst)) {
-    if (!(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
+    // A quote with two options has no total until the customer picks one, on this very page (two-option-logic.js).
+    const _shTwo = _shEst.quickQuote && _shEst.quickQuote.twoOptions;
+    if (!(_shTwo && !_shTwo.picked) && !(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
       if (typeof showToast === 'function') showToast('This estimate has no price yet. Finish it before sharing it with the customer.', 'error');
       return;
     }
@@ -2394,60 +2429,28 @@ window.shareEstimateViewLink = async function(estId) {
     const _go = await _ask('This estimate has not been sent yet. The link shows it to the homeowner, and their portal will list it as sent to them. Share it now?');
     if (_go !== true) return;
   }
-  // Check localStorage for a recently-minted token for this lead.
-  // Tokens last 30 days by default; we also stash the expiry so we
-  // skip stale ones without a round-trip to Firestore.
-  //
-  // Audit CA: partition the cache by uid. localStorage persists across
-  // signin/signout (Firebase doesn't clear app-owned keys), so without
-  // uid partitioning a token Rep A minted for Lead L would survive
-  // sign-out and be readable by Rep B signing in to the same device.
-  // Token grants homeowner-level access to the portal view — Rep B
-  // shouldn't get any data for a lead they don't own. Falling back to
-  // mint-fresh on cache miss is cheap (single callable round-trip).
-  const _uid = (window._user && window._user.uid) || 'anon';
-  const cacheKey = 'nbd_view_token_' + _uid + '_' + leadId;
+  // Always ask the server: it hands back the customer's one live link (functions/portal-link-life.js),
+  // so a link that was turned off, here or on another device, is never handed out again. Copies older
+  // versions kept in this browser are dropped.
   let token = null;
-  try {
-    // Also drop the legacy unpartitioned key if present, so the cache
-    // doesn't keep a stale entry tied to a previous device user.
-    // 2026-10-01 (security checklist): the cache lives in sessionStorage, not
-    // localStorage. The token is a 30-day bearer credential for the homeowner
-    // view; a persistent copy is readable by any script on the origin for a
-    // month. Old localStorage copies (both key shapes) are dropped on read.
-    const legacyKey = 'nbd_view_token_' + leadId;
-    for (const k of [legacyKey, cacheKey]) {
-      try { if (localStorage.getItem(k)) localStorage.removeItem(k); } catch (_) {}
-    }
-    const raw = sessionStorage.getItem(cacheKey);
-    if (raw) {
-      const cached = JSON.parse(raw);
-      if (cached.token && cached.expiresAt && cached.expiresAt > Date.now() + 60_000) {
-        token = cached.token;
-      }
-    }
-  } catch (_) { /* fall through to mint */ }
+  for (const st of [localStorage, sessionStorage]) {
+    try { Object.keys(st).filter((k) => k.startsWith('nbd_view_token_')).forEach((k) => st.removeItem(k)); } catch (_) { /* storage blocked */ }
+  }
 
-  if (!token) {
-    // Mint a new token via the existing createPortalToken callable
-    // (already used by W118 portal flow + W144 supplements).
-    try {
-      if (!window._functions || !window._httpsCallable) {
-        const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-        window._functions = mod.getFunctions();
-        window._httpsCallable = mod.httpsCallable;
-      }
-      const fn = window._httpsCallable(window._functions, 'createPortalToken');
-      const result = await fn({ leadId, ttlDays: 30 });
-      token = result?.data?.token;
-      const expiresAt = result?.data?.expiresAt;
-      if (token && expiresAt) {
-        try { sessionStorage.setItem(cacheKey, JSON.stringify({ token, expiresAt })); } catch (_) {}
-      }
-    } catch (e) {
-      if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
-      return;
+  // Mint a new token via the existing createPortalToken callable
+  // (already used by W118 portal flow + W144 supplements).
+  try {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = mod.getFunctions();
+      window._httpsCallable = mod.httpsCallable;
     }
+    const fn = window._httpsCallable(window._functions, 'createPortalToken');
+    const result = await fn({ leadId, ttlDays: 30 });
+    token = result?.data?.token;
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Could not mint share link: ' + (e.message || 'try again'), 'error');
+    return;
   }
   if (!token) {
     if (typeof showToast === 'function') showToast('Could not mint share link.', 'error');
@@ -2472,6 +2475,7 @@ window.shareEstimateViewLink = async function(estId) {
   try {
     await updateDoc(doc(db, 'estimates', estId), {
       sharedWithHomeowner: true,
+      customerHidden: false,
       sharedAt: serverTimestamp()
     });
   } catch (e) {
@@ -2785,7 +2789,8 @@ window.progressStage = async function(target, opts) {
         labelFor: _requiredFieldLabel,
         missingFn: _missingRequiredFields,
         save: async (patch) => {
-          await updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          const write = updateDoc(doc(db, 'leads', window._customerId), { ...patch, updatedAt: serverTimestamp() });
+          if (window.NBDOfflineSync?.settle) await window.NBDOfflineSync.settle(write); else await write;
           [window._currentLead, window._leadDoc, lead].forEach((o) => { if (o) Object.assign(o, patch); });
         },
       });
@@ -2809,6 +2814,11 @@ window.progressStage = async function(target, opts) {
   // needs the identical gate or a customer-page move could open/leave a
   // claim un-tracked. See moveCard()'s own comment for the full rationale;
   // canceling either prompt cancels the whole move.
+  if (window.NBDStageOutbox?.offline() && ((nextStage === 'warranty_claim' && current !== 'warranty_claim')
+      || (current === 'warranty_claim' && nextStage !== 'warranty_claim' && lead.openWarrantyClaimId))) {
+    if (window.showToast) window.showToast('No signal. A warranty claim can only be opened or settled with signal. Nothing was moved.', 'warning');
+    return;
+  }
   if (nextStage === 'warranty_claim' && current !== 'warranty_claim') {
     if (!(window.WarrantyClaim && typeof window.WarrantyClaim.promptIntake === 'function')) {
       if (window.showToast) window.showToast('Warranty claim tool not loaded — reload and try again', 'warning');
@@ -2837,18 +2847,19 @@ window.progressStage = async function(target, opts) {
 
   const oldStage = current;
   try {
-    await _commitStageChange(window._customerId, nextStage, oldStage, {
+    const done = await _commitStageChange(window._customerId, nextStage, oldStage, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
       ...((_destRole === 'lost' || nextStage === 'lost') && o.lostReason ? { isLostMove: true, lostReason: o.lostReason } : {}),
     });
 
     // In-place update — no reload (see _applyStageOnPage).
     _applyStageOnPage(lead, nextStage, label);
+    const waits = !!(done && done.queued);   // no signal: kept on this phone, made once when it is back
 
     // Closed with reminders still open → ask to close them or keep them
     // (CRM-006). After the stage toast, never before the write.
-    if (window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
+    if (!waits && window.NBDJobClosePrompts && window.NBDJobClosePrompts.isClosedStage(nextStage)) {
       setTimeout(() => { window.NBDJobClosePrompts.afterClose(window._customerId).catch(() => {}); }, 0);
     }
 
@@ -2857,11 +2868,11 @@ window.progressStage = async function(target, opts) {
         // Undo = the same guarded write back (STAGE_RACE_* if another tab
         // moved it meanwhile — then refresh rather than clobber).
         window.showToast({
-          message: '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
+          message: waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, type: 'success', duration: 6000, undoText: 'Undo',
           undoAction: () => _undoStageMove(lead, oldStage, nextStage, o.onUndone),
         });
       } else {
-        window.showToast('✓ Stage moved to ' + label, 'success');
+        window.showToast(waits ? 'Moved to ' + label + ' on this phone. It is sent when you have signal.' : '✓ Stage moved to ' + label, 'success');
       }
     }
     return true;
@@ -2946,6 +2957,43 @@ function _applyStageOnPage(lead, stage, label) {
   try { const _id = window._customerId; if (_id) { if (typeof window.loadNotes === 'function') window.loadNotes(_id); loadTimeline(_id, window._leadDoc || lead); } } catch (_) {}
 }
 
+// "Move waiting to send" beside the stage while a move made with no signal is
+// still on this phone (2026-12-29, stage-outbox.js).
+function _paintStageWait() {
+  const badge = document.getElementById('customerStage');
+  const box = window.NBDStageOutbox;
+  if (!badge || !box || !window._customerId) return;
+  let el = document.getElementById('customerStageWait');
+  if (!box.waiting(window._customerId, window._focusJobId || null).length) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('span');
+  el.id = 'customerStageWait';
+  el.className = 'nbd-stage-wait';
+  el.textContent = 'Move waiting to send';
+  badge.insertAdjacentElement('afterend', el);
+}
+window.addEventListener('nbd:stage-outbox', _paintStageWait);
+// It went through, or was dropped because the record had moved on (the one
+// notice says why): the page shows the stage the record really has.
+window.addEventListener('nbd:stage-move', (ev) => {
+  const d = ev.detail || {};
+  const lead = window._currentLead;
+  if (!lead || d.leadId !== window._customerId || d.jobId) return;
+  if (d.kind === 'kept') {
+    if (d.now) _applyStageOnPage(lead, d.now, window.stageLabel(d.now) || d.now);
+    return;
+  }
+  if (!d.historyEvent) return;
+  [lead, window._leadDoc].forEach((o, i, arr) => {
+    if (!o || arr.indexOf(o) !== i) return;
+    const h = Array.isArray(o.stageHistory) ? o.stageHistory : [];
+    if (!h.some((x) => x && x.timestamp === d.historyEvent.timestamp && x.to === d.historyEvent.to)) o.stageHistory = h.concat(d.historyEvent);
+  });
+  try { window.loadNotes?.(d.leadId); loadTimeline(d.leadId, window._leadDoc || lead); } catch (_) { /* repainted on the next load */ }
+  const J = window.NBDJobClosePrompts;
+  if (J && J.isClosedStage(d.to) && window._currentStage === d.to) J.afterClose(d.leadId).catch(() => {});
+});
+
 // Undo a one-tap stage move (2026-10-08): the same transaction-guarded write
 // back to the stage it came from. Not a delete — the history keeps both
 // entries, the honest record of what happened.
@@ -2957,7 +3005,7 @@ async function _undoStageMove(lead, fromStage, movedTo, onUndone) {
   try {
     await _commitStageChange(window._customerId, fromStage, movedTo, {
       actorLabel: window.auth?.currentUser?.email,
-      jobType: lead.jobType || null,
+      jobType: lead.jobType || null, canWait: true, lead: window._currentLead || lead,
     });
     const back = (typeof window.stageLabel === 'function' && window.stageLabel(fromStage)) || fromStage;
     _applyStageOnPage(lead, fromStage, back);
@@ -3081,8 +3129,8 @@ window.openUploadModal = function() {
   // twice: nothing sends a failed tile.
   _resetUploadQueue(true);
   // A fresh open starts the phase picker on the photo tab the rep is looking
-  // at, else During (J-021, 2026-12-14). Mid-batch opens (above) keep it.
-  window.setUploadPhase(_defaultUploadPhase());
+  // at, else the job's stage. Mid-batch opens (above) keep it.
+  _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 };
 
@@ -3097,11 +3145,26 @@ window.openUploadModal = function() {
 const UPLOAD_PHASES = ['Before', 'During', 'After'];
 const UPLOAD_SORT_LATER = 'Sort later';
 function _defaultUploadPhase() {
-  return UPLOAD_PHASES.indexOf(window._photoFilter) >= 0 ? window._photoFilter : 'During';
+  if (UPLOAD_PHASES.indexOf(window._photoFilter) >= 0) return window._photoFilter;
+  // A new lead's photos are Before photos (J-135, 2026-12-30). The camera's own list says which stage is which.
+  const lead = window._currentLead || {};
+  return window.PhotoEngine?._capture?.phaseForStage(lead._stageKey || lead.stage) || 'During';
+}
+let _phaseTouched = false;
+function _startUploadPhase() {
+  window.setUploadPhase(_defaultUploadPhase());
+  _phaseTouched = false;
+  // Load the photo tools now, while there may be signal: holding a pick needs them, and so does the stage above.
+  window.ScriptLoader?.loadBundle?.('photos')?.then?.(() => {
+    if (_phaseTouched || _uploadBatchRunning) return;
+    window.setUploadPhase(_defaultUploadPhase());
+    _phaseTouched = false;
+  }, () => {});
 }
 window.setUploadPhase = function(phase) {
   if (UPLOAD_PHASES.indexOf(phase) < 0 && phase !== UPLOAD_SORT_LATER) return;
   window._uploadPhase = phase === UPLOAD_SORT_LATER ? '' : phase;
+  _phaseTouched = true;
   const picker = document.getElementById('uploadPhasePicker');
   if (!picker) return;
   let btns = picker.querySelectorAll('button[data-arg]');
@@ -3190,10 +3253,12 @@ window.openUploadModal = function() {
   initPhotoUploadHandlers();
 };
 
-window.handleFileSelect = function(event) {
+window.handleFileSelect = async function(event) {
   const files = Array.from(event.target.files);
-  addFilesToQueue(files);
   event.target.value = ''; // Reset input
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if (files.length > 1 && window.NBDFlags?.enabled('fasterPhotos')) await window.ScriptLoader?.load('/pro/js/photo-fast.js?v=1');
+  addFilesToQueue(window.NBDPhotoFast ? await window.NBDPhotoFast.choose(files, window._currentLead) : files);
 };
 
 // No batch cap (J-021, 2026-12-14). Picking more than 25 photos used to keep
@@ -3265,6 +3330,8 @@ function _showStagedPhotos() {
   if (_uploadBatchRunning || !window.nbdModal) return;
   const modal = document.getElementById('uploadModal');
   if (!modal || modal.classList.contains('open')) return;
+  // Photos handed straight to the file box: openUploadModal never ran, so the phase picker was empty.
+  if (!document.querySelector('#uploadPhasePicker button')) _startUploadPhase();
   window.nbdModal.open('uploadModal', { onClose: _uploadModalOnClose });
 }
 
@@ -3325,7 +3392,7 @@ function _uploadTileBar(item) {
   return item.failed ? 100 : (item.progress || 0);
 }
 function _uploadTileLabel(item) {
-  return item.failed ? 'Failed' : Math.round(item.progress || 0) + '%';
+  return item.failed ? 'Failed' : item.held ? 'On phone' : Math.round(item.progress || 0) + '%';
 }
 
 // Surgical per-tick update — only touches the bar width + percent text
@@ -3529,7 +3596,7 @@ window.uploadPhotos = async function() {
   _uploadBatchRunning = true;
   _setPhotoUploadBusy(true);
   window.addEventListener('beforeunload', _photoUploadBeforeUnload);
-  let uploaded = 0, failed = 0, firstError = null;
+  let uploaded = 0, held = 0, already = 0, memory = false, failed = 0, firstError = null;
   let cursor = 0;
 
   const worker = async () => {
@@ -3549,10 +3616,11 @@ window.uploadPhotos = async function() {
       // loop used to sit in one try, so the first error abandoned every
       // photo after it — never even sent — behind "Some uploads failed".
       try {
-        await uploadSinglePhoto(item, i);
+        const r = await uploadSinglePhoto(item, i);
         item.progress = 100;
         item.done = true;
-        uploaded++;
+        if (r && r.already) already++;   // this file was here before: no second copy (J-135)
+        else if (r && r.held) { item.held = true; held++; if (!r.durable) memory = true; } else uploaded++;
       } catch (error) {
         console.error('Upload error:', error);
         item.failed = true;
@@ -3565,6 +3633,13 @@ window.uploadPhotos = async function() {
   };
 
   try {
+    // All of them on this phone first: closing the app during the first upload
+    // must not lose the ones behind it. A photo that cannot be held is reported
+    // when its turn comes.
+    for (const it of batch.slice()) {
+      if (!it.phase) it.phase = window._uploadPhase || null;
+      await holdPickedPhoto(it).catch(() => {});
+    }
     const workers = [];
     for (let w = 0; w < _photoUploadConcurrency(); w++) workers.push(worker());
     // allSettled: the flag must not drop while another worker still sends.
@@ -3581,7 +3656,12 @@ window.uploadPhotos = async function() {
   // snapshot of the queue taken BEFORE the loop, so a batch cut short still
   // toasted "✓ Uploaded 3 photos" over one saved photo.
   const attempted = uploaded + failed;
-  if (failed > 0) {
+  if (held > 0 || already > 0) {
+    const m = window.PhotoEngine.pickedMessage({ sent: uploaded, held, already, memory, failed, error: firstError });
+    if (window.showToast) window.showToast(m.text, m.kind);
+    _resetUploadQueue(failed > 0);
+    if (!failed) closeUploadModal();
+  } else if (failed > 0) {
     const head = uploaded
       ? 'Uploaded ' + uploaded + ' of ' + attempted + ' photos — ' + failed + ' failed'
       : (attempted === 1 ? 'The photo failed to upload' : 'All ' + attempted + ' photos failed to upload');
@@ -3603,7 +3683,8 @@ window.uploadPhotos = async function() {
     closeUploadModal();
   }
 
-  if (uploaded > 0) {
+  if (uploaded > 0 || already > 0) {
+    window.PhotoEngine?.flushUploadQueue?.({ quiet: true });   // there is signal: send anything older too
     // One shared fetch feeds both grids instead of two sequential,
     // independent getDocs() calls for the same just-uploaded lead's photos.
     try { await loadAllCustomerPhotos(window._customerId); } catch(e) {}
@@ -3621,217 +3702,39 @@ window.uploadPhotos = async function() {
   }
 };
 
-async function uploadSinglePhoto(item, index) {
-  const file = item.file;
-  const timestamp = Date.now();
-  // Storage rules (storage.rules, 2026-04-11 hardening) require
-  // path `photos/{uid}/{file}`. The legacy `photos/{file}` path
-  // was blocked by the default-deny rule at the bottom of the
-  // rules file, which is why photo uploads were failing.
-  const uid = window.auth?.currentUser?.uid;
-  if (!uid) throw new Error('Not signed in — cannot upload');
-  // Sanitize the filename: keep ASCII word chars, dots, dashes;
-  // replace everything else with underscore. Prevents Unicode /
-  // space / paren issues that can choke the storage path parser.
-  const safeName = (file.name || 'upload').replace(/[^A-Za-z0-9._-]+/g, '_').substring(0, 120);
-  const filename = `${window._customerId}_${timestamp}_${safeName}`;
-  const storageRef = window.ref(window.storage, `photos/${uid}/${filename}`);
-
-  // Durable enqueue BEFORE the network attempt (2026-09-14). Until now this
-  // function went straight to uploadBytesResumable with no durable record —
-  // PhotoEngine's own camera-capture flow (photo-engine.js openCamera's save
-  // handler) has written every shot to IndexedDB first since the queue was
-  // built, specifically because Storage retries a failed upload for up to
-  // ten minutes by default and a reload/bfcache-restore in that window loses
-  // whatever only lives in a local variable. This page never got that
-  // protection: a no-signal photo taken here was lost outright, not merely
-  // delayed. Best-effort — if the photos bundle or the durable store is
-  // unavailable, upload proceeds exactly as before; this only ADDS
-  // durability, it is not a new hard dependency for uploading at all.
-  let _queueEntry = null;
-  try {
-    if (window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
-      await window.ScriptLoader.loadBundle('photos');
-    }
-    if (window.PhotoEngine && typeof window.PhotoEngine.enqueueForRetry === 'function') {
-      const outcome = await window.PhotoEngine.enqueueForRetry({
-        blob: file, uid, leadId: window._customerId,
-        tags: [], description: '', location: '',
-        timestamp, uploadId: filename, preset: null,
-      });
-      if (outcome && outcome.entry) _queueEntry = outcome.entry;
-    }
-  } catch (e) {
-    console.warn('[uploadSinglePhoto] durable enqueue skipped:', e?.message);
-  }
-
-  // Photo system Phase 2: kick off EXIF + slope inference IN PARALLEL
-  // with the upload. The result lands while bytes are still flying;
-  // we merge it into the photo doc when the upload completes. Failing
-  // to parse EXIF (drone DNG, screenshot, stripped-metadata file) is
-  // not fatal — the photo doc just lacks `exif` + `inferredLocation`.
-  const ingestPromise = (window.PhotoSmartIngest
-    && typeof window.PhotoSmartIngest.analyze === 'function')
-    ? window.PhotoSmartIngest.analyze(file, window._currentLead || null)
-        .catch(e => { console.warn('[smart-ingest] analyze failed:', e.message); return null; })
-    : Promise.resolve(null);
-
-  // The photo's own EXIF date + GPS -> capturedAt / geoLocation, read while
-  // the bytes fly. PhotoEngine (the photos bundle loaded above) owns the read
-  // and its 4 s ceiling, so this boot file carries one call (2026-11-09).
-  // Without the bundle the doc is written as before, with no capturedAt.
-  const exif = window.PhotoEngine?.photoExif?.(file, timestamp);
-
-  const uploadTask = window.uploadBytesResumable(storageRef, file);
-
-  // The progress callback below dereferences window._uploadQueue[index]
-  // with an index captured when this upload STARTED, while its own callee
-  // one line later (updateUploadPreviewItem) guards the identical read and
-  // returns early when the slot is gone. The guard was added to the callee
-  // and never to its caller. Anything that shortens the queue mid-flight — a
-  // remove tap, a finished sibling — therefore threw a TypeError inside
-  // Firebase's state_changed handler, killing progress updates for an upload
-  // that was still running. Until 2026-09-07 the remove button made this easy
-  // to hit: it shipped a trapped literal for its index and removed the wrong
-  // photo, so reps tapped it repeatedly.
-  //
-  // Keep the guard cheap and keep updateUploadPreviewItem(index) close to the
-  // 'state_changed' string: tests/smoke/crm.test.js:332 asserts the surgical
-  // per-item update lives inside this handler, within 400 characters of it.
-  return new Promise((resolve, reject) => {
-    uploadTask.on('state_changed',
-      (snapshot) => {
-        // Progress tracking — surgical update (only the bar + % text
-        // for this one item), plus the global floating widget.
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        if (window._uploadQueue?.[index]) window._uploadQueue[index].progress = progress;
-        updateUploadPreviewItem(index);
-        updateGlobalUploadStatus();
-      },
-      (error) => {
-        console.error('Upload error:', error);
-        reject(error);
-      },
-      async () => {
-        // Upload complete - get download URL and save to Firestore
-        try {
-          const downloadURL = await window.getDownloadURL(uploadTask.snapshot.ref);
-          // storagePath is the canonical Storage object name. The
-          // image-pipeline Cloud Function (functions/image-pipeline.js)
-          // looks up the photo doc by this field after generating
-          // _thumb/_med/_full WebP variants — so the trigger can
-          // stamp `urls: {thumb,med,full}` without cracking the
-          // tokenized download URL.
-          const storagePath = `photos/${uid}/${filename}`;
-
-          // Wait for the parallel smart-ingest analysis. At this point
-          // bytes have finished uploading; EXIF parsing on the head
-          // 256KB of file usually finishes long before, so this is a
-          // no-op await in the common case.
-          const ingest = await ingestPromise;
-
-          const photoDoc = {
-            leadId: window._customerId,
-            userId: window.auth.currentUser.uid,
-            // Tenant key (claims.companyId || uid — the Phase-1.5 rule):
-            // lets the dashboard thumbnail cache and team galleries find
-            // this photo with one company-scoped query instead of a
-            // per-lead parent lookup.
-            companyId: window._userClaims?.companyId || window.auth.currentUser.uid,
-            url: downloadURL,
-            storagePath: storagePath,
-            filename: file.name,
-            size: file.size,
-            type: file.type,
-            // The canonical ordering field, and NOT optional. Firestore's
-            // orderBy silently EXCLUDES documents missing the ordered field,
-            // and both photo-engine getPhotosForLead and the dashboard's
-            // Recent feed orderBy('createdAt') — so while this path stamped
-            // only date + uploadedAt, every photo a rep uploaded from the
-            // customer page was absent from those two views outright, and
-            // scored 0 in the photo report's sort. `date` and `uploadedAt`
-            // stay for the readers that still name them.
-            createdAt: window.serverTimestamp(),
-            date: window.serverTimestamp(),
-            uploadedAt: window.serverTimestamp(),
-            // null, not 'During'. pages/photo-review.js treats any truthy
-            // phase as "already reviewed" (:150), hides it from the unsorted
-            // filter (:229), and stops falling back to the classifier's
-            // suggestion (:132) — so a fabricated default made every photo
-            // from this page invisible to triage. Absence is honest and is
-            // what lets Review & Sort and the AI suggestion do their job.
-            // The phase the rep picked in the modal (J-021, 2026-12-14);
-            // still null when none was picked (an older caller).
-            phase: item.phase || window._uploadPhase || null,
-            category: 'Property',
-            // Empty at upload time, deliberately. #uploadDamageType,
-            // #uploadLocation and the severity selector never existed — the
-            // modal is a drop zone, a preview strip and an Upload button —
-            // so these read undefined and collapsed to '' anyway. Written
-            // honestly rather than through dead lookups. The rep sets them
-            // afterwards in the Edit Photo popup or in Review & Sort, and
-            // location is still backfilled from EXIF below when the heading
-            // and roof polygon are available.
-            damageType: '',
-            severity: '',
-            location: '',
-            ...(await exif)
-          };
-
-          if (ingest && ingest.exif) {
-            // Strip undefined-valued fields so Firestore doesn't choke.
-            const e = {};
-            for (const k of Object.keys(ingest.exif)) {
-              if (ingest.exif[k] !== undefined && ingest.exif[k] !== null) e[k] = ingest.exif[k];
-            }
-            if (Object.keys(e).length) photoDoc.exif = e;
-          }
-          if (ingest && ingest.inferredLocation) {
-            photoDoc.inferredLocation = ingest.inferredLocation;
-            // If the rep hasn't manually typed a location, prefill the
-            // location field with the inferred one. They can override
-            // in the Review UI (Phase 4) — this just gives the field
-            // a sensible default at upload time so the photo isn't
-            // un-located if the rep never opens Review.
-            if (!photoDoc.location) {
-              photoDoc.location = ingest.inferredLocation.label;
-            }
-          }
-
-          const newPhotoRef = await window.addDoc(window.collection(window.db, 'photos'), photoDoc);
-
-          // Photo system Phase 3: fire-and-forget AI classification.
-          // analyzePhotoVision writes the suggestion back to the photo
-          // doc as `aiSuggestion`, so the Review UI (Phase 4) just
-          // reads it from Firestore. Capped at $10/lead + $50/user/mo
-          // server-side; UI listens for nbd:ai-classify-skipped to
-          // surface cap-reached toasts. We don't await — keeps the
-          // upload progress UI snappy.
-          if (window.PhotoAIClassifier && newPhotoRef && newPhotoRef.id) {
-            window.PhotoAIClassifier.classify(newPhotoRef.id).catch(() => {});
-          }
-
-          // Upload + Firestore write both succeeded — clear the durable
-          // queue entry so a later background drain (an 'online' event, or
-          // this bundle loading again on a future visit) does not re-attempt
-          // an upload that already landed. A memory-only fallback entry (no
-          // .id — the durable store was unavailable when this photo was
-          // taken) has nothing in IndexedDB to remove; it is left to expire
-          // with the page the same way it always has.
-          if (_queueEntry?.id != null && window.NBDPhotoQueueStore
-              && typeof window.NBDPhotoQueueStore.remove === 'function') {
-            try { await window.NBDPhotoQueueStore.remove(_queueEntry.id); }
-            // Harmless: the worst case is one redundant future retry. (Said here,
-            // not in the log line, to keep the customer page's boot bytes, 2026-11-09.)
-            catch (e) { console.warn('[uploadSinglePhoto] queue cleanup failed:', e?.message); }
-          }
-
-          resolve();
-        } catch (error) {
-          reject(error);
-        }
+// Every picked photo is held in this phone's durable queue before anything is
+// sent, and sent under one fixed name, so no signal, a closed app or a retry
+// can neither lose it nor make a second copy (2026-12-29). PhotoEngine owns the
+// queue and the one write path (photo-engine.js holdPicked / sendPicked); the
+// file goes up exactly as picked, it is the photo's original.
+function holdPickedPhoto(item) {
+  if (!item.hold) item.hold = (async () => {
+    if (!window.PhotoEngine?.holdPicked) await window.ScriptLoader?.loadBundle('photos');
+    if (!window.PhotoEngine?.holdPicked) throw new Error('the photo tools did not load. Check your signal and pick it again');
+    return window.PhotoEngine.holdPicked(window._customerId, item.file, {
+      // null, not 'During', when none was picked: Review & Sort lists it as unsorted.
+      phase: item.phase || window._uploadPhase || null,
+      slope: true,
+      fields: {
+        category: 'Property', damageType: '', severity: '',
+        // Opened from another job's card (?job=): the photo is that job's.
+        // Otherwise the image pipeline files it under the current job.
+        ...(window._focusJobId && { jobId: window._focusJobId })
       }
-    );
+    });
+  })();
+  return item.hold;
+}
+
+// Resolves to the photo's record, or { held: true } when it stays on this phone.
+async function uploadSinglePhoto(item, index) {
+  const hold = await holdPickedPhoto(item);
+  return window.PhotoEngine.sendPicked(hold, {
+    onProgress: (sent, total) => {
+      item.progress = total ? (sent / total) * 100 : 0;
+      updateUploadPreviewItem(index);
+      updateGlobalUploadStatus();
+    }
   });
 }
 
@@ -3855,8 +3758,15 @@ window.viewEstimate = function(estimateId) {
   // estimate shapes. The legacy modal below reads the classic fields only
   // (lineItems/title/amount), so a V2 doc (rows/name/grandTotal) rendered
   // as "Untitled, $0, no lines" — the reported can't-preview-Joe's-
-  // estimates bug. Legacy modal stays as the fallback if the module
-  // didn't load.
+  // estimates bug. The sheet loads on the first tap (2026-12-31, page size);
+  // the legacy modal stays as the fallback where nothing can load it.
+  if (!window.EstimatePreview && window.ScriptLoader) {
+    window.ScriptLoader.load('js/estimate-preview.js?v=3').then(() => {
+      if (window.EstimatePreview) window.viewEstimate(estimateId);
+      else _cbNotify('Could not open the estimate. Check your connection and tap it again.', 'error');
+    });
+    return;
+  }
   if (window.EstimatePreview) {
     window.EstimatePreview.open(estimate, {
       onEdit: function () {
@@ -4042,11 +3952,13 @@ window.exportCustomerEstimate = async function(estimateId) {
     if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
       await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=3');
     }
+    if (est.lineView && !window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-line-view.js?v=1');
     const pdf = new jsPDF('p', 'mm', 'letter');
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, tenantRules: window.NBDTenantRules });
+    const _o = { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules };
+    if (!(await window.NBDCustomerEstimatePdf.checked(pdf, est, _o))) return;
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land
@@ -4063,14 +3975,22 @@ window.exportCustomerEstimate = async function(estimateId) {
     // tenant: a filename with no prefix at all is a different bug, and that
     // test encodes real product behaviour. This ordering strictly improves the
     // hydrated case and never regresses the unhydrated one.
-    const _estBase = `Estimate_${custName}_${estimateId.slice(0, 6)}.pdf`;
+    // A Quick Quote's file carries its quote number, as its paper does (J-135 A11).
+    const _estNo = est.type === 'quick_quote' ? window.NBDCustomerEstimatePdf.numberOf(est).replace(/[^A-Za-z0-9-]+/g, '-').slice(0, 60) : estimateId.slice(0, 6);
+    const _estBase = `Estimate_${custName}_${_estNo}.pdf`;
     const _estSync = _isNbd ? 'NBD' : (String(_b.docPrefix || '').replace(/[^A-Za-z0-9]+/g, '') || 'Estimate');
     let _estResolved = '';
     try {
       if (window._tenantFilePrefix) _estResolved = await window._tenantFilePrefix();
     } catch (_) { _estResolved = ''; }
-    pdf.save(`${_estResolved || _estSync}_${_estBase}`);
-    if (typeof showToast === 'function') showToast('Estimate PDF exported', 'ok');
+    const _name = `${_estResolved || _estSync}_${_estBase}`;
+    pdf.save(_name);
+    // The same PDF goes in the customer's Files (J-135 A5). A failure here never costs the download.
+    if (!window.NBDEstimatePdfFile && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-pdf-file.js?v=1').catch(() => {});
+    const _file = window.NBDEstimatePdfFile;
+    const _said = _file ? _file.said(await _file.file({ pdf, est, leadId: window._customerId, filename: _name,
+      blank: () => new jsPDF('p', 'mm', 'letter'), draw: (p, now) => window.NBDCustomerEstimatePdf.draw(p, est, { ..._o, now }) })) : ['Estimate PDF exported', 'ok'];
+    if (typeof showToast === 'function') showToast(_said[0], _said[1]);
   } catch (e) {
     console.error('Estimate export failed:', e);
     if (typeof showToast === 'function') showToast('Export failed — ' + e.message, 'error');
@@ -4533,6 +4453,8 @@ function _reportEstimatePrice(e) {
   const rows = window.NBDCustomerEstimateRows || {};
   const v = typeof rows.estimateValue === 'function' ? rows.estimateValue(e)
     : Number(e.grandTotal != null ? e.grandTotal : e.total != null ? e.total : e.amount) || 0;
+  const pick = typeof rows.pickState === 'function' ? rows.pickState(e) : null;
+  if (pick && pick.open) return pick.prices;
   if (!(v > 0)) return 'Draft';
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 }

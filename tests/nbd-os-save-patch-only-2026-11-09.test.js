@@ -167,7 +167,7 @@ const HOME_2 = { v: 1, phone: [{ id: 'upnext', s: 'l' }, { id: 'glance', s: 's' 
     const m = /match \/userSettings\/\{uid\} \{([\s\S]*?)\n    \}/.exec(RULES);
     const body = m ? m[1] : '';
     ok('userSettings/{uid} write rule is owner/admin + mySkinThemesBounded only (no layout shape constraint to break)',
-      /allow create, update: if \(isOwner\(uid\) \|\| isAdmin\(\)\) && mySkinThemesBounded\(request\.resource\.data\);/.test(body)
+      /allow create, update: if notCrew\(\) && \(\(isOwner\(uid\) \|\| isAdmin\(\)\) && mySkinThemesBounded\(request\.resource\.data\)\);/.test(body)
       && !/layout/.test(body), body);
   }
 

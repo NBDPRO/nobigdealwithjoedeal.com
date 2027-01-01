@@ -51,7 +51,7 @@
     ['#v2jobInsurance', 'job'],
     ['#v2custName', 'job'], ['#v2custEmail', 'job'], ['#v2custPhone', 'job'], ['#v2custAddress', 'job'],
     ['#v2county', 'job'],
-    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'],
+    ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'], ['#v2measureSource', 'measure'],
     ['#v2rawSqft', 'measure'], ['#v2pitch', 'measure'],
     ['#v2eaveLf', 'lines'], ['#v2rakeLf', 'lines'], ['#v2ridgeLf', 'lines'], ['#v2hipLf', 'lines'], ['#v2valleyLf', 'lines'], ['#v2wallLf', 'lines'], ['#v2eaveOverhangIn', 'lines'],
     ['#v2layers', 'details'], ['#v2stories', 'details'], ['#v2access', 'details'], ['#v2cutup', 'details'],
@@ -65,7 +65,9 @@
     ['#v2customLines', 'scope items review'],   // custom flat lines + O&P / tax opt-in (J-021)
     ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
+    ['#v2coverNote', 'review'],   // the note to the homeowner (2026-12-29)
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
+    ['#v2lineView', 'review'],   // what the homeowner sees on each line (2026-12-29)
     ['.v2-total-card', 'review'],
     ['.v2-export-btns', 'review finish', 'more'],
     ['#v2claimCarrier', 'insurance'], ['#v2claimNumber', 'insurance'], ['#v2claimAdjuster', 'insurance'],
@@ -232,6 +234,7 @@
           '<button type="button" class="v3-big" data-v3-act="kind" data-v3-val="roof">🏠 Full roof</button>' +
           '<button type="button" class="v3-big" data-v3-act="kind" data-v3-val="repair">🔧 Repair</button>' +
         '</div>' +
+        '<button type="button" class="v3-big v3-templates" data-v3-act="templates">🧰 Gutters, siding or another job</button>' +
         '<div class="v3-label">Cash or insurance?</div>' +
       '</div>' +
       // "Draw it" (2026-10-04): the measure step's way into the Draw tool for
@@ -316,6 +319,7 @@
       return;
     }
     if (act === 'draw-it') return drawIt();
+    if (act === 'templates') return openTemplates();
     if (act === 'jump-open') return openSheet();
     if (act === 'jump') { closeSheet(); ui.step = t.dataset.v3Val; return paint(true); }
     if (act === 'sheet-close') return closeSheet();
@@ -409,7 +413,7 @@
       // the real upload later and returns nothing — so we'd never learn the
       // new photo's id. Treat the stub as "not loaded" and load the real one.
       const real = () => window.PhotoEngine && !window.PhotoEngine.__nbdLazyPhotosStub
-        && typeof window.PhotoEngine.uploadFromFile === 'function';
+        && typeof window.PhotoEngine.uploadFiles === 'function';
       if (!real() && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
         await window.ScriptLoader.loadBundle('photos');
       }
@@ -417,23 +421,16 @@
         say('Photos are not available right now — add them from the customer page.');
         return;
       }
-      const done = [];
-      let failed = 0;
-      for (let i = 0; i < files.length; i++) {
-        say('Uploading ' + (i + 1) + ' of ' + files.length + '…');
-        try {
-          const p = await window.PhotoEngine.uploadFromFile(leadId, files[i], [], '');
-          if (p && p.id) done.push(p.id);
-        } catch (e) {
-          failed++;
-          console.warn('[estimate-v3] photo upload failed:', e);
-        }
-      }
+      const step = (i) => { if (i < files.length) say('Uploading ' + (i + 1) + ' of ' + files.length + '…'); };
+      step(0);
+      const r = await window.PhotoEngine.uploadFiles(leadId, files, { onEach: step });
+      const done = r.photos.map((p) => p && p.id).filter(Boolean);
       const a = v2();
       if (a && typeof a.reloadLeadPhotos === 'function') await a.reloadLeadPhotos();
       if (a && typeof a.includePhoto === 'function') done.forEach((id) => a.includePhoto(id));
       say((done.length ? done.length + ' photo' + (done.length === 1 ? '' : 's') + ' added to this estimate.' : '') +
-        (failed ? ' ' + failed + ' did not upload — try again with signal.' : ''));
+        (r.held || r.failed ? ' ' + window.PhotoEngine.pickedMessage({ held: r.held, failed: r.failed, memory: r.memory, error: r.error }).text
+          + (r.held ? ' Add ' + (r.held === 1 ? 'it' : 'them') + ' here once uploaded.' : '') : ''));
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -555,7 +552,12 @@
     let rates = null;
     try { rates = (window.EstimateBuilderV2 && typeof window.EstimateBuilderV2.effectiveTierRates === 'function') ? window.EstimateBuilderV2.effectiveTierRates() : null; } catch (_) { rates = null; }
     rates = rates || cfg.TIER_RATES || {};
-    const rate = (t) => (rates[t]) ? ('$' + rates[t] + '/SQ') : '';
+    // The company's rates were not read: no rate and no price on a card, and why.
+    const B2 = window.EstimateBuilderV2;
+    const ratesUnread = !!(B2 && typeof B2.ratesStop === 'function' && B2.ratesStop());
+    const stop = (a && typeof a.ratesStop === 'function') ? a.ratesStop() : '';
+    if (stop) totals = {};
+    const rate = (t) => (rates[t] && !ratesUnread) ? ('$' + rates[t] + '/SQ') : '';
     const TR = window.NBDTenantRules;
     // GAF or TAMKO (2026-12-22): the V2 builder owns the pick; this only shows it.
     const RS = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
@@ -576,11 +578,11 @@
     // "—", which looks broken. Say what is true instead: tap a package and
     // its total shows (the real tier change re-prices the scope).
     const priced = tiers.filter((t) => typeof totals[t] === 'number').length;
-    const oneAtATime = !empty && priced < 2;
+    const oneAtATime = !empty && !stop && priced < 2;
     const price = (t) => (typeof totals[t] === 'number' || !oneAtATime)
       ? '<span class="v3-tier-price">' + esc(fmtMoney(totals[t])) + '</span>'
       : '<span class="v3-tier-price v3-tier-pending">Tap to price</span>';
-    box.innerHTML = (empty
+    box.innerHTML = (stop ? '<div class="v3-review-hint v3-pkg-one" role="alert" data-v3-rates-off>' + esc(stop) + '</div>' : '') + (empty
       ? '<div class="v3-pkg-empty"><div>Load the roof system to price the packages:</div>' +
           '<div class="v3-kind-row">' +
             '<button type="button" class="v3-big" data-v3-act="preset" data-v3-val="standard-reroof">Standard Reroof</button>' +
@@ -624,6 +626,27 @@
     else ui.kind = 'roof';
   }
 
+  // Gutters, siding and the like are priced from Job Templates, for the same
+  // customer (J-135 A8, 2026-12-30). The bundle that brings this file brings them.
+  function openTemplates() {
+    const st = v2state(), api = v2(), JT = window.JobTemplatesUI;
+    if (!JT || typeof JT.openPicker !== 'function') {
+      if (typeof window.showToast === 'function') window.showToast('Job Templates are still loading. Try again in a moment.', 'warning');
+      return;
+    }
+    const leadId = st.leadId || (st.customer && st.customer.leadId) || null;
+    if (api && typeof api.close === 'function') api.close();
+    JT.openPicker(leadId ? { leadId } : {});
+  }
+  // Work this wizard does not price: the damage type picked on the card, or the
+  // "Service:" line a website lead brings (functions/lead-bridge-logic.js).
+  function isSideWork(lead) {
+    if (!lead) return false;
+    const asked = String(lead.damageType || '').trim()
+      || (/^(?:Service: |Instant Estimate — )(.*)$/m.exec(String(lead.notes || '')) || [])[1] || '';
+    return /gutter|downspout|siding|soffit|fascia/i.test(asked) && !/roof/i.test(asked);
+  }
+
   // Started from a lead (2026-10-03): V2's open() calls onOpen BEFORE it
   // prefills the customer, so the wizard always opened on the Customer step.
   // On the first render after the open, a customer that arrived prefilled
@@ -638,17 +661,18 @@
     const leadId = st && (st.leadId || c.leadId);
     return !!(leadId && String(c.name || '').trim() && String(c.address || '').trim());
   }
-  function leadJobMode(st) {
+  function leadJobMode(st) { return modeOf(leadOf(st)); }
+  function leadOf(st) {
     const c = (st && st.customer) || {};
     const id = st && (st.leadId || c.leadId);
-    if (!id) return '';
+    if (!id) return null;
     let lead = null;
     try {
       const cur = window._leadDoc;
       lead = (cur && cur.id === id) ? cur
         : ((Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null);
     } catch (_) { lead = null; }
-    return modeOf(lead);
+    return lead;
   }
   // 'cash' | 'insurance' | '' for one customer record.
   function modeOf(lead) {
@@ -658,7 +682,7 @@
     if (!lead || !J) return '';
     if (J.isInsuranceFunding(lead.fundingType)) return 'insurance';
     if (J.normJobType(jt) || String(lead.fundingType || '').trim()) return 'cash';
-    return J.hasClaimSignals(lead) ? 'insurance' : '';
+    return J.hasClaimSignals(lead) ? 'insurance' : (isSideWork(lead) ? 'cash' : '');
   }
   function maybeSkipJob() {
     const st = v2state();
@@ -669,6 +693,7 @@
       const b = document.getElementById(mode === 'cash' ? 'v2jobCash' : 'v2jobInsurance');
       if (b) b.click(); // re-renders; skipJob is already cleared
     }
+    if (isSideWork(leadOf(st))) return true;   // Cash is set; the step stays, it has the way to the right prices
     const list = steps();
     const i = list.indexOf('job');
     if (i !== -1 && list[i + 1]) ui.step = list[i + 1];
@@ -707,7 +732,7 @@
       '#estV2Modal .v3-stepper { display:contents; }',
       '#estV2Modal .v3-toggle { background:transparent; border:1px solid var(--br,#2a2f35); color:var(--t,#e8eaf0); border-radius:6px; min-height:44px; padding:0 14px; font:inherit; font-weight:700; font-size:13px; cursor:pointer; margin-left:auto; }',
       '#estV2Modal.v3-on .v2-mstep-bar, #estV2Modal.v3-on .v2-section { display:none !important; }',
-      '#estV2Modal.v3-on .v2-body { display:block !important; overflow-y:auto !important; padding:12px 16px 24px !important; width:100%; max-width:560px; margin:0 auto; -webkit-overflow-scrolling:touch; }',
+      '#estV2Modal.v3-on .v2-body { display:block !important; background:var(--s,#111418); overflow-y:auto !important; padding:12px 16px 24px !important; width:100%; max-width:560px; margin:0 auto; -webkit-overflow-scrolling:touch; }',
       '#estV2Modal.v3-on .v2-pane { display:block !important; overflow:visible !important; padding:0 !important; border:0 !important; background:transparent !important; max-height:none !important; }',
       '#estV2Modal.v3-on .v2-section-content { display:block !important; max-height:none !important; opacity:1 !important; pointer-events:auto !important; overflow:visible !important; margin:0 !important; }',
       '#estV2Modal.v3-on .v2-section-content > :not(.v3-cur), #estV2Modal.v3-on .v3-extra > :not(.v3-cur) { display:none !important; }',
@@ -755,6 +780,7 @@
       '#estV2Modal .v3-tier-name { font-size:18px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }',
       '#estV2Modal .v3-tier-price { font-size:20px; font-weight:800; }',
       '#estV2Modal .v3-photo-add { margin-bottom:14px; }',
+      '#estV2Modal .v3-templates { width:100%; margin-top:10px; min-height:48px; }',
       '#estV2Modal .v3-photo-add .v3-big { width:100%; }',
       '#estV2Modal .v3-photo-add .v3-big:disabled { opacity:.5; cursor:default; }',
       '#estV2Modal .v3-photo-msg { font-size:14px; color:var(--t,#e8eaf0); margin-top:8px; min-height:1em; }',
@@ -801,6 +827,6 @@
     onRender,
     modeOf,
     // Test seam.
-    _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, paintPackage, TIER_NOTES },
+    _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, isSideWork, openTemplates, paintPackage, TIER_NOTES },
   };
 })();

@@ -107,6 +107,9 @@ const CRON_GATES = [
   // caller with stored web-form consent (missed-call-autotext.js). DARK until
   // the A2P campaign is approved; the one-tap reply DRAFT is not behind it.
   { name: 'MISSED_CALL_AUTOTEXT_ENABLED', polarity: 'enabled', file: 'call-center.js' },
+  // Not a cron: one missed-call rule for Joe's cell and the Twilio line
+  // (2026-12-29, needs the flag above too). DARK until Joe turns it on.
+  { name: 'MISSED_CALL_ONE_RULE_ENABLED', polarity: 'enabled', file: 'missed-call-one-rule.js' },
   // Automatic homeowner review ask (2026-10-15, reviewAskAutoSweep 10:00 ET):
   // the email is live on nobigdeal-pro; the text is DARK until A2P approval.
   { name: 'REVIEW_ASK_AUTO_EMAIL_ENABLED', polarity: 'enabled', file: 'review-ask-auto.js' },
@@ -119,6 +122,8 @@ const CRON_GATES = [
   { name: 'HEALTH_SHORTCUT_DISABLED', polarity: 'disabled', file: 'health-shortcut.js' },
   // Not a cron: the Secure Document Link master switch (2026-11-04). Off = /report/<token> behaves exactly as before and a secure link is unavailable. DARK until Jo says go.
   { name: 'SECURE_DOC_LINK_ENABLED', polarity: 'enabled', file: 'doc-link-logic.js' },
+  // Not a cron: the customer view log (2026-12-30, J-129): what a customer opened, when and how long it was on screen, on their record. Logs only. DARK until Joe says go.
+  { name: 'VIEW_LOG_ENABLED', polarity: 'enabled', file: 'view-log-logic.js' },
   // Hourly secure-link follow-up sweep (2026-11-04): ONE Agent-inbox reminder to the owner 24h after a first open. Never the customer. Dry-run until Jo says go.
   { name: 'DOC_LINK_FOLLOWUP_ENABLED', polarity: 'enabled', file: 'doc-link-followup.js' },
   // Not a cron: the two Firestore triggers that send the portal key-moment emails (2026-11-04). DARK until Jo says go; also needs messaging_controls/automations portalMomentEmail.

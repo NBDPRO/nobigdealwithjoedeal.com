@@ -86,7 +86,9 @@
   // point (a lead's stored coords, a D2D knock pin); the server otherwise
   // resolves the address itself. reportType 'human' orders the ~1 h Human
   // Certified Report instead of the instant AI measure.
-  async function requestMeasurement({ address, leadId, lat, lng, reportType }) {
+  // reuse: 'near' also takes a recent report from within 15 meters, 'none' orders
+  // a new one (switch measureOneFormat); left out = the exact spot only.
+  async function requestMeasurement({ address, leadId, lat, lng, reportType, reuse }) {
     await status();
     const chosen = state.status?.providers?.measurement || 'instantroofer';
     if (!requireConfigured(chosen, 'Roof measurement')) return { ok: false };
@@ -97,6 +99,7 @@
         payload.lat = lat; payload.lng = lng;
       }
       if (reportType === 'human') payload.reportType = 'human';
+      if (reuse) payload.reuse = reuse;
       const res = await fn(payload);
       const d = (res && res.data) || {};
       toast(d.status === 'ready'

@@ -176,7 +176,7 @@ function _leadModalReset(){
   // source, sub-type, policy number and date of loss — a rep typing a new
   // name saved another homeowner's claim onto it. Selects go back to their
   // first option ('' / Door Knock / No Claim), which is each one's default.
-  ['lPolicyNumber','lDateOfLoss'].forEach(setVal);
+  ['lPolicyNumber','lDateOfLoss','lClaimSubmitted','lClaimSubmittedDate'].forEach(setVal);
   // editLead adds the lead's own stored source as an extra option when the
   // select has none for it (crm-portal-bridge.js, PL-F02); drop it again so
   // it never lingers into the next lead's list.
@@ -404,6 +404,14 @@ async function saveLead(){
   };
   const _schedWinErr = _schedWinUI ? _schedWinUI.validate('l') : null;
   if (_schedWinErr) { showFormError(_schedWinErr, document.getElementById('lSchedStart')); return; }
+  // A sub whose insurance has ended, or ends before the job does, can't be picked or given these days (2026-12-31).
+  const _subEl = document.getElementById('lSubId');
+  const _onLead = (window._leads || []).find((l) => l && l.id === document.getElementById('lEditId')?.value);
+  const _subNo = _subEl && window.NBDProduction && typeof window.NBDProduction.subRefusal === 'function'
+    // A picker that never filled saves the sub already on the job, so that one is asked about.
+    ? window.NBDProduction.subRefusal(_subEl.dataset.prLoaded === '1' ? _subEl.value : _onLead && _onLead.subId, _onLead,
+      Object.assign({ stage: document.getElementById('lStage')?.value || '' , scheduledDate: document.getElementById('lScheduledDate')?.value || '' }, _schedWinUI ? _schedWinUI.read('l') : {}, _weekPatch)) : '';
+  if (_subNo) { showFormError(_subNo, _subEl); return; }
 
   // Prevent double-submit. Two buttons call saveLead: the bottom "Save lead"
   // (.msave) and the header bar's "Save lead" (#leadModalSave), labelled the
@@ -494,6 +502,11 @@ async function saveLead(){
       // Insurance fields
       claimNumber: document.getElementById('lClaimNumber')?.value?.trim()||'',
       claimFiledBy: document.getElementById('lClaimFiledBy')?.value||'',
+      // Whether the homeowner submitted the claim, and when (J-122). Omitted when a stale cached page has no box for it.
+      ...(document.getElementById('lClaimSubmitted') ? {
+        claimSubmitted: document.getElementById('lClaimSubmitted').value,
+        claimSubmittedDate: document.getElementById('lClaimSubmittedDate')?.value||'',
+      } : {}),
       policyNumber: document.getElementById('lPolicyNumber')?.value?.trim()||'',
       dateOfLoss: document.getElementById('lDateOfLoss')?.value||'',
       // Kentucky hold (KRS 367.626): YYYY-MM-DD the carrier's written decision
@@ -642,10 +655,19 @@ async function saveLead(){
             _lostFields = _choice.fields;
           }
         }
-        _stageMove = { from: _existing.stage, to: _leadPayload.stage, isLost: _isLost, lostFields: _lostFields };
+        _stageMove = { lead: Object.assign({}, _existing), from: _existing.stage, to: _leadPayload.stage, isLost: _isLost, lostFields: _lostFields };
         delete _leadPayload.stage;
         delete _leadPayload.stageRole;
       }
+    }
+    // Adjuster contact waits for the homeowner's claim date (J-122, crm-stages.js claimHoldFor).
+    const _claimIssue = (window.ClaimCore?.submittedIssue?.(_leadPayload.claimSubmitted, _leadPayload.claimSubmittedDate))
+      || ((_wasNewLead || _priorLead) && window.NBDClaimGate?.holdFor(_priorLead, _leadPayload)) || '';
+    if (_claimIssue) {
+      const _ins = document.getElementById('insuranceFieldsBlock');
+      if (_ins) _ins.style.display = 'block';
+      showFormError(_claimIssue);
+      return;
     }
     const _savedId = await window._saveLead(_leadPayload);
     if (_savedId && _stageMove) {
@@ -656,6 +678,8 @@ async function saveLead(){
           lostFields: _stageMove.lostFields || null,
           jobType: _leadPayload.jobType || null,
           actorLabel: window._currentUser?.email,
+          // No signal: kept on this phone and made once when it is back.
+          canWait: true, lead: Object.assign({}, _stageMove.lead, _leadPayload),
         });
       } catch (stageErr) {
         const m = stageErr && stageErr.message;

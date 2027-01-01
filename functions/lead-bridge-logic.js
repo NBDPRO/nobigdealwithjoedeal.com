@@ -28,6 +28,8 @@
 'use strict';
 
 const { phoneDigits10 } = require('./phone-utils');
+const { stateFromAddress } = require('./ky-insurance-law');
+const { signCodeOfSubmission } = require('./yard-sign-code-logic');
 
 // Public kinds that become CRM pipeline leads. contact / estimate / inspect /
 // free_roof bridge UNCONDITIONALLY. storm bridges CONDITIONALLY — only the
@@ -64,6 +66,15 @@ const EXTERNAL_SOURCE_COLLECTIONS = ['thumbtack_leads', 'yelp_leads'];
 // damage = a hot lead worth both an alert (lead-alert.js) AND a CRM pipeline
 // card (the storm bridge). Single source of truth so alert + bridge can't drift.
 const HIGH_INTENT_STORM_CONCERNS = ['insurance', 'wind', 'general'];
+
+// The website's message box (docs/assets/js/message-box.js, 2026-12-29): a contact lead whose source is
+// 'message-box:<page>'. Joe's terms: it saves a lead and nothing answers by itself. So no automatic email or
+// text goes to the sender (lead-alert.js, lead-followup.js), whatever the automation switches say; and an email
+// alone is enough to send one (submitPublicLead), where the other contact forms need a phone.
+const MESSAGE_BOX_LABEL = 'Message box';
+function isMessageBox(collection, data) {
+  return collection === 'contact_leads' && /^message-box:/.test(String((data || {}).source || ''));
+}
 
 // Human labels for the concern field (mirrors lead-alert.js CONCERN_LABEL) so
 // the bridged pipeline card's note reads in plain English.
@@ -229,6 +240,32 @@ function intakeNoteLines(data) {
   return out;
 }
 
+// What a typed address is missing (J-135 A10, 2026-12-30): the forms ask for a
+// "Street address" and take one with no city, state or ZIP. Nothing is guessed
+// or rewritten; the card just says what to ask for. A ZIP settles city and state.
+// Any words after the ZIP are read as a country, however it is spelled (Lincoln,
+// 2026-12-31), unless they name a street or a state: then it is a house number.
+const ADDRESS_ZIP = /[\s,]\d{5}(?:-\d{4})?(?=[\s,;.]|$)([^\d]*)$/;
+const TWO_ZIPS = /[\s,](\d{5})(?:-\d{4})?(?=[\s,;.])([^\d]*),\s*(\d{5})(?:-\d{4})?$/;
+const NOT_A_COUNTRY = /\b(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane|ct|court|blvd|way|pike|pkwy|parkway|cir|circle|pl|place|ter|terrace|trl|trail|hwy|highway|route|loop|run|square|OH|Ohio|KY|Kentucky|IN|Indiana)\b/i;
+function addressNote(address) {
+  const a = String(address || '').trim();
+  const two = TWO_ZIPS.exec(a), end = ADDRESS_ZIP.exec(a);
+  if (two && two[1] !== two[3] && !NOT_A_COUNTRY.test(two[2])) return '⚠ Two ZIP codes given. Ask which one is right';
+  if (!a || (end && !NOT_A_COUNTRY.test(end[1])) || /^\d{5}$/.test(a)) return '';
+  const missing = [];
+  if (a.indexOf(',') === -1) missing.push('city');
+  if (!stateFromAddress(a)) missing.push('state');
+  missing.push('ZIP');
+  return '⚠ Address looks incomplete. Ask for the ' + missing.join(', ').replace(/, ([^,]*)$/, ' and $1');
+}
+/** The address as they typed it; a ZIP they gave in its own box is kept after it. */
+function typedAddress(data) {
+  const a = String(data.address || '').trim(), z = String(data.zip || '').trim();
+  if (!a) return z;
+  return /^\d{5}(-\d{4})?$/.test(z) && a.indexOf(z.slice(0, 5)) === -1 ? a + ', ' + z : String(data.address);
+}
+
 // Map a public-form submission onto a CRM `leads` doc (minus the
 // serverTimestamp fields, which the trigger adds so this stays pure).
 function mapPublicLeadToLead(args) {
@@ -241,7 +278,9 @@ function mapPublicLeadToLead(args) {
 
   const notesParts = [];
   const story = data.story || data.message || data.details || '';
-  if (story) notesParts.push(String(story));
+  // Quoted, so a rep's own notes added below it are never taken for the customer's words
+  // (the customer page's Conversation reads it back: docs/pro/js/conversation-logic.js).
+  if (story) notesParts.push(isMessageBox(collection, data) ? 'Message from them: “' + String(story) + '”' : String(story));
   if (data.nominatorName) {
     notesParts.push('Nominated by ' + data.nominatorName +
       (data.nominatorRelation ? ' (' + data.nominatorRelation + ')' : ''));
@@ -262,6 +301,8 @@ function mapPublicLeadToLead(args) {
   // Intake answers (2026-09-30).
   notesParts.push(...intakeNoteLines(data));
   if (data.missingAddress) notesParts.push('⚠ No address given — ask for it');
+  const incomplete = data.address ? addressNote(typedAddress(data)) : '';
+  if (incomplete) notesParts.push(incomplete);
   // Intake guard (2026-10-15, public-lead-guard.js): same phone already sent a
   // lead in the last 24h, so this one paged nobody.
   if (data.duplicateLead === true) notesParts.push('⚠ Repeat submission — same phone within 24h (no alert sent)');
@@ -278,7 +319,7 @@ function mapPublicLeadToLead(args) {
     companyId: args.companyId,
     firstName: firstName,
     lastName: lastName,
-    address: String(data.address || data.zip || ''),
+    address: typedAddress(data),
     phone: String(data.phone || ''),
     // Normalized match key so an inbound SMS from this homeowner ties back
     // to this lead (incomingSMS queries leads by phoneDigits). See
@@ -293,7 +334,9 @@ function mapPublicLeadToLead(args) {
     stage: 'new',
     stageRole: 'new',
     status: 'new',
-    source: isExternal ? meta.label : 'Website — ' + meta.label,
+    // A request that came in on a yard sign's own code (2026-12-29) is a yard sign lead in the
+    // source numbers. A sign printed with the shared code stays 'Website — …' as before.
+    source: isExternal ? meta.label : (signCodeOfSubmission(data) ? 'Yard sign' : 'Website — ' + (isMessageBox(collection, data) ? MESSAGE_BOX_LABEL : meta.label)),
     // External sources (thumbtack.js) precompute a richer note than the generic
     // story/message/details assembly below can reach — prefer it when present.
     notes: (isExternal && data.notes) ? String(data.notes) : notesParts.join('\n'),
@@ -408,7 +451,35 @@ function dedupesByPhone(collection) {
   return EXTERNAL_SOURCE_COLLECTIONS.indexOf(collection) !== -1;
 }
 
+// When the lead reached us (speed to lead, 2026-12-16). The CRM card's own
+// createdAt is the moment the bridge ran, which can be later than the moment
+// the lead arrived (a retried trigger). The source record holds the real one:
+// thumbtack_leads.receivedAt (Thumbtack's webhook delivery, thumbtack.js) and
+// the website forms' createdAt (submitPublicLead's server time). Returned as
+// stored, a Firestore Timestamp (or a Date). Anything else (a plain map, a
+// string, a number, a pending sentinel) is not trusted: null, and the caller
+// writes no receivedAt, so the CRM falls back to the card's createdAt. A time
+// is never made up here.
+function readableMoment(v) {
+  if (!v || typeof v !== 'object') return false;
+  let ms = 0;
+  try {
+    if (Object.prototype.toString.call(v) === '[object Date]') ms = v.getTime();
+    else if (typeof v.toMillis === 'function') ms = v.toMillis();
+  } catch (_) { return false; }
+  return typeof ms === 'number' && isFinite(ms) && ms > 0;
+}
+function bridgeReceivedAt(collection, data) {
+  const d = data || {};
+  const order = EXTERNAL_SOURCE_COLLECTIONS.indexOf(collection) !== -1 ? ['receivedAt', 'createdAt'] : ['createdAt', 'receivedAt'];
+  for (let i = 0; i < order.length; i++) {
+    if (readableMoment(d[order[i]])) return d[order[i]];
+  }
+  return null;
+}
+
 module.exports = {
+  bridgeReceivedAt,
   dedupesByPhone,
   BRIDGE_KINDS,
   EXTERNAL_SOURCE_COLLECTIONS,
@@ -421,6 +492,7 @@ module.exports = {
   shouldBridgeStorm,
   isFollowUpEvent,
   isStartedEstimate,
+  isMessageBox,
   estimateContextLines,
   ESTIMATE_STAGE_STARTED,
   ESTIMATE_STAGE_COMPLETED,

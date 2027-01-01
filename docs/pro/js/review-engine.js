@@ -132,6 +132,16 @@
   // it must never leak into another tenant's review ask.
   const NBD_DEFAULT_REVIEW_URL = 'https://nobigdealwithjoedeal.com/r';
 
+  // Yelp forbids asking for reviews, so a Yelp page is never a review link here (2026-12-29): Settings
+  // refuses one (dashboard-bootstrap), and one saved earlier is skipped. A redirect that carries a Yelp
+  // address counts too. Mirrored in functions/doc-drafts-logic.js.
+  const YELP_NOTE = "Yelp doesn't allow asking customers for reviews, so a Yelp link can't be your review link. Use your Google review link.";
+  function isYelpLink(url) {
+    let s = String(url == null ? '' : url);
+    try { s = decodeURIComponent(s); } catch (e) { /* a stray % sign: read it as typed */ }
+    return /(^|[^a-z0-9-])yelp\.(com|[a-z]{2,3}(\.[a-z]{2})?)(?![a-z0-9-])/i.test(s);
+  }
+
   /**
    * Resolve the Google review link, once per page load.
    * Priority: users/{uid}.googleReviewUrl (the Settings field the homeowner
@@ -150,14 +160,14 @@
         if (window.db && window._user && typeof window.getDoc === 'function' && typeof window.doc === 'function') {
           const snap = await window.getDoc(window.doc(window.db, 'users', window._user.uid));
           const d = (snap && typeof snap.exists === 'function' && snap.exists()) ? (snap.data() || {}) : {};
-          if (/^https?:\/\//i.test(d.googleReviewUrl || '')) return d.googleReviewUrl;
+          if (/^https?:\/\//i.test(d.googleReviewUrl || '') && !isYelpLink(d.googleReviewUrl)) return d.googleReviewUrl;
         }
       } catch (e) { /* offline / rules — fall through to static sources */ }
       const b = _b();
       const integ = (b.integrations && b.integrations.reviewUrl) || '';
-      if (integ && (integ !== NBD_DEFAULT_REVIEW_URL || (b.seal || '') === 'NBD')) return integ;
+      if (integ && !isYelpLink(integ) && (integ !== NBD_DEFAULT_REVIEW_URL || (b.seal || '') === 'NBD')) return integ;
       const legacy = localStorage.getItem('nbd_google_review_link');
-      if (legacy) return legacy;
+      if (legacy && !isYelpLink(legacy)) return legacy;
       const placeId = localStorage.getItem('nbd_google_place_id');
       if (placeId) return `https://search.google.com/local/writereview?placeid=${placeId}`;
       return brandName() ? `https://www.google.com/maps/search/${encodeURIComponent(brandName())}` : '';
@@ -175,11 +185,12 @@
    * Google's policy forbids review incentives (and KY: nothing tied to a
    * claim). If the code can't be minted, the link still works without it.
    */
-  async function referralLinkFor(leadId) {
+  // noMint: the approval list shows the words before anything is sent, and reading them must not mint a code.
+  async function referralLinkFor(leadId, noMint) {
     const lead = (window._leads || []).find(l => l.id === leadId);
     if (!lead) return '';
     let code = lead.referralCode || null;
-    if (!code) { try { code = await assignReferralCode(leadId, { quiet: true }); } catch (e) { code = null; } }
+    if (!code && noMint !== true) { try { code = await assignReferralCode(leadId, { quiet: true }); } catch (e) { code = null; } }
     const ref = lead.customerId || lead.id;
     const co = _isNbdBrand() ? '' : brandName();
     return 'https://nobigdealwithjoedeal.com/pro/refer.html?ref=' + encodeURIComponent(ref)
@@ -194,8 +205,10 @@
   /**
    * Send a review request SMS to a customer
    * @param {string} leadId
+   * @param {object} [opts] follow-up-approve.js: { preview: true } returns the words and sends nothing;
+   *   { text: (words) => words } lets the person's edit go instead
    */
-  async function sendReviewRequestSMS(leadId) {
+  async function sendReviewRequestSMS(leadId, opts) {
     const lead = (window._leads || []).find(l => l.id === leadId);
     if (!lead || !lead.phone) {
       if (typeof showToast === 'function') showToast('No phone number for this lead', 'error');
@@ -204,7 +217,8 @@
 
     const reviewLink = await getReviewLink();
     if (!reviewLink) return noReviewLink();
-    const referLink = await referralLinkFor(leadId);
+    const preview = !!opts && opts.preview === true;
+    const referLink = await referralLinkFor(leadId, preview);
     const firstName = lead.firstName || lead.fname || '';
     const phone = lead.phone.replace(/\D/g, '');
 
@@ -212,6 +226,9 @@
     // the referral link: 2 texts, not 9 (2026-12-25). The town tip stays in the email.
     const message =
       `Hi${firstName ? ' ' + firstName : ''}, ${brandSignOff() ? "it's " + brandSignOff() + '. T' : 't'}hank you for choosing us. Would you leave us a Google review? ${reviewLink}${referLink ? ' Your link to share with neighbors: ' + referLink : ''} Reply STOP to opt out.`;
+
+    if (preview) return { text: message };
+    const words = opts && typeof opts.text === 'function' ? opts.text(message) : message;
 
     // Through the platform sender, not a raw sms: link (2026-10-01). The raw
     // link opened the phone's Messages app and skipped the server's STOP
@@ -222,7 +239,7 @@
       if (typeof showToast === 'function') showToast('Texting is not available right now — try again in a moment.', 'error');
       return;
     }
-    const res = await window.NBDComms.sendSMS({ to: phone, message, leadId, source: 'review_request', sourceRef: leadId });
+    const res = await window.NBDComms.sendSMS({ to: phone, message: words, leadId, source: 'review_request', sourceRef: leadId });
     if (!res || res.success === false) return false;   // refused (e.g. opted out): NBDComms showed why
     await logReviewRequest(leadId, 'sms');
     if (typeof showToast === 'function') showToast(res.mode === 'queued' ? 'Offline — the review request is queued.' : 'Review request sent', 'ok');
@@ -232,19 +249,22 @@
   /**
    * Send a review request email
    */
-  async function sendReviewRequestEmail(leadId) {
+  async function sendReviewRequestEmail(leadId, opts) {
     const lead = (window._leads || []).find(l => l.id === leadId);
     if (!lead) return;
 
     const reviewLink = await getReviewLink();
     if (!reviewLink) return noReviewLink();
-    const referLink = await referralLinkFor(leadId);
+    const preview = !!opts && opts.preview === true;
+    const referLink = await referralLinkFor(leadId, preview);
     const name = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
 
     const subject = `How did we do?${brandName() ? ' — ' + brandName() : ''}`;
     const text =
-      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal, Owner\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
+      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
 
+    if (preview) return { subject, text };
+    const words = opts && typeof opts.text === 'function' ? opts.text(text) : text;
     if (!lead.email) {
       if (typeof showToast === 'function') showToast('No email address for this lead', 'error');
       return;
@@ -258,7 +278,7 @@
       return;
     }
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const html = '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
+    const html = '<p>' + esc(words).replace(/\n/g, '<br>') + '</p>';
     const res = await window.NBDComms.sendEmail({ to: lead.email, subject, html, leadId, kind: 'review_request' });
     if (!res || res.success === false) return false;   // refused (e.g. unsubscribed): NBDComms showed why
     // Stamp reviewRequestedAt only when the platform actually SENT it
@@ -604,6 +624,9 @@
     // the review link the asks use (Settings link -> tenant brand -> legacy): the
     // Needs-you strip's "Draft an ask" (home-attention.js) writes it into a draft
     getReviewLink: getReviewLink,
+    isYelpLink: isYelpLink,
+    // Why a link may not be the review link, in plain words, or ''.
+    linkProblem: (url) => (isYelpLink(url) ? YELP_NOTE : ''),
     referralLinkFor: referralLinkFor,
     assignReferralCode,
     sendReferralSMS,

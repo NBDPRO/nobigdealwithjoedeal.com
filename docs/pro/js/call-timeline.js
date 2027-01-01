@@ -22,6 +22,8 @@
  * (2026-12-22, functions/quote-question.js): { type: 'quote_question' }. The
  * words are the customer's own and also show in the Messages tab.
  *
+ * A pick on a quote with two options (2026-12-30): { type: 'quote_option_picked' }.
+ *
  * The summary and promises are AI output from what a CUSTOMER said — treat
  * them as untrusted. This returns plain strings; the timeline escapes every
  * field before it reaches innerHTML.
@@ -46,6 +48,10 @@
     if (a && typeof a === 'object' && a.type === 'visit' && /^visit-/.test(String(id || ''))) return fromVisit(a);
     if (a && typeof a === 'object' && a.type === 'away_handback' && /^away-/.test(String(id || ''))) return fromAwayHandBack(a);
     if (a && typeof a === 'object' && a.type === 'quote_question') return fromQuoteQuestion(a);
+    // One of a quote's two options picked, by the customer or by phone (functions/two-option-pick.js).
+    if (a && typeof a === 'object' && a.type === 'quote_option_picked') return { time: toDate(a.createdAt) || new Date(), kind: 'pick', icon: '\u2611\uFE0F', title: str(a.label, 140) || 'Option picked', desc: str(a.message, 300) + (a.notPicked ? ' Not picked: ' + str(a.notPicked, 140) + '.' : ''), type: 'communication' };
+    // A finished job locked or unlocked, and by whom (functions/job-lock.js).
+    if (a && typeof a === 'object' && a.type === 'job_lock') return { time: toDate(a.createdAt) || new Date(), kind: 'lock', icon: '🔒', title: str(a.label, 140) || 'Job lock changed', desc: '', type: 'note' };
     const m = /^(cube|sms)-/.exec(String(id || ''));
     if (!m || !a || typeof a !== 'object') return null;
     const text = m[1] === 'sms';

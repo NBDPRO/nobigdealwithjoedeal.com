@@ -49,6 +49,9 @@ async function run() {
   // the control that the same upload is otherwise legal.
   const vic   = env.authenticatedContext('vic',   { role: 'viewer', companyId: 'co-v' }).storage();
   const solo  = env.authenticatedContext('solo1', {}).storage();
+  // A crew login (2026-12-29, functions/crew-login.js): touches no file, not even under its own uid. The second one also
+  // carries the company's companyId, which nothing mints.
+  const crews = [{ role: 'crew', crewCompanyId: 'co-a' }, { role: 'crew', crewCompanyId: 'co-a', companyId: 'co-a' }].map((c, i) => env.authenticatedContext('crew' + i, c).storage());
 
   const { ref, uploadBytes, getBytes, deleteObject } = require('firebase/storage');
 
@@ -58,6 +61,12 @@ async function run() {
     buf(1024),
     { contentType: 'image/jpeg' }
   ));
+  for (let i = 0; i < crews.length; i++) {
+    await assertFails(uploadBytes(ref(crews[i], 'photos/crew' + i + '/roof.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(crews[i], 'photos/alice/crew.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+    await assertFails(getBytes(ref(crews[i], 'photos/alice/roof.jpg')));
+    await assertFails(deleteObject(ref(crews[i], 'photos/alice/roof.jpg')));
+  }
 
   // 2. alice CANNOT upload octet-stream as photos (D2 fix: null /
   //    bogus content-type no longer passes the image check).
@@ -659,6 +668,38 @@ async function run() {
   const soloTok = env.authenticatedContext('solo2', { companyId: 'solo2' }).storage();
   await assertSucceeds(uploadBytes(ref(soloTok, 'reel-uploads/solo2/solo2/m12'), buf(4096), { contentType: 'video/mp4' }));  // solo owner, companyId claim == uid
   console.log('  reel studio: 17 storage checks passed');
+
+  // ── Walkthrough videos (2026-12-29, flag jobClips): photos/{uid}/{lead}/clips/{clip}/ ──
+  // One client write, the phone's own file, once. Nothing there is readable, changeable or deletable by a client,
+  // the uploader and the platform admin included; the photos beside it keep their rules.
+  const CLIP = 'photos/alice/L9/clips/AbCdEfGh12345678/';
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const s = ctx.storage();
+    await uploadBytes(ref(s, CLIP.replace('AbCd', 'Seed') + 'original'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'play.mp4'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'customer-1.mp4'), buf(4096), { contentType: 'video/mp4' });
+    await uploadBytes(ref(s, CLIP + 'poster.jpg'), buf(1024), { contentType: 'image/jpeg' });
+  });
+  await assertSucceeds(uploadBytes(ref(alice, CLIP + 'original'), buf(4096), { contentType: 'video/quicktime' }));          // the phone's file
+  await assertFails(uploadBytes(ref(alice, CLIP + 'original'), buf(4096), { contentType: 'video/quicktime' }));             // once
+  await assertFails(uploadBytes(ref(bob, CLIP.replace('AbCd', 'Bbbb') + 'original'), buf(4096), { contentType: 'video/mp4' })); // someone else's folder
+  await assertFails(uploadBytes(ref(vic, 'photos/vic/L9/clips/AbCdEfGh12345678/original'), buf(4096), { contentType: 'video/mp4' })); // viewer
+  await assertFails(uploadBytes(ref(alice, CLIP.replace('AbCd', 'Zzzz') + 'original'), buf(4096), { contentType: 'application/zip' })); // not a video
+  await assertFails(uploadBytes(ref(alice, CLIP.replace('AbCd', 'Zzzz') + 'original'), buf(4096), { contentType: 'image/jpeg' }));      // a picture is no way round
+  await assertFails(uploadBytes(ref(alice, 'photos/alice/L9/clips/short/original'), buf(4096), { contentType: 'video/mp4' }));          // bad clip id
+  await assertFails(uploadBytes(ref(alice, CLIP + 'silent.mp4'), buf(4096), { contentType: 'video/mp4' }));                 // server's files
+  await assertFails(uploadBytes(ref(alice, CLIP + 'poster.jpg'), buf(1024), { contentType: 'image/jpeg' }));
+  for (const who of [alice, bob, anon, admin]) {
+    await assertFails(getBytes(ref(who, CLIP.replace('AbCd', 'Seed') + 'original')));                                       // carries the location
+    await assertFails(getBytes(ref(who, CLIP + 'customer-1.mp4')));
+    await assertFails(getBytes(ref(who, CLIP + 'poster.jpg')));
+    await assertFails(deleteObject(ref(who, CLIP + 'play.mp4')));
+  }
+  await assertSucceeds(uploadBytes(ref(alice, 'photos/alice/L9/a.jpg'), buf(1024), { contentType: 'image/jpeg' }));         // control: a photo on the same job
+  await assertSucceeds(getBytes(ref(alice, 'photos/alice/L9/a.jpg')));
+  await assertSucceeds(deleteObject(ref(alice, 'photos/alice/L9/a.jpg')));
+  await assertSucceeds(uploadBytes(ref(alice, 'photos/alice/clips/a.jpg'), buf(1024), { contentType: 'image/jpeg' }));      // control: a folder merely named clips
+  console.log('  walkthrough videos: 29 storage checks passed');
 
   // ── Offboarding lock (2026-10-06, Jo) ──
   // removeMember sets the offboardLock claim while the member's files move to

@@ -1,6 +1,6 @@
 /**
  * customer-doc-open.js: the buttons on a document's row (customer-documents.js, on the customer page and in the
- * dashboard's job sheet): View, "Sign your side", "Turn off signing link", and a photo report's share link. Split out 2026-12-26 so
+ * dashboard's job sheet): View, "Sign your side", "Turn off signing link", and a photo report's share link (on, copied, off). Split out 2026-12-26 so
  * the customer page does not carry them at start-up; loaded on the first tap.
  */
 (function () {
@@ -54,7 +54,8 @@
       if (pads && (!locked || _row && _row.signedSaveFailed) && !(window.NBDRole && window.NBDRole.isViewer && window.NBDRole.isViewer())) {
         if (!window.NBDDocGen && window.ScriptLoader && window.ScriptLoader.loadBundle) await window.ScriptLoader.loadBundle('docgen');
         if (window.NBDDocGen && window.NBDDocGen.storedDocHooks) sign = await window.NBDDocGen.storedDocHooks(window._customerId, _row, data.html);
-        if (!sign && typeof showToast === 'function') showToast('Signing did not load. Check your signal and open it again to sign.', 'error');
+        if (sign && sign.refused) { if (typeof showToast === 'function') showToast(sign.refused, 'error'); sign = null; }
+        else if (!sign && typeof showToast === 'function') showToast('Signing did not load. Check your signal and open it again to sign.', 'error');
       }
       try {
         if (_row && !_row.signed && window.NBDDocGen && typeof window.NBDDocGen.paperFooterForStored === 'function') {
@@ -75,10 +76,21 @@
         if (cosign && !window.NBDCompanySign && typeof showToast === 'function') showToast('The signature box could not load. Check your signal and try again', 'error');
         if (window.NBDCompanySign && window.NBDCompanySign.waiting(data.html)) {
           var leadId = window._customerId;
+          // Flag savedSignature (saved-signature.js): the company's signature, saved or drawn, asks for its signer's face, fingerprint or PIN.
+          var checked = window.NBDFlags && window.NBDFlags.enabled('savedSignature');
+          if (checked && !window.NBDSavedSignature && window.ScriptLoader && window.ScriptLoader.load) await window.ScriptLoader.load('js/saved-signature.js?v=1').catch(function () {});
           co = cosign ? window.NBDCompanySign.viewerOpts({
-            send: function (png) { return callFn('countersignDocument', { leadId: leadId, docId: docId, png: png }); },
+            send: async function (png) {
+              var proof = checked && window.NBDSavedSignature ? await window.NBDSavedSignature.drawProof({ leadId: leadId, docId: docId, html: data.html }) : {};
+              return callFn('countersignDocument', Object.assign({ leadId: leadId, docId: docId, png: png }, proof));
+            },
             done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); }
           }) : { action: { label: '✍️ Sign your side', run: function () { viewGeneratedDoc(docId, null, true); } } };
+          if (checked && !cosign) { // one tap here instead of the pad, on the papers a saved one may go on
+            var stamp = window.NBDSavedSignature && await window.NBDSavedSignature.actionFor({ leadId: leadId, docId: docId, type: _row.docType, html: data.html,
+              done: function () { window.NBDCustomerDocs.refresh().then(function () { if (window._customerId === leadId) viewGeneratedDoc(docId); }); } });
+            if (stamp) co.action = stamp;
+          }
         }
       }
       if (pads && (locked || !sign)) viewHtml = closePads(viewHtml, co && cosign ? window.NBDCompanySign.openBox : null);
@@ -86,6 +98,7 @@
         window.NBDDocViewer.open(Object.assign({
           html: viewHtml,
           title: data.typeName || 'Document',
+          emailSubject: (window.ClaimCore && _row) ? window.ClaimCore.paperSubject(_row.docType, window._currentLead) : '',
           filename: (data.filename || 'document').replace(/(\.(pdf|html?))?$/i, '.pdf'),
           onFile: true
         }, sign && sign.opts, co));
@@ -120,6 +133,40 @@
   }
 
   /**
+   * The link is on (flag photoReportBuilder): say so, and offer to copy it or turn it off. Copying asks the server for
+   * nothing, so it cannot email anyone.
+   */
+  async function sharedLink(doc) {
+    var toast = function (m, k) { if (typeof showToast === 'function') showToast(m, k); };
+    var pick = await window.NBDCustomerDocs.dialog(function (box, done) {
+      var add = function (tag, cls, text) { var n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
+      box.appendChild(add('h3', 'dlg-h', 'This report’s link is on'));
+      box.appendChild(add('p', 'dlg-note', 'Anyone with the link can open the report until ' + doc.shareEnds.toLocaleDateString() + '. Turn it off and it stops opening. You can make a new one later.'));
+      var link = add('input', 'dlg-in', '');
+      link.readOnly = true; link.value = doc.shareUrl; link.setAttribute('aria-label', 'Link');
+      box.appendChild(link);
+      var row = add('div', 'dlg-row', '');
+      [['Close', null, 'doc-btn doc-btn-plain'], ['Turn off link', 'off', 'doc-btn doc-btn-plain'], ['Copy link', 'copy', 'doc-btn doc-btn-review']].forEach(function (b) {
+        var n = add('button', b[2], b[0]);
+        n.type = 'button';
+        n.addEventListener('click', function () { done(b[1]); });
+        row.appendChild(n);
+      });
+      box.appendChild(row);
+    });
+    if (pick === 'copy') {
+      try { await navigator.clipboard.writeText(doc.shareUrl); toast('✓ Link copied', 'success'); } catch (_) { toast('Could not copy. Press and hold the link to copy it.', 'error'); }
+    } else if (pick === 'off') {
+      if (window.NBDRole && !window.NBDRole.guard()) return;
+      try {
+        await callFn('createReportShareToken', { leadId: window._customerId, documentId: doc.id, off: true });
+        toast('Link turned off. Anyone who opens it is told so.', 'success');
+      } catch (e) { toast('The link is still on: ' + ((e && e.message) || 'check your signal and try again'), 'error'); return; }
+      await window.NBDCustomerDocs.refresh();
+    }
+  }
+
+  /**
    * Mint (or reuse) the no-login view link for a filed photo report.
    *
    * Until now a photo report could only be downloaded and attached to an email.
@@ -134,10 +181,13 @@
    */
   async function shareLeadDocument(docId, btn) {
     if (!docId || !window._customerId) return;
+    var gallery = !!(window.NBDFlags && window.NBDFlags.enabled('photoReportBuilder'));
+    var doc = (window._customerDocs || []).filter(function (d) { return d.id === docId; })[0];
+    if (gallery && doc && doc.shareUrl && doc.shareEnds > Date.now()) return sharedLink(doc);
     var label = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Linking…'; }
     try {
-      var data = await window.NBDCustomerDocs.call('createReportShareToken', { leadId: window._customerId, documentId: docId });
+      var data = await window.NBDCustomerDocs.call('createReportShareToken', Object.assign({ leadId: window._customerId, documentId: docId }, gallery ? { gallery: true } : null));
       if (!data.shareUrl) throw new Error('No link was returned');
 
       var copied = false;
@@ -149,8 +199,9 @@
       } catch (_) { /* clipboard is best-effort; the link is shown either way */ }
 
       if (typeof showToast === 'function') {
-        showToast(copied ? '✓ View link copied — expires in 30 days'
-          : '✓ View link ready: ' + data.shareUrl, 'success');
+        showToast((copied ? '✓ View link copied — expires in 30 days'
+          : '✓ View link ready: ' + data.shareUrl)
+          + (gallery && data.emailed && data.sentTo ? '. It was also emailed to ' + data.sentTo : ''), 'success');
       }
       // Repaint so the button becomes "Copy link" — the row now carries a
       // shareUrl written back by the callable. Twice, for the reason

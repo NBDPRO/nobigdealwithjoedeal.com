@@ -186,7 +186,8 @@ section('Phase 1a: shared estimate preview sheet (mobile-first, both doc shapes)
   const custHtml = read(path.join(ROOT, 'docs/pro/customer.html'));
   assert('dashboard.html loads estimate-preview.js before dashboard-widgets',
     /estimate-preview\.js\?v=\d+"><\/script>\s*<script defer src="js\/dashboard-widgets\.js/.test(dashHtml));
-  assert('customer.html loads estimate-preview.js', /estimate-preview\.js\?v=\d+/.test(custHtml));
+  assert('customer.html leaves estimate-preview.js to the first tap on an estimate (2026-12-31)',
+    !/<script[^>]*estimate-preview\.js/.test(custHtml) && /ScriptLoader\.load\('js\/estimate-preview\.js\?v=\d+'\)/.test(cust));
 }
 
 section('Phase 1b: V2 builder mobile step navigation + always-visible total');
@@ -216,11 +217,14 @@ section('Phase 1b: V2 builder mobile step navigation + always-visible total');
   // The bar's total mirrors the grand total in BOTH renderScope branches
   // (empty state + priced), so it never shows a stale number. Since the
   // review of #1763 (2026-09-25) both print through _fmtTotal — cents when
-  // the total has them (upgrade tax) — and must stay the SAME formatter.
+  // the total has them (upgrade tax) — and must stay the SAME formatter. Since
+  // 2026-12-29 (J-099) both print one string, made once: that total, or a dash
+  // while the company's saved roof rates have not loaded.
   assert('live total mirrored into the step bar (both branches)',
     /mT0\.textContent = '\$0'/.test(src)
-    && /totalEl\.textContent = _fmtTotal\(estimate\.total\)/.test(src)
-    && /mT\.textContent = _fmtTotal\(estimate\.total\)/.test(src));
+    && /const totalText = ratesOff \? '—' : _fmtTotal\(\(rateStop \? replay : estimate\)\.total\);/.test(src)
+    && /totalEl\.textContent = totalText;/.test(src)
+    && /mT\.textContent = totalText;/.test(src));
   // Reopen lands on Review (look-at-it step); fresh estimates on Setup.
   assert('open() starts at Review for reopen, Setup for fresh',
     /setMobileStep\(opts\.estimateId \? 3 : 1\)/.test(src));
@@ -358,8 +362,7 @@ section('Photo embeds: selected photos ride the estimate everywhere');
   // client renders them above the total.
   const portal = read(path.join(FUNCTIONS, 'portal.js'));
   assert('getEstimateForView whitelist passes photos URL-only',
-    /photos:\s*await swapEstimatePhotos\(est\.photos,/.test(portal)
-    && /return list\.map\(\(p\) => \(\{ url: byId\.get\(p\.id\) \|\| p\.url \}\)\);/.test(read(path.join(ROOT, 'functions/customer-photo-url.js'))));
+    /photos:\s*await PF\.estimatePhotos\(db, token, tok, tokLead \|\| \{\}, estSnap\.id, est\.photos\)/.test(portal));   // each one is /portal-file/…; portal-files-2026-12-30.test.js
   const view = read(path.join(PRO_JS, 'estimate-view.js'));
   assert('shared view renders the Your Property photo grid',
     /Your Property/.test(view) && /est\.photos\.forEach/.test(view));
@@ -412,14 +415,15 @@ section('Team visibility: estimates readable by company_admin/manager (rules + c
 {
   const rules = read(path.join(ROOT, 'firestore.rules'));
   const estBlock = rules.slice(rules.indexOf('match /estimates/'),
-                              rules.indexOf('match /estimates/') + 2400);
+                              rules.indexOf('match /estimates/') + 2900);
   // Rule: every company reader (admin/manager/viewer) reads the tenant's estimates.
   assert('estimates rule grants isCompanyReader a company-scoped read',
     /allow read:[\s\S]{0,240}isCompanyReader\(\)[\s\S]{0,160}resource\.data\.companyId == myCompanyId\(\)/.test(estBlock));
   // Delete stays owner-only (not widened with read).
   // 2026-09-25 (Jo's decision B): and the owner must not be a viewer.
   assert('estimates delete stays owner-only (and never a viewer)',
-    /allow delete:\s*if \(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\);/.test(estBlock));
+    // 2026-12-29: and not while its finished job is locked (recordUnlocked).
+    /allow delete:\s*if \(\(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\)\) && recordUnlocked\(\);/.test(estBlock));
   // Create pins companyId to the caller's tenant (no cross-tenant injection).
   assert('estimates create pins companyId to the caller tenant',
     /allow create:[\s\S]{0,240}request\.resource\.data\.companyId == request\.auth\.token\.get\(\s*['"]companyId['"]/.test(estBlock));
@@ -506,7 +510,7 @@ section('F9: Feature flags');
     /feature_flags.*_default[\s\S]{0,400}window\._user\.uid/.test(cli));
   const rules = read(path.join(ROOT, 'firestore.rules'));
   assert('_default readable by authed users',
-    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if isAuth\(\)/.test(rules));
+    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if notCrew\(\) && isAuth\(\)/.test(rules));
   assert('platform admin is the only writer',
     /match \/feature_flags\/_default[\s\S]{0,300}allow write: if isAdmin\(\)/.test(rules));
 }
@@ -678,7 +682,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
 
   // ── Documents print the note. ──
   assert('insurance scope rows print the rep note (escaped, distinct from catalog reason)',
-    /line\.repNote/.test(fin) && /escapeHtml\(line\.repNote\)/.test(fin));
+    /let noteText = String\(line\.repNote \|\| ''\);/.test(fin) && /escapeHtml\(noteText\)/.test(fin));
   assert('retail bullets carry the note as an italic sub-line',
     /note: l\.repNote \|\| ''/.test(fin) && /escapeHtml\(b\.note\)/.test(fin));
 }

@@ -389,6 +389,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
   section('2. flag OFF: the five documents are byte-identical (goldens recorded from origin/main)');
   // 2026-12-25: warranty_certificate.* re-recorded for Joe's certificate line; only the "NBD Pledge:" line changed.
   // 2026-12-26: re-recorded again: "registered with GAF" now reads "subject to registration with GAF" (Lincoln).
+  // 2026-12-29: supplement_request, inspectionInsurance and lien_waiver re-recorded: only the footer changed (it names the LLC).
   const GOLD2 = JSON.parse(src('tests/fixtures/paper-cert-signers-golden.json'));
   const SIGN2 = [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Authorized NBD Representative', required: true }];
   const Q51 = ['supplement_request', 'inspectionInsurance', 'warranty_certificate', 'before_after_report', 'lien_waiver'];
@@ -443,7 +444,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
       const t = auth(h, 'release');
       ok('inspectionInsurance: the release paragraph prints', !!t && t.length > 30, String(t));
       ok('inspectionInsurance: no coverage, claim-outcome or payment language', !!t && !/coverage|covered|approv|guarantee|payment|settle|owed|entitled|claim/i.test(t), t);
-      ok('inspectionInsurance: the assessor certification line is kept', /Damage Assessor/.test(h)); }
+      ok('inspectionInsurance: the contractor statement prints', /Contractor Statement/.test(h) && !/I certify/.test(h) && !/Assessor/.test(h)); }
     { const h = q51Html(on, 'inspectionInsurance', null);
       ok('inspectionInsurance with no seeded signers prints the release and a static line', !!auth(h, 'release') && /Homeowner release/.test(h)); }
     // warranty certificate

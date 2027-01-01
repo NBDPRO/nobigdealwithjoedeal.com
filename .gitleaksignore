@@ -1,5 +1,11 @@
+# False positive: a localStorage name in reports-page.js, not a credential (renamed in the next commit)
+52624c00729c277c266c6cdb24d03180293bb82c:docs/pro/js/reports-page.js:generic-api-key:19
 # False positive: a localStorage name in lead-source-fixer.js, not a credential (renamed in the next commit)
 da7bca5df67cfa1eb697aec1a8d645e51720fb20:docs/pro/js/lead-source-fixer.js:generic-api-key:513
+# False positive: the names of two downspout price fields in gutter-sub-plus.js, not credentials (renamed in a later commit)
+98c76621ea4d6ed988310b63c4b12e555366e0c7:docs/pro/js/gutter-sub-plus.js:generic-api-key:29
 # False positive: the Quick Quote prefill's sessionStorage name, not a credential (renamed in the next commit)
 c4f14f170ecdaefe11f9953a8a6ac6442907e3bb:docs/pro/js/quick-quote.js:generic-api-key:498
 c4f14f170ecdaefe11f9953a8a6ac6442907e3bb:docs/pro/js/job-templates-ui.js:generic-api-key:3294
+# False positive: a localStorage name in stage-outbox.js, not a credential (renamed in the next commit)
+333f0692664568f3f8ef1c2fce97016bcda9e2eb:docs/pro/js/stage-outbox.js:generic-api-key:38

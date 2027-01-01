@@ -690,7 +690,9 @@
   // the eaves and in the valleys, so new quotes stop charging for it there. The 6 in
   // the two share along each edge stays (iceUnderSq). NBD's own rule: another company
   // on the CRM says how its crews work.
-  const QTY_RULES = 5;
+  // Version 6 (Joe, 2026-12-28) counts what 5 does. An Economy quote made from here on says ice &
+  // water goes at the eaves and in the valleys only, which is what it prices (estimate-finalization.js).
+  const QTY_RULES = 6;
   // The rules a saved estimate was counted by; anything else reads today's.
   function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
   // Square feet of membrane at one opening, as laid, from the makers' sheets:
@@ -1099,7 +1101,7 @@
       fixedRetail:    (item.fixedRetail != null && item.fixedRetail !== '' && Number.isFinite(Number(item.fixedRetail)) && Number(item.fixedRetail) >= 0)
         ? Number(item.fixedRetail) : null,
       tags:           item.tags || []
-    }, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
+    }, item.inRepair ? { inRepair: item.inRepair } : {}, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
   }
 
   // ═════════════════════════════════════════════════════════
@@ -1314,7 +1316,11 @@
 
     // Round UP to the next step, in cents (Joe, 2026-12-20): nearest-step
     // rounding quoted $775 on a $780.12 subtotal. An exact multiple stays.
-    const roundToCents = Math.round(roundTo * 100) || 2500;
+    // A full gutter job at the company's all-in prices (gutter-sub-plus.js) is the sum of
+    // its lines, to the cent, while nothing but gutter work is priced beside it (Lincoln, 2026-12-30).
+    const onlyGutterJob = resolved.some(l => /^JT GUTTER-JOB/.test(l.code || ''))
+      && resolved.every(l => /^(JT GUTTER-(JOB|MIN)|GTR |DSP |RFG GAPR)/.test(l.code || '') || !(Number(l.retailTotal) > 0));
+    const roundToCents = onlyGutterJob ? 1 : Math.round(roundTo * 100) || 2500;
     let total = (Math.ceil((subtotalCents + taxCents) / roundToCents) * roundToCents) / 100;
 
     let minJobApplied = false;
@@ -1368,6 +1374,7 @@
     // an estimate that did not ask for either keeps exactly today's shape.
     ohpInPrices ? { ohpInPrices: true, ohpInPricesAmount: ohpInPricesAmount } : {},
     noSalesTax ? { noSalesTax: true } : {},
+    onlyGutterJob ? { roundTo: 0.01 } : {},
     // Every height / pitch line loaded, on the estimate or not (a saved
     // estimate keeps the list; one inside a roof package price is not billed).
     autoCodes.length ? { autoCodes: autoCodes } : {});

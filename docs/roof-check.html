@@ -461,7 +461,7 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
       <button class="rc-btn-retry" id="rc-retry" data-action="retry" hidden>Try the lookup again</button>
       <div class="rc-softbox">
         <div class="rc-lead">Want Joe's take on your roof?</div>
-        <div class="rc-sub">Three quick questions, then he tells you straight whether it's worth a free inspection.</div>
+        <div class="rc-sub">Three quick questions, then he tells you straight whether it's worth a Free Roof Check.</div>
         <div class="rc-btns"><button class="rc-next" data-step="3">Get Joe's take →</button></div>
         <p class="rc-soft">Rather just have Joe look? <a href="/roof-health-report">Free Roof Check</a> or call <a href="tel:+18594207382">(859) 420-7382</a>.</p>
       </div>
@@ -509,7 +509,7 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
       <label class="rc-label" for="rc-email">Email <span class="rc-opt">(optional, for a copy of your storm report)</span></label>
       <input type="email" class="rc-input" id="rc-email" aria-label="Email (optional)" placeholder="you@email.com" autocomplete="email" inputmode="email" maxlength="200">
       <div id="rc-intake"></div>
-      <label class="rc-consent"><input type="checkbox" id="rc-consent"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my request, including my results, appointment confirmations and reminders, estimate and project updates, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>
+      <label class="rc-consent"><input type="checkbox" id="rc-consent" data-consent-version="tcpa-v4-2026-12-29"><span>I agree to receive text messages and calls from No Big Deal Home Solutions (No Big Deal Solutions LLC) at the number above about my request, including my results, appointment confirmations and reminders, estimate and project updates, an automated text if we miss a call from that number, and replies to my questions. Message frequency varies. Message &amp; data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. <a href="/privacy#sms-terms">Privacy Policy</a> &middot; <a href="/terms">Terms</a></span></label>
       <div class="rc-err" id="rc-contact-err" role="alert"></div>
       <p class="nbd-trust-line"><span aria-hidden="true">&#9733;</span> <span data-nbd-gr-rating-wrap hidden><span data-nbd-gr-rating></span> on Google</span><span data-nbd-gr-rating-fallback>Real Google reviews</span> &middot; Fully insured &middot; Joe on every roof</p>
       <div class="rc-btns"><button class="rc-back" data-step="3">← Back</button><button class="rc-next" id="rc-submit" data-action="submit">See Joe's take →</button></div>
@@ -530,8 +530,8 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
       <div class="rc-result-data" id="rc-result-data" style="display:none"></div>
       <div class="rc-result-detail" id="rc-result-detail"></div>
       <div class="rc-take"><b>Quick note</b><span class="rc-take-ai">AI-drafted from your answers. Joe hasn&#8217;t seen your roof yet.</span><span id="rc-result-take"></span></div>
-      <a class="rc-cta rc-cta-primary" id="rc-book" href="https://cal.com/nobigdeal/roof-inspection" target="_blank" rel="noopener">Book my free inspection (opens in a new tab) →</a>
-      <p class="rc-book-note">The inspection is free, with no deposit to look at your roof. Joe gets on it himself, it takes 45 minutes to an hour, and he shows or texts you the photos. Being home is preferred so he can check the attic, but it&rsquo;s not required. Cal.com emails your confirmation with a link to reschedule.</p>
+      <a class="rc-cta rc-cta-primary" id="rc-book" href="https://cal.com/nobigdeal/roof-inspection" target="_blank" rel="noopener">Book my Free Roof Check (opens in a new tab) →</a>
+      <p class="rc-book-note">The Roof Check is free, with no deposit to look at your roof. Joe gets on it himself, it takes 45 minutes to an hour, and he shows or texts you the photos. Being home is preferred so he can check the attic, but it&rsquo;s not required. Cal.com emails your confirmation with a link to reschedule.</p>
       <a class="rc-cta rc-cta-phone" href="tel:+18594207382">Or call Joe now — (859) 420-7382</a>
       <!-- "Before we meet" videos (2026-12-17): hidden until a playlist link is set in
            /assets/data/homeowner-videos.json; filled by homeowner-videos.js (link out, no embed). -->
@@ -564,7 +564,7 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
         </div>
         <div class="rc-cta-row"><button class="rc-ghost" data-action="print">Save as PDF</button><button class="rc-ghost" data-action="restart">Check another address</button></div>
       </div>
-      <p class="rc-guide">Thinking about a claim? Read my free <a href="/guides/kentucky-ohio-storm-claim-guide">Kentucky &amp; Ohio storm-claim guide</a>: how claims and adjuster visits work, and your rights when you sign.</p>
+      <p class="rc-guide">Had a storm? Read my free <a href="/guides/kentucky-ohio-storm-claim-guide">Kentucky &amp; Ohio storm damage guide</a>: how to stay safe, how I document damage, and your rights when you sign.</p>
       <div class="rc-disc">Storm data from NOAA/NWS public reports. This is a free guide, not an insurance determination. Whether a claim is approved is up to your insurer; I document the damage.</div>
     </div>
   </div>
@@ -686,7 +686,7 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
 <script defer src="/assets/js/public-lead-submit.js"></script>
 <script defer src="/assets/js/intake-extras.js?v=6"></script>
 <script defer src="/pro/js/storm-time.js?v=1"></script>
-<script defer src="/assets/js/roof-check.js?v=6"></script>
+<script defer src="/assets/js/roof-check.js?v=7"></script>
 <script defer src="/assets/js/homeowner-videos.js"></script>
 <!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->
 <!-- nbd:partial mobile-cta book_href="/roof-health-report" -->

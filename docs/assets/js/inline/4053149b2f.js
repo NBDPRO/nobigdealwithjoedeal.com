@@ -128,21 +128,18 @@ const PRICING = {
     wood:         { good: [7, 10],    better: [10, 13],   best: [13, 17] }
   },
   sidingRepair: [400, 3500],
-  // Gutters $/linear ft installed, old gutters taken off. Published range
-  // (2026-12-29): the low end a one-story house, the high end a two-story one.
-  // The form never asks for a gutter type, so both names carry one range. Joe's
-  // own prices live in the company's settings in NBD Pro and stay out of here.
-  gutters: {
-    aluminum: [17, 23],
-    seamless: [17, 23]
-  },
+  // Gutter replacement, installed, old gutters taken off: whole-job totals by home
+  // size (2026-12-29). The low end a one-story house, the high end a two-story one.
+  // Totals only: no rate and no length belongs in this public file (Joe, Dec 29).
+  // His own prices live in the company's settings in NBD Pro.
+  gutters: { small: [2200, 3000], typical: [3400, 4600], large: [5100, 6900] },
   // Storm damage: NO dollar range (2026-10-14, Jo). A deductible range was
   // an invented number, and what an insurance claim pays is between the
   // homeowner and their insurer. Storm selections show STORM_NOTE instead.
 };
 // The one storm-damage line, shown wherever another service shows a range.
 const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free roof check and I\'ll document the damage.';
-const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
+const STORM_PRICE_HTML = 'Free Roof Check <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
 // A roof replacement under 20 squares is at least this much, before tax: the same figure the
@@ -151,8 +148,6 @@ const ROOF_MINIMUM = 6000;
 const SIZE_SQUARES = { small: 14, typical: 20, large: 30, not_sure: 20 };
 // Approximate exterior wall sqft for siding (single-story * perimeter * ~9ft)
 const SIZE_WALL_SQFT = { small: 1100, typical: 1700, large: 2700, not_sure: 1700 };
-// Approximate gutter linear feet
-const SIZE_GUTTER_LF = { small: 130, typical: 200, large: 300, not_sure: 200 };
 // Human label
 const SIZE_LABEL = { small: 'Small (~1,200 sq ft)', typical: 'Typical (~2,000 sq ft)', large: 'Large (~3,000 sq ft)', not_sure: 'Joe will measure' };
 // Service display labels — shared by ballpark factors, results, and email summary
@@ -805,9 +800,8 @@ function priceRangeForFunnel(size) {
     return { min: PRICING.sidingRepair[0], max: PRICING.sidingRepair[1] };
   }
   if (s === 'gutter-replacement') {
-    var lf = SIZE_GUTTER_LF[size] || 200;
-    var g = PRICING.gutters[mat] || PRICING.gutters.seamless;
-    return { min: roundTo25(g[0] * lf), max: roundTo25(g[1] * lf) };
+    var g = PRICING.gutters[size] || PRICING.gutters.typical;
+    return { min: g[0], max: g[1] };
   }
   // Default (service not picked): the Preferred ("better") asphalt range above
   // on a typical 20–25 square home, to the nearest $100: the same headline the
@@ -967,6 +961,9 @@ async function verifyOTPCode() {
 var _otpSkipBusy = false;
 var _otpSkipDone = false;
 
+// Which consent wording this copy of the page showed (functions/tcpa-consent.js consentVersionShown).
+function _consentShown() { return document.getElementById('tcpaConsent').getAttribute('data-consent-version') || ''; }
+
 async function skipOtpAndRequestCall(btn) {
   if (_otpSkipBusy || _otpSkipDone || _otpVerified) return;
 
@@ -1023,6 +1020,7 @@ async function skipOtpAndRequestCall(btn) {
     // optional (2026-10-15), so false is a normal value here: the lead is
     // saved and Joe is alerted, and the server sends no automatic text.
     tcpaConsent: consent === true,
+    tcpaConsentShown: _consentShown(),
     requestType: 'otp_skipped_call_request'
   };
 
@@ -1240,7 +1238,8 @@ function _step1Fields() {
     lon: funnelData.lon,
     firstName: document.getElementById('firstName').value.trim(),
     phone: document.getElementById('phoneNumber').value.trim(),
-    tcpaConsent: document.getElementById('tcpaConsent').checked === true
+    tcpaConsent: document.getElementById('tcpaConsent').checked === true,
+    tcpaConsentShown: _consentShown()
   };
 }
 function _saveStartedLead() {
@@ -1371,6 +1370,7 @@ async function submitAndGetEstimate() {
     // false: stored explicitly either way so the record is audit-ready and the
     // SMS-ack trigger texts only a lead that ticked it.
     tcpaConsent: document.getElementById('tcpaConsent').checked === true,
+    tcpaConsentShown: _consentShown(),
     ballpark: funnelData.ballpark,
     // Ask for the one-time grant the thank-you screen's optional questions
     // (and photos) are saved with — see saveFollowUp.

@@ -195,6 +195,10 @@
     } catch (_) {}
   };
 
+  // Settings > Profile draws on the same pad (saved-signature.js). That page is not a document: no blocks to wire up and no
+  // messages to answer, so nothing below runs there.
+  if (window.NBDSigPadOnly) { window.NBDSignaturePad = NBDSignaturePad; return; }
+
   // Produce a clean PNG with a white background (PDFs and emails
   // render with white bg even if the canvas is transparent).
   NBDSignaturePad.prototype.toPNG = function () {

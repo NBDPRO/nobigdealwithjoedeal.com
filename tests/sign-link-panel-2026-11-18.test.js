@@ -66,7 +66,9 @@ const mint = async (db, data, mod) => {
   catch (e) { return { e, db, t0 }; }
 };
 const tokens = (db) => db._all('doc_sign_tokens');
+// 30 days to the end of the day (esign-logic.js linkEnd; Joe, 2026-12-28).
 const DAY = 86400000;
+const lasts30 = (r) => !!r.v && r.v.expiresAt === ESL.linkEnd({ nowMs: r.t0 }).ms && r.v.expiresAt > r.t0 + 29 * DAY;
 
 (async () => {
   // ═══════════════════════════════════════════════════════
@@ -107,17 +109,15 @@ const DAY = 86400000;
     r = await mint(world(null), { signerEmail: 'dana@example.test' }, null);
     ok('FLAG OFF, no email on the record: refused as before', !!r.e && r.e.code === 'failed-precondition');
     r = await mint(world(null, { lead: { email: 'dana@example.test' } }), { signerEmail: 'dana@example.test' });
-    ok('FLAG OFF: the email path emails and mints exactly as before, 7-day link', !!r.v && r.v.emailed === true && Math.abs(r.v.expiresAt - (r.t0 + 7 * DAY)) < 60000, r.e && r.e.message);
+    ok('FLAG OFF: the email path emails and mints, a 30-day link', !!r.v && r.v.emailed === true && lasts30(r), r.e && r.e.message);
 
     // expiry
     r = await mint(world({ [FLAG]: true }), { sendEmail: false });
-    ok('flag on: a contract link lasts 30 days, as long as the estimate behind it (Joe, 2026-12-28)', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 30 * DAY)) < 60000 && Math.abs((tokens(r.db)[0] || {}).expiresAt.toMillis() - (r.t0 + 30 * DAY)) < 60000);
+    ok('flag on: a contract link lasts 30 days, as long as the estimate behind it (Joe, 2026-12-28)', lasts30(r) && tokens(r.db)[0].expiresAt.toMillis() === r.v.expiresAt);
     r = await mint(world({ [FLAG]: true }, { type: 'certificate_of_completion' }), { sendEmail: false });
-    ok('flag on: any other document keeps 14 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 14 * DAY)) < 60000, r.e && r.e.message);
+    ok('flag on: so does any other document', lasts30(r), r.e && r.e.message);
     r = await mint(world({ [FLAG]: true }, { lead: { email: 'dana@example.test' } }), { signerEmail: 'dana@example.test' });
-    ok('flag on, emailed: also 30 days', !!r.v && Math.abs(r.v.expiresAt - (r.t0 + 30 * DAY)) < 60000);
-    r = await mint(world({ docClauseSetV1: true, docEvidenceFoundation: true, docAtticAckV1: true }), { signerEmail: 'x@y.test' });
-    ok('other flags on, this one off: still 7 days (the expiry follows this flag only)', !(r.v && r.v.expiresAt > r.t0 + 8 * DAY));
+    ok('flag on, emailed: also 30 days', lasts30(r));
   }
 
   // ─── every gate still runs
@@ -135,7 +135,7 @@ const DAY = 86400000;
     // Security review 2026-11-18, item 1: only the link-only request reads the flag strictly; every other caller reads it loosely (a failed read = off).
     const failFirstDefault = (db) => { const o = db.doc; let n = 0; db.doc = (p) => (p === 'feature_flags/_default' && ++n === 1 ? { get: async () => { throw new Error('blip'); } } : o(p)); };
     r = await mint(world(null, { lead: { email: 'dana@example.test' } }), { signerEmail: 'dana@example.test' }, failFirstDefault);
-    ok('FLAG OFF, normal email mint, the sign-panel flag read fails once: proceeds exactly as on main (emailed, 7 days), no new refusal', !!r.v && r.v.emailed === true && Math.abs(r.v.expiresAt - (r.t0 + 7 * DAY)) < 60000 && r.v.supersededOld === undefined, r.e && r.e.code);
+    ok('FLAG OFF, normal email mint, the sign-panel flag read fails once: proceeds exactly as on main (emailed), no new refusal', lasts30(r) && r.v.emailed === true && r.v.supersededOld === undefined, r.e && r.e.code);
     r = await mint(world({ [FLAG]: true }), { sendEmail: false }, failFirstDefault);
     ok('link-only request with the same failed flag read: retryable unavailable, nothing minted (strict stays for sendEmail:false)', !!r.e && r.e.code === 'unavailable' && tokens(r.db).length === 0, r.e && r.e.code);
     r = await mint(world({ [FLAG]: true }, { lead: { userId: 'OTHER' } }), { sendEmail: false });
@@ -145,7 +145,7 @@ const DAY = 86400000;
     ok('the rate limits (per-minute and daily) run before the flag branch and are unchanged', at("callableRateLimit(request, 'createSignRequest', 20, 60_000)") !== -1 && at("callableRateLimit(request, 'signLinkEmailDaily'") !== -1
       && at("callableRateLimit(request, 'signLinkEmailDaily'") < at('const emailShapeOk'));
     ok('the email block is skipped by a flag, not removed (the email path is the old code)', rx(/if \(!noEmailMint\)/, rs) && rx(/Resend\(RESEND_API_KEY\.value\(\)\)/, rs));
-    ok('the email copy states the real expiry (7 stays 7, 1 is "1 day")', rx(/expires in \$\{ttlDays\} day\$\{ttlDays === 1 \? '' : 's'\}/, rs) && !rx(/expires in 7 days/, rs));
+    ok('the email copy names the day the link really ends', rx(/This secure link ends on \$\{escHtml\(ESL\.linkDayLabel\(expiresAt\.toMillis\(\), quoteZone\)\)\}/, rs) && !rx(/expires in \d+ days/, rs));
   }
 
   // ─── security review 2026-11-18, item 3: a bearer link records HOW it was delivered
@@ -200,10 +200,10 @@ const DAY = 86400000;
     ok('any document type, flag on: making a new link retires the old link of the SAME document', ts2.length === 2 && ts2.filter((t) => t.status === 'pending').length === 1 && ts2.some((t) => t.status === 'superseded'), JSON.stringify(ts2.map((t) => t.status)));
     ok('the answer says the old link was retired (the panel tells the rep so)', !!b.v && b.v.supersededOld === true);
     {
-      // B: the CONTRACT retire query fails alone (the 2nd collection read of the mint; the 1st is the sequence read, the 3rd the same-document retire)
+      // B: the CONTRACT retire query fails alone (the 3rd collection read of the mint: 1st what is already signed, 2nd the sequence, 4th the same-document retire)
       const bdb = world({ [FLAG]: true });
       const oc2 = bdb.collection; let calls = 0;
-      bdb.collection = (n) => { if (n === 'doc_sign_tokens' && ++calls === 2) return { where: () => ({ where: () => ({ get: async () => { throw new Error('contract query down'); } }) }) }; return oc2(n); };
+      bdb.collection = (n) => { if (n === 'doc_sign_tokens' && ++calls === 3) return { where: () => ({ where: () => ({ get: async () => { throw new Error('contract query down'); } }) }) }; return oc2(n); };
       const br = await mint(bdb, { sendEmail: false });
       ok('B: the contract retire query fails: the link is minted, the answer says supersededOld null + supersedeError (flag on)', !!br.v && !!br.v.signLink && br.v.supersededOld === null && br.v.supersedeError === true, JSON.stringify(br.v) + (br.e && br.e.message));
     }

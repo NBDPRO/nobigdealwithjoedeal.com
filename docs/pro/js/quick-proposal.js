@@ -57,12 +57,16 @@
     var c = p && p.leafblaster_pro_micromesh;
     return c && Number(c.cents) > 0 ? Number(c.cents) / 100 : 0;
   }
+  // The all-in gutter prices, while their switch is on and this is not an insurance job.
+  function subPlus() { var G = window.NBDGutterSubPlus; return G && G.on() && S && S.pay !== 'insurance' ? G : null; }
+  L.useSubPlus(subPlus);
   function paperFor(ids) {
     var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf'),
       downspoutEach: gutterPerFoot('downspoutEach'), guardPerFoot: guardPerFoot() });
     if (!sel.picks.length) return null;
     var work = L.workOf(sel.picks.map(function (p) { return tpl(p.id); }));
-    var p = window.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
+    var G = subPlus(), price = function (o) { return G && sel.gutters ? G.withPicks(sel.gutters, function () { return window.JobTemplatesUI.quickPaper(o); }) : window.JobTemplatesUI.quickPaper(o); };
+    var p = price({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
       jobMode: S.pay === 'insurance' ? 'insurance' : 'cash', leadId: S.cust.id || null, address: S.cust.address, permit: S.permit,
       minJobCharge: work.repairOnly ? Number(shopSettings().minRepairCharge) || 0 : 0 });
     return p ? { paper: p, sel: sel, work: work } : null;
@@ -126,7 +130,7 @@
     if (!qs.length) return '';
     return '<div class="qp-qs">' + qs.map(function (q) {
       return '<div class="qp-q"><span>' + esc(q.label) + '</span>' + chips('ans|' + esc(id) + '|' + q.k, q.options, a.typed && q.unit ? '' : a[q.k]) +
-        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + q.unit + '"> ' + q.unit + '</label>' : '') + '</div>';
+        (q.unit ? '<label class="qp-note">Or type it <input class="qp-in" inputmode="numeric" data-qp-num="' + esc(id) + '|' + q.k + '" value="' + (a.typed ? esc(a[q.k]) : '') + '" aria-label="' + esc(q.label) + ', ' + (q.typedAs || q.unit) + '"> ' + (q.typedAs || q.unit) + '</label>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function rowHtml(id) {
@@ -260,13 +264,14 @@
     return Object.assign({}, l, { name: S.cust.name, firstName: '', lastName: '', address: S.cust.address, email: S.cust.email, phone: S.cust.phone }, S.pay === 'insurance' ? { jobType: 'insurance' } : {});
   }
   function buildModel() {
-    var key = tenantKey(), lead = leadNow(), ky = false;
-    try { ky = !!window.NBDJurisdiction.classifyLead(lead, {}).kyInsurance; } catch (e) { ky = false; }
+    // Their other jobs count too. With no signal the answer to "How are they paying?"
+    // decides, and the server reads the jobs again before anything is emailed.
+    var N = window.NBDJobs, key = tenantKey(), lead = leadNow(), kind = QQ.customerKind(lead, S.jobs || [], window.NBDJurisdiction, N && N.isOpen);
     var profile = window._companyProfile || null;
     if (profile && typeof window._brand === 'function') profile = Object.assign({}, profile, { brand: window._brand() });
     var brand = QQ.brandFor(key, profile), nbd = !key || key === QQ.NBD_OWNER_UID;
     if (nbd && window.NBD_LOGO_DATA_URI) brand.logo = window.NBD_LOGO_DATA_URI;
-    var o = { lines: S.quote.q.lines, intro: S.quote.q.intro, paper: S.quote.q.paper, lead: lead, kyInsurance: ky, brand: brand,
+    var o = { lines: S.quote.q.lines, intro: S.quote.q.intro, paper: S.quote.q.paper, lead: lead, kyInsurance: kind.ky, insurance: kind.insurance, brand: brand,
       company: QQ.companyFor(key, profile), number: QQ.quoteNumber('', QQ.defaultDates().quoteDate, S.estId) };
     if (!nbd) {
       var TR = window.NBDTenantRules;
@@ -318,6 +323,7 @@
     var q = t && L.quoteFrom(t.paper, t.sel.words, QQ, t.sel.estimated, alone);
     if (permitOpen(t)) { S.step = 'jobs'; paint(); return; }
     if (!q) { S.err = 'This one could not be priced. Check the jobs you ticked.'; paintCustomerFoot(); return; }
+    if (t.paper.ratesOff) { if (window._ensureCompanyProfile) window._ensureCompanyProfile(); S.err = t.paper.ratesOff; paintCustomerFoot(); return; }
     if (S.cust.email.trim() && !okEmail(S.cust.email)) { S.err = 'Check the email address.'; paintCustomerFoot(); return; }
     // Under the company's crew-cost floor: only an owner or admin may go on. They saw it in floorLine.
     if (t.paper.belowFloor) {
@@ -326,6 +332,9 @@
     }
     if (!S.estId) S.estId = window.doc(window.collection(window.db, 'estimates')).id;
     S.quote = { q: q, work: t.work, ids: t.sel.picks.map(function (p) { return p.id; }) };
+    var s = S;
+    s.jobs = s.cust.id ? await Promise.race([QQ.readJobs(window, s.cust.id), new Promise(function (r) { setTimeout(r, 4000, null); })]) : [];
+    if (S !== s) return;
     S.model = buildModel();
     var hits = QQ.scanForbidden(QQ.customerText(S.model));
     if (hits.length || !S.model.paper) {
@@ -334,6 +343,8 @@
     }
     S.html = QQ.renderHtml(S.model);
     S.step = 'paper';
+    // The customer reads this screen, so not the rep's own line, which stays in Quick Quote (Lincoln, 2026-12-31).
+    if (S.model.terms.kind === 'unclear') S.err = 'Payment terms will be added once we confirm the property address.';
     if (!S.shownAt) S.shownAt = Date.now();
     paint();
     prepare();
@@ -381,6 +392,7 @@
       rec.createdAt = window.serverTimestamp();
       how = await settle(window.setDoc(ref, rec));
     }
+    if (window.NBDEstimateRecord && !s.saved) window.NBDEstimateRecord.afterSave({ id: s.estId, prev: null, next: rec });
     s.saved = QQ.moneyKey(rec);
     if (how === 'queued') throw new Error('No signal. The proposal is saved on this phone and can be emailed once you are back online.');
     try { s.quote.ids.forEach(function (id) { window.JobTemplates.markUsed(id); }); } catch (e) { /* only orders the library */ }
@@ -445,8 +457,12 @@
     var lead = (window._leads || []).filter(function (x) { return x && x.id === S.cust.id; })[0] || {};
     var f = P.fieldsFor({ date: d, days: 1 }, lead);
     if (!f.ok) { note.textContent = f.message; return; }
+    var id = S.cust.id;
     try {
-      await settle(window.updateDoc(window.doc(window.db, 'leads', S.cust.id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
+      // The sub on the job has to be insured to its last day (production.js dateRefusal). No check, no save.
+      var no = lead.subId ? await window.NBDProduction.dateRefusal(lead, f.fields) : '';
+      if (no) { note.textContent = no; return; }
+      await settle(window.updateDoc(window.doc(window.db, 'leads', id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
       Object.assign(lead, f.fields);
       note.textContent = 'On the schedule for ' + QQ.longDate(d) + '.';
     } catch (e) { note.textContent = 'The date was not saved. Try again.'; }
@@ -545,7 +561,7 @@
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
     try {
-      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=9')]);
+      await Promise.all([window.ScriptLoader.loadBundle('estimates'), window.ScriptLoader.load('js/quick-quote-logic.js?v=10')]);
       QQ = window.NBDQuickQuote;
       if (!QQ || !window.JobTemplatesUI || typeof window.JobTemplatesUI.quickPaper !== 'function') throw new Error('not loaded');
     } catch (e) {

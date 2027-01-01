@@ -18,6 +18,7 @@ Object.assign(window.__NBD_CALL_REGISTRY, {
   setupContactTab: setupContactTab,             // customer-bootstrap.module.js
   loadCommunicationLog: loadCommunicationLog,   // customer-ai-drafts-panel.js
   logGeneratedDoc: logGeneratedDoc,             // doc-preflight.js
+  redrawPhotos: renderPhotoGrid,                // photo-numbers.js
 });
 
 // ── RoofLink-parity count badges ────────────────────────────────────
@@ -215,6 +216,18 @@ const eventModalHTML = `
 </div>
 `;
 
+// Two-hour arrival windows, the daily limit and the service-area badge (flag serviceAreaAndWindows,
+// 2026-12-29): fetched only with the flag on. Each call below is a no-op until then.
+(function () {
+  function load() {
+    const F = window.NBDFlags, SL = window.ScriptLoader;
+    if (window.NBDArrivalWindow || !(F && F.enabled && F.enabled('serviceAreaAndWindows')) || !(SL && SL.load)) return;
+    ['/pro/css/service-area.css?v=1', '/pro/js/service-area.js?v=1', '/pro/js/arrival-window.js?v=1'].forEach((f) => SL.load(f));
+  }
+  window.addEventListener('nbd:flags-loaded', load);
+  load();
+})();
+
 // Inject task modal on page load
 window.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('taskModal')) {
@@ -276,7 +289,7 @@ function _evWire() {
 // separate event, so the event-only rows step aside while it is ticked.
 function _evScheduleRows() {
   const on = !!document.getElementById('eventIsSchedule').checked;
-  ['eventAssigneeRow', 'eventNotifyRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
+  ['eventAssigneeRow', 'eventNotifyRow', 'eventWindowRow'].forEach((id) => { const r = document.getElementById(id); if (r) r.hidden = on; });
 }
 function _evLoadAssignees() {
   const sel = document.getElementById('eventAssignee');
@@ -305,6 +318,7 @@ window.openEventModal = function() {
   document.getElementById('eventNotes').value = '';
   const z = _evZone();
   document.getElementById('eventTz').textContent = z ? 'Times are ' + z.replace(/_/g, ' ') + ' time' : '';
+  if (window.NBDArrivalWindow) window.NBDArrivalWindow.open();
   _evWire();
   _evScheduleRows();
   _evLoadAssignees();
@@ -362,6 +376,10 @@ window.saveEvent = async function() {
   if (endV && new Date(endV).getTime() <= new Date(when).getTime()) { _taskNotify('The end has to be after the start', 'warning'); return; }
   if (!window._customerId) { _taskNotify('Customer ID not found', 'error'); return; }
   const sEl = document.getElementById('eventIsSchedule');
+  // An adjuster meeting waits for the homeowner's claim date (J-122, crm-stages.js claimHold).
+  const hold = window.NBDClaimGate && /\badjuster\b/i.test(title) && /\b(meet|meeting|mtg|visit|call|walk|appointment)\b/i.test(title)
+    ? window.NBDClaimGate.hold(window._currentLead) : '';
+  if (hold) { _taskNotify(hold, 'warning'); return; }
   _taskBusy('event', true);
   try {
     // NBD-0308 (2026-12-15): "This is the job's schedule" writes the lead's
@@ -370,6 +388,9 @@ window.saveEvent = async function() {
     if (sEl && sEl.checked && window.NBDLeadEvents && typeof window.NBDLeadEvents.scheduleFields === 'function') {
       const sf = window.NBDLeadEvents.scheduleFields(when, endV || null);
       if (!sf) { _taskNotify('Pick a date and time', 'warning'); return; }
+      const PR = window.NBDProduction;   // the sub on the job has to be insured to its last day (2026-12-31)
+      const no = PR && typeof PR.dateRefusal === 'function' ? await PR.dateRefusal(window._currentLead || window._leadDoc, sf) : '';
+      if (no) { _taskNotify(no, 'error'); return; }
       const sync = await _taskSettle(window.updateDoc(window.doc(window.db, 'leads', window._customerId), Object.assign({}, sf, { updatedAt: window.serverTimestamp() })));
       [window._currentLead, window._leadDoc].forEach((o, i, arr) => { if (o && arr.indexOf(o) === i) Object.assign(o, sf); });
       window.closeEventModal();
@@ -387,7 +408,8 @@ window.saveEvent = async function() {
     // Set" books through it too. Inline copy kept only for a stale cache.
     let sync;
     if (window.NBDLeadEvents && typeof window.NBDLeadEvents.add === 'function') {
-      sync = await _taskSettle(window.NBDLeadEvents.add(window._customerId, { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' }));
+      const ev = { title: title, when: when, end: endV || null, assignedTo: assignedTo || null, assignedToName: assignedToName, notify: notify, timeZone: timeZone, notes: notes, source: 'manual' };
+      sync = await _taskSettle(window.NBDArrivalWindow ? window.NBDArrivalWindow.add(window._customerId, ev) : window.NBDLeadEvents.add(window._customerId, ev));
     } else sync = await _taskSettle(window.addDoc(window.collection(window.db, 'leads', window._customerId, 'tasks'), {
       type: 'event',
       leadId: window._customerId,
@@ -554,7 +576,7 @@ window.saveTask = async function() {
       return '<div class="ot-row" data-ot-id="' + _esc(t.id) + '">' +
         (ev ? '' : '<button type="button" class="ot-btn ot-done" data-ot-action="done" aria-label="Mark done: ' + _esc(t.title || t.text || 'task') + '">✓</button>') +
         '<div class="ot-main"><div class="ot-title">' + _esc(t.title || t.text || (ev ? 'Event' : 'Task')) + '</div>' +
-        '<div class="ot-due ot-' + when.kind + '">' + _esc(when.text) + '</div></div>' +
+        '<div class="ot-due ot-' + when.kind + '">' + _esc(when.text) + '</div>' + (ev && window.NBDArrivalWindow ? window.NBDArrivalWindow.rowHtml(t) : '') + '</div>' +
         '<button type="button" class="ot-btn" data-ot-action="move">Reschedule</button>' +
         '<button type="button" class="ot-btn ot-del" data-ot-action="delete">Delete</button>' +
         '</div>';
@@ -622,6 +644,7 @@ window.saveTask = async function() {
     try { input.focus(); if (typeof input.showPicker === 'function') input.showPicker(); } catch (_) { /* picker is a nicety */ }
   }
 
+  document.addEventListener('nbd:arrival-window-ready', () => { if (_leadId) render(_leadId, _rows); });
   document.addEventListener('click', async (e) => {
     const btn = e.target && e.target.closest ? e.target.closest('#' + BLOCK_ID + ' [data-ot-action]') : null;
     if (!btn) return;
@@ -798,7 +821,7 @@ window.copyBookingLink = function() {
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording
   // for any surface that sets _bookingUrl without a kind.
-  const ask = window._bookingAsk || 'set up a free roof inspection';
+  const ask = window._bookingAsk || (window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? 'set up a Free Roof Check' : 'set up a free roof inspection');
   const text = `Hey${name ? ' ' + name : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copyBookingBtn');
@@ -959,7 +982,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -972,6 +995,15 @@ async function _nbdInvoicePipeline(fnName) {
 // is already on this page, resolves immediately if the file is present, and
 // dedupes concurrent calls.
 window.NBDCustomerInvoices = {
+  // Billing stages (flag progressBills, off): progress-bills.js, loaded on the tap.
+  stages: async (id) => {
+    try {
+      await Promise.all([window.ScriptLoader.load('css/progress-bills.css?v=1'), window.ScriptLoader.load('js/progress-bills.js?v=1')]);
+      window.NBDProgressBills.open(id || window._customerId);
+    } catch (e) { showToast('Could not open the billing stages. Reload and try again.', 'error'); }
+  },
+  // The job's ordinary invoice, for the last billing stage of a job with insurance supplements.
+  fromEstimate: async (estimateId) => (await _nbdInvoicePipeline('createInvoiceFromEstimate')).createInvoiceFromEstimate(estimateId),
   // Total, paid, left on one page (job-statement.js, on demand).
   statement: (id) => window.ScriptLoader.load('js/job-statement.js?v=2').then(() => window.NBDJobStatement.open(id)),
   // Record payment (2026-10-03): ONE sheet for money that came in on this
@@ -1077,7 +1109,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1130,7 +1162,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=58');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=59');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1161,6 +1193,8 @@ window.NBDCustomerInvoices = {
 };
 
 // ── Invoices & Payments ─────────────────────────
+// The panel can be drawn before the flags arrive: draw it again when Billing stages is on.
+window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags.enabled('progressBills') && window._customerId && window._customerEstimates) window.loadInvoices(window._customerId); });
 window.loadInvoices = async function(leadId) {
   // #2112's owed rule, copied byte-for-byte from collected-revenue.js
   // (that file is not loaded on this page); pinned by
@@ -1313,7 +1347,9 @@ window.loadInvoices = async function(leadId) {
       + ' data-action="NBDCustomerInvoices.newInvoice" data-arg="' + esc(leadId) + '">+ New invoice</button>';
     const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
       + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>'
-      + '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.statement">Statement</button>';
+      + '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.statement">Statement</button>'
+      + (window.NBDFlags && window.NBDFlags.enabled('progressBills') && (window._userClaims || {}).role !== 'viewer'
+        ? '<button type="button" class="btn btn-ghost" data-action="NBDCustomerInvoices.stages" data-arg="' + esc(leadId) + '">Billing stages</button>' : '');
 
     if (!invoices.length && !externals.length) {
       document.getElementById('invoiceList').innerHTML = newInvBtn + recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
@@ -1593,6 +1629,8 @@ function buildPhotoBadges(photo, esc) {
     badges += '<span class="nbd-photo-badge" style="font-size:9px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb, ' + sc + ' 20%, transparent);color:' + sc + ';text-transform:capitalize;">' + esc(photo.severity) + '</span>';
   }
   if (photo.isAnnotated) badges += '<span class="nbd-photo-badge ct-badge ct-badge-purple">Annotated</span>';
+  // Internal and shared photo numbers (photo-numbers.js, flag photoNumbers) take the Share badge's place.
+  if (window.NBDPhotoNumbers) return badges + window.NBDPhotoNumbers.badges(photo);
   // Homeowner-share badge — clickable. data-action triggers the
   // delegated handler in attachCustomerPhotoStripHandlers /
   // wirePhotoGridDelegate to flip sharedWithHomeowner via
@@ -1618,6 +1656,7 @@ window.toggleHomeownerShare = async function (photoId) {
   var byId = window._photoById;
   var photo = byId && byId.get ? byId.get(photoId) : null;
   if (!photo) return;
+  if (window.NBDPhotoNumbers) return window.NBDPhotoNumbers.share([photoId], !window.NBDPhotoNumbersLogic.isShared(photo));
   var prev = !!photo.sharedWithHomeowner;
   photo.sharedWithHomeowner = !prev;
   if (typeof updatePhotoTile === 'function') updatePhotoTile(photoId);
@@ -1961,6 +2000,7 @@ function renderPhotoGrid() {
   } else if (filter === 'annotated') {
     filtered = photos.filter(function(p){ return p.isAnnotated; });
   }
+  if (window.NBDPhotoNumbers) filtered = window.NBDPhotoNumbers.filter(filtered);
 
   if (filtered.length === 0) {
     document.getElementById('photosByPhase').innerHTML = '<div class="empty"><div class="empty-icon">&#128248;</div>' + (photos.length ? 'No photos match this filter' : 'No photos yet') + '</div>';
@@ -2036,6 +2076,9 @@ function photoDocToView(id, d) {
     tags: d.tags || [],
     isAnnotated: d.isAnnotated || false,
     sharedWithHomeowner: !!d.sharedWithHomeowner,
+    sharedSet: d.sharedSet === true,
+    jobId: d.jobId || '',
+    source: d.source || '',
     homeownerCaption: d.homeownerCaption || '',
     date: d.date,
     uploadedAt: d.uploadedAt
@@ -2431,7 +2474,7 @@ window.showPhotoActions = function(idx, event) {
   card.innerHTML = '<div class="ct-head">' +
     '<div class="ct-row10">' +
     '<img src="' + _thumbUrl + '" alt="" loading="lazy" decoding="async" class="ct-thumb">' +
-    '<div class="ct-title">Edit Photo</div></div>' +
+    '<div class="ct-title">Edit Photo' + (window.NBDPhotoNumbers ? '<div class="pn-m">' + nbdEscFn()(window.NBDPhotoNumbers.label(photo)) + '</div>' : '') + '</div></div>' +
     // The × was a bare 13x26 glyph; 40x40 is a thumb-sized target (2026-09-25).
     '<button data-action="_closePhotoActionPopup" aria-label="Close" class="ct-close">&times;</button></div>' +
     
@@ -2669,7 +2712,7 @@ const DOC_PREREQUISITES = {
   company_intro:        { needs: [], label: 'Company Introduction' },
   referral_card:        { needs: [], label: 'Referral Card' },
   storm_checklist:      { needs: [], label: 'Storm Checklist' },
-  claim_guide:          { needs: [], label: 'Claim Guide' },
+  claim_guide:          { needs: ['claim'], label: 'Claim Guide', msg: 'Only for after the homeowner has submitted a claim. Add the insurance company and claim number.' },
   door_hanger:          { needs: [], label: 'Door Hanger' },
   neighborhood_mailer:  { needs: [], label: 'Neighborhood Mailer' },
   testimonial_sheet:    { needs: [], label: 'Testimonial Sheet' },
@@ -2695,7 +2738,8 @@ function getCustomerDocData() {
   const id = window._customerId;
   const estimates = window._customerEstimates || [];
   const photos = window._allPhotos || [];
-  const est = estimates.length > 0 ? estimates[0] : null;
+  // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js): the next one is used.
+  const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.pickState?.(e)?.open) || null;
   // Job Template estimates (2026-09-25) carry a job-type warranty and no
   // tier; null for every other estimate, which keeps its tier wording.
   const _jw = (window.NBDCustomerEstimateRows?.estimateWarranty?.(est)) || null;

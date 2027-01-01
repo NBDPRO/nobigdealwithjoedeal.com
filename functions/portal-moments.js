@@ -46,7 +46,7 @@ const LINK_MIN_LIFE_MS = 7 * 86_400_000;
 // ALL customer-facing wording. Edit here, nowhere else.
 const MOMENT_COPY = Object.freeze({
   booked: Object.freeze({
-    subject: 'Your inspection is booked: here is your project page',
+    subject: 'Your Roof Check is booked: here is your project page',
     // Any other Cal.com event (a question call, an estimate walkthrough, 2026-12-22).
     subjectOther: 'Your appointment is booked: here is your project page',
     lines: Object.freeze([
@@ -116,7 +116,7 @@ function momentFromAppointment(appt, nowMs) {
   if (x.source !== 'calcom' || x.status !== 'booked' || typeof x.leadId !== 'string' || !x.leadId) return null;
   if (!(start > nowMs)) return null;
   return { moment: 'booked', key: String(x.bookingId || 'booking').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'booking',
-    inspection: /\binspection\b/i.test(String(x.title || '')) };
+    inspection: /\b(inspection|roof check)\b/i.test(String(x.title || '')) };
 }
 
 /** Pure. { subject, html, text } for a moment. */
@@ -142,6 +142,8 @@ function claimId(leadId, m) {
 
 /** A live portal link with >= 7 days left, else a fresh 30-day one. */
 async function portalLinkFor(db, leadId, lead) {
+  const LinkLife = require('./portal-link-life');
+  if (LinkLife.on()) return 'https://nobigdealwithjoedeal.com/pro/portal.html?token=' + (await LinkLife.linkFor(db, leadId, lead, 'system:portal-moment', 30)).token;
   const PAS = require('./portal-after-signing');
   const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get();
   const rows = qs.docs.map((d) => {
@@ -250,6 +252,10 @@ exports.portalMomentOnLead = onDocumentUpdated({ ...TRIGGER_OPTS, document: 'lea
   const before = event.data && event.data.before && event.data.before.data();
   const after = event.data && event.data.after && event.data.after.data();
   if (!after) return;
+  // The link's end date follows the job (portal-link-life.js; does nothing with its flag off).
+  await require('./portal-link-life').onLeadChange(event.params.leadId, before, after)
+    .then((n) => { if (n) logger.info('portal_link_life', { leadId: event.params.leadId, links: n }); })
+    .catch((e) => logger.warn('portal_link_life_failed', { leadId: event.params.leadId, err: e && e.message }));
   const PF = require('./production-flow-logic');
   const m = momentFromLeadChange(before, after, PF.nyDate(Date.now()));
   if (!m) return;

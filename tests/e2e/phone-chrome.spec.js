@@ -55,6 +55,10 @@ const PHONE_WIDTHS = [412, 360];
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36';
 // 1x1 PNG — enough for the upload modal to queue and preview a file.
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// A photo of its own each time. The same bytes twice are one photo since 2026-12-30: picking a
+// file again never makes a second copy. Bytes after a PNG's end are ignored when it is drawn.
+let _pngs = 0;
+const newPng = () => Buffer.concat([PNG_1PX, Buffer.from(`photo ${Date.now()} ${++_pngs}`)]);
 
 // A fake microphone, so the dictation test can record for real. Keeps the
 // config's pinned-Chromium escape hatch (test.use replaces launchOptions).
@@ -208,7 +212,7 @@ async function raiseUploadIndicator(page, { touch }) {
   await open.scrollIntoViewIfNeeded();
   await press(open);
   await page.waitForSelector('#uploadModal.open #uploadZone');
-  await page.locator('#fileInput').setInputFiles({ name: 'roof.png', mimeType: 'image/png', buffer: PNG_1PX });
+  await page.locator('#fileInput').setInputFiles({ name: 'roof.png', mimeType: 'image/png', buffer: newPng() });
   // The tile, not just the count: an emptied queue hides the Upload button but
   // leaves #uploadCount as it was, so on a second raise (the next width) the
   // count reads 1 before the FileReader has queued anything and
@@ -302,8 +306,8 @@ async function chromeTopmostWhileOpen(page) {
 // POST; a big file would open a resumable session with X-Goog-Upload-Command
 // "start") is held until the test lets it go, so exactly one photo is in
 // flight while the rep looks. `fail` answers the chosen photos' start with a
-// 403, which Storage never retries, to prove a failure is counted and the
-// batch carries on past it. `holdAt` holds a later photo instead, so the
+// 403, which Storage never retries, to prove the batch carries on past it and
+// the refused photo stays on the phone and goes up on the next try. `holdAt` holds a later photo instead, so the
 // rep can look at a batch with a failure already in it.
 function holdStorageUploads(page, { fail = [], holdAt = 1 } = {}) {
   let starts = 0;
@@ -313,7 +317,9 @@ function holdStorageUploads(page, { fail = [], holdAt = 1 } = {}) {
   const handler = async (route) => {
     const req = route.request();
     const h = req.headers();
-    const begins = req.method() === 'POST'
+    // photo-engine.js also sends a small thumbnail after each photo: not counted here.
+    const thumb = /\/thumbs\//.test(new URL(req.url()).searchParams.get('name') || '');
+    const begins = req.method() === 'POST' && !thumb
       && (/multipart/i.test(h['x-goog-upload-protocol'] || '') || /start/i.test(h['x-goog-upload-command'] || ''));
     if (begins) {
       starts += 1;
@@ -404,10 +410,10 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
     await open.scrollIntoViewIfNeeded();
     await press(open);
     await page.waitForSelector('#uploadModal.open #uploadZone');
-    await page.locator('#fileInput').setInputFiles(['a', 'b', 'c'].map((n) => ({ name: `batch-${n}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+    await page.locator('#fileInput').setInputFiles(['a', 'b', 'c'].map((n) => ({ name: `batch-${n}.png`, mimeType: 'image/png', buffer: newPng() })));
     await expect(page.locator('#uploadCount'), 'three photos staged').toHaveText('3', { timeout: 15_000 });
     // J-021 (2026-12-14): uploads now run 3 at a time; this rig holds exactly one in flight, so send one at a time here.
-    await safeEvaluate(page, () => { window.NBD_PHOTO_UPLOAD_CONCURRENCY = 1; });
+    await safeEvaluate(page, () => { window.NBD_PHOTO_UPLOAD_CONCURRENCY = 1; window.__nbdPickStallMs = 120000; }); // the held photo is not a dead signal
     await press(page.locator('#uploadBtn'));
     await expect.poll(() => net.starts(), { message: `photo ${holdAt} reaches Storage`, timeout: 20_000 }).toBe(holdAt);
     out.startedWith = await safeEvaluate(page, () => (window._uploadQueue || []).map((it) => !!(it && it.uploading)));
@@ -454,7 +460,7 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
       // The picker hands its photos back now, over a modal the finished batch
       // has closed. They used to land in a fresh queue behind it — no tiles,
       // no Upload button, no indicator — and the next open threw them away.
-      await page.locator('#fileInput').setInputFiles(latePick.map((n) => ({ name: `${n}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+      await page.locator('#fileInput').setInputFiles(latePick.map((n) => ({ name: `${n}.png`, mimeType: 'image/png', buffer: newPng() })));
       await expect.poll(() => safeEvaluate(page, () => (window._uploadQueue || []).length), { message: 'the late photos are queued', timeout: 15_000 }).toBe(latePick.length);
       await page.waitForTimeout(300); // the modal's open transition
       out.late = { modalOpen: await page.locator('#uploadModal.open').count() === 1, ...(await uploadTiles(page)) };
@@ -476,11 +482,11 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
     // settle, then leave the page as the next test expects it.
     await safeWaitForFunction(page, () => !document.querySelector('#nbdUploadWidget.active'), { timeout: 30_000 }).catch(() => {});
     await safeEvaluate(page, () => { if (document.querySelector('#uploadModal.open')) window.closeUploadModal(); });
-    await safeEvaluate(page, () => { delete window.NBD_PHOTO_UPLOAD_CONCURRENCY; });
+    await safeEvaluate(page, () => { delete window.NBD_PHOTO_UPLOAD_CONCURRENCY; delete window.__nbdPickStallMs; });
   }
 }
 
-// uploadSinglePhoto fires PhotoAIClassifier.classify for every saved photo,
+// photo-engine.js asks analyzePhotoVision about every saved photo,
 // through a Functions instance nothing points at the emulator — i.e.
 // production (ci-e2e-calls-production-functions). Answered here instead, in
 // the callable wire format.
@@ -982,7 +988,7 @@ test.describe.serial('customer page chrome on a phone @audit', () => {
       await page.waitForSelector('#uploadModal.open #uploadZone');
       // openUploadModal empties the queue, so each width starts from 0.
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#uploadZone').tap()]);
-      await chooser.setFiles(Array.from({ length: 15 }, (_, i) => ({ name: `batch-${i}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
+      await chooser.setFiles(Array.from({ length: 15 }, (_, i) => ({ name: `batch-${i}.png`, mimeType: 'image/png', buffer: newPng() })));
       // Wait on the tiles: #uploadCount keeps the last batch's 15 after Cancel
       // (an emptied queue only hides the button), so at the second width it
       // read 15 before any file had loaded and the Upload button was still
@@ -1237,13 +1243,13 @@ test.describe.serial('customer page chrome on desktop @audit', () => {
       expect(toastUploaded(r.toast), 'the toast counts what saved').toBe(r.saved);
       expect(r.after, 'the finished batch clears and closes').toEqual({ queued: 0, modalOpen: false });
 
-      // Photo 2 is refused. The old loop aborted the whole batch on the first
-      // error — photo 3 was never sent — and reported only "Some uploads
-      // failed". The batch now carries on and the toast says what happened.
+      // Photo 2 is refused once. The batch carries on past it, and since
+      // 2026-12-29 the photo is held on the phone first, so it is not lost and
+      // not left for the rep to pick again: the queue sends it on its next pass.
       // Photo 3 is the one held, so View details opens on a batch with the
-      // failure already in it; the refused photo's tile used to go on reading
-      // "0%" (#1773 review). The rep then puts the modal away until the end.
+      // refused photo already in it. The rep then puts the modal away until the end.
       await safeEvaluate(page, () => document.querySelectorAll('#toastContainer > div').forEach((d) => d.remove()));
+      const savedBefore = await photoDocCount(page, leadId);
       const f = await viewDetailsMidBatch(page, {
         touch: false,
         leadId,
@@ -1254,50 +1260,14 @@ test.describe.serial('customer page chrome on desktop @audit', () => {
           await expect(page.locator('#uploadModal.open')).toHaveCount(0);
         },
       });
-      expect(f.reopened.queued, 'View details kept the batch queued (failure run)').toBe(3);
-      expect(f.reopenedTiles.failed, 'the reopened modal marks the photo that failed').toEqual([false, true, false]);
-      expect(f.reopenedTiles.labels[1], '...and says so on its tile').toBe('Failed');
-      expect(f.starts, 'photo 3 was still sent after photo 2 failed').toBe(3);
-      expect(f.saved, 'photos 1 and 3 saved').toBe(2);
-      expect(toastUploaded(f.toast), 'the toast counts what saved, not what was queued').toBe(f.saved);
-      expect(f.toast, 'the toast owns up to the failure, in words').toBe('Uploaded 2 of 3 photos — 1 failed (permission denied)');
-      expect(f.toastFits, 'the failure toast keeps its text inside it').toBe(true);
-      expect(f.after, 'the batch ends holding only the photo that failed').toEqual({ queued: 1, modalOpen: false });
-
-      // Opening the modal again shows the photo that did not save, marked. It
-      // used to empty with the batch, and a rep who had the modal shut was
-      // left with a 9-second toast to remember which shot to pick again. A
-      // record, not a retry: the Upload button neither counts nor shows for it.
-      await page.locator('[data-action="openUploadModal"]:visible').first().click();
-      await page.waitForSelector('#uploadModal.open #uploadZone');
-      expect(await uploadTiles(page), 'the failed photo waits in the reopened modal, marked')
-        .toEqual({ labels: ['Failed'], failed: [true], uploadShown: false, count: '0' });
-
-      // The rep picks that shot again. It is the whole next batch — not
-      // "2 / 2 • 1 failed" with the dead tile riding along.
-      const again = await holdStorageUploads(page, {});
-      try {
-        const savedBefore = await photoDocCount(page, leadId);
-        await page.locator('#fileInput').setInputFiles({ name: 'again.png', mimeType: 'image/png', buffer: PNG_1PX });
-        await expect(page.locator('#uploadCount'), 'the re-picked photo alone is counted').toHaveText('1', { timeout: 15_000 });
-        await page.locator('#uploadBtn').click();
-        await expect.poll(() => again.starts(), { message: 'the re-picked photo reaches Storage', timeout: 20_000 }).toBe(1);
-        const mid = await safeEvaluate(page, () => ({
-          indicator: document.getElementById('nbdUploadWidgetCount').textContent.trim(),
-          tiles: document.querySelectorAll('#uploadPreview .preview-item').length,
-        }));
-        expect(mid.indicator, 'the next batch counts only itself').toMatch(/^1 \/ 1 • \d+%$/);
-        expect(mid.tiles, 'the next batch leaves the failed tile behind').toBe(1);
-        again.release();
-        await expect(page.locator('#toastContainer > div', { hasText: '✓ Uploaded 1 photo' }).last()).toBeVisible({ timeout: 30_000 });
-        expect((await photoDocCount(page, leadId)) - savedBefore, 'the re-picked photo saved').toBe(1);
-        await expect(page.locator('#uploadModal.open'), 'the finished batch closes the modal').toHaveCount(0);
-        expect(await safeEvaluate(page, () => window._uploadQueue.length), '...and clears it').toBe(0);
-      } finally {
-        again.release();
-        await again.stop();
-        await safeEvaluate(page, () => { if (document.querySelector('#uploadModal.open')) window.closeUploadModal(); });
-      }
+      expect(f.reopened.queued, 'View details kept the batch queued (refused run)').toBe(3);
+      expect(f.reopenedTiles.failed, 'the refused photo is not marked lost').toEqual([false, false, false]);
+      expect(f.reopenedTiles.labels[1], '...its tile says where it is').toBe('On phone');
+      expect(f.starts, 'photo 3 was still sent after photo 2 was refused').toBeGreaterThanOrEqual(3);
+      expect(f.toast, 'the toast says what uploaded and what is kept').toBe('2 photos uploaded. 1 photo saved on this phone. It uploads when the app is open with signal.');
+      expect(f.toastFits, 'the toast keeps its text inside it').toBe(true);
+      expect(f.after, 'nothing is left in the modal to pick again').toEqual({ queued: 0, modalOpen: false });
+      await expect.poll(async () => (await photoDocCount(page, leadId)) - savedBefore, { message: 'all three are saved, once each', timeout: 60_000 }).toBe(3);
 
       // Every open of the modal — and View details is one — used to bind
       // another drop listener to #uploadZone, so one dragged photo queued
@@ -1310,7 +1280,7 @@ test.describe.serial('customer page chrome on desktop @audit', () => {
         const dt = new DataTransfer();
         dt.items.add(new File([bytes], 'dropped.png', { type: 'image/png' }));
         document.getElementById('uploadZone').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-      }, PNG_1PX.toString('base64'));
+      }, newPng().toString('base64'));
       await expect(page.locator('#uploadCount')).not.toHaveText('0', { timeout: 10_000 });
       await page.waitForTimeout(500); // every duplicate's FileReader has landed
       expect(await safeEvaluate(page, () => window._uploadQueue.length), 'one dropped photo queues once').toBe(1);

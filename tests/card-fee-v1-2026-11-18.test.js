@@ -3,7 +3,9 @@
  *   A. another company, flag OFF (and flag on with no fee configured): invoice, receipt and Payment Agreement
  *      are BYTE-IDENTICAL to goldens. NBD (Joe 2026-12-19, "Print it now"): its invoice states the 3%
  *      credit-card sentence with no switch while CHARGING_LIVE is still false; its receipt and Payment
- *      Agreement are unchanged from the goldens recorded from origin/main before any renderer changed.
+ *      Agreement are unchanged from the goldens recorded from origin/main before any renderer changed
+ *      (nbd.receipt.* and nbd.pa.default re-recorded 2026-12-29: the receipt's footer names the LLC, and the
+ *      agreement asks for checks to the LLC; nothing else moved).
  *   B. computeCardFee: every gate, cap, rounding, strictness.
  *   C. refundFeeCents, paymentRecordFields, disclosureLine (prints with CHARGING_LIVE false since 2026-12-19).
  *   D. documents: the fee line prints only when the payment data carries a fee and the flag is on.
@@ -175,6 +177,25 @@ ok('the shipped module shows the disclosure on an invoice with all inputs set (J
   const prof = H.profileFor(env.win, H.BIZ_ADDR, { paymentTerms: { cardFeePct: 3 } });
   return text(env.win.NBDDocGen.renderInvoice(Object.assign({}, INV, { companyProfile: prof, contractCardFeeClause: true, jobType: 'cash' }))).indexOf(SENT0) !== -1;
 })());
+
+// ---- E. NBD's fee held to what the card costs (Joe 2026-12-30), on the Quick Quote switch
+{
+  const QQ = require('../functions/quick-quote-logic.js');
+  const CAPPED = 'Pay free by Zelle, check, ACH or wire (and cash). Credit cards carry a fee of ' + QQ.FEE_CAP_RULE + '; debit and prepaid cards do not.';
+  const run = (o, extra) => {
+    const W = H.docs(o).win, prof = H.profileFor(W, H.BIZ_ADDR, { paymentTerms: { cardFeePct: 3 } });
+    const d = Object.assign({ companyProfile: prof, contractCardFeeClause: true, jobType: 'cash', cardFeeCents: 300, cardFeePct: 3 }, extra);
+    return { i: text(W.NBDDocGen.renderInvoice(Object.assign({}, INV, { paymentsReceived: 10300 }, d))), r: text(W.NBDDocGen.renderReceipt(Object.assign({}, RCT, { amountPaid: 10300 }, d))) };
+  };
+  const cap = run({ flags: { [QQ.FEE_CAP_FLAG]: true } }), flat = run({});
+  ok('NBD, switch off: the invoice sentence and both fee lines are as they were', flat.i.indexOf(SENT0) !== -1 && [flat.i, flat.r].every((s) => /Credit card fee \(3%\)/.test(s) && !/estimated cost/.test(s)));
+  ok('NBD, switch on: the invoice says the Quick Quote rule, word for word', cap.i.indexOf(CAPPED) !== -1 && cap.i.indexOf('a 3% fee') === -1, cap.i.match(/Pay free by[^;]*/));
+  ok('NBD, switch on: the fee line on the invoice and the receipt gives the amount with no percent', [cap.i, cap.r].every((s) => /Credit card fee(?! \()/.test(s) && !/Credit card fee \(/.test(s) && /\$3\.00/.test(s)));
+  ok('NBD, switch on: a Kentucky insurance invoice still says nothing', !/Credit cards carry/.test(run({ flags: { [QQ.FEE_CAP_FLAG]: true } }, { address: '1 Elm St, Fort Thomas, KY 41075', jobType: 'insurance' }).i));
+  const other = Object.assign({ flags: { docCardFeeV1: true, [QQ.FEE_CAP_FLAG]: true } }, TENANT);
+  const o = run(other);
+  ok('another company keeps its own flat rate, whatever the switch says', o.i.indexOf(SENT0) !== -1 && /Credit card fee \(3%\)/.test(o.r) && !/estimated cost/.test(o.i + o.r));
+}
 
 console.log('\ncard-fee-v1: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

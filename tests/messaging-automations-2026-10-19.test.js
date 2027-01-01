@@ -10,6 +10,8 @@
  *   A. Homeowner ack TEXT: env alone / automation alone / master off -> nothing;
  *      all three -> ONE text; the trigger firing twice -> still ONE (dedupe key
  *      per recipient + template + lead).
+ *   A2. The opt-in confirmation text (2026-12-29): off by default, only on a ticked box with a
+ *      registered non-storm wording, once per phone per wording.
  *   B. Homeowner ack EMAIL: default OFF (needs automations.leadAckEmail).
  *   C. NBD's alert to Jo is INTERNAL: works with NO customer switch, uses the
  *      owner phone from config (never a constant), is rate-limited, and has its
@@ -75,13 +77,70 @@ async function runAlert(opts, env, fireTwice) {
   ok('both on but the MASTER switch off -> no ack text', r.toHomeowner.length === 0);
   r = await runAlert({}, { LEAD_ACK_SMS_ENABLED: 'true' });
   ok('env + automation + global all on (+ stored consent) -> exactly ONE ack text', r.toHomeowner.length === 1, String(r.toHomeowner.length));
-  ok('...and it is the registered sample (names Joe / the business, has STOP)', r.toHomeowner[0] && /got your estimate request/.test(r.toHomeowner[0].body) && /Reply STOP/.test(r.toHomeowner[0].body), r.toHomeowner[0] && r.toHomeowner[0].body);
+  ok('...and it is the confirmation text (signed Joe Deal / the business, has STOP)', r.toHomeowner[0] && /we got your request\. .*Joe Deal \/ No Big Deal Home Solutions\./.test(r.toHomeowner[0].body) && /Reply STOP/.test(r.toHomeowner[0].body), r.toHomeowner[0] && r.toHomeowner[0].body);
   r = await runAlert({}, { LEAD_ACK_SMS_ENABLED: 'true' }, true);
   ok('the trigger firing TWICE for one lead still sends ONE text (dedupe per recipient + template + lead)', r.toHomeowner.length === 1, String(r.toHomeowner.length));
   r = await runAlert({ lead: { tcpaConsent: false } }, { LEAD_ACK_SMS_ENABLED: 'true' });
   ok('no stored consent -> no ack text (unchanged)', r.toHomeowner.length === 0);
   r = await runAlert({ docs: { 'messaging_controls/global': Object.assign({}, G, { canary: true }) } }, { LEAD_ACK_SMS_ENABLED: 'true' });
   ok('canary: the ack goes to the OWNER with [would send to ...], never to the homeowner', r.toHomeowner.length === 0 && r.toOwner.some((m) => /^\[would send to \+18595550134\]/.test(m.body)), JSON.stringify(r.w.twilioCalls.map((m) => m.to + ' ' + m.body.slice(0, 40))));
+
+  console.log('A2. opt-in confirmation text (2026-12-29)');
+  {
+    const CONFIRM = "No Big Deal Home Solutions: You're subscribed to the texts you requested. Message frequency varies. Message & data rates may apply. For help, reply HELP or call (859) 420-7382. Reply STOP to opt out.";
+    const CURRENT = require('../functions/tcpa-consent').ESTIMATE_CONSENT_VERSION;
+    const on = { 'messaging_controls/automations': { optInConfirmText: true, maxPerRun: 50 } };
+    const go = (lead, docs, twice) => runAlert({ docs: docs || on, lead: Object.assign({ tcpaConsentText: CURRENT }, lead || {}) }, { LEAD_ACK_SMS_ENABLED: null }, twice);
+    r = await go({}, { 'messaging_controls/automations': { maxPerRun: 50 } });
+    ok('off unless automations.optInConfirmText is exactly true', r.toHomeowner.length === 0);
+    r = await go();
+    ok('box ticked -> one text, the wording word for word', r.toHomeowner.length === 1 && r.toHomeowner[0].body === CONFIRM, JSON.stringify(r.toHomeowner));
+    r = await go({}, null, true);
+    ok('the trigger firing twice -> still one', r.toHomeowner.length === 1, String(r.toHomeowner.length));
+    for (const [why, lead] of [['box not ticked', { tcpaConsent: false }], ['no answer about the box', { tcpaConsent: undefined }],
+      ['no wording on record', { tcpaConsentText: undefined }], ['a wording we never registered', { tcpaConsentText: 'rep-said-ok' }],
+      ['a Storm Alerts box', { tcpaConsentText: 'tcpa-storm-alerts-v3-2026-10-15' }], ['/estimate started, not finished', { estimateStage: 'started' }],
+      ['another company\'s lead', { companyId: 'oaks' }], ['the daily lead cap was passed', { alertSuppressed: 'volume' }]]) {
+      r = await go(lead);
+      ok(why + ' -> no text', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+    }
+    r = await go({ alertSuppressed: 'duplicate' });
+    ok('a repeat form within 24h pages nobody, but its ticked box is still confirmed', r.toHomeowner.length === 1 && r.toOwner.length === 0, JSON.stringify(r.w.twilioCalls));
+    r = await go({}, Object.assign({}, on, { 'sms_opt_outs/8595550134': { optedOut: true, phone: '+18595550134' } }));
+    ok('someone who replied STOP -> no text', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+    r = await runAlert({ docs: on, clockMs: Date.parse('2026-10-06T03:30:00Z'), lead: { tcpaConsentText: CURRENT } }, { LEAD_ACK_SMS_ENABLED: null });
+    ok('11:30 PM their time -> sent right away (they just ticked the box; Twilio asks for an immediate confirmation)', r.toHomeowner.length === 1 && r.toHomeowner[0].body === CONFIRM, JSON.stringify(r.toHomeowner));
+    r = await runAlert({ docs: Object.assign({}, on, { 'sms_opt_outs/8595550134': { optedOut: true, phone: '+18595550134' } }), clockMs: Date.parse('2026-10-06T03:30:00Z'), lead: { tcpaConsentText: CURRENT } }, { LEAD_ACK_SMS_ENABLED: null });
+    ok('...but never to someone who replied STOP, at any hour', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+
+    // /estimate saves at step 1 and FINISHES by updating that doc, so the create trigger never sees the finish.
+    const finish = async (after, docs, before) => {
+      const w = W.makeWorld({ clockMs: NOON, docs: docs || on });
+      const mails = [];
+      w.stubs.resend = { Resend: class { constructor() { this.emails = { send: async (m) => { mails.push(m); return { data: { id: 'em' }, error: null }; } }; } } };
+      w.stubs['./rate-limit'] = { enforceRateLimit: async () => ({ count: 1 }), httpRateLimit: async () => true, clientIp: () => '203.0.113.9', rateLimitIpKey: (i) => i };
+      w.stubs['./push-functions'] = { sendCustomNotification: async () => ({ sent: 0 }) };
+      w.stubs['./lead-alert'] = W.load(w, 'lead-alert.js');
+      const mod = W.load(w, 'estimate-funnel-triggers.js');
+      const base = Object.assign({}, LEAD, { tcpaConsentText: CURRENT });
+      const b = Object.assign({}, base, { estimateStage: 'started' }, before || {});
+      const a = Object.assign({}, base, { estimateStage: 'completed' }, after || {});
+      const ev = { data: { before: { data: () => b }, after: { data: () => a } }, params: { leadId: 'E1' } };
+      await mod.leadAlertEstimateFinished.__handler(ev);
+      await mod.leadAlertEstimateFinished.__handler(ev);
+      return { toHomeowner: w.twilioCalls.filter((m) => m.to === '+18595550134'), toOwner: w.twilioCalls.filter((m) => m.to === '+18595550100'), ackMails: mails.filter((m) => String(m.to) === 'sam@example.test') };
+    };
+    r = await finish();
+    ok('/estimate finished with the box ticked -> one confirmation, even if the trigger runs twice', r.toHomeowner.length === 1 && r.toHomeowner[0].body === CONFIRM, JSON.stringify(r.toHomeowner));
+    ok('...and still no ack email to the homeowner', r.ackMails.length === 0, String(r.ackMails.length));
+    r = await finish({ alertSuppressed: 'duplicate' });
+    ok('...a repeat finish within 24h pages nobody but is still confirmed', r.toHomeowner.length === 1 && r.toOwner.length === 0, JSON.stringify(r));
+    for (const [why, after, docs] of [['off unless switched on', {}, { 'messaging_controls/automations': { maxPerRun: 50 } }], ['box not ticked', { tcpaConsent: false }],
+      ['still only started', { estimateStage: 'started' }], ['the daily lead cap was passed', { alertSuppressed: 'volume' }], ['another company\'s lead', { companyId: 'oaks' }]]) {
+      r = await finish(after, docs);
+      ok('finish: ' + why + ' -> no text', r.toHomeowner.length === 0, JSON.stringify(r.toHomeowner));
+    }
+  }
 
   console.log('B. homeowner ack email');
   r = await runAlert({ noControls: true, docs: { 'messaging_controls/global': G, 'messaging_controls/internal': { ownerPhone: '+18595550100' } } }, {});

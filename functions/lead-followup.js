@@ -20,7 +20,9 @@
  *    request; estimate follow-up event docs excluded via isFollowUpEvent;
  *  - the customer send window (send-window.js, 8:00-20:00 in the homeowner's
  *    time, 2026-11-22): outside it the lead is left UNCLAIMED and the first
- *    sweep inside it sends (the 24-48h span always holds a daytime sweep).
+ *    sweep inside it sends (the 24-48h span always holds a daytime sweep);
+ *  - follow-up-guard.js (2026-12-29, switch followUpGuard, off): held when the customer has answered or
+ *    already got the company's most follow-ups for the week. It can only hold, never send.
  *
  * Index note: all Firestore queries here use range-on-createdAt only, or
  * equality-only filters — no composite indexes needed.
@@ -36,6 +38,7 @@ const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const Suppression = require('./email-suppression');
 const MessagingControls = require('./messaging-controls');
 const SendWindow = require('./send-window');
+const FollowUpGuard = require('./follow-up-guard');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -90,14 +93,14 @@ function followUpHtml(firstName) {
       <p style="margin:0 0 14px">Joe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.</p>
       <p style="margin:0 0 14px">Fastest way to lock in a time: call or text me directly, or just reply to this email with a good time and I'll call you then.</p>
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
 }
 
 function followUpText(firstName) {
-  return `${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\nJoe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.\n\nFastest way to lock in a time: call or text me at (859) 420-7382, or reply to this email with a good time and I'll call you then.\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
+  return `${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\nJoe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.\n\nFastest way to lock in a time: call or text me at (859) 420-7382, or reply to this email with a good time and I'll call you then.\n\nJoe Deal\nNo Big Deal Home Solutions`;
 }
 
 exports.leadFollowUpSweep = onSchedule(
@@ -152,6 +155,8 @@ exports.leadFollowUpSweep = onSchedule(
         // A started /estimate that was never finished: no automatic message
         // (Joe, 2026-11-14), whatever the switches say.
         if (L.isStartedEstimate(collection, d)) { skipped++; continue; }
+        // A website message: Joe answers it himself (2026-12-29).
+        if (L.isMessageBox(collection, d)) { skipped++; continue; }
         if (d.followUpEmailSentAt) { skipped++; continue; }
         if (d.followUpEmailSuppressedAt) { skipped++; continue; }
         // Claimed by a prior sweep right before its Resend call (below): stays
@@ -204,6 +209,11 @@ exports.leadFollowUpSweep = onSchedule(
         const tenantKey = String(card.companyId || d.companyId || NBD_OWNER_UID);
         const win = SendWindow.check(now, Object.assign({}, d, card), await profileOf(tenantKey));
         if (!win.ok) { deferred++; continue; }
+
+        // Stop on reply + one limit per customer (2026-12-29, follow-up-guard.js; switch followUpGuard, off = no
+        // change): they answered, the job moved, or they already got this week's follow-ups. Nothing is claimed.
+        const guard = await FollowUpGuard.check(db, { lead: card, leadId: crm.docs[0].id, companyId: tenantKey, kind: 'lead', nowMs: now });
+        if (!guard.ok) { logger.info('leadFollowUp: held', { collection, leadId: doc.id, why: guard.code }); skipped++; continue; }
 
         // Email unsubscribe (CAN-SPAM, 2026-09-22). This follow-up is
         // COMMERCIAL: an address on the lead's tenant's suppression register
@@ -263,7 +273,7 @@ exports.leadFollowUpSweep = onSchedule(
           const gated = await MessagingControls.guardEmail(db, {
             from: 'Joe Deal <jd@nobigdealwithjoedeal.com>',
             to: email,
-            reply_to: 'jd@nobigdealwithjoedeal.com',
+            reply_to: 'info@nobigdealwithjoedeal.com',
             subject: "We haven't connected yet — Joe",
             html: body.html,
             text: body.text,
@@ -287,6 +297,8 @@ exports.leadFollowUpSweep = onSchedule(
           delivered = true;
           sent++;
           await doc.ref.update({ followUpEmailSentAt: FieldValue.serverTimestamp(), followUpEmailStatus: 'sent' });
+          // This email leaves no log row: note it on the card so the other follow-ups count it.
+          if (guard.on) await crm.docs[0].ref.update({ followUpSentLog: require('./follow-up-guard-logic').sentLog(card, 'lead', now) }).catch(() => {});
         } catch (e) {
           if (delivered) {
             // The email is out; the 'sending' claim keeps this lead excluded.

@@ -729,6 +729,34 @@
     },
     {
       "collectionGroup": "tasks",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "companyId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "eventAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tasks",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "eventAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tasks",
       "queryScope": "COLLECTION",
       "fields": [
         {
@@ -1324,6 +1352,12 @@
   ],
   "fieldOverrides": [
     {
+      "_comment": "Photo numbers (2026-12-30, functions/photo-numbers.js): leads/{id}/photoSets/{jobId}.photos is one map holding every photo on a job. It is only ever read whole, so it needs no index, and indexing each entry would hit the per-document index limit on a very large job.",
+      "collectionGroup": "photoSets",
+      "fieldPath": "photos",
+      "indexes": []
+    },
+    {
       "_comment": "Recordings Bin (2026-11-20): binSweep reads collectionGroup('visit_captures').where('hardDeleteAtMs','<=',now).orderBy('hardDeleteAtMs') to find Bin items past their 30 days (a Held one is skipped in code). A range plus order on one field across every user's visit docs: a single-field COLLECTION_GROUP index (the emulator never enforces it).",
       "collectionGroup": "visit_captures",
       "fieldPath": "hardDeleteAtMs",
@@ -1350,6 +1384,16 @@
           "order": "ASCENDING",
           "queryScope": "COLLECTION_GROUP"
         }
+      ]
+    },
+    {
+      "_comment": "Walkthrough videos (2026-12-29): job-clips-core.js sweep() reads collectionGroup('clips').where('sweepAtMs','<=',…) daily (30 days in the Trash, uploads nobody finished). Single-field COLLECTION_GROUP index on sweepAtMs; COLLECTION asc/desc kept so default single-parent indexing is preserved.",
+      "collectionGroup": "clips",
+      "fieldPath": "sweepAtMs",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
       ]
     },
     {
@@ -1412,6 +1456,13 @@
     {
       "_comment": "Secure Document Link (2026-11-04): leads/{id}/docViews rows (device class, time with the page open, no IP / raw UA) carry expireAt = fetch time + 180 days; TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
       "collectionGroup": "docViews",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "_comment": "Property facts (2026-12-29): companies/{id}/propertyFacts rows (server-only, no address in them) carry expireAt = read time + 30 days; the callable treats them as stale then. TTL deletes them. indexes: [] = nothing queries the TTL timestamp.",
+      "collectionGroup": "propertyFacts",
       "fieldPath": "expireAt",
       "ttl": true,
       "indexes": []

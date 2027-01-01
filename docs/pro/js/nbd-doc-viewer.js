@@ -379,7 +379,7 @@
   // replaces the window.prompt below.
   async function openSignPanel() {
     const ctx = currentContext;
-    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=8');
+    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=9');
     if (!window.NBDSignLinkPanel) flashStatus('Could not open the signing panel');
     else if (currentContext === ctx) await window.NBDSignLinkPanel.openFor(ctx, currentOverlay);
   }
@@ -394,9 +394,14 @@
       if (window.showToast) window.showToast("That doesn't look like a valid email.", 'error');
       return;
     }
-    flashStatus('Sending signing link…');
+    const ctx = currentContext;
     try {
-      const r = await currentContext.onSendForSignature(email);
+      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm && window.ScriptLoader) throw new Error('Could not load the next step. Check your connection and try again.');
+      const term = window.NBDSendTerm ? await window.NBDSendTerm.askForDocument({ leadId: ctx.leadId, type: ctx.signPanelOpts.docType }) : { validThrough: '' };
+      if (!term) return;
+      flashStatus('Sending signing link…');
+      const r = await ctx.onSendForSignature(email, term);
       if (r && r.emailed) flashStatus('✓ Signing link emailed');
       else if (r && r.signLink) flashStatus('Link created — email is still sending');
       else flashStatus('Could not send — try again');
@@ -553,7 +558,8 @@
     if (!currentContext) return;
     // No product name or NBD fallback in a customer email (CRM audit
     // 2026-11-06, OR-F02): this body goes to the homeowner, for any tenant.
-    const subject = encodeURIComponent(currentContext.title || 'Document');
+    // emailSubject: only a paper for the insurer has one (claim-core.js emailSubject).
+    const subject = encodeURIComponent(currentContext.emailSubject || currentContext.title || 'Document');
     const body = encodeURIComponent(
       'See attached ' + (currentContext.title || 'document') + '.\n'
     );
@@ -764,6 +770,7 @@
       // embed gets blocked by Chrome/Brave and can freeze the renderer.
       pdfUrl: opts.url || null,
       title: opts.title || 'Document',
+      emailSubject: opts.emailSubject || '',
       filename: opts.filename || 'Document.pdf',
       leadId: opts.leadId || null,
       onSave: opts.onSave || null,

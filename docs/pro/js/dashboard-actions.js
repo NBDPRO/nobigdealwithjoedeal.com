@@ -837,7 +837,7 @@ function goTo(name, params = {}) {
     }
     // Claim outcomes (2026-12-17): win/loss from the carrier-response logs. Its file
     // (claim-evidence-log.js) is not on the boot path; it loads the first time Reports opens.
-    Promise.resolve(window.ClaimOutcomes || !window.ScriptLoader ? 0 : ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1'))
+    Promise.resolve(window.ClaimOutcomes || !window.ScriptLoader ? 0 : ScriptLoader.load('/pro/js/claim-evidence-log.js?v=2'))
       .then(function () { window.ClaimOutcomes && ClaimOutcomes.render('claimOutcomesPanel'); }, function () {});
     // Package mix / losses by reason / results per storm (2026-10-04).
     if (window.NBDReportsNumbers) { try { window.NBDReportsNumbers.render(); } catch (e) { console.warn('[reports] numbers panel failed', e); } }
@@ -1707,6 +1707,16 @@ function _mountCustomerActivityFeed() {
       // the wrong customer's activity (same guard _mountDocumentsHub uses).
       if (window._cardDetailLeadId !== leadId) return;
       const events = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+      // The customer view log (J-129), drawn by the same file as customer.html's.
+      try {
+        const vs = await window.getDocs(window.query(window.collection(window.db, 'leads', leadId, 'docViews'), window.orderBy('openedAt', 'desc'), window.limit(100)));
+        const rows = vs.docs.map(d => d.data()).filter(r => r.openedAt);
+        const logged = rows.some(r => r.surface);
+        if (logged && !window.NBDViewLog) await import('/pro/js/view-log-ui.js?v=1');
+        if (window._cardDetailLeadId !== leadId) return;
+        const visits = logged && window.NBDViewLog ? window.NBDViewLog.html(rows, events, { phone: true }) : '';
+        if (visits) { host.innerHTML = visits; return; }
+      } catch (_) { /* the older list below */ }
       if (!events.length) {
         host.innerHTML = '<div class="m-jd-empty">No activity yet. Activity appears here when the homeowner opens their portal link.</div>';
         return;
@@ -1716,7 +1726,7 @@ function _mountCustomerActivityFeed() {
       const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])));
       host.innerHTML = '<div class="m-jd-act-list">' + events.map(e => {
         const t = e.createdAt && e.createdAt.toDate ? e.createdAt.toDate() : null;
-        const when = t ? t.toLocaleDateString() : '';
+        const when = t ? t.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const icon = ICON[e.type] || '•';
         const label = LABEL[e.type] || esc(e.type);
         return '<div class="m-jd-act-item m-jd-act-item--static">'
@@ -2071,7 +2081,9 @@ function _mountDocumentsHub() {
       + '<span class="m-jd-act-item-ico">📤</span>'
       + '<span class="m-jd-act-item-body"><span class="m-jd-act-item-t">Upload a file</span></span>'
       + '<span class="m-jd-act-item-chev">›</span></button>';
-    const actionRows = genBtn + scanBtn + uploadBtn;
+    // Several pages into one PDF (doc-scan.js, flag docScanner, default off).
+    const pagesBtn = window.NBDFlags && window.NBDFlags.enabled('docScanner') ? scanBtn.replace('data-arg="camera"', 'data-arg="pages"').replace('📷', '🗂').replace('Scan a signed document', 'Scan pages into one PDF') : '';
+    const actionRows = genBtn + scanBtn + uploadBtn + pagesBtn;
 
     if (!docs.length) {
       host.innerHTML = '<div class="m-jd-act-list">' + actionRows + '</div>'
@@ -2636,7 +2648,8 @@ function _mCreate(kind) {
         return !!(el && el.classList.contains('open') && !el.hidden);
       });
       const lid = (_detailOpen ? window._cardDetailLeadId : '') || window._currentPhotoLeadId || window._customerId || '';
-      if (lid && window.PhotoEngine && typeof window.PhotoEngine.openCamera === 'function') {
+      // Flag fasterPhotos: with no customer the camera asks which one, listing those near here.
+      if ((lid || window.NBDPhotoFast?.on()) && window.PhotoEngine && typeof window.PhotoEngine.openCamera === 'function') {
         window.PhotoEngine.openCamera(lid);
         break;
       }
@@ -3268,10 +3281,14 @@ function editCardDetails() {
         return !!(el && el.classList.contains('open') && !el.hidden);
       });
       const lid = (_detailOpen ? window._cardDetailLeadId : '') || window._currentPhotoLeadId || window._customerId || '';
-      if (lid && window.PhotoEngine && typeof window.PhotoEngine.uploadFromFile === 'function') {
+      if (lid) {
         if (typeof showToast === 'function') showToast('Uploading photo…', 'info');
-        await window.PhotoEngine.uploadFromFile(lid, file);
-        if (typeof showToast === 'function') showToast('✓ Photo saved to the customer’s gallery', 'success');
+        // Not the stub: it answers before anything is saved.
+        const ready = () => window.PhotoEngine && typeof window.PhotoEngine.uploadFiles === 'function';
+        if (!ready() && window.ScriptLoader) await window.ScriptLoader.loadBundle('photos');
+        if (!ready()) throw new Error('photo tools did not load');
+        const r = await window.PhotoEngine.uploadFiles(lid, [file]);
+        if (typeof showToast === 'function') showToast(r.text, r.kind);
         return;
       }
 

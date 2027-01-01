@@ -68,16 +68,16 @@ Best regards,
     },
     
     inspectionScheduled: {
-      subject: '🔍 Inspection Scheduled - {address}',
+      subject: '🔍 {visitTitle} Scheduled - {address}',
       body: `Hi {customerName},
 
-This confirms your inspection appointment:
+This confirms your {visitAppointment}:
 
 Date: {inspectionDate}
 Time: {inspectionTime}
 Location: {address}
 
-I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.
+I'll conduct a thorough assessment and provide recommendations. The {visitWord} typically takes 30-45 minutes.
 
 See you then!
 
@@ -90,15 +90,15 @@ See you then!
   
   // Resolve the logged-in rep's display name for the email signature.
   // Auto-injected by populateTemplate so callers don't have to pass it.
-  // NBD's owner signs "Joe Deal, Owner" (one sign-off, 2026-12-25); a rep signs
+  // NBD's owner signs "Joe Deal" (one sign-off, 2026-12-25); a rep signs
   // their own name, never an email address.
   _repName() {
     const nbd = this._isNbdBrand(), u = (window.auth && window.auth.currentUser) || window._user || {};
-    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
+    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal';
     if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
     // No name on file: NBD → the owner; another company → '<their name> Team',
     // or 'Your project team' when it never typed its name either. Never Joe.
-    if (nbd) return 'Joe Deal, Owner';
+    if (nbd) return 'Joe Deal';
     let b = null;
     try { b = (window._msgBrand || window._brand)(); } catch (e) {}
     return b && b.legalName ? b.legalName + ' Team' : 'Your project team';
@@ -116,6 +116,11 @@ See you then!
     const c = (b && b.contact) || {};
     const legalName = isNbd ? 'No Big Deal Home Solutions' : (b.legalName || b.displayName || '');
     return {
+      // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "inspection".
+      visitTitle:       isNbd ? 'Roof Check' : 'Inspection',
+      visitWord:        isNbd ? 'Roof Check' : 'inspection',
+      visitFree:        isNbd ? 'Free Roof Check' : 'free inspection of your property',
+      visitAppointment: isNbd ? 'Free Roof Check' : 'inspection appointment',
       companyName:      legalName,
       // Short-form NBD signature ('NBD Home Solutions') stays byte-identical for
       // NBD; a tenant gets their full legalName (no 'NBD' abbreviation leak).
@@ -151,8 +156,6 @@ See you then!
      'This includes all materials and labor. Your estimate lists the warranty and package options.'],
     ['Multiple lenders compete for your approval through the Acorn Finance marketplace, so you\'ll see the rates and terms you qualify for. Rates and terms vary by credit.',
      'You\'ll see the rates and terms you qualify for. Rates and terms vary by credit.'],
-    ['If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.',
-     'If you know anyone who needs roofing or home exterior work, we\'d appreciate the referral.'],
   ],
 
   // Populate template with customer data
@@ -484,9 +487,9 @@ window.emailSystem.stageTemplates = {
 Thank you for speaking with me about the damage at {address}. I'm looking forward to helping you through this process.
 
 Here's what happens next:
-1. I'll schedule a free inspection of your property
+1. I'll schedule a {visitFree}
 2. We'll document the damage thoroughly
-3. I'll walk you through your insurance options
+3. I'll send you what I found, and you decide what to do next
 
 I'll be in touch shortly to set up a convenient time.
 
@@ -502,14 +505,14 @@ Best regards,
 
 I've completed the inspection at {address}. Here's a summary of what I found:
 
-{damageType} damage identified. Based on my assessment, I recommend filing a claim with your insurance company.
+Damage identified: {damageType}. I'm putting together the photos and my estimate for the repair.
 
 Next steps:
-1. File the claim with {carrier} (I can assist with this)
-2. Schedule the adjuster inspection
-3. Review the scope and estimate
+1. I'll send you the photos and my estimate
+2. Look them over and decide whether to file a claim with {carrier}. That choice is yours.
+3. If you file and you ask me to, I can be at the home to point out the damage
 
-Please let me know if you'd like me to walk you through filing the claim, or if you've already started the process.
+Please let me know if you have any questions about what I found.
 
 {repName}
 {companyName}
@@ -525,9 +528,9 @@ Good news — the claim has been filed with {carrier}. Your claim number is: {cl
 What happens next:
 1. {carrier} will assign an adjuster
 2. The adjuster will schedule an inspection (usually within 7-14 days)
-3. I'll be present at the adjuster meeting to ensure nothing is missed
+3. If you ask me to, I can be at the home that day to point out the damage
 
-I'll keep you updated as things move forward. Don't hesitate to reach out with questions.
+I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.
 
 {repName}
 {companyName}
@@ -542,12 +545,12 @@ The adjuster meeting has been scheduled for your property at {address}.
 
 What to expect:
 - The adjuster will inspect the damage (30-60 minutes)
-- I'll be there to walk through the damage with the adjuster
+- If you ask me to, I can be at the home to point out the damage
 - They'll document findings and take measurements
 
-Please make sure someone is home to provide access if needed. I'll arrive a few minutes early.
+Please make sure someone is home to provide access if needed.
 
-If you need to reschedule, let me know ASAP so we can coordinate with the insurance company.
+If you need to reschedule, call the adjuster to set a new time, then let me know if you'd like me to be there.
 
 {repName}
 {companyName}
@@ -579,7 +582,7 @@ Estimated Total: {estimateAmount}
 
 The insurance company will review this against their scope. I'm watching for approval and will keep you posted.
 
-If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you, and I can meet with your adjuster.
+If your insurer's scope misses anything, I'll put together the supporting photos and documentation for you. If you ask me to, I can be at the home to point out the damage I documented.
 
 {repName}
 {companyName}
@@ -664,7 +667,7 @@ Your project at {address} is officially complete! Thank you for trusting {compan
 
 Your warranty certificate is attached for your records. Please keep this in a safe place.
 
-If you know anyone who needs roofing or home exterior work, we'd appreciate the referral. We offer a $100 referral bonus for every referred job, once it is paid in full.
+If you know anyone who needs roofing or home exterior work, we'd appreciate the referral.
 
 It was a pleasure working with you. Don't hesitate to reach out if you need anything in the future.
 
@@ -736,7 +739,7 @@ window.emailSystem.buildStageEmail = async function(leadId) {
   const data = {
     customerName,
     address: lead.address || 'your property',
-    damageType: lead.damageType || 'storm/hail',
+    damageType: lead.damageType || 'storm or hail',
     carrier: lead.insCarrier || lead.insuranceCarrier || 'your insurance company',
     claimNumber: lead.claimNumber || '[pending]',
     estimateAmount: lead.estimateAmount ? '$' + parseFloat(lead.estimateAmount).toLocaleString() : '[pending]',
@@ -766,9 +769,9 @@ window.emailSystem.buildStageEmail = async function(leadId) {
   });
   // An empty fill-in line (no length known) leaves no blank gap.
   body = body.replace(/\n{3,}/g, '\n\n');
-  // CRM audit 2026-11-06 (VW-F151, VW-F152): three stage-email sentences are
+  // CRM audit 2026-11-06 (VW-F151, VW-F152): stage-email sentences below are
   // NBD's own offer (its labor-warranty years, the NBD Pledge and package
-  // names; the Acorn Finance marketplace; the $100 referral bonus) and went to
+  // names; the Acorn Finance marketplace) and went to
   // every company's homeowners. Another company gets the same sentence without
   // NBD's terms; NBD's emails are unchanged.
   if (!window.emailSystem._isNbdBrand()) {

@@ -316,7 +316,7 @@
   function wpPageKey(lead) {
     var s = String((lead && lead.sourcePage) || '').trim();
     if (/^calcom:/i.test(s)) return 'Cal.com booking';
-    s = s.replace(/^page-form:/i, '');
+    s = s.replace(/^(?:page-form|message-box):/i, '');
     if (!s) {
       var col = WP_COLLECTION[lead && lead.publicLeadCollection];
       return '(page not recorded)' + (col ? ' · ' + col : '');
@@ -742,6 +742,7 @@
       '</td><td data-label="Per lead">' + money(t.costPerLeadCents) + '</td><td data-label="Per booked">' + (noBooked ? '—' : money(t.costPerBookedCents)) + '</td></tr></tbody></table>';
     if (rep.imported) h += '<p class="lsf-foot-note">' + rep.imported + (rep.imported === 1 ? ' customer' : ' customers') + ' brought in by import this week ' + (rep.imported === 1 ? 'is' : 'are') + ' not counted as new leads.</p>';
     if (rep.undated) h += '<p class="lsf-foot-note">' + rep.undated + (rep.undated === 1 ? ' lead has' : ' leads have') + ' no date we can read, so ' + (rep.undated === 1 ? 'it is' : 'they are') + ' not in any week.</p>';
+    if (w.NBDYelpMonths) h += w.NBDYelpMonths.html({ leads: leads(), nowMs: v.now, tz: v.tz });   // yelp-months.js, same bundle
     h += '<h3 class="lsf-q">Alerts (blank = off, saved for your company)</h3>';
     if (st.thState !== 'ok') h += '<p class="lsf-empty" role="alert">Could not load your alert settings. Try again.</p>' + (noBooked || noSpend ? '' : retry);
     else {
@@ -835,6 +836,7 @@
     st.tab = 'review'; st.error = ''; st.last = null; st.saving = false; st.note = ''; st.referrer = ''; st.skipped = new Set();
     st.ucAll = false; st.ucShow = UC_PAGE; st.ucLast = null;
     st.weekOffset = 0; st.th = null; st.thSaved = null; st.thState = ''; st.appts = []; st.apptState = ''; st.apptFrom = null; st.spendState = ''; st.spendIn = {}; st.wkSpend = null;
+    if (w.NBDYelpMonths) w.NBDYelpMonths.reset();
     overlay = doc.createElement('div');
     overlay.className = 'lsf-overlay';
     overlay.setAttribute('data-lsf-overlay', '1');
@@ -904,9 +906,18 @@
     if (!ok) { toast('Could not save spend. Only the owner can enter it.', 'error'); return; }
     st.spend = st.spend || {}; st.spend[mo] = Object.assign({}, st.spend[mo] || {}); st.spend[mo][key] = cents; delete st.spendIn[src + '|' + mo];
     st.wkSpend = st.wkSpend || {}; st.wkSpend[mo] = Object.assign({}, st.wkSpend[mo] || {}); st.wkSpend[mo][key] = cents;
+    if (w.NBDYelpMonths) w.NBDYelpMonths.reset();   // reads the bill again
     toast('Saved ' + monthName(mo) + ' spend', 'success');
     paint();
   }
+
+  // A bill saved in "Yelp by month" is the same number the table above shows.
+  if (typeof w.addEventListener === 'function') w.addEventListener('nbd:lead-spend-saved', function (ev) {
+    var d = ev && ev.detail;
+    if (!overlay || !d) return;
+    ['spend', 'wkSpend'].forEach(function (k) { st[k] = st[k] || {}; st[k][d.month] = Object.assign({}, st[k][d.month]); st[k][d.month][d.key] = d.cents; });
+    paint();
+  });
 
   // ── events ───────────────────────────────────────────────────────────
   doc.addEventListener('click', function (ev) {

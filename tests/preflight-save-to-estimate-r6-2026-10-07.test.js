@@ -118,7 +118,8 @@ function liftFooting() {
     const res = { status: (s) => ({ json: (j) => { refused = Object.assign({ status: s }, j); } }) };
     const ctx = { invoice, invoiceId: 'INV1', res, db: { doc: () => ({ get: async () => ({ exists: false }) }) }, decoded: { uid: 'u1' },
       logger: { error() {}, warn() {}, info() {} }, Math, Number, String, Object, Array, JSON, console, __out: null,
-      InvoiceCharge: require(path.join(ROOT, 'functions', 'invoice-charge.js')) };
+      InvoiceCharge: require(path.join(ROOT, 'functions', 'invoice-charge.js')),
+      require: (p) => require(path.join(ROOT, 'functions', p)) };
     vm.createContext(ctx);
     await vm.runInContext('(async () => {\n' + body + '\n__out = { chargeLineItems, linkTotalCents, expectedTotalCents };\n})()', ctx);
     if (refused) return { ok: false, error: refused.error };
@@ -326,7 +327,7 @@ function loggedEstimate(extra) {
       JSON.stringify(inv.items.map((i) => c(i.total))) === JSON.stringify([1000000, 100000, 500]) && !inv.items.some((i) => /sales tax/i.test(i.description)),
       JSON.stringify(inv.items));
     const dd = DDL.decideDepositDraft({ leadId: 'L', event: 'contract_signed', lead: { userId: 'u', primaryEstimateId: 'ELOG', address: OH, state: 'OH', activeJobId: 'J1' }, est: saved, estimateId: 'ELOG', existingInvoices: [] });
-    ok('the deposit draft asks 50% of $11,775, to the nearest $25 = $5,900', dd && dd.invoice && c(dd.invoice.depositAmount) === 590000, JSON.stringify(dd && dd.invoice && { total: dd.invoice.total, dep: dd.invoice.depositAmount }));
+    ok('the deposit draft asks 50% of $11,775 = $5,887.50', dd && dd.invoice && c(dd.invoice.depositAmount) === 588750, JSON.stringify(dd && dd.invoice && { total: dd.invoice.total, dep: dd.invoice.depositAmount }));
   }
   {
     // Not the primary estimate: the lead is left alone.

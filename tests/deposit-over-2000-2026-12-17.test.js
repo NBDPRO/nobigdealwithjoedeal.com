@@ -13,7 +13,7 @@
  *   3. a tenant-configured threshold: the tenant's exact amount gets no
  *      deposit, one cent over takes the tenant's percentage; a 0 threshold
  *      still takes a deposit on every job
- *   4. the policy statement ("of $2,000 or less" / "over $2,000") in both
+ *      mirrors, the company-profile fallback literal; Ask Joe quotes none without it
  *      mirrors, the company-profile fallback literal and Ask Joe's fallback
  *   5. the bot rules reference (agent-mcp-logic) says over $2,000
  *   6. the Settings label reads "No deposit at or under ($)"
@@ -60,8 +60,8 @@ MIRRORS.forEach(([name, R]) => {
     at.summary === 'No deposit. The full $2,000 is due on completion.', at.summary);
 
   const over = R.compute({ totalCents: 200001, mode: 'cash' });
-  ok(name + ': $2,000.01 → 50% deposit ($1,000 on the $25 step), balance $1,000.01',
-    over.rule === 'cash-percent' && over.depositCents === 100000 && over.balanceCents === 100001,
+  ok(name + ': $2,000.01 → 50% deposit to the cent ($1,000.01), balance $1,000',
+    over.rule === 'cash-percent' && over.depositCents === 100001 && over.balanceCents === 100000,
     JSON.stringify([over.rule, over.depositCents, over.balanceCents]));
 });
 
@@ -93,7 +93,7 @@ MIRRORS.forEach(([name, R]) => {
 });
 ok('policyText is the same sentence in both mirrors', CLIENT.policyText() === SERVER.policyText());
 const ASK = require(path.join(ROOT, 'docs/pro/js/ask-joe-rules.js'));
-ok('Ask Joe fallback deposit text === policyText()', ASK.FALLBACK_DEPOSIT === CLIENT.policyText(), ASK.FALLBACK_DEPOSIT.slice(0, 160));
+ok('Ask Joe has no second copy of the rule: without it, it quotes no deposit (2026-12-29)', /Do not quote a deposit/.test(ASK.FALLBACK_DEPOSIT) && !/\d/.test(ASK.FALLBACK_DEPOSIT), ASK.FALLBACK_DEPOSIT.slice(0, 160));
 const cp = read('docs/pro/js/company-profile.js');
 ok('company-profile.js fallback literal says "of $2,000 or less" and "over $2,000"',
   cp.indexOf("'Cash jobs of $2,000 or less: no deposit — payment in full on completion. ' +") !== -1 &&

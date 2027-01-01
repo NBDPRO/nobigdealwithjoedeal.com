@@ -10,7 +10,7 @@
  * for the two warranty surfaces that need a DOM or a Handlebars engine.
  *
  *    1  "Backed personally by Joe Deal" gone (CRM wizard + server .hbs)
- *    2  Inspection Report (Homeowner): no hard-coded urgency, "Inspector"
+ *    2  Inspection Report (Homeowner): no hard-coded urgency, no "Inspector"
  *    3  Pre-flight: no pre-filled assessment / damage notes (still required)
  *    4  Supplement Request: no default justification, boxes unticked
  *    5  Material Delivery: no invented product list
@@ -58,7 +58,9 @@ function loadEnv(opts) {
     setTimeout, clearTimeout, Date, Math, JSON, Intl,
   };
   vm.createContext(sb);
-  const files = ['ky-insurance-law.js', 'deposit-rule.js', 'estimate-config.js', 'tenant-rules.js', 'document-generator.js',
+  const files = ['ky-insurance-law.js', 'deposit-rule.js', 'estimate-config.js', 'tenant-rules.js',
+    'claim-wording-filter.js', // claim papers are not generated without it (2026-12-29)
+    'document-generator.js',
     'document-generator-templates.js', 'document-generator-library.js', 'doc-preflight.js'];
   for (const f of files) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
   return { win, dg: win.NBDDocGen, pf: win.DocPreflight };
@@ -107,10 +109,10 @@ section('2. Inspection Report (Homeowner): no hard-coded urgency, no "Certified"
   ok('the report renders (positive control)', h.length > 800 && h.indexOf('RENDER_ERROR') !== 0 && /Granule loss on the south slope/.test(h), h.slice(0, 80));
   ok('no "immediate attention ... prevent further water damage" sentence on a report that never said it', !/immediate attention|prevent further water damage/i.test(text(h)));
   ok('the Next Steps contact line still prints (positive control)', /Next Steps/.test(h));
-  ok('the signer is "Inspector", not "Certified NBD Inspector"', /Inspector/.test(text(h)) && !/Certified/i.test(text(h)));
+  ok('the signer is the company representative, never an "Inspector" (2026-12-29)', /Managing Member/.test(text(h)) && !/Inspector|Certified/i.test(text(h)));
   const hi = html('inspectionInsurance', { claimNumber: 'C-1', damageNotes: 'Creased shingles on the west slope.' });
   ok('the insurance report renders (positive control)', hi.length > 800 && hi.indexOf('RENDER_ERROR') !== 0 && /Creased shingles/.test(hi), hi.slice(0, 80));
-  ok('its signer is "Damage Assessor", not "Certified NBD Damage Assessor"', /Damage Assessor/.test(text(hi)) && !/Certified/i.test(text(hi)));
+  ok('its signer is the company representative, never a "Damage Assessor" (2026-12-29)', /Managing Member/.test(text(hi)) && !/Assessor|Certified/i.test(text(hi)));
   const oaks = loadEnv({ brand: { legalName: 'Oaks Roofing', seal: 'OAKS', colors: {}, contact: {} } });
   const ho = oaks.dg.getHTML('inspectionHomeowner', { homeownerName: 'T', address: '1 Test St' }) || '';
   ok('another company\'s homeowner report carries no "Certified" signer either', ho.length > 800 && !/Certified/i.test(text(ho)));
@@ -239,7 +241,7 @@ section('10. Neighborhood Mailer: no neighbor address, no fixed stats, the tenan
   const NBD_AREA = 'Greater Cincinnati & Northern Kentucky';
   const h = html('neighborhood_mailer', { neighborhoodName: 'Maple Ridge', projectAddress: '742 Evergreen Terrace', companyProfile: { serviceArea: NBD_AREA } });
   const t = text(h);
-  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the mailer renders (positive control)', h.length > 800 && /Maple Ridge/.test(t) && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('a past customer\'s street address is not printed', !/742 Evergreen/.test(h) && !/Your neighbor at/i.test(t));
   ok('the fixed stat tiles are gone (5-star rating, 100% satisfaction, 0 cost)', !/Customer Rating|Satisfaction|Cost for Inspection|5★|100%/.test(t), (t.match(/.{0,30}(Customer Rating|Satisfaction|Cost for Inspection).{0,20}/) || [''])[0]);
   ok('the footer carries the profile service area, not "Lexington"', t.indexOf(NBD_AREA) !== -1 && !/Lexington/.test(t));
@@ -271,7 +273,7 @@ section('12. Company Introduction: no fallback service rows, no "quick approval"
 {
   const h = html('company_intro', { companyProfile: { services: [], financePartner: 'Test Lender' } });
   const t = text(h);
-  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Inspection/.test(t), h.slice(0, 80));
+  ok('the introduction renders (positive control)', h.length > 800 && /Schedule Your Free Roof Check/.test(t), h.slice(0, 80));
   ok('the hard-coded "Full insurance claim management" Storm Damage row is gone', !/insurance claim management/i.test(t));
   ok('with no profile services there are no service cards at all', !/class="svc-card"/.test(h) && !/Our Services/.test(t));
   ok('the financing blurb still prints (positive control)', /Test Lender/.test(t) && /affordable monthly payments/i.test(t));

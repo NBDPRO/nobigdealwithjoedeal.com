@@ -59,6 +59,28 @@ function tenantAutoBody(name) {
   return TENANT_BODY_HEAD + n + TENANT_BODY_TAIL;
 }
 
+// One missed-call rule for both numbers (Joe, 2026-12-29; missed-call-one-rule.js).
+// Signed the way Joe signs. GSM-7, one segment, with the opt-out.
+const ONE_RULE_DRAFT = 'Sorry I missed your call. What can I help with? You can reply right here. '
+  + 'Joe Deal / No Big Deal Home Solutions';  // Joe sends this from his own phone, where nothing reads a STOP
+const ONE_RULE_BODY = ONE_RULE_DRAFT + '. Reply STOP to opt out.';
+// Storm alerts are their own opt-in (weather near a ZIP code). They don't cover a missed-call text.
+const isStormAlertConsent = (v) => /^tcpa-storm-alerts-/.test(String(v == null ? '' : v));
+const ONE_RULE_FLAG = 'MISSED_CALL_ONE_RULE_ENABLED';
+const ONE_RULE_FRESH_MS = 3600000;        // older than an hour is a draft: Joe may have called back
+const ONE_RULE_START_H = 8, ONE_RULE_END_H = 18;
+const _dayFmt = new Map();
+/** Monday to Saturday, 8 AM to 6 PM, in EVERY zone the homeowner may be in. Pure. */
+function inOneRuleHours(ms, zones) {
+  const list = Array.isArray(zones) ? zones : [];
+  return list.length > 0 && list.every((tz) => {
+    if (!_dayFmt.has(tz)) _dayFmt.set(tz, new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: 'numeric', hourCycle: 'h23' }));
+    const p = _dayFmt.get(tz).formatToParts(new Date(ms));
+    const h = Number((p.find((x) => x.type === 'hour') || {}).value) % 24;
+    return (p.find((x) => x.type === 'weekday') || {}).value !== 'Sun' && h >= ONE_RULE_START_H && h < ONE_RULE_END_H;
+  });
+}
+
 const FLAG = 'MISSED_CALL_AUTOTEXT_ENABLED';
 const HOUR = 3600000;
 const AUTOTEXT_FRESH_MS = 3 * HOUR;       // ingest runs every 30 min; Cube ACR uploads lag
@@ -87,11 +109,12 @@ const SMS_HREF_RE = /^sms:\+1[0-9]{10}\?body=[A-Za-z0-9%._~!*'()-]{1,600}$/;
 const isSafeSmsHref = (h) => typeof h === 'string' && SMS_HREF_RE.test(h);
 
 /** The reply draft for a call doc, or null when it is not a missed call with a number. */
-function replyDraftFor(call, nowMs) {
+function replyDraftFor(call, nowMs, words) {
   if (!isMissedCall(call)) return null;
-  const href = smsHref(call.phoneDigits, REPLY_BODY);
+  const body = words || REPLY_BODY;
+  const href = smsHref(call.phoneDigits, body);
   if (!href) return null;
-  return { kind: 'manual', body: REPLY_BODY, smsHref: href, createdAtMs: Number(nowMs) || Date.now() };
+  return { kind: 'manual', body, smsHref: href, createdAtMs: Number(nowMs) || Date.now() };
 }
 
 /** The draft's link, when a stored doc carries a valid one. */
@@ -114,7 +137,8 @@ function webFormConsent(lead) {
  * → { send: true, to, body } | { send: false, reason }
  * reason ∈ flag_disabled | not_missed | stale | no_number | no_lead | deleted |
  *          number_mismatch | no_consent | do_not_contact | quiet_hours |
- *          wrong_company | no_company_name
+ *          wrong_company | no_company_name | outside_call_hours | storm_alerts_only |
+ *          wording_not_agreed
  *
  * tenant ({ companyId, name }, 2026-12-15): another company's text, from its
  * own number. The lead must be that company's, its consent that company's own
@@ -127,7 +151,9 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   if (!isMissedCall(call)) return { send: false, reason: 'not_missed' };
   const t = Number(nowMs) || Date.now();
   const at = Number(call.startedAtMs) || 0;
-  if (!at || at < t - AUTOTEXT_FRESH_MS || at > t + 5 * 60000) return { send: false, reason: 'stale' };
+  // One rule for both numbers (2026-12-29): NBD's own text only, behind its own flag.
+  const oneRule = e[ONE_RULE_FLAG] === 'true' && !(tenant && typeof tenant === 'object');
+  if (!at || at < t - (oneRule ? ONE_RULE_FRESH_MS : AUTOTEXT_FRESH_MS) || at > t + 5 * 60000) return { send: false, reason: 'stale' };
   const d = digits10(call.phoneDigits);
   if (!d) return { send: false, reason: 'no_number' };
   if (!call.leadId || !lead) return { send: false, reason: 'no_lead' };
@@ -140,7 +166,11 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   const leadNums = [lead.phone, lead.phoneNumber, lead.altPhone, lead.phoneDigits].map(digits10).filter(Boolean);
   if (leadNums.indexOf(d) === -1) return { send: false, reason: 'number_mismatch' };
   if (!(co ? C.hasCompanyConsent(lead, co.companyId) : webFormConsent(lead))) return { send: false, reason: 'no_consent' };
-  const body = co ? tenantAutoBody(co.name) : AUTO_BODY;
+  if (oneRule && isStormAlertConsent(lead.tcpaConsentText)) return { send: false, reason: 'storm_alerts_only' };
+  // NBD's text needs the wording that names it. The one rule asks the web request instead
+  // (request-consent.js): a newer request can carry it when the card still has the old one.
+  if (!co && !oneRule && !C.namesMissedCallText(lead.tcpaConsentText)) return { send: false, reason: 'wording_not_agreed' };
+  const body = co ? tenantAutoBody(co.name) : (oneRule ? ONE_RULE_BODY : AUTO_BODY);
   if (!body) return { send: false, reason: 'no_company_name' };
   if (flagOn(lead.doNotContact) || flagOn(lead.dnc) || flagOn(lead.doNotText) || flagOn(lead.smsOptOut)) {
     return { send: false, reason: 'do_not_contact' };
@@ -148,6 +178,7 @@ function planAutoText({ env, call, lead, nowMs, companyProfile, tenant }) {
   // companyProfile: the company zone for a lead with no location (the same one
   // guardTwilio is handed, so both checks give one answer).
   if (!SendWindow.withinRecipientWindow(t, lead) || !CustomerWindow.check(t, lead, companyProfile || null).ok) return { send: false, reason: 'quiet_hours' };
+  if (oneRule && !inOneRuleHours(t, CustomerWindow.recipientZones(lead, companyProfile || null).zones)) return { send: false, reason: 'outside_call_hours' };
   return { send: true, to: '+1' + d, body };
 }
 
@@ -173,12 +204,49 @@ function msOf(v) {
 function thursdayAnswered(call, rows) {
   const c = call || {};
   if (c.thursdayProjectionId || c.thursdayCallId) return true;
-  const at = Number(c.startedAtMs) || 0;
-  if (!at) return false;
-  return (rows || []).some((r) => {
+  if (!Number(c.startedAtMs)) return false;
+  return thursdayRowsNear(c, rows).length > 0;
+}
+
+/** Thursday's calls from this number that started near the missed one. Pure. */
+function thursdayRowsNear(call, rows) {
+  const at = Number(call && call.startedAtMs) || 0;
+  return !at ? [] : (rows || []).filter((r) => {
     const t = msOf(r && r.startedAt) || msOf(r && r.call && r.call.startedAt);
     return !!t && t >= at - THURSDAY_BEFORE_MS && t <= at + THURSDAY_AFTER_MS;
   });
+}
+
+/**
+ * Did the caller hang up on Thursday without saying anything (2026-12-29)?
+ * Only a call she finished reading. Her own words for it are "Hung up, call
+ * back?" (thursday-logic.js decideRoute). A long call with no transcript, a call
+ * still being read and one that failed are not hang-ups: nobody knows yet.
+ */
+function thursdayHungUp(row) {
+  const ex = row && row.extraction;
+  return !!row && row.status === 'processed' && !!ex && ex.caller_type === 'silent' && ex.long_silent !== true;
+}
+
+/**
+ * The one rule's answer for a missed call: '' = reached nobody, text them;
+ * otherwise the reason not to. rows: every thursday_calls row read for the
+ * number (limit: how many were asked for). Pure, and closed on any doubt.
+ */
+function oneRuleBlock(call, rows, limit, nowMs) {
+  const c = call || {};
+  const near = thursdayRowsNear(c, rows);
+  if (near.length) return near.every(thursdayHungUp) ? '' : 'thursday_answered';
+  if (c.thursdayProjectionId || c.thursdayCallId) return 'thursday_answered';
+  // A full page may have left the newest call out.
+  if ((rows || []).length >= limit) return 'thursday_check_incomplete';
+  // Only a recording from Joe's cell is left to doubt: the other two paths saw the call end.
+  if (c.source === 'thursday' || c.source === 'twilio_line') return '';
+  // Under 15 seconds of talk can be Joe answering.
+  if (Number(c.durationSec) > 0) return 'maybe_answered';
+  // She may be on the phone with them right now; her row is written when the call ends.
+  if ((Number(nowMs) || Date.now()) - (Number(c.startedAtMs) || 0) < THURSDAY_AFTER_MS) return 'too_soon_to_tell';
+  return '';
 }
 
 /** One auto-text per number per 24 h: may this number be texted, given its last stamp? */
@@ -198,4 +266,5 @@ module.exports = {
   FLAG, REPLY_BODY, AUTO_BODY, TENANT_NAME_MAX, tenantAutoBody, AUTOTEXT_FRESH_MS, AUTOTEXT_COOLDOWN_MS,
   isMissedCall, digits10, smsHref, isSafeSmsHref, replyDraftFor, draftHref,
   webFormConsent, planAutoText, cooldownClear, claimId, thursdayAnswered,
+  ONE_RULE_FLAG, ONE_RULE_BODY, ONE_RULE_DRAFT, isStormAlertConsent, ONE_RULE_FRESH_MS, inOneRuleHours, thursdayHungUp, oneRuleBlock, flagOn, msOf,
 };

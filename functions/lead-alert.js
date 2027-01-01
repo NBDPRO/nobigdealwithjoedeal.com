@@ -252,7 +252,7 @@ function emailHtml(label, source, s, leadId, name, notice) {
 function smsBody(label, source, s, seal, notice) {
   // Suppress the seal token when the tenant has none — never render a bare
   // gap, and never substitute 'NBD' on a tenant's alert.
-  const lines = [`🔔 ${seal ? seal + ' ' : ''}lead — ${label}${source ? ` (${source})` : ''}`, `${s.name} · ${s.phone}`];
+  const lines = [`🔔 ${seal ? seal + ' ' : ''}lead — ${label}${source ? ` (${source})` : ''}`, `${s.name} · ${s.phone || s.email}`];
   // A notice leads the text so it survives the 480-char cut and the lock screen.
   if (notice && notice.sms) lines.unshift(notice.sms);
   if (s.address) lines.push(s.address);
@@ -279,7 +279,7 @@ function smsBody(label, source, s, seal, notice) {
 const ACK_FIRST_LINE = {
   contact_leads: 'Got your message.',
   estimate_leads: 'Got your estimate request.',
-  inspect_leads: 'Got your inspection request.',
+  inspect_leads: 'Got your Free Roof Check request.',
   free_roof_entries: 'Your Free Roof entry is in.',
   storm_alert_subscribers: 'Got your storm damage report.',
 };
@@ -307,7 +307,7 @@ const ACK_NEXT = {
 const ACK_VISIT = {
   inspect_leads: "Here's how the visit goes.",
   storm_alert_subscribers: "If you want me to look at your roof, here's how it goes.",
-  contact_leads: "If you asked about a roof inspection, here's how it goes.",
+  contact_leads: "If you asked about a Free Roof Check, here's how it goes.",
 };
 
 // The paragraphs between the greeting and the call button, shared by the
@@ -316,7 +316,7 @@ function ackParagraphs(collection) {
   const out = ['This is Joe. Your request came straight to my phone, not a call center. I look at every one myself.'];
   if (ACK_NEXT[collection]) out.push(ACK_NEXT[collection]);
   if (ACK_VISIT[collection]) {
-    out.push(ACK_VISIT[collection] + " The inspection is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. A formal written photo report is $150, and only if you want one.");
+    out.push(ACK_VISIT[collection] + " The Roof Check is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. If you want it in writing, the photo report is free too.");
     out.push("Being home is preferred so I can check the attic, but it's not required.");
   }
   out.push("Questions? Call or text me. Something urgent, like an active leak? Don't wait on me.");
@@ -337,7 +337,7 @@ function ackEmailHtml(collection, firstName, d) {
       <p style="margin:0 0 14px">${hi}</p>
 ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t)}</p>`).join('\n')}
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
@@ -345,7 +345,7 @@ ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t
 
 function ackEmailText(collection, firstName, d) {
   const first = ackFirstLine(collection, d);
-  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
+  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal\nNo Big Deal Home Solutions`;
 }
 
 async function ackHomeowner(collection, d, leadId, target) {
@@ -388,7 +388,7 @@ async function ackHomeowner(collection, d, leadId, target) {
     const ackGate = await MessagingControls.guardEmail(getFirestore(), {
       from: 'Joe Deal <jd@nobigdealwithjoedeal.com>',
       to: email,
-      reply_to: 'jd@nobigdealwithjoedeal.com',
+      reply_to: 'info@nobigdealwithjoedeal.com',
       subject: "Got it — Joe here. What happens next",
       html: ackEmailHtml(collection, firstName, d),
       text: ackEmailText(collection, firstName, d),
@@ -690,9 +690,74 @@ async function alertJoe(collection, d, leadId, opts = {}) {
   // Close the loop with the homeowner (independent; never blocks the alert).
   if (opts.ack !== false) {
     await ackHomeowner(collection, d, leadId, target);
+    await confirmOptInSms(collection, d, leadId, target);
     await ackHomeownerSms(collection, d, leadId, target);
   }
   return outcomes;
+}
+
+// ── "You're subscribed" text right after a web opt-in (J-097, 2026-12-29) ──
+// Twilio's campaign guide asks for an immediate confirmation of every opt-in,
+// with the program name, frequency, rates, help and STOP. One text per phone
+// number per wording version, only when the form's box was ticked (a stored,
+// registered, non-Storm Alerts wording). It goes at any hour (2026-12-30): it
+// answers the box they ticked a moment ago. A finished /estimate is an update,
+// so estimate-funnel-triggers.js asks for it (confirmFormOptIn). Storm Alerts
+// has its own double opt-in (storm-confirm.js). SHIPS DARK: nothing goes out until
+// messaging_controls/automations.optInConfirmText === true (absent = off), and
+// it must stay off until the campaign that lists this text is verified.
+const OPT_IN_CONFIRM_BODY = "No Big Deal Home Solutions: You're subscribed to the texts you requested. "
+  + 'Message frequency varies. Message & data rates may apply. For help, reply HELP or call (859) 420-7382. '
+  + 'Reply STOP to opt out.';
+const OPT_IN_CONFIRM_COLLECTIONS = Object.freeze(['contact_leads', 'estimate_leads', 'inspect_leads']);
+
+/** '' when this submission may get the confirmation, else the reason it may not. */
+function optInConfirmRefusal(collection, d, target) {
+  if (!OPT_IN_CONFIRM_COLLECTIONS.includes(collection)) return 'collection_not_a_web_opt_in';
+  // /estimate saved at step 1, not finished: the homeowner gets nothing yet (Joe's decision).
+  if (L.isStartedEstimate(collection, d)) return 'estimate_not_finished';
+  if (!target || target.isNbd !== true) return 'not_nbd_lead';
+  if (!C.hasWrittenConsent(d)) return 'no_stored_consent';
+  const version = d.tcpaConsentText;
+  if (typeof version !== 'string' || !Object.prototype.hasOwnProperty.call(C.CONSENT_TEXTS, version)) return 'unknown_consent_wording';
+  if (/^tcpa-storm-alerts-/.test(version)) return 'storm_alerts_only';
+  return '';
+}
+
+async function confirmOptInSms(collection, d, leadId, target) {
+  const auto = await MessagingControls.automationStatus(getFirestore(), 'optInConfirmText', 'sms', true);
+  if (!auto.enabled) return;
+  const held = (reason) => logger.info('optInConfirm: text held', { collection, leadId, reason });
+  const refusal = optInConfirmRefusal(collection, d, target);
+  if (refusal) { held(refusal); return; }
+  const digits = String(d.phone || d.phoneNumber || '').replace(/[^\d]/g, '');
+  if (digits.length !== 10 && !(digits.length === 11 && digits[0] === '1')) { held('no_us_phone'); return; }
+  const to = '+1' + digits.slice(-10);
+  try {
+    // Fail closed: STOP register + Do Not Text list, the texting switch, then
+    // the once-only marker.
+    const db = getFirestore();
+    const opt = await OptOut.isOptedOut(db, to, { companyId: TextingGate.NBD_OWNER_UID, timeoutMs: OptOut.READ_TIMEOUT_MS });
+    if (opt.optedOut) { held('opted_out'); return; }
+    const status = await TextingGate.textingStatus(db, TextingGate.NBD_OWNER_UID);
+    if (!status.allowed) { held('texting_' + status.reason); return; }
+    if (!(await MessagingControls.claimSendOnce(db, to, 'opt_in_confirm', d.tcpaConsentText))) { held('already_sent'); return; }
+    const client = MessagingControls.guardTwilio(db, _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
+    const msg = await client.messages.create({ to, from: TWILIO_PHONE_NUMBER.value(), body: OPT_IN_CONFIRM_BODY });
+    logger.info('optInConfirm: text queued', { collection, leadId, sid: msg.sid });
+    if (leadId) {
+      await db.collection(collection).doc(String(leadId))
+        .update({ optInConfirmSentAt: FieldValue.serverTimestamp() })
+        .catch(() => {});
+    }
+  } catch (e) {
+    logger.error('optInConfirm: text not sent', { collection, leadId, err: e && e.message });
+  }
+}
+
+/** The same confirmation for a form no homeowner ack runs on (a repeat form, a finished /estimate). */
+async function confirmFormOptIn(collection, d, leadId) {
+  await confirmOptInSms(collection, d, leadId, await resolveAlertTarget(d.companyId));
 }
 
 // ── Homeowner ack TEXT — gated, estimate funnel only ────────────────────
@@ -780,7 +845,7 @@ async function ackHomeownerSms(collection, d, leadId, target) {
     const msg = await client.messages.create({
       to,
       from: TWILIO_PHONE_NUMBER.value(),
-      body: `${firstName ? firstName + ' — g' : 'G'}ot your estimate request. This is Joe with No Big Deal Home Solutions — I'll call you shortly. Urgent? Call/text me at (859) 420-7382. Reply STOP to opt out.`,
+      body: `${firstName ? firstName + ', we' : 'We'} got your request. Urgent? Call or text me at (859) 420-7382. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`,
     });
     logger.info('leadAck: sms queued', { collection, leadId, sid: msg.sid });
     if (leadId) {
@@ -851,6 +916,8 @@ function alertPlanPublic(collection, data) {
   if (L.isStartedEstimate(collection, data)) {
     return { alert: true, collection, data, opts: { ack: false, label: STARTED_ESTIMATE_LABEL } };
   }
+  // A website message (2026-12-29): Joe is alerted, nothing answers the sender.
+  if (L.isMessageBox(collection, data)) return { alert: true, collection, data, opts: { ack: false, label: 'Website message' } };
   return { alert: true, collection, data, opts: {} };
 }
 
@@ -864,7 +931,12 @@ function onLeadAlert(collection) {
     const snap = event.data;
     if (!snap) return;
     const leadId = event.params && event.params.leadId;
-    await runPlan(alertPlan(collection, snap.data() || {}, leadId), leadId);
+    const data = snap.data() || {};
+    await runPlan(alertPlan(collection, data, leadId), leadId);
+    // A second form from the same phone within 24h alerts nobody, but its box may be the first one ticked.
+    if (data.alertSuppressed === 'duplicate' && data.tcpaConsent === true) {
+      await confirmFormOptIn(collection, data, leadId);
+    }
   };
 }
 
@@ -1028,5 +1100,5 @@ exports.leadAlertCalcom   = onDocumentCreated({ ...TRIGGER_OPTS, document: 'lead
 // Functions belong on the deployed export surface.
 Object.defineProperty(exports, '_internal', {
   enumerable: false,
-  value: { alertPlan, alertJoe, resolveAlertTarget, TENANT_ALERT_DAILY_CAP, TENANT_ALERT_IP_DAILY_CAP, SECRETS, NBD_OWNER_UID, ALERT_COLLECTIONS: Object.keys(KIND_LABEL) },
+  value: { alertPlan, alertJoe, confirmFormOptIn, resolveAlertTarget, TENANT_ALERT_DAILY_CAP, TENANT_ALERT_IP_DAILY_CAP, SECRETS, NBD_OWNER_UID, ALERT_COLLECTIONS: Object.keys(KIND_LABEL) },
 });

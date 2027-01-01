@@ -10,6 +10,10 @@
      --z-banner-status lives in dashboard-app.css :root; customer.html mirrors
      it inline since that page doesn't load the sheet; the literal fallback
      keeps a page that ships without the token at today's value.
+   - .is-photos: photos still on this phone although there is signal, with a
+     Try again button. Low on the screen, above the bottom bars and the round
+     buttons, so it never covers the header; below modals and the camera.
+     The same bar tells of a stage move that was dropped, with an OK button.
    The script publishes the strip's height as --nbd-top-chrome (on :root,
    removed when there is no strip) for fixed things that must sit below it. */
 .nbd-sync-badge {
@@ -59,7 +63,65 @@
   pointer-events: auto;
   animation: nbd-sync-strip-in 220ms ease-out;
 }
+.nbd-sync-badge.is-photos {
+  top: auto;
+  left: 8px;
+  right: 8px;
+  bottom: calc(142px + var(--nbd-bottom-chrome, 0px) + var(--nbd-upload-lift, 0px) + env(safe-area-inset-bottom, 0px));
+  transform: none;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--gold, #c9a227);
+  color: #1a1a1a;
+  font-size: 13px;
+  white-space: normal;
+  pointer-events: auto;
+}
+.nbd-sync-badge.is-photos[hidden] { display: none; }
+.nbd-sync-badge.is-photos span { flex: 1; }
+@media (min-width: 769px) {
+  .nbd-sync-badge.is-photos {
+    left: 50%;
+    right: auto;
+    bottom: calc(20px + var(--nbd-bottom-chrome, 0px));
+    transform: translateX(-50%);
+    max-width: 520px;
+  }
+}
+/* The one Try again button. */
+.nbd-sync-retry {
+  min-height: 44px;
+  min-width: 44px;
+  margin: 0 0 0 10px;
+  padding: 0 14px;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nbd-sync-retry:disabled { opacity: .6; cursor: default; }
 .nbd-sync-badge.is-strip::before { content: '📡'; content: '📡' / ''; font-size: 14px; }
+/* A stage move made with no signal (js/stage-outbox.js): on the board card, and beside the stage on the customer page. */
+.k-card-wait,
+.nbd-stage-wait {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold, #c9a227);
+  color: #1a1a1a;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.k-card-wait { margin-bottom: 4px; }
+.nbd-stage-wait { margin-left: 6px; }
 @keyframes nbd-sync-strip-in {
   from { opacity: 0; transform: translateY(-100%); }
   to { opacity: 1; transform: none; }

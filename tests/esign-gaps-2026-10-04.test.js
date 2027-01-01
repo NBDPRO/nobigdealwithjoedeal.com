@@ -216,6 +216,9 @@ function load(db, storage, extraStubs) {
     './esign-logic': require(path.join(FN, 'esign-logic.js')),
     './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
     './path-owner': require(path.join(FN, 'path-owner.js')),
+    './signed-work': require(path.join(FN, 'signed-work.js')),
+    './two-option-gate': require(path.join(FN, 'two-option-gate.js')),
+    './job-spine-logic': require(path.join(FN, 'job-spine-logic.js')),
     './quote-floor': require(path.join(FN, 'quote-floor.js')),
     './estimate-esign-pdf': require(path.join(FN, 'estimate-esign-pdf.js')),
     './ky-insurance-law': require(path.join(FN, 'ky-insurance-law.js')),
@@ -223,6 +226,7 @@ function load(db, storage, extraStubs) {
     './deposit-plan-view': require(path.join(FN, 'deposit-plan-view.js')),
     './cancel-window': require(path.join(FN, 'cancel-window.js')),
     './cancel-notice-pdf': require(path.join(FN, 'cancel-notice-pdf.js')),
+    './viewer-kind': require(path.join(FN, 'viewer-kind.js')),
     './send-window': require('./lib/send-window-open'), // the customer window is tested in send-window-2026-11-22
     './integrations/heartbeat': { onSchedule: (o, h) => { const f = async () => h(); f.__options = o; return f; } },
   };
@@ -589,21 +593,22 @@ const tokenFor = (db, envelopeId, signerId) => {
     const DAY = 86_400_000;
     const mailedF2 = [];
     const ESLspy = Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); mailedF2.push({ reminder: !!o.reminder, name: o.name, html: m.html }); return m; } });
-    const expiry = (html) => { const m = /This secure link expires in (\d+ days?) and can only be used once/.exec(html); return m ? m[1] : null; };
+    const expiry = (html) => { const m = /This secure link ends on (\w+ \d+, \d{4}) and can only be used once/.exec(html); return m ? m[1] : null; };
+    const dayOf = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
     const dbR = makeDb(seed());
     const LR = load(dbR, makeStorage(), { './esign-logic': ESLspy });
     const s = await call(LR.fns.sendEstimateEnvelope, Object.assign({ data: { estimateId: 'EST1', signers: [{ name: 'Pat', email: 'pat@example.test' }] } }, AUTH));
     const tok = tokenFor(dbR, s.value.envelopeId, 'signer');
-    ok('the first send carries a fresh link and says 30 days', mailedF2.length === 1 && !mailedF2[0].reminder && expiry(mailedF2[0].html) === '30 days', JSON.stringify(mailedF2.map((m) => expiry(m.html))));
+    ok('the first send names the day its link ends', mailedF2.length === 1 && !mailedF2[0].reminder && expiry(mailedF2[0].html) === dayOf(s.value.expiresAt), JSON.stringify(mailedF2.map((m) => expiry(m.html))));
     const t0 = Date.now() + 2 * DAY + 1000;
     await LR.rem._runSweep(dbR, t0);
     await LR.rem._runSweep(dbR, t0 + 2 * DAY + 1);
     await LR.rem._runSweep(dbR, t0 + 4 * DAY + 2);
     const reminders = mailedF2.filter((m) => m.reminder);
     ok('three reminders went out', reminders.length === 3, String(reminders.length));
-    ok('the +2, +4 and +6 day reminders say 28, 26 and 24 days', reminders.map((m) => expiry(m.html)).join() === '28 days,26 days,24 days', JSON.stringify(reminders.map((m) => expiry(m.html))));
+    ok('every reminder names that same day', reminders.every((m) => expiry(m.html) === dayOf(s.value.expiresAt)), JSON.stringify(reminders.map((m) => expiry(m.html))));
     ok('...and it is still the same link the rep sent', tokenFor(dbR, s.value.envelopeId, 'signer') === tok && dbR._all('esign_tokens').length === 1);
-    // Less than a day left rounds UP to 1 and reads as a singular.
+    // Hours left: still the day it ends.
     const dbS = makeDb(seed());
     const spyS = [];
     const LS = load(dbS, makeStorage(), { './esign-logic': Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); spyS.push(expiry(m.html)); return m; } }) });
@@ -611,16 +616,16 @@ const tokenFor = (db, envelopeId, signerId) => {
     const tokS = tokenFor(dbS, s2.value.envelopeId, 'signer');
     dbS._store.set('esign_tokens/' + tokS, Object.assign({}, dbS._get('esign_tokens/' + tokS), { expiresAt: { toMillis: () => t0 + 3 * 3600_000 } }));
     await LS.rem._runSweep(dbS, t0);
-    ok('three hours left reads "1 day" (rounded up, singular)', spyS.length === 2 && spyS[1] === '1 day', JSON.stringify(spyS));
-    // The next signer's handoff mints a new link: 30 days, not a reminder.
+    ok('three hours left: the reminder names the day it ends', spyS.length === 2 && spyS[1] === dayOf(t0 + 3 * 3600_000), JSON.stringify(spyS));
+    // The next signer's handoff mints a new link that ends with the first signer's, not a reminder.
     const dbH = makeDb(seed());
     const mailedH = [];
     const LH = load(dbH, makeStorage(), { './esign-logic': Object.assign({}, ESL, { linkEmail: (o) => { const m = ESL.linkEmail(o); mailedH.push({ reminder: !!o.reminder, name: o.name, days: expiry(m.html) }); return m; } }) });
     const s3 = await call(LH.fns.sendEstimateEnvelope, Object.assign({ data: { estimateId: 'EST1', signers: [{ name: 'Pat Smith', email: 'pat@example.test' }, { name: 'Sam Smith', email: 'sam@example.test' }] } }, AUTH));
     const tokH = tokenFor(dbH, s3.value.envelopeId, 'signer');
     const sub = await http(LH.fns.submitEsignEnvelope, { token: tokH, consent: true, signerName: 'Pat Smith', values: { sig_signer: { png: PNG }, date_signer: { text: '10/04/2026' } } });
-    ok('signer 1 signs; the handoff to signer 2 is a fresh link saying 30 days (not a reminder)',
-      sub.statusCode === 200 && mailedH.length === 2 && mailedH[1].name === 'Sam Smith' && !mailedH[1].reminder && mailedH[1].days === '30 days', JSON.stringify(mailedH));
+    ok('signer 1 signs; the handoff to signer 2 is a new link with the same last day (not a reminder)',
+      sub.statusCode === 200 && mailedH.length === 2 && mailedH[1].name === 'Sam Smith' && !mailedH[1].reminder && mailedH[1].days === dayOf(s3.value.expiresAt), JSON.stringify(mailedH));
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -686,8 +691,12 @@ const tokenFor = (db, envelopeId, signerId) => {
       './cancel-window': require(path.join(FN, 'cancel-window.js')),
       './deal-packet-logic': require(path.join(FN, 'deal-packet-logic.js')),
       './photo-reencode': { reencodePhoto: async (x) => x },
+      './viewer-kind': require(path.join(FN, 'viewer-kind.js')),
       './await-briefly': require(path.join(FN, 'await-briefly.js')),
       './portal-after-signing': require(path.join(FN, 'portal-after-signing.js')),
+      './signed-work': require(path.join(FN, 'signed-work.js')),
+      './two-option-gate': require(path.join(FN, 'two-option-gate.js')),
+      './job-spine-logic': require(path.join(FN, 'job-spine-logic.js')),
       './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
     };
     const mod = { exports: {} };

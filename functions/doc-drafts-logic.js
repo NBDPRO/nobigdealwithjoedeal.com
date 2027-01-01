@@ -204,6 +204,13 @@ function playlistLine(url) {
 }
 
 // ── Branding (tenant companyProfile, never hardcoded) ─────────────────────
+// Yelp forbids asking for reviews, so a Yelp page is never the link in a review ask.
+// Mirror of docs/pro/js/review-engine.js isYelpLink (tests/review-replies-2026-12-29.test.js runs both).
+function isYelpLink(url) {
+  let s = String(url == null ? '' : url);
+  try { s = decodeURIComponent(s); } catch (e) { /* a stray % sign: read it as typed */ }
+  return /(^|[^a-z0-9-])yelp\.(com|[a-z]{2,3}(\.[a-z]{2})?)(?![a-z0-9-])/i.test(s);
+}
 /** → { name, phone, email, reviewUrl, playlistUrl, isNbd } — '' for anything the profile lacks. */
 function brandOf(profile, tenantKey) {
   const p = (profile && typeof profile === 'object') ? profile : {};
@@ -216,7 +223,7 @@ function brandOf(profile, tenantKey) {
   return {
     name, phone,
     email: _str(c.email || p.businessEmail, 120),
-    reviewUrl: /^https:\/\//i.test(review) ? review : '',
+    reviewUrl: /^https:\/\//i.test(review) && !isYelpLink(review) ? review : '',
     playlistUrl: playlistUrl(p.bookingPlaylistUrl),
     isNbd: String(tenantKey || '') === NBD_OWNER_UID,
   };
@@ -416,6 +423,6 @@ function decide(ctx) {
 module.exports = {
   EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, PORTAL_MOMENT_KINDS, SIGNED_COPY_KIND, sendableKind, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
   trustedTier, playlistUrl, playlistLine,
-  planFor, draftId, stageDayOf, jobKeyFor, channelFor, isMarketplaceSource, shouldDraft, brandOf, build, decide,
+  planFor, draftId, stageDayOf, jobKeyFor, channelFor, isMarketplaceSource, shouldDraft, brandOf, isYelpLink, build, decide,
   placeholdersIn, fmtCents, ymdLong, timeLong, scheduleOf, warrantyLines, firstNameOf,
 };

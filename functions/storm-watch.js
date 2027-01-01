@@ -39,6 +39,8 @@ const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const StormGuard = require('./storm-sms-guard');
 const TextingGate = require('./sms-texting-gate');
 const MessagingControls = require('./messaging-controls');
+const StormOutreach = require('./storm-outreach-logic');
+const { flagForUid } = require('./doc-evidence');
 const StormTime = require('./storm-time'); // IEM valid is UTC: print it in Eastern
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
@@ -52,6 +54,7 @@ const ALERT_EMAILS = ['jd@nobigdealwithjoedeal.com', 'jonathandeal459@gmail.com'
 const LOOKBACK_H = 3;            // re-fetch overlap; dedupe absorbs repeats
 const SERVICE_RADIUS_MI = 25;    // event must be this close to a service city
 const SUBSCRIBER_RADIUS_MI = 15; // "hits your zip" honesty radius
+const PAST_CUSTOMER_RADIUS_MI = 3; // the Storm Center Outreach tab's own default, so the two counts agree
 // Cooldown: StormGuard.STORM_TEXT_COOLDOWN_H (shared with checkStormAlerts).
 const MIN_HAIL_IN = 0.75;
 const MIN_WIND_MPH = 58;
@@ -139,6 +142,27 @@ async function fetchRecentLsrs() {
   return (j && j.features) || [];
 }
 
+/**
+ * NBD's own past customers near these reports, for Joe's alert (flag
+ * stormAlertExtras, off; 2026-12-29). A count only. null = off, or not read:
+ * the alert then says nothing about it, never 0.
+ */
+async function pastCustomersNear(db, events) {
+  try {
+    const co = TextingGate.NBD_OWNER_UID;
+    if (!(await flagForUid(db, co, { flag: 'stormAlertExtras' }))) return null;
+    const snaps = await Promise.all(['companyId', 'userId'].map((f) => db.collection('leads').where(f, '==', co).get()));
+    const byId = {};
+    snaps.forEach((s) => s.docs.forEach((d) => { byId[d.id] = Object.assign({ id: d.id }, d.data()); }));
+    return StormOutreach.countPastCustomers(events, Object.values(byId), PAST_CUSTOMER_RADIUS_MI);
+  } catch (e) {
+    logger.warn('stormWatch: past customers not counted', { err: e && e.message });
+    return null;
+  }
+}
+
+const pastCustomersText = (n) => (n == null ? '' : `${n} past customer${n === 1 ? '' : 's'} within ${PAST_CUSTOMER_RADIUS_MI} mi`);
+
 // The storm-REPORTS half of the merged storm poller (functions/storm-poller.js,
 // 2026-10-04). It used to be its own every-30-minutes stormWatch cron next to
 // checkStormAlerts; one poller now runs both, back to back, with the same
@@ -225,6 +249,9 @@ async function runStormWatch() {
     affected.push({ ref: doc.ref, to: '+1' + digits.slice(-10), zip: String(s.zip || ''), tz: s.tz, event: near });
   }
 
+  const past = await pastCustomersNear(db, events);
+  const pastText = pastCustomersText(past);
+
   // 1) Joe's alert — always
   const evLines = events.map((ev) =>
     `${eventLabel(ev)} near ${ev.city || ev.county}, ${ev.st} at ${StormTime.whenTextEt(ev.valid)}`);
@@ -232,7 +259,7 @@ async function runStormWatch() {
   // door-knocking map on the first report, with the Storms layer on.
   const mapLink = 'https://nobigdealwithjoedeal.com/pro/dashboard.html?storm=' + events[0].lat.toFixed(3) + ',' + events[0].lon.toFixed(3);
   const smsToJoe =
-    `⛈️ NBD Storm Watch — map: ${mapLink} — ${evLines.join(' | ')}. ` +
+    `⛈️ NBD Storm Watch — map: ${mapLink} — ${evLines.join(' | ')}. ` + (pastText ? pastText + '. ' : '') +
     `${affected.length} subscriber${affected.length === 1 ? '' : 's'} in range` +
     (textEnabled ? ' — texting them now.' : ' (texting OFF — see email).');
   // INTERNAL alert to Jo: own switch + hourly cap; the number is config
@@ -258,7 +285,8 @@ async function runStormWatch() {
     const html = `<!DOCTYPE html><html><body style="font-family:'Barlow','Segoe UI',Roboto,sans-serif;color:#333">
 <h2 style="color:#BD5728">⛈️ Storm Watch — ${events.length} new report${events.length === 1 ? '' : 's'} in the service area</h2>
 <ul>${events.map((ev) => `<li><b>${esc(eventLabel(ev))}</b> near ${esc(ev.city || ev.county)}, ${esc(ev.st)} — ${esc(StormTime.whenTextEt(ev.valid))} <span style="color:#6b7280">(${ev.lat.toFixed(2)}, ${ev.lon.toFixed(2)})</span></li>`).join('')}</ul>
-<p><b>${affected.length}</b> subscriber${affected.length === 1 ? '' : 's'} within ${SUBSCRIBER_RADIUS_MI} mi${unknownZips ? ` (+${unknownZips} with unmappable zips, not texted)` : ''}: ${esc(Object.entries(zipCounts).map(([z, n]) => `${z}×${n}`).join(', ')) || '—'}</p>
+<p><b>${affected.length}</b> subscriber${affected.length === 1 ? '' : 's'} within ${SUBSCRIBER_RADIUS_MI} mi${unknownZips ? ` (+${unknownZips} with unmappable zips, not texted)` : ''}: ${esc(Object.entries(zipCounts).map(([z, n]) => `${z}×${n}`).join(', ')) || '—'}</p>${pastText ? `
+<p><b>${pastText}</b> of a report. The names are in Storm Center, Outreach.</p>` : ''}
 <p>${textEnabled ? 'Subscriber texts are GOING OUT now.' : '<b>Subscriber texting is OFF</b> (STORM_TEXT_ENABLED not set) — this is the list that WOULD have been texted.'}</p>
 <p>Go time: <a href="https://nobigdealwithjoedeal.com/roof-check">roof-check</a> traffic usually follows within hours.</p>
 </body></html>`;
@@ -295,7 +323,7 @@ async function runStormWatch() {
         send: (w) => client.messages.create({
           to: a.to,
           from: TWILIO_PHONE_NUMBER.value(),
-          body: `No Big Deal Home Solutions Storm Alert: ${eventLabel(a.event)} reported near ${a.event.city || 'your area'}. If your roof took it, Joe documents damage free before you call insurance: nobigdealwithjoedeal.com/storm-check or call/text (859) 420-7382. Reply STOP to opt out.`,
+          body: `No Big Deal Home Solutions Storm Alert: ${eventLabel(a.event)} reported near ${a.event.city || 'your area'}. If you want to talk about your roof, you can reply here. Joe Deal / No Big Deal Home Solutions. Reply STOP to opt out.`,
         }, Object.assign({ recipient: { zip: a.zip, tz: a.tz } }, w)),
       });
       if (result.status === 'sent') texted++;
@@ -313,4 +341,4 @@ const STORM_WATCH_SECRETS = [RESEND_API_KEY, EMAIL_FROM, TWILIO_ACCOUNT_SID, TWI
 exports.runStormWatch = runStormWatch;
 exports.STORM_WATCH_SECRETS = STORM_WATCH_SECRETS;
 
-exports._test = { qualifies, normType, zipCoords, haversineMi, eventKey };
+exports._test = { qualifies, normType, zipCoords, haversineMi, eventKey, pastCustomersNear, pastCustomersText };

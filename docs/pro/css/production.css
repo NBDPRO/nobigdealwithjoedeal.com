@@ -92,3 +92,14 @@
 .pr-tom-text { font-size: 12px; color: var(--m); margin: 6px 0; line-height: 1.45; }
 .pr-needs { margin: 10px 0; }
 .pr-needs-link { display: block; min-height: 44px; padding: 10px 12px; border: 1px solid var(--gold, #f59e0b); border-radius: 8px; color: var(--t); text-decoration: none; font-size: 13px; overflow-wrap: anywhere; }
+
+/* ── Crew photo link (2026-12-29, js/crew-photo-link.js) ───────────────── */
+#crewPhotoLink { margin-bottom: 16px; }
+.cpl-line { font-size: 14px; color: var(--t); overflow-wrap: anywhere; }
+.cpl-row { margin-top: 8px; }
+#crewPhotoLink > .pr-muted { margin-top: 10px; }
+/* A photo a crew sent in, on the photo tiles of both pages. Always over a picture, so not a theme color. */
+.crew-tag { position: absolute; right: 4px; bottom: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, .72); color: #fff; font: 700 11px/1.3 'Barlow', sans-serif; pointer-events: none; }
+@media (max-width: 900px) { .cpo-overview #crewPhotoLink { order: 10; } }
+/* ── A photo a crew login took (2026-12-29): the name, over the picture on the customer page ── */
+.crew-by { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, .72); color: #fff; font: 700 11px/1.3 'Barlow', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }

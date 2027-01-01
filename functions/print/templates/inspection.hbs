@@ -25,6 +25,7 @@
     scope    [{ area, item, severity, quantity?, notes? }],
     totalScope (currency, optional),
     recommendations (string)
+    check (optional, flag roofCheckFindings): partials/roofCheckFindings.hbs prints in place of 2 to 5.
 --}}
 
 {{!-- ─────────── 1. COVER (shared D-2.5 partial) ─────────── --}}
@@ -39,6 +40,9 @@
   projectMeta=projectMeta
 }}
 
+{{#if check}}
+{{> roofCheckFindings}}
+{{else}}
 {{!-- ─────────── 2. EXECUTIVE SUMMARY ─────────── --}}
 <section class="page-break">
   <div class="hero" style="margin-bottom: var(--s-5);">
@@ -158,6 +162,7 @@
   {{/each}}
 </section>
 {{/if}}
+{{/if}}
 
 {{!-- ─────────── 5. SCOPE OF WORK ─────────── --}}
 {{#if scope.length}}
@@ -207,6 +212,8 @@
   <p style="line-height:1.65;">{{recommendations}}</p>
 </section>
 {{/if}}
+
+{{#if check}}{{#each check.words.small}}<p class="avoid-break rf-small">{{this}}</p>{{/each}}{{else}}<p class="avoid-break" style="font-size:11px; line-height:1.5; margin-top: var(--s-6);">This report was prepared by a roofing contractor and covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.</p>{{/if}}
 
 <div class="sig-block">
   <div class="sig-grid">

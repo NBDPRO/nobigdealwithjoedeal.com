@@ -128,7 +128,7 @@ group('_isDocVisibleToHomeowner: soft-delete overrides everything', () => {
    3. ONE gate, not two — the exact drift progressKeyFor's own history warns about
    ══════════════════════════════════════════════════════════════════ */
 group('The visibility gate is defined once and reused, not re-implemented', () => {
-  const defCount = (PORTAL_FN.match(/isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle \} = require\('\.\/portal-doc-policy'\)/g) || []).length;
+  const defCount = (PORTAL_FN.match(/isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle, signedTitle \} = require\('\.\/portal-doc-policy'\)/g) || []).length;
   assert('_isDocVisibleToHomeowner has one definition, in portal-doc-policy.js', defCount === 1, 'found ' + defCount);
   const useCount = (PORTAL_FN.match(/_isDocVisibleToHomeowner(?!\s*\()/g) || []).length
     + (PORTAL_FN.match(/\.filter\(_isDocVisibleToHomeowner\)/g) || []).length;
@@ -150,10 +150,11 @@ if (labelSrc) {
   const label = ctx2.__l;
 
   group('_milestoneDateLabel: formats and defends', () => {
+    const year = new Date().getFullYear(), sep3 = (y) => label(y + '-09-03T12:00:00.000Z');   // was 2026 written in: red from 2027-01-01
     assert('a same-year ISO date formats without a year',
-      typeof label('2026-09-03T12:00:00.000Z') === 'string'
-      && !/2026/.test(label('2026-09-03T12:00:00.000Z')),
-      label('2026-09-03T12:00:00.000Z'));
+      /Sep/.test(sep3(year)) && !/\d{4}/.test(sep3(year)),
+      sep3(year));
+    assert('an earlier year is shown', sep3(year - 1).includes(String(year - 1)), sep3(year - 1));
     assert('non-string input returns null, not a thrown error', label(undefined) === null && label(123) === null);
     assert('an unparseable string returns null, never "Invalid Date"',
       label('not a date') === null, String(label('not a date')));

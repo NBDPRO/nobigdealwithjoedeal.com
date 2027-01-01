@@ -3,7 +3,7 @@
 .exx-dflex-aicenter-jcspacebet.exx-dflex-aicenter-jcspacebet.exx-dflex-aicenter-jcspacebet { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
 .exx-m0-ffbarlowco-fs26px.exx-m0-ffbarlowco-fs26px.exx-m0-ffbarlowco-fs26px { margin: 0; font-family: 'Barlow Condensed',sans-serif; font-size: 26px; font-weight: 800; color: var(--t,#fff); }
 .exx-fs12px-cm-mt2px.exx-fs12px-cm-mt2px.exx-fs12px-cm-mt2px { font-size: 12px; color: var(--m,#9ca3af); margin-top: 2px; }
-.exx-dflex-gap8px.exx-dflex-gap8px.exx-dflex-gap8px { display: flex; gap: 8px; }
+.exx-dflex-gap8px.exx-dflex-gap8px.exx-dflex-gap8px { display: flex; flex-wrap: wrap; gap: 8px; }
 .exx-dgrid-gtcrepeatau-gap12px.exx-dgrid-gtcrepeatau-gap12px.exx-dgrid-gtcrepeatau-gap12px { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; margin-bottom: 20px; }
 .exx-mb20px.exx-mb20px.exx-mb20px { margin-bottom: 20px; }
 .exx-m004px-fs14px-ct.exx-m004px-fs14px-ct.exx-m004px-fs14px-ct { margin: 0 0 4px; font-size: 14px; color: var(--t,#fff); }

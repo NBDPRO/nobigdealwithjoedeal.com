@@ -29,6 +29,7 @@
 // canonical reader (customer-estimate-rows.js, loaded on this page) with a
 // fallback that mirrors its numFrom so a missing script degrades to the same
 // answer rather than to zero.
+const _pickPrices = (e) => window.NBDCustomerEstimateRows?.openPrices?.(e);   // "$9,000 or $1,200" while it waits for a pick
 function _estVal(e) {
   const api = window.NBDCustomerEstimateRows;
   if (api && typeof api.estimateValue === 'function') return api.estimateValue(e);
@@ -54,6 +55,14 @@ function _isLoggedEstimate(e) {
   if (Number(e.raw) > 0 || Number(e.sq) > 0) return false;
   return Number(e.amount) > 0;
 }
+
+// A real estimate in the old format: everything viewEstimate would put in the Classic builder.
+function _isOldFormat(e) { return !!e && e.builder !== 'v2' && e.estimateVersion !== 'v2' && !_isLoggedEstimate(e); }
+// Open to read and print only (flag oldEstimatesReadOnly, 2026-12-29, js/old-estimate-view.js).
+function _oldEstimateLocked(e) {
+  return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('oldEstimatesReadOnly')) && _isOldFormat(e);
+}
+window._oldEstimateLocked = _oldEstimateLocked;
 
 // Dashboard "Latest Estimates" panel (#recentEsts, lives in view-dash).
 function _renderRecentEstimates(ests, esc) {
@@ -231,10 +240,11 @@ function renderEstimatesList(ests) {
               + '<span class="est-date">' + esc(formatDate(e.createdAt || e.updatedAt)) + '</span>'
             + '</div>'
           + '</div>'
-          + '<div class="est-card-total">$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>'
+          + '<div class="est-card-total">' + esc(_pickPrices(e) || '$' + _estVal(e).toLocaleString('en-US', { maximumFractionDigits: 0 })) + '</div>'
         + '</div>'
         + '<div class="est-card-actions">'
-          + '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>'
+          + (_oldEstimateLocked(e) ? '<button class="est-act-btn" data-act="open" title="Open to read or print">Open</button>'
+            : '<button class="est-act-btn" data-act="open" title="Open & edit">✎ Edit</button>')
           + '<button class="est-act-btn" data-act="duplicate" title="Duplicate this estimate">⎘ Duplicate</button>'
           + '<button class="est-act-btn" data-act="rename" title="Rename estimate">✏ Rename</button>'
           + '<button class="est-act-btn" data-act="assign" title="Assign to customer">👤 Assign</button>'
@@ -491,7 +501,10 @@ function _openLoggedEstimateEditor(est) {
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
     try {
+      const rec = window.NBDEstimateRecord;
+      if (rec) await rec.beforeSave(est.id);
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), patch);
+      if (rec) rec.afterSave({ id: est.id, prev: Object.assign({}, est), next: patch });
       // The lead's PRIMARY estimate re-priced here moves lead.jobValue — the
       // kanban, Home, Numbers and crm_summary read jobValue, not the estimate
       // (review R6-2-7; same rules as window._saveEstimate's edit branch).
@@ -515,6 +528,8 @@ function _openLoggedEstimateEditor(est) {
 function viewEstimate(id) {
   const est = (window._estimates || []).find(e => e.id === id);
   if (!est) { showToast('Estimate not found — it may still be loading', 'error'); console.error('viewEstimate: not found in _estimates, id=', id, 'available:', (window._estimates||[]).map(e=>e.id)); return; }
+  // Signed: a read-only sheet instead of an editor (flag estimateRecord; a V2 one opens its builder locked).
+  if (window.NBDEstimateRecord && window.NBDEstimateRecord.intercept(est)) return;
 
   // 3B: V2 estimates reopen into the V2 builder (their own engine + the B-8
   // retail/Xactimate doc formats), not the Classic builder. The Classic path
@@ -542,6 +557,17 @@ function viewEstimate(id) {
   // guard lives here, not at each caller.
   if (_isLoggedEstimate(est)) {
     _openLoggedEstimateEditor(est);
+    return;
+  }
+
+  // Never the Classic builder with the flag on, not even while the reader is still on its way.
+  if (_oldEstimateLocked(est)) {
+    const read = () => {
+      if (window.NBDOldEstimate) window.NBDOldEstimate.show(est, _estVal(est));
+      else showToast('That estimate could not be opened. Check the connection and try again.', 'error');
+    };
+    if (window.NBDOldEstimate || !window.ScriptLoader) read();
+    else window.ScriptLoader.loadBundle('estimates').then(() => window.ScriptLoader.load('js/old-estimate-view.js?v=1')).then(read);
     return;
   }
 
@@ -719,6 +745,7 @@ function viewEstimate(id) {
   requestAnimationFrame(() => {
     buildReview();
     showEstStep(4);
+    if (window.classicRatesStop?.(selectedTier)) return;   // the review says why
     if (isLegacyClassic && savedGrandTotal > 0) {
       // estData.grandTotal is the recomputed value; if it shifted, warn.
       const recomputed = Number(estData.grandTotal || 0);
@@ -881,7 +908,7 @@ function renderPhotoGrid(photos){
     // WebP variant over the multi-MB original; fall back for docs the
     // pipeline hasn't stamped (legacy / variants still generating).
     img.src = (p.urls && p.urls.thumb) || p.url;
-    img.alt = p.name || '';
+    img.alt = p.name || p.filename || '';
     img.addEventListener('click', () => {
       // Validate url before opening to avoid javascript: schemes.
       const safe = /^https?:/i.test(p.url) ? p.url : '#';
@@ -896,6 +923,8 @@ function renderPhotoGrid(photos){
 async function uploadPhotos(input){
   let files=Array.from(input.files);
   if(!files.length||!currentPhotoLeadId) return;
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if(window.NBDPhotoFast) files=await window.NBDPhotoFast.choose(files,(window._leads||[]).find(l=>l.id===currentPhotoLeadId));
 
   // Batch cap — iPhone 'Select All' can grab 200+ photos. Cap at 25
   // to keep the browser responsive and avoid runaway Storage bills.
@@ -919,22 +948,18 @@ async function uploadPhotos(input){
   if(!valid.length){ input.value=''; return; }
 
   showToast('Uploading '+valid.length+' photo(s)...');
-  let uploaded = 0;
   // Registry-only (Globals Tranche 3 T3-C, 2026-09-18), not bare window globals.
   var _nbdReg = window.__NBD_CALL_REGISTRY;
-  for(const f of valid){
-    const url = await _nbdReg._uploadPhoto(currentPhotoLeadId,f);
-    if(url) uploaded++;
-  }
+  const sent = await _nbdReg._uploadPhotos(currentPhotoLeadId,valid);
   const photos=await _nbdReg._getPhotos(currentPhotoLeadId);
   renderPhotoGrid(photos);
   // Invalidate the photo-count cache so the Photos Near Me list
   // re-sorts this lead to the top (it just gained photos).
   if (window._photoCountByLead) {
     window._photoCountByLead[currentPhotoLeadId] =
-      (window._photoCountByLead[currentPhotoLeadId] || 0) + uploaded;
+      (window._photoCountByLead[currentPhotoLeadId] || 0) + sent.photos.length;
   }
-  showToast(uploaded === valid.length ? 'Photos uploaded!' : `${uploaded}/${valid.length} uploaded — some failed`);
+  showToast(sent.text, sent.kind);
   input.value='';
 }
 
@@ -1137,6 +1162,8 @@ function openCardDetailModal(leadId, jobId) {
   // fetched for (storm-integration.js) — drop it when a different card opens.
   const _stormWind = document.getElementById('cdStormWind');
   if (_stormWind && _stormWind.getAttribute('data-lead-id') !== leadId) _stormWind.remove();
+  const _stormFema = document.getElementById('cdStormFema'); // same rule: it belongs to the card it was read for
+  if (_stormFema && _stormFema.getAttribute('data-lead-id') !== leadId) _stormFema.remove();
 
   // Populate modal
   document.getElementById('cardDetailName').textContent =
@@ -1597,7 +1624,7 @@ function openMobileJobDetail(leadId) {
         '<button type="button" class="m-jd-act-item" data-action="call" data-fn="_mJdOpenEstimate" data-arg="' + esc(e.id) + '">'
         + '<span class="m-jd-act-item-ico">📄</span>'
         + '<span class="m-jd-act-item-body">'
-        +   '<span class="m-jd-act-item-t">Estimate' + (amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
+        +   '<span class="m-jd-act-item-t">Estimate' + (_pickPrices(e) ? ' · ' + esc(_pickPrices(e)) : amt ? ' · $' + amt.toLocaleString() : '') + '</span>'
         + (sub ? '<span class="m-jd-act-item-s">' + sub + '</span>' : '')
         + '</span><span class="m-jd-act-item-chev">›</span></button>' });
     });

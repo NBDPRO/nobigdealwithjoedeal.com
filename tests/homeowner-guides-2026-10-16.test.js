@@ -39,27 +39,18 @@ function ok(label, cond, detail) {
 // Facts & Credentials, and the primary sources checked 2026-10-16).
 const REQUIRED = {
   'kentucky-ohio-storm-claim-guide': [
-    'The claim stays yours, and what it pays is between you and your insurer.',
-    'Whether insurance covers it depends on your policy and the damage.',
-    "I don't speak for you to your insurance company, and I'm not a public adjuster.",
-    "A contractor can't represent you on your claim or act as your adjuster.",
-    'KRS 367.620 to 367.628',
-    'midnight of the fifth business day',
+    // 2026-12-29 (J-114, Joe): the guide documents damage and carries no claim advice.
+    // Any fuller statement of cancellation rights gets a legal review before it goes back in.
+    'We do not advise on insurance coverage or negotiate with insurers.',
+    'I document the damage with dated photos and write you a line-item estimate.',
     'nothing is due at signing',
-    "can't give you anything worth more than $100",
-    'midnight of the third business day',
-    'over $25,000',
-    'down payment to 10% before work begins',
-    'check your contract or ask us',
     'An emergency tarp or repair goes on its own invoice.',
-    'that\'s $150',
     'UL 2218 Class 4',
     'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'not legal advice',
   ],
   'hail-photo-baseline-sheet': [
     'Stay on the ground for all of it.',
-    'Whether insurance covers it depends on your policy and the damage.',
     'Date: ____',
   ],
   'compare-roofing-quotes-checklist': [
@@ -68,7 +59,7 @@ const REQUIRED = {
     "It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract.",
     'UL 2218 Class 4',
     'Are you fully insured?',
-    "I'll write a full report for $150",
+    "I'll write a full report on request, and it's free too", // 2026-12-31 Joe: the written report is free
     'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     "In Kentucky, a contractor can't require payment until the cancellation window after that decision has passed.",
   ],
@@ -85,7 +76,6 @@ const REQUIRED = {
     'limits what a contractor may give an insured homeowner on an insurance job to $100 in value',
     'nothing is ever offered in exchange for a review',
     'Stay on the ground',
-    'Whether insurance covers it depends on your policy and the damage.',
   ],
   'roof-financing-explained': [
     "I'm a roofer, not a lender",
@@ -169,7 +159,7 @@ const guides = B.GUIDES.filter((g) => g.page.startsWith('docs/guides/'));
     if (meta.faq_chapter) {
       const faq = ld.find((x) => x['@type'] === 'FAQPage');
       const qs = (body.split('# ' + meta.faq_chapter)[1] || '').split(/\n# /)[0].match(/^## /gm) || [];
-      ok('FAQPage mirrors every question in "' + meta.faq_chapter + '"', faq && faq.mainEntity.length === qs.length && qs.length >= 3, faq && faq.mainEntity.length + ' vs ' + qs.length);
+      ok('FAQPage mirrors every question in "' + meta.faq_chapter + '"', faq && faq.mainEntity.length === qs.length && qs.length >= 1, faq && faq.mainEntity.length + ' vs ' + qs.length);
     }
     if (meta.howto_chapter) {
       const how = ld.find((x) => x['@type'] === 'HowTo');

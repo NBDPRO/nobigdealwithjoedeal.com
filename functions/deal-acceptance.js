@@ -47,12 +47,14 @@ const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
 const ThursdayGate = require('./thursday-video-gate');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 const DP = require('./deal-packet-logic');
 const { reencodePhoto } = require('./photo-reencode');
 const KyLaw = require('./ky-insurance-law');
 const CW = require('./cancel-window');
 const { awaitBriefly } = require('./await-briefly');
 const PAS = require('./portal-after-signing');
+const SWK = require('./signed-work');
 // The only link the refusal page may carry: our own homeowner portal.
 const PORTAL_LINK_RE = /^https:\/\/nobigdealwithjoedeal\.com\/pro\/portal\.html\?token=[A-Za-z0-9]{10,64}$/;
 
@@ -237,7 +239,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token } });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid, sender: { uid, token: request.auth.token }, pick: d.validThrough, separateWork: d.separateWork });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -262,8 +264,9 @@ exports.createDealAcceptToken = onCall(
  * freshEstimateLink) both come here, so a refreshed link is checked like the
  * first one. The caller has already decided who may act on the deal and
  * refused an accepted one.
- *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, sender, save? }
+ *   o = { uid, dealId, deal, ownerCompanyId, mintedBy, sender, pick?, save? }
  *     sender { uid, token } of the person sending, for the price floor (quote-floor.js)
+ *     pick  the last day the rep picked, 'YYYY-MM-DD'; the quote takes it as its date
  *     uid   whose settings the checks read (the deal's owner on a refresh)
  *     save  (ref, doc, expiresAt) => Promise, to write the token together
  *           with other documents; default: the token alone
@@ -333,6 +336,12 @@ async function mintDealLink(db, o) {
     throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
   }
 
+  // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
+  if (leadId && estimateId) {
+    const overlap = await SWK.refusalAtSend(db, { leadId, lead: leadDocData, ownerUid: deal.userId, estimateId, separateWork: o.separateWork, by: o.mintedBy || uid });
+    if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
+  }
+
   // Only the packages the estimate can be REBUILT at are offered (review
   // R6-2-3, Jo 2026-10-07): a line-item estimate's rows are priced at the
   // rep's tier, so it offers that tier plus the tiers the builder stored
@@ -358,6 +367,9 @@ async function mintDealLink(db, o) {
     }
     // The company's own price floor and house minimum, on every package this link offers: a rep or manager
     // cannot send under them (quote-floor.js).
+    // Two options and no pick: there is no price to offer yet (two-option-gate.js).
+    const twoGate = require('./two-option-gate');
+    if (twoGate.isOpen(offered)) throw new HttpsError('failed-precondition', twoGate.NOT_PICKED);
     if (offered) {
       const floorMsg = await require('./quote-floor').refusalAtSend(db, {
         est: offered, sender: o.sender, companyId: ownerCompanyId, tiers: VALID_TIERS.filter((t) => tierPrices[t] > 0),
@@ -461,11 +473,9 @@ async function mintDealLink(db, o) {
   }
 
   const now = Date.now();
-  // Link life is a company setting since 2026-10-03
-  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30
-  // since 2026-12-28, the days an estimate is good for): stuck leads median 46
-  // days in an estimate stage, so a 14-day link was usually dead by the time
-  // the homeowner came back to it.
+  // The link ends on the rep's pick, or the quote's own last day (Joe,
+  // 2026-12-28). Only a deal with no quote behind it uses the company setting
+  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30).
   let ttlDays = ESL.DEAL_LINK_DEFAULT_DAYS;
   let timeZone = null;   // the company's own, for the date the page prints (restampValidUntil)
   try {
@@ -473,9 +483,9 @@ async function mintDealLink(db, o) {
     ttlDays = ESL.dealLinkDays(cp.exists ? cp.data() : null);
     timeZone = KyLaw.resolveTimeZone(cp.exists ? cp.data() : null);
   } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
-  // Never past the quote's own last day (Joe, 2026-12-28).
-  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, timeZone });
-  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
+  const end = require('./esign-logic').linkEnd({ nowMs: now, days: ttlDays, est: dealEstimate, pick: o.pick, timeZone });
+  if (end.refuse) throw new HttpsError('failed-precondition', end.refuse, end.ended ? { quoteEnded: end.ended } : undefined);
+  if (end.setDay) await require('./esign-io').setQuoteDay(db, estimateId, dealEstimate, end.setDay);
   ttlDays = end.days;
   const expiresAt = Timestamp.fromMillis(end.ms);
   const token = mintToken();
@@ -516,8 +526,13 @@ async function mintDealLink(db, o) {
     timeZone,
   };
   const tokenRef = db.doc(`deal_accept_tokens/${token}`);
+  await SWK.showAgain(db, estimateId, dealEstimate);
   if (o.save) await o.save(tokenRef, tokenDoc, expiresAt);
   else await tokenRef.set(tokenDoc);
+  // The page carries the estimate's cover note, so the note has gone out: locked from here (firestore.rules coverNoteOk).
+  if (dealEstimate && dealEstimate.coverNote && dealEstimate.coverNoteSentId !== estimateId) {
+    await db.doc(`estimates/${estimateId}`).update({ coverNoteSentId: estimateId }).catch((e) => logger.warn('[createDealAcceptToken] cover note not locked', { msg: e && e.message }));
+  }
   return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {});
 }
 
@@ -585,10 +600,11 @@ exports.getDealRoom = onRequest(
     // paid in full. Refused here, with the way to the homeowner's portal.
     let signedRefusal = null;
     try {
-      signedRefusal = await alreadySignedRefusal(db, (ref) => ref.get(), tok, dealRoomSnap.data() || {});
+      signedRefusal = await dealRefusal(db, (ref) => ref.get(), tok, dealRoomSnap.data() || {});
     } catch (e) { logger.warn('[getDealRoom] signed check failed', { msg: e && e.message }); }
     if (signedRefusal) {
       const portalUrl = await portalUrlForLead(db, tok);
+      if (signedRefusal.code === 'not_shared') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
       errPage(signedRefusal.status, signedRefusal.message + (portalUrl
         ? ' Your project page has your paperwork, your payments and what is due.'
         : ' Your rep can send you a link to your project page.'), portalUrl, 'Open your project page');
@@ -604,11 +620,13 @@ exports.getDealRoom = onRequest(
     // (iMessage, Messenger, Slack…) opens the link the moment it is texted —
     // it gets the page but counts as nothing and pings no one.
     const isBot = DV.isPreviewBot(req.get('user-agent'));
+    // Nor does our own look, on a browser signed in to this company's CRM (viewer-kind.js).
+    const countsAsView = !isBot && !VK.isStaffView(req, tok, dealRoomSnap.data());
     // R4-10 (2026-10-06): started here, awaited (briefly) just before the
     // response — after it, Cloud Run throttles the CPU and the view alert
     // (whose 6h throttle is already claimed) could be lost.
     const pendingWrites = [];
-    if (!isBot) {
+    if (countsAsView) {
       pendingWrites.push(db.doc(`deal_accept_tokens/${token}`).update({ viewedAt: FieldValue.serverTimestamp() }).catch(() => {}));
       pendingWrites.push(db.doc(`deal_rooms/${tok.dealId}`).update({ status: 'viewed', viewedAt: FieldValue.serverTimestamp(),
         viewCount: FieldValue.increment(1), lastViewedAt: FieldValue.serverTimestamp() }).catch(() => {}));
@@ -980,6 +998,7 @@ exports.submitDealAcceptance = onRequest(
     try {
       await require('./esign-io').retireOtherOffers(db, { leadId: info.leadId, estimateId: info.estimateId, before: baseEvidence.at, why: 'contract_signed', by: 'deal room acceptance', reason: 'accepted on deal ' + info.dealId });
     } catch (e) { logger.warn('[submitDealAcceptance] retire older contract links failed', { msg: e && e.message }); }
+    await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.ownerUid, by: 'deal room acceptance' });
 
     logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
@@ -1080,16 +1099,21 @@ async function alreadySignedRefusal(db, get, t, room) {
   return PAS.dealLinkRefusal({ estimate: est });
 }
 
+/** The same, then the customer's OTHER signatures: the same work signed on another estimate, or an estimate no longer shared. */
+async function dealRefusal(db, get, t, room) {
+  return (await alreadySignedRefusal(db, get, t, room)) || SWK.refusal(db, get, SWK.offerOf.deal(t, room));
+}
+
 /**
  * Inside submitDealAcceptance's transaction: the job was signed by another
  * path (e-sign, a sibling deal room) after this page loaded — the race the
  * getDealRoom check cannot close. Throws the 410 { code: 'already_signed' }.
  */
 async function refuseIfSigned(db, tx, t, room) {
-  const r = await alreadySignedRefusal(db, (ref) => tx.get(ref), t, room);
+  const r = await dealRefusal(db, (ref) => tx.get(ref), t, room);
   if (!r) return;
   const e = new Error('signed'); e._http = r.status;
-  e._msg = r.message + ' Your rep can send you a link to your project page.';
+  e._msg = r.message + (r.code === 'not_shared' ? '' : ' Your rep can send you a link to your project page.');
   e._json = { error: e._msg, code: r.code };
   throw e;
 }
@@ -1390,9 +1414,11 @@ exports.dealRoomReadPing = onRequest(
     const db = getFirestore();
     const tokSnap = await db.doc(`deal_accept_tokens/${token}`).get();
     const tok = tokSnap.exists ? tokSnap.data() : null;
-    if (!tok || !tok.dealId) { res.status(204).end(); return; }
+    if (!tok || !tok.dealId || VK.isStaffView(req, tok)) { res.status(204).end(); return; }
     // update() never recreates a removed deal room (same rule as getDealRoom).
     await db.doc(`deal_rooms/${tok.dealId}`).update({ readSeconds: FieldValue.increment(seconds) }).catch(() => {});
+    // The same seconds, on the customer's own view log (J-129; off unless VIEW_LOG_ENABLED).
+    await require('./view-log').proposalTime(db, { token, tok, viewId: b.visit, seconds, req });
     res.status(204).end();
   }
 );

@@ -114,6 +114,7 @@ function makeFirestore(seed) {
   function makeQuery(collPath, filters) {
     return {
       where: (f, o, v) => makeQuery(collPath, filters.concat([[f, o, v]])),
+      limit: () => makeQuery(collPath, filters),
       get: async () => {
         const docs = [];
         for (const p of store.keys()) {
@@ -203,6 +204,7 @@ function loadEsignHandlers(db) {
     // (real source, run under these same stubs — see loadIo below).
     './esign-logic': require(path.join(ROOT, 'functions', 'esign-logic.js')),
     './doc-evidence': require(path.join(ROOT, 'functions', 'doc-evidence.js')),
+    './signed-work': require(path.join(ROOT, 'functions', 'signed-work.js')),   // these envelopes are not contracts: never an offer
     './path-owner': require(path.join(ROOT, 'functions', 'path-owner.js')),
     './integrations/_shared': { secretOr: (_secret, def) => def },
     './messaging-controls': require('./lib/messaging-controls-stub'),
@@ -210,9 +212,9 @@ function loadEsignHandlers(db) {
     // Job spine (2026-10-03) — its own suite is tests/job-spine-2026-10-03.test.js.
     './job-spine': { spineAfterEsign: async () => ({ skipped: 'stub' }) },
     // The 3-day cancellation notice on contract envelopes (2026-10-04) — its
-    // own suite is tests/contract-cancel-forms.test.js. These envelopes are
-    // not contracts, so the appender is never reached.
-    './job-spine-logic': { envelopeIsContract: () => false },
+    // own suite is tests/contract-cancel-forms.test.js.
+    './job-spine-logic': require(path.join(ROOT, 'functions', 'job-spine-logic.js')),
+    './two-option-gate': require(path.join(ROOT, 'functions', 'two-option-gate.js')),
     './cancel-window': { loadPacketOpts: async () => ({}), stampLeadCancelBy: async () => false, envelopeNeedsCancelNotice: () => false, SELLER_NAME_REQUIRED_MSG: 'name required' },
   };
 
@@ -382,6 +384,50 @@ async function callAndCatch(fn, request) {
       !/already been signed/i.test((res.body && res.body.error) || ''), JSON.stringify(res.body));
     ok('the transaction-path response also carries reason: "revoked"',
       res.body && res.body.reason === 'revoked', JSON.stringify(res.body));
+  }
+
+  // Two whole options on one quote (J-135 Part B): an uploaded contract carries the picked price or doesn't go.
+  console.log('\n3. sendEsignEnvelope and a quote with two options');
+  {
+    const TO = require('../functions/two-option-logic.js'), QQ = require('../functions/quick-quote-logic.js');
+    const lead = { userId: 'UID1', email: 'pat@example.com', firstName: 'Pat', lastName: 'Sample', address: '100 Example Street, Dayton, OH 45402' };
+    const two = { options: [{ name: 'Full roof', price: '9000', items: 'New shingles' }, { name: 'Repair', price: '1200', items: 'New flashing' }] };
+    const open = Object.assign({ leadId: 'LEAD1' }, TO.toEstimateRecord(TO.buildModel({ two, lead, who: 'Joe', number: 'Q-1', quoteDate: '2026-12-30', validThrough: '2027-01-29', company: QQ.companyFor(null) })));
+    const picked = Object.assign({ leadId: 'LEAD1' }, TO.pickedRecord(open, 'b', { lead, company: QQ.companyFor(null) }, { atMs: 5000, by: 'customer' }).record);
+    const send = async (est, env, leadOver, more) => {
+      const db = makeFirestore({
+        'leads/LEAD1': Object.assign({}, lead, leadOver), 'estimates/Q1': est,
+        'esign_envelopes/ENVTWO01': Object.assign({ ownerUid: 'UID1', leadId: 'LEAD1', status: 'draft', title: 'Roofing contract', cancelFormsIncluded: true, createdAt: { toMillis: () => 9000 },
+          signerName: 'Pat', signerEmail: 'pat@example.com', fields: [{ id: 'sig', type: 'signature', page: 0, required: true }] }, env),
+      });
+      const { exports: fns } = loadEsignHandlers(db);
+      const { value, error } = await callAndCatch(fns.sendEsignEnvelope, { auth: { uid: 'UID1' }, data: Object.assign({ envelopeId: 'ENVTWO01', sendEmail: false }, more) });
+      const now = db._store.get('esign_envelopes/ENVTWO01');
+      return { sent: !!(value && value.ok), why: (error && error.message) || '', asks: !!(error && error.details && error.details.askNotContract), status: now.status, audit: (now.audit || []).map((a) => a.event + ':' + a.by).join() };
+    };
+    const main = { primaryEstimateId: 'Q1' };
+    const r1 = await send(open, {}, main), r2 = await send(open, {});
+    ok('no pick yet: an uploaded contract is refused and stays a draft', !r1.sent && /no one has picked/.test(r1.why) && r1.status === 'draft', JSON.stringify(r1));
+    ok('...also when the quote is not the main one', !r2.sent && /no one has picked/.test(r2.why), JSON.stringify(r2));
+    const r3 = await send(picked, {}, main);
+    ok('uploaded after the pick: it goes', r3.sent, JSON.stringify(r3));
+    const r4 = await send(picked, { createdAt: { toMillis: () => 4000 } }, main), r5 = await send(picked, { createdAt: undefined }, main);
+    ok('from before the pick, or with no date on it: refused', !r4.sent && /made before the customer/.test(r4.why) && !r5.sent && /made before the customer/.test(r5.why), JSON.stringify([r4, r5]));
+    const r6 = await send(picked, { createdAt: { toMillis: () => 4000 }, estimateId: 'Q1', status: 'sent' });
+    ok('a resend of a contract built from the quote before the pick: refused', !r6.sent && /made before the customer/.test(r6.why), JSON.stringify(r6));
+    const plain = { cancelFormsIncluded: false };
+    const named = await Promise.all(['Roof Proposal', 'Estimate - signed', 'Work authorization', 'Roofing_Contract', 'roof-quote', 'Smith agreement'].map((title) => send(open, { title, ...plain }, main, { notContract: true })));
+    ok('a proposal, estimate, quote or work authorization counts as the contract, underscores and all, whatever staff say', named.every((r) => !r.sent && !r.asks && /no one has picked/.test(r.why)), JSON.stringify(named));
+    const forms = await send(open, { title: 'Document' }, main, { notContract: true });
+    ok('so does any PDF that carries the cancellation forms', !forms.sent && !forms.asks, JSON.stringify(forms));
+    const other = await Promise.all(['Document', '', 'Warranty registration', 'Contract change order'].map((title) => send(open, { title, ...plain }, main)));
+    ok('any other title: nothing goes until staff say it is not a contract', other.every((r) => !r.sent && r.asks && r.status === 'draft' && /only if it isn/.test(r.why)), JSON.stringify(other));
+    const said = await send(open, { title: 'Document', ...plain }, main, { notContract: true });
+    ok('...then it goes, and the envelope keeps who said so', said.sent && /said_not_a_contract:UID1/.test(said.audit), JSON.stringify(said));
+    const late = await send(picked, { title: 'Document', ...plain, createdAt: { toMillis: () => 4000 } }, main), fresh = await send(picked, { title: 'Document', ...plain }, main);
+    ok('from before the pick it asks too; after the pick nothing is asked', late.asks && /before the customer.s pick/.test(late.why) && fresh.sent, JSON.stringify([late, fresh]));
+    const none = await send({ leadId: 'LEAD1', grandTotal: 800 }, { title: 'Document', ...plain }, main);
+    ok('a customer with an ordinary quote is never asked', none.sent && !/said_not/.test(none.audit), JSON.stringify(none));
   }
 
   console.log(`\n  ${passed} passed, ${failed} failed`);

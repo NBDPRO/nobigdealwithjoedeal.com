@@ -572,7 +572,7 @@
 
   // Deposit (2026-09-25): the ONE rule lives in deposit-rule.js
   // (window.NBDDepositRule) — cash under $2,000 no deposit, cash $2,000+ 50%
-  // at signing ($25-rounded), Ohio insurance = the agreement's schedule.
+  // before work begins, Ohio insurance = the agreement's schedule.
   // This used to be its own copy ("cash 50%, insurance $0 down") and was one
   // of five deposit answers live at once. Kept as a thin adapter because the
   // classic builder and the engine results below still read the legacy
@@ -1031,6 +1031,32 @@
     return Object.assign({}, applyCompanyPricing(loadSettings()).tierRates);
   }
 
+  // Why a per-square price must not be quoted right now, or '' when it may be
+  // (Joe, 2026-12-29). The rates above fall back to the starter rates in
+  // estimate-config.js, which are not this company's prices, whenever the
+  // company's settings were not read: a new browser, a dead signal, a refused
+  // read. That quote looked like any other. Now it stops:
+  //   settings read from the server              -> priced (a company that set
+  //                                                 no rates keeps the starters)
+  //   not read, this browser holds the company's
+  //   own saved copy with rates in it            -> priced (offline in the field;
+  //                                                 the door knocking price does the same)
+  //   not read, and no saved copy                -> stopped
+  // opts.retry: ask for the settings again in the background. A page with no
+  // company profile script (tests, tools) is never stopped.
+  const RATES_STOP = 'This quote is stopped: your company\'s saved roof prices have not loaded, so it would use old starter prices. Check your signal and try again.';
+  function ratesStop(opts) {
+    if (typeof window === 'undefined' || typeof window._loadCompanyProfile !== 'function') return '';
+    if (window._companyProfileLoaded === true) return '';
+    const cp = window._companyProfile && window._companyProfile.pricing;
+    const own = (cp && cp.tierRates) || {};
+    if (Object.keys(own).some((k) => Number(own[k]) > 0)) return '';
+    if (opts && opts.retry && typeof window._ensureCompanyProfile === 'function') {
+      Promise.resolve(window._ensureCompanyProfile()).catch(() => { /* the next try asks again */ });
+    }
+    return RATES_STOP;
+  }
+
   // The add-on unit prices a label should QUOTE (CRM audit 2026-11-06, ED-F08):
   // the same resolution calculatePerSq() charges with, so the V2 Add-Ons
   // checkboxes read the company's companyProfile.pricing.addonPrices.
@@ -1268,8 +1294,7 @@
     const depositInfo = calcDeposit(_fromCents(totalCents), mode, {
       overridePct: input.depositOverridePct,
       deductible: input.deductible,
-      acv: input.acv,
-      roundTo: s.roundTo
+      acv: input.acv
     });
     const deposit = depositInfo.amount;
 
@@ -1556,8 +1581,7 @@
     const depositInfo = calcDeposit(_fromCents(totalCents), mode, {
       overridePct: input.depositOverridePct,
       deductible: input.deductible,
-      acv: input.acv,
-      roundTo: s.roundTo
+      acv: input.acv
     });
     const deposit = depositInfo.amount;
 
@@ -1759,6 +1783,7 @@
     getResolvedCountySettings,
     getFallbackTaxRate,
     effectiveTierRates,
+    ratesStop,
     effectiveAddonPrices,
     gutterRateFor,
     chimneyRateFor,

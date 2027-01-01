@@ -1021,10 +1021,13 @@ const copyCalLink = function() {
   });
 }
 
+// NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "free roof inspection".
+function _calVisit(nbd, theirs) { return window._isNbdPlatformTenant && window._isNbdPlatformTenant() === true ? nbd : theirs; }
+
 const shareCalViaSMS = function() {
   const url = document.getElementById('calBookingUrl')?.value || '';
   if (!url) { showToast('Set up your booking link first', 'error'); return; }
-  const msg = encodeURIComponent('Schedule your free roof inspection here: ' + url);
+  const msg = encodeURIComponent('Schedule your ' + _calVisit('Free Roof Check', 'free roof inspection') + ' here: ' + url);
   window.open('sms:?&body=' + msg);
 }
 
@@ -1037,15 +1040,15 @@ function _calSignOff() {
   let b = null;
   try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
   const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
-  if (isNbd) return '\n\n- No Big Deal Exteriors';
+  if (isNbd) return '\n\n- No Big Deal Home Solutions';
   return b.legalName ? '\n\n- ' + b.legalName : '';
 }
 
 const shareCalViaEmail = function() {
   const url = document.getElementById('calBookingUrl')?.value || '';
   if (!url) { showToast('Set up your booking link first', 'error'); return; }
-  const subject = encodeURIComponent('Schedule Your Free Roof Inspection');
-  const body = encodeURIComponent('Hi,\n\nYou can schedule your free roof inspection at a time that works for you:\n\n' + url + '\n\nLooking forward to helping you!' + _calSignOff());
+  const subject = encodeURIComponent('Schedule Your ' + _calVisit('Free Roof Check', 'Free Roof Inspection'));
+  const body = encodeURIComponent('Hi,\n\nYou can schedule your ' + _calVisit('Free Roof Check', 'free roof inspection') + ' at a time that works for you:\n\n' + url + '\n\nLooking forward to helping you!' + _calSignOff());
   window.open('mailto:?subject=' + subject + '&body=' + body);
 }
 

@@ -435,7 +435,7 @@
     // ONE function every quote, contract, invoice, portal and deal-room
     // deposit comes from (the app had a 50/50, a 25%, a $0 and a "Fifty
     // percent" deposit live at once). Cash $2,000 or less: no deposit; cash
-    // over $2,000: 50% at signing, rounded to the nearest $25. Insurance outside
+    // over $2,000: 50%, to the cent, never more than half. Insurance outside
     // Kentucky: the agreement's schedule (INSURANCE_SCHEDULE, Joe, 2026-12-27) —
     // 50% before work begins over $2,000, the balance when the work is complete.
     // Defaults only — tenant-overridable later. deposit-rule.js carries a copy
@@ -444,7 +444,7 @@
     DEPOSIT_RULE: Object.freeze({
       CASH_NO_DEPOSIT_UNDER_CENTS: 200000,
       CASH_DEPOSIT_PCT: 50,
-      CASH_DEPOSIT_ROUND_TO_CENTS: 2500,
+      CASH_DEPOSIT_ROUND_TO_CENTS: 1,
       INSURANCE_SCHEDULE: 1,
       // Ohio ORC 4722.04 (Jo, 2026-10-11): on an Ohio PROPERTY, a contract
       // over $25,000 (4722.01(C) "exceeding") may take only 10% before work begins (+75% of any

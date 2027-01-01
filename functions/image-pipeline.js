@@ -94,6 +94,8 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
+const { isClipFile, parseOriginal } = require('./job-clips-logic');
+const PhotoOriginal = require('./photo-original');
 
 // sharp is loaded lazily so the rest of the functions deploy even
 // when sharp's prebuilt binaries aren't available in the local env.
@@ -129,6 +131,15 @@ exports.onPhotoUploaded = onObjectFinalized(
 
     if (!objectName) return;
     if (!objectName.startsWith('photos/')) return;
+    // A walkthrough video's folder (job-clips-core.js, 2026-12-29): its poster and copies are not job photos. The
+    // phone's own file landing is what starts the conversion.
+    if (isClipFile(objectName)) {
+      if (parseOriginal(objectName)) {
+        const r = await require('./job-clips-core').landed({ db: getFirestore() }, objectName, object.size);
+        logger.info('job_clip_landed', r);
+      }
+      return;
+    }
     // Recursion guard — we write variants back to Storage, which
     // would re-fire this trigger on each one without this check.
     // Substring match, so it covers variants at any nesting depth.
@@ -203,6 +214,16 @@ exports.onPhotoUploaded = onObjectFinalized(
       });
       try { fs.unlinkSync(localSource); } catch (_) {}
       return;
+    }
+
+    // Fingerprint of the file as stored, before anything is made from it.
+    // Best-effort: a photo without one still gets its variants.
+    let sourceInfo = null;
+    try {
+      const buf = fs.readFileSync(localSource);
+      sourceInfo = { sha256: crypto.createHash('sha256').update(buf).digest('hex'), bytes: buf.length };
+    } catch (err) {
+      logger.warn('image_pipeline_fingerprint_failed', { objectName, error: String(err) });
     }
 
     const generated = {};
@@ -367,12 +388,7 @@ exports.onPhotoUploaded = onObjectFinalized(
           logger.warn('image_pipeline_owner_mismatch_skipped', { objectName, uid, docOwner: doc.data().userId || null });
           return;
         }
-        writes.push(
-          doc.ref.update({
-            urls: generated,
-            variantsGeneratedAt: FieldValue.serverTimestamp(),
-          })
-        );
+        writes.push(stampPhoto(db, doc, objectName, sourceInfo, generated));
       });
       await Promise.all(writes);
 
@@ -389,6 +405,25 @@ exports.onPhotoUploaded = onObjectFinalized(
     }
   }
 );
+
+/** Variants, plus what the record is still missing about its first file and job. */
+async function stampPhoto(db, doc, objectName, sourceInfo, generated) {
+  const photo = doc.data();
+  let job = {};
+  if (photo.leadId && !photo.jobId) {
+    try {
+      const lead = await db.doc(`leads/${photo.leadId}`).get();
+      if (lead.exists) job = PhotoOriginal.jobFields(photo, lead.data());
+    } catch (err) {
+      logger.warn('image_pipeline_job_lookup_failed', { objectName, error: String(err) });
+    }
+  }
+  return doc.ref.update(Object.assign(
+    { urls: generated, variantsGeneratedAt: FieldValue.serverTimestamp() },
+    PhotoOriginal.firstFileFields(photo, objectName, sourceInfo),
+    job
+  ));
+}
 
 function cleanupTempFiles(paths) {
   for (const p of paths) {
@@ -487,27 +522,10 @@ exports.onKnockCreated = onDocumentCreated(
         continue;
       }
       try {
-        const parts = p.split('/');
-        const baseName = parts[parts.length - 1].replace(/\.[^.]+$/, '');
-        const sourceDir = parts.slice(0, -1).join('/');
-
-        const urls = {};
-        let complete = true;
-        for (const v of VARIANTS) {
-          const variantPath = `${sourceDir}/_variants/${baseName}_${v.name}.webp`;
-          const file = bucket.file(variantPath);
-          const [exists] = await file.exists();
-          if (!exists) { complete = false; break; }
-          const [meta] = await file.getMetadata();
-          const tokens = meta && meta.metadata && meta.metadata.firebaseStorageDownloadTokens;
-          if (!tokens) { complete = false; break; }
-          urls[v.name] =
-            `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(variantPath)}` +
-            `?alt=media&token=${String(tokens).split(',')[0]}`;
-        }
+        const urls = await existingVariantUrls(bucket, p);
         // Variants not (fully) there yet → the Storage trigger is still
         // running (or failed); it stamps on completion, nothing to heal.
-        if (!complete) continue;
+        if (!urls) continue;
 
         if (await stampKnockVariant(db, snap.ref, p, urls)) healed++;
       } catch (err) {
@@ -517,6 +535,65 @@ exports.onKnockCreated = onDocumentCreated(
 
     if (healed) {
       logger.info('image_pipeline_knock_create_healed', { knockId: event.params.knockId, healed });
+    }
+  }
+);
+
+/**
+ * The links of the three copies the pipeline already made beside `p`, exactly as
+ * it would have stamped them (the download tokens are on the objects), or null
+ * when any one is missing.
+ */
+async function existingVariantUrls(bucket, p) {
+  const parts = p.split('/');
+  const baseName = parts[parts.length - 1].replace(/\.[^.]+$/, '');
+  const sourceDir = parts.slice(0, -1).join('/');
+  const urls = {};
+  for (const v of VARIANTS) {
+    const variantPath = `${sourceDir}/_variants/${baseName}_${v.name}.webp`;
+    const file = bucket.file(variantPath);
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [meta] = await file.getMetadata();
+    const tokens = meta && meta.metadata && meta.metadata.firebaseStorageDownloadTokens;
+    if (!tokens) return null;
+    urls[v.name] =
+      `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(variantPath)}` +
+      `?alt=media&token=${String(tokens).split(',')[0]}`;
+  }
+  return urls;
+}
+
+// ── Race-heal trigger: photo record created AFTER its copies were made ──
+// The CRM uploads the file, then writes the photos/{id} record. On a slow
+// phone the record can land after onPhotoUploaded has finished, which then
+// matched no record: the photo kept only its original link and no stripped
+// copy, so a report or the customer's page had nothing safe to show
+// (J-128 C6, 2026-12-30). The same join from the record's side, as for knocks.
+exports.onPhotoRecordCreated = onDocumentCreated(
+  {
+    region: 'us-central1',
+    document: 'photos/{photoId}',
+    memory: '256MiB',
+    timeoutSeconds: 60,
+  },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const photo = snap.data() || {};
+    const p = photo.storagePath;
+    if (photo.urls || typeof p !== 'string' || !p.startsWith('photos/') || p.includes('/d2d/')) return;
+    // storagePath is client-written: only the uploader's own folder (the DI-02 check above).
+    if (p.split('/').length < 3 || p.split('/')[1] !== photo.userId || /\.\.|\/\/|\\/.test(p)) return;
+    try {
+      const urls = await existingVariantUrls(getStorage().bucket(), p);
+      if (!urls) return;   // the pipeline is still working and will find this record itself
+      const now = await snap.ref.get();
+      if (!now.exists || (now.data() || {}).urls) return;
+      await stampPhoto(getFirestore(), now, p, null, urls);
+      logger.info('image_pipeline_photo_create_healed', { photoId: event.params.photoId });
+    } catch (err) {
+      logger.warn('image_pipeline_photo_create_heal_failed', { path: p, error: String(err) });
     }
   }
 );

@@ -77,12 +77,13 @@ banned.forEach((w) => ok('flags "' + w + '"', QQ.scanForbidden('We do ' + w + ' 
 ok('allows "GAF Certified" and "shingles"', QQ.scanForbidden('GAF Certified crew, new shingles, flashing').length === 0);
 ok('inspection suggests Roof Check', QQ.scanForbidden('inspection')[0].hint === 'Roof Check');
 
-// Joe 2026-12-14 (option 3): the 3% fee stays on every card; the email points debit payers to check or ACH.
+// Joe 2026-12-29: no fee on debit cards, 3% on credit cards (before that: every card, 2026-12-14).
 {
   const lm = QQ.buildModel({ lines: [{ text: 'Repair', price: '500' }], lead: { firstName: 'Test', email: 'qq-test@example.com', customerId: 'NBD-TEST' } });
-  const withLink = QQ.buildEmail(lm, { url: 'https://buy.stripe.com/test_x', amountCents: 51500, feeCents: 1500 });
+  const withLink = QQ.buildEmail(lm, { url: 'https://nobigdealwithjoedeal.com/pay/quote/q1/x', amountCents: 50000, feeCents: 1500 });
   const noLink = QQ.buildEmail(lm, null);
-  ok('email with a card link carries the debit note', withLink.text.indexOf(QQ.DEBIT_NOTE) !== -1 && /check or bank transfer \(ACH\)/.test(QQ.DEBIT_NOTE));
+  ok('email with a card link: no fee on debit, 3% on credit, and the no-fee ways', withLink.text.indexOf('Debit cards have no card fee. You can also pay by check or bank transfer (ACH) with no fee. A credit card adds a 3% card processing fee of $15.00.') !== -1, withLink.text);
+  ok('the note printed on the quote says credit cards only', lm.cardFeeNote === 'Credit card payments include a 3% card processing fee. Debit cards, check, cash or Zelle carry no fee.', lm.cardFeeNote);
   ok('email without a card link has no debit note', noLink.text.indexOf(QQ.DEBIT_NOTE) === -1);
   ok('debit note passes the wording check', QQ.scanForbidden(QQ.DEBIT_NOTE).length === 0);
 }
@@ -107,8 +108,8 @@ const finalContract = 'Work will begin only after the homeowner and the contract
 ok('the final contract sentence sits under the acceptance box, before the signatures', html.split(finalContract).length === 2
   && html.indexOf('I accept the work above') < html.indexOf(finalContract) && html.indexOf(finalContract) < html.indexOf('Customer signature'));
 ok('no payment link for a Kentucky insurance quote, whatever amount is picked', ['deposit', 'base', 'withOption'].every((c) => QQ.paymentLinkPlan(big, QQ.defaultTerms({ totalCents: big.baseTotalCents }), c, true).reason === 'KY_INSURANCE'));
-const mail = QQ.buildEmail(model, { url: 'https://buy.stripe.com/test_abc', amountCents: 135000, feeCents: 4050 });
-ok('email names the attachment, totals and link', /attached/.test(mail.text) && /\$1,350\.00/.test(mail.text) && /buy\.stripe\.com\/test_abc/.test(mail.text) && /3% card processing fee/.test(mail.text));
+const mail = QQ.buildEmail(model, { url: 'https://nobigdealwithjoedeal.com/pay/quote/q1/abc', amountCents: 135000, feeCents: 4050 });
+ok('email names the attachment, totals and link', /attached/.test(mail.text) && /\$1,350\.00/.test(mail.text) && /\/pay\/quote\/q1\/abc/.test(mail.text) && /3% card processing fee/.test(mail.text));
 ok('email passes the wording check', QQ.scanForbidden(mail.subject + '\n' + mail.text).length === 0);
 const rec = QQ.toEstimateRecord(model, { photoIds: ['p1'], photoCaptions: ['Before'] });
 ok('record is a quick_quote with the base total', rec.type === 'quick_quote' && rec.grandTotal === 1350 && rec.status === 'Draft' && rec.quickQuote.totalWithOptionCents === 152500);
@@ -139,8 +140,9 @@ function fakeDeps(opts) {
     'estimates/q1': Object.assign({ userId: 'u1', companyId: NBD, leadId: 'L1' }, QQ.toEstimateRecord(model)),
     'leads/L1': Object.assign({ userId: 'u1', companyId: NBD }, lead, opts.lead || {}),
   };
-  const writes = [], sent = [], links = [];
+  const writes = [], sent = [], expired = [];
   const db = {
+    collection: (p) => ({ get: async () => { if (opts.jobs === null) throw new Error('unavailable'); return { docs: /\/jobs$/.test(p) ? (opts.jobs || []).map((j, i) => ({ id: j.id || 'j' + i, data: () => j })) : [] }; } }),
     doc(p) {
       return {
         get: async () => ({ exists: !!docs[p], data: () => docs[p] }),
@@ -149,16 +151,16 @@ function fakeDeps(opts) {
     },
   };
   return {
-    docs, writes, sent, links,
+    docs, writes, sent, expired,
     db, bucket: null, env: opts.env || {}, logger: { info() {}, warn() {}, error() {} },
     now: () => 1765700000000, serverTimestamp: () => 'TS',
     SendGuard: { callerCanAccessLead: (d, l) => l.companyId === d.companyId, leadIsDoNotContact: (l) => l.doNotContact === true, plainTextToHtml: (s) => '<p>' + s + '</p>' },
     MessagingControls: { guardEmail: async (_db, msg) => ({ send: true, msg }), REFUSAL: {} },
-    KyLaw: { classifyLead: (l) => ({ kyInsurance: l.state === 'KY' && !!l.claimNumber }) },
+    KyLaw: require('../functions/ky-insurance-law'),
     isValidEmail: (e) => /@/.test(e),
     isPlatformTenant: () => opts.platform !== false,
     stripeKey: () => (opts.key === undefined ? 'sk_' + 'test_abc' : opts.key),
-    stripe: () => ({ paymentLinks: { create: async (args) => { links.push(args); return { id: 'plink_1', url: 'https://buy.stripe.com/test_1', livemode: !!opts.liveObject }; }, update: async () => ({}) } }),
+    stripe: () => ({ checkout: { sessions: { expire: async (id) => { expired.push(id); return {}; } } } }),
     resend: () => ({ emails: { send: async (m) => { sent.push(m); return { data: { id: 'em_1' } }; } } }),
     resendRejected: () => false, resendErrorMessage: () => '',
     rateLimit: async () => {},
@@ -177,7 +179,7 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
 (async () => {
   let deps = fakeDeps();
   const pv = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
-  ok('preview shows the From address for NBD', pv.from === 'Joe Deal <jd@nobigdealwithjoedeal.com>' && pv.replyTo === 'jd@nobigdealwithjoedeal.com', pv.from);
+  ok('preview shows the From address for NBD', pv.from === 'Joe Deal <jd@nobigdealwithjoedeal.com>' && pv.replyTo === 'info@nobigdealwithjoedeal.com', pv.from);
   ok('preview shows To from the customer record', pv.to === 'qq-test@example.com');
   ok('preview offers no deposit link under $2,000', !pv.linkChoices.some((c) => c.choice === 'deposit') && pv.linkChoices.some((c) => c.choice === 'withOption'));
   ok('preview: a test key may make links', pv.linkMode.allowed === true && pv.linkMode.livemode === false);
@@ -188,17 +190,19 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
 
   deps = fakeDeps();
   const lk = await server.handle(deps, caller, { action: 'link', quoteId: 'q1', choice: 'base' });
-  ok('test link: base plus 3% card fee, card only, one use', lk.paymentLink.amountCents === 135000 && lk.paymentLink.feeCents === 4050
-    && deps.links[0].line_items.length === 2 && deps.links[0].line_items[1].price_data.unit_amount === 4050
-    && deps.links[0].payment_method_types.join() === 'card' && deps.links[0].restrictions.completed_sessions.limit === 1, deps.links[0]);
-  ok('a test key that returns a live object is refused', await expectErr(server.handle(fakeDeps({ liveObject: true }), caller, { action: 'link', quoteId: 'q1', choice: 'base' }), 'mode_mismatch'));
+  const first = lk.paymentLink;
+  ok('test link: our own pay page, the base price, and the credit card fee beside it', first.amountCents === 135000 && first.feeCents === 4050 && first.totalCents === 139050
+    && first.livemode === false && first.url === 'https://nobigdealwithjoedeal.com/pay/quote/q1/' + first.token && /^[a-f0-9]{32}$/.test(first.token), first);
+  deps.docs['estimates/q1'].quickQuote.paymentLink.session = { id: 'cs_old', card: 'credit' };
+  const second = (await server.handle(deps, caller, { action: 'link', quoteId: 'q1', choice: 'base' })).paymentLink;
+  ok('a new link has a new address and closes the old link\'s open Stripe page', second.token !== first.token && second.id !== first.id && second.session === null && deps.expired.join() === 'cs_old');
 
   const sd = await server.handle(deps, caller, { action: 'send', quoteId: 'q1', from: pv.from, to: pv.to, includeLink: true });
   const m = deps.sent[0];
   ok('send goes from jd@ to the record email with the PDF', sd.ok && m.from === pv.from && m.to === 'qq-test@example.com' && m.attachments.length === 1 && /\.pdf$/.test(m.attachments[0].filename), m && { from: m.from, to: m.to });
   const attached = Buffer.from(m.attachments[0].content, 'base64').toString('latin1');
   ok('the attached file decodes to the PDF itself', attached === '%PDF-1.4 fake', attached.slice(0, 20));
-  ok('send carries the card link', /buy\.stripe\.com\/test_1/.test(m.text));
+  ok('send carries the card link', m.text.indexOf(second.url) !== -1);
   ok('send marks the quote Sent', deps.writes.some((w) => w.v.status === 'Sent' && w.v.quickQuote.sentFrom === pv.from));
 
   ok('a changed recipient is refused', await expectErr(server.handle(fakeDeps(), caller, { action: 'send', quoteId: 'q1', to: 'someone-else@example.com' }), 'recipient_changed'));
@@ -215,7 +219,9 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
   deps.docs['estimates/q1'].quickQuote.paymentLink = { url: 'https://buy.stripe.com/test_old', choice: 'base', amountCents: 99900, feeCents: 2997 };
   ok('a stale link is refused on send', await expectErr(server.handle(deps, caller, { action: 'send', quoteId: 'q1', includeLink: true }), 'link_stale'));
   ok('a stale link is flagged on preview', (await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' })).linkStale === true);
-  ok('a non-Stripe link never matches', server.linkMatches({ url: 'https://evil.example/pay', choice: 'base', amountCents: 135000, feeCents: 4050 }, model, false) === false);
+  const T = 'a'.repeat(32), fits = (o) => server.linkMatches(Object.assign({ v: 2, token: T, url: 'https://nobigdealwithjoedeal.com/pay/quote/q1/' + T, choice: 'base', amountCents: 135000, feeCents: 4050 }, o), model, false);
+  ok('a link on our pay page fits; another site or an old Stripe link (fee on debit too) never does', fits() === true && fits({ url: 'https://evil.example/pay/quote/q1/' + T }) === false
+    && fits({ url: 'https://buy.stripe.com/test_1' }) === false && fits({ v: undefined }) === false);
 
   // Kentucky insurance is read from the lead on the server.
   deps = fakeDeps({ lead: { state: 'KY', claimNumber: 'X1' } });

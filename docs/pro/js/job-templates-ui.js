@@ -141,13 +141,13 @@
     garageSqft: null, garagePitch: 6
   };
   var MEAS_LABELS = {
-    rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
+    rawSqft: 'Roof area (sqft, slope included)', pitch: 'Pitch (/12)', waste: 'Waste factor',
     ridgeLf: 'Ridge (LF)', eaveLf: 'Eave (LF)', rakeLf: 'Rake (LF)',
     hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
     deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof', chimneyLarge: 'Large chimney',
-    garageSqft: 'Garage roof area (sqft)', garagePitch: 'Garage pitch (/12)'
+    garageSqft: 'Garage roof area (sqft, slope included)', garagePitch: 'Garage pitch (/12)'
   };
 
   // ══════════════════════════════════════════════════════════════════════
@@ -172,7 +172,9 @@
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
     measTyped: {},           // the boxes the rep typed in: kept when a template is added (seedMeasurements)
+    areaBasis: { rawSqft: {}, garageSqft: {} }, // how each typed roof area came about (roof-area-basis.js)
     measSeedKey: '',
+    measSrc: null, wasteLog: [], wasteFrom: {},   // measure-format.js (switch measureOneFormat)
     measOpen: false,
     step: 'library',         // library | preconfirm | preview | success
     host: 'view',            // 'view' (dashboard container) | 'modal' (picker)
@@ -221,7 +223,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
-      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, areaBasis: { rawSqft: {}, garageSqft: {} }, measSeedKey: '', measOpen: false, qmNote: '', measSrc: null, wasteLog: [], wasteFrom: {},
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -663,6 +665,39 @@
     state.measOpen = anyMeasurementDriven();
   }
 
+  // One measurement shape (switch measureOneFormat, off, 2026-12-29): js/measure-format.js
+  // says where the numbers came from and keeps who changed a waste percent. It also
+  // shows the garage's own waste box. Off, none of it runs.
+  function mfOn() { return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('measureOneFormat')); }
+  function mf() { return (mfOn() && window.NBDMeasureFormat) || null; }
+  function mfLoad() { if (mfOn() && !window.NBDMeasureFormat && window.ScriptLoader) window.ScriptLoader.load('js/measure-format.js?v=1'); }
+  function wastePct(mk) {
+    var v = Number(state.measurements[mk]);
+    if (mk === 'garageWastePct') return v > 0 ? v : null;
+    return v > 0 ? Math.round((v - 1) * 10000) / 100 : null;
+  }
+  function logWaste(mk, was) {
+    var u = window._user || {};
+    state.wasteLog = mf().addWaste(state.wasteLog, { which: mk === 'waste' ? 'house' : 'garage', from: was, to: wastePct(mk), by: u.displayName || u.email || '' });
+  }
+  // One entry per change, when the box is left (typing fires on every key).
+  function noteMeasTyped(mk, was, done) {
+    var F = mf();
+    if (!F) return;
+    if (!state.measSrc && /Lf$|^rawSqft$|^pitch$/.test(mk)) state.measSrc = F.from('hand');
+    if (mk !== 'waste' && mk !== 'garageWastePct') return;
+    if (!(mk in state.wasteFrom)) state.wasteFrom[mk] = was;
+    if (!done) return;
+    logWaste(mk, state.wasteFrom[mk]);
+    delete state.wasteFrom[mk];
+    var box = document.getElementById('jtWasteLog');
+    if (box) box.innerHTML = wasteLogHtml();
+  }
+  function wasteLogHtml() {
+    var F = mf();
+    return F ? state.wasteLog.map(function (e) { return '<div class="jt-row-desc">' + esc(F.wasteLine(e)) + '</div>'; }).join('') : '';
+  }
+
   // A QuickMeasure PDF fills the panel as if the rep had typed it, so a template
   // added later keeps these numbers. Waste: the report's, never below the pitch's.
   async function importQuickMeasure() {
@@ -670,17 +705,38 @@
     if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     var QM = window.NBDQuickMeasure;
     if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
-    QM.open({ onApply: function (meas) {
+    QM.open({ walls: true, onApply: function (meas, report) {
       if (state.measSeedKey !== seedKey) return;   // the picks changed while the PDF was read
+      var wallNote = report && report.hasWalls ? fillWalls(report) : '';
+      if (report && report.hasRoof === false) { state.qmNote = QM.reportName(report) + ' report in. ' + wallNote; paintModal(); return; }
+      var F = mf();
+      if (F) { state.measSrc = F.from('import', meas); meas = F.toBuilder(state.measSrc); }
       var m = Object.assign({}, state.measurements, meas), v2 = window.EstimateBuilderV2;
+      var wasteWas = wastePct('waste');
       var own = (v2 && v2.wasteFactorForPitch) ? v2.wasteFactorForPitch((Number(m.pitch) || 6) / 12) : 1.15;
       m.waste = Math.max(own, Number(meas.reportWaste) || 0);
       Object.keys(MEAS_DEFAULTS).forEach(function (k) {
         if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
       });
-      state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
+      if (F) logWaste('waste', wasteWas);
+      if (meas.rawSqft != null) state.areaBasis.rawSqft = {};   // the report's area has the slope in it
+      state.qmNote = QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.' + (wallNote ? ' ' + wallNote : '');
       paintModal();
     } });
+  }
+
+  // A wall report sizes the whole-house siding lines, as if the rep had typed them.
+  function fillWalls(report) {
+    var P = window.NBDMeasurePdf, n = 0;
+    state.selected.forEach(function (tid) {
+      var items = (getTpl(tid) || {}).items || [];
+      items.forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i], q = P && c ? P.wallQty(items, it, report) : null;
+        if (q != null) { c.qty = q; c.qtyTyped = true; n++; }
+      });
+    });
+    return n ? 'Wall numbers went on ' + n + ' siding line' + (n === 1 ? '' : 's') + (report.wallGross ? '. They count the windows and doors.' : '.') + ' Check them.'
+      : 'No whole-house siding line in this job takes the wall numbers.';
   }
 
   // A house roof and a garage roof on one job: the garage gets its own size box.
@@ -740,7 +796,9 @@
       taxOn: state.taxOn === true,
       minJobCharge: state.minJob || null,
       measurements: Object.assign({}, state.measurements),
-      measTyped: Object.assign({}, state.measTyped)
+      measTyped: Object.assign({}, state.measTyped),
+      measureSource: mfOn() ? state.measSrc : null,
+      wasteLog: mfOn() ? state.wasteLog : null
     };
   }
 
@@ -999,6 +1057,7 @@
 
   function findLineForItem(it, choice, map, garage) {
     if (!it) return null;
+    if (it.wholeJob) return map[it.wholeJob] || null;   // its line says the size of this job (repair-prices.js)
     if (it.custom) {
       var nm = String(it.custom.name || '').trim().toLowerCase();
       return map['name:' + nm] || null;
@@ -1188,6 +1247,7 @@
       '@media (max-width:640px){.jt-row{flex-wrap:wrap;}.jt-row-ctrls{width:100%;justify-content:flex-start;}.jt-lineretail{margin-left:auto;}}',
       '.jt-meas{border:1px dashed var(--br,#2a2f35);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--s,#111418);}',
       '.jt-meas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px;}',
+      '.jt-area-note{font-size:12px;line-height:1.45;color:var(--m,#9aa3ad);}.jt-area-note:not(:empty){margin:10px 0;}.jt-area-note .jt-btn{min-height:44px;margin-top:4px;}',
       // ── Proposal (customer-facing paper — deliberately light-on-white) ──
       '.jt-prop{max-width:820px;margin:0 auto;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;border-radius:10px;padding:34px 38px;box-shadow:0 10px 40px rgba(0,0,0,.5);}',
       '.jt-prop-co{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#1a202c;}',
@@ -1847,6 +1907,40 @@
     return html;
   }
 
+  // A roof area typed by hand may be the flat footprint: the note under the boxes offers
+  // the pitch's slope, once, and Undo (roof-area-basis.js). Only a tap changes the area.
+  var AREA_PITCH = { rawSqft: 'pitch', garageSqft: 'garagePitch' };
+  function areaCtx(k) {
+    return { area: state.measurements[k], rise: state.measurements[AREA_PITCH[k]], basis: state.areaBasis[k],
+      lead: k === 'rawSqft' ? tiedLead() : null };
+  }
+  function areaNote(k) {
+    var A = window.NBDRoofArea;
+    var html = A ? A.html(A.view(areaCtx(k)), function (act, label) {
+      return '<button type="button" class="jt-btn" data-jt-action="area-slope" data-id="' + k + ':' + act + '">' + esc(label) + '</button> ';
+    }) : '';
+    return html && k === 'garageSqft' ? 'Garage: ' + html : html;
+  }
+  function paintAreaNotes() {
+    Object.keys(AREA_PITCH).forEach(function (k) {
+      var host = document.getElementById('jtArea-' + k), html = host ? areaNote(k) : '';
+      // Left alone when nothing changed, so a press on its button is never lost to a repaint.
+      if (host && host._html !== html) { host.innerHTML = html; host._html = html; }
+    });
+  }
+  function areaSlope(id) {
+    var k = String(id || '').split(':')[0], back = /:undo$/.test(id), A = window.NBDRoofArea;
+    var next = A && AREA_PITCH[k] ? A[back ? 'undo' : 'apply'](areaCtx(k)) : null;
+    if (next === null) return;
+    state.measurements[k] = state.measTyped[k] = next;
+    var box = document.querySelector('[data-jt-meas="' + k + '"]');
+    if (box) box.value = String(next);
+    paintAreaNotes();
+    var btn = document.querySelector('#jtArea-' + k + ' button');   // the tapped button is gone
+    if (btn) btn.focus();
+    scheduleResolve();
+  }
+
   function renderMeasPanel() {
     var driven = anyMeasurementDriven();
     // Only the boxes a line in this job reads, plus any the rep already typed.
@@ -1866,13 +1960,20 @@
       return '<div><span class="jt-mini-lbl">' + esc(MEAS_LABELS[k] || k) + '</span>' +
         '<input type="number" step="any" class="jt-in jtx-wd100" data-jt-meas="' + esc(k) + '" value="' + esc(v == null ? '' : v) + '"></div>';
     }).join('');
+    if (mfOn()) {
+      mfLoad();
+      if (houseAndGarage()) fields += '<div><span class="jt-mini-lbl">Garage waste (%), blank uses its pitch’s own</span>' +
+        '<input type="number" step="any" min="0" max="100" class="jt-in jtx-wd100" data-jt-meas="garageWastePct" value="' + esc(wastePct('garageWastePct') == null ? '' : wastePct('garageWastePct')) + '"></div>';
+    }
     return '<div class="jt-meas">' +
       '<div class="jtx-fs12px-w700-corange">Measurements' +
       (driven && fields ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
       (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
-        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
-        '<div role="status">' + esc(state.qmNote || '') + '</div>'
+        '<div class="jt-area-note" id="jtArea-rawSqft" role="status">' + areaNote('rawSqft') + '</div>' +
+        '<div class="jt-area-note" id="jtArea-garageSqft" role="status">' + areaNote('garageSqft') + '</div>' +
+        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 ' + (window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF') + '</button>' +
+        '<div role="status">' + esc(state.qmNote || '') + '</div>' + (mfOn() ? '<div id="jtWasteLog">' + wasteLogHtml() + '</div>' : '')
         : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
   }
@@ -2102,7 +2203,8 @@
   function paintGarage(res) {
     var host = document.getElementById('jtGarage');
     if (!host) return;
-    var html = res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
+    var low = res && res.garageWasteLow;
+    var html = low ? '<div class="jt-unpriced-note">This garage’s pitch takes at least ' + esc(low.priced) + '% waste, so ' + esc(low.priced) + '% is priced, not ' + esc(low.typed) + '%.</div>' : res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
     if (host.innerHTML !== html) host.innerHTML = html;
   }
   function garageOpen() {
@@ -3608,8 +3710,17 @@
     paintModal();
   }
 
+  // Why the roof package on screen must not go out, or '' (the company's own
+  // rates were not read, 2026-12-29). Asked before the proposal is previewed,
+  // sent or saved.
+  function ratesOffNow() {
+    var JT = engine();
+    return JT && typeof JT.ratesStop === 'function' ? JT.ratesStop(resolveCurrent(), true) : '';
+  }
   function goPreview() {
     if (permitOpen()) return;
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { toast(ratesOff, 'error'); return; }
     state.step = 'preview';
     state.createErr = '';
     paintModal();
@@ -3728,6 +3839,8 @@
     }
     // A line nobody has priced cannot be saved (createEstimate refuses it), so say so
     // before the customer card asks who the estimate is for: no answer there can change it.
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { showCreateErr(ratesOff); return; }
     var unpricedNow = unpricedNames(resolveCurrent());
     if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
@@ -3817,6 +3930,7 @@
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
         if (!upErr && !noPrice && e && e.belowCrewFloor) { belowFloorRefused(e.belowCrewFloor); return; }
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
+          : e && e.ratesOff ? e.ratesOff
           : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
         toast(state.createErr, 'error');
@@ -3904,7 +4018,7 @@
       // 2026-11-14 review M2) — mark it shared before handing the link out,
       // or the customer would get "Estimate not available".
       try {
-        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, sharedAt: window.serverTimestamp() });
+        await window.updateDoc(window.doc(window.db, 'estimates', estId), { sharedWithHomeowner: true, customerHidden: false, sharedAt: window.serverTimestamp() });
       } catch (e) { toast('Could not share the estimate — try again', 'error'); return; }
 
       var shared = false;
@@ -4052,6 +4166,8 @@
         warranty: warrantyNoYears(warrantySentence(res)),
         floorNote: floor && floor.on && floor.below && MF && typeof MF.canSeeCosts === 'function' && MF.canSeeCosts() ? belowFloorFacts(floor) : '',
         belowFloor: !!(floor && floor.on && floor.below),
+        // Why this price must not be shown to a customer, or '' (company rates not read).
+        ratesOff: JT && typeof JT.ratesStop === 'function' ? JT.ratesStop(res) : '',
         // The squares a house was billed at when the company's minimum applied, so the paper says so.
         minSq: res.perSq && res.perSq.minSqApplied ? Math.round(res.perSq.sq * 100) / 100 : 0,
         // A garage billed beside its house: the squares it was billed at and its own price.
@@ -4066,6 +4182,8 @@
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
+    var ratesOff = ratesOffNow();
+    if (ratesOff) { showCreateErr(ratesOff); return; }
     var upgNow = upgModel(resolveCurrent());
     if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
     var paper = state.lastPaper;
@@ -4242,6 +4360,7 @@
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
         case 'import-qm': importQuickMeasure(); break;
+        case 'area-slope': areaSlope(id); break;
 
         // ── Upgrades card + Show homeowner ──
         case 'upg-pick':
@@ -4306,18 +4425,21 @@
     try {
       // ── Measurements panel ──
       if (el.dataset.jtMeas !== undefined) {
-        var mk = el.dataset.jtMeas;
+        var mk = el.dataset.jtMeas, wasteWas = wastePct(mk);
         if (el.type === 'checkbox') state.measurements[mk] = !!el.checked;
         else {
           var mv = num(el.value);
           // A percent: 1 is 1% of the deck, 100 all of it. Under 1 is a share
           // (.15 = 15%), the way this box had to be typed until 2026-12-22.
           if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
+          if (AREA_PITCH[mk] && window.NBDRoofArea) window.NBDRoofArea.typed(state.areaBasis[mk], mv, state.measurements[mk]);
           state.measurements[mk] = mv == null ? 0 : mv;
         }
         // An emptied box is no longer a measurement (0 typed is).
         if (el.type !== 'checkbox' && (String(el.value).trim() === '' || num(el.value) == null)) delete state.measTyped[mk];
         else state.measTyped[mk] = state.measurements[mk];
+        if (mfOn()) noteMeasTyped(mk, wasteWas, ev.type === 'change');
+        paintAreaNotes();
         scheduleResolve();
         return;
       }

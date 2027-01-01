@@ -381,7 +381,10 @@
     '(859) 420-7382': function (b) { return (b.contact && b.contact.phone) || ''; },
     'info@nobigdealwithjoedeal.com': function (b) { return (b.contact && b.contact.email) || ''; },
     'NBD Inspector': function (b) { var n = b.legalName || b.displayName || ''; return n ? n + ' Inspector' : 'Inspector'; },
-    'Joe Deal': function () { return ''; }
+    'Joe Deal': function () { return ''; },
+    // NBD's name for its free visit (Joe, 2026-12-29); another company keeps the generic words.
+    'Free Roof Check — No Obligation': function () { return 'Free Roof Inspection — No Obligation'; },
+    'Schedule your Free Roof Check today': function () { return 'Schedule your free storm damage inspection today'; }
   };
   function tenantLiteral(key, lit) {
     if (!Object.prototype.hasOwnProperty.call(NBD_IDENTITY_LITERALS, lit)) return lit;
@@ -552,6 +555,8 @@
   function saveToEstimateBlock(est) {
     if (isBuilderEstimate(est)) return SAVE_BLOCK_BUILDER;
     if (est && est.signatureStatus === 'signed') return SAVE_BLOCK_SIGNED;
+    // Signed on paper or by link counts too (flag estimateRecord).
+    if (typeof window !== 'undefined' && window.NBDEstimateRecord && window.NBDEstimateRecord.lockOf(est)) return SAVE_BLOCK_SIGNED;
     return '';
   }
 
@@ -682,6 +687,15 @@
         return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       case 'todayISO':
         return _nbdTenantTodayYmd();
+      case 'quoteLastDay': {
+        // The quote's own last day (saved, or 30 days from the day it was made), or 30
+        // days from today with no quote. Blank once it has passed, or when it is over a year away: the rep picks a new one.
+        var _td = _nbdTenantTodayYmd();
+        var _add = function (ymd) { return new Date(Date.parse(ymd + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10); };
+        var _made = estimateIssuedYmd(est);
+        var _last = /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : (_made ? _add(_made) : '');
+        return !_last ? _add(_td) : (_last >= _td && _last <= lastDayMax() ? _last : '');
+      }
       case 'jobValue': {
         // The estimate being documented wins over lead.jobValue (review
         // R2-2-4, 2026-10-06): a revised estimate's contract prefilled the
@@ -873,6 +887,8 @@
           id: 'project', title: 'Project', collapsed: false,
           fields: [
             { key: 'date', label: 'Proposal Date', type: 'date', source: 'computed.todayISO', persist: PERSIST.DOCUMENT, required: true },
+            { key: 'validThrough', label: 'Good through', type: 'date', source: 'computed.quoteLastDay', persist: PERSIST.EPHEMERAL, required: true, yearMax: true,
+              help: 'The last day of this price. It prints on the proposal, and a signing link for it ends the same day. A year from now at most. Blank means the quote\'s last day has passed or is over a year away, so pick a new one.' },
             { key: 'projectDescription', label: 'Project Description', type: 'textarea', rows: 3, required: true,
               source: 'lead.scopeOfWork', persist: PERSIST.LEAD,
               placeholder: 'Complete roof replacement including removal of existing materials, installation of new architectural shingles, flashing, underlayment, and cleanup.' },
@@ -1041,7 +1057,7 @@
 
     // ── 5. INSPECTION REPORT (HOMEOWNER) ────────────────────────
     inspectionHomeowner: {
-      title: 'Homeowner Inspection Report',
+      title: 'Roof Condition Report',
       subtitle: 'Condition report for the homeowner.',
       sections: [
         CUSTOMER_SECTION,
@@ -1050,8 +1066,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date',
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT, required: true },
-            { key: 'inspectorName', label: 'Inspector Name', type: 'text',
-              source: 'literal:NBD Inspector', persist: PERSIST.DOCUMENT, required: true },
+            { key: 'inspectorName', label: 'Checked by', type: 'text',
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT, required: true },
             { key: 'roofAge', label: 'Roof Age (years)', type: 'number',
               source: 'lead.roofAge', persist: PERSIST.LEAD },
             { key: 'roofType', label: 'Roof Type', type: 'text',
@@ -1092,7 +1108,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Roof Damage Report',
+      title: 'Roof Condition Report (Insurance)',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,
@@ -1124,8 +1140,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date', required: true,
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
-            { key: 'inspectorName', label: 'Damage Assessor', type: 'text', required: true,
-              source: 'literal:NBD Damage Assessor', persist: PERSIST.DOCUMENT }
+            { key: 'inspectorName', label: 'Checked by', type: 'text', required: true,
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT }
           ]
         },
         {
@@ -1199,6 +1215,14 @@
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'docThirdParty', label: 'Third-party assessment', type: 'checkbox', checkboxLabel: 'Attached',
               source: 'literal:', persist: PERSIST.DOCUMENT }
+          ]
+        },
+        {
+          id: 'photos', title: 'Photo Evidence', collapsed: false,
+          fields: [
+            { key: 'photos', label: 'Photos to include', type: 'photo-selector',
+              source: 'literal:', persist: PERSIST.DOCUMENT,
+              help: 'Optional: pick photos of the additional damage. With none picked, the section is left out.' }
           ]
         }
       ]
@@ -1688,7 +1712,7 @@
             { key: 'serviceArea', label: 'Service Area', type: 'text',
               source: 'literal:Greater Cincinnati & Northern Kentucky', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services Offered', type: 'textarea', rows: 2,
-              source: 'literal:Roofing, Siding, Gutters, Windows, Insurance Claim Assistance', persist: PERSIST.DOCUMENT }
+              source: 'literal:Roofing, Siding, Gutters, Windows, Roof Checks', persist: PERSIST.DOCUMENT }
           ])
         },
         {
@@ -1721,10 +1745,11 @@
           fields: [
             { key: 'referralCode', label: 'Referral Code', type: 'text', required: true,
               source: 'lead.referralCode', persist: PERSIST.LEAD, placeholder: 'Auto-generated or custom' },
-            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency', required: true,
-              source: 'literal:100', persist: PERSIST.DOCUMENT },
+            { key: 'bonusAmount', label: 'Referral Bonus', type: 'currency',
+              help: 'Leave blank to print no reward.',
+              source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'terms', label: 'Terms', type: 'textarea', rows: 2,
-              source: 'literal:Bonus paid after the referred job is paid in full. One bonus per referred job.',
+              source: 'literal:',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -1762,7 +1787,7 @@
     // ── 17. CLAIM GUIDE ─────────────────────────────────────────
     claim_guide: {
       title: 'Insurance Claim Guide',
-      subtitle: 'Carrier-specific instructions.',
+      subtitle: 'Only for a homeowner who has already submitted a claim.',
       sections: [
         {
           id: 'carrier', title: 'Carrier', collapsed: false,
@@ -1778,10 +1803,13 @@
                 { value: 'Farmers', label: 'Farmers' },
                 { value: 'Other', label: 'Other' }
               ] },
+            { key: 'claimNumber', label: 'Homeowner’s claim number', type: 'text', required: true,
+              source: 'lead.claimNumber', persist: PERSIST.LEAD,
+              help: 'No claim number yet? Give them the estimate and photos only.' },
             { key: 'timeline', label: 'Expected Timeline', type: 'text',
-              source: 'literal:30-60 days from claim filing', persist: PERSIST.DOCUMENT },
+              source: 'literal:Timelines vary by insurer', persist: PERSIST.DOCUMENT },
             { key: 'guideNotes', label: 'What to Expect', type: 'textarea', rows: 4,
-              source: 'literal:Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.',
+              source: 'literal:Your insurer decides when its adjuster comes out. If you ask us to, we can be at the home to point out the damage we documented.',
               persist: PERSIST.DOCUMENT }
           ]
         }
@@ -1797,7 +1825,7 @@
           id: 'company', title: 'Company Info', collapsed: false,
           fields: COMPANY_SECTION_FIELDS.concat([
             { key: 'headline', label: 'Headline', type: 'text',
-              source: 'literal:Free Roof Inspection — No Obligation', persist: PERSIST.DOCUMENT },
+              source: 'literal:Free Roof Check — No Obligation', persist: PERSIST.DOCUMENT },
             { key: 'services', label: 'Services', type: 'textarea', rows: 2,
               source: 'literal:Storm damage repair • Roof replacement • Gutters',
               persist: PERSIST.DOCUMENT },
@@ -1824,7 +1852,7 @@
             { key: 'neighborhoodName', label: 'Neighborhood Name', type: 'text',
               source: 'literal:', persist: PERSIST.DOCUMENT, placeholder: 'Defaults to Affected Area' },
             { key: 'ctaText', label: 'Call to Action', type: 'text',
-              source: 'literal:Schedule your free storm damage inspection today', persist: PERSIST.DOCUMENT }
+              source: 'literal:Schedule your Free Roof Check today', persist: PERSIST.DOCUMENT }
           ]
         },
         { id: 'company', title: 'Company Info', collapsed: true, fields: COMPANY_SECTION_FIELDS }
@@ -2243,7 +2271,7 @@
         bodyHTML = '<input class="dpf-input" type="number" step="any" data-field="' + esc(field.key) + '" value="' + esc(value === 0 ? '0' : (value || '')) + '" placeholder="' + esc(field.placeholder || '') + '">';
         break;
       case 'date':
-        bodyHTML = '<input class="dpf-input" type="date" data-field="' + esc(field.key) + '" value="' + esc(toDateInput(value) || value || '') + '">';
+        bodyHTML = '<input class="dpf-input" type="date" data-field="' + esc(field.key) + '" value="' + esc(toDateInput(value) || value || '') + '"' + (field.yearMax ? ' max="' + lastDayMax() + '"' : '') + '>';
         break;
       case 'currency':
         bodyHTML = '<div class="dpf-currency-wrap"><input class="dpf-input" type="number" step="0.01" data-field="' + esc(field.key) + '" value="' + esc(value === 0 ? '0' : (value || '')) + '" placeholder="0.00"></div>';
@@ -2300,6 +2328,17 @@
     if (p === PERSIST.LEAD) return 'Edits saved to the customer record.';
     if (p === PERSIST.DOCUMENT) return 'Edits saved as an override for this document type only.';
     return 'Edits used once and discarded.';
+  }
+
+  /** The latest last day a proposal can print: a year from now (Joe, 2026-12-29). */
+  function lastDayMax() {
+    return new Date(Date.parse(_nbdTenantTodayYmd() + 'T00:00:00Z') + 365 * 86400000).toISOString().slice(0, 10);
+  }
+
+  /** The label of a last-day box holding a day over a year away; '' when none does. */
+  function dayTooFar(fields, values) {
+    var k = Object.keys(fields).filter(function (x) { return fields[x].yearMax && String(values[x] || '') > lastDayMax(); })[0];
+    return k ? fields[k].label : '';
   }
 
   function isEmpty(v) {
@@ -3193,7 +3232,12 @@
         if (String(ests[i].id) === String(primaryId)) return ests[i];
       }
     }
-    return ests[0];
+    // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js).
+    var R = window.NBDCustomerEstimateRows;
+    for (var j = 0; j < ests.length; j++) {
+      if (!(R && typeof R.pickState === 'function' && (R.pickState(ests[j]) || {}).open)) return ests[j];
+    }
+    return undefined;
   }
 
   /**
@@ -3311,6 +3355,7 @@
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
+      if (window.NBDEstimateRecord) window.NBDEstimateRecord.afterSave({ id: est.id, prev: Object.assign({}, est), next: estUpdate });
       // Mutate cached copy so subsequent fields see it
       est.lineItems = mapped;
       est.lineItemsTotal = lineItemsTotal;
@@ -3507,6 +3552,40 @@
    */
   // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
   var SCOPE_JS = 'js/estimate-scope-standard.js?v=14';
+  var LINE_VIEW_JS = 'js/estimate-line-view.js?v=1';
+
+  /**
+   * The lines a contract or proposal prints when the rep chose what the homeowner sees on each one
+   * (estimate-line-view.js), or null. Lines and price still the estimate's own: exactly what its other papers print.
+   * Reworded or repriced on this form: the same picks on this document's lines, checked against its own price.
+   */
+  function pickedLinesFor(est, items, price) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = mapEstimateLineItems(est), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    if (moneyCents(price) === estimateGrandCents(est) && names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own)) return V.customerLines(est);
+    return V.shape(list.map(function (i) {
+      return { code: i.code, desc: i.description, qty: isFootingRow(i) ? '' : (i.qty != null ? i.qty : i.quantity || 1) + ' ' + (i.unit || 'ea'),
+        rate: i.rate != null ? i.rate : i.unitPrice, total: lineItemCents(i) / 100 };
+    }), view, moneyCents(price));
+  }
+
+  /**
+   * The same for an invoice, which prints its own Subtotal, tax and total: the lines (and section totals) only.
+   * Its lines never carry the tax and rounding rows, so they are checked against each other, not the price.
+   */
+  function pickedInvoiceLinesFor(est, items) {
+    var V = window.NBDEstimateLineView, view = V && V.viewOf(est);
+    if (!view) return null;
+    var own = withoutFootingRows(mapEstimateLineItems(est)), list = Array.isArray(items) ? items : own;
+    var names = function (l) { return l.map(function (i) { return String((i && i.description) || ''); }).join('\n'); };
+    var p = (names(list) === names(own) && lineItemsMoneyKey(list) === lineItemsMoneyKey(own))
+      ? V.customerLines(est) : pickedLinesFor(est, list, lineItemsCents(list) / 100);
+    if (!p) return null;
+    var rows = p.rows.filter(function (r) { return r.k !== 'sub' && r.k !== 'foot'; });
+    return { show: p.show, numbers: p.numbers, amounts: rows.some(function (r) { return !!r.amount; }), rows: rows };
+  }
 
   async function submit() {
     // A money or number box holding something that isn't a number reads as
@@ -3525,6 +3604,20 @@
     }
     if (notNumbers.length) {
       toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
+    // A thank-you letter asks for a review: Yelp forbids asking, so no Yelp link goes on one.
+    var RE = window.ReviewEngine;
+    var badLink = state.fieldIndex.reviewLink && RE && RE.linkProblem ? RE.linkProblem(state.values.reviewLink) : '';
+    if (badLink) {
+      toast(badLink, 'error');
+      return;
+    }
+
+    var late = dayTooFar(state.fieldIndex, state.values);
+    if (late) {
+      toast('Pick a last day no more than a year from now in: ' + late, 'error');
       return;
     }
 
@@ -3715,6 +3808,20 @@
         return;
       }
       mergedData.roofDetails = state.estimate.roofDetails;
+    }
+
+    // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
+    // plain table would print the numbers that were turned off.
+    if (['contract', 'proposal', 'invoice'].indexOf(state.type) !== -1 && state.estimate && state.estimate.lineView) {
+      if (!window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load(LINE_VIEW_JS);
+      if (!window.NBDEstimateLineView) {
+        toast('What to show on each line did not load. Check your connection and try again.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
+        return;
+      }
+      var _picked = state.type === 'invoice' ? pickedInvoiceLinesFor(state.estimate, state.values.lineItems)
+        : pickedLinesFor(state.estimate, state.values.lineItems, state.values.totalPrice);
+      if (_picked) mergedData.customerLines = _picked;
     }
 
     // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
@@ -4104,10 +4211,13 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _pickedLinesFor: pickedLinesFor,
+    _pickedInvoiceLinesFor: pickedInvoiceLinesFor,
     _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,
-    _said: said
+    _said: said,
+    _dayTooFar: dayTooFar
   };
 
 })();

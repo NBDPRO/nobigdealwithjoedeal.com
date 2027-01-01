@@ -417,10 +417,19 @@ async function makeCopy() {
 // without starting reminders (functions/esign-envelope.js dispatchToSigner).
 async function makeLink() {
   if (!made || !made.envelopeId) return;
+  const term = await window.NBDSendTerm.ask({ send: 'Create the link' });   // how long it lasts
+  if (!term) return;
   el.makeLink.disabled = true;
   setStatus('Creating the link…');
   try {
-    const r = await call('sendEsignEnvelope', { envelopeId: made.envelopeId, signerName: made.signerName || '', sendEmail: false });
+    // A customer with a two-option quote: the server asks when it can't tell a contract by the title (two-option-gate.js).
+    const send = (more) => call('sendEsignEnvelope', { envelopeId: made.envelopeId, signerName: made.signerName || '', sendEmail: false, validThrough: term.validThrough, ...more });
+    const r = await send().catch(async (e) => {
+      if (!(e && e.details && e.details.askNotContract)) throw e;
+      const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m.message)));
+      if (!(await ask({ title: 'Is this a contract?', message: e.message, confirmText: 'It isn\u2019t, send it', cancelText: 'Don\u2019t send' }))) throw new Error('No link was made.');
+      return send({ notContract: true });
+    });
     if (!r.link) throw new Error('No link came back.');
     el.link.value = r.link;
     el.linkBox.hidden = false;

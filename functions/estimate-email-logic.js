@@ -40,7 +40,7 @@ const SERVICE_LABELS = {
 };
 const TIER_ORDER = ['good', 'better', 'best'];
 const TIER_LABELS = { good: 'Standard (Architectural)', better: 'Preferred (Architectural)', best: 'Elite (Architectural)' };
-const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free inspection and I\'ll document the damage.';
+const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a Free Roof Check and I\'ll document the damage.';
 const FIN_MIN_PROJECT = 3000;
 const MAX_DOLLARS = 1000000;
 const ROOF_SQFT = { min: 100, max: 20000 };
@@ -105,7 +105,7 @@ function buildEstimateSummary(est) {
     lines.push('Your estimate is ready to look at again any time on my site, and I\'m happy to walk you through it.');
   } else if (est.service === 'storm-damage') {
     lines.push(SERVICE_LABELS[est.service] + ': no price range — ' + STORM_NOTE);
-    lines.push('Book a free inspection: ' + INSPECT_URL);
+    lines.push('Book a Free Roof Check: ' + INSPECT_URL);
   } else if (est.range) {
     lines.push(SERVICE_LABELS[est.service] + ': ' + _usd(est.range.min) + ' - ' + _usd(est.range.max));
   } else if (est.tiers) {
@@ -119,7 +119,7 @@ function buildEstimateSummary(est) {
   if (est && est.service !== 'storm-damage' && finMin >= FIN_MIN_PROJECT) {
     lines.push('', 'A project this size can usually be spread into a monthly payment instead of paid all at once — check real offers with a soft credit pull (no impact to your score): ' + FINANCING_URL);
   }
-  lines.push('', 'For your exact price, schedule a free inspection with Joe: ' + BOOKING_URL);
+  lines.push('', 'For your exact price, schedule a ' + (est && /siding|gutter/.test(String(est.service)) ? 'free visit' : 'Free Roof Check') + ' with Joe: ' + BOOKING_URL);
   lines.push('Or call: ' + PHONE_DISPLAY);
   return lines.join('\n');
 }

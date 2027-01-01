@@ -91,6 +91,10 @@
       number: lead.claimNumber || '',
       carrier: lead.insCarrier || lead.insuranceCarrier || lead.carrier || '',
       filedBy: lead.claimFiledBy || '',
+      // Did the homeowner submit the claim, and when (J-122): 'yes' | 'no' | ''
+      // (not recorded). Never inferred from the status or Filed By.
+      submitted: (lead.claimSubmitted === 'yes' || lead.claimSubmitted === 'no') ? lead.claimSubmitted : '',
+      submittedDate: lead.claimSubmittedDate || '',
       policyNumber: lead.policyNumber || '',
       policyHolder: lead.policyHolder || '',
       dateOfLoss: lead.dateOfLoss || '',
@@ -114,7 +118,34 @@
     };
   }
 
+  // The subject of an email a person writes to the insurer: "Claim 12345, 12 Main St: photos".
+  // '' (the caller keeps its own subject) unless this is an insurance job with a claim number.
+  // What `topic` already says is not said twice. No line breaks: this ends up in a mail header.
+  // Never for an email to the homeowner.
+  function oneLine(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function emailSubject(lead, topic) {
+    var L = lead || {};
+    var track = oneLine(L.jobType).toLowerCase();
+    if (track && track !== 'insurance') return '';
+    var number = oneLine(L.claimNumber).replace(/^claim\b\s*/i, '').replace(/^(number|num|no)\b\.?\s*/i, '').replace(/^[#:\s]+/, '').slice(0, 60);
+    if (!number) return '';
+    var parts = oneLine(L.address).split(',').map(oneLine).filter(Boolean);
+    var street = (parts[0] || '') + (/^(apt|unit|suite|ste|lot|#)/i.test(parts[1] || '') ? ' ' + parts[1] : '');
+    var about = oneLine(topic).slice(0, 120);
+    // The whole number or street, not a piece of a longer one.
+    var has = function (s) { return (' ' + about.toLowerCase().replace(/[^a-z0-9-]+/g, ' ') + ' ').indexOf(' ' + s.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim() + ' ') !== -1; };
+    var head = [has(number) ? '' : 'Claim ' + number, street && !has(street) ? street.slice(0, 120) : ''].filter(Boolean).join(', ');
+    return head && about ? head + ': ' + about : head || about;
+  }
+  // The papers written for the insurer, by document type, and what the subject calls them.
+  var INSURER_PAPERS = { supplement_request: 'supplement request', inspectionInsurance: 'roof damage report' };
+  function paperSubject(type, lead) {
+    return Object.prototype.hasOwnProperty.call(INSURER_PAPERS, type) ? emailSubject(lead, INSURER_PAPERS[type]) : '';
+  }
+
   window.ClaimCore = {
+    emailSubject: emailSubject,
+    paperSubject: paperSubject,
     STATUS_VALUES: STATUS_VALUES,
     STAGE_TO_STATUS: STAGE_TO_STATUS,
     STATUS_COLORS: STATUS_COLORS,
@@ -172,6 +203,11 @@
       ? ' <span class="dol-suggested">· suggested from storm reports — confirm with the homeowner or adjuster</span>' : '');
   }
 
+  function submittedLabel(c) {
+    return c.submitted === 'yes' ? 'Yes, ' + (c.submittedDate ? esc(c.submittedDate) : 'date not recorded')
+      : c.submitted === 'no' ? 'Not yet' : 'Not recorded';
+  }
+
   function factCell(label, value) {
     return '<div class="info-item"><div class="info-label">' + esc(label) + '</div>' +
            '<div class="info-value">' + (value || '—') + '</div></div>';
@@ -183,7 +219,7 @@
   // it used to open at the top every time, which on a 412px phone put the
   // Claim Handler fields at y=861 — under the fold, behind 17 other fields
   // (2026-09-25 phone audit).
-  function contactRow(label, c, slot) {
+  function contactRow(label, c, slot, subject) {
     var has = c && (c.name || c.phone || c.email);
     var inner;
     if (!has) {
@@ -195,7 +231,7 @@
         links += '<a href="tel:' + esc(digits) + '" class="ccx-cgreen-tdnone-fs13px">📞 Call</a>';
         links += '<a href="sms:' + esc(digits) + '" class="ccx-cblue-tdnone-fs13px">💬 Text</a>';
       }
-      if (c.email) links += '<a href="mailto:' + esc(c.email) + '" class="ccx-corange-tdnone-fs13px">✉️ Email</a>';
+      if (c.email) links += '<a href="mailto:' + esc(c.email) + (subject ? '?subject=' + esc(encodeURIComponent(subject)) : '') + '" class="ccx-corange-tdnone-fs13px">✉️ Email</a>';
       inner = '<div class="ccx-ct-w600">' + esc(c.name || c.phone || c.email) + '</div>' +
               (c.phone ? '<div class="ccx-cm-fs12px-mt2px">' + esc(c.phone) + '</div>' : '') +
               (links ? '<div class="ccx-mt4px-ml10px">' + links + '</div>' : '');
@@ -234,6 +270,7 @@
         factCell('Type of Loss', dt(c.typeOfLoss)) +
         factCell('Carrier', dt(c.carrier)) +
         factCell('Claim Filed By', dt(c.filedBy)) +
+        factCell('Homeowner Submitted Claim', submittedLabel(c)) +
         factCell('Policy Number', dt(c.policyNumber)) +
         factCell('Policy Holder', dt(c.policyHolder)) +
         factCell('Date of Loss', dolLabel(c)) +
@@ -245,13 +282,13 @@
         factCell('Adjuster Meeting', meetingLabel(c.adjusterMeeting) || '—') +
       '</div>' +
       '<div class="ccx-mt14px">' +
-        contactRow('Adjuster', c.adjuster, 'adjuster') +
-        contactRow('Claim Handler', c.claimHandler, 'handler') +
+        contactRow('Adjuster', c.adjuster, 'adjuster', emailSubject(L)) +
+        contactRow('Claim Handler', c.claimHandler, 'handler', emailSubject(L)) +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
       '</div>' +
       (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
     if (!window.ClaimEvidence && !evLoad && window.ScriptLoader) {
-      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
+      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=2')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
     }
     paintStalledSoon(containerId, lead);
   }
@@ -324,7 +361,7 @@
     return '<div' + (slot ? ' data-claim-section="' + esc(slot) + '"' : '') + ' class="ccx-ffbarlowco-fs11px-w700">' + esc(t) + '</div>';
   }
   // Contact slot → the section heading and the field a "+ Add" lands on.
-  var SLOT_FIELD = { adjuster: 'clmAdjName', handler: 'clmHandlerName', mortgage: 'clmMortgageName' };
+  var SLOT_FIELD = { submitted: 'clmSubmitted', adjuster: 'clmAdjName', handler: 'clmHandlerName', mortgage: 'clmMortgageName' };
 
   // `slot` is set by a contact row's "+ Add" (data-arg); Edit and every
   // other caller pass nothing and get the editor from the top, as before.
@@ -348,6 +385,9 @@
             selectField('Status', 'clmStatus', STATUS_VALUES, c.status)) +
         row(field('Carrier', 'clmCarrier', 'text', c.carrier, 'State Farm'),
             selectField('Filed By', 'clmFiledBy', [['', 'Not Filed'], ['homeowner', 'Homeowner'], ['contractor', 'Contractor (NBD)'], ['agent', 'Insurance Agent']], c.filedBy)) +
+        '<div data-claim-section="submitted">' +
+        row(selectField('Homeowner submitted the claim?', 'clmSubmitted', [['', 'Not recorded'], ['yes', 'Yes'], ['no', 'Not yet']], c.submitted),
+            field('Date the homeowner submitted it', 'clmSubmittedDate', 'date', c.submittedDate, '')) + '</div>' +
         row(field('Policy Number', 'clmPolicyNumber', 'text', c.policyNumber, 'POL-9988776'),
             field('Policy Holder', 'clmPolicyHolder', 'text', c.policyHolder, 'Name on the policy')) +
         '<input type="hidden" id="clmDateOfLossWas" value="' + esc(c.dateOfLoss || '') + '">' +
@@ -404,6 +444,15 @@
     if (el) el.classList.remove('open');
   };
 
+  // Why the claim-submission answer can't be saved, or ''. Shared with the lead form (crm-leads.js).
+  function submittedIssue(answer, date) {
+    if (!date) return '';
+    var d = new Date(), today = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    return answer !== 'yes' ? 'To record the date, choose Yes for "Homeowner submitted the claim?".'
+      : date > today ? 'The date the homeowner submitted the claim can\'t be later than today.' : '';
+  }
+  window.ClaimCore.submittedIssue = submittedIssue;
+
   window.saveClaimEdits = async function () {
     var btn = document.getElementById('saveClaimBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'SAVING…'; }
@@ -417,7 +466,12 @@
     var meetErr = (meetDate && W && W.parseYmd && !W.parseYmd(meetDate)) ? 'The adjuster meeting date is not a real date.'
       : (meetStart && !/^([01]\d|2[0-3]):[0-5]\d$/.test(meetStart)) ? 'The adjuster meeting time must look like 10:00.'
       : (meetStart && !meetDate) ? 'Pick the adjuster meeting day for that time.'
-      : '';
+      : submittedIssue(val('clmSubmitted'), val('clmSubmittedDate'));
+    // Adjuster contact waits for the homeowner's claim date (crm-stages.js claimHoldFor).
+    if (!meetErr && window.NBDClaimGate) {
+      meetErr = window.NBDClaimGate.holdFor(window._currentLead || {}, { claimStatus: val('clmStatus'), adjusterMeetingDate: meetDate,
+        claimSubmitted: val('clmSubmitted'), claimSubmittedDate: val('clmSubmittedDate') });
+    }
     if (meetErr) {
       if (typeof window.showToast === 'function') window.showToast(meetErr, 'error');
       if (btn) { btn.disabled = false; btn.textContent = 'SAVE CLAIM'; }
@@ -430,6 +484,8 @@
         claimStatus: val('clmStatus') || 'No Claim',
         insCarrier: val('clmCarrier'),
         claimFiledBy: val('clmFiledBy'),
+        claimSubmitted: val('clmSubmitted'),
+        claimSubmittedDate: val('clmSubmittedDate'),
         policyNumber: val('clmPolicyNumber'),
         policyHolder: val('clmPolicyHolder'),
         dateOfLoss: val('clmDateOfLoss'),

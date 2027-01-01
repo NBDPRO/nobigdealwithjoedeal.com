@@ -143,7 +143,7 @@ test('no name set: booking and follow-up texts', async () => {
   const f = u.body(); ok('unnamed follow-up text', /^Hi Margaret\. Just following up/.test(f) && !FROM_NBD.test(f), f);
   const n = await page(NBD_CO, F);
   await n.W.sendBookingSMS('L1', '5135550142', 'Margaret');
-  eq('NBD booking text unchanged', n.body(), "Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/roof-inspection");
+  eq('NBD booking text says Free Roof Check (J-111)', n.body(), "Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a Free Roof Check at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/roof-inspection");
   ok('NBD keeps its whole calendar', n.W.NBDBooking.options().length === 7);
 });
 
@@ -162,7 +162,7 @@ test('no name set: portal texts, reminders, door knocks, on my way', async () =>
   ok('unnamed portal email: signed by the rep', /— Pat Sample\n\n\(513\) 555-0199$/.test(u.portalEmail), u.portalEmail);
   eq('unnamed door knock', u.knock, 'Pat from our team');
   const n = await run(NBD_CO);
-  ok('NBD portal text and email unchanged', / – No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
+  ok('NBD portal text signed Joe\'s way (J-097), email unchanged', / Joe Deal \/ No Big Deal Home Solutions\. Reply STOP/.test(n.portalSms) && /— No Big Deal Home Solutions\n\nNo Big Deal Home Solutions\n\(859\) 420-7382/.test(n.portalEmail), n);
   eq('NBD door knock unchanged', n.knock, 'Pat from No Big Deal Home Solutions');
   const o = await run(OAKS);
   ok('named company, rep profile not loaded: its own name', /— Sample Oaks Roofing LLC\n/.test(o.portalEmail), o.portalEmail);
@@ -190,7 +190,7 @@ test('no name set: the customer page booking text', async () => {
   eq('unnamed: text', u.text, "Hey Margaret! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: https://cal.com/sampleroofer/roof");
   eq('unnamed: the copied message is the same', u.copied, u.text);
   const n = await customerBooking(NBD_CO, LEAD, 'inspection');
-  ok('NBD unchanged, both ways', /^Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a free roof inspection/.test(n.text) && n.copied === n.text, n);
+  ok('NBD says Free Roof Check, both ways', /^Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a Free Roof Check/.test(n.text) && n.copied === n.text, n);
 });
 
 test('no name set: the secure link notice (server)', async () => {
@@ -221,7 +221,7 @@ test('storm report email: nothing found at the address', async () => {
   ok('no offer of a storm map with nothing on it', !/event-by-event/.test(zero));
   ok('still offers the free look', /it's free: I'll come out, get on the roof, and document any damage\. You'll get my photos and a written repair estimate\. No obligation\./.test(zero));
   const some = make('ROOF CHECK | 12 events/5yr (4 hail, 8 wind, 0 tornado, max 1.25″) | roof age: 10 | signs: none');
-  ok('with storms the email is unchanged', /12 events\/5yr/.test(some) && /Storms like these are exactly what homeowners insurance/.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
+  ok('with storms: the damage may not show from the ground, and nothing about what insurance covers', /12 events\/5yr/.test(some) && /usually isn't visible from the ground/.test(some) && !/meant to cover|homeowners insurance/i.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
   ok('an unreadable summary is not "no storms"', S.noStorms('something else') === false && S.noStorms('') === false);
 });
 
@@ -256,7 +256,8 @@ test('Cal.com booking draft', async () => {
     const m = P.momentFromAppointment({ source: 'calcom', status: 'booked', leadId: 'L1', bookingId: 'b1', title, startTime: { toMillis: () => now + 1e6 } }, now);
     return P.buildMomentEmail(m.moment, { first: 'Margaret', url: 'https://x.example', inspection: m.inspection }).subject;
   };
-  eq('an inspection is unchanged', subj('Free Roof Inspection between Joe Deal and Margaret'), 'Your inspection is booked: here is your project page');
+  eq('a roof visit gets the roof visit subject', subj('Free Roof Inspection between Joe Deal and Margaret'), 'Your Roof Check is booked: here is your project page');
+  eq('and so does one named Free Roof Check', subj('Free Roof Check between Joe Deal and Margaret'), 'Your Roof Check is booked: here is your project page');
   for (const t of ['15-Minute Question Call between Joe Deal and Margaret', 'Estimate Walkthrough between Joe Deal and Margaret', 'Interior Repair Estimate between Joe Deal and Margaret', undefined]) {
     eq(String(t).split(' between')[0], subj(t), 'Your appointment is booked: here is your project page');
   }
@@ -317,7 +318,7 @@ test('Quick Quote signature line', async () => {
     const set = Q.companyFor('oaks1', profile({ signerName: 'Sam Oak', signerTitle: 'President' }));
     eq('  a company with its own signer', sig(paper(set)), 'by Sam Oak, President, Sample Oaks Roofing LLC');
     eq('  a company with none set', sig(paper(Q.companyFor('oaks1', profile({})))), 'Sample Oaks Roofing LLC');
-    ok('  the covering email is unchanged', /\nJoe Deal, Owner\nNo Big Deal Solutions LLC\n/.test(Q.buildEmail(Q.buildModel({ company: Q.companyFor(NBD), lines: [{ text: 'x', price: '250' }] })).text));
+    ok('  the covering email is unchanged', /\nJoe Deal\nNo Big Deal Solutions LLC\n/.test(Q.buildEmail(Q.buildModel({ company: Q.companyFor(NBD), lines: [{ text: 'x', price: '250' }] })).text));
   }
 });
 

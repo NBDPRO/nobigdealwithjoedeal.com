@@ -1,14 +1,18 @@
 {
-  "_updated_2026_12_21": "supplement_request regenerated on purpose (J-053, Joe: \"Yes, match contracts\"): the contractor line reads Contractor \u2014 Jonathan Deal, Managing Member, No Big Deal Solutions LLC. That line is the only change from the old render.",
+  "_updated_2026_12_30": "supplement_request regenerated on purpose (J-120): one added line under the title, \"This supplement documents the additional work and No Big Deal Home Solutions' cost to perform it, including our overhead.\" That line is the only change from the old render.",
+  "_updated_2026_12_29c": "money and claim papers regenerated on purpose: the footer names No Big Deal Solutions LLC and info@ is the reply address. No signer line changed.",
+  "_updated_2026_12_29b": "supplement_request, inspectionInsurance and before_after_report regenerated on purpose: no empty photo boxes, page numbers counted by the printer. No signer line changed.",
+  "_updated_2026_12_29": "inspectionInsurance regenerated on purpose (Lincoln, J-096): titled Roof Condition Report, Conditions Observed and Reported condition in place of damage wording, and a contractor statement in place of the certification. The signer line names the company representative, and Inspection Date reads Date checked.",
+  "_updated_2026_12_21": "supplement_request regenerated on purpose (J-053, Joe: \"Yes, match contracts\"): the contractor line reads Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC. That line is the only change from the old render.",
   "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
-  "supplement_request.plain": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
-  "supplement_request.signers": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
-  "inspectionInsurance.plain": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
-  "inspectionInsurance.signers": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
+  "supplement_request.plain": "a06d27cd3f0fff619c35b65b4238b86fa2d3c1477571f86dd1a49a6aa05f4114",
+  "supplement_request.signers": "a06d27cd3f0fff619c35b65b4238b86fa2d3c1477571f86dd1a49a6aa05f4114",
+  "inspectionInsurance.plain": "a1fa767dfa4e90a7d16b1b8c555d0ccecfeddc4a9cf230deefb579c42c32cde3",
+  "inspectionInsurance.signers": "a1fa767dfa4e90a7d16b1b8c555d0ccecfeddc4a9cf230deefb579c42c32cde3",
   "warranty_certificate.plain": "5bed79197ba6c486eb155c4b22cf1d2e03f46f5915a0883702cc09a0cd857b10",
   "warranty_certificate.signers": "819d03cb70b08cccec35ed6d8588710f487882c6fd2a1d84b2fd7e80493a50c0",
-  "before_after_report.plain": "e455f3e1696c488fc3fa2ca05e8bd0ff32ffe6fee5bf4ada2f117473c6a7eb5d",
-  "before_after_report.signers": "e455f3e1696c488fc3fa2ca05e8bd0ff32ffe6fee5bf4ada2f117473c6a7eb5d",
-  "lien_waiver.plain": "dccaaac7000d21d2902f7e0a7d8eeec95b529bd672283feea05a27bcccf33cec",
-  "lien_waiver.signers": "a2bbf08b273e0254cbc2150762957189eb9b5e37ecf725a5505276d45f070b15"
+  "before_after_report.plain": "a0eb17321f6b0071ba08b3b9938588dab2527bea6eae14b896a223f80ef6233b",
+  "before_after_report.signers": "a0eb17321f6b0071ba08b3b9938588dab2527bea6eae14b896a223f80ef6233b",
+  "lien_waiver.plain": "9c03c331c09b31253ab9acacb3b2d27193b8c06103f6e2068dc5175f7d2be014",
+  "lien_waiver.signers": "b8e9fa29982d2de5cb71f391cd98bed2d75cc0fa70632f52f7648835f45a5555"
 }

@@ -18,7 +18,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 // Normalise EOLs: the working tree is CRLF on Windows and LF in the index,
@@ -38,21 +37,11 @@ function assert(label, cond, detail) {
 }
 function group(name, fn) { console.log('\n' + name); fn(); }
 
-/* ── lift the real predicate ── */
-const block = PORTAL_FN.match(
-  /const SHARED_SIG = \[[^\]]*\];[\s\S]{0,400}?const isSharedEstimate = \([\s\S]*?;\n/
-);
-
-group('The predicate is present and liftable', () => {
-  assert('found SHARED_SIG + isSharedEstimate in functions/portal.js', !!block,
-    'if this moved, update the extractor — do NOT delete the suite');
+/* ── the real predicate (one copy, functions/signing-records.js, since 2026-12-30) ── */
+const isShared = require('../functions/signing-records').isShared;
+group('The portal and the estimate page read that one copy', () => {
+  assert('portal.js takes it from signing-records.js', /const isSharedEstimate = require\('\.\/signing-records'\)\.isShared;/.test(PORTAL_FN));
 });
-if (!block) { console.log('\ncannot continue without the predicate'); process.exit(1); }
-
-const sandbox = {};
-vm.createContext(sandbox);
-vm.runInContext(block[0] + '\nthis.__p = isSharedEstimate;', sandbox);
-const isShared = sandbox.__p;
 
 group('Only a deliberately-shared estimate qualifies', () => {
   assert('a bare freshly-created estimate is NOT shared',
@@ -76,7 +65,7 @@ group('The selection uses the predicate, not the newest doc', () => {
   // 2026-11-14 (finding 6): the pick moved into portal-after-signing.js
   // pickPortalEstimate (prefer the signed estimate), still behind the predicate.
   assert('picks through the share predicate (pickPortalEstimate(estimates, isSharedEstimate, …))',
-    /const latest = PAS\.pickPortalEstimate\(estimates, isSharedEstimate, _deals\);/.test(PORTAL_FN),
+    /const latest = PAS\.pickPortalEstimate\(estimates, isSharedEstimate, _deals, lead\.primaryEstimateId\);/.test(PORTAL_FN),
     'reverting to estimates[0] re-opens the leak');
   {
     const PAS = require(path.join(ROOT, 'functions', 'portal-after-signing.js'));
@@ -86,6 +75,10 @@ group('The selection uses the predicate, not the newest doc', () => {
       PAS.pickPortalEstimate([signedUnshared], shared, []) === null);
     assert('…and returns the newest shared one when none is signed',
       (PAS.pickPortalEstimate([{ id: 'x' }, { id: 'y', sharedWithHomeowner: true }, { id: 'z', sharedWithHomeowner: true }], shared, []) || {}).id === 'y');
+    assert('…or the primary one, once it is shared (J-135 A2)',
+      (PAS.pickPortalEstimate([{ id: 'y', sharedWithHomeowner: true }, { id: 'z', sharedWithHomeowner: true }], shared, [], 'z') || {}).id === 'z');
+    assert('…and being primary never shares one',
+      (PAS.pickPortalEstimate([{ id: 'x' }, { id: 'y', sharedWithHomeowner: true }], shared, [], 'x') || {}).id === 'y');
   }
   assert('no bare estimates[0] selection remains',
     !/const latest = estimates\[0\]/.test(PORTAL_FN));
@@ -115,7 +108,7 @@ group('Rep side: the Share button persists the decision', () => {
 });
 
 group('Firestore lets the owner write the flag, and still protects provenance', () => {
-  const upd = RULES.match(/allow update: if \(isOwner\(resource\.data\.userId\)[\s\S]{0,400}?didNotChange\(\[([^\]]*)\]\)/);
+  const upd = RULES.match(/allow update: if \(+isOwner\(resource\.data\.userId\)[\s\S]{0,400}?didNotChange\(\[([^\]]*)\]\)/);
   assert('estimates update rule found', !!upd);
   if (upd) {
     assert('sharedWithHomeowner is NOT frozen (the rep must be able to set it)',

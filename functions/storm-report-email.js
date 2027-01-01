@@ -95,7 +95,7 @@ function summaryLine(story) {
 }
 
 // The lookup worked and found nothing (2026-12-22: an address with no storms
-// still got "Storms like these are exactly what...").
+// still got the storm paragraph).
 function noStorms(story) {
   const m = STORY_RE.exec(String(story || '')) || ROOF_CHECK_STORY_RE.exec(String(story || ''));
   return !!m && Number(m[1]) === 0;
@@ -131,7 +131,7 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet })
   // (docs/assets/js/roof-check.js renderTeaser) and the free look.
   const stormCopy = quiet ? `
       <p>That doesn't rule out damage. If you want to be sure, it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate. No obligation.</p>` : `
-      <p>Storms like these are exactly what homeowners insurance is meant to cover. The catch: hail and wind damage usually isn't visible from the ground &mdash; but it's the first thing an adjuster looks for.</p>
+      <p>Hail and wind damage usually isn't visible from the ground, so a storm like these can leave damage you would never notice.</p>
       <p>The next step is simple, and it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate you can share with your insurer if you decide to file a claim.</p>`;
   return `<!DOCTYPE html>
 <html>
@@ -171,7 +171,7 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet })
         <a class="cta-button" href="${PHONE_TEL}">Call or text Joe &mdash; ${PHONE_DISPLAY}</a>
       </p>
       <p class="muted" style="text-align:center;">Or just reply to this email and I'll reach out to set up a time.</p>
-      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>${quiet ? '' : `
+      <p style="margin-top:22px;">Joe Deal<br><span class="muted">No Big Deal Home Solutions</span></p>${quiet ? '' : `
       <p class="muted" style="margin-top:22px; border-top:1px solid #eee; padding-top:14px;">
         Want the full interactive version with the map and an event-by-event breakdown?
         <a href="${SITE}/roof-check" style="color:#BD5728; font-weight:600;">See your full storm report &rarr;</a>

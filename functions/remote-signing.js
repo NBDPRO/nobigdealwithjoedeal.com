@@ -38,6 +38,7 @@ const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const DE = require('./doc-evidence');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const EVA = require('./estimate-view-alert');
+const VK = require('./viewer-kind');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -54,6 +55,7 @@ const { awaitBriefly } = require('./await-briefly');
 const SP = require('./signed-price');
 const AA = require('./attic-ack');
 const AG = require('./attic-gate');
+const SWK = require('./signed-work');
 
 /** Cents → "$14,500.00" for the rep's bell. */
 const usd = (cents) => '$' + (Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -702,7 +704,24 @@ exports.createSignRequest = onCall(
         priceLockReason = 'read_failed';
         logger.warn('[createSignRequest] price snapshot failed', { leadId, docId, err: e.message });
       }
-      if (!priceSnapshot) logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
+      const twoGate = require('./two-option-gate');
+      if (twoGate.olderThanPick(quote, docMeta.createdAt)) throw new HttpsError('failed-precondition', twoGate.OLD_PAPER);
+      // A two-option quote nobody has picked on has no price to lock: no contract until there is one (two-option-gate.js).
+      if (!priceSnapshot) {
+        let wait = '';
+        try { wait = await twoGate.contractRefusal(db, { leadId, quote, made: docMeta.createdAt || 0 }); } catch (e) {
+          logger.warn('[createSignRequest] two-option check failed', { leadId, docId, err: e.message });
+          throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Nothing was sent. Try again in a moment.');
+        }
+        if (wait) throw new HttpsError('failed-precondition', wait);
+        logger.warn('[createSignRequest] contract link sent WITHOUT a locked price', { leadId, docId, reason: priceLockReason });
+      }
+    }
+
+    // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
+    if (quote && priceSnapshot) {
+      const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: quote.userId, estimateId: priceSnapshot.estimateId, separateWork: d.separateWork, by: uid });
+      if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
     }
 
     // The company's own price floor and house minimum: a rep or manager cannot send a contract under them (quote-floor.js).
@@ -711,20 +730,26 @@ exports.createSignRequest = onCall(
       if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     }
 
-    let quoteZone = null;   // the quote's last day ends at midnight where the company is
-    if (quote) {
+    // A proposal prints its own last day, so its link ends that day whatever the quote says now.
+    const printed = docMeta.type === 'proposal' && typeof docMeta.validThrough === 'string' ? { validThrough: docMeta.validThrough } : null;
+    let quoteZone = null;   // the last day ends at midnight where the company is
+    if (lead.companyId || lead.userId) {
       try {
         const zs = await db.doc(`companyProfile/${lead.companyId || lead.userId}`).get();
         quoteZone = KyLaw.resolveTimeZone(zs.exists ? zs.data() : null);
       } catch (e) { logger.warn('[createSignRequest] time zone read failed', { leadId, err: e.message }); }
     }
     const now = Date.now();
-    // Q61: 14 days, only for a caller with docSignPanelV1. A contract is signed at the estimate's price, so its link lasts
-    // the estimate's 30 days and never past its last day (Joe, 2026-12-28).
-    const end = ESL.linkEnd({ nowMs: now, days: signPanelOn ? (isContract ? 30 : 14) : 7, est: quote, timeZone: quoteZone });
-    if (end.refuse) throw new HttpsError('failed-precondition', end.refuse);
-    const ttlDays = end.days;
+    // The last day the rep picked, or the quote's own for a contract, or 30 days out (Joe, 2026-12-28; esign-logic.js linkEnd).
+    if (printed && d.validThrough && d.validThrough !== printed.validThrough) {
+      throw new HttpsError('failed-precondition', 'This proposal prints its own last day. Make a new proposal with the day you want, then send that one. Nothing was sent.');
+    }
+    const end = ESL.linkEnd({ nowMs: now, est: printed || quote, pick: printed ? null : d.validThrough, timeZone: quoteZone });
+    if (end.refuse) throw new HttpsError('failed-precondition', !printed ? end.refuse : end.tooFar
+      ? 'The last day printed on this proposal is more than a year from now. Make a new proposal with a last day no more than a year from now, then send that one. Nothing was sent.'
+      : 'The last day printed on this proposal has passed. Make a new proposal with a new last day, then send that one. Nothing was sent.');
     const expiresAt = Timestamp.fromMillis(end.ms);
+    if (priceSnapshot) await SWK.showAgain(db, priceSnapshot.estimateId, quote);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on
     // the document row. The mint now running always outranks every link made before it, whatever the clock says.
@@ -812,6 +837,7 @@ exports.createSignRequest = onCall(
       if (!dec.satisfied) throw new HttpsError('failed-precondition', dec.message);
     }
 
+    if (end.setDay) await require('./esign-io').setQuoteDay(db, lead.primaryEstimateId, quote, end.setDay);
     await db.doc(`doc_sign_tokens/${token}`).set({
       leadId,
       docId,
@@ -905,7 +931,7 @@ exports.createSignRequest = onCall(
           <p style="text-align:center;margin:28px 0;">
             <a href="${escHtml(link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
           </p>
-          <p style="font-size:12px;color:#666;">This secure link expires in ${ttlDays} day${ttlDays === 1 ? '' : 's'} and can only be used once. If you didn't expect this, you can ignore the email.</p>
+          <p style="font-size:12px;color:#666;">This secure link ends on ${escHtml(ESL.linkDayLabel(expiresAt.toMillis(), quoteZone))} and can only be used once. If you didn't expect this, you can ignore the email.</p>
         </div>`,
       });
       // Resend resolves { data: null, error } on an API-level rejection
@@ -963,12 +989,19 @@ exports.getSignDocument = onRequest(
     const closed = closedLink(tok);
     if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
 
+    // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
+    const offer = SWK.offerOf.link(tok, token);
+    const refused = offer && await SWK.refusalOnLoad(db, offer);
+    if (refused) { res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return; }
+
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
     let tenantKey = tok.ownerUid || null;
+    let signLead = null;
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
+      signLead = lead;
       if (lead) tenantKey = lead.companyId || lead.userId || tenantKey;
       if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
@@ -994,17 +1027,19 @@ exports.getSignDocument = onRequest(
     // Viewed stamp. R4-10 (2026-10-06): awaited briefly before the response
     // (awaitBriefly) so Cloud Run's post-response CPU throttle can't drop it.
     const pendingWrites = [];
+    // Our own look, on a browser signed in to this company's CRM, is kept apart: never the customer's view.
+    const staffView = VK.isStaffView(req, tok, signLead);
     pendingWrites.push(db.doc(`doc_sign_tokens/${token}`).update({
-      viewedAt: FieldValue.serverTimestamp(),
+      [staffView ? 'openedByCompanyAt' : 'viewedAt']: FieldValue.serverTimestamp(),
     }).catch(() => {}));
     // ... and the first open on the document's row, for the rep's Files list. A retired link never gets this far.
-    if (!tok.viewedAt && tok.leadId && tok.docId) {
+    if (!staffView && !tok.viewedAt && tok.leadId && tok.docId) {
       pendingWrites.push(db.doc(`leads/${tok.leadId}/documents/${tok.docId}`).update({ 'signLink.openedAtMs': Date.now() }).catch(() => {}));
     }
     // 2026-10-03: this open used to be silent. Stamp lead.lastViewedAt and
     // send Jo the ONE estimate_viewed alert (throttled per lead per 6h across
     // portal / review link / deal room / here). Fire-and-forget; never throws.
-    if (tok.leadId) {
+    if (tok.leadId && !staffView) {
       pendingWrites.push(EVA.recordEstimateView(db, {
         leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'remote_sign',
         customerName: tok.signerName || '', what: tok.docTypeName || 'the document',
@@ -1278,6 +1313,10 @@ exports.submitSignature = onRequest(
         if (!verifiedPath || t.htmlPath !== verifiedPath || record == null) {
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
+        // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
+        const offer = SWK.offerOf.link(t, token);
+        const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
+        if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),
           evidenceFacts: Object.assign({}, evidenceFacts, {
             clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
@@ -1536,12 +1575,18 @@ exports.submitSignature = onRequest(
     let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
+      // A change order nobody still has to sign is approved on the job now; with the company's box open, countersignDocument does it.
+      if (info.docType === 'change_order' && !docPatch.companySignOpen) {
+        const CO = require('./change-order-signed');
+        note.message += CO.bellText(await CO.fileSignedChangeOrder(db, { leadId: info.leadId, docId: info.docId, html: recordHtml, atMs: signedAtNow.getTime() }, { logger }));
+      }
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
         await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
         // ... and the open e-sign envelope of the estimate this contract was priced from.
         if (info.priceSnapshot) {
           await retireEnvelopesFor(db, { leadId: info.leadId, estimateId: info.priceSnapshot.estimateId, before: signedAtNow.getTime(), why: 'contract_signed', by: 'remote signing', reason: 'signed on document ' + info.docId, keepToken: token });
         }
+        await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.ownerUid, by: 'remote signing' });
       }
       // The estimate was re-priced while the link was out: the bills use the price the homeowner signed. Say so on
       // the rep's bell (finding 8); signed-price.js also writes it to the lead's activity feed.
@@ -1664,7 +1709,9 @@ function signerLine(ctx, brand, blockHtml) {
 
 /**
  * The company signs its box on a document the homeowner has already signed. The signature is drawn for this one document,
- * goes into this one document, and is stored nowhere else. The homeowner's signed copy is kept beside the new one, with its
+ * goes into this one document, and is stored nowhere else; or (flag savedSignature, 2026-12-30) data.saved asks for the
+ * signer's own saved one. With that switch on, drawn or saved, signer-stamp.js first asks for the signer's own passkey check
+ * for this very document. The homeowner's signed copy is kept beside the new one, with its
  * own digest, and everything in it outside the company's box is carried over byte for byte.
  */
 exports.countersignDocument = onCall(
@@ -1672,8 +1719,10 @@ exports.countersignDocument = onCall(
   async (request) => {
     const ctx = await repDocument(request, 'countersignDocument');
     const { db, uid, leadId, docId, lead, docRef, meta } = ctx;
-    const png = signaturePngIn(`<img src="${String((request.data || {}).png || '').replace(/"/g, '')}">`);
-    if (!png) throw new HttpsError('invalid-argument', 'Draw your signature first.');
+    const saved = (request.data || {}).saved === true;
+    const seen = String((request.data || {}).seenSha256 || '');
+    let png = saved ? '' : signaturePngIn(`<img src="${String((request.data || {}).png || '').replace(/"/g, '')}">`);
+    if (!png && !saved) throw new HttpsError('invalid-argument', 'Draw your signature first.');
     if (!(meta.signedAt || meta.status === 'signed') || meta.signedSaveFailed === true) {
       throw new HttpsError('failed-precondition', 'The homeowner has not signed this document yet.');
     }
@@ -1697,6 +1746,8 @@ exports.countersignDocument = onCall(
       throw new HttpsError('unavailable', 'Could not read the signed copy. Nothing was changed. Try again in a moment.');
     }
     const beforeSha = DE.sha256Hex(before);
+    // The saved signature goes only on the words the signer had on screen.
+    if (saved && seen !== beforeSha) throw new HttpsError('failed-precondition', 'This document changed after you opened it. Nothing was signed. Open it again.');
     const pending = meta.companySignaturePending;
     // A copy saved by an earlier try whose row write failed: finish that one, with that try's own record.
     const resumed = !!(pending && pending.signedSha256 === beforeSha);
@@ -1709,6 +1760,10 @@ exports.countersignDocument = onCall(
     if (!resumed) {
       const open = openCompanyBlocks(before);
       if (!open.length) throw new HttpsError('failed-precondition', 'This document has no place left for your company to sign.');
+      const SS = require('./signer-stamp');
+      const stamp = saved ? await SS.stampFor(db, uid, { leadId, docId, type: meta.type, seenSha256: seen, proof: request.data.proof })
+        : await SS.drawnOk(db, uid, { leadId, docId, seenSha256: seen, nowSha256: beforeSha, proof: (request.data || {}).proof });
+      if (saved) png = stamp.png;
       const when = new Date();
       let brand = {};
       try { const cp = await db.doc(`companyProfile/${ctx.tenantKey}`).get(); brand = (cp.exists && (cp.data() || {}).brand) || {}; } catch (_) { brand = {}; }
@@ -1720,7 +1775,9 @@ exports.countersignDocument = onCall(
       after += before.slice(at);
       const keepPath = meta.htmlPath.replace(/\.html$/i, '') + `.homeowner-${when.getTime()}.html`;
       record = { byUid: uid, byName: String(ctx.token.name || '').slice(0, 120) || null, signedAtMs: when.getTime(), ...DE.requestFacts(request.rawRequest),
-        documentSha256: beforeSha, documentPath: keepPath, signedSha256: DE.sha256Hex(after) };
+        documentSha256: beforeSha, documentPath: keepPath, signedSha256: DE.sha256Hex(after),
+        // How it was signed, since when that key has been theirs (a swapped one shows), and who made the paper, so a prepared one and a stamped one can be told apart later.
+        ...(stamp ? { method: stamp.method, check: 'passkey', ...(saved ? { stampSha256: stamp.sha256 } : {}), keyMadeAtMs: stamp.keyMadeAtMs, preparedByUid: meta.userId || null } : {}) };
       try {
         await getStorage().bucket().file(keepPath).save(Buffer.from(before, 'utf8'), { contentType: 'text/html', resumable: false, metadata: SIGNED_LOCK });
         // Said before the file changes, so a row write lost after it can be finished by the next try.
@@ -1741,6 +1798,8 @@ exports.countersignDocument = onCall(
     // The company's signature is what puts a change order into effect (economy-term.js). Never throws.
     if (meta.type === 'change_order') await require('./economy-term').applyTermChange(db, { leadId, docId }, { logger });
     logger.info('[countersignDocument] signed', { leadId, docId });
+    // Both sides have signed: the change order is in effect, so it goes on the job (flag estimateRecord).
+    if (meta.type === 'change_order') await require('./change-order-signed').fileSignedChangeOrder(db, { leadId, docId, html: before, atMs: record.signedAtMs }, { logger });
     return { ok: true, signedAtMs: record.signedAtMs };
   }
 );

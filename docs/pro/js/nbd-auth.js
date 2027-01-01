@@ -526,6 +526,10 @@ export const NBDAuth = {
           console.warn('Could not read ID token claims:', e.message);
         }
 
+        // A crew login (2026-12-29, functions/crew-login.js) has one page, and no page behind this gate is it. Every rule
+        // and function refuses one, so this is only the way out: the page stays hidden and nothing on it starts.
+        if (_claims.role === 'crew') { window.location.replace('/pro/crew'); return; }
+
         // ── Owner bypass ──
         // Short-circuit plan/role resolution for the founder/staff
         // accounts. Keyed on the { owner: true } custom claim (minted
@@ -898,6 +902,9 @@ export const NBDAuth = {
         // so they come back when that person signs in again. Pruned below. The one autosave slot
         // (nbd_v2_draft_v1) is not kept: its owner's server copy is offered back instead.
         'nbd_v2_kept_drafts_v1',
+        // Stage moves made with no signal and not sent yet (stage-outbox.js). Work, not a cache: each
+        // entry carries the uid of the person who made it, and only their session shows or sends it.
+        'nbd_stage_moves_v1',
       ]);
       const drop = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -935,6 +942,8 @@ export const NBDAuth = {
         req.onerror = () => {};
       }
     } catch (_) { /* best-effort; never block sign-out on a storage error */ }
+    // Photos shared from the gallery that nobody has put on a job yet (sw.js SHARED_CACHE).
+    try { window.caches.delete('nbd-shared-v1').catch(() => {}); } catch (_) {}
     // The offline SMS outbox holds homeowner phone numbers and message text
     // in IndexedDB until they are sent (docs/pro/js/sms-outbox.js). Same
     // shared-device rule as the keys above: gone on sign-out and on account

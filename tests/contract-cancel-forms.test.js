@@ -240,7 +240,7 @@ function packetComplete(html) {
     return {
       doc: ref,
       collection: (c) => ({ add: async (d) => { store.set(c + '/auto' + store.size, d); return { id: 'auto' }; }, doc: (id) => ref(c + '/' + id),
-        where: () => ({ where() { return this; }, get: async () => ({ docs: [], size: 0, forEach() {} }) }) }),
+        where: () => ({ where() { return this; }, limit() { return this; }, get: async () => ({ docs: [], size: 0, forEach() {} }) }) }),
       runTransaction: async (fn) => fn({ get: (r) => r.get(), update: (r, d) => { r.update(d); }, set: (r, d, o) => { r.set(d, o); } }),
       _store: store,
     };
@@ -257,7 +257,7 @@ function packetComplete(html) {
       _files: m,
     };
   }
-  const REAL = ['./path-owner', './attic-ack', './attic-gate', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', 'crypto'];
+  const REAL = ['./viewer-kind', './signed-work', './two-option-gate', './path-owner', './attic-ack', './attic-gate', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', 'crypto'];
   function loadFn(rel, db, storage, extra) {
     const file = path.join(FN, rel);
     const dir = path.dirname(file);

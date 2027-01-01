@@ -58,5 +58,10 @@ ok('one of those lines typed back to the squares with waste: not said', on(['LAB
 ok('...installation labor counts, a line at zero or another kind of labor does not', on(['LAB INST-MT', 24]) && on(['LAB TO1', 24], ['LAB ADR-SS', 0], ['LAB INST-IWS', 5], ['LAB CLN-M', 1]) && !on(['LAB CLN-M', 1]) && !on());
 ok('the words cover every labor line counted that way', cat.items.filter((i) => /\blaborSq\b/.test(EL.inferQtyFormula(cat.find(i.code), EL.QTY_RULES))).every((i) => on([i.code, 24])), cat.items.filter((i) => /\blaborSq\b/.test(EL.inferQtyFormula(cat.find(i.code), EL.QTY_RULES))).map((i) => i.code));
 
+// Joe puts modified bitumen down self-adhered, not torched (2026-12-30): the note under the labor line, and the service page.
+ok('the note under the modified bitumen labor line says self-adhered', cat.find('LAB INST-MB').reason === 'Self-adhered modified bitumen installation.', cat.find('LAB INST-MB').reason);
+const page = require('fs').readFileSync(require('path').join(__dirname, '../docs/services/metal-and-low-slope-roofing.html'), 'utf8');
+ok('the low-slope service page says self-adhered', /Two layers of self-adhered membrane/.test(page) && !/torch/i.test(page));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

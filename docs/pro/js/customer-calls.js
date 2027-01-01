@@ -35,6 +35,7 @@
   var calls = [];
   // Texts from Jo's phone (functions/text-inbox.js → phone_texts), 2026-10-01.
   var texts = [];
+  var failed = [];   // what the last load could not read, by name (the Conversation section says so)
   var blobUrls = {};
 
   function esc(s) {
@@ -99,10 +100,13 @@
     // A viewer reads no call (firestore.rules, Call to Close Q11, 2026-11-09:
     // phone_calls, then thursday_calls); render() says why.
     if (!db || !uid || (c.role || '') === 'viewer') return [];
-    var scopes = [[window.where('leadId', '==', leadId), window.where('userId', '==', uid)]];
-    if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-      scopes.push([window.where('leadId', '==', leadId), window.where('companyId', '==', c.companyId)]);
+    // Own rows always; the company's too for its admins and managers (a viewer has already left).
+    function scoped(field, value) {
+      var out = [[window.where(field, '==', value), window.where('userId', '==', uid)]];
+      if (/^(company_admin|manager)$/.test(c.role || '') && c.companyId) out.push([window.where(field, '==', value), window.where('companyId', '==', c.companyId)]);
+      return out;
     }
+    var scopes = scoped('leadId', leadId);
     var byId = {};
     var sources = [['thursday_calls', 'thursday'], ['phone_calls', 'phone']];
     for (var k = 0; k < sources.length; k++) {
@@ -113,6 +117,7 @@
           snap.docs.forEach(function (d) { byId[sources[k][1] + ':' + d.id] = Object.assign({ _id: d.id, _kind: sources[k][1] }, d.data()); });
         } catch (e) {
           console.warn('[calls] read failed', sources[k][0], e && e.code);
+          failed.push(k ? 'recorded calls' : 'calls the phone assistant took');
         }
       }
     }
@@ -123,10 +128,7 @@
     // a shared household number never claims someone else's call.
     var pd = leadDigits();
     if (pd) {
-      var pScopes = [[window.where('phoneDigits', '==', pd), window.where('userId', '==', uid)]];
-      if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-        pScopes.push([window.where('phoneDigits', '==', pd), window.where('companyId', '==', c.companyId)]);
-      }
+      var pScopes = scoped('phoneDigits', pd);
       for (var j = 0; j < pScopes.length; j++) {
         try {
           var pq = window.query.apply(null, [window.collection(db, 'phone_calls')].concat(pScopes[j]).concat(window.limit ? [window.limit(50)] : []));
@@ -146,10 +148,7 @@
       // leadId, and its phone_calls copy was dropped below as a duplicate of a
       // thursday_calls row that was never read. Read thursday_calls by the
       // caller's number too, same rules: never a call filed on someone else.
-      var tScopes = [[window.where('fromDigits', '==', pd), window.where('userId', '==', uid)]];
-      if (['company_admin', 'manager', 'viewer'].indexOf(c.role || '') !== -1 && c.companyId) {
-        tScopes.push([window.where('fromDigits', '==', pd), window.where('companyId', '==', c.companyId)]);
-      }
+      var tScopes = scoped('fromDigits', pd);
       for (var t = 0; t < tScopes.length; t++) {
         try {
           var tq = window.query.apply(null, [window.collection(db, 'thursday_calls')].concat(tScopes[t]).concat(window.limit ? [window.limit(50)] : []));
@@ -169,6 +168,10 @@
     // Thursday call's phone_calls projection (source 'thursday', roadmap step
     // 17C) is already here from thursday_calls: one row, not two. A copy whose
     // Thursday doc could not be read stays, so the call is never lost.
+    Object.keys(byId).forEach(function (k) {
+      var copy = byId[k], t = copy._kind === 'phone' && copy.source === 'thursday' ? byId['thursday:' + copy.thursdayDocId] : null;
+      if (t) t._copy = copy;
+    });
     return Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (x) { return !x.mergedInto && !(x._kind === 'phone' && x.source === 'thursday' && (!x.thursdayDocId || byId['thursday:' + x.thursdayDocId])); }).sort(function (a, b) {
       return callTime(b) - callTime(a);
     });
@@ -193,6 +196,21 @@
     new_lead: 'New lead', existing_customer: 'Existing customer', adjuster: 'Adjuster', supplier_sub: 'Supplier / sub',
     job_seeker: 'Job seeker', spam: 'Spam', test: 'Test', silent: 'Silent', unknown: 'Needs review',
   };
+
+  // "How did the call go?" (js/call-outcomes.js, flag callOutcomes): fetched only with the flag on, then
+  // drawn on each call. A Thursday call saves on its phone_calls copy, so it shows once that copy is read.
+  function outcomeRow(c) {
+    var O = window.NBDCallOutcomes, copy = c._kind === 'phone' ? c : c._copy;
+    return O && copy ? O.row(Object.assign(copy, { id: copy._id }), render) : '';
+  }
+  function loadOutcomes() {
+    var F = window.NBDFlags, SL = window.ScriptLoader;
+    if (window.NBDCallOutcomes || !(F && F.enabled && F.enabled('callOutcomes')) || !(SL && SL.load)) return;
+    SL.load('/pro/css/call-outcomes.css?v=1'); SL.load('/pro/js/call-outcomes.js?v=1');
+  }
+  window.addEventListener('nbd:flags-loaded', loadOutcomes);
+  window.addEventListener('nbd:call-outcomes-ready', function () { if (calls.length) render(); });
+  loadOutcomes();
 
   // A Cube ACR call: Jo's own phone, either direction.
   function renderPhoneCall(c) {
@@ -236,7 +254,7 @@
       '</div>' +
       '<div class="pc-chips">' + chips + '</div>' +
       (summary ? '<div class="pc-summary">' + esc(summary) + '</div>' : '') + promisesHtml +
-      (acts ? '<div class="pc-actions">' + acts + '</div>' : '') +
+      outcomeRow(c) + (acts ? '<div class="pc-actions">' + acts + '</div>' : '') +
       '<div class="pc-move" data-calls-move="' + esc(id) + '" hidden></div>' +
       '<div class="pc-audio" data-calls-audio="' + esc(id) + '"></div>' +
       (c.transcript ? '<details class="pc-transcript"><summary>Transcript</summary>' +
@@ -293,7 +311,7 @@
       '<div style="font-size:14px;line-height:1.45;">' + esc(c.issue || (c.call && c.call.summary) || 'No summary yet.') + '</div>' +
       (ex.urgent_reason ? '<div style="font-size:13px;color:#fca5a5;margin-top:4px;">' + esc(ex.urgent_reason) + '</div>' : '') +
       (facts.length ? '<div style="font-size:12px;color:var(--m);margin-top:6px;display:flex;flex-wrap:wrap;gap:10px;">' + facts.join('') + '</div>' : '') +
-      (actions ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + actions + '</div>' : '') +
+      outcomeRow(c) + (actions ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">' + actions + '</div>' : '') +
       '<div data-calls-audio="' + esc(callId) + '" style="margin-top:8px;"></div>' +
       (transcript ? '<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;color:var(--m);">Transcript</summary>' +
         '<div style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin-top:6px;max-height:320px;overflow-y:auto;">' + esc(transcript) + '</div></details>' : '') +
@@ -358,38 +376,37 @@
     if (s) s.textContent = text;
   }
 
+  /** A blob: URL of the recording, fetched once. step(text) hears how far a long one is. Throws when it can't be read. */
+  async function audioUrl(callId, step) {
+    if (blobUrls[callId]) return blobUrls[callId];
+    if (callId.indexOf('phone:') === 0) {
+      var pc = calls.find(function (c) { return c._kind === 'phone' && 'phone:' + c._id === callId; });
+      var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
+      var blob = await st.getBlob(st.ref(window.storage, pc.storagePath));
+      return (blobUrls[callId] = URL.createObjectURL(blob));
+    }
+    // Streamed in parts (5 MB each; a 10-minute WAV is two).
+    var chunks = [], type = 'audio/mpeg', parts = 1;
+    for (var part = 0; part < parts; part++) {
+      var r = await callable('getThursdayRecording', { callId: callId, part: part });
+      parts = r.parts || 1;
+      type = r.contentType || type;
+      var bin = atob(r.base64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      chunks.push(bytes);
+      if (parts > 1 && step) step('Loading recording… ' + (part + 1) + '/' + parts);
+    }
+    return (blobUrls[callId] = URL.createObjectURL(new Blob(chunks, { type: type })));
+  }
+
   async function play(callId) {
     var slot = document.querySelector('[data-calls-audio="' + CSS.escape(callId) + '"]');
     if (!slot) return;
-    if (!blobUrls[callId] && callId.indexOf('phone:') === 0) {
-      status(callId, 'Loading recording…');
-      try {
-        var pc = calls.find(function (c) { return c._kind === 'phone' && 'phone:' + c._id === callId; });
-        var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
-        var blob = await st.getBlob(st.ref(window.storage, pc.storagePath));
-        blobUrls[callId] = URL.createObjectURL(blob);
-        status(callId, '');
-      } catch (e) {
-        status(callId, 'Could not load the recording' + (e && e.message ? ': ' + e.message : '') + '.');
-        return;
-      }
-    }
     if (!blobUrls[callId]) {
       status(callId, 'Loading recording…');
       try {
-        // Streamed in parts (5 MB each; a 10-minute WAV is two).
-        var chunks = [], type = 'audio/mpeg', parts = 1;
-        for (var part = 0; part < parts; part++) {
-          var r = await callable('getThursdayRecording', { callId: callId, part: part });
-          parts = r.parts || 1;
-          type = r.contentType || type;
-          var bin = atob(r.base64);
-          var bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          chunks.push(bytes);
-          if (parts > 1) status(callId, 'Loading recording… ' + (part + 1) + '/' + parts);
-        }
-        blobUrls[callId] = URL.createObjectURL(new Blob(chunks, { type: type }));
+        await audioUrl(callId, function (t) { status(callId, t); });
         status(callId, '');
       } catch (e) {
         status(callId, 'Could not load the recording' + (e && e.message ? ': ' + e.message : '') + '.');
@@ -548,10 +565,18 @@
   async function load() {
     var leadId = window._customerId;
     if (!leadId) return;
+    failed = [];
     var both = await Promise.all([fetchCalls(leadId), fetchTexts(leadId)]);
     calls = both[0];
     texts = both[1];
     render();
+    window._nbdCalls = { leadId: leadId, calls: calls, failed: failed, audio: audioUrl };
+    conversation();
+  }
+  // The Conversation section (flag customerConversation, off): it reads these calls, so it loads after them.
+  function conversation() {
+    if (!window._nbdCalls || !window.NBDFlags || !window.NBDFlags.enabled('customerConversation')) return;
+    window.ScriptLoader.load('js/conversation-panel.js?v=1').then(function () { if (window.NBDConversation) window.NBDConversation.show(); });
   }
 
   // The bootstrap module sets window.db / auth / _customerId asynchronously;
@@ -577,4 +602,5 @@
     if (++tries < 100) setTimeout(wait, 300);
   })();
   window.addEventListener('nbd:data-refreshed', function () { load(); });
+  window.addEventListener('nbd:flags-loaded', conversation);
 })();

@@ -144,18 +144,18 @@ const DRY_TEMPLATES = {
     )
   },
   inspectionScheduled: {
-    subject: 'Inspection Scheduled — {address}',
+    subject: 'Roof Check Scheduled — {address}',
     html: BRANDED_EMAIL_TEMPLATE(
-      'Inspection Scheduled',
-      `<h2>Inspection Confirmed</h2>
+      'Roof Check Scheduled',
+      `<h2>Roof Check Confirmed</h2>
        <p>Hi {customerName},</p>
-       <p>This confirms your inspection appointment:</p>
+       <p>This confirms your Free Roof Check:</p>
        <p><strong>Date:</strong> {inspectionDate}<br>
           <strong>Time:</strong> {inspectionTime}<br>
           <strong>Location:</strong> {address}</p>
-       <p>I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.</p>
+       <p>I'll conduct a thorough assessment and provide recommendations. The Roof Check typically takes 30-45 minutes.</p>
        <p>See you then!</p>
-       <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
+       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
     )
   },
   claimFiled: {
@@ -169,9 +169,10 @@ const DRY_TEMPLATES = {
        <ol>
          <li>{carrier} will assign an adjuster</li>
          <li>The adjuster will schedule an inspection (usually within 7-14 days)</li>
-         <li>I'll be present at the adjuster meeting to ensure nothing is missed</li>
+         <li>If you ask me to, I can be at the home that day to point out the damage</li>
        </ol>
-       <p>I'll keep you updated as things move forward. Don't hesitate to reach out with questions.</p>`
+       <p>I'll keep you updated on my estimate and any repair work. Don't hesitate to reach out with questions.</p>
+       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
     )
   },
   approved: {
@@ -326,6 +327,7 @@ async function verifyAuth(req) {
 
   try {
     const decoded = await getAuth().verifyIdToken(idToken);
+    if (require('./crew-guard').isCrew(decoded)) return null; // a crew login sends nothing
     // Owner hand-off (2026-10-12): a ghost (claim-less former owner) is signed out here.
     if (await require('./tenant-guard').isGhost(decoded.uid, decoded)) return null;
     return decoded;

@@ -243,6 +243,9 @@ function decideDepositDraft(ctx) {
   if (existing.some((inv) => inv.id === invoiceId)) return { action: 'skip', reason: 'duplicate' };
   if (existing.length) return { action: 'skip', reason: 'invoice_exists' };
 
+  // The office set billing stages on this job (progress-bills.js): they say what is due first.
+  if (ctx.billingStages === true) return { action: 'skip', reason: 'billing_stages' };
+
   // Lines + totals — invoice-pipeline.js's own code.
   const t = IFE.invoiceTotalsFromEstimate(est, { estimateValue: CER.estimateValue });
   if (!(Number(t.total) > 0)) return { action: 'skip', reason: 'no_total' };
@@ -297,6 +300,7 @@ function decideDepositDraft(ctx) {
     ohioHold: !!(plan.ohio && plan.ohio.reduced === true),
     milestoneAmount: (plan.ohio && plan.ohio.reduced === true && plan.ohio.milestoneCents > 0) ? plan.ohio.milestoneCents / 100 : 0,
     milestoneReleased: false,
+    ...(t.lineView ? { lineView: t.lineView } : {}),   // the quote's line picks, for the homeowner's copies
     amountPaid: 0,
     balanceDue: t.total,
     stripeInvoiceId: null,
@@ -485,6 +489,7 @@ function decideFinalDraft(ctx) {
     taxRate: t.taxRate,
     total: billed.total,
     supplementTotal: 0,
+    ...(t.lineView ? { lineView: t.lineView } : {}),
     // The deposit was billed on the earlier invoice(s): credited above.
     depositAmount: 0,
     depositPaid: false,

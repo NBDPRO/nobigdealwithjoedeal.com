@@ -58,7 +58,7 @@ const U = '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const NOW = Date.now();
 const OH = '12 Main St, Milford, OH 45150';
 const lead0 = () => ({ userId: U, companyId: U, primaryEstimateId: 'E1', address: OH, state: 'OH', firstName: 'Pat', lastName: 'Lee', email: 'pat@example.test', jobType: 'cash', stage: 'estimate_sent' });
-const est14500 = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', addr: OH, createdAt: 1, validThrough: '2099-12-31',
+const est14500 = () => ({ userId: U, companyId: U, leadId: 'L1', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', addr: OH, createdAt: 1, validThrough: new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10),
   rows: [{ desc: 'Roof', qty: '1', retailTotal: 14500, total: 14500 }] });
 const reprice = (e) => Object.assign({}, e, { grandTotal: 16200, subtotal: 16200,
   rows: e.rows.concat([{ desc: 'Upgrade', qty: '1', retailTotal: 1700, total: 1700 }]) });
@@ -145,7 +145,7 @@ function makeStorage(files) {
 // remote-signing.js with real module code and fake I/O (the loader from
 // tests/contract-cancel-forms.test.js); its job-spine hand-off is the REAL
 // spine on the same fake Firestore.
-const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './cancel-notice-pdf', './job-spine-logic', './lead-artifact-paths', './esign-logic', './doc-evidence',
+const REAL = ['./viewer-kind', './signed-work', './two-option-gate', './path-owner', './ky-insurance-law', './cancel-window', './cancel-notice-pdf', './job-spine-logic', './lead-artifact-paths', './esign-logic', './doc-evidence',
   './await-briefly', './customer-estimate-rows', './signed-price', './attic-ack', './attic-gate', './quote-floor', 'crypto'];
 function loadRemoteSigning(db, storage, spy) {
   const file = path.join(FN, 'remote-signing.js');

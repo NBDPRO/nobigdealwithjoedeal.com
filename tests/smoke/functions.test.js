@@ -47,9 +47,15 @@ section('Alert outbox ledger (2026-07-06, punch item 6)');
   // the collection name. The invariant is unchanged and still has exactly two
   // enforcement points — the email ack inline, the SMS ack via smsAckGate —
   // so both are pinned here rather than counting occurrences in one file.
+  // 2026-12-29 (J-097): the opt-in confirmation text is a third homeowner send
+  // and carries the same gate, so each one is pinned inside its own function.
   assert('homeowner EMAIL ack gates on target.isNbd, not seal',
-    (la.match(/target\.isNbd !== true\) return/g) || []).length === 1
+    /async function ackHomeowner\([^)]*\) \{(?:(?!\n\}\n)[\s\S])*?target\.isNbd !== true\) return;/.test(la)
     && !/target\.seal !== 'NBD'\) return/.test(la));
+  assert('opt-in confirmation text gates on target.isNbd, and refuses before any send',
+    /function optInConfirmRefusal\([^)]*\) \{(?:(?!\n\}\n)[\s\S])*?target\.isNbd !== true\) return 'not_nbd_lead';/.test(la)
+    && /const refusal = optInConfirmRefusal\(collection, d, target\);\n  if \(refusal\) \{ held\(refusal\); return; \}(?:(?!\n\}\n)[\s\S])*?messages\.create\(/.test(la)
+    && (la.match(/target\.isNbd !== true\) return/g) || []).length === 2);
   assert('homeowner SMS ack gates through smsAckGate, and passes it the target',
     /C\.smsAckGate\(\{[\s\S]{0,200}target,/.test(la)
     && !/collection !== 'estimate_leads'\) return/.test(la));
@@ -1028,7 +1034,7 @@ section('T-4: AI texting persona (per-rep customization + live preview)');
     /addEventListener\(/.test(ui) && !/onclick=/.test(ui));
   const dashUi = read(path.join(PRO_JS, '..', 'dashboard.html'));
   assert('dashboard loads the persona editor + exposes the AI Texting tab/mount',
-    /ai-texting-persona\.js/.test(dashUi) &&
+    /load\('js\/ai-texting-persona\.js\?v=\d+'\)/.test(read(path.join(PRO_JS, 'ui.js'))) &&
     /data-target="ai-texting"/.test(dashUi) &&
     /id="aiPersonaMount"/.test(dashUi));
 }
@@ -1145,7 +1151,7 @@ section('D2: Storage rules — content-type + size guards');
   // 2026-09-25 (Jo's decision B): owner writes go through ownerWrites(), the
   // owner check plus "not a viewer"; pin both halves.
   assert('delete rule requires owner (not a viewer) or admin on photos',
-    /match \/photos\/\{uid\}\/\{allPaths=\*\*\}[\s\S]{0,400}allow delete: if ownerWrites\(uid\) \|\| isAdmin\(\)/.test(src)
+    /match \/photos\/\{uid\}\/\{allPaths=\*\*\}[\s\S]{0,500}allow delete: if \(ownerWrites\(uid\) \|\| isAdmin\(\)\) && !isClipObject\(resource\) && !storedObjectIsJobLocked\(\);/.test(src)
     && /function ownerWrites\(uid\) \{\s*return isOwner\(uid\) && request\.auth\.token\.get\('role', ''\) != 'viewer';/.test(src));
 }
 

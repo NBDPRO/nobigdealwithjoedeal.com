@@ -255,21 +255,23 @@
       photos: ['storm_damage_example_1']
     };
 
+    // NBD's free visit is a "Free Roof Check" (Joe, 2026-12-29); other companies keep "inspection".
+    const nbdVisit = company.name === 'No Big Deal Home Solutions';
     const postcard = {
       type: 'postcard',
       front: {
         headline: `We saw the storm at ${zoneName}.`,
-        subhead: 'Free inspections for every home in the area.',
+        subhead: (nbdVisit ? 'A Free Roof Check' : 'Free inspections') + ' for every home in the area.',
         visual: 'before_after_split'
       },
       back: {
         body: `A ${eventType} passed through ${zoneName} on ${when}. ` +
               `Hail and wind damage often looks minor from the ground but can shorten your roof's life by years. ` +
-              `We're offering free inspections to anyone affected by this storm event.`,
+              `We're offering ${nbdVisit ? 'a Free Roof Check' : 'free inspections'} to anyone affected by this storm event.`,
         bullets: [
           'Most homes have damage they can\'t see from the ground',
-          'We document everything for your insurance claim',
-          'You file and own your claim; we can meet your adjuster after you file'
+          'We photograph the damage we find and give you a written repair estimate',
+          'You file and own your claim. If you ask us to, we can be at the home to point out the damage we documented.'
         ],
         cta: `${company.phone}`,
         company: company.name,
@@ -281,23 +283,23 @@
       type: 'social_post',
       platform: 'facebook',
       text: `🏠 Homeowners in ${zoneName} — did you get hit by the ${eventType} on ${when}?\n\n` +
-            `We're doing free roof inspections for everyone in the affected area. ` +
-            `We document everything for your insurance claim and can meet your adjuster after you file.\n\n` +
+            `We're doing ${nbdVisit ? 'Free Roof Checks' : 'free roof inspections'} for everyone in the affected area. ` +
+            `We photograph the damage we find and give you a written repair estimate.\n\n` +
             `Local, fully insured, no out-of-state storm chasers.\n\n` +
             `📞 ${company.phone}\n` +
             `🌐 ${company.website}\n\n` +
             `#roofing #stormrepair #${zoneName.replace(/\s+/g, '')}`,
-      hashtags: ['roofing', 'stormrepair', 'insuranceclaim', 'Cincinnati'],
+      hashtags: ['roofing', 'stormrepair', 'Cincinnati'],
       imageRecommendation: 'wide-shot of storm damage or split before/after'
     };
 
     const emailBlast = {
       type: 'email_blast',
       subject: `🚨 Storm alert — ${zoneName}`,
-      preview: `Free roof inspection for every home in the affected area`,
+      preview: `${nbdVisit ? 'Free Roof Check' : 'Free roof inspection'} for every home in the affected area`,
       body: `We tracked a ${eventType} through ${zoneName} on ${when}. ` +
             `If your home is in this area, you may have damage you can't see from the ground. ` +
-            `Reply to this email or call ${company.phone} for a free, no-pressure inspection.`,
+            `Reply to this email or call ${company.phone} for a ${nbdVisit ? 'Free Roof Check, no pressure' : 'free, no-pressure inspection'}.`,
       cta: 'Schedule Inspection',
       ctaLink: `https://${company.website}/contact`
     };
@@ -465,6 +467,7 @@
       var res = await fn({ leadId: leadId });
       var out = (res && res.data) || {};
       renderStormProofWind(leadId, out.windLine);
+      renderStormProofFema(leadId, out.fema);
       if (out.verified) {
         var sz = out.maxSizeInches ? (Math.round(out.maxSizeInches * 100) / 100) + '" hail' : (out.hitCount + ' reports');
         if (window.showToast) window.showToast('✅ Verified storm proof attached — ' + sz, 'ok');
@@ -504,6 +507,29 @@
     ctx.style.cssText = 'opacity:.75;margin-top:3px;';
     ctx.textContent = WIND_CONTEXT + ' Source: NOAA/NWS weather-station observations via the Iowa Environmental Mesonet (Iowa State University).';
     box.appendChild(title); box.appendChild(body); box.appendChild(ctx);
+    row.parentNode.insertBefore(box, row.nextSibling);
+  }
+
+  // The county's FEMA disaster declaration (flag stormAlertExtras; the server
+  // sends nothing while it is off). It says a declaration exists and no more:
+  // nothing about this roof or what an insurer pays. textContent only.
+  function renderStormProofFema(leadId, fema) {
+    var old = document.getElementById('cdStormFema');
+    if (old) old.remove();
+    if (!fema || typeof fema.line !== 'string' || window._cardDetailLeadId !== leadId) return;
+    var btn = document.querySelector('[data-fn="verifyStormProofForLead"]');
+    var row = btn && btn.closest('.cd-actions');
+    if (!row || !row.parentNode) return;
+    var box = document.createElement('div');
+    box.id = 'cdStormFema';
+    box.className = 'cd-storm-fema';
+    box.setAttribute('data-lead-id', leadId);
+    box.style.cssText = 'margin:8px 0 4px;padding:8px 10px;border:1px solid var(--br,rgba(127,127,127,.25));border-radius:8px;font-size:12px;line-height:1.45;color:var(--t,inherit);overflow-wrap:anywhere;';
+    var line = document.createElement('div');
+    line.textContent = fema.line;
+    var src = document.createElement('small');
+    src.textContent = (fema.notice || '') + (fema.readOn ? ' Read ' + fema.readOn + '.' : '');
+    box.appendChild(line); box.appendChild(src);
     row.parentNode.insertBefore(box, row.nextSibling);
   }
 

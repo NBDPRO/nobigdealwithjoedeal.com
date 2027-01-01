@@ -14,6 +14,11 @@
  *             (fresh-view-logic.js, 2h cooldown per lead).
  *   k:'file'  the "Open full document" fallback was used; counted as a ping.
  *
+ * A beacon that also names a page (`p`: portal, document, estimate, sign,
+ * esign, report) is the customer view log's (view-log.js, J-129): it has its own
+ * switch, VIEW_LOG_ENABLED, and answers 200 when it logged the view so the page
+ * knows to go on counting.
+ *
  * Dark: does nothing unless SECURE_DOC_LINK_ENABLED=true. Preview bots are
  * ignored. Nothing here contacts the customer.
  */
@@ -25,6 +30,8 @@ const L = require('./doc-link-logic');
 const EVA = require('./estimate-view-alert');
 const FV = require('./fresh-view-logic');
 const PO = require('./path-owner');
+const V = require('./view-log-logic');
+const VL = require('./view-log');
 
 const TOKEN_RE = /^[A-Za-z0-9]{10,64}$/;
 const VIEW_RE = /^[a-z0-9]{16}$/;
@@ -65,6 +72,7 @@ async function applyBeacon(db, { token, viewId, kind, seconds, ua, nowMs }) {
     }
     if (lead.deleted === true || lead.isDeleted === true || !PO.tokenOwnerMatchesLead(tok, lead)) return { ok: false, reason: 'owner_mismatch' };
     if (view.botSuspect === true) return { ok: false, reason: 'bot_view' };
+    if (view.staffView === true) return { ok: false, reason: 'staff_view' };
 
     const dev = L.parseDevice(ua);
     const fetchedMs = L.ms(view.fetchedAt);
@@ -144,10 +152,11 @@ async function readingNow(db, { tok, lead, nowMs, push }) {
 async function handle(req, res, deps) {
   const d = deps || {};
   if (req.method !== 'POST') { res.status(405).end(); return; }
-  if (!L.secureLinkEnabled()) { res.status(204).end(); return; }
+  const b = parseBody(req);
+  const page = b.p !== undefined;
+  if (page ? !V.viewLogOn() : !L.secureLinkEnabled()) { res.status(204).end(); return; }
   const rl = d.httpRateLimit || httpRateLimit;
   if (!(await rl(req, res, 'doclink-ping:ip', 120, 60_000))) return;
-  const b = parseBody(req);
   const token = typeof b.t === 'string' ? b.t : '';
   const viewId = typeof b.v === 'string' ? b.v : '';
   const kind = b.k === 'open' ? 'open' : (b.k === 'file' ? 'file' : (b.k === 'ping' ? 'ping' : ''));
@@ -163,6 +172,13 @@ async function handle(req, res, deps) {
   const db = d.db || getFirestore();
   const nowMs = d.now ? d.now() : Date.now();
   let r;
+  if (page) {
+    try {
+      r = await VL.applyBeacon(db, { surface: b.p, token, viewId, kind, seconds: b.s, refId: b.r, ua, nowMs, req });
+    } catch (e) { logger.warn('[docLinkPing] view log failed', { msg: e && e.message }); }
+    res.status(r && r.ok ? 200 : 204).end();
+    return;
+  }
   try {
     r = await applyBeacon(db, { token, viewId, kind, seconds: b.s, ua, nowMs });
   } catch (e) {

@@ -31,6 +31,7 @@ const TCPA = require('../tcpa-consent');
 // One US-phone rule shared with the OTP sender (verify-functions.js).
 const { formatPhone } = require('../phone-utils');
 const LeadGuard = require('../public-lead-guard');
+const { isMessageBox } = require('../lead-bridge-logic');
 // Updating a started /estimate lead instead of creating a second one (2026-11-14).
 const EstimateFunnel = require('../estimate-funnel');
 const EstimateEmailLogic = require('../estimate-email-logic');
@@ -200,6 +201,7 @@ exports.integrationAvailability = onCall(
     if (!request.auth || !request.auth.uid) {
       throw new HttpsError('unauthenticated', 'Sign in required');
     }
+    require('../crew-guard').assertNotCrew(request.auth.token);
     // No role check by design — this is the point of the callable: every
     // authenticated rep, not just admin/company_admin, needs this to light
     // up their own Auto-measure / parcel-lookup buttons.
@@ -622,7 +624,14 @@ exports.submitPublicLead = onRequest(
 
     // Per-shape validation.
     const data = {};
+    // The website's message box (2026-12-29) asks for a phone OR an email, and a
+    // message. Only its own source may leave the phone out, and only when a real
+    // email came instead; every other contact form still needs a phone.
+    const messageBox = isMessageBox(spec.collection, body);
+    if (messageBox && !(typeof body.message === 'string' && body.message.trim())) { res.status(400).json({ error: 'Invalid submission' }); return; }
+    const emailInstead = messageBox && !body.phone && require('../guide-copy-logic').isValidEmail(body.email);
     for (const key of spec.required) {
+      if (key === 'phone' && emailInstead) continue;
       const val = body[key];
       if (typeof val !== 'string') { res.status(400).json({ error: 'Invalid submission' }); return; }
       const max = spec.maxLen[key] || 200;
@@ -774,6 +783,7 @@ exports.submitPublicLead = onRequest(
         token: body.leadToken,
         stage: body.estimateStage === 'completed' ? 'completed' : 'started',
         data,
+        shown: body.tcpaConsentShown,
         ip: clientIp(req),
         referer: req.headers && (req.headers.referer || req.headers.referrer),
         FieldValue,
@@ -799,6 +809,7 @@ exports.submitPublicLead = onRequest(
       kind,
       referer: req.headers && (req.headers.referer || req.headers.referrer),
       source: data.source,
+      shown: body.tcpaConsentShown,
       ip: data.ip,
       at: FieldValue.serverTimestamp(),
     }));

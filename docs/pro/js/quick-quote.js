@@ -12,8 +12,8 @@
  *       → Send screen (quickQuote function: preview → optional test card
  *       link → send). The server re-reads the saved quote and the customer,
  *       re-checks the wording, picks the From address and the recipient, and
- *       decides Kentucky insurance from the lead. Nothing here is trusted for
- *       those.
+ *       decides from the customer's record and jobs whether it is an
+ *       insurance job. Nothing here is trusted for those.
  *
  * CSP: external file, fetched on first open by the stand-in in
  * customer-bootstrap.module.js (window.openQuickQuote._lazy); no inline handlers; every user value
@@ -26,12 +26,14 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=9';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=10';
+  // Two whole choices on one quote (flag quickQuoteTwoOptions, off): fetched only then, or for a quote that has them.
+  var TWO_SRC = ['/pro/js/two-option-logic.js?v=1', '/pro/js/two-option-editor.js?v=1'];
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
 
-  var state = null; // { estId, lead, ky, lines:[], options:[], photos:{id:caption}, ... }
+  var state = null; // { estId, lead, kind: customerKind(), ky, ins, lines:[], options:[], photos:{id:caption}, ... }
 
   // ── tiny DOM helpers (textContent only) ────────────────────────────────
   function el(tag, cls, text) {
@@ -62,11 +64,14 @@
     var u = window.auth && window.auth.currentUser;
     return c.companyId || (u && u.uid) || '';
   }
-  function kyFor(lead) {
-    try {
-      return !!(window.NBDJurisdiction && window.NBDJurisdiction.classifyLead(lead || {}, {}).kyInsurance);
-    } catch (_) { return false; }
+  // Is this customer's work an insurance job? Their record and their open jobs.
+  async function kindFor(lead) {
+    var slow = new Promise(function (res) { setTimeout(function () { res(null); }, 8000); });
+    var jobs = await Promise.race([QQ.readJobs(window, window._customerId), slow]);
+    var N = window.NBDJobs;
+    return QQ.customerKind(lead, jobs, window.NBDJurisdiction, N && N.isOpen);
   }
+  var UNREAD = 'This customer\u2019s jobs could not be checked for insurance, so the payment terms may be wrong. Close Quick Quote and open it again.';
 
   // ── modal shell (built once) ───────────────────────────────────────────
   function shell() {
@@ -95,9 +100,24 @@
   // ── editor ─────────────────────────────────────────────────────────────
   function blankRows(n) { var a = []; for (var i = 0; i < n; i++) a.push({ text: '', price: '' }); return a; }
 
+  // Quantity, unit and unit price on each line, and a box each for color and
+  // scope (J-135 A7), while the flag quickQuoteQty is on. A quote saved with
+  // any of them opens with the boxes either way, so nothing on it is hidden.
+  var UNITS = ['EA', 'LF', 'SQ FT', 'SQ'];
+  function detailOn(s) {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quickQuoteQty'))
+      || !!s.color || !!s.scope || s.lines.concat(s.options).some(function (l) { return !!l.qty; });
+  }
+
   function fromRecord(rec) {
     var qq = (rec && rec.quickQuote) || {};
-    var rows = function (arr) { return (arr || []).map(function (l) { return { text: l.text || '', price: l.cents != null ? (l.cents / 100).toFixed(2) : '' }; }); };
+    var rows = function (arr) {
+      return (arr || []).map(function (l) {
+        var row = { text: l.text || '', price: l.cents != null ? (l.cents / 100).toFixed(2) : '' };
+        if (l.qty) { row.qty = String(l.qty); row.unit = l.unit || ''; row.unitPrice = l.unitCents ? (l.unitCents / 100).toFixed(2) : ''; }
+        return row;
+      });
+    };
     var ids = Array.isArray(qq.photoIds) ? qq.photoIds : [];
     var caps = Array.isArray(qq.photoCaptions) ? qq.photoCaptions : [];
     var photos = {};
@@ -107,10 +127,24 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
+      intro: qq.intro || '', color: qq.color || '', scope: qq.scope || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos,
       breakdown: Array.isArray(qq.breakdown) ? qq.breakdown : []
     };
+  }
+
+  // ── two options (two-option-logic.js, two-option-editor.js) ────────────
+  function twoSaved(rec) { return !!(rec && rec.quickQuote && rec.quickQuote.twoOptions); }
+  function twoFlag() { return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('quickQuoteTwoOptions')); }
+  function twoInput() { return Object.assign(inputForModel(), { two: state.two, who: window.NBDTwoOptions.whoFor(tenantKey(), QQ.companyFor(tenantKey(), tenantProfile())) }); }
+  /** What stops a two-option quote: what is missing, words we don't use, an insurance job, the switch. */
+  function twoErrors(model) {
+    var TO = window.NBDTwoOptions, errs = [];
+    if (!twoFlag()) errs.push(TO.OFF);
+    if (state.ins || TO.insuranceJob(state.lead, window.NBDJurisdiction)) errs.push(TO.INSURANCE);
+    errs = errs.concat(TO.validate(state.two, { validThrough: state.validThrough }));
+    QQ.scanForbidden(TO.customerText(model)).forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
+    return errs;
   }
 
   // Another company's own deposit rule (none set = no deposit) and no NBD card
@@ -130,8 +164,8 @@
     var s = state;
     return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
-      quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro,
-      termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky,
+      quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro, color: s.color, scope: s.scope,
+      termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky, insurance: s.ins,
       lead: s.lead, number: s.number,
       company: QQ.companyFor(tenantKey(), tenantProfile()),
       photos: selectedPhotos().map(function (p) { return { src: p.url || '', caption: state.photos[p.id] || '' }; })
@@ -146,8 +180,39 @@
     return Object.keys(state.photos).map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
   }
 
+  // "Quantity, unit, unit price" under a line. The unit price is the company's
+  // own: with it, the line's price is worked out and its box is read only.
+  function detailRow(row, name, p) {
+    var d = el('div', 'qq-detail');
+    var q = input('text', 'ui-input', { 'aria-label': name + ' quantity', placeholder: 'Quantity', inputmode: 'decimal', maxlength: '12' });
+    q.value = row.qty || '';
+    var u = el('select', 'ui-input');
+    u.setAttribute('aria-label', name + ' unit');
+    [''].concat(UNITS, row.unit && UNITS.indexOf(row.unit) === -1 ? [row.unit] : []).forEach(function (v) {
+      var o = el('option', '', v || 'Unit'); o.value = v; u.appendChild(o);
+    });
+    u.value = row.unit || '';
+    var up = input('text', 'ui-input qq-price', { 'aria-label': name + ' unit price, only your team sees it', placeholder: '$ per unit', inputmode: 'decimal' });
+    up.value = row.unitPrice || '';
+    function work() {
+      row.qty = q.value.trim(); row.unit = u.value; row.unitPrice = up.value.trim();
+      var worked = !!row.unitPrice;
+      if (worked) {
+        var l = QQ.normalizeLines([{ text: 'x', price: '', qty: row.qty, unit: row.unit, unitPrice: row.unitPrice }])[0];
+        row.price = l && l.cents != null ? (l.cents / 100).toFixed(2) : '';
+        p.value = row.price;
+      }
+      p.readOnly = worked;
+      refresh();
+    }
+    q.addEventListener('input', work); u.addEventListener('change', work); up.addEventListener('input', work);
+    p.readOnly = !!row.unitPrice;
+    [q, u, up].forEach(function (x) { d.appendChild(x); });
+    return d;
+  }
+
   function rowEditor(list, kind) {
-    var wrap = el('div', 'qq-rows');
+    var wrap = el('div', 'qq-rows'), detail = detailOn(state);
     list.forEach(function (row, i) {
       var r = el('div', 'qq-row');
       var t = input('text', 'ui-input qq-desc', { 'aria-label': (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1) + ' description', placeholder: kind === 'opt' ? 'Optional add-on' : 'Work description', maxlength: '300' });
@@ -159,6 +224,7 @@
       var rm = button('Remove', 'ui-btn-quiet ui-btn-sm qq-rm', function () { list.splice(i, 1); renderEditor(); });
       rm.setAttribute('aria-label', 'Remove ' + (kind === 'opt' ? 'option ' : 'line ') + (i + 1));
       r.appendChild(t); r.appendChild(p); r.appendChild(rm);
+      if (detail) r.appendChild(detailRow(row, (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1), p));
       wrap.appendChild(r);
     });
     var add = button(kind === 'opt' ? '+ Add option' : '+ Add line', 'btn btn-ghost btn-sm', function () { list.push({ text: '', price: '' }); renderEditor(); });
@@ -190,10 +256,29 @@
       cust.appendChild(row);
     });
     if (!c.email) cust.appendChild(el('div', 'ui-hint qq-warn', 'No email on the record, so the quote can be saved and printed but not emailed. Add it with Edit Info.'));
-    if (s.ky) cust.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: nothing is due at signing, and the payment terms stay on the required wording.'));
+    var why = s.kind.job ? ' (from the job \u201c' + s.kind.job + '\u201d)' : '';
+    if (s.ky) cust.appendChild(el('div', 'ui-hint', 'Kentucky insurance job' + why + ': nothing is due at signing, and the payment terms stay on the required wording.'));
+    else if (s.ins) cust.appendChild(el('div', 'ui-hint', 'Insurance job' + why + ': the payment terms stay on your contract\u2019s schedule, not the cash deposit.'));
     body.appendChild(cust);
 
+    var TOE = window.NBDTwoOptionEditor;
+    // Saved with two options: who picked what, or the buttons to record a pick told by phone.
+    if (TOE && s.savedTwo && twoFlag() && (s.savedTwo.picked || s.wasSent)) body.appendChild(TOE.pickPanel(s.savedTwo, { signed: s.signed, main: String(s.lead.primaryEstimateId || '') === String(s.estId), ranOut: s.validThrough && s.validThrough < QQ.defaultDates().quoteDate ? QQ.longDate(s.validThrough) : '', record: recordPick }));
+    if (TOE && !s.picked && (s.two || twoFlag()) && !(s.paidCents > 0)) {
+      body.appendChild(TOE.kindSwitch(!!s.two, function (two) {
+        if (two && s.out) { toast('This quote is signed or out to be signed, so it stays at one price. Make a new quote for two options.', 'warn'); return; }
+        if (two && s.kind.unread) { toast(UNREAD, 'warn'); return; }
+        if (two && (s.ins || window.NBDTwoOptions.insuranceJob(s.lead, window.NBDJurisdiction))) { toast(window.NBDTwoOptions.INSURANCE, 'warn'); return; }
+        // What was typed on the other side stays in this sheet until it closes.
+        if (two) s.two = s.twoKept || TOE.blank(); else { s.twoKept = s.two; s.two = null; }
+        renderEditor();
+      }));
+    }
+    if (s.two) {
+      body.appendChild(TOE.fields(s.two, { changed: refresh, redraw: renderEditor, who: window.NBDTwoOptions.whoFor(tenantKey(), QQ.companyFor(tenantKey(), tenantProfile())) }));
+    } else {   // one price, as it always was (the block keeps its own indent)
     body.appendChild(el('div', 'ui-sec-title qq-h', 'Work'));
+    if (detailOn(s)) body.appendChild(el('div', 'ui-hint', 'The customer sees each quantity and the line\u2019s price. The unit price stays with your team. For one flat price, leave the quantity empty.'));
     body.appendChild(rowEditor(s.lines, 'line'));
     // A Quick Proposal shows the customer one price per job; the lines behind
     // it stay here (Joe, 2026-12-26).
@@ -225,11 +310,12 @@
     taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; refresh(); });
     taxRow.appendChild(taxBox); taxRow.appendChild(taxLbl); taxRow.appendChild(taxPct);
     body.appendChild(taxRow);
+    }
 
     // Dates
     var dates = el('div', 'qq-grid2');
     var qd = input('date', 'ui-input', { 'aria-label': 'Quote date' }); qd.value = s.quoteDate;
-    var vt = input('date', 'ui-input', { 'aria-label': 'Valid through' }); vt.value = s.validThrough;
+    var vt = input('date', 'ui-input', { 'aria-label': 'Valid through' }); vt.value = s.validThrough; vt.max = QQ.lastDayMax();
     qd.addEventListener('change', function () { s.quoteDate = qd.value; refresh(); });
     vt.addEventListener('change', function () { s.validThrough = vt.value; refresh(); });
     dates.appendChild(field('Quote date', qd)); dates.appendChild(field('Valid through', vt));
@@ -240,14 +326,31 @@
     intro.placeholder = 'A short note at the top of the proposal (optional)';
     intro.addEventListener('input', function () { s.intro = intro.value; refresh(); });
     body.appendChild(field('Intro note', intro));
+    if (!s.two && detailOn(s)) {
+      var color = input('text', 'ui-input', { maxlength: '300', placeholder: 'Dark gray (final color to be confirmed)' });
+      color.value = s.color;
+      color.addEventListener('input', function () { s.color = color.value; refresh(); });
+      body.appendChild(field('Color', color));
+      var scope = el('textarea', 'ui-input qq-text');
+      scope.rows = 3; scope.maxLength = 2000; scope.value = s.scope;
+      scope.placeholder = 'What comes off, what goes on, and what is hauled away';
+      scope.addEventListener('input', function () { s.scope = scope.value; refresh(); });
+      body.appendChild(field('Scope', scope));
+    }
 
+    if (!s.two) {
     var terms = el('textarea', 'ui-input qq-text');
     terms.id = 'qqTerms'; terms.rows = 3; terms.maxLength = 2000;
-    terms.readOnly = s.ky;
     terms.addEventListener('input', function () { s.termsText = terms.value; s.termsEdited = true; refresh(); });
     var termsWrap = field('Payment terms', terms);
-    if (!s.ky) termsWrap.appendChild(button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); }));
+    var useDefault = button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); });
+    useDefault.id = 'qqTermsDefault';
+    termsWrap.appendChild(useDefault);
+    var limit = el('div', 'ui-hint', 'Ohio job over $25,000: no more than 10% may be taken before work begins, so the payment terms stay on that schedule.');
+    limit.id = 'qqTermsLimit';
+    termsWrap.appendChild(limit);
     body.appendChild(termsWrap);
+    }
 
     // Photos (optional page)
     var photos = customerPhotos();
@@ -299,10 +402,19 @@
 
   function refresh() {
     var s = state;
+    if (s.two) { refreshTwo(); return; }
     var model = QQ.buildModel(inputForModel());
     var t = model.totals;
     var terms = $('qqTerms');
-    if (terms && (!s.termsEdited || s.ky) && document.activeElement !== terms) { terms.value = model.terms.text; s.termsText = model.terms.text; }
+    var locked = model.terms.locked;
+    if (terms) {
+      terms.readOnly = locked;
+      // Typed terms are kept while they are locked, and come back if the price drops.
+      if (!s.termsEdited) s.termsText = model.terms.text;
+      if (locked || document.activeElement !== terms) terms.value = locked ? model.terms.text : s.termsText;
+      $('qqTermsDefault').hidden = locked;
+      $('qqTermsLimit').hidden = !locked || s.ins || model.terms.kind === 'unclear';
+    }
     var tot = $('qqTotals');
     if (tot) {
       tot.textContent = '';
@@ -310,7 +422,7 @@
       if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
       rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
-      if (model.terms.depositCents > 0) rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
+      if (model.terms.depositCents > 0) rows.push([model.terms.kind === 'schedule' ? 'Due before work begins' : 'Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
         var row = el('div', 'qq-kv');
         row.appendChild(el('span', 'qq-k', r[0]));
@@ -324,18 +436,38 @@
       var errs = QQ.validate(s).filter(function (e) { return !/^Add at least one line/.test(e) || !hasAnyRow(); });
       var hits = QQ.scanForbidden(QQ.customerText(model));
       hits.forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
+      if (s.kind.unread) errs.unshift(UNREAD);
       errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
       s.blocked = errs.length > 0;
-      // Not a blocker: the Ohio deposit limit could not be checked.
+      // Not a blocker: the Ohio deposit limit could not be checked, or the terms are left off.
       if (model.terms.warning) warn.appendChild(el('div', 'ui-hint qq-warn', model.terms.warning));
     }
   }
-  function hasAnyRow() { return state.lines.some(function (l) { return String(l.text || '').trim() || String(l.price || '').trim(); }); }
+  function refreshTwo() {
+    var TO = window.NBDTwoOptions, model = TO.buildModel(twoInput()), tot = $('qqTotals'), warn = $('qqWarn');
+    window.NBDTwoOptionEditor.terms(model);
+    if (tot) {
+      tot.textContent = '';
+      model.options.forEach(function (o, i) {
+        var row = el('div', 'qq-kv');
+        row.appendChild(el('span', 'qq-k', o.name || 'Option ' + (i + 1)));
+        row.appendChild(el('span', 'qq-v ui-money', o.cents == null ? '' : QQ.fmtCents(o.cents)));
+        tot.appendChild(row);
+      });
+    }
+    if (!warn) return;
+    warn.textContent = '';
+    // Nothing typed yet is not a mistake: the reminders start once a box has something in it.
+    var began = state.two.options.some(function (o) { return o.name.trim() || o.price.trim(); });
+    var errs = twoErrors(model);
+    state.blocked = errs.length > 0;
+    if (began) errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
+  }
+  function hasAnyRow() { return state.lines.some(function (l) { return [l.text, l.price, l.qty, l.unitPrice].some(function (v) { return String(v || '').trim(); }); }); }
 
   function previewLocal() {
-    var model = QQ.buildModel(inputForModel());
-    var f = $('qqPreview');
-    f.srcdoc = QQ.renderHtml(model);
+    var TO = window.NBDTwoOptions, f = $('qqPreview');
+    f.srcdoc = state.two ? TO.renderHtml(TO.buildModel(twoInput())) : QQ.renderHtml(QQ.buildModel(inputForModel()));
     f.hidden = false;
     f.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -343,11 +475,13 @@
   // ── save ───────────────────────────────────────────────────────────────
   async function save(thenSend) {
     if (window.NBDRole && !window.NBDRole.guard()) return;
-    var s = state;
-    var errs = QQ.validate(s);
+    var s = state, TO = window.NBDTwoOptions;
+    var build = function () { return s.two ? TO.buildModel(twoInput()) : QQ.buildModel(inputForModel()); };
+    var model = build();
+    var errs = s.two ? twoErrors(model) : QQ.validate(s);
+    if (s.kind.unread) errs.unshift(UNREAD);
     if (errs.length) { toast(errs[0], 'error'); refresh(); return; }
-    var model = QQ.buildModel(inputForModel());
-    var hits = QQ.scanForbidden(QQ.customerText(model));
+    var hits = s.two ? [] : QQ.scanForbidden(QQ.customerText(model));
     if (hits.length) { toast('Change "' + hits[0].word + '" before saving: ' + hits[0].hint + '.', 'error'); refresh(); return; }
     var u = window.auth && window.auth.currentUser;
     if (!u || !window.db) { toast('Sign in again, then try once more.', 'error'); return; }
@@ -358,13 +492,20 @@
     try {
       var ref = s.estId ? window.doc(window.db, 'estimates', s.estId) : window.doc(window.collection(window.db, 'estimates'));
       if (!s.number) s.number = QQ.quoteNumber(model.customer.crmId, model.quoteDate, ref.id);
-      model = QQ.buildModel(inputForModel());
-      var ids = Object.keys(s.photos);
-      var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
+      model = build();
+      var ids = Object.keys(s.photos), extra = { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) };
+      var rec = (s.two ? TO : QQ).toEstimateRecord(model, extra);
+      if (s.picked) TO.scopeOnLine(rec);
       rec.leadId = window._customerId || null;
       rec.updatedAt = window.serverTimestamp();
+      var ER = window.NBDEstimateRecord, prev = null;   // signed = locked, and the change log (flag estimateRecord)
       if (s.estId) {
-        await window.updateDoc(ref, QQ.updatePatch(rec, s.savedMoney));
+        if (ER) prev = await ER.beforeSave(s.estId);
+        var patch = s.two ? TO.updatePatch(rec) : QQ.updatePatch(rec, s.savedMoney);
+        // Back to one price: the two options it had come off with it.
+        if (s.hadTwo && !s.two && !s.picked) patch['quickQuote.twoOptions'] = null;
+        if (s.hadTwo && !s.picked) await writeUnpicked(ref, patch);
+        else await window.updateDoc(ref, patch);
       } else {
         rec.userId = u.uid;
         var cid = (window._userClaims || {}).companyId;
@@ -373,9 +514,13 @@
         await window.setDoc(ref, rec);
         s.estId = ref.id;
       }
+      if (ER) ER.afterSave({ id: ref.id, prev: prev, next: rec });
       var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
       s.savedMoney = QQ.moneyKey(rec);
-      toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents)
+      s.hadTwo = !!s.two || !!s.picked;
+      if (!s.picked) s.savedTwo = s.two ? TO.read(rec) : null;
+      s.opened = snap();
+      toast('Quote saved: ' + (s.two ? TO.priceWords(model) : QQ.fmtCents(model.totals.baseTotalCents))
         + (repriced ? '. The customer already paid ' + QQ.fmtCents(s.paidCents) + ' on the earlier price.' : ''), repriced ? 'warn' : 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
       // "Save quote" closes the sheet so the toast and the refreshed list are
@@ -387,6 +532,38 @@
     } finally {
       btns.forEach(function (b) { b.disabled = false; });
     }
+  }
+
+  // The customer can pick while this sheet is open. Their pick wins: saving over
+  // it would put two prices back on a quote they already answered.
+  function writeUnpicked(ref, patch) {
+    return window.runTransaction(window.db, async function (tx) {
+      var snap = await tx.get(ref), now = snap.exists() ? snap.data() : null;
+      if (now && window.NBDTwoOptions.isPicked(now)) throw new Error('the customer picked an option while this was open. Close it and open the quote again to see their pick.');
+      tx.update(ref, patch);
+    });
+  }
+
+  // What was typed in this sheet: a pick goes on the saved quote, so unsaved changes are saved first.
+  function snap() { var s = state; return JSON.stringify([s.two || s.lines, s.options, s.quoteDate, s.validThrough, s.intro, s.photos, s.color, s.scope, s.taxOn, s.taxPct]); }
+  async function recordPick(o, words) {
+    if (window.NBDRole && !window.NBDRole.guard()) return;
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    if (snap() !== state.opened) { toast('Save your changes first, then record the pick.', 'warn'); return; }
+    if (state.picking || (await ask(words)) !== true) return;
+    state.picking = true;
+    var leadId = window._customerId, r = await call({ action: 'pick', quoteId: state.estId, optionId: o.id, cents: o.cents });
+    state.picking = false;
+    if (!r.ok) { toast(r.status ? r.error : 'No connection, so this may not have saved. Open the quote again to check.', 'error'); return; }
+    if (r.data.jobValueSet) {
+      var v = { jobValue: o.cents / 100, primaryEstimateId: state.estId }, jv = document.getElementById('infoJobValue');
+      [window._currentLead, window._leadDoc].forEach(function (l) { if (l) Object.assign(l, v); });
+      if (jv) jv.textContent = '$' + v.jobValue.toLocaleString();
+    }
+    close();
+    toast('Pick recorded: ' + o.name + ', ' + QQ.fmtCents(o.cents) + (r.data.held ? '. The job value stayed as it was, because other work on this job is signed or out to be signed.' : ''), 'success');
+    if (typeof window.loadEstimates === 'function') { try { await window.loadEstimates(leadId); } catch (_) { /* list refresh is best-effort */ } }
+    if (typeof window.loadTimeline === 'function') { try { await window.loadTimeline(leadId, window._leadDoc); } catch (_) { /* same */ } }
   }
 
   // ── server calls ───────────────────────────────────────────────────────
@@ -450,6 +627,19 @@
     att.appendChild(a);
     body.appendChild(att);
 
+    // Two options: nothing to pay yet, and the customer's own page goes in as it sends.
+    if (p.twoOptions) {
+      var both = el('div', 'ui-panel');
+      p.twoOptions.options.forEach(function (o) {
+        var line = el('div', 'qq-kv');
+        line.appendChild(el('span', 'qq-k', o.name)); line.appendChild(el('span', 'qq-v ui-money', QQ.fmtCents(o.cents)));
+        both.appendChild(line);
+      });
+      both.appendChild(el('div', 'ui-hint', 'The link to the customer\u2019s page, where they pick, is added to this email when it sends. A card link can be made after they pick.'));
+      body.appendChild(both);
+    }
+    if (p.terms && p.terms.kind === 'unclear') body.appendChild(el('div', 'ui-hint qq-warn', p.terms.warning));
+
     // Card payment link
     var link = p.paymentLink;
     var payBox = el('div', 'qq-pay ui-panel');
@@ -458,8 +648,8 @@
     include.checked = !!link;
     include.disabled = !link;
     if (link) {
-      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' + ' + QQ.fmtCents(link.feeCents) + ' card fee = ' + QQ.fmtCents(link.totalCents) + (link.livemode ? '' : ' (Stripe test mode)')));
-    } else if (p.linkStale && !p.kyInsurance) {
+      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' on a debit card, ' + QQ.fmtCents(link.totalCents) + ' on a credit card' + (link.livemode ? '' : ' (Stripe test mode)')));
+    } else if (p.linkStale && !p.kyInsurance && (p.linkChoices || []).length) {
       payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
     }
     if (p.kyInsurance) {
@@ -467,11 +657,11 @@
     } else if (!p.linkMode || !p.linkMode.allowed) {
       payBox.appendChild(el('div', 'ui-hint', p.linkMode && p.linkMode.reason === 'live_links_off'
         ? 'Stripe is on a live key and live Quick Quote links are off, so no link can be made here yet.'
-        : 'Stripe is not set up, so no link can be made.'));
+        : (p.linkMode && p.linkMode.message) || 'Stripe is not set up, so no link can be made.'));
     } else if ((p.linkChoices || []).length) {
       var sel = el('select', 'ui-input'); sel.setAttribute('aria-label', 'Payment link amount');
       p.linkChoices.forEach(function (c) {
-        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' + ' + QQ.fmtCents(c.feeCents) + ' card fee' : ''));
+        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' (+ ' + QQ.fmtCents(c.feeCents) + ' on a credit card)' : ''));
         o.value = c.choice; sel.appendChild(o);
       });
       payBox.appendChild(sel);
@@ -482,11 +672,13 @@
         openSend();
       }));
     }
+    // Ohio's 10% limit over $25,000, or no clear state (quick-quote.js limitText).
+    if (p.linkLimit && p.linkMode && p.linkMode.allowed && !p.kyInsurance) payBox.appendChild(el('div', 'ui-hint qq-warn', p.linkLimit));
     var incLbl = el('label', 'qq-check', 'Put the card link in the email');
     incLbl.setAttribute('for', 'qqIncludeLink');
     var incRow = el('div', 'qq-tax'); incRow.appendChild(include); incRow.appendChild(incLbl);
     payBox.appendChild(incRow);
-    body.appendChild(payBox);
+    if (!p.twoOptions) body.appendChild(payBox);
 
     var err = el('div', 'qq-alert'); err.setAttribute('role', 'status');
     body.appendChild(err);
@@ -510,31 +702,55 @@
   }
 
   // ── entry points ───────────────────────────────────────────────────────
+  var opening = false;
   /** Open a new quote, or an existing quick quote by its estimate record. */
   window.openQuickQuote = function (rec) {
     if (window.NBDRole && !window.NBDRole.guard()) return;
     if (!QQ) QQ = window.NBDQuickQuote || null;
-    if (!QQ && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-      window.ScriptLoader.load(LOGIC_SRC).then(function () {
+    var SL = window.ScriptLoader, canLoad = SL && typeof SL.load === 'function';
+    if (!QQ && canLoad) {
+      SL.load(LOGIC_SRC).then(function () {
         QQ = window.NBDQuickQuote || null;
-        if (QQ) openNow(rec);
+        if (QQ) withTwo(rec);
         else toast('Quick Quote did not load. Refresh the page.', 'error');
       }, function () { toast('Quick Quote did not load. Refresh the page.', 'error'); });
       return;
     }
     if (!QQ) { toast('Quick Quote did not load. Refresh the page.', 'error'); return; }
-    openNow(rec);
+    return withTwo(rec);
   };
-  function openNow(rec) {
+  function withTwo(rec) {
+    var SL = window.ScriptLoader;
+    if (window.NBDTwoOptionEditor || !(twoFlag() || twoSaved(rec))) return openNow(rec);
+    var lost = function () {
+      // A one-price quote opens without them. A quote that has two options can't: it would show as empty.
+      if (twoSaved(rec)) toast('This quote did not load. Refresh the page.', 'error'); else return openNow(rec);
+    };
+    if (!SL || typeof SL.load !== 'function') return lost();
+    return SL.load(TWO_SRC[0]).then(function () { return SL.load(TWO_SRC[1]); }).then(function () { return window.NBDTwoOptionEditor ? openNow(rec) : lost(); }, lost);
+  }
+  async function openNow(rec) {
     var lead = window._currentLead || window._leadDoc || null;
     if (!lead || !window._customerId) { toast('The customer is still loading. Try again in a moment.', 'warn'); return; }
+    if (opening) return;
+    opening = true;
+    var kind, who = window._customerId;
+    try { kind = await kindFor(lead); } finally { opening = false; }
+    if (window._customerId !== who) return;   // the page moved to another customer meanwhile
     var d = QQ.defaultDates();
-    var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', termsText: '', termsEdited: false, number: '', photos: {} };
+    var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', color: '', scope: '', termsText: '', termsEdited: false, number: '', photos: {} };
     var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
+    if (twoSaved(rec)) {
+      var was = window.NBDTwoOptions.read(rec);
+      Object.assign(from, { two: window.NBDTwoOptionEditor.fromRecord(rec), picked: was && was.picked, hadTwo: true, savedTwo: was, wasSent: !!(rec.sentAt || rec.sharedWithHomeowner), signed: rec.signatureStatus === 'signed' });
+      if (from.two) from.lines = blankRows(3);
+    }
     state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
-      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, ky: kyFor(lead) });
+      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, kind: kind, ky: kind.ky, ins: kind.insurance,
+      out: !!(rec && rec.id) && /^(sent|viewed|signed)$/.test(String(rec.signatureStatus || '')) });
     if (!state.quoteDate) state.quoteDate = d.quoteDate;
     if (!state.validThrough) state.validThrough = d.validThrough;
+    state.opened = snap();
     shell();
     renderEditor();
     window.nbdModal.open('qqModal', { static: true });

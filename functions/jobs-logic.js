@@ -33,6 +33,7 @@ const JOB_FIELDS = Object.freeze([
   'primaryEstimateId', 'openWarrantyClaimId',
   // insurance claim
   'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
+  'claimSubmitted', 'claimSubmittedDate', 'supplementLog',
   'carrierDecisionAt', 'estimateAmount', 'deductibleOrOwedByHO', 'supplementStatus',
   // finance
   'financeCompany', 'loanAmount', 'loanStatus', 'preQualLink',
@@ -41,6 +42,8 @@ const JOB_FIELDS = Object.freeze([
   'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
   // paperwork
   'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
+  // the visit the rep picked to offer (2026-12-30, booking-events.js / portal-booking.js)
+  'bookingKind', 'bookingKindStage',
   // done (2026-11-09: per job, so a second job never inherits the first one's date)
   'installCompletedAt', 'warrantyReg',
   // billed outside the CRM (2026-12-12 live test): { number, date, amountCents }

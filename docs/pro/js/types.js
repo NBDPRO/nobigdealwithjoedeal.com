@@ -113,6 +113,9 @@
  * @property {CarrierSlug=} carrier
  *   Insurance carrier — surfaces in the lead card badge.
  *
+ * @property {'yes'|'no'|''=} claimSubmitted      did the homeowner submit the claim ('' = not recorded)
+ * @property {string=} claimSubmittedDate         'YYYY-MM-DD' the homeowner submitted it
+ * @property {object[]=} supplementLog            append-only, see claim-checkpoint-logic.js
  * @property {string=} adjusterName
  * @property {string=} adjusterPhone
  * @property {string=} adjusterEmail
@@ -179,6 +182,11 @@
  * @property {TimestampLike=} variantsGeneratedAt
  *   Server timestamp written by image-pipeline when variants land.
  *
+ * @property {string=} source
+ *   Set by the server only, and only on a photo no team member took:
+ *   'homeowner' (their project page) or 'crew_login' (a crew login,
+ *   functions/crew-login.js, with `crewName` and `crewLoginId`).
+ *
  * @property {string=} originalUrl
  *   The pristine pre-annotation camera photo's download URL. Backed up
  *   ONCE, idempotently, the first time the photo editor's flatten-and-
@@ -190,6 +198,21 @@
  * @property {string=} originalStoragePath
  *   Storage object name paired with `originalUrl` — same one-time,
  *   idempotent backup, set alongside it.
+ *
+ * @property {string=} originalSha256
+ * @property {number=} originalBytes
+ *   Fingerprint and size of the file as first stored, written once by the
+ *   image pipeline (functions/photo-original.js). No client may set them.
+ *
+ * @property {string=} jobId
+ *   The customer's job (leads/{leadId}/jobs/{jobId}) the photo was taken on.
+ *   Set by the customer page when it is open on another job, otherwise the
+ *   customer's current job, by the image pipeline. Missing on older photos.
+ *
+ * @property {string=} source
+ *   Set by the server only, and only on a photo no signed-in person took:
+ *   'homeowner' (their project page) or 'crew_link' (a crew photo link,
+ *   functions/crew-photo-link.js, with `crewName` and `crewLinkId`).
  *
  * @property {string=} filename
  *   Original filename for display + report captions.
@@ -233,6 +256,11 @@
  *   The light and contrast drawn into the marked-up picture at its last save.
  *   The editor reopens the clean original with them (2026-12-29); they are not
  *   to be applied to `url`, which already has them.
+ *
+ * @property {{part: string, seen: string[], by: string, byName: string, at: *}=} softMetal
+ * @property {{marks: number, slope: string, widthFt: number, heightFt: number, by: string, byName: string, at: *}=} testSquare
+ *   Written by a person only (photo-soft-metal.js, flag photoSoftMetal; firestore.rules pins `by` and `at`).
+ *   Insurance photo report only.
  *
  * @property {boolean=} sharedWithHomeowner
  *   When true, the photo is exposed to the homeowner-facing

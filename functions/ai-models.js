@@ -78,6 +78,11 @@ const ROUTES = {
   'promise-cleanup': Object.assign({ model: MODELS.HAIKU_4_5, maxTokens: 600, tier: 'internal', evalSuite: 'promise-cleanup',
     notes: 'Nightly "was it kept?" pass; verifyVerdicts keeps only quoted, later evidence.' }, NOTES),
 
+  // ── new on ai-client.js (2026-12-29): a signed-in rep reads and edits the draft; the office switch is off ──
+  'supplement-draft': { model: MODELS.HAIKU_4_5, maxTokens: 4000, timeoutMs: 60000, maxRetries: 0, tier: 'rep', client: 'ai-client',
+    source: 'functions/supplement-writer.js', evalSuite: 'supplement-draft',
+    notes: 'First draft of a supplement letter\'s own words, one or two sentences a line (supplement-writer-logic.js drops any sentence its checks fail).' },
+
   // ── still raw fetch: listed with their CURRENT model, migrate later ────
   'coach-line': { model: MODELS.HAIKU_4_5, maxTokens: 150, temperature: 0.2, timeoutMs: 20000, tier: 'rep', client: 'fetch',
     source: 'functions/coach-line.js', modelExport: 'functions/coach-line-logic.js#MODEL',
@@ -98,6 +103,8 @@ const ROUTES = {
     source: 'functions/receipt-inbox.js', modelExport: 'functions/receipt-inbox.js#_MODEL', notes: 'Receipt inbox (emailed receipts).' },
   'price-doc-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/price-doc-read.js', modelExport: 'functions/price-doc-read.js#_internal.MODEL', notes: 'Supplier price document reader.' },
+  'carrier-page-read': { model: MODELS.HAIKU_4_5, maxTokens: 6000, timeoutMs: null, tier: 'internal', client: 'fetch',
+    source: 'functions/carrier-page-read.js', modelExport: 'functions/carrier-page-read.js#_internal.MODEL', notes: 'One page of an insurer\'s scanned estimate, owner only, nothing stored.' },
   'reel-vision': { model: MODELS.HAIKU_4_5, maxTokens: 1500, timeoutMs: null, tier: 'internal', client: 'fetch',
     source: 'functions/reel-studio.js', modelExport: 'functions/reel-studio.js#_test.VISION_MODEL', notes: 'Reel studio frame check.' },
   'voice-analysis': { model: MODELS.HAIKU_4_5, maxTokens: 1200, timeoutMs: 60000, tier: 'internal', client: 'fetch',
@@ -113,6 +120,9 @@ const ROUTES = {
   // customer-facing: last (drafts a customer reads, or answers on the website)
   'ai-texting': { model: MODELS.HAIKU_4_5, maxTokens: 280, timeoutMs: null, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai-texting.js', notes: 'Smart text reply drafts (owner approves before send).' },
+  'estimate-cover-note': { model: MODELS.HAIKU_4_5, maxTokens: 400, timeoutMs: 25000, tier: 'customer', client: 'fetch',
+    source: 'functions/estimate-cover-note.js', modelExport: 'functions/estimate-cover-note-logic.js#MODEL',
+    notes: 'The cover note on an estimate (dark, flag estimateCoverNote). Post-checked; a person approves it before it prints.' },
   'claude-proxy': { model: MODELS.HAIKU_4_5, maxTokens: 500, timeoutMs: 50000, tier: 'customer', client: 'fetch',
     source: 'functions/handlers/ai.js',
     notes: 'claudeProxy: the browser picks Haiku 4.5 or Sonnet 5.5 (handlers/_shared.js ALLOWED_CLAUDE_MODELS) and may send '

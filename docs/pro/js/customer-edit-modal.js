@@ -231,13 +231,21 @@ async function saveCustomerEdits() {
       const _W = window.NBDScheduleWindow;
       if (updates.scheduledDate) updates.scheduledWeek = null;
       else if (_swEl) updates.scheduledWeek = (_swEl.value && _W && _W.mondayOf(_swEl.value)) || null;
+      // The sub on the job has to be insured to its last day (2026-12-31, production.js dateRefusal).
+      const _PR = window.NBDProduction;
+      const _no = _PR && typeof _PR.dateRefusal === 'function' ? await _PR.dateRefusal(window._currentLead || window._leadDoc, {
+        scheduledDate: updates.scheduledDate, scheduledEndDate: updates.scheduledEndDate, scheduledWeek: updates.scheduledWeek }) : '';
+      if (_no) { _bad(_no, 'editScheduledDate'); return; }
     }
     // Refresh the normalized inbound-SMS match key alongside phone —
     // incomingSMS queries leads by phoneDigits; writing phone without it
     // leaves the OLD number's key on the lead, so texts from the corrected
     // number stop matching. Keep identical to functions/phone-utils.js.
     updates.phoneDigits = String(updates.phone || '').replace(/\D/g, '').replace(/^1/, '').slice(-10);
-    await window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
+    // With no signal the save is in Firestore's on-phone queue: waiting for the server would never end.
+    const _write = window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
+    if (window.NBDOfflineSync && typeof window.NBDOfflineSync.settle === 'function') await window.NBDOfflineSync.settle(_write);
+    else await _write;
     // Update display
     document.getElementById('customerName').textContent = ((updates.firstName + ' ' + updates.lastName).trim()) || 'Unknown';
     var _extra = (updates.serviceAddresses || []).length;

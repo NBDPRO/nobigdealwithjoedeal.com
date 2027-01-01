@@ -51,7 +51,7 @@ async function run() {
   const rep = ctx('rep1', { role: 'sales_rep', companyId: 'co-a' });
   const vera = ctx('vera', { role: 'viewer', companyId: 'co-a' });
   const eve = ctx('eve', { role: 'company_admin', companyId: 'co-b' });
-  const { setDoc, addDoc, collection, doc, serverTimestamp } = require('firebase/firestore');
+  const { setDoc, addDoc, updateDoc, collection, doc, serverTimestamp, Timestamp } = require('firebase/firestore');
 
   await env.withSecurityRulesDisabled(async (c) => {
     const f = c.firestore();
@@ -94,10 +94,59 @@ async function run() {
     setDoc(doc(solo, 'photos/P3'), engineDoc('co-a', 'L1', { storagePath: 'photos/someone-else/L1/x.jpg' })));
   await check("another tenant's admin still CANNOT attach to this tenant's lead", 'deny', addDoc(collection(eve, 'photos'), Object.assign(customerDoc('eve', 'L1'), { companyId: 'co-b' })));
 
+  // Soft metal and test square on a photo (2026-12-29, flag photoSoftMetal): the browser may write only the
+  // signed-in person's own uid and the server's time, and a whole number.
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'photos/SM1'), { userId: 'rep1', companyId: 'co-a', leadId: 'LR', url: 'https://dl.example/x' }); });
+  const M1 = (db) => doc(db, 'photos/SM1');
+  const metal = (extra) => ({ softMetal: Object.assign({ part: 'gutter', seen: ['dents', 'scrapes'], by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
+  const square = (extra) => ({ testSquare: Object.assign({ marks: 7, slope: 'Front', widthFt: 10, heightFt: 10, by: 'rep1', byName: 'Sam Rep', at: serverTimestamp() }, extra || {}) });
+  await check('soft metal: the photo\'s owner CAN save it', 'allow', updateDoc(M1(rep), metal()));
+  await check('test square: the photo\'s owner CAN save a count', 'allow', updateDoc(M1(rep), square()));
+  await check('another edit leaves a saved count alone and still saves', 'allow', updateDoc(M1(rep), { location: 'Ridge' }));
+  await check('a count of zero is a count', 'allow', updateDoc(M1(rep), square({ marks: 0 })));
+  await check('a count in somebody else\'s uid', 'deny', updateDoc(M1(rep), square({ by: 'mike' })));
+  await check('soft metal in somebody else\'s uid', 'deny', updateDoc(M1(rep), metal({ by: 'mike' })));
+  await check('a backdated count', 'deny', updateDoc(M1(rep), square({ at: Timestamp.fromMillis(TAKEN) })));
+  await check('changing only the number keeps neither the old who nor the old when', 'deny', updateDoc(M1(rep), { 'testSquare.marks': 30 }));
+  await check('a count that is not a whole number', 'deny', updateDoc(M1(rep), square({ marks: 7.5 })));
+  await check('a count typed as text', 'deny', updateDoc(M1(rep), square({ marks: '7' })));
+  await check('a count with an extra field', 'deny', updateDoc(M1(rep), square({ source: 'ai' })));
+  await check('a count with no name', 'deny', updateDoc(M1(rep), square({ byName: '' })));
+  await check('a metal part not on the list', 'deny', updateDoc(M1(rep), metal({ part: 'roof' })));
+  await check('a cause in place of what is seen', 'deny', updateDoc(M1(rep), metal({ seen: ['hail'] })));
+  await check('a viewer CANNOT save a count', 'deny', updateDoc(M1(vera), square({ by: 'vera' })));
+  await check('clearing a count CAN save', 'allow', updateDoc(M1(rep), { testSquare: null, softMetal: null }));
+  await check('a new photo CANNOT carry a count in somebody else\'s uid', 'deny', addDoc(collection(rep, 'photos'), Object.assign(customerDoc('rep1', 'LR'), square({ by: 'mike' }))));
+
+  // ── The first file under a marked-up photo (2026-12-29) ──
+  const seed = (id, extra) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'photos/' + id), Object.assign(engineDoc('co-a', 'L1'), extra || {})));
+  const markup = (n) => ({ url: 'https://dl.example/m' + n, storagePath: 'photos/co-a/L1/photo_' + n + '.jpg', isAnnotated: true });
+  const first = { originalUrl: 'https://dl.example/x', originalStoragePath: 'photos/co-a/L1/u_standard.jpg' };
+  await seed('M1', { originalSha256: 'a'.repeat(64), originalBytes: 10, jobId: 'j1' });
+  await check('first markup CAN name the clean original', 'allow', updateDoc(doc(solo, 'photos/M1'), Object.assign(markup(1), first)));
+  await check('a later markup CAN save when it leaves the original alone', 'allow', updateDoc(doc(solo, 'photos/M1'), markup(2)));
+  await check('a later markup CANNOT replace the original', 'deny',
+    updateDoc(doc(solo, 'photos/M1'), Object.assign(markup(3), { originalUrl: 'https://dl.example/m2', originalStoragePath: 'photos/co-a/L1/photo_2.jpg' })));
+  await check('the owner CANNOT change the fingerprint', 'deny', updateDoc(doc(solo, 'photos/M1'), { originalSha256: 'b'.repeat(64) }));
+  await check('the owner CAN move a photo to another of the customer\'s jobs', 'allow', updateDoc(doc(solo, 'photos/M1'), { jobId: 'j2' }));
+  await check('an ordinary edit on a photo with none of these fields still saves', 'allow', updateDoc(doc(solo, 'photos/P1'), { description: 'north slope' }));
+  await check('a new photo CANNOT arrive with its own fingerprint', 'deny', setDoc(doc(solo, 'photos/P9'), engineDoc('co-a', 'L1', { originalSha256: 'c'.repeat(64) })));
+
+  // ── A crew photo link's photo (2026-12-29): only the server files one ──
+  await check('a browser CANNOT file a photo as a crew\'s', 'deny', setDoc(doc(solo, 'photos/P10'), engineDoc('co-a', 'L1', { source: 'crew_link', crewName: 'Mike' })));
+  await check('nor turn an ordinary photo into one', 'deny', updateDoc(doc(solo, 'photos/P1'), { source: 'crew_link' }));
+  await seed('C1', { source: 'crew_link', crewName: 'Mike', crewLinkId: 'abc', sharedWithHomeowner: false });
+  await check('the owner CANNOT rename the crew on it', 'deny', updateDoc(doc(solo, 'photos/C1'), { crewName: 'Someone else' }));
+  await check('the owner CAN edit it and share it like any photo', 'allow', updateDoc(doc(solo, 'photos/C1'), { description: 'ridge', sharedWithHomeowner: true }));
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'crew_photo_links/h1'), { leadId: 'L1', companyId: 'co-a', createdBy: 'co-a' }));
+  const { getDoc } = require('firebase/firestore');
+  await check('nobody reads a link record, its maker included', 'deny', getDoc(doc(solo, 'crew_photo_links/h1')));
+  await check('nor writes one', 'deny', setDoc(doc(solo, 'crew_photo_links/h2'), { leadId: 'L1', companyId: 'co-a' }));
+
   await env.cleanup();
   const bad = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ✓ ' : '  ✗ ') + r.label + (r.ok ? '' : '  >>> ' + r.note)));
-  console.log('\nphoto EXIF fields rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
+  console.log('\nphoto EXIF, soft metal and test square rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
   if (bad.length) process.exit(1);
 }
 

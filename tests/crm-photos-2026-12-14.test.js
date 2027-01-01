@@ -37,7 +37,7 @@ const CSS_RULES = K.cssRules(read('docs/pro/css/customer-bootstrap.css'));
 // The upload system, from its banner to the real uploadSinglePhoto (which we
 // replace with a fake), plus the one helper it calls from earlier in the file.
 const START = BOOT.indexOf('// PHOTO UPLOAD SYSTEM');
-const END = BOOT.indexOf('async function uploadSinglePhoto(item, index)');
+const END = BOOT.indexOf('function holdPickedPhoto(item)');
 const SECTION = START >= 0 && END > START ? BOOT.slice(BOOT.lastIndexOf('\n', START - 1), END) : '';
 const CB_NOTIFY = (() => { const i = BOOT.indexOf('function _cbNotify(msg, kind) {'); const j = BOOT.indexOf('\n}\n', i); return i < 0 || j < 0 ? '' : BOOT.slice(i, j + 3); })();
 ok('control: the photo upload section is found', SECTION.length > 5000, SECTION.length);
@@ -79,6 +79,7 @@ function sandbox(opts) {
   win.window = win;
   vm.createContext(win);
   const fake = '\nasync function uploadSinglePhoto(item, index) { return window.__fakeUpload(item, index); }\n'
+    + 'async function holdPickedPhoto(item) { if (window.__fakeHold) return window.__fakeHold(item); }\n'
     + 'async function loadAllCustomerPhotos() {}\n';
   vm.runInContext(CB_NOTIFY + SECTION + fake, win, { filename: 'customer-bootstrap.module.js(photo section)' });
   return { win, toasts, listeners, revoked, phaseBtns, els };
@@ -165,6 +166,19 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('the guard is off after a batch with a failure too', (S.listeners.beforeunload || []).length === 0);
   }
   {
+    // 2026-12-29: held first, all of them; then what stays on the phone is said once, and the modal closes.
+    const S = sandbox({ win: { PhotoEngine: { pickedMessage: (r) => ({ text: JSON.stringify([r.sent, r.held, r.failed]), kind: 'info' }), flushUploadQueue() {} } } });
+    S.win.isSupportedImageFile = () => true;
+    vm.runInContext('addFilesToQueue(__f);', Object.assign(S.win, { __f: files(4) }));
+    const log = [];
+    S.win.__fakeHold = async (it) => { log.push('hold'); };
+    S.win.__fakeUpload = async (it, i) => { log.push('send'); return i > 1 ? { held: true, durable: true } : {}; };
+    await vm.runInContext('window.uploadPhotos()', S.win);
+    ok('every photo is held before the first is sent', log.join() === 'hold,hold,hold,hold,send,send,send,send', log.join());
+    ok('two sent and two kept on the phone: one toast says so', S.toasts.length === 1 && S.toasts[0][0] === '[2,2,0]', JSON.stringify(S.toasts));
+    ok('kept photos are not left in the modal to be picked again', S.win._uploadQueue.length === 0, S.win._uploadQueue.length);
+  }
+  {
     const S = sandbox({ win: { NBD_PHOTO_UPLOAD_CONCURRENCY: 1 } });
     S.win.isSupportedImageFile = () => true;
     vm.runInContext('addFilesToQueue(__f);', Object.assign(S.win, { __f: files(4) }));
@@ -213,7 +227,36 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('...and marks that button pressed', S.phaseBtns.map((b) => b.getAttribute('aria-pressed')).join() === 'false,false,true,false');
     S.win._photoFilter = 'all';
     vm.runInContext('window.openUploadModal();', S.win);
-    ok('opening it on All picks During', S.win._uploadPhase === 'During', S.win._uploadPhase);
+    ok('opening it on All with a stage nobody knows picks During', S.win._uploadPhase === 'During', S.win._uploadPhase);
+    // J-135 A9 (2026-12-30): the job's stage picks it, by the camera's own stage list.
+    const engine = fs.readFileSync(path.join(ROOT, 'docs/pro/js/photo-engine.js'), 'utf8').replace(/\r\n/g, '\n');
+    const table = engine.slice(engine.indexOf('const _PHASE_DURING ='), engine.indexOf('/** The phase a rep\'s TAGS name'));
+    const phaseForStage = vm.runInNewContext(table + ';phaseForStage');
+    const byStage = (stage) => { S.win._currentLead = { stage }; vm.runInContext('window.openUploadModal();', S.win); return S.win._uploadPhase; };
+    S.win.PhotoEngine = { _capture: { phaseForStage } };
+    ok('a new lead starts on Before, an install under way on During, a finished job on After',
+      [byStage('new'), byStage('New Lead'), byStage('install_in_progress'), byStage('install_complete')].join() === 'Before,Before,During,After');
+    // First open of the page: the photo tools are still loading.
+    let land;
+    S.win.PhotoEngine = undefined;
+    S.win.ScriptLoader = { loadBundle: () => new Promise((r) => { land = () => { S.win.PhotoEngine = { _capture: { phaseForStage } }; r(); }; }) };
+    byStage('new'); land(); await new Promise((r) => setTimeout(r, 5));
+    ok('...also when the photo tools finish loading after the box opened', S.win._uploadPhase === 'Before', S.win._uploadPhase);
+    S.win.PhotoEngine = undefined;
+    byStage('new'); vm.runInContext('window.setUploadPhase("After");', S.win); land(); await new Promise((r) => setTimeout(r, 5));
+    ok('...and never over a phase the person tapped meanwhile', S.win._uploadPhase === 'After', S.win._uploadPhase);
+    delete S.win.ScriptLoader; delete S.win._currentLead;
+    // Photos handed straight to the file box, without openUploadModal: the picker used to stay empty.
+    {
+      const drawn = [], T = sandbox({ win: { _uploadPhase: '', _currentLead: { stage: 'new' }, PhotoEngine: { _capture: { phaseForStage } }, nbdModal: { open() {}, close() {} } } });
+      Object.assign(T.els.uploadPhasePicker, { querySelectorAll: () => drawn.slice(), appendChild: (e) => drawn.push(e) });
+      T.win.document.createElement = () => makeEl({});
+      T.win.document.querySelector = (q) => (q === '#uploadPhasePicker button' ? drawn[0] || null : null);
+      T.els.uploadModal = { classList: { contains: () => false } };
+      T.win.isSupportedImageFile = () => true;
+      vm.runInContext('addFilesToQueue(__f);', Object.assign(T.win, { __f: files(1) }));
+      ok('photos dropped into a closed box open it with the phase buttons drawn, on Before', drawn.length === 4 && T.win._uploadPhase === 'Before', drawn.length + ' ' + T.win._uploadPhase);
+    }
     vm.runInContext('window.setUploadPhase("Before");', S.win);
     ok('tapping Before picks Before', S.win._uploadPhase === 'Before' && S.phaseBtns[0].getAttribute('aria-pressed') === 'true');
     vm.runInContext('window.setUploadPhase("Bogus");', S.win);
@@ -239,26 +282,25 @@ const files = (n, size) => Array.from({ length: n }, (_, i) => ({ name: 'p' + i 
     ok('...and each photo goes up with no phase (null), not During', later.length === 2 && later.every((v) => v === null), JSON.stringify(later));
   }
   {
-    // The photo doc writes the item's phase: the real uploadSinglePhoto, run over stub Storage/Firestore.
-    const UPLOAD_ONE = K.sliceFn(BOOT, 'uploadSinglePhoto', { unique: true });
-    ok('control: the real uploadSinglePhoto is found', !!UPLOAD_ONE && UPLOAD_ONE.length > 1000, UPLOAD_ONE && UPLOAD_ONE.length);
-    const writeDoc = async (itemPhase, pagePhase) => {
+    // The photo carries the item's phase and the page's job: the real functions, over a stub engine.
+    // (What the engine writes from them is run in tests/offline-photos-2026-12-29.test.js.)
+    const UPLOAD_ONE = ['holdPickedPhoto', 'uploadSinglePhoto'].map((n) => K.sliceFn(BOOT, n, { unique: true })).join('\n');
+    ok('control: the real picker functions are found', /holdPicked/.test(UPLOAD_ONE) && /sendPicked/.test(UPLOAD_ONE), UPLOAD_ONE.length);
+    const writeDoc = async (itemPhase, pagePhase, page) => {
       const docs = [];
-      const ctx = K.loadInVm(['upload-one'], {
-        console: { log() {}, warn() {}, error() {} }, setTimeout,
-        auth: { currentUser: { uid: 'u1' } }, _customerId: 'L1', _uploadPhase: pagePhase, storage: {}, db: {},
-        ref: () => ({}), collection: () => 'photos', serverTimestamp: () => 'TS',
-        uploadBytesResumable: () => ({ snapshot: { ref: {} }, on(_evt, _progress, _err, done) { done(); } }),
-        getDownloadURL: async () => 'https://storage.test/p.jpg',
-        addDoc: async (_col, d) => { docs.push(d); return { id: 'ph1' }; },
-      }, { src: { 'upload-one': (UPLOAD_ONE || '') + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
+      const ctx = K.loadInVm(['upload-one'], Object.assign({
+        _customerId: 'L1', _uploadPhase: pagePhase,
+        PhotoEngine: { holdPicked: async (_lead, _file, o) => { docs.push(Object.assign({ phase: o.phase }, o.fields)); return {}; }, sendPicked: async () => ({}) },
+      }, page || {}), { src: { 'upload-one': UPLOAD_ONE + '\nwindow.__uploadOne = uploadSinglePhoto;' } });
       await ctx.__uploadOne({ file: { name: 'a.jpg', size: 10, type: 'image/jpeg' }, phase: itemPhase }, 0);
       return docs;
     };
     const picked = await writeDoc('After', 'Before');
     const fromModal = await writeDoc(undefined, 'Before');
     const none = await writeDoc(undefined, undefined);
-    ok('the photo doc writes the chosen phase (the item\'s, then the modal\'s, null only when none was chosen)',
+    const otherJob = await writeDoc('After', null, { _focusJobId: 'j2' });
+    ok('on another job\'s page the photo names that job; otherwise the server files it (2026-12-29)', otherJob[0].jobId === 'j2' && !('jobId' in none[0]));
+    ok('the photo carries the chosen phase (the item\'s, then the modal\'s, null only when none was chosen)',
       picked.length === 1 && picked[0].phase === 'After' && fromModal[0].phase === 'Before' && none[0].phase === null,
       JSON.stringify([picked, fromModal, none].map((d) => d[0] && d[0].phase)));
   }

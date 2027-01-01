@@ -3,6 +3,8 @@
  * card itself is the shared .modal-bg > .modal (a bottom sheet on phones).
  */
 .qq-modal { max-width: 760px; }
+/* a class that sets display beats the browser's own [hidden] rule */
+.qq-modal [hidden] { display: none !important; }
 .qq-body { display: flex; flex-direction: column; gap: 12px; }
 .qq-h { margin-top: 8px; }
 
@@ -17,11 +19,21 @@
 .qq-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto; gap: 8px; align-items: center; }
 .qq-price { text-align: right; font-variant-numeric: tabular-nums; }
 .qq-rows > .btn { align-self: flex-start; }
+.qq-detail { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--br); }
+.qq-detail > * { min-width: 0; }
+.qq-price[readonly] { color: var(--m); }
 
 .qq-tax { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .qq-tax input[type="checkbox"] { width: 20px; height: 20px; }
 .qq-pct { width: 88px; }
 .qq-check { cursor: pointer; }
+
+/* Two options (two-option-editor.js) */
+.qq-kind { display: flex; flex-wrap: wrap; gap: 8px; }
+.qq-kind .btn { min-height: 44px; }
+.qq-kind .btn[aria-pressed="true"] { border-color: var(--orange); font-weight: 700; }
+.qq-two, .qq-opt { display: flex; flex-direction: column; gap: 10px; }
+.qq-two > .ui-btn-quiet { align-self: flex-start; min-height: 44px; }
 
 .qq-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .qq-field { display: flex; flex-direction: column; gap: 4px; }
