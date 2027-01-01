@@ -180,9 +180,11 @@ exports.claudeProxy = onRequest(
       // ── Input validation + H-07 size caps ──
       // Run BEFORE any Firestore write so a 400/413 path is free
       // of side effects.
-      const { model, max_tokens, messages, system, temperature, toolset } = req.body || {};
+      const { model, max_tokens, messages, system, temperature, toolset: askedToolset } = req.body || {};
       // Ask Joe actions (2026-10-02): a NAMED server-side tool list — never
       // tool definitions from the browser. Unknown names are ignored.
+      // The documents toolset also needs its switch on for this person.
+      const toolset = await require('../ask-joe-tools').allowedToolset(getFirestore(), decoded.uid, askedToolset);
       const tools = require('../ask-joe-tools').toolsFor(toolset);
       // Prompt registry (2026-11-25, roadmap step 15): a promptId selects the
       // server's own fixed system prompt (functions/ai-prompts.js); an
@@ -210,13 +212,16 @@ exports.claudeProxy = onRequest(
         res.status(413).json({ error: 'Messages payload too large (max 200KB)' });
         return;
       }
+      // Company documents in the conversation go to the model as fenced data, with their own rules.
+      const J = require('../ask-joe-tools');
+      const docRules = J.fenceDocumentResults(messages) || toolset === J.DOCS_TOOLSET ? J.DOCS_RULES : '';
       const CLAUDE_MAX_SYSTEM_CHARS = 12000;
       const safeModel = ALLOWED_CLAUDE_MODELS.has(model) ? model : 'claude-haiku-4-5-20251001';
       const safeMaxTokens = Math.min(Number(max_tokens) || 500, CLAUDE_MAX_TOKENS_CAP);
       // System prompts are capped (tokens still count against the daily budget
       // below). 4000 chars silently cut the end off Ask Joe's prompt once it
       // carried the Kentucky + deposit ground rules (4186 chars, 2026-10-02).
-      const safeSystem = registered ? registered.system : ((typeof system === 'string') ? system.slice(0, CLAUDE_MAX_SYSTEM_CHARS) : undefined);
+      const safeSystem = registered ? registered.system : ((typeof system === 'string') ? system.slice(0, CLAUDE_MAX_SYSTEM_CHARS) + docRules : (docRules || undefined));
       const safeTemperature = (typeof temperature === 'number')
         ? Math.max(0, Math.min(1, temperature))
         : undefined;

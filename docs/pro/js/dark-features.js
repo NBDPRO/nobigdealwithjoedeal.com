@@ -40,6 +40,8 @@
  *   jobBoardMonth       → jobboard30          (js/job-board-30.js: the next 30 days of jobs in lanes on the
  *                                              Schedule, and the deposit and delivery badges on the job card,
  *                                              2026-12-29)
+ *   askJoeDocuments     → askjoedocs          (css/ask-joe-docs.css, js/ask-joe-docs.js: the company's own
+ *                                              documents Ask Joe can answer from, 2026-12-29)
  *   reviewReplies       → reviewreplies       (js/review-replies.js: a drafted reply for each Google review, and asks
  *                                              against reviews by month, on the Reputation screen; it also needs
  *                                              reputationLoop, 2026-12-29)
@@ -152,6 +154,7 @@
     funnelexplain: ['css/funnel-explain.css?v=1', 'js/funnel-explain.js?v=1'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     jobboard30: ['js/job-board-30.js?v=1'],
+    askjoedocs: ['css/ask-joe-docs.css?v=1', 'js/ask-joe-docs.js?v=1'],
     reviewreplies: ['js/review-replies.js?v=1'],
     materialorders: ['js/material-orders.js?v=1'],
     followupboard: [
@@ -203,6 +206,7 @@
     funnelExplain: 'funnelexplain',
     estimateFollowBoard: 'estimatefollowboard',
     jobBoardMonth: 'jobboard30',
+    askJoeDocuments: 'askjoedocs',
     reviewReplies: 'reviewreplies',
     materialOrderSteps: 'materialorders',
     followUpBoard: 'followupboard',

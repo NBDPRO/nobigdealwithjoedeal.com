@@ -621,6 +621,9 @@ jobs:
           npm install --silent
       - name: Install firebase-tools globally
         run: npm install -g firebase-tools@13
+      # The suites below run on the copy the deploy uploads (2027-01-01): no comments, and compacted.
+      - name: Make the uploaded copy of firestore.rules
+        run: node scripts/strip-rules-comments.js --write firestore.rules
       - name: Run Firestore rules tests under emulator
         run: |
           cd tests
