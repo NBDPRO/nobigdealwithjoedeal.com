@@ -68,6 +68,7 @@ const NOW = Date.now();
 const DAY = 86400000;
 const d = (n) => NOW - n * DAY;
 // The dashboard's own year: Eastern time (money-dashboard.js etYear). On New Year's Eve the computer running this can already be in January.
+const today = new Date(NOW);
 const YEAR = Number(new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 4));
 
 // The R6 review fixture (scratchpad/dash/fixtures.js), D1/D2 at their stored values.
@@ -94,8 +95,8 @@ const INVOICES = () => [
 ];
 // Dated now, the way NBD Pro saves one, so the Money dashboard's this-year filter keeps them in any month.
 const EXPENSES = () => [
-  { id: 'x1', leadId: 'G', costType: 'direct', amountCents: 600000, taxCents: 0, date: new Date(NOW) },
-  { id: 'x2', leadId: 'A', costType: 'direct', amountCents: 90000, taxCents: 0, date: new Date(NOW) },
+  { id: 'x1', leadId: 'G', costType: 'direct', amountCents: 600000, taxCents: 0, date: today },
+  { id: 'x2', leadId: 'A', costType: 'direct', amountCents: 90000, taxCents: 0, date: today },
 ];
 const WANT_SALES = 10, WANT_BOOKED = 99500;
 
