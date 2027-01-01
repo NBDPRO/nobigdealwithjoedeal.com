@@ -1265,7 +1265,7 @@ exports.getHomeownerPortalView = onRequest(
         id: e.id,
         // Signed with no locked price: no amount, as on the card (_pricePending).
         grandTotal: (e.signatureStatus === 'signed' && !hasSignedPrice(e)) || _taxWaits(e) ? null : (priced.grandTotal ?? priced.total ?? null),
-        priceText: _taxWaits(e) ? null : twoPrices(e),
+        priceText: twoPrices(e),
         signatureStatus: e.signatureStatus || 'none',
         signUrl: links.signUrl,
         nextStep: links.next,
