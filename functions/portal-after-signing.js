@@ -27,6 +27,7 @@
 'use strict';
 
 const CER = require('./customer-estimate-rows');
+const { chargeDueNow } = require('./deposit-rule');
 const { envelopeIsContract } = require('./job-spine-logic');
 const { FIRST_JOB_ID } = require('./jobs-logic');
 
@@ -197,6 +198,16 @@ function anyPaid(invoices) {
   return (Array.isArray(invoices) ? invoices : []).some((inv) => _liveInvoice(inv) && _netPaidCents(inv) > 0);
 }
 
+/**
+ * Is the deposit paid, all of it? Money has landed and no live invoice still
+ * asks for a deposit, by the payment card's own rule (deposit-rule.js
+ * chargeDueNow), so "Deposit paid" never sits beside "$3,000 due"
+ * (2026-12-31: half of a $6,000 deposit read as paid).
+ */
+function depositIsPaid(invoices) {
+  return anyPaid(invoices) && !invoices.some((inv) => _liveInvoice(inv) && chargeDueNow(inv).kind === 'deposit');
+}
+
 // Money still held on an invoice after refunds (#3077) and owner reversals (#3064). A Connect
 // refund (connect-refund-logic.js) lowers amountPaid itself and records what it moved in
 // refundReopenedTotal, so amountPaid is the truth there even at 0; an owner-ledger refund
@@ -238,7 +249,7 @@ function portalJobStatus(a) {
     case 'scheduled':
       return { key: 'scheduled', label: p.work && !p.work.build ? '✓ Work day set' : '✓ Build day set', tone: 'green' };
     default:
-      return anyPaid(o.invoices)
+      return depositIsPaid(o.invoices)
         ? { key: 'deposit_paid', label: '✓ Deposit paid', tone: 'green' }
         : { key: 'signed', label: '✓ Signed', tone: 'green' };
   }

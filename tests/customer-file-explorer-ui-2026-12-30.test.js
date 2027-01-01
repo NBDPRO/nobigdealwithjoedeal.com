@@ -343,8 +343,13 @@ const PAPER = '<!doctype html><body style="font:16px/1.6 sans-serif;margin:32px;
     ok('the grid runs off no side', !(await wide(s.pg)), await wide(s.pg));
     await s.pg.evaluate(() => { while (!document.querySelector('.cfe-more').hidden) document.querySelector('.cfe-more').click(); });
     ok('every one can be reached', await s.pg.locator('.cfe-file').count() === 300 && !(await s.pg.locator('.cfe-more').isVisible()));
+    // Showing more moves the keyboard to the first new photo, and the page can be left scrolled there or at the top: it differs
+    // from run to run. So go to the top, wait for what is on screen, then count what was never fetched.
+    await s.pg.evaluate(() => window.scrollTo(0, 0));
+    await s.pg.waitForFunction(() => document.querySelector('.cfe-thumb img').naturalWidth > 0, null, { timeout: 10000 }).catch(() => {});
     await s.pg.waitForTimeout(700);
-    ok('pictures far below the screen are not fetched', await s.pg.evaluate(() => { const i = Array.from(document.querySelectorAll('.cfe-thumb img')); return i.every((x) => x.loading === 'lazy') && i[0].naturalWidth > 0 && !i[i.length - 1].naturalWidth; }));
+    const pics = await s.pg.evaluate(() => { const i = Array.from(document.querySelectorAll('.cfe-thumb img')); return { all: i.length, lazy: i.every((x) => x.loading === 'lazy'), first: i[0].naturalWidth > 0, last: i[i.length - 1].naturalWidth > 0, fetched: i.filter((x) => x.naturalWidth > 0).length, y: Math.round(window.scrollY), tall: document.documentElement.scrollHeight }; });
+    ok('pictures far below the screen are not fetched', pics.lazy && pics.first && pics.fetched < pics.all / 2, JSON.stringify(pics));
     await s.pg.locator('[data-cut="location"]').selectOption('Ridge');
     await s.pg.locator('[data-cut="phase"]').selectOption('After');
     ok('filters narrow it together', (await rows()).join() === 'Finished ridge SHARED', (await rows()).join().slice(0, 200));

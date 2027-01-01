@@ -18,7 +18,7 @@
     const t = (e) => (e.createdAt && e.createdAt.toMillis ? e.createdAt.toMillis() : 0);
     const mine = (window._estimates || []).filter((e) => e && e.leadId === lead.id && e.deleted !== true).sort((a, b) => t(b) - t(a));
     const e = mine[0];
-    if (!e || (e.customerHidden !== true && (e.sharedWithHomeowner === true || e.sentAt || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(e.signatureStatus) >= 0))) return null;
+    if (!e || (e.customerHidden !== true && (e.sharedWithHomeowner === true || e.sentAt || (e.signedPrice && e.signedPrice.from === 'sign_request') || ['sent', 'viewed', 'signed', 'declined', 'expired'].indexOf(e.signatureStatus) >= 0))) return null;
     return e;
   }
 

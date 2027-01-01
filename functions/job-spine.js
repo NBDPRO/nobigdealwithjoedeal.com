@@ -387,6 +387,9 @@ async function undoJobEvent(db, args, deps) {
  * in-person signing does (document-generator.js onPersistFinalized —
  * FILED_FIELD_BY_DOC_TYPE, an ISO string), then contract_signed. A signed
  * certificate of completion stamps cocFiledAt the same way, no stage event.
+ * A signed PROPOSAL locks the price it was sent at on its estimate and does
+ * nothing else: the bills and the customer's page follow what was signed, and
+ * the card stays where the rep left it.
  * info = { leadId, docId, signerName }.
  */
 async function spineAfterRemoteSign(db, info, deps) {
@@ -399,6 +402,12 @@ async function spineAfterRemoteSign(db, info, deps) {
     if (filedField) {
       await db.collection('leads').doc(String(info.leadId)).update({ [filedField]: new Date(_deps(deps).now()).toISOString() })
         .catch((e) => logger.warn('[jobSpine] filed stamp failed', { leadId: info.leadId, filedField, err: e && e.message }));
+    }
+    if (type === 'proposal' && info.priceSnapshot && typeof info.priceSnapshot === 'object') {
+      const signedPrice = await require('./signed-price').stampSignedPrice(db, {
+        leadId: String(info.leadId), event: 'contract_signed', sourceId: 'doc_' + info.docId, meta: { signRequestPrice: info.priceSnapshot },
+      }, deps);
+      return { filedField, skipped: 'not_a_contract', signedPrice };
     }
     if (type !== 'contract') return { filedField, skipped: 'not_a_contract' };
     const r = await recordJobEvent(db, {

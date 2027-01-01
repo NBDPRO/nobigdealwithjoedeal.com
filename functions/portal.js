@@ -1616,7 +1616,7 @@ exports.getPortalDocumentHtml = onRequest(
       }
       const [buf] = await file.download();
       res.status(200).json({
-        html: buf.toString('utf8'),
+        html: require('./remote-signing').viewOnlyHtml(buf.toString('utf8')),
         name: docTitle(meta),
       });
     } catch (err) {
@@ -3170,6 +3170,25 @@ exports.getEstimateForView = onRequest(
         if (two) safeEstimate.twoOptions = two;
         if (two && two.open) Object.assign(safeEstimate, { lines: [], quote: null, grandTotal: null, total: null });
       }
+    }
+
+    // The estimate builder's optional add-ons and "Option 1 / Option 2"
+    // (2026-12-31): on the rep's screen and not on this page. The customer's own
+    // price beside each, never a code or a cost. Signed, the page is the signed copy.
+    if (est.type !== 'quick_quote' && !est.signedPrice && String(est.mode || '') !== 'insurance') {
+      const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      const adds = (Array.isArray(est.optionalLines) ? est.optionalLines : [])
+        .filter((o) => o && !o.option && Number(o.amount) > 0 && cleanName(o.desc))
+        .map((o) => ({ name: cleanName(o.desc), lineTotal: Math.round(Number(o.amount) * 100) / 100 })).slice(0, 20);
+      // Their sales tax, by the builder's own rule (estimate-v2-ui.js _applyCustomLineTotals).
+      const addRate = est.noSalesTax !== true && est.priceMode !== 'per-sq' && Number(est.tax) > 0
+        && (Array.isArray(est.rows) ? est.rows : []).some((r) => r && /^SVC CUSTOM-/.test(String(r.code || ''))) ? Number(est.taxRate) || 0 : 0;
+      const addTax = Math.round(adds.reduce((t, o) => t + Math.round(o.lineTotal * 100), 0) * addRate);
+      if (adds.length) safeEstimate.addOns = adds.concat(addTax > 0 ? [{ name: 'Sales tax (' + String(Math.round(addRate * 100000) / 1000) + '%)', lineTotal: addTax / 100, tax: true }] : []);
+      const opts = (Array.isArray(est.quoteOptions) ? est.quoteOptions : [])
+        .filter((o) => o && Number.isSafeInteger(o.totalCents) && o.totalCents > 0)
+        .map((o) => ({ n: Number(o.n) || 0, name: cleanName(o.name), total: o.totalCents / 100, picked: o.picked === true })).slice(0, 10);
+      if (opts.length > 1 && opts.some((o) => o.picked)) safeEstimate.quoteOptions = opts;
     }
 
     // Full white-label (2026-07-19): the renderer hardcoded "NBD · No Big

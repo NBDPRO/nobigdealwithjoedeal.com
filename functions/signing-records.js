@@ -20,13 +20,17 @@ const READ_LIMIT = 200;
  * stamp, a signature request, sentAt. A bare saved estimate is private
  * (portal.js getHomeownerPortalView says why). "Stop sharing" (customerHidden,
  * portal-share.js) beats all three; a signed estimate is the customer's own
- * record and stays.
+ * record and stays, also when it was signed on a document we sent and never
+ * shared itself (signedPrice.from 'sign_request', 2026-12-31: the customer signed
+ * $6,600 and the page went on showing another estimate, "Sent to you"). One
+ * signed in person stays private until the rep shares it.
  */
 const SHARED_SIG = ['sent', 'viewed', 'signed', 'declined', 'expired'];
 const isShared = (e) =>
   (e.customerHidden !== true || e.signatureStatus === 'signed' || !!e.signedPrice)
   && (e.sharedWithHomeowner === true
     || SHARED_SIG.includes(e.signatureStatus)
+    || (!!e.signedPrice && e.signedPrice.from === 'sign_request')
     || !!e.sentAt);
 
 /** When the job on the card began, for a customer back for another one; 0 on a first job. */

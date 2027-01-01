@@ -436,6 +436,23 @@
     html += '</div>';
     }
 
+    // The estimate builder's options and add-ons (2026-12-31), in the words the
+    // PDF and the printed estimate already use (customer-estimate-pdf.js).
+    const listRow = function (o) {
+      return '<li class="ev-line"><span class="ev-line-name">' + escHtml(o.name) + '</span><span class="ev-line-amt">' + money(o.lineTotal) + '</span></li>';
+    };
+    const picked = (est.quoteOptions || []).filter(function (o) { return o.picked; })[0];
+    if (picked) {
+      html += '<h2 class="ev-section-title">Your Options</h2><ul class="ev-line-list">' + est.quoteOptions.map(function (o) {
+        return listRow({ name: 'Option ' + o.n + ': ' + o.name + (o.picked ? ' (in this estimate)' : ''), lineTotal: o.total });
+      }).join('') + '</ul>';
+      html += '<p class="ev-pay-terms">' + escHtml('This estimate is priced with Option ' + picked.n + '. If you want another option, tell us before you sign and we will send an updated estimate.') + '</p>';
+    }
+    if ((est.addOns || []).length) {
+      html += '<h2 class="ev-section-title">Optional add-on' + (est.addOns.filter(function (o) { return !o.tax; }).length > 1 ? 's' : '') + '</h2>';
+      html += '<p class="ev-pay-terms">Not included in the total above.</p><ul class="ev-line-list">' + est.addOns.map(listRow).join('') + '</ul>';
+    }
+
     if (quote) {
       const many = quote.optionCount > 1 ? 's' : '';
       if (quote.optionCount > 0) {
