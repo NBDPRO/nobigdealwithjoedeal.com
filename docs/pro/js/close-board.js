@@ -558,6 +558,7 @@
       status: DEAL_STATUS.DRAFT,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      pageMadeAt: new Date().toISOString(),   // when its content was last taken from the estimate (signed-work.js dealPaper)
       // Company setting since 2026-10-03 (Settings → Sales links), default 30 —
       // the same number createDealAcceptToken gives the accept link.
       expiresAt: new Date(Date.now() + _dealLinkDays() * 24 * 60 * 60 * 1000).toISOString(),
@@ -859,6 +860,7 @@
     const existing = findOpenDealForEstimate(estimateId);
     if (existing) {
       return updateDeal(existing.id, {
+        pageMadeAt: new Date().toISOString(),
         ..._packet,
         scopeSummary: _scope,
         scopeLines: _lines,

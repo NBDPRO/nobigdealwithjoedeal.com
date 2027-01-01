@@ -164,6 +164,29 @@ const LD = (o) => Object.assign({ userId: REP, companyId: CO, firstName: 'Zed', 
     up({ madeFrom: null, title: 'Permission to inspect' }); ok('CONTROL: a form that is not a contract is not asked about', !/tied to an estimate/.test(await sendEnv()), await sendEnv());
   }
 
+  console.log('\n3b. a new link for a package page');
+  {
+    const MADE = '2027-01-01T10:00:00.000Z', room = () => W.docs['deal_rooms/deal0001'];
+    const page = (deal, tok) => { world('contract'); Object.assign(room(), { address: HOME, pageMadeAt: MADE }, deal); Object.assign(W.docs[`deal_accept_tokens/${LTOK}`], { pageMadeAt: MADE }, tok); };
+    const mint = async () => { try { const r = await DEAL._mintDealLink(PW.DB, { uid: REP, dealId: 'deal0001', deal: Object.assign({ id: 'deal0001' }, room()), ownerCompanyId: CO, mintedBy: REP, sender: { uid: REP, token: {} } }); return W.docs['deal_accept_tokens/' + r.token]; } catch (e) { return e.message; } };
+    page(); const a = await mint();
+    ok('CONTROL: up to date, a new link goes out with the page\'s own stamp', a && a.pageMadeAt === MADE && JSON.stringify(a.madeFrom) === JSON.stringify(W.docs[`deal_accept_tokens/${LTOK}`].madeFrom), a);
+    for (const [c, words] of [['the scope', /scope of work changed/], ['the warranty', /work, warranty or payment terms/], ['an insurance claim', /insurance claim/], ['the customer\'s address', /address changed/]]) {
+      page(); CHANGES[c](); const n = Object.keys(W.docs).length, m = await mint();
+      ok('changed since it was first sent (' + c + '): no new link for the old page', /^This package page is out of date\./.test(m) && words.test(m) && /Nothing was sent\.$/.test(m) && Object.keys(W.docs).length === n, m);
+    }
+    page({ pageMadeAt: '2027-01-02T10:00:00.000Z' }); CHANGES['the scope'](); const fresh = await mint();
+    ok('made again from the estimate: it goes out', fresh && fresh.pageMadeAt === '2027-01-02T10:00:00.000Z' && !!fresh.madeFrom, fresh);
+    page({ pageMadeAt: '2027-01-02T10:00:00.000Z' }); W.docs[`leads/${LEAD}`].address = MOVED; W.docs['estimates/e1'].addr = MOVED; const first = await mint();
+    ok('never sent before, but it prints an address the job no longer has: not sent', /address changed/.test(first), first);
+    page({ address: '12 Oak St', pageMadeAt: '2027-01-02T10:00:00.000Z' }); const short = await mint();
+    ok('CONTROL: the same address written shorter is not another one', !!(short && short.madeFrom), short);
+    page({ pageMadeAt: undefined }, { pageMadeAt: undefined, madeFrom: undefined }); const old = await mint();
+    ok('first sent before this was kept: make it again', /can’t be checked\. Make it again\. Nothing was sent\./.test(old), old);
+    const cb = read('docs/pro/js/close-board.js');
+    ok('the time is set when a page is made, and when it is made again from its estimate', (cb.match(/pageMadeAt: new Date\(\)\.toISOString\(\)/g) || []).length === 2 && /return updateDeal\(existing\.id, \{\s*pageMadeAt:/.test(cb));
+  }
+
   console.log('\n4. signed on the rep\'s phone, or on paper');
   {
     const moves = []; const row = () => W.docs[`leads/${LEAD}/documents/doc1`];

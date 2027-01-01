@@ -179,6 +179,25 @@ const paperOf = (est, lead, estimateId) => PA.paperStamp(est, lead, estimateId);
 /** Pure. A paper about to be made and sent for an address nobody can go by: the rep's words, or ''. */
 const addressOpen = (est, lead) => (PA.paperMoved(paperOf(est, lead), est, lead) === 'unclear'
   ? 'The address on this customer is missing, or its state and ZIP code don’t match. Correct it, then send this. Nothing was sent.' : '');
+/**
+ * A package page is one stored file that any number of links can show, so a new link never makes an old page current:
+ * it carries on with what the page was first sent as. `pageMadeAt` is when NBD Pro last made the page from its estimate
+ * (close-board.js). The page prints the deal's own copy of the address, so that is compared too, whenever the link is made.
+ * → { madeFrom, no }: `no` is the rep's words when the page has to be made again.
+ */
+async function dealPaper(db, { dealId, deal, est, estimateId, leadId, lead }) {
+  const at = String(deal.pageMadeAt || '');
+  const old = await db.collection('deal_accept_tokens').where('dealId', '==', dealId).get();
+  const same = old.docs.map((d) => d.data() || {}).filter((t) => String(t.pageMadeAt || '') === at);
+  const madeFrom = same.length ? (same.every((t) => t.madeFrom) ? same[0].madeFrom : null) : paperOf(est, lead, estimateId);
+  let code = paperCode({ paper: madeFrom, route: 'deal', leadId }, est, lead);
+  const on = paperOf(null, Object.assign({}, lead, { address: deal.address, propertyAddress: '' }), null).addr.lead;
+  const now = paperOf(est, lead, estimateId).addr;
+  // Written shorter on one of the two is not another address.
+  const like = (a) => !a || (a + ' ').startsWith(on + ' ') || (on + ' ').startsWith(a + ' ');
+  if (!code && deal.address && now.lead && !like(now.lead) && (!now.est || !like(now.est))) code = 'address';
+  return { madeFrom, no: PA.paperWhy(code) };
+}
 /** Pure. Is this envelope out of date? One from before stamps that a signer has already signed is not: the other may finish it. */
 function envelopeMoved(env, est, lead) {
   const code = PA.paperMoved(env.madeFrom, est, lead);
@@ -412,4 +431,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { heldReason, isOutdated, correctedMs, HELD_MSG, CHANGED_MSG, GONE_MSG, REMAKE_MSG, TERMS_DOC_TYPES, paperOf, addressOpen, envelopeMoved, paperCode, paperRefusal, rowOutOfDate, heldAtFiling, tieEstimate, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, tellRepChanged, ALREADY_MSG, HIDDEN_MSG };
+module.exports = { heldReason, isOutdated, correctedMs, HELD_MSG, CHANGED_MSG, GONE_MSG, REMAKE_MSG, TERMS_DOC_TYPES, paperOf, addressOpen, dealPaper, envelopeMoved, paperCode, paperRefusal, rowOutOfDate, heldAtFiling, tieEstimate, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, tellRepChanged, ALREADY_MSG, HIDDEN_MSG };

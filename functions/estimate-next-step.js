@@ -24,7 +24,7 @@ const COPY = Object.freeze({
   email:    Object.freeze({ title: 'Ready to sign', text: 'Your signing link is in your email. If you cannot find it, send {rep} a message.' }),
   cosigner: Object.freeze({ title: 'Waiting for the other signer', text: 'Your part is done. We sent the signing link to the other person on this contract.' }),
   expired:  Object.freeze({ title: 'This estimate has expired', text: 'Ask {rep} for an updated one.' }),
-  changed:  Object.freeze({ title: 'This estimate was updated', text: 'The copy you were sent to sign is out of date. Ask {rep} for a new one.' }),
+  changed:  Object.freeze({ title: 'This estimate was updated', text: 'The copy you were sent can’t be signed. {rep} will send you the updated document to sign.' }),
   declined: Object.freeze({ title: 'You declined this one', text: 'Changed your mind, or want something different? Send {rep} a message.' }),
   choose:   Object.freeze({ title: 'Two options to pick from', text: 'Open it to see what each one includes and pick the one you want. Picking isn’t signing or paying.' }),
   picked:   Object.freeze({ title: 'You picked an option', text: 'Nothing is signed yet. Go over the details with {rep}, then you get the contract to read and sign.' }),
