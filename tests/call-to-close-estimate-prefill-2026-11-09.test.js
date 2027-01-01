@@ -777,6 +777,8 @@ function leads(list) { W._leads = list; W._leadDoc = null; }
     const body = K.cssRule(v3css, '#estV2Modal.v3-on .v2-body'), wrap = K.cssRule(v2css, '#estV2Modal.v3-on .v2-call-wrap');
     ok('in the V3 wizard the strip takes the step body\'s centred column',
       !!body && !!wrap && /^\d+px$/.test(body['max-width']) && wrap['max-width'] === body['max-width'] && wrap.margin === body.margin && /\bauto\b/.test(wrap.margin) && wrap['box-sizing'] === 'border-box', { body, wrap });
+    // 2026-12-31: in light colors the steps sat on the near-black backdrop, so their labels could not be read.
+    ok('the wizard\'s steps have the theme\'s own background', !!body && /^var\(--s,/.test(body.background || ''), body);
 
     // The held bootstrap's deep-link branch, run as written with ?lead= set.
     // Located in a comment-blanked copy (same offsets), so a commented-out copy can't be the one run.

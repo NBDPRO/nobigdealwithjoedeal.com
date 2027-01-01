@@ -381,6 +381,10 @@
           t.textContent = 'Saving…';
           err.textContent = '';
           try {
+            // The sub on the job has to be insured to its last day (2026-12-31, production.js dateRefusal).
+            const PR = root && root.NBDProduction;
+            const no = res.patch.scheduledDate && PR && typeof PR.dateRefusal === 'function' ? await PR.dateRefusal(lead, Object.assign({ stage: o.stage }, res.patch)) : '';
+            if (no) { busy = false; t.disabled = false; t.textContent = 'Save & move'; err.textContent = no; return; }
             if (typeof o.save === 'function') await o.save(res.patch);
             close(res.patch);
           } catch (ex) {

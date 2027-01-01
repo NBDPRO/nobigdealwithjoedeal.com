@@ -86,6 +86,7 @@ function runApply(measurements, startState, meta) {
     state,
     window: {},
     console,
+    _mf: () => null, _stampSource() {},   // switch measureOneFormat off
     syncMeasurementInputs() { sandbox._synced = true; },
     render() { sandbox._rendered = true; }
   };

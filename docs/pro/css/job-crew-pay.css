@@ -1,0 +1,46 @@
+/* Crew and pay (js/job-crew-pay.js, 2026-12-31). Phone first: one column, 44px targets, 16px inputs. The fields and small
+   buttons are production.css (pr-*); the photo strip is proof-photos.css. */
+#jobCrewPay { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#jobCrewPay .pr-head { margin-bottom: 0; }
+#jobCrewPay .btn, .jcp-sheet .btn { width: auto; }
+.jcp-lock { overflow: hidden; }
+.jcp-overlay { position: fixed; inset: 0; z-index: 10070; background: rgba(0, 0, 0, .72); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: max(10px, env(safe-area-inset-top)) 10px 0; box-sizing: border-box; scroll-padding: 90px 0 150px; }
+.jcp-sheet { box-sizing: border-box; width: 100%; max-width: 600px; margin: 0 auto; background: var(--s, #12223D); color: var(--t, #fff); border: 1px solid var(--br, #2a2f37);
+  border-radius: 14px 14px 0 0; padding: 0 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.jcp-sheet *, .jcp-sheet *::before { box-sizing: border-box; }
+.jcp-top { position: sticky; top: calc(-1 * max(10px, env(safe-area-inset-top))); z-index: 2; background: var(--s, #12223D); display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--br, #2a2f37); }
+.jcp-top h2 { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 22px; line-height: 1.15; min-width: 0; outline: none; }
+.jcp-end { position: sticky; bottom: 0; z-index: 2; background: var(--s, #12223D); display: flex; flex-direction: column; gap: 8px; padding: 10px 0 max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--br, #2a2f37); }
+.jcp-end .pr-msg { font-size: 14px; margin: 0; }
+.jcp-end .pr-muted:empty { display: none; }
+
+.jcp-ask { border: 1px solid var(--orange, #BD5728); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.jcp-q { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 20px; line-height: 1.15; }
+.jcp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-width: 0; font-size: 14px; }
+.jcp-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.jcp-row > :last-child { flex: none; text-align: right; }
+.jcp-person { border-top: 1px solid var(--br, #2a2f37); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.jcp-pay { border-left: 2px solid var(--br, #2a2f37); padding: 2px 0 2px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.jcp-owed { color: var(--gold, #f59e0b); }
+.jcp-sums { border-top: 1px solid var(--br, #2a2f37); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.jcp-left { font-size: 16px; padding-top: 6px; border-top: 1px solid var(--br, #2a2f37); }
+.jcp-left b { font-size: 20px; }
+.jcp-log summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: var(--m); }
+.jcp-log ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.jcp-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.jcp-chip { min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 1px solid var(--br, #2a2f37); background: transparent; color: var(--t, #fff); font: inherit; font-size: 14px; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.jcp-chip[aria-pressed="true"] { background: var(--orange, #BD5728); border-color: var(--orange, #BD5728); color: #fff; }
+.jcp-chip:disabled { opacity: .55; cursor: default; }
+.jcp-chip[aria-pressed="true"]:disabled { opacity: 1; }
+.jcp-line { border: 1px solid var(--br, #2a2f37); border-radius: 10px; margin: 0; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.jcp-line legend { font-weight: 700; font-size: 16px; padding: 0 6px; overflow-wrap: anywhere; max-width: 100%; }
+.jcp-line .pr-edit { margin-top: 0; }
+.jcp-lab { font-weight: 700; font-size: 14px; }
+.jcp-step { display: grid; grid-template-columns: 44px minmax(24px, 1fr) 44px; align-items: center; text-align: center; font-size: 16px; color: var(--t); }
+.jcp-step button { min-height: 44px; border: 1px solid var(--br, #2a2f37); border-radius: 6px; background: var(--s2); color: var(--t, #fff); font-size: 20px; cursor: pointer; padding: 0; }
+.jcp-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.jcp-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding-left: 12px; border: 1px solid var(--br, #2a2f37); border-radius: 22px; font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.jcp-file button { min-width: 44px; min-height: 44px; flex: none; border: 0; background: none; color: var(--t, #fff); font-size: 15px; cursor: pointer; }
+.jcp-chip:focus-visible, .jcp-step button:focus-visible, .jcp-file button:focus-visible, .jcp-log summary:focus-visible { outline: 3px solid var(--orange-lt, #DD875F); outline-offset: 2px; }

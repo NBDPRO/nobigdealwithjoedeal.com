@@ -193,6 +193,35 @@
     return { state: 'ok', days, label: 'Insured through ' + shortDate(exp) };
   }
 
+  // Joe's rule (2026-12-31): a sub whose insurance has ended gets no new job, no job sheet and no new work day, and
+  // none past the day the insurance ends. Lincoln's words. No certificate on file still only warns, a sub already on
+  // the job stays on it, and a finished job is left alone.
+  const LAPSED = 'Sub insurance has ended. This sub can\'t work until a current certificate is on file.';
+  const ENDS_FIRST = 'Sub insurance ends before this job is finished. Put a current certificate on file or pick another sub before scheduling.';
+  const WORK_DONE = ['install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment', 'collections', 'closed', 'warranty_repaired'];
+  const insuranceDates = (sub) => {
+    const s = sub || {};
+    return [str(s.insuranceExpiry) || str(s.glExpiry), s.wcExempt === true ? '' : str(s.wcExpiry)].filter((d) => /^\d{4}-\d\d-\d\d$/.test(d));
+  };
+  /** true = a liability or workers' comp certificate on file ended before today. insuranceExpiry is the date typed last. */
+  function insuranceEnded(sub, todayYmd) {
+    return insuranceDates(sub).some((d) => d < todayYmd);
+  }
+  /**
+   * Why `fields` can't be saved on `lead` with `sub` on the job, or ''. Asked only when they put this sub on it or set
+   * or move its work days (a week plan counts from its Monday); clearing the days or the sub is always fine.
+   */
+  function insuranceStop(sub, lead, fields, todayYmd) {
+    const b = lead || {}, f = fields || {}, a = Object.assign({}, b, f);
+    if ('stage' in f) { delete a._stageKey; delete a._stageRole; }
+    if (!sub || WORK_DONE.indexOf(stageOf(a)) !== -1 || isLostLead(a)) return '';
+    const r = jobRange(a), end = r ? r.end : (W().mondayOf(str(a.scheduledWeek)) || '');
+    const days = (l) => [l.scheduledDate, l.scheduledEndDate, l.scheduledWeek].map(str).join('|');
+    if (str(a.subId) === str(b.subId) && !(end && days(a) !== days(b))) return '';
+    if (insuranceEnded(sub, todayYmd)) return LAPSED;
+    return end && insuranceDates(sub).some((d) => d < end) ? ENDS_FIRST : '';
+  }
+
   /** Lead fields for a picked sub (or none). `crew` keeps the name every older reader shows. */
   function subFieldsFor(sub) {
     if (!sub) return { subId: null, crew: '' };
@@ -212,15 +241,16 @@
   }
 
   /**
-   * Every warning for putting `sub` on a job over `range` (warn, never block):
-   * the certificate (as of the job's first day) and double-booking.
+   * Every warning for putting `sub` on a job over `range`: the certificate (as
+   * of the job's first day; insurance already ended also stops the pick) and double-booking.
    */
   function subWarnings(sub, range, leads, excludeLeadId, todayYmd) {
     if (!sub) return [];
     const out = [];
     const on = (range && range.start) || todayYmd;
     const c = certStatus(sub, on);
-    if (c.state === 'expired') out.push('⚠ ' + c.label + (range ? ' — before this job starts' : '') + '. Get a current certificate before they work.');
+    if (insuranceEnded(sub, todayYmd)) out.push('⚠ ' + LAPSED);
+    else if (range && insuranceDates(sub).some((d) => d < range.end)) out.push('⚠ ' + ENDS_FIRST);
     else if (c.state === 'none') out.push('⚠ ' + c.label + ' — ask ' + sub.name + ' for one.');
     else if (c.state === 'soon') out.push(c.label + '.');
     const hits = subConflicts(leads, sub.id, range, excludeLeadId);
@@ -378,7 +408,7 @@
     const cert = sub ? certStatus(sub, (r && r.start) || todayYmd) : null;
     steps.push({ key: 'sub', label: 'Sub', done: !!sub,
       value: sub ? sub.name : (str(l.crew) ? str(l.crew) + ' (not on roster)' : 'Not picked'),
-      warn: cert && (cert.state === 'expired' || cert.state === 'none') ? '⚠ ' + cert.label : '' });
+      warn: insuranceEnded(sub, todayYmd) ? '⚠ Insurance ended' : cert && (cert.state === 'expired' || cert.state === 'none') ? '⚠ ' + cert.label : '' });
     steps.push({ key: 'start', label: 'Start', done: !!r,
       value: r ? W().formatWindow(l, todayYmd) : (W().mondayOf(str(l.scheduledWeek)) ? 'Week of ' + shortDate(W().mondayOf(str(l.scheduledWeek))) : 'No date'), warn: '' });
     return steps;
@@ -635,7 +665,7 @@
 
   const api = {
     COMMITTED, JOB_STAGES, TRADES, STORES, ORDER_STATUS, AFTER_CHECKLIST, STRIP_FIRST_HOUR, STRIP_LAST_HOUR,
-    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, subFieldsFor, subConflicts, subWarnings, crewMigration,
+    shortDate, longDate, jobRange, cleanSub, parseSubList, parseRates, rateLine, certStatus, LAPSED, ENDS_FIRST, insuranceEnded, insuranceStop, subFieldsFor, subConflicts, subWarnings, crewMigration,
     permitState, permitPatch, orderItemsFromList, hdSkusForLead, cleanOrder, deliveryWarning, summarizeOrders,
     stripSteps, jobSheet, addWorkingDays, rainPushPlan, showAfterChecklist, finalPhotosWarning,
     crewEmailFields, reminderText, tomorrowInstalls, needsWeek, busyStrip,
