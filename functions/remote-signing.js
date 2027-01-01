@@ -299,6 +299,23 @@ function closedLink(t) {
 function linkIsThisCustomers(t, ownerUid) {
   return t.ownerUid === ownerUid || (typeof t.mergedFromLeadId === 'string' && t.mergedFromLeadId !== '');
 }
+/**
+ * Whose customer a signed link is NOW, for the alert and the lead stamp that follow a signature.
+ *
+ * A link a customer merge moved onto another rep's customer keeps the first rep's uid as ownerUid (the files sit under it), so the
+ * bell, the timeline row and the cancel-by stamp (cancel-window.js stampLeadCancelBy writes only to the owner's lead) must not follow
+ * the token: the kept customer's owner is the one who is told. Only a link that carries the merge's stamp is re-pointed, and only when
+ * path-owner.js tokenAgreesWithLead believes it (the merge trail, same company); every other link keeps the token's own owner, as
+ * always, and so does a trail that cannot be read. Never throws: the token is already burned.
+ */
+async function signedCustomerOwner(db, info) {
+  try {
+    return await PO.keptCustomerOwner(db, info, info.leadId);
+  } catch (e) {
+    logger.warn('[submitSignature] could not resolve the kept customer\'s owner — the alert follows the link\'s own owner', { leadId: info.leadId, msg: e && e.message });
+    return info.ownerUid;
+  }
+}
 async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, linkSeq) {
   let n = 0;
   try {
@@ -1041,7 +1058,7 @@ exports.getSignDocument = onRequest(
     // portal / review link / deal room / here). Fire-and-forget; never throws.
     if (tok.leadId && !staffView) {
       pendingWrites.push(EVA.recordEstimateView(db, {
-        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'remote_sign',
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'remote_sign',
         customerName: tok.signerName || '', what: tok.docTypeName || 'the document',
       }).catch(() => {}));
     }
@@ -1324,7 +1341,7 @@ exports.submitSignature = onRequest(
             ...(DE.DELIVERY_CHANNELS.indexOf(t.deliveryChannel) !== -1 ? { deliveryChannel: t.deliveryChannel, mintedBy: t.mintedBy || null } : {}),
           }),
         });
-        return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, htmlPath: t.htmlPath, signerName: t.signerName || '',
+        return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, mergedFromLeadId: t.mergedFromLeadId, companyId: t.companyId, htmlPath: t.htmlPath, signerName: t.signerName || '',
           signerEmail: t.signerEmail || '', docTypeName: t.docTypeName || '',
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
@@ -1407,6 +1424,7 @@ exports.submitSignature = onRequest(
     // homeowner is not promised a recorded signature.
     const sha = (s) => require('crypto').createHash('sha256').update(s, 'utf8').digest('hex');
     const ids = { docId: info.docId, leadId: info.leadId, ownerUid: info.ownerUid };
+    const customerUid = await signedCustomerOwner(db, info);
     if (!recordSaved) logger.error('[submitSignature] signed copy NOT saved — document flagged signedSaveFailed', ids);
     const docRef = db.doc(`leads/${info.leadId}/documents/${info.docId}`);
     // Joe 2026-11-14: an unsaved signature does NOT mark the document signed.
@@ -1476,7 +1494,7 @@ exports.submitSignature = onRequest(
     const rowWrite = { mergeFields: Object.keys(rowPatch) };
     const who = info.signerName ? info.signerName + ' ' : 'A homeowner ';
     const note = {
-      userId: info.ownerUid,
+      userId: customerUid,
       type: 'remote_signature',
       leadId: info.leadId,
       title: recordSaved ? 'Document signed' : 'Signed copy NOT saved — action needed',
@@ -1519,7 +1537,7 @@ exports.submitSignature = onRequest(
           try { await tokRef.update({ docStampFailed: true, signatureEvidence: docPatch.signatureEvidence }); } catch (_) { /* the activity row below is the other channel */ }
           try {
             await db.collection(`leads/${info.leadId}/activity`).add({
-              userId: info.ownerUid, type: 'remote_signature_unstamped', label: 'Signed, document record incomplete',
+              userId: customerUid, type: 'remote_signature_unstamped', label: 'Signed, document record incomplete',
               message: note.message, docId: info.docId, createdAt: FieldValue.serverTimestamp(),
             });
           } catch (e) {
@@ -1551,7 +1569,7 @@ exports.submitSignature = onRequest(
         }
         try {
           await db.collection(`leads/${info.leadId}/activity`).add({
-            userId: info.ownerUid,
+            userId: customerUid,
             type: 'remote_signature_unsaved',
             label: 'Signed copy NOT saved',
             message: note.message,
@@ -1566,7 +1584,7 @@ exports.submitSignature = onRequest(
     // Joe 2026-11-14: with no stored signed copy the job does not advance and
     // no cancel-by date is stamped; the rep re-sends (createSignRequest allows
     // it for a signedSaveFailed document) and the good signing does both.
-    if (cancelBy && recordSaved) await CW.stampLeadCancelBy(db, info.leadId, cancelBy, logger, { ownerUid: info.ownerUid }, CW.staleLeadPatch(cxl, 'remote_sign'));
+    if (cancelBy && recordSaved) await CW.stampLeadCancelBy(db, info.leadId, cancelBy, logger, { ownerUid: customerUid }, CW.staleLeadPatch(cxl, 'remote_sign'));
     // Job spine (2026-10-03): a remotely signed CONTRACT moves the job, the
     // way an in-person signing already stamps it. Best-effort — the signature
     // is recorded; a failure here only leaves the card where it was.
@@ -1581,7 +1599,7 @@ exports.submitSignature = onRequest(
         note.message += CO.bellText(await CO.fileSignedChangeOrder(db, { leadId: info.leadId, docId: info.docId, html: recordHtml, atMs: signedAtNow.getTime() }, { logger }));
       }
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
-        await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
+        await supersedeContractTokens(db, info.leadId, customerUid, token, 'contract_signed');
         // ... and the open e-sign envelope of the estimate this contract was priced from.
         if (info.priceSnapshot) {
           await retireEnvelopesFor(db, { leadId: info.leadId, estimateId: info.priceSnapshot.estimateId, before: signedAtNow.getTime(), why: 'contract_signed', by: 'remote signing', reason: 'signed on document ' + info.docId, keepToken: token });
@@ -1624,7 +1642,7 @@ exports.submitSignature = onRequest(
         else logger.error('[submitSignature] save-failure rep alert failed', Object.assign({ msg: e.message }, ids));
       }
     }
-    try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: info.ownerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: customerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
 
     res.status(200).json(recordSaved ? { ok: true, ...after } : { ok: true, saved: false });
   }

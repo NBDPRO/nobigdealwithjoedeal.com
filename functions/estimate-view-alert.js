@@ -8,8 +8,8 @@
  * review" PDF link only bumped report_share_tokens/{t}.viewCount — three
  * separate signals, two of them silent, none of them on the lead in one field.
  *
- *   recordEstimateView(db, { leadId, ownerUid, source, customerName, what,
- *                            title, body }, deps)
+ *   recordEstimateView(db, { leadId, ownerUid, mergedFromLeadId, companyId, source,
+ *                            customerName, what, title, body }, deps)
  *
  * Called fire-and-forget from every path a homeowner opens what Jo sent. In
  * ONE transaction on leads/{leadId}:
@@ -28,6 +28,8 @@
  * plain object). Callers require it.
  */
 'use strict';
+
+const PO = require('./path-owner');
 
 const THROTTLE_MS = 6 * 3600 * 1000;
 const SOURCES = ['portal', 'review_link', 'deal_room', 'remote_sign', 'secure_link'];
@@ -84,6 +86,18 @@ function _deps(deps) {
 }
 
 /**
+ * Does the link that was opened agree with the lead about who owns it?
+ *
+ * Same uid: yes, as always. A link a customer merge moved to a customer another rep of the company
+ * owns keeps its first owner's uid (the files sit under it), so the caller also hands over the
+ * token's own mergedFromLeadId and companyId (every token is server-written: they are the merge's
+ * word). The rule itself, company stamp or merge trail, is path-owner.js tokenAgreesWithLead.
+ */
+async function ownerAgrees(db, a, leadId, lead) {
+  return PO.tokenAgreesWithLead(db, { ownerUid: a.ownerUid, mergedFromLeadId: a.mergedFromLeadId, companyId: a.companyId }, leadId, lead);
+}
+
+/**
  * @returns {Promise<{ stamped: boolean, alerted: boolean, reason?: string }>}
  */
 async function recordEstimateView(db, args, deps) {
@@ -102,7 +116,8 @@ async function recordEstimateView(db, args, deps) {
       if (lead.deleted === true || lead.isDeleted === true) return { stamped: false, reason: 'deleted' };
       // A caller that names the owner (from its token) must agree with the
       // lead — a re-created lead id under another tenant is not alerted.
-      if (a.ownerUid && lead.userId && a.ownerUid !== lead.userId) return { stamped: false, reason: 'owner_mismatch' };
+      // The alert goes to the lead's own owner, below, never to the token's.
+      if (a.ownerUid && lead.userId && !(await ownerAgrees(db, a, leadId, lead))) return { stamped: false, reason: 'owner_mismatch' };
       const patch = { lastViewedAt: FieldValue.serverTimestamp(), lastViewedVia: source };
       const alert = shouldAlert(lead, nowMs) && (a.alert !== false);
       if (alert) patch.lastViewAlertAt = FieldValue.serverTimestamp();

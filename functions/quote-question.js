@@ -169,7 +169,7 @@ async function submitQuoteQuestion(db, body, deps) {
     return { status: 500, body: { error: 'Could not send. Try again.' } };
   }
   if (!link.repeat) {
-    try { await require('./customer-action-push').pushCustomerAction(db, { kind: b.kind, leadId: link.leadId, ownerUid: link.tok.ownerUid }); } catch (_) { /* the bell row stands */ }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: b.kind, leadId: link.leadId, ownerUid: link.lead.userId || link.tok.ownerUid }); } catch (_) { /* the bell row stands */ }
   }
   return { status: 200, body: Object.assign({ ok: true, company: await companyName(db, link.tok), projectPage }, link.repeat ? { repeat: true } : {}) };
 }

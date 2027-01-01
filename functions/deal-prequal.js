@@ -16,6 +16,7 @@ const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const DV = require('./deal-view-logic');
 const JSL = require('./job-spine-logic');
 const PQ = require('./deal-prequal-logic');
+const PO = require('./path-owner');
 
 const TOKEN_RE = /^[A-Za-z0-9]{10,64}$/;
 const DONE_STATUSES = ['accepted', 'signed', 'scheduled'];
@@ -47,8 +48,10 @@ async function recordPrequalStarted(db, token, deps) {
     const roomSnap = await tx.get(roomRef);
     if (!roomSnap.exists) return { logged: false, moved: false, reason: 'no_deal' };
     const room = roomSnap.data() || {};
-    const leadId = tok.leadId || room.leadId || null;
     if (!PQ.shouldLog(room.prequalStartedAtMs, nowMs)) return { logged: false, moved: false, reason: 'recent' };
+    // After a customer merge the tap is the kept customer's (path-owner.js keptDealTarget: proven, or the link's own lead as always).
+    const kept = await PO.keptDealTarget(db, tok, room);
+    const leadId = (kept && kept.leadId) || tok.leadId || room.leadId || null;
     let lead = null, leadRef = null;
     if (leadId && /^[A-Za-z0-9_-]{1,128}$/.test(String(leadId))) {
       leadRef = db.doc('leads/' + leadId);
@@ -56,8 +59,10 @@ async function recordPrequalStarted(db, token, deps) {
       lead = ls.exists ? (ls.data() || {}) : null;
     }
     // A lead in another tenant than the token's is not this deal's lead.
-    const tenant = tok.companyId || tok.ownerUid || null;
+    const tenant = (kept && kept.companyId) || tok.companyId || tok.ownerUid || null;
     if (lead && tenant && lead.companyId && lead.companyId !== tenant && lead.userId !== tenant) lead = null;
+    // A link a merge moved and that did not prove its customer: the lead id may have been created again by somebody else.
+    if (lead && !kept && tok.mergedFromLeadId && !PO.tokenOwnerMatchesLead(tok, lead)) lead = null;
     tx.update(roomRef, { prequalStartedAtMs: nowMs, prequalStartedCount: FV.increment(1) });
     if (!lead) return { logged: false, moved: false, reason: 'no_lead' };
     const plan = DONE_STATUSES.includes(room.status) ? { move: false, reason: 'deal_done' } : PQ.planPrequalMove(lead);

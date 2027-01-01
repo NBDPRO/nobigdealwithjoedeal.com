@@ -47,6 +47,7 @@ const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
 const ThursdayGate = require('./thursday-video-gate');
 const EVA = require('./estimate-view-alert');
+const PO = require('./path-owner');
 const VK = require('./viewer-kind');
 const DP = require('./deal-packet-logic');
 const { reencodePhoto } = require('./photo-reencode');
@@ -348,12 +349,19 @@ async function mintDealLink(db, o) {
   // rows for (deal-accepted-tier.js offerableTierPrices); any other package
   // is snapshotted at 0, which submitDealAcceptance refuses as unpriced.
   // The estimate is the one the acceptance will land on — the deal's, else
-  // the lead's primary (deal-accepted-tier.js applyAcceptedTier) — and only
-  // the deal owner's. A read failure leaves the prices as they are: the
+  // the lead's primary (deal-accepted-tier.js applyAcceptedTier; after a
+  // merge, the first customer's: dealFirstEstimateId) — and only the deal
+  // owner's. A read failure leaves the prices as they are: the
   // acceptance re-checks inside its transaction (tierOffered).
+  const leadCompany = String((leadDocData && (leadDocData.companyId || leadDocData.userId)) || '');
+  const mergeStamp = await PO.dealLinkStamp(db, deal, leadId, leadCompany);
   {
     const okEst = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
-    const offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+    let offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+    if (!okEst(deal.estimateId) && mergeStamp.mergedFromLeadId) {
+      try { offerEstId = await dealFirstEstimateId(db, (ref) => ref.get(), Object.assign({ leadId }, mergeStamp), leadCompany); }
+      catch (e) { offerEstId = null; logger.warn('[createDealAcceptToken] first customer read failed', { msg: e && e.message }); }
+    }
     let offered = null;
     if (offerEstId) {
       try {
@@ -511,6 +519,7 @@ async function mintDealLink(db, o) {
     ownerUid: deal.userId,
     companyId: ownerCompanyId,
     leadId,
+    ...mergeStamp,
     customerName: String(deal.customerName || '').slice(0, 120),
     htmlPath,
     pageSha256, pageArchivePath, pageArchiveReason,
@@ -603,7 +612,7 @@ exports.getDealRoom = onRequest(
       signedRefusal = await dealRefusal(db, (ref) => ref.get(), tok, dealRoomSnap.data() || {});
     } catch (e) { logger.warn('[getDealRoom] signed check failed', { msg: e && e.message }); }
     if (signedRefusal) {
-      const portalUrl = await portalUrlForLead(db, tok);
+      const portalUrl = await portalUrlForLead(db, tok, dealRoomSnap.data() || {});
       if (signedRefusal.code === 'not_shared') { errPage(signedRefusal.status, signedRefusal.message, portalUrl, 'Open your project page'); return; }
       errPage(signedRefusal.status, signedRefusal.message + (portalUrl
         ? ' Your project page has your paperwork, your payments and what is due.'
@@ -837,7 +846,8 @@ exports.submitDealAcceptance = onRequest(
         // recorded tier / price / signature (see DONE_STATUSES). Inside the
         // transaction, so two links submitted at once can't both win.
         if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) throw alreadyDone(ALREADY_ACCEPTED_MSG);
-        await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
+        const estLeadId = await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
+        const after = await afterMerge(db, tx, t, dealRoomSnap.data() || {}, estLeadId);
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
         // $0 acceptance (a tier the rep didn't price, or a link minted before
@@ -849,16 +859,16 @@ exports.submitDealAcceptance = onRequest(
         // R6-2-3, Jo 2026-10-07): a line-item estimate takes only its own tier
         // and the tiers it stored rows for — whatever the page offered (a link
         // minted before this rule, or a hand-made deal's typed prices).
-        const offerEst = await acceptanceEstimate(db, tx, t, dealRoomSnap.data() || {});
+        const offerEst = await acceptanceEstimate(db, tx, t, dealRoomSnap.data() || {}, after.company);
         if (offerEst && !require('./deal-accepted-tier').tierOffered(offerEst, tier)) {
           const e = new Error('not_offered'); e._http = 400;
           e._msg = 'That package isn’t available on this estimate. Choose the package your estimate shows, or ask your rep for an updated page.';
           throw e;
         }
         // Add-ons are priced again here, from the estimate as it stands now.
-        const chosen = hasPicks ? await checkPicks(db, tx, t, dealRoomSnap.data() || {}, { picks, tier, price, est: offerEst }) : null;
+        const chosen = hasPicks ? await checkPicks(db, tx, t, dealRoomSnap.data() || {}, { picks, tier, price, est: offerEst, leadId: after.leadId, ownerUid: after.info.ownerUid || t.ownerUid }) : null;
         // A STALE price is refused (review R6-2-5) — staleDealPrice below.
-        const accepted = await staleDealPrice(db, tx, t, dealRoomSnap.data() || {}, tier, price, confirmPrice);
+        const accepted = await staleDealPrice(db, tx, t, dealRoomSnap.data() || {}, tier, price, confirmPrice, after.leadId);
         const acceptedPrice = chosen && chosen.addOns.length ? chosen.price : accepted.price;
         if (accepted.changedFrom != null) evidence.priceChangedFrom = accepted.changedFrom;
         // The page digest comes from the token (finding 5): what the homeowner was last served, else
@@ -895,6 +905,7 @@ exports.submitDealAcceptance = onRequest(
           acceptedAt: FieldValue.serverTimestamp(),
           acceptedVia: 'remote',
           acceptedEvidence: evidence,
+          ...after.room,
           ...extras,
         });
         const okEst = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null);
@@ -903,6 +914,7 @@ exports.submitDealAcceptance = onRequest(
           dealId: t.dealId, ownerUid: t.ownerUid, companyId: t.companyId || null, leadId: t.leadId || null,
           customerName: t.customerName || '', price: acceptedPrice, htmlPath: t.htmlPath || null,
           clauseRefs: t.clauseSetV1 && Array.isArray(t.clauseSetV1.refs) ? t.clauseSetV1.refs : null,
+          ...after.info,
           linkExpiry: { expiresAt: t.expiresAt || null, timeZone: t.timeZone || null },
           ...(chosen ? { addOns: chosen.addOns, color: chosen.color, colorLine: chosen.colorLine } : {}),
         };
@@ -987,6 +999,8 @@ exports.submitDealAcceptance = onRequest(
       // On another package they wait with it for the rep's "Use it" (recorded-differs).
       if (applied !== 'addons-applied' && applied !== 'recorded-differs') await tellAddOnsNotApplied(db, info);
     }
+    // After a merge whose customer or rep could not be proven, the package reached no estimate: its old price must not be locked as signed.
+    if (info.merged === true && ['not-owner', 'lead-deleted', 'no-lead', 'error'].includes(applied)) info.packageNotPlaced = true;
 
     // Job spine (2026-10-03): the homeowner accepted and signed → the job
     // moves to Contract Signed (Service Approved on a repair), forward only.
@@ -998,7 +1012,7 @@ exports.submitDealAcceptance = onRequest(
     try {
       await require('./esign-io').retireOtherOffers(db, { leadId: info.leadId, estimateId: info.estimateId, before: baseEvidence.at, why: 'contract_signed', by: 'deal room acceptance', reason: 'accepted on deal ' + info.dealId });
     } catch (e) { logger.warn('[submitDealAcceptance] retire older contract links failed', { msg: e && e.message }); }
-    await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.ownerUid, by: 'deal room acceptance' });
+    await SWK.closeReplaced(db, { leadId: info.leadId, ownerUid: info.estimateOwnerUid || info.ownerUid, by: 'deal room acceptance' }); // after a merge between two reps, both reps' papers
 
     logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
@@ -1036,12 +1050,12 @@ async function checkPicks(db, tx, t, room, o) {
   const c = { choicesV1: t.choicesV1, picks: o.picks, tier: o.tier, price: o.price, deal: room };
   if (o.picks.ids.length) {
     const DAT = require('./deal-accepted-tier');
-    const ls = okId(t.leadId) ? await tx.get(db.doc(`leads/${t.leadId}`)) : null;
+    const ls = okId(o.leadId) ? await tx.get(db.doc(`leads/${o.leadId}`)) : null;
     c.lead = ls && ls.exists ? (ls.data() || {}) : null;
     // The acceptance is written to the deal room's estimate: it must still be
     // the one this link was issued for.
     c.est = room.estimateId === t.estimateId ? o.est : null;
-    Object.assign(c, { leadId: t.leadId, estimateId: t.estimateId, ownerUid: t.ownerUid });
+    Object.assign(c, { leadId: o.leadId, estimateId: t.estimateId, ownerUid: o.ownerUid, estimateOwnerUid: t.ownerUid });   // o: the kept customer after a merge
     c.fingerprintMoved = !c.est || !t.estimateFingerprint || require('./customer-estimate-rows').pricedFingerprint(c.est) !== t.estimateFingerprint;
     if (c.est) c.depositConfig = await DAT.tenantDepositConfig(db, tx, c.lead, c.est);
   }
@@ -1085,33 +1099,51 @@ async function tellAddOnsNotApplied(db, info) {
 /**
  * The deal's estimate (the token's estimateId, else the deal room's), read
  * with `get` (plain or transactional), and portal-after-signing.js
- * dealLinkRefusal on it. Another tenant's estimate, or none, never refuses.
+ * dealLinkRefusal on it. Another tenant's estimate, or none, never refuses;
+ * nor does one on an unrelated customer. An estimate and a link a customer merge
+ * put on two records are still one customer's (2026-12-25: the merge moved the
+ * estimate, not the link, and a signed estimate took a second signature). That
+ * check throws when it cannot be read: nothing is signed on a guess.
+ * `seen.estimateLeadId` (when given) is told which customer that estimate names, for afterMerge: it was read here anyway.
  * → { status, code, message } | null
  */
-async function alreadySignedRefusal(db, get, t, room) {
+async function alreadySignedRefusal(db, get, t, room, seen) {
   const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
   const estId = okId(t && t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null);
   if (!estId) return null;
   const es = await get(db.doc(`estimates/${estId}`));
   const est = es && es.exists ? (es.data() || {}) : null;
   if (!est || est.userId !== t.ownerUid) return null;
-  if (t.leadId && est.leadId && est.leadId !== t.leadId) return null;
-  return PAS.dealLinkRefusal({ estimate: est });
+  if (seen && est.deleted !== true) seen.estimateLeadId = est.leadId;
+  const refusal = PAS.dealLinkRefusal({ estimate: est });
+  if (refusal && t.leadId && est.leadId && est.leadId !== t.leadId
+    && !(await PO.dealLinkSameCustomer(db, t, est.leadId, est.companyId))) return null;
+  return refusal;
 }
 
-/** The same, then the customer's OTHER signatures: the same work signed on another estimate, or an estimate no longer shared. */
-async function dealRefusal(db, get, t, room) {
-  return (await alreadySignedRefusal(db, get, t, room)) || SWK.refusal(db, get, SWK.offerOf.deal(t, room));
+/**
+ * The same, then the customer's OTHER signatures: the same work signed on another estimate, or an estimate no longer shared.
+ * Asked of the customer this acceptance lands on: a link an earlier merge left on the duplicate signs for the KEPT customer
+ * (path-owner.js keptDealTarget), and the duplicate it still names has nothing signed on it.
+ */
+async function dealRefusal(db, get, t, room, seen) {
+  const own = seen || {};
+  const same = await alreadySignedRefusal(db, get, t, room, own);
+  if (same) return same;
+  const kept = await PO.keptDealTarget(db, t, room, own.estimateLeadId);
+  return SWK.refusal(db, get, Object.assign(SWK.offerOf.deal(t, room), kept ? { leadId: kept.leadId } : {}));
 }
 
 /**
  * Inside submitDealAcceptance's transaction: the job was signed by another
  * path (e-sign, a sibling deal room) after this page loaded — the race the
  * getDealRoom check cannot close. Throws the 410 { code: 'already_signed' }.
+ * → the customer the deal's estimate names (for afterMerge), or undefined.
  */
 async function refuseIfSigned(db, tx, t, room) {
-  const r = await dealRefusal(db, (ref) => tx.get(ref), t, room);
-  if (!r) return;
+  const seen = {};
+  const r = await dealRefusal(db, (ref) => tx.get(ref), t, room, seen);
+  if (!r) return seen.estimateLeadId;
   const e = new Error('signed'); e._http = r.status;
   e._msg = r.message + (r.code === 'not_shared' ? '' : ' Your rep can send you a link to your project page.');
   e._json = { error: e._msg, code: r.code };
@@ -1119,17 +1151,20 @@ async function refuseIfSigned(db, tx, t, room) {
 }
 
 /** The homeowner's existing portal link for this deal's lead, or null (never minted here). */
-async function portalUrlForLead(db, tok) {
+async function portalUrlForLead(db, tok, room) {
   if (!tok || typeof tok.leadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(tok.leadId)) return null;
   try {
-    const qs = await db.collection('portal_tokens').where('leadId', '==', tok.leadId).limit(PAS.TOKEN_READ_LIMIT).get();
+    // After a merge: the kept customer's links, first the ones this link's own rep made (the merge moved them too), then his rep's.
+    const kept = await PO.keptDealTarget(db, tok, room);
+    const leadId = kept ? kept.leadId : tok.leadId;
+    const qs = await db.collection('portal_tokens').where('leadId', '==', leadId).limit(PAS.TOKEN_READ_LIMIT).get();
     const rows = qs.docs.map((d) => {
       const x = d.data() || {};
       return { id: d.id, leadId: x.leadId, ownerUid: x.ownerUid, purpose: x.purpose,
         expiresAtMs: x.expiresAt && x.expiresAt.toMillis ? x.expiresAt.toMillis() : 0,
         uses: x.uses, maxUses: x.maxUses };
     });
-    return PAS.portalUrlFor(rows, tok.leadId, tok.ownerUid, Date.now());
+    return PAS.portalUrlFor(rows, leadId, tok.ownerUid, Date.now()) || (kept ? PAS.portalUrlFor(rows, leadId, kept.ownerUid, Date.now()) : null);
   } catch (e) {
     logger.warn('[getDealRoom] portal link lookup failed', { msg: e && e.message });
     return null;
@@ -1155,22 +1190,67 @@ async function portalUrlForLead(db, tok) {
  * acceptance will land on — the token's / deal's estimate, else the lead's
  * primary (deal-accepted-tier.js applyAcceptedTier picks the same one) — when
  * it is the deal owner's; else null (nothing to check the package against).
+ * On a link a merge moved, "the lead" is the customer the link was made for:
+ * the kept customer's own primary estimate is another job.
  */
-async function acceptanceEstimate(db, tx, t, room) {
+async function acceptanceEstimate(db, tx, t, room, mergedCompany) {
+  const hit = await acceptanceEstimateRow(db, tx, t, room, mergedCompany);
+  return hit ? hit.est : null;
+}
+
+/**
+ * The primary estimate of the customer a link was made for, by `get` (plain or transactional), or null. `mergedCompany` (after a merge
+ * only) is the company whose trail is asked when that customer has none to give: a duplicate that has left Trash. Used by the mint, to
+ * decide what is offered, and by the acceptance, to decide what it lands on: one answer for both.
+ */
+async function dealFirstEstimateId(db, get, t, mergedCompany) {
   const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
-  let estId = okId(t.estimateId) ? t.estimateId : (okId(room.estimateId) ? room.estimateId : null);
-  if (!estId && okId(t.leadId)) {
-    const ls = await tx.get(db.doc(`leads/${t.leadId}`));
-    const pid = ls.exists ? (ls.data() || {}).primaryEstimateId : null;
-    if (okId(pid)) estId = pid;
-  }
+  const leadId = PO.dealLinkFirstLead(t);
+  if (!okId(leadId)) return null;
+  const ls = await get(db.doc(`leads/${leadId}`));
+  const pid = ls.exists ? (ls.data() || {}).primaryEstimateId : null;
+  if (okId(pid)) return pid;
+  return !ls.exists && mergedCompany ? PO.mergedPrimaryEstimate(db, leadId, mergedCompany) : null;
+}
+
+async function acceptanceEstimateRow(db, tx, t, room, mergedCompany) {
+  const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+  const estId = okId(t.estimateId) ? t.estimateId : (okId(room.estimateId) ? room.estimateId
+    : await dealFirstEstimateId(db, (ref) => tx.get(ref), t, mergedCompany));
   if (!estId) return null;
   const es = await tx.get(db.doc(`estimates/${estId}`));
   const est = es.exists ? (es.data() || {}) : null;
-  return (est && est.deleted !== true && est.userId === t.ownerUid) ? est : null;
+  return (est && est.deleted !== true && est.userId === t.ownerUid) ? { id: estId, est } : null;
 }
 
-async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
+/**
+ * What a customer merge changes about this acceptance (reads only; nothing, and no read, for a customer nobody merged):
+ *   leadId  whose deposit rules the current price is quoted by: the kept customer (path-owner.js keptDealTarget), or the link's own
+ *   info    laid over the acceptance's info: the kept customer, his rep and company when proven, so the bell, the dates, the package and
+ *           the stage are his. estimateOwnerUid stays the link's own rep: the estimate is still that rep's row
+ *   room    also written on the deal room, so everything that reads it afterwards (the package, the signed price, the deposit draft) finds
+ *           the right customer and estimate: the kept customer when the merge left the room on the duplicate (a room with no company; a
+ *           room the rep has since put on somebody else is his to place and stays there),
+ *           and the estimate this acceptance was checked against when the room names none (or that there is none: the kept customer's
+ *           own primary estimate is another job, and must not be locked as signed or billed a deposit for this one)
+ */
+async function afterMerge(db, tx, t, room, estLeadId) {
+  const kept = await PO.keptDealTarget(db, t, room, estLeadId);
+  if (!kept && !t.mergedFromLeadId) return { leadId: t.leadId, info: {}, room: {} };
+  const company = (kept || t).companyId || null;
+  const out = {};
+  if (kept && room.leadId !== kept.leadId && (!room.leadId || [t.leadId].concat(PO.claimsOf(t, t.leadId)).includes(room.leadId))) {
+    out.leadId = kept.leadId;
+    if (room.leadId) out.mergedFromLeadId = room.leadId;
+  }
+  if (!room.estimateId) {
+    const hit = await acceptanceEstimateRow(db, tx, t, room, company);
+    if (hit) out.estimateId = hit.id; else out.noEstimateAfterMerge = true;
+  }
+  return { leadId: (kept || t).leadId, company, info: Object.assign({ merged: true, estimateOwnerUid: t.ownerUid }, kept || {}), room: out };
+}
+
+async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice, leadId) {
   const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
   const estId = okId(t.estimateId) ? t.estimateId : (okId(room.estimateId) ? room.estimateId : null);
   if (!estId) return { ok: true, price };
@@ -1185,7 +1265,7 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
   let depositDue = null, depositBeforeWork = false;
   if (accepted.tierPrice != null) {
     let lead = null;
-    if (okId(t.leadId)) { const ls = await tx.get(db.doc(`leads/${t.leadId}`)); lead = ls.exists ? (ls.data() || {}) : null; }
+    if (okId(leadId)) { const ls = await tx.get(db.doc(`leads/${leadId}`)); lead = ls.exists ? (ls.data() || {}) : null; }
     try {
       const DAT = require('./deal-accepted-tier');
       const depositConfig = await DAT.tenantDepositConfig(db, tx, lead, est);
@@ -1354,8 +1434,12 @@ async function recordDealCancelWindow(db, info, when) {
 // ═══════════════════════════════════════════════════════════════
 async function notifyDealView(db, tok, room) {
   const now = Date.now();
-  const ownerUid = tok.ownerUid || room.userId;
-  const leadId = tok.leadId || room.leadId || null;
+  let ownerUid = tok.ownerUid || room.userId;
+  let leadId = tok.leadId || room.leadId || null;
+  // After a customer merge the alert is the kept customer's, for his rep, whether the merge moved this link or an older one left it naming
+  // the duplicate (Joe, 2026-12-25; path-owner.js keptDealTarget has the proof). Anything unproven keeps what it always did.
+  const kept = await PO.keptDealTarget(db, tok, room);
+  if (kept) { leadId = kept.leadId; ownerUid = kept.ownerUid; }
   // Claim the heads-up first so two near-simultaneous opens send one.
   const ref = db.doc(`deal_rooms/${tok.dealId}`);
   const claimed = (ownerUid && DV.shouldNotifyView(room, now)) ? await db.runTransaction(async (tx) => {

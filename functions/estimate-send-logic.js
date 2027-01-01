@@ -86,8 +86,16 @@ function _safeSegments(path) {
  * Classify a path for a lead. Returns { ok: true, kind } or { ok: false, reason }.
  * kind: 'render' (needs the renderedBy provenance check by the caller),
  * 'upload' or 'filed'.
+ *
+ * `opts.claimedFolder` is for the ONE caller that tries the lead a customer merge moved
+ * a file away from (estimate-send.js resolveReviewPdf, only once the server's merge trail
+ * has agreed that lead was merged into this one). That lead's upload sits in the folder of
+ * whichever rep dropped it, so the docs/<uid>/ segment cannot be compared with this lead's
+ * owner here; an upload result carries `folderUid` and the caller must put it through
+ * path-owner.js pathUidInTenant (the uid has to be somebody in the lead's own company).
+ * Everything else about the path is judged exactly as for the lead's own id.
  */
-function classifyLeadPdfPath(path, leadId, lead) {
+function classifyLeadPdfPath(path, leadId, lead, opts) {
   const p = _str(path).trim();
   if (!p) return { ok: false, reason: 'no_path' };
   if (!ID_RE.test(_str(leadId))) return { ok: false, reason: 'bad_lead' };
@@ -100,11 +108,13 @@ function classifyLeadPdfPath(path, leadId, lead) {
     return RENDER_PATH_RE.test(p) ? { ok: true, kind: 'render' } : { ok: false, reason: 'bad_path' };
   }
   if (segs[0] === 'docs' && segs.length === 3) {
-    if (!owner || segs[1] !== owner) return { ok: false, reason: 'not_owner_prefix' };
+    if (opts && opts.claimedFolder === true) {
+      if (!ID_RE.test(segs[1])) return { ok: false, reason: 'bad_path' };
+    } else if (!owner || segs[1] !== owner) return { ok: false, reason: 'not_owner_prefix' };
     if (segs[2].indexOf(leadId + '_') !== 0 || segs[2].length <= leadId.length + 1) {
       return { ok: false, reason: 'not_this_lead' };
     }
-    return { ok: true, kind: 'upload' };
+    return { ok: true, kind: 'upload', folderUid: segs[1] };
   }
   if (segs[0] === 'documents' && segs.length === 4) {
     if (!ID_RE.test(segs[1])) return { ok: false, reason: 'bad_path' };

@@ -148,7 +148,8 @@ function estimateAtTier(est, tier) {
 
 /**
  * Why add-ons can't go on this deal at all → a reason key, or null.
- *   o = { est, lead, deal, leadId, estimateId, ownerUid }
+ *   o = { est, lead, deal, leadId, estimateId, ownerUid, estimateOwnerUid? }
+ *   estimateOwnerUid: after a customer merge the estimate stays the link's rep's while the customer is another's
  */
 function addOnsBlocked(o) {
   const est = o && o.est;
@@ -156,7 +157,7 @@ function addOnsBlocked(o) {
   if (!est || est.deleted === true) return 'no_estimate';
   // The same test applyAcceptedTier makes before it writes the estimate: an
   // add-on that could not reach the estimate is never offered.
-  if (!lead || lead.deleted === true || !o.ownerUid || lead.userId !== o.ownerUid || est.userId !== o.ownerUid
+  if (!lead || lead.deleted === true || !o.ownerUid || lead.userId !== o.ownerUid || est.userId !== (o.estimateOwnerUid || o.ownerUid)
     || !(est.leadId === o.leadId || (lead.primaryEstimateId && lead.primaryEstimateId === o.estimateId))) return 'not_on_customer';
   if (isInsurance(est, lead, o.deal)) return 'insurance';
   if (!isPerSq(est) && est.prices != null && typeof est.prices === 'object') return 'per_sq';

@@ -118,12 +118,21 @@ async function photoIsOurs(db, p, tok, lead, tenant, team) {
   return known.get(p.userId);
 }
 
+/**
+ * Is a photo the customer sent in this customer's own upload folder, homeowner-uploads/<uid>/<lead>/<file>?
+ * A merge of two customers moves the record and leaves the file (path-owner.js), so the folder may also be that of a
+ * customer the server's merge trail says went into this one. The uid is the photo's rep, this link's, or somebody in the company.
+ */
+async function uploadIsOurs(db, p, tok, lead) {
+  const s = plain(p.path) ? p.path.split('/') : [];
+  if (s.length !== 4 || s[0] !== 'homeowner-uploads' || !okId(s[1]) || !okId(s[2])) return false;
+  if (s[1] !== p.userId && s[1] !== tok.ownerUid && !(await PO.pathUidInTenant(db, s[1], lead))) return false;
+  return s[2] === tok.leadId || PO.mergedInto(db, s[2], tok.leadId, PO.tenantOf(lead));
+}
+
 /** The object a photo record names, when it may be believed. */
-async function photoPath(bucket, p, leadId) {
-  if (p.source === 'homeowner') {
-    const own = `homeowner-uploads/${p.userId}/${leadId}/`;
-    return plain(p.path) && okId(p.userId) && p.path.startsWith(own) ? p.path : '';
-  }
+async function photoPath(db, bucket, p, tok, lead) {
+  if (p.source === 'homeowner') return await uploadIsOurs(db, p, tok, lead) ? p.path : '';
   const stored = DP.storagePathFromPhoto(p);
   if (plain(stored) && okId(p.userId) && stored.startsWith(`photos/${p.userId}/`)) return stored;
   const link = fromDownloadUrl(p.url, bucket.name);
@@ -174,7 +183,7 @@ async function resolve(db, bucket, tok, lead, kind, id, n, part) {
     const p = await read(`photos/${id}`);
     if (!p || p.leadId !== tok.leadId || p.sharedWithHomeowner !== true || p.deleted === true) return null;
     if (!(await photoIsOurs(db, p, tok, lead, tenant))) return null;
-    const path = await photoPath(bucket, p, tok.leadId);
+    const path = await photoPath(db, bucket, p, tok, lead);
     return path ? { photo: path } : null;
   }
 
@@ -182,7 +191,7 @@ async function resolve(db, bucket, tok, lead, kind, id, n, part) {
     const e = await read(`estimates/${id}`);
     if (!e || e.leadId !== tok.leadId || e.deleted === true || !recordInPortalTenant(e, ['userId'], tenant) || !isShared(e)) return null;
     const p = await sharedPick(db, Array.isArray(e.photos) ? e.photos[n] : null, tok, lead, tenant);
-    const path = p ? await photoPath(bucket, p, tok.leadId) : '';
+    const path = p ? await photoPath(db, bucket, p, tok, lead) : '';
     return path ? { photo: path } : null;
   }
 

@@ -61,6 +61,9 @@ async function draftDepositAfterSign(db, args, deps) {
     ? String(meta.dealId || (sourceId.startsWith('deal_') ? sourceId.slice(5) : '') || '')
     : '';
   const nowMs = now();
+  // A deal accepted after a customer merge (job-spine.js spineAfterDealAccept), as signed-price.js reads it.
+  const estimateOwnerUid = typeof meta.estimateOwnerUid === 'string' ? meta.estimateOwnerUid : '';
+  if (meta.packageNotPlaced === true) return { created: false, reason: 'acceptance_not_applied' };
 
   try {
     const leadRef = db.collection('leads').doc(leadId);
@@ -73,7 +76,7 @@ async function draftDepositAfterSign(db, args, deps) {
       if (dealId && /^[A-Za-z0-9_-]{1,128}$/.test(dealId)) {
         const ds = await tx.get(db.collection('deal_rooms').doc(dealId));
         deal = ds.exists ? (ds.data() || {}) : null;
-        if (deal && deal.leadId && deal.leadId !== leadId) deal = null;
+        if (meta.merged !== true && deal && deal.leadId && deal.leadId !== leadId) deal = null;
       }
 
       const { estimateId } = D.estimateIdFor(lead, deal);
@@ -98,7 +101,7 @@ async function draftDepositAfterSign(db, args, deps) {
         const cs = await tx.get(leadRef.collection('documents').doc(docId));
         typedDeposit = (cs.exists && (cs.data() || {}).typedDeposit) || null;
       }
-      const ctx = { leadId, event, sourceId, lead, deal, est, estimateId, nowMs, depositConfig, typedDeposit };
+      const ctx = { leadId, event, sourceId, lead, deal, est, estimateId, nowMs, depositConfig, typedDeposit, estimateOwnerUid };
       // Decide once without the invoice read: a skip (no estimate, cash under
       // $2k, KY hold…) needs no query.
       let decision = D.decideDepositDraft(ctx);

@@ -124,7 +124,29 @@ const at = (s) => `/portal-file/${TOK}/${s}`;
   }
   ok('404: a made-up link', (await get('/portal-file/NOTAREALTOKEN00000/photo/p1/f')).statusCode === 404);
 
-  console.log('\n4b. a walkthrough video (flag jobClips)');
+  console.log('\n4b. a photo the customer sent themselves, before and after two customers are merged');
+  // The merge re-points the record and leaves the file in the duplicate's folder (path-owner.js).
+  const sent = (o) => Object.assign({ sharedWithHomeowner: true, source: 'homeowner', path: `homeowner-uploads/${REP}/${LEAD}/9.jpg` }, own, o);
+  const trail = (dupId, keepId, companyId) => ({ dupId, keepId, companyId: companyId || CO });
+  const home = async (photo, more) => {
+    world(Object.assign({ 'photos/h': photo }, more || {}));
+    for (const o of [`${REP}/${LEAD}`, `${REP}/dup-1`, `${REP}/dup-0`, `rep2/dup-1`, `rep2/${LEAD}`, 'rival/dup-1']) put(`homeowner-uploads/${o}/9.jpg`, 'RAW-GPS', 'image/jpeg');
+    const x = await get(at('photo/h/f')); return [x.statusCode, x.statusCode === 200 ? text(x) : ''].join(' ').trim();
+  };
+  const T1 = { 'customer_merges/m1': trail('dup-1', LEAD) }, TEAM = { 'users/rep2': { companyId: CO }, 'users/rival': { companyId: 'co2' } };
+  const from = (p) => ({ path: `homeowner-uploads/${p}/9.jpg`, mergedFromLeadId: 'dup-1' });
+  ok('control: their own folder opens, re-encoded', await home(sent()) === '200 CLEAN1600', await home(sent()));
+  ok('sent to the merged-away customer: still opens', await home(sent(from(REP + '/dup-1')), T1) === '200 CLEAN1600');
+  ok('through two merges', await home(sent(from(REP + '/dup-0')), Object.assign({ 'customer_merges/m0': trail('dup-0', 'dup-1') }, T1)) === '200 CLEAN1600');
+  ok('the other customer was another rep’s', await home(sent(Object.assign(from('rep2/dup-1'), { userId: 'rep2' })), Object.assign({}, T1, TEAM)) === '200 CLEAN1600');
+  ok('sent after the merge on the old rep’s link: filed under the kept rep, stored under the link’s', await home(sent({ path: `homeowner-uploads/rep2/${LEAD}/9.jpg` }), TEAM) === '200 CLEAN1600');
+  ok('404: the record says merged, the server’s trail does not', await home(sent(from(REP + '/dup-1'))) === '404');
+  ok('404: merged into someone else', await home(sent(from(REP + '/dup-1')), { 'customer_merges/m1': trail('dup-1', 'lead-9') }) === '404');
+  ok('404: merged in another company', await home(sent(from(REP + '/dup-1')), { 'customer_merges/m1': trail('dup-1', LEAD, 'co2') }) === '404');
+  ok('404: the folder of somebody in another company', await home(sent(from('rival/dup-1')), Object.assign({}, T1, TEAM)) === '404');
+  ok('404: a folder nobody can vouch for', await home(sent(from('rep2/dup-1')), T1) === '404');
+
+  console.log('\n4c. a walkthrough video (flag jobClips)');
   const CLIP = 'AbCdEfGhJkLmNpQrStUv', DIR = `photos/${REP}/${LEAD}/clips/${CLIP}/`;
   const clip = (more) => Object.assign({ status: 'ready', customerVisible: true, companyId: CO, userId: REP, sharedBy: REP, durationSec: 60, createdAtMs: 1, uploadPath: DIR + 'original', playPath: DIR + 'play.mp4', customer: { videoPath: DIR + 'customer-1.mp4', posterPath: DIR + 'customer-1.jpg' } }, more || {});
   const film = (more, flag) => {
@@ -140,6 +162,12 @@ const at = (s) => `/portal-file/${TOK}/${s}`;
   ok('the video: sent on to the customer\u2019s own silent copy, and the reply is not kept', r.statusCode === 302 && r.headers.location.endsWith('/' + DIR + 'customer-1.mp4') && r.headers['cache-control'] === 'no-store' && r.headers['referrer-policy'] === 'no-referrer', r.headers);
   r = await get(P);
   ok('its picture, as a clean photo', r.statusCode === 200 && /^CLEAN/.test(text(r)), [r.statusCode, text(r)]);
+  // A merge copies the record onto the kept customer and leaves the files where they were.
+  const OLD = `photos/rep2/dup-1/clips/${CLIP}/`;
+  film({ uploadPath: OLD + 'original', playPath: OLD + 'play.mp4', customer: { videoPath: OLD + 'customer-1.mp4', posterPath: OLD + 'customer-1.jpg' } });
+  put(OLD + 'customer-1.jpg', 'RAW-GPS', 'image/jpeg');
+  r = await get(V);
+  ok('one a merge brought over from another rep\u2019s customer still opens, with its picture', r.statusCode === 302 && r.headers.location.endsWith('/' + OLD + 'customer-1.mp4') && (await get(P)).statusCode === 200, [r.statusCode, r.headers]);
   const shut = async (what, more, then, flag) => { film(more, flag); if (then) then(); const c = [(await get(V)).statusCode, (await get(P)).statusCode].join(); ok('404: ' + what, c === '404,404', c); };
   await shut('a video taken back', { customerVisible: false });
   await shut('one in the Trash', { deletedAtMs: 5 });

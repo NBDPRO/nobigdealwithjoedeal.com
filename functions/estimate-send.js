@@ -118,14 +118,24 @@ async function resolveReviewPdf(db, { uid, isAdmin, lead, leadId, documentId }, 
   // customer it came from. That owner counts only when the server's merge
   // trail says it was merged into this lead (path-owner.js); the token minted
   // below then records it (pathLeadId) so the homeowner's link serves it.
+  // An upload (docs/<uid>/<lead>_*) is in the folder of the rep who dropped it,
+  // who may not be this lead's owner (Joe, 2026-12-20: the duplicate was another
+  // rep's): for a claimed owner only, the uid compare moves to the tenant check below.
+  const claimed = { claimedFolder: true };
   let pathLeadId = null;
-  if (!cls.ok && cls.reason === 'not_this_lead') {
-    const owner = await PO.ownerForClientRow(db, row, leadId, lead, storagePath, (id) => L.classifyLeadPdfPath(storagePath, id, lead).ok);
-    if (owner) { cls = L.classifyLeadPdfPath(storagePath, owner, lead); pathLeadId = owner; }
+  if (!cls.ok && (cls.reason === 'not_this_lead' || cls.reason === 'not_owner_prefix')) {
+    const owner = await PO.ownerForClientRow(db, row, leadId, lead, storagePath, (id) => L.classifyLeadPdfPath(storagePath, id, lead, id === leadId ? undefined : claimed).ok);
+    if (owner) { cls = L.classifyLeadPdfPath(storagePath, owner, lead, claimed); pathLeadId = owner; }
   }
   if (!cls.ok) {
     throw new HttpsError('failed-precondition',
       cls.reason === 'not_pdf' ? 'Only a PDF can be sent for review.' : 'This file cannot be sent as a link.');
+  }
+  // The rep's folder of a merged-in upload must be somebody in this lead's company (the lead's owner passes
+  // without a read; a rep or the company id needs a users/<uid> that says so; any read error refuses). No
+  // caller exemption: unlike a filed documents/ PDF, an upload's folder is not the caller's to read on their own say.
+  if (pathLeadId && cls.kind === 'upload' && !(await PO.pathUidInTenant(db, cls.folderUid, lead, null))) {
+    throw new HttpsError('failed-precondition', 'This file cannot be sent as a link.');
   }
   // A filed PDF (documents/<uid>/<lead>/...) names its lead by an id another company can re-create once
   // the lead is removed, so its uid segment must be somebody in this lead's tenant (the uploads under
@@ -366,8 +376,9 @@ async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs, claims, pick
   if (!room) return null;
 
   // The deal must be this lead's own company's: a deal room names its lead
-  // itself, so another company's could name this one.
-  if (room.userId !== lead.userId && !(room.companyId && room.companyId === lead.companyId)) {
+  // itself, so another company's could name this one. A teammate's deal that a
+  // merge moved here may name only the teammate (path-owner.js dealLinkInCompany).
+  if (room.userId !== lead.userId && !(await PO.dealLinkInCompany(db, { ownerUid: room.userId, companyId: room.companyId }, lead.companyId))) {
     throw new HttpsError('not-found', 'Deal not found');
   }
 

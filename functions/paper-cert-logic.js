@@ -123,8 +123,15 @@ async function attestWetSigned(db, auth, data, deps) {
   // attestation says which bytes were certified. An empty row, a path under another lead, a missing or zero-byte object is refused.
   // An upload a customer merge copied here still sits under the original customer's folder; that owner counts only when the
   // server's merge trail says it was merged into this lead (path-owner.js). The folder's uid is checked as before.
+  // When the duplicate was another rep's, the copy sits in THAT rep's folder (Joe, 2026-12-20): the second pass admits it for a
+  // claimed owner only, and only when the folder's uid is somebody in this lead's own company (pathUidInTenant, no caller exemption).
   const uploadOwners = [lead.userId, lead.companyId, uid];
-  if (!(await PO.ownerForClientRow(db, row, leadId, lead, row.storagePath, (id) => uploadPathOk(row.storagePath, id, uploadOwners)))) throw new RefusalError('failed-precondition', 'This upload has no file on record. Upload the signed copy again, then certify it.');
+  let pathOwner = await PO.ownerForClientRow(db, row, leadId, lead, row.storagePath, (id) => uploadPathOk(row.storagePath, id, uploadOwners));
+  if (!pathOwner) {
+    const claimed = await PO.ownerForClientRow(db, row, leadId, lead, row.storagePath, (id) => id !== leadId && uploadPathOk(row.storagePath, id, null));
+    if (claimed && await PO.pathUidInTenant(db, row.storagePath.split('/')[1], lead, null)) pathOwner = claimed;
+  }
+  if (!pathOwner) throw new RefusalError('failed-precondition', 'This upload has no file on record. Upload the signed copy again, then certify it.');
   if (typeof dp.statFile !== 'function') throw new RefusalError('unavailable', 'Could not check the uploaded file just now. Try again in a moment.');
   let stat = null;
   try { stat = await dp.statFile(row.storagePath); } catch (_) { throw new RefusalError('unavailable', 'Could not check the uploaded file just now. Try again in a moment.'); }
