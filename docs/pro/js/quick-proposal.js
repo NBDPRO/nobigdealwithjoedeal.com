@@ -457,8 +457,12 @@
     var lead = (window._leads || []).filter(function (x) { return x && x.id === S.cust.id; })[0] || {};
     var f = P.fieldsFor({ date: d, days: 1 }, lead);
     if (!f.ok) { note.textContent = f.message; return; }
+    var id = S.cust.id;
     try {
-      await settle(window.updateDoc(window.doc(window.db, 'leads', S.cust.id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
+      // The sub on the job has to be insured to its last day (production.js dateRefusal). No check, no save.
+      var no = lead.subId ? await window.NBDProduction.dateRefusal(lead, f.fields) : '';
+      if (no) { note.textContent = no; return; }
+      await settle(window.updateDoc(window.doc(window.db, 'leads', id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
       Object.assign(lead, f.fields);
       note.textContent = 'On the schedule for ' + QQ.longDate(d) + '.';
     } catch (e) { note.textContent = 'The date was not saved. Try again.'; }

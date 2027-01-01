@@ -3658,10 +3658,61 @@ async function run() {
   await x49('an order whose owner is not the lead\'s is refused', 'deny', setDoc(doc(solo49, 'leads/lead49/jobs/j1/orders/o4'), Object.assign({}, ORD49, { userId: 'other49' })));
   await x49('a bad status is refused', 'deny', setDoc(doc(solo49, 'leads/lead49/jobs/j1/orders/o5'), Object.assign({}, ORD49, { status: 'lost' })));
   await x49('another tenant cannot write orders on the lead', 'deny', setDoc(doc(other49, 'leads/lead49/jobs/j1/orders/o6'), Object.assign({}, ORD49, { userId: 'other49', companyId: 'other49' })));
+  // 2026-12-29: deliveries in parts and material kits (js/material-orders.js), names and quantities only.
+  const PART49 = { id: 'd1', date: '2026-10-08', by: 'ZZ_QA Pat', came: ['60|bundles|Shingles', '2.5|rolls|Underlayment'], note: 'By the garage', photoId: 'p1', at: '2026-10-08T14:00:00Z', uid: 'solo49' };
+  const put49 = (db, id, x) => setDoc(doc(db, 'leads/lead49/jobs/j1/orders/' + id), Object.assign({}, ORD49, x));
+  await x49('an order with two deliveries', 'allow', put49(solo49, 'p1', { deliveryAddress: '1 Sample St', deliveries: [PART49, Object.assign({}, PART49, { id: 'd2', came: [], note: '', photoId: '' })] }));
+  await x49('a delivery with a price field is refused', 'deny', put49(solo49, 'p2', { deliveries: [Object.assign({}, PART49, { cost: 5 })] }));
+  await x49('a price typed into what came is refused', 'deny', put49(solo49, 'p3', { deliveries: [Object.assign({}, PART49, { came: ['60|bundles|Shingles $40'] })] }));
+  await x49('a price in the second delivery\'s note is refused', 'deny', put49(solo49, 'p4', { deliveries: [PART49, Object.assign({}, PART49, { note: 'paid $40' })] }));
+  await x49('what came as objects is refused', 'deny', put49(solo49, 'p5', { deliveries: [Object.assign({}, PART49, { came: [{ name: 'Shingles', qty: 60, price: 40 }] })] }));
+  await x49('nine deliveries are refused', 'deny', put49(solo49, 'p6', { deliveries: Array(9).fill(PART49) }));
+  const KIT49 = { name: 'ZZ_QA Pipe kit', lines: [{ name: 'Pipe boot', code: '', unit: 'EA', qty: 2, per: 'job' }, { name: 'Sealant', code: '', unit: 'TUBE', qty: 0.25, per: 'square' }] };
+  await x49('solo owner saves a kit', 'allow', setDoc(doc(solo49, 'companies/solo49/materialKits/k1'), KIT49));
+  await x49('a manager saves a kit', 'allow', setDoc(doc(staff49, 'companies/co-49/materialKits/k1'), KIT49));
+  await x49('a sales_rep reads it', 'allow', getDoc(doc(rep49, 'companies/co-49/materialKits/k1')));
+  await x49('...and does not write one', 'deny', setDoc(doc(rep49, 'companies/co-49/materialKits/k2'), KIT49));
+  await x49('a viewer does not write one', 'deny', setDoc(doc(view49, 'companies/co-49/materialKits/k3'), KIT49));
+  await x49('another tenant reads no kit', 'deny', getDoc(doc(other49, 'companies/solo49/materialKits/k1')));
+  await x49('another tenant writes no kit', 'deny', setDoc(doc(other49, 'companies/solo49/materialKits/k4'), KIT49));
+  await x49('a kit line with a price field is refused', 'deny', setDoc(doc(solo49, 'companies/solo49/materialKits/k5'), Object.assign({}, KIT49, { lines: [Object.assign({ price: 4 }, KIT49.lines[0])] })));
+  await x49('a kit with a cost field is refused', 'deny', setDoc(doc(solo49, 'companies/solo49/materialKits/k6'), Object.assign({ cost: 4 }, KIT49)));
+  await x49('a full kit of twelve lines fits the rule budget', 'allow', setDoc(doc(staff49, 'companies/co-49/materialKits/k7'), Object.assign({}, KIT49, { lines: Array(12).fill(KIT49.lines[0]) })));
+  await x49('thirteen lines are refused', 'deny', setDoc(doc(solo49, 'companies/solo49/materialKits/k8'), Object.assign({}, KIT49, { lines: Array(13).fill(KIT49.lines[0]) })));
   await x49('collection-group read of the owner\'s own orders', 'allow',
     require('firebase/firestore').getDocs(require('firebase/firestore').query(collectionGroup(solo49, 'orders'), require('firebase/firestore').where('userId', '==', 'solo49'))));
   await x49('collection-group read of someone else\'s orders is refused', 'deny',
     require('firebase/firestore').getDocs(require('firebase/firestore').query(collectionGroup(solo49, 'orders'), require('firebase/firestore').where('userId', '==', 'other49'))));
+  // 2026-12-29: supplier bills, order prices, rebates (owner side only) and product nicknames (flag supplierBillCheck).
+  {
+    const F = require('firebase/firestore'), admin49 = env.authenticatedContext('adm49', { role: 'company_admin', companyId: 'co-49' }).firestore();
+    const stamp = (by) => ({ updatedAt: F.serverTimestamp(), updatedBy: by });
+    const PRICE = { leadId: 'lead49', lines: [{ name: 'Shingles', unit: 'bundles', qty: 60, cents: 60000 }] };
+    const CHECK = { lines: [], feeCents: 5000, pairs: { 0: 'none' } };
+    const REB = { name: 'ZZ_QA Spring starter', maker: 'ZZ_QA Maker', qualifies: 'Ten boxes', amountCents: 10000, percentBp: null, starts: '2026-10-01', ends: '2026-12-31', claimBy: '', link: 'https://example.test/rebate', notes: '', claimedOn: '' };
+    for (const [name, col, x] of [['order prices', 'orderPrices', PRICE], ['a bill check', 'billChecks', CHECK], ['a rebate', 'rebates', REB]]) {
+      const at = (db, cid) => doc(db, 'companies/' + cid + '/' + col + '/z1');
+      await x49('a solo owner saves ' + name, 'allow', setDoc(at(solo49, 'solo49'), Object.assign({}, x, stamp('solo49'))));
+      await x49('a company admin saves ' + name, 'allow', setDoc(at(admin49, 'co-49'), Object.assign({}, x, stamp('adm49'))));
+      await x49('...and reads it', 'allow', getDoc(at(admin49, 'co-49')));
+      for (const [who, db, by] of [['a manager', staff49, 'mgr49'], ['a sales_rep', rep49, 'rep49'], ['a viewer', view49, 'view49']]) {
+        await x49(who + ' reads no ' + col, 'deny', getDoc(at(db, 'co-49')));
+        await x49(who + ' writes no ' + col, 'deny', setDoc(at(db, 'co-49'), Object.assign({}, x, stamp(by))));
+      }
+      await x49('another tenant reads no ' + col, 'deny', getDoc(at(other49, 'solo49')));
+      await x49(col + ' with another field is refused', 'deny', setDoc(at(solo49, 'solo49'), Object.assign({ paid: true }, x, stamp('solo49'))));
+      await x49(col + ' stamped as someone else is refused', 'deny', setDoc(at(solo49, 'solo49'), Object.assign({}, x, stamp('other49'))));
+    }
+    const reb = (x) => setDoc(doc(solo49, 'companies/solo49/rebates/z2'), Object.assign({}, REB, stamp('solo49'), x));
+    await x49('a percent rebate, claimed, is saved', 'allow', reb({ amountCents: null, percentBp: 300, claimedOn: '2026-12-20' }));
+    await x49('a rebate link that is not https is refused', 'deny', reb({ link: 'javascript:alert(1)' }));
+    await x49('a rebate day that is not a day is refused', 'deny', reb({ ends: 'soon' }));
+    const NICK = { names: { 'p:starter_1': ['starter'] } }, nick = (db, cid) => doc(db, 'companies/' + cid + '/settings/productNicknames');
+    await x49('a manager saves nicknames', 'allow', setDoc(nick(staff49, 'co-49'), Object.assign({}, NICK, stamp('mgr49'))));
+    await x49('a sales_rep reads them', 'allow', getDoc(nick(rep49, 'co-49')));
+    await x49('...and does not write them', 'deny', setDoc(nick(rep49, 'co-49'), Object.assign({}, NICK, stamp('rep49'))));
+    await x49('another tenant reads no nicknames', 'deny', getDoc(nick(other49, 'co-49')));
+  }
   console.log('  49: ' + s49Pass + ' production-flow checks passed, ' + s49Fail.length + ' failed');
   if (s49Fail.length) {
     throw new Error('49 production flow: ' + s49Fail.length + ' check(s) went the wrong way:\n    ' + s49Fail.join('\n    '));

@@ -65,7 +65,7 @@ function makeEnv(opts) {
   sb.window = sb;
   sb.addEventListener = (t, fn) => { (winL[t] = winL[t] || []).push(fn); };
   vm.createContext(sb);
-  (o.hours ? ['sub-payments-logic.js', 'sub-job-board-logic.js', 'production-logic.js', 'labor-hours-logic.js', 'job-hours-logic.js', 'sub-job-board.js'] : ['sub-payments-logic.js', 'sub-job-board-logic.js', 'production-logic.js', 'sub-job-board.js']).forEach((f) => {
+  (o.hours ? ['sub-payments-logic.js', 'sub-job-board-logic.js', 'schedule-window.js', 'production-logic.js', 'labor-hours-logic.js', 'job-hours-logic.js', 'sub-job-board.js'] : ['sub-payments-logic.js', 'sub-job-board-logic.js', 'schedule-window.js', 'production-logic.js', 'sub-job-board.js']).forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
   });
   const fire = (t) => (winL[t] || []).forEach((fn) => fn({}));
@@ -169,6 +169,26 @@ function fireChange(e, form, key, value) {
     ok('the sub is also put on the lead so the calendar lanes see it', !!lu && lu.path.join('/') === 'leads/L1' && lu.data.subId === 's1' && lu.data.crew === 'Mike Ruiz');
     ok('PRIVACY: the lead update carries no money key at all', Object.keys(lu.data).sort().join(',') === 'crew,subId,updatedAt');
     ok('after saving, the job leaves the "no sub" bucket', /No sub on the job <span class="sp-count">0<\/span>/.test(e.html()));
+  }
+
+  console.log('3b. a sub whose insurance has ended (Joe, 2026-12-31)');
+  {
+    const R = roster.concat([{ id: 's9', name: 'Lapsed Crew', active: true, insuranceExpiry: '2020-01-01' }]);
+    const put = async (l, subJobs) => {
+      const e = makeEnv({ roster: R, leads: [l], subJobs: subJobs || [] }); e.fire('nbd:data-refreshed'); await tick();
+      e.click('edit', { 'data-id': 'L1' });
+      const form = fakeForm('L1', { sub: 's9', card: '', basis: 'job', rate: '', qty: '', total: '500', note: '', none: false }), html = e.html();
+      e.click('save', {}, form); await tick();
+      return { e, form, html };
+    };
+    let r = await put(lead('L1'));
+    ok('a new pick is greyed out, and a save is refused with the reason: nothing written', /value="s9" disabled>Lapsed Crew — insurance ended</.test(r.html) && r.e.calls.setDoc.length === 0 && r.e.calls.updateDoc.length === 0 && /Sub insurance has ended/.test(r.form.msg.textContent));
+    r = await put(lead('L1', { subId: 's9' }));
+    ok('pay for the sub already on the job still saves', /value="s9" selected>/.test(r.html) && r.e.calls.setDoc.length === 1 && r.e.calls.updateDoc.length === 0);
+    r = await put(lead('L1', { subId: 's1' }), [{ id: 'L1', subId: 's9', basis: 'job' }]);
+    ok('...and never swaps an ended sub back onto a job that has another one', r.e.calls.setDoc.length === 1 && r.e.calls.updateDoc.length === 0);
+    r = await put(lead('L1', { stage: 'closed' }), [{ id: 'L1', subId: 's1', basis: 'job' }]);
+    ok('a finished job: who did the work, and their pay, can still be written down', r.e.calls.setDoc.length === 1 && r.e.calls.setDoc[0].data.subId === 's9' && r.e.calls.updateDoc.length === 1, JSON.stringify(r.e.calls));
   }
 
   console.log('4. other saves and refusals');

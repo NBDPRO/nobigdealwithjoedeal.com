@@ -505,7 +505,8 @@ async function runSolarProvider(ctx, deps) {
 
   // 1. Cache — free, and does not count against the cap.
   let cached = null;
-  try { cached = await readCache(db, scope, ctx.lat, ctx.lng, nowMs); } catch (_) { cached = null; }
+  // ctx.fresh: the person asked to measure again, so the kept copy is not used.
+  try { cached = ctx.fresh ? null : await readCache(db, scope, ctx.lat, ctx.lng, nowMs); } catch (_) { cached = null; }
   // A sun-overlay request needs the sun summary; an entry cached before it
   // was stored has none, so it is a miss for that caller (re-fetched once).
   if (cached && deps.needSun && !cached.sun) cached = null;
@@ -587,6 +588,7 @@ module.exports = {
   mapBuildingInsights,
   PROVIDER,
   ACCURACY_NOTE,
+  haversineM,
   _test: {
     degreesToRise, riseToPitch, m2ToSqft, sqftToSquares, azimuthToCompass,
     imageryDateString, haversineM, suggestWastePct, complexityIndex,

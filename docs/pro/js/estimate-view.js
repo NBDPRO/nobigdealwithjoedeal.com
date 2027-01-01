@@ -286,6 +286,8 @@
       : (est.grandTotal == null && est.total == null) ? 'Your rep is still putting the numbers together.' : '';
     const lines = Array.isArray(est.lines) ? est.lines : [];
     const tiers = est.tiers || null;
+    // Two whole options (js/two-option-page.js): the box it fills. Unpicked, there is no scope and no total to print here.
+    const two = est.twoOptions || null, choosing = !!(two && two.open);
 
     let html = '';
     html += '<div class="ev-header">';
@@ -336,6 +338,8 @@
     if (quote && quote.intro) html += paras(quote.intro);
     if (est.coverNote) html += paras(est.coverNote);   // the approved cover note (2026-12-29)
 
+    if (two) html += '<div id="evTwo"><p class="ev-pay-terms">Your options did not load. Reload the page, or call us.</p></div>';
+
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
     // 2026-12-16 (Joe): in the company's proposal order — the server sends
@@ -367,7 +371,7 @@
         inc.forEach(function (n) { html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(n) + '</span></li>'; });
         html += '</ul>';
       }
-    } else {
+    } else if (!choosing) {
       // Single-tier line-item view
       html += '<h2 class="ev-section-title">Scope of work</h2>';
       if (lines.length) {
@@ -425,10 +429,12 @@
       html += '</div>';
     }
 
+    if (!choosing) {
     html += '<div class="ev-grand">';
     html +=   '<span class="ev-grand-lbl">Project Total</span>';
     html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
+    }
 
     // The estimate builder's options and add-ons (2026-12-31), in the words the
     // PDF and the printed estimate already use (customer-estimate-pdf.js).
@@ -482,7 +488,7 @@
     }
 
     // What to do with it, in the server's words (functions/estimate-next-step.js): sign, wait, ask for a new one.
-    html += nextStepHtml(est.nextStep);
+    if (!two) html += nextStepHtml(est.nextStep);   // the two-option box says its own
     html += '<div class="ev-cta-row">';
     html +=   '<button type="button" class="ghost" data-ev-action="print">Print / Save PDF</button>';
     html +=   backLinkHtml();
@@ -532,6 +538,11 @@
     html += '</div>';
 
     root.innerHTML = html;
+    var _two = document.getElementById('evTwo');
+    if (two && _two && window.NBDTwoOptionPage) {
+      window.NBDTwoOptionPage.mount({ box: _two, two: two, phone: company && company.phone, url: FUNCTIONS_BASE + '/sendPortalMessage',
+        token: token, estimateId: estimateId, viewer: viewer(), reload: load });
+    }
     if (window.NBDViewBeacon) window.NBDViewBeacon.page('estimate', token, estimateId); // time on screen (J-129)
 
     // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
