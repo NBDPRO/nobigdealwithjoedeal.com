@@ -1041,7 +1041,11 @@
     PRICED_FIELDS.forEach(function (k) {
       if (k === 'claim') {
         if (sp.fields.claim && typeof sp.fields.claim === 'object') {
-          out.claim = Object.assign({}, (est.claim && typeof est.claim === 'object') ? est.claim : {}, sp.fields.claim);
+          // Only the figures the signed copy had. One still to come from the
+          // insurer was null on it, and a null here put the figure entered since
+          // back to blank: the invoice waited on it for good (2026-12-31).
+          const was = sp.fields.claim, c = out.claim = Object.assign({}, (est.claim && typeof est.claim === 'object') ? est.claim : {});
+          Object.keys(was).forEach(function (f) { if (was[f] != null) c[f] = was[f]; });
         }
         return;
       }
@@ -1052,12 +1056,19 @@
     return out;
   }
 
-  /** Signed, then re-priced: the saved estimate is not what the homeowner signed. */
+  /**
+   * Signed, then re-priced: the saved estimate is not what the homeowner signed.
+   * An insurer figure that was still to come when it was signed is left out: the
+   * deductible or ACV arriving later is what the contract said would happen, not
+   * a new price. One that was signed and is then changed still counts.
+   */
   function hasUnsignedChanges(est) {
     const sp = _signed(est);
     if (!sp) return false;
     const omit = _legacyOmit(sp.fields);
-    return pricedFingerprint(est, omit) !== (sp.fingerprint || pricedFingerprint(signedView(est), omit));
+    const was = _claimMoney(sp.fields.claim), now = _claimMoney(est.claim);
+    if (was && now) Object.keys(was).forEach(function (k) { if (was[k] == null) now[k] = null; });
+    return pricedFingerprint(now || !was ? Object.assign({}, est, { claim: was ? now : sp.fields.claim }) : est, omit) !== (sp.fingerprint || pricedFingerprint(sp.fields, omit));
   }
 
   /** The signed total in cents, or null when the estimate has no signed price. */
