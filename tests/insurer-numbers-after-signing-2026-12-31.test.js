@@ -48,5 +48,9 @@ v = CER.signedView(est);
 ok('a new price beside the numbers is still a change, and the signed price still bills', CER.hasUnsignedChanges(est) === true && v.total === 8750 && v.claim.acv === 5000);
 ok('the browser reads the same file', fs.readFileSync(path.join(F, 'customer-estimate-rows.js'), 'utf8') === fs.readFileSync(path.join(__dirname, '..', 'docs/pro/js/customer-estimate-rows.js'), 'utf8'));
 
+est = signedWith(undefined);
+est.claim = null;
+ok('signed with no claim and saved with an empty one: nothing changed', CER.hasUnsignedChanges(est) === false);
+
 console.log('\n  ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
