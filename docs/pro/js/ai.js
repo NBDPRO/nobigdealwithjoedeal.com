@@ -263,6 +263,7 @@ function initJoeChat() {
 
   const ctx = buildJoeContext();
   updateJoeContextBar(ctx);
+  if (window.NBDJoeDocs) window.NBDJoeDocs.mount(); // the documents button (switch askJoeDocuments)
 }
 
 // ── Render ──────────────────────────────────────────────────────────

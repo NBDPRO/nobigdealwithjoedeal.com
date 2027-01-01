@@ -186,7 +186,8 @@ section('Phase 1a: shared estimate preview sheet (mobile-first, both doc shapes)
   const custHtml = read(path.join(ROOT, 'docs/pro/customer.html'));
   assert('dashboard.html loads estimate-preview.js before dashboard-widgets',
     /estimate-preview\.js\?v=\d+"><\/script>\s*<script defer src="js\/dashboard-widgets\.js/.test(dashHtml));
-  assert('customer.html loads estimate-preview.js', /estimate-preview\.js\?v=\d+/.test(custHtml));
+  assert('customer.html leaves estimate-preview.js to the first tap on an estimate (2026-12-31)',
+    !/<script[^>]*estimate-preview\.js/.test(custHtml) && /ScriptLoader\.load\('js\/estimate-preview\.js\?v=\d+'\)/.test(cust));
 }
 
 section('Phase 1b: V2 builder mobile step navigation + always-visible total');
