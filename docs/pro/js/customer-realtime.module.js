@@ -75,14 +75,21 @@
    * the SAME element ids, no querySelector-scoping rewrite of the render
    * logic that customer.html depends on today.
    */
+  let noneText = '';   // the page's own "No messages yet" line, read once: a second mount can find "Loading" there
+
   export function mountMessages({ leadId, db }) {
     let allMessages = [];
     let unsubscribeMessages = null;
+    // "No messages yet" is said once the server has answered. Until then the
+    // thread is loading: it read as an empty conversation after every reload.
+    let loaded = false;
+    noneText = noneText || (document.getElementById('repMsgEmpty') || {}).textContent || '';
 
     function renderThread() {
       const threadEl = document.getElementById('repMsgThread');
       const emptyEl = document.getElementById('repMsgEmpty');
       if (!threadEl) return;
+      if (emptyEl) emptyEl.textContent = loaded ? noneText : 'Loading messages…';
       if (allMessages.length === 0) {
         Array.from(threadEl.querySelectorAll('.rep-bubble')).forEach(n => n.remove());
         if (emptyEl) emptyEl.style.display = 'block';
@@ -149,10 +156,15 @@
       orderBy('createdAt', 'asc'),
       limit(200)
     );
-    unsubscribeMessages = onSnapshot(q,
+    renderThread();
+    // Metadata changes too: an empty thread answered from this device's copy is
+    // told apart from the server's own "none", and a message just written gets
+    // its time (an estimate, until the server's) instead of no time at all.
+    unsubscribeMessages = onSnapshot(q, { includeMetadataChanges: true },
       (snap) => {
         allMessages = [];
-        snap.forEach(d => allMessages.push({ id: d.id, ...d.data() }));
+        snap.forEach(d => allMessages.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+        loaded = loaded || allMessages.length > 0 || !(snap.metadata && snap.metadata.fromCache) || navigator.onLine === false;
         renderThread();
         updateUnreadBadge();
       },

@@ -2305,12 +2305,12 @@ async function loadEstimates(leadId) {
         <div class="estimate-item nbd-est-row cbx-est-row" data-est-id="${esc(est.id)}">
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
-            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.open ? 'Waiting on their pick' : 'Picked: ' + (pickInfo.name || '')) : ''}</div>
+            <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote' : ''}${pickInfo && (!pickInfo.open || est.sentAt) ? ' · ' + esc(pickInfo.open ? 'Waiting on their pick' : 'Picked: ' + (pickInfo.name || '')) : ''}</div>
             ${(() => {
               // The valid-through date prints once (J-006 SWP-018): the record
               // flags line under the date shows it, with "(expired)" when past,
               // so the meta line leaves it out.
-              const m = window.NBDEstimateLog ? window.NBDEstimateLog.metaLine(Object.assign({}, est, { validThrough: '' })) : '';
+              const m = window.NBDEstimateLog ? window.NBDEstimateLog.metaLine(Object.assign({}, est, { validThrough: '' }, est.type === 'quick_quote' && !est.status ? { status: 'Draft' } : {})) : '';
               return m ? `<div class="est-meta">${esc(m)}</div>` : '';
             })()}
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
@@ -3839,11 +3839,15 @@ window.viewEstimate = function(estimateId) {
   
   // Estimate metadata
   const createdDate = estimate.createdAt?.toDate ? estimate.createdAt.toDate().toLocaleDateString() : '—';
-  const status = estimate.status || 'Draft';
+  const status = window.NBDEstimateLog ? window.NBDEstimateLog.statusWord(estimate) : (estimate.status || 'Draft');
   const statusColor = {
     'Draft': 'var(--m)',
     'Sent': 'var(--blue)',
+    'Shared': 'var(--blue)',
+    'Out for signature': 'var(--blue)',
+    'Signed': 'var(--green)',
     'Approved': 'var(--green)',
+    'Declined': 'var(--red)',
     'Rejected': 'var(--red)'
   }[status] || 'var(--m)';
   

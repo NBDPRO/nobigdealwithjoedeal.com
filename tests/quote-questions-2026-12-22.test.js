@@ -249,7 +249,7 @@ function page(answers, metas) {
     let snapCb = null; const asked = [];
     const ctx = loadInVm('docs/pro/js/customer-realtime.module.js', {
       document: { getElementById: (i) => els[i] || null, createElement: node }, collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), limit: () => ({}),
-      onSnapshot: (q, cb) => { snapCb = cb; return () => {}; }, getFunctions: () => ({}), httpsCallable: () => async () => ({ data: { success: true } }), setTimeout: () => 0,
+      onSnapshot: (q, ...a) => { snapCb = a.find((x) => typeof x === 'function'); return () => {}; }, getFunctions: () => ({}), httpsCallable: () => async () => ({ data: { success: true } }), setTimeout: () => 0,
       nbdConfirm: async (m) => { asked.push(m); return false; },
     }, { esm: true });
     ctx.mountMessages({ leadId: 'lead-1', db: {} });
