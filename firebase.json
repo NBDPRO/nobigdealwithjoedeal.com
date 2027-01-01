@@ -35,6 +35,8 @@
         "source": "/h", "destination": "/roof-health-report?utm_source=hanger-v2&utm_medium=print&utm_campaign=storm-2027", "type": 302 },
       { "source": "/e", "destination": "/roof-health-report?utm_source=banner-v2&utm_medium=print&utm_campaign=storm-2027", "type": 302 },
       { "source": "/c", "destination": "/roof-health-report?utm_source=card-v2&utm_medium=print&utm_campaign=storm-2027", "type": 302 },
+      { "_comment": "A yard sign's own printed QR code (2026-12-29, docs/pro/js/yard-sign-codes.js). :code is random (YS and ten characters) and says nothing about the job; the lead form carries it as utm_campaign. Printed on signs, so never remove or repoint it away from a page with the lead form. 302, not 301, like the other print links. The older signs' shared /inspect code is separate and unchanged.",
+        "source": "/y/:code", "destination": "/roof-health-report?utm_source=yard-sign&utm_medium=print&utm_campaign=:code", "type": 302 },
       { "_comment": "Missing hub pages. 16 location-variant hail-damage pages and 16 storm-damage pages link to /services/hail-damage and /services/storm-damage-insurance-claim respectively (parent breadcrumbs). Neither URL has a backing HTML file; both 404'd. The canonical insurance-claim landing is /services/hail-damage-insurance-claim (exists). The canonical storm-damage landing is /services/storm-damage (exists). Use 301 because these URLs are semantically permanent aliases — search engines should fold the link equity into the canonical URLs.",
         "source": "/services/hail-damage", "destination": "/services/hail-damage-insurance-claim", "type": 301 },
       { "source": "/services/storm-damage-insurance-claim", "destination": "/services/storm-damage", "type": 301 },
@@ -181,6 +183,8 @@
       { "source": "/api/doc-link-ping", "function": { "functionId": "docLinkPing", "region": "us-central1" } },
       { "_comment": "Crew photo link (2026-12-29): the no-login page /pro/crew-photos posts one job's photos here, same origin, so its CSP allows no other host. See functions/crew-photo-link.js.",
         "source": "/api/crew-photos", "function": { "functionId": "crewPhotoUpload", "region": "us-central1" } },
+      { "_comment": "A sub's job sheet link (2026-12-29): the no-login page /pro/job-sheet posts here, same origin, so its CSP allows no other host. See functions/sub-signoff.js.",
+        "source": "/api/job-sheet", "function": { "functionId": "subSignoffPage", "region": "us-central1" } },
       { "source": "/api/quote-question", "function": { "functionId": "sendPortalMessage", "region": "us-central1" } },
       { "source": "/api/deal-prequal", "function": { "functionId": "dealPrequalStarted", "region": "us-central1" } },
       { "_comment": "NBD's Twilio line (2026-10-06, functions/twilio-line.js). Twilio posts here once the number's Messaging + Voice webhooks are pointed at these URLs (runbook documentation/runbooks/TWILIO-LINE-GO-LIVE.md). Every request is X-Twilio-Signature verified; DARK until TWILIO_INBOUND_ENABLED=true (fixed TwiML, nothing written). Exact sources, no wildcard.",
@@ -627,6 +631,16 @@
           { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
           { "key": "Referrer-Policy", "value": "no-referrer" },
           { "key": "Content-Security-Policy", "value": "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:; font-src 'self'; style-src 'self'; script-src 'self'; script-src-attr 'none'; connect-src 'self'; worker-src 'self'; report-uri /cspReport; report-to csp-endpoint;" }
+        ]
+      },
+      {
+        "_comment": "A sub's job sheet (2026-12-29): a no-login link for one sub and one job. Its token is in the address after #, which no server or referrer ever gets; it loads and posts to this site only, is never cached and never indexed. MUST stay after the /pro CSP blocks (last match wins). tests/sub-signoff-2026-12-29.test.js.",
+        "source": "/pro/job-sheet",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Content-Security-Policy", "value": "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; script-src-attr 'none'; connect-src 'self'; worker-src 'self'; report-uri /cspReport; report-to csp-endpoint;" }
         ]
       },
       {

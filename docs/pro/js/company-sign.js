@@ -6,7 +6,10 @@
  * document is opened. The signed copy opens with one live pad, the company's, and the drawn signature goes to the
  * countersignDocument callable, which puts it into the stored signed copy. Nothing else on this page can change that copy.
  *
- * The signature is drawn each time. It is not offered from an earlier document, and it is not kept for the next one.
+ * The signature is drawn each time. It is not offered from an earlier document, and it is not kept for the next one. The one
+ * exception is a signature its owner saved for themselves (flag savedSignature, saved-signature.js, 2026-12-30): that one
+ * never passes through here. With that switch on, a drawn one too is sent only after its signer's own passkey check for the
+ * document they have open (drawProof, in customer-doc-open.js send).
  */
 (function (root) {
   'use strict';

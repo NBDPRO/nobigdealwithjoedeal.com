@@ -57,14 +57,15 @@ function contractorBoxFilled(originalHtml, signedHtml) {
   return done(signedHtml) && !done(originalHtml);
 }
 
-/** 4. The saved terms are the standard wording with figures for another total. */
+/** 4. The saved terms are the standard wording with figures for another total.
+ *  state: over $25,000 the standard wording needs one that isn't Ohio's (quick-quote-logic.js, 2026-12-30). */
 function quoteTermsWrong(est, QQ) {
   const qq = (est && est.quickQuote) || {};
   const text = String(qq.termsText || '').trim();
-  const def = QQ.defaultTerms({ totalCents: qq.baseTotalCents, kyInsurance: qq.kyInsurance === true, hasOption: (qq.options || []).length > 0 }).text;
+  const def = QQ.defaultTerms({ totalCents: qq.baseTotalCents, kyInsurance: qq.kyInsurance === true, hasOption: (qq.options || []).length > 0, state: 'KY' }).text;
   if (!text || text === def) return false;
   const shape = (s) => s.replace(/\$[\d,]+\.\d{2}/g, '$');
-  return [{ totalCents: 100 }, { totalCents: 1e7 }, { totalCents: 1e7, hasOption: true }].some((o) => shape(QQ.defaultTerms(o).text) === shape(text));
+  return [{ totalCents: 100 }, { totalCents: 1e7, state: 'KY' }, { totalCents: 1e7, hasOption: true, state: 'KY' }].some((o) => shape(QQ.defaultTerms(o).text) === shape(text));
 }
 
 module.exports = { payLinkFinding, twoContracts, contractorBoxFilled, quoteTermsWrong };

@@ -63,6 +63,8 @@ const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const VK = require('./viewer-kind');
 const { reencodePhoto } = require('./photo-reencode');
+const PhotoNumbers = require('./photo-set');
+const PRG = require('./photo-report-gallery');
 const PF = require('./portal-files');   // every photo and file the customer opens, checked on each load
 // Customer-safe line items for the shared-estimate view. This is a byte-copy
 // of docs/pro/js/customer-estimate-rows.js (Functions deploys only functions/;
@@ -592,6 +594,7 @@ async function _refreshHomeownerPhotoUrls(docs, nowMs, ownerUid, leadId) {
 // keep the newest in memory: a small limit dropped new items at random.
 const PORTAL_READ_LIMIT = 500;
 const PORTAL_PHOTO_CAP = 50;
+const SHARED_SET_CAP = 500;   // once photos are numbered, the whole shared set (photo-set.js)
 const _createdMs = (d) => {
   const t = d.createdAt || d.uploadedAt;
   return t && typeof t.toMillis === 'function' ? t.toMillis() : 0;
@@ -601,14 +604,15 @@ const _createdMs = (d) => {
 // A photo's userId is always its uploader and companyId is frozen at create
 // (firestore.rules), so: the record says this company; or it is the link
 // owner's; or it carries no companyId and its uploader is on this team.
-async function _companyPhotos(db, docs, tok, lead, tenant) {
+async function _companyPhotos(db, docs, tok, lead, tenant, wholeSet) {
   const onTeam = new Map();
   const keep = [];
   for (const d of docs) {
     const p = d.data();
     if (p.deleted !== true && await PF.photoIsOurs(db, p, tok, lead, tenant, onTeam)) keep.push(d);
   }
-  return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, PORTAL_PHOTO_CAP);
+  keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data()));
+  return wholeSet ? keep.slice(0, SHARED_SET_CAP) : keep.slice(0, PORTAL_PHOTO_CAP);
 }
 
 // 2026-10-08 (review R3 item 3): the homeowner action endpoints below used to
@@ -1054,7 +1058,15 @@ exports.getHomeownerPortalView = onRequest(
     // gallery reads it. The customer's page gets its own addresses (portal-files.js).
     // A homeowner upload sits under the rep who held the lead that day; only
     // the server writes those rows, so each row's own userId names its folder.
-    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant);
+    // The shared sets (photo-set.js); null while that switch is off. With it on the page shows those photos and no
+    // others, the current job first and lowest number first, because every paper that leaves here points at them by
+    // number. A photo the customer sent us is on it once someone here has put it in the set.
+    const _set = await PhotoNumbers.forPortal({ db }, tok.leadId, lead, photoSnap.docs, { seen: !VK.isStaffView(req, tok, lead) });
+    const _in = (id) => (_set ? _set.of(id) : null);
+    // In a shared set a photo's own description goes with it, as on the reports, through the same wording rules.
+    const _said = (p) => (_set ? PRG.words(PhotoNumbers.caption(p), 'homeowner') : '');
+    const photoDocs = await _companyPhotos(db, _set ? photoSnap.docs.filter((d) => _in(d.id)) : photoSnap.docs, tok, lead, tenant, !!_set);
+    if (_set) photoDocs.sort((a, b) => _in(a.id).j - _in(b.id).j || _in(a.id).n - _in(b.id).n);
     for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
       await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
     }
@@ -1396,7 +1408,8 @@ exports.getHomeownerPortalView = onRequest(
           urls: PF.photoUrls(token, d.id),
           url:  PF.photoUrls(token, d.id).full,
           phase: p.phase || 'During',
-          caption: p.homeownerCaption || '',
+          caption: p.homeownerCaption || _said(p),
+          ...(_set && _in(d.id).n ? { n: _in(d.id).n, j: _in(d.id).j } : {}),
           // 2026-09-16 (photo self-announce fix): source, not exposed for
           // display (the gallery shows no origin badge either way), only so
           // the client's live-update diff can tell "a rep just shared this"
@@ -1415,7 +1428,9 @@ exports.getHomeownerPortalView = onRequest(
       // renders a draggable slider per pair; PDFs render side-by-side.
       // Pairing rule: same `location`, one phase='Before' + one
       // phase='After', most-recent of each wins. Empty when no pairs.
-      photoPairs: _pairBeforeAfter(photoDocs.map(d => ({ ...d.data(), id: d.id, urls: PF.photoUrls(token, d.id) }))),
+      // Two jobs with shared photos: each counts from 1, so the page shows them one job at a time, by name.
+      ...(_set && _set.jobs.length > 1 ? { photoJobs: _set.jobs.map((x) => x.title) } : {}),
+      photoPairs: _pairBeforeAfter(photoDocs.filter((d) => !_set || _in(d.id).j < 1).map(d => ({ ...d.data(), id: d.id, urls: PF.photoUrls(token, d.id) }))),
       // Contract/estimate/invoice/warranty/etc + any rep-shared upload +
       // signed ancillary (esign) paperwork — see the build above.
       documents: _portalDocuments,
