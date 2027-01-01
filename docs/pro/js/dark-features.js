@@ -47,6 +47,10 @@
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
  *                                              needs supplierPricing)
+ *   shareToCrm          → sharephotos         (js/share-photos.js: photos shared from the phone's gallery, and a
+ *                                              folder of drone photos onto a job, 2026-12-29). Also fetched with
+ *                                              the flag OFF when a share is waiting (sw.js): the phone's share
+ *                                              list cannot see the flag, so the screen says it is not turned on.
  *   followUpGuard       → followupguard       (js/follow-up-guard-logic.js, js/follow-up-guard.js: hold the next
  *                                              follow-up when the customer answered or already got this week's
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
@@ -147,6 +151,7 @@
     ],
     signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
+    sharephotos: ['js/share-photos.js?v=1'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
     dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
@@ -185,6 +190,7 @@
     followUpBoard: 'followupboard',
     yardSignCodes: 'signcodes',
     supplierPricing: 'supplierpricing',
+    shareToCrm: 'sharephotos',
     followUpGuard: 'followupguard',
     dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
@@ -235,7 +241,19 @@
     return started;
   }
 
+  /** Photos shared from the phone's gallery are waiting (or the share failed): fetch their screen whatever the flag says. */
+  function sharedIn() {
+    var asked = /[?&]shared=/.test((window.location || {}).search || '');
+    Promise.resolve(asked || (window.caches && window.caches.has('nbd-shared-v1'))).then(function (yes) {
+      var sl = yes && loader();
+      return sl && sl.loadBundle('sharephotos').then(function () {
+        if (asked && !window.NBDSharePhotos && window.showToast) window.showToast('The photos you shared are waiting on this phone. Open NBD Pro again with signal to put them on a job.', 'warning');
+      });
+    }).catch(function () {});
+  }
+
   loader();
+  sharedIn();
   window.addEventListener('nbd:flags-loaded', sync);
   if (window.NBDFlags && typeof window.NBDFlags.isLoaded === 'function' && window.NBDFlags.isLoaded()) sync();
 
