@@ -14,6 +14,9 @@
  *   photoSoftMetal      → softmetal           (js/photo-soft-metal.js: which metal part a photo shows and a
  *                                              test square counted by hand, on the photo itself, 2026-12-29; the
  *                                              photo editor and the photo report load it on the customer page)
+ *   tapRoofLines        → estimatekeep        (js/estimate-keep.js: the estimate builder's own files stay on the phone, so
+ *                                              it opens with no signal, 2026-12-29; the drawing itself is ScriptLoader's
+ *                                              `taproof` bundle, asked for by estimate-v2-ui.js)
  *   leadSourceFixer     → leadsourcefixer     (js/lead-source-fixer.js)
  *   speedToLead         → speedtolead         (js/speed-to-lead.js)
  *   jobClips            → jobclips            (js/job-clip-store.js, js/job-clips.js: walkthrough videos on a job's
@@ -128,6 +131,7 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     softmetal: ['js/photo-soft-metal.js?v=1'],
+    estimatekeep: ['js/estimate-keep.js?v=1'],
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
     leadsourcefixer: ['js/weekly-logic.js?v=8', 'js/weekly-data.js?v=4', 'js/lead-cost-average.js?v=1', 'js/yelp-months.js?v=1', 'js/lead-source-fixer.js?v=17'],
     jobclips: ['js/job-clip-store.js?v=1', 'js/job-clips.js?v=1'],
@@ -175,6 +179,7 @@
   };
   var FLAG_BUNDLES = {
     photoSoftMetal: 'softmetal',
+    tapRoofLines: 'estimatekeep',
     bulkCloseStaleLeads: 'staleleads',
     leadSourceFixer: 'leadsourcefixer',
     jobClips: 'jobclips',
