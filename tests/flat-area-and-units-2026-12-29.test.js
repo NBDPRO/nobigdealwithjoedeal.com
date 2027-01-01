@@ -172,7 +172,7 @@ function boot(files, ids) {
     ok('the garage kept its own', /Garage: Is 400/.test(note('garageSqft')));
     click('area-slope', 'rawSqft:undo'); click('toggle-meas', ''); click('toggle-meas', '');
     ok('undo: 2,000', box('rawSqft') === '2000', box('rawSqft'));
-    env.win.NBDQuickMeasure = { open: (o) => o.onApply({ rawSqft: 2000, reportSqft: 2000, pitch: 9 }), wasteNote: () => '' };
+    env.win.NBDQuickMeasure = { open: (o) => o.onApply({ rawSqft: 2000, reportSqft: 2000, pitch: 9 }), wasteNote: () => '', reportName: () => 'QuickMeasure' };
     click('import-qm', '');
     await new Promise((r) => setTimeout(r, 5));
     ok('a report with the same number: no offer', !/Is 2,000/.test(body()) && box('rawSqft') === '2000');
