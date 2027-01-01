@@ -40,7 +40,7 @@ t.section('What prints');
   ok('sales tax counts toward the price', m(24500, OH, { taxOn: true, taxPct: '7' }).terms.locked === true);
   ok('another company in Ohio is held to it as well, with a deposit rule or without', m(30000, OH, { depositConfig: { CASH_DEPOSIT_PCT: 5 } }).terms.locked && m(30000, OH, { depositConfig: { CASH_DEPOSIT_PCT: 0 } }).terms.text === 'Payment in full ($30,000.00) is due at completion.');
   ok('control: typed terms still print in Kentucky and on smaller Ohio jobs', m(30000, KY).terms.text === HALF && m(9000, OH).terms.text === HALF);
-  ok('no state on the record: the rep is still told the limit was not checked', /could not be checked/.test(m(30000, lead('100 Example Street')).terms.warning) && m(30000, lead('100 Example Street')).terms.locked === false);
+  ok('no state on the record: typed terms are left off too (quick-quote-no-state-2026-12-30.test.js)', m(30000, lead('100 Example Street')).terms.text === '' && m(30000, lead('100 Example Street')).terms.locked === true);
 }
 
 (async () => {
