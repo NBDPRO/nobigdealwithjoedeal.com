@@ -197,7 +197,8 @@ exports.setPortalVisibility = onCall(OPTS, async (request) => {
   if (!mine(est, ['userId'])) throw new HttpsError('not-found', 'That estimate is not on this customer.');
 
   if (visible) {
-    if (!(priceOf(est) > 0)) throw new HttpsError('failed-precondition', 'This estimate has no price yet. Finish it before you show it to the customer.');
+    // Two options and no pick yet: both prices are on the page they pick on (two-option-gate.js).
+    if (!(priceOf(est) > 0) && !require('./two-option-gate').isOpen(est)) throw new HttpsError('failed-precondition', 'This estimate has no price yet. Finish it before you show it to the customer.');
     await ref.update({ sharedWithHomeowner: true, sharedAt: FieldValue.serverTimestamp(), customerHidden: false });
     logger.info('[portal-share] estimate shown', { leadId, id });
     return { ok: true, visible: true };

@@ -909,7 +909,8 @@
     const id = leadId;
     const estimates = (window._estimates || []).filter(e => e && (e.leadId === leadId || e.customerId === leadId));
     const photoBag = (window._photoCache && window._photoCache[leadId]) || [];
-    const est = estimates.length > 0 ? estimates[0] : null;
+    // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js): the next one is used.
+    const est = estimates.find((e) => !window.NBDCustomerEstimateRows?.openPrices?.(e)) || null;
     // Job Template estimates (2026-09-25) carry a job-type warranty and no
     // tier; null for every other estimate, which keeps its tier wording.
     const _rowsApi = window.NBDCustomerEstimateRows;
@@ -1649,6 +1650,7 @@
     ['nbd_ds_photos', 'nbd-myskin'].forEach((name) => {
       try { if (window.indexedDB) window.indexedDB.deleteDatabase(name); } catch (_) { /* best-effort */ }
     });
+    try { window.caches.delete('nbd-shared-v1').catch(() => {}); } catch (_) { /* best-effort */ }
     _dropSmsOutbox();
   }
   // `pending` is the promise the callback's own purge call returned (purgeAccountStorage
@@ -4836,6 +4838,11 @@
       // never sent either, so it carries no "Estimate sent" stamp.
       ['signedPrice', 'signatureStatus', 'signatureProvider', 'signatureEnvelopeId', 'signatureUpdatedAt', 'signedAt', 'signatureSentAt', 'signatureSentCents', 'jobLock']
         .forEach((k) => { delete copy[k]; });
+      // A quote with two options copies as two options: no pick, no price, never sent (asCopy). Not loaded: no copy is made.
+      if (copy.quickQuote?.twoOptions) {
+        await window.ScriptLoader.load('/pro/js/two-option-logic.js?v=1');
+        window.NBDTwoOptions.asCopy(copy);
+      }
       copy.leadId = null;
       const baseName = (src.name || src.addr || 'Estimate').toString().substring(0, 80);
       copy.name = baseName + ' (copy)';
