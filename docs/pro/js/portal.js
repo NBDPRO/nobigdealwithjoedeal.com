@@ -102,6 +102,7 @@
         '<button type="button" class="ph-viewer-close" aria-label="Close">✕</button>' +
       '</div>' +
       '<div class="ph-viewer-stage"><p class="ph-viewer-wait" role="status">Loading photo…</p><p class="ph-viewer-bad">This photo isn’t available right now.</p></div>' +
+      '<p class="ph-viewer-cap" hidden></p>' +
       '<div class="ph-viewer-nav">' +
         '<button type="button" class="ph-viewer-prev" aria-label="Previous photo">‹</button>' +
         '<button type="button" class="ph-viewer-next" aria-label="Next photo">›</button>' +
@@ -150,7 +151,10 @@
     _photoLoad(dlg, t.getAttribute('href'), t.getAttribute('aria-label') || 'Project photo');
     [1, -1].forEach(function (d) { if (tiles.length > 1) new Image().src = tiles[(_photoIdx + d + tiles.length) % tiles.length].getAttribute('href'); });
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
-    dlg.querySelector('.ph-viewer-count').textContent = (_photoIdx + 1) + ' of ' + tiles.length;
+    dlg.querySelector('.ph-viewer-count').textContent = t.dataset.n ? 'Photo ' + t.dataset.n : (_photoIdx + 1) + ' of ' + tiles.length;
+    // The words that go with a shared photo, the same as on its reports (flag photoNumbers).
+    const cap = dlg.querySelector('.ph-viewer-cap');
+    cap.textContent = t.dataset.cap || ''; cap.hidden = !t.dataset.cap;
     const many = tiles.length > 1;
     dlg.querySelector('.ph-viewer-prev').hidden = !many;
     dlg.querySelector('.ph-viewer-next').hidden = !many;
@@ -293,7 +297,8 @@
 
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
-    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
+    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>'
+      : o && o.priceText ? '<div class="big-num">' + esc(o.priceText) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
         '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
@@ -1524,6 +1529,9 @@
                 ? '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is confirming the signed price.</div>'
                 : hasTotal
                   ? '<div class="kv-key">Total</div><div class="big-num">' + esc(fmtMoney(e.grandTotal)) + '</div>'
+                  // Two options and no pick yet: both prices, never one of them as a total.
+                  : e.priceText
+                  ? '<div class="kv-key">Your options</div><div class="big-num">' + esc(e.priceText) + '</div>'
                   : '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is still putting the numbers together.</div>') +
               (e.tierName ? '<div class="kv-val" style="margin-top:6px;color:var(--muted);">' + esc(e.tierName) + '</div>' : '') +
               // Payment terms (2026-09-25): the deposit rule's own sentence,
@@ -1552,7 +1560,7 @@
               (e.id
                 ? '<div style="margin-top:12px;">' +
                     '<a class="btn" href="' + esc(_estimateScopeHref(e.id)) + '"'
-                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
+                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">' + (e.priceText ? 'See your options →' : 'See what\'s included →') + '</a>' +
                   '</div>'
                 : '') +
             '</div>' +
@@ -1854,7 +1862,9 @@
     const photos = Array.isArray(view.photos) ? view.photos : [];
     if (photos.length) {
       const phaseOrder = { 'Before': 0, 'During': 1, 'After': 2 };
-      const sorted = photos.slice().sort(function (a, b) {
+      // Shared numbers (flag photoNumbers): the server sends the photos in number order, and that order stays.
+      const numbered = photos.some(function (p) { return p.n; });
+      const sorted = numbered ? photos : photos.slice().sort(function (a, b) {
         const pa = phaseOrder[a.phase] != null ? phaseOrder[a.phase] : 1;
         const pb = phaseOrder[b.phase] != null ? phaseOrder[b.phase] : 1;
         return pa - pb;
@@ -1867,8 +1877,12 @@
       // Phase counts for tab labels. (Location chips were removed — the server
       // redacts photo `location` from the homeowner payload, so the chips never
       // had data and the location filter was dead code.)
-      const phaseCount = { all: sorted.length, Before: 0, During: 0, After: 0 };
-      sorted.forEach(function (p) {
+      // Two jobs with shared photos (photoJobs, by name): one job's photos at a time, because each job counts from 1.
+      const jobs = Array.isArray(view.photoJobs) ? view.photoJobs : [];
+      const jobOn = jobs.length && (window._portalPhotoFilter || {}).job < jobs.length ? window._portalPhotoFilter.job : 0;
+      const shown = jobs.length ? sorted.filter(function (p) { return p.j === jobOn; }) : sorted;
+      const phaseCount = { all: shown.length, Before: 0, During: 0, After: 0 };
+      shown.forEach(function (p) {
         if (p.phase === 'Before' || p.phase === 'During' || p.phase === 'After') {
           phaseCount[p.phase]++;
         }
@@ -1876,8 +1890,9 @@
       // The tab the customer is on outlives a live refresh.
       const was = (window._portalPhotoFilter || {}).phase;
       const phaseOn = phaseCount[was] > 0 ? was : 'all';
-      window._portalPhotoFilter = { phase: phaseOn };
-      const phaseTabs = ['all', 'Before', 'During', 'After']
+      window._portalPhotoFilter = { phase: phaseOn, job: jobs.length ? jobOn : null };
+      const jobTabs = jobs.map(function (t, i) { return '<button class="ph-tab" data-job="' + i + '"' + (i === jobOn ? ' aria-pressed="true"' : '') + '>' + esc(t) + '</button>'; }).join('');
+      const phaseTabs = jobs.length ? '' : ['all', 'Before', 'During', 'After']
         .filter(function (k) { return phaseCount[k] > 0; })
         .map(function (k) {
           const label = k === 'all' ? 'All' : k;
@@ -1888,8 +1903,10 @@
 
       parts.push(
         '<div class="card" id="portalPhotoCard" data-jump="photos">' +
-          '<div class="card-label">Project Photos</div>' +
-          '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' from your project</div>' +
+          '<div class="card-label">' + (numbered ? 'Selected project photos' : 'Project Photos') + '</div>' +
+          '<div class="card-title" id="portalPhotoCount">' + shown.length + ' photo' + (shown.length === 1 ? '' : 's') + (numbered ? '' : ' from your project') + '</div>' +
+          (numbered ? '<p class="ph-say">Ask us about any photo by its number.</p>' : '') +
+          (jobTabs ? '<div class="ph-tabs" id="portalJobTabs">' + jobTabs + '</div>' : '') +
           (phaseTabs ? '<div class="ph-tabs" role="tablist" id="portalPhaseTabs">' + phaseTabs + '</div>' : '') +
           '<div class="ph-grid" id="portalPhotoGrid"></div>' +
           '<button type="button" class="btn btn-ghost ph-more" id="portalPhotoMore" hidden></button>' +
@@ -2569,8 +2586,10 @@
       // Audit batch 7: data-photo-id powers the photo_view event emission
       // via the delegated grid click handler below. Server validates token
       // → leadId binding, so a tampered photoId can't leak across leads.
-      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
-               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(p.caption || p.phase || '') + '">' +
+      const what = (p.n ? 'Photo ' + p.n + (p.caption ? ': ' + p.caption : '') : p.caption || p.phase || '');
+      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '"' + (p.n ? ' data-n="' + esc(p.n) + '"' + (p.caption ? ' data-cap="' + esc(p.caption) + '"' : '') : '') + ' aria-label="' + esc(what || 'Project photo') + '">' +
+               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(what) + '">' +
+               (p.n ? '<span class="ph-n" aria-hidden="true">' + esc(p.n) + '</span>' : '') +
              '</a>';
     }
 
@@ -2596,6 +2615,7 @@
     function renderFiltered() {
       const f = window._portalPhotoFilter || { phase: 'all' };
       const filtered = window._portalPhotos.filter(function (p) {
+        if (f.job != null && p.j !== f.job) return false;
         if (f.phase !== 'all' && p.phase !== f.phase) return false;
         return true;
       });
@@ -2614,6 +2634,20 @@
     }
     // Initial render — show all photos before any filter is tapped.
     renderFiltered();
+
+    const jobTabs = document.getElementById('portalJobTabs');
+    if (jobTabs) {
+      jobTabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('.ph-tab');
+        if (!btn) return;
+        Array.from(jobTabs.querySelectorAll('.ph-tab')).forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+        window._portalPhotoFilter = { phase: 'all', job: Number(btn.dataset.job) };
+        const n = window._portalPhotos.filter(function (p) { return p.j === window._portalPhotoFilter.job; }).length;
+        document.getElementById('portalPhotoCount').textContent = n + ' photo' + (n === 1 ? '' : 's');
+        _photosAll = false;
+        renderFiltered();
+      });
+    }
 
     const tabs = document.getElementById('portalPhaseTabs');
     if (tabs) {

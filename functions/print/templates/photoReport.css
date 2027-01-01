@@ -184,3 +184,13 @@
    are the photo report's own. */
 .pr-note, .pr-letter, .pr-toc-row, .photo-cell { break-inside: avoid; page-break-inside: avoid; }
 .pr-prose h2, .pr-letter + * { break-before: auto; }
+
+/* Which shared photos are on this paper (flag photoNumbers). */
+.pr-shared {
+  margin: var(--s-4) 0 0;
+  padding: 8pt 10pt;
+  border-left: 3pt solid var(--nbd-orange);
+  font-size: 9.5pt;
+  line-height: 1.5;
+  color: var(--nbd-ink-soft);
+}

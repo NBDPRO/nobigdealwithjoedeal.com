@@ -498,6 +498,25 @@
     return isFinite(n) ? n : 0;
   }
 
+  /** Cents as dollars: "$1,200", "$1,200.50", "-$40". */
+  const usd = (c) => (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+  /**
+   * A quote with two options (two-option-logic.js, which holds the rules; J-135, 2026-12-30), for the lists.
+   * Not picked yet it has no price of its own, so a list says "$9,000 or $1,200" where the total goes.
+   * -> { open, prices } or { open, prices: '', name } once picked; null for every other estimate.
+   */
+  function pickState(est) {
+    const t = est?.type === 'quick_quote' && est.quickQuote?.twoOptions;
+    if (!Array.isArray(t?.options) || t.options.length !== 2) return null;
+    const p = t.picked;
+    if (p?.id === 'a' || p?.id === 'b') return { open: false, prices: '', name: p.name };
+    return { open: true, prices: t.options.map((o) => usd(o?.cents || 0)).join(' or ') };
+  }
+
+  /** "$9,000 or $1,200" while a quote waits for a pick; '' for every other estimate. */
+  const openPrices = (est) => (pickState(est) || {}).prices || '';
+
   function estimateName(est) {
     if (!est) return 'Estimate';
     return est.title || est.name || est.addr || 'Estimate';
@@ -1106,7 +1125,6 @@
   /** What the rep reads about the change orders on a bill ('' = none logged). Never printed for the customer. */
   function changeOrderNote(plan, o) {
     const p = plan || {};
-    const usd = function (c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
     const out = (p.left || []).map(function (c) { return 'Change order "' + c.label + '" (' + usd(c.cents) + ') is not included: ' + CHANGE_ORDER_LEFT[c.why] + '.'; });
     if (o && o.taxed && (p.bill || []).length) out.push('Change orders are billed at the amount you typed, with no sales tax added.');
     return out.join(' ');
@@ -1132,6 +1150,7 @@
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    pickState, openPrices,
     isJunkEstimate: isJunkEstimate,
     partitionEstimates: partitionEstimates,
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,

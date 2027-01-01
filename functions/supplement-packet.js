@@ -21,11 +21,12 @@
 
 const { cleanText } = require('./claim-wording-filter');
 const Ev = require('./supplement-evidence');
+const { paperLine } = require('./photo-numbers-logic');
 
 // The word itself stays off a claim paper, whatever it is about (Joe's rule). The shared filter holds the same rule
 // once claims wording ships; until then this keeps it here.
 const MATCHING = /\b(mis-?)?match(es|ed|ing)?\b/i;
-const MAX_PHOTOS = 40;
+const MAX_PHOTOS = 40, MAX_SHARED = 200;
 
 const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
 const flat = (v, max) => str(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 1000);
@@ -80,6 +81,8 @@ function seePhotos(ns) {
  * { sup, est, lead, photos: Map id → src, photoFacts: Map id → { place, taken, by, kept, marked }, storms: [saved storm
  *   records], fmtQty, fmtDate, nowMs, preparedBy, company } → { payload, removed, stormSay }.
  * photos holds only pictures that are safe to print (job-paper-pdf.js photoSources).
+ * shelf: the job's one shared set (photo-set.js). Each photo then prints under its shared number, lowest first, and a line
+ * says which shared photos these are. null = switched off, and the photos are numbered here, 1 on, by place.
  */
 function build(d) {
   const { sup, fmtQty, fmtDate } = d, est = d.est || {}, lead = d.lead || {}, removed = [];
@@ -92,11 +95,12 @@ function build(d) {
   };
   const address = flat(est.customerAddress || est.address || est.addr || lead.address, 200);
   const numbers = new Map(), about = new Map();
-  photoOrder(sup).filter((id) => d.photos && d.photos.has(id)).slice(0, MAX_PHOTOS).forEach((id) => {
+  photoOrder(sup).filter((id) => d.photos && d.photos.has(id)).slice(0, d.shelf ? MAX_SHARED : MAX_PHOTOS).forEach((id) => {
     const f = (d.photoFacts && d.photoFacts.get(id)) || {};
     about.set(id, { place: say('Photo place', f.place, 80), taken: flat(f.taken, 80), by: say('Photo added by', f.by, 60), kept: f.kept === true, marked: f.marked === true });
   });
-  Ev.orderByPlace([...about.keys()], (id) => about.get(id).place).forEach((id) => numbers.set(id, numbers.size + 1));
+  if (d.shelf) [...about.keys()].map((id) => [id, d.shelf.find({ id }).n]).sort((a, b) => a[1] - b[1]).forEach(([id, n]) => numbers.set(id, n));
+  else Ev.orderByPlace([...about.keys()], (id) => about.get(id).place).forEach((id) => numbers.set(id, numbers.size + 1));
   const usedBy = new Map();
 
   const line = (it, i, added) => {
@@ -142,7 +146,7 @@ function build(d) {
     : ` ${found} of the ${all.length} ${found === 1 ? 'was' : 'were'} found during the work and could not be seen at the first inspection.`;
   let last = null;
   const photos = [...numbers.entries()].map(([id, n]) => {
-    const g = Ev.groupOf(about.get(id).place) || Ev.NO_PLACE, heading = last !== null && g.toLowerCase() === last ? '' : g;
+    const g = Ev.groupOf(about.get(id).place) || Ev.NO_PLACE, heading = d.shelf || (last !== null && g.toLowerCase() === last) ? '' : g;   // in number order, the log gives the place
     last = g.toLowerCase();
     return { n, src: d.photos.get(id), lines: [...new Set(usedBy.get(n) || [])].join('; '), heading };
   });
@@ -164,11 +168,11 @@ function build(d) {
         `This supplement documents the additional work and ${owner} cost to perform it, including our overhead. The lines below are for the repair of the above property. Each line says why it is needed.${foundText} Pricing follows the same method as the original scope.`,
         'The itemized supplement is below.' + (photos.length ? ' Each line names the photos that support it by number. The photos follow the lines.' : ''),
       ],
-      added, adjusted, summary, photos, photoLog: { rows: log, note: Ev.logNote(log) }, storm, delta: origC > 0 ? `Delta from original: ${(total / origC * 100).toFixed(1)}% increase` : '',
+      added, adjusted, summary, photos, photosTitle: d.shelf ? 'Selected project photos' : 'Photos', sharedSet: d.shelf && photos.length ? paperLine(photos.map((p) => p.n), d.shelf.all) : null, photoLog: { rows: log, note: Ev.logNote(log) }, storm, delta: origC > 0 ? `Delta from original: ${(total / origC * 100).toFixed(1)}% increase` : '',
       sign: { contractor: flat(d.preparedBy, 100), company: flat(d.company, 120), date, adjuster, carrier },
       terms: 'This supplement is submitted in good faith. Pricing is consistent with the original estimate methodology and reflects current market rates.',
     },
   };
 }
 
-module.exports = { build, photoOrder, seePhotos, lineCents, lineCode, REASONS, MATCHING, MAX_PHOTOS };
+module.exports = { build, photoOrder, seePhotos, lineCents, lineCode, REASONS, MATCHING, MAX_PHOTOS, MAX_SHARED };

@@ -1,0 +1,10 @@
+/* old-estimate-view.css: a saved estimate in the old format, read and print only (js/old-estimate-view.js,
+   2026-12-29, flag oldEstimatesReadOnly). The step form and Save stay in the page, out of sight. */
+#est-builder.est-readonly .est-steps,
+#est-builder.est-readonly #estPreset,
+#est-builder.est-readonly #estStep4 .panel-label,
+#est-builder.est-readonly [data-fn="saveEstimate"],
+#est-builder.est-readonly [data-fn="estBack"] { display: none !important; }
+.oe-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--orange); border-radius: 10px; background: var(--s2); color: var(--t); }
+.oe-note p { flex: 1 1 280px; margin: 0; font-size: 14px; line-height: 1.45; }
+.oe-note .btn { min-height: 44px; }

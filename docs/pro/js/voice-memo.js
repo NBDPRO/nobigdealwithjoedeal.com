@@ -9,6 +9,8 @@
  *   3. Base64-encodes the blob + calls transcribeVoiceMemo.
  *   4. Resolves with { transcript, confidence } and toasts success.
  *
+ * opts (daily-log.js): { language: 'auto', saved: 'toast text' }. 'auto' hears English or Spanish.
+ *
  * Falls back to prompt() for a typed note if MediaRecorder isn't
  * available (iOS Safari standalone-mode bugs) or the feature is
  * unconfigured server-side.
@@ -79,7 +81,7 @@
     return btoa(bin);
   }
 
-  async function recordForLead(leadId) {
+  async function recordForLead(leadId, opts) {
     if (!isSupported()) {
       toast('Voice memo not supported on this browser', 'error');
       return { ok: false, reason: 'unsupported' };
@@ -104,14 +106,15 @@
       const res = await fn({
         audioBase64,
         mimeType: blob.type || 'audio/webm',
-        leadId: leadId || null
+        leadId: leadId || null,
+        language: (opts && opts.language) || null
       });
       const { transcript, confidence } = res.data || {};
       if (!transcript) {
         toast('No speech detected', 'error');
         return { ok: false, reason: 'empty' };
       }
-      toast('✓ Memo saved', 'success');
+      toast((opts && opts.saved) || '✓ Memo saved', 'success');
       return { ok: true, transcript, confidence };
     } catch (e) {
       toast(e.message || 'Transcription failed', 'error');
