@@ -165,7 +165,17 @@
   });
   // An answer or a payment was just saved on this page: read again next time.
   ['nbd:crew-pay-saved', 'nbd:sub-payment-saved'].forEach((n) => root.addEventListener(n, () => { S.reading = null; dropBar(); }));
+  // The customer page's close-out list and cost panel (here and not in their own files, which every customer page loads).
+  root.addEventListener('nbd:crew-pay-saved', () => {
+    const c = $('closeoutPanel'), p = $('profitPanel'), id = root._customerId;
+    if (c && c.__jcoCosts && !c.__jcoCosts.loading) c.__jcoCosts.at = 0;
+    if (root.JobCloseout && root._currentLead) root.JobCloseout.render(root._currentLead);
+    // Not while a cost is being typed in it.
+    if (p && id && root.ProfitTracker && p.firstElementChild && !Array.from(p.querySelectorAll('input,textarea')).some((i) => i.value !== i.defaultValue)) root.ProfitTracker.renderCostPanel('profitPanel', id);
+  });
+  /** Every open figure reads again: the flags came after some were drawn. */
+  const again = () => root.dispatchEvent(new CustomEvent('nbd:crew-pay-saved'));
   root.addEventListener('nbd:jobs-loaded', () => { if ($('todayPlan')) home(); });
 
-  root.NBDCrewPayBook = Object.assign({ add, owed, home, closed, _s: S }, pure);
+  root.NBDCrewPayBook = Object.assign({ add, owed, home, closed, again, _s: S }, pure);
 })(typeof window !== 'undefined' ? window : null);

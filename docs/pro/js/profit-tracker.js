@@ -316,8 +316,7 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
           <textarea id="ptNotes" rows="2" class="ptx-wd100-p10px-bgs2">${escT(lead.costNotes)}</textarea>
         </div>
 
-        ${crewUnread ? '<div class="ptx-cm-fs12px-tacenter">Pay still owed to the crew didn’t load, so no margin is shown. Reload the page to try again.</div>' : ''}
-        ${pl.revenue > 0 && !costsSet && !crewUnread ? '<div class="ptx-cm-fs12px-tacenter">Costs not set — enter material, labor or misc cost (or log expenses on this job) to see the margin.</div>' : ''}
+        ${crewUnread || pl.revenue > 0 && !costsSet ? `<div class="ptx-cm-fs12px-tacenter">${crewUnread ? 'Pay still owed to the crew didn’t load, so no margin is shown. Reload the page to try again.' : 'Costs not set — enter material, labor or misc cost (or log expenses on this job) to see the margin.'}</div>` : ''}
         ${pl.revenue > 0 && costsSet ? `
         <div class="ptx-bgs2-r8px-p14px">
           <div class="ptx-dgrid-gtcrepeat31-gap10px">
@@ -441,10 +440,4 @@ let _NBD_PT_DELEGATE; // module-local (globals Tranche 1 — was window.*)
 })();
 
 
-// Who went, or their pay, was just saved (job-crew-pay.js): draw this customer's panel again, unless a cost is being typed in it.
-window.addEventListener?.('nbd:crew-pay-saved', () => {
-  const el = document.getElementById('profitPanel'), id = window._customerId;
-  if (!el || !id || !el.firstElementChild || Array.from(el.querySelectorAll('input,textarea')).some((i) => i.value !== i.defaultValue)) return;
-  window.ProfitTracker.renderCostPanel('profitPanel', id);
-});
 (function(){if(_NBD_PT_DELEGATE)return;_NBD_PT_DELEGATE=true;document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-pt-action]');if(!t)return;if(t.dataset.ptAction==='save'&&window.ProfitTracker&&window.ProfitTracker.save)window.ProfitTracker.save(t.dataset.ptId);});})();

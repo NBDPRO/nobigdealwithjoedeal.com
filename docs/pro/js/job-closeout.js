@@ -483,12 +483,6 @@
   if (typeof root.addEventListener === 'function' && !root.__jcoFlagsHook) {
     root.__jcoFlagsHook = true;
     root.addEventListener('nbd:flags-loaded', function () { if (root._currentLead) api.render(root._currentLead); });
-    // Who went, or their pay, was just saved on this page: read the costs again.
-    root.addEventListener('nbd:crew-pay-saved', function () {
-      var p = root.document.getElementById('closeoutPanel');
-      if (p && p.__jcoCosts && !p.__jcoCosts.loading) p.__jcoCosts.at = 0;
-      if (root._currentLead) api.render(root._currentLead);
-    });
   }
 
   api.render = function (lead, opts) {

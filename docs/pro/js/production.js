@@ -1001,7 +1001,7 @@
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
   // A figure drawn before the flags arrived knew nothing of pay still owed: have it read again.
-  window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags?.enabled('jobCrewPay')) window.dispatchEvent(new CustomEvent('nbd:crew-pay-saved')); });
+  window.addEventListener('nbd:flags-loaded', () => { crewBook((b) => b.again()).catch(() => window.ProfitTracker?.renderCostPanel('profitPanel', window._customerId)); });
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 

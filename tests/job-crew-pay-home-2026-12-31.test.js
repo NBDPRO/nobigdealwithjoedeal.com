@@ -93,10 +93,10 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
 
   console.log('E. on the page');
   const page = async (o) => {
-    const st = Object.assign({ flag: true, uid: 'co-a', claims: {}, recs: [], leads: [] }, o), byId = {}, on = {}, calls = { reads: 0, sets: [], loads: 0 };
+    const st = Object.assign({ flag: true, uid: 'co-a', claims: {}, recs: [], leads: [] }, o), byId = {}, on = {}, heard = {}, calls = { reads: 0, sets: [], loads: 0 };
     const el = () => { const e = { id: '', innerHTML: '', hidden: false, setAttribute() {}, remove() { delete byId.bar; }, insertBefore(c) { byId[c.id] = c; }, appendChild(c) { byId.bar = c; } }; return e; };
     const plan = el(); plan.parentNode = el(); byId.todayPlan = plan;
-    const w = { console: { warn() {}, log() {} }, Promise, Date, Math, Object, Array, String, Number, Error, isNaN, setTimeout, clearTimeout, navigator: { onLine: true }, CustomEvent: function () {}, addEventListener: (t, f) => { on[t] = f; }, dispatchEvent() {},
+    const w = { console: { warn() {}, log() {} }, Promise, Date, Math, Object, Array, String, Number, Error, isNaN, setTimeout, clearTimeout, navigator: { onLine: true }, CustomEvent: function (t) { this.type = t; }, addEventListener: (t, f) => { (heard[t] = heard[t] || []).push(f); }, dispatchEvent: (e) => { (heard[e.type] || []).forEach((f) => f(e)); },
       document: { getElementById: (id) => byId[id] || null, createElement: el, body: el(), addEventListener: (t, f) => { on[t] = f; }, readyState: 'loading' },
       NBDFlags: { enabled: (f) => f === 'jobCrewPay' && st.flag }, _userClaims: st.claims, _user: { uid: st.uid }, db: 'db', _leads: st.leads, _leadsLoaded: true,
       ScriptLoader: { load: async (s) => { calls.loads++; if (/book/.test(s) && !w.NBDCrewPayBook) vm.runInContext(read('docs/pro/js/job-crew-pay-book.js'), w); } },
@@ -147,6 +147,21 @@ const withRec = (r, rows, ids) => L.withCrewRows({ birch: rows }, [].concat(r), 
   g.w.NBDJobs = { recordsFor: (ls) => ls.concat(Object.assign({}, lead, { _jobId: 'j2', _jobTitle: 'Gutters', stage: 'closed' })), forLead: () => [] };
   g.P.jobClosed('birch', 'closed', 'j2'); await settle();
   ok('another of their jobs moved to finished: that one is asked about', /Pat Sample, Gutters<\/b> is finished/.test(g.byId.bar.innerHTML) && /job=j2#crew-pay-did/.test(g.byId.bar.innerHTML));
+
+  // The flags can come after the customer page has drawn its figures: each one is then read again, with pay still owed in it.
+  const flagsLate = async (o, typed) => {
+    const p = await page(Object.assign({ recs: [r] }, o)), drawn = { list: 0, panel: [] }, box = { value: typed || '', defaultValue: '' };
+    Object.assign(p.w, { _customerId: 'birch', _currentLead: lead, JobCloseout: { render: () => { drawn.list++; } }, ProfitTracker: { renderCostPanel: (el, id) => drawn.panel.push(el + ' ' + id) } });
+    p.byId.closeoutPanel = { __jcoCosts: { at: 5, loading: false } }; p.byId.profitPanel = { firstElementChild: {}, querySelectorAll: () => [box] };
+    if (o.lost) p.w.ScriptLoader.load = async () => {};
+    p.w.dispatchEvent({ type: 'nbd:flags-loaded' }); await settle();
+    return Object.assign(drawn, { at: p.byId.closeoutPanel.__jcoCosts.at, loads: p.calls.loads });
+  };
+  let late = await flagsLate({});
+  ok('flags that come late: the close-out list and the cost panel read again', late.list === 1 && late.at === 0 && late.panel.join() === 'profitPanel birch', late);
+  ok('but not the cost panel while a cost is being typed in it', (await flagsLate({}, '500')).panel.length === 0);
+  late = await flagsLate({ lost: true }); ok('the file didn’t load: the cost panel is drawn again, and says so itself', late.panel.length === 1, late);
+  late = await flagsLate({ flag: false }); ok('switched off: nothing is loaded or drawn again', late.loads === 0 && late.list === 0 && late.panel.length === 0, late);
 
   console.log('F. the server');
   ok('its two copies are byte for byte the browser’s', ['job-crew-pay-logic.js', 'sub-payments-logic.js'].every((f) => read('functions/' + f) === read('docs/pro/js/' + f)));
