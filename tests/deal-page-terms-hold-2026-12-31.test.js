@@ -22,7 +22,7 @@ const ok = t.ok;
 
 const PAGE = 'deal_rooms/U1/deal0001.html', TOKEN = 'DEALLINKAAAAAAAAAAAAAAAAA';
 const SIG = 'data:image/png;base64,' + 'A'.repeat(400);
-const SAYS = 'We are confirming your property address. Your payment terms will be added once we do.';
+const SAYS = 'We are confirming your property address. Once we do, we will send you an updated page to sign.';
 const HTML = (mark) => '<html><head></head><body><p>Packages</p>' + (mark ? '<div class="tier-deposit">Payment terms: <strong>Added once we confirm the property address</strong></div>' : '') + '</body></html>';
 const REAL = ['./job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './await-briefly', './portal-after-signing', './signed-price',
   './customer-estimate-rows', './doc-send-checks', './deal-view-logic', './estimate-send-logic', './esign-logic', './deal-date-request', './cancel-window',
@@ -77,6 +77,9 @@ const signed = (r) => r.code === 200 && r.tok.status === 'accepted' && r.room.st
     'a country after a mixed address': { lead: { address: '1 Test St, Florence, Ohio 41042, United States of America' } },
     'a country and a comma after it': { lead: { address: '1 Test St, Florence, Ohio 41042, United States of America,' } },
     'a comma before the ZIP': { lead: { address: '1 Test St, Florence, Ohio, 41042' } },
+    // Joe, 2026-12-31: $0 is due at signing on these, and nothing is signed until the address is clear.
+    'a possible Kentucky insurance job with a mixed address': { lead: { address: '1 Test St, Florence, KY 45202', claimNumber: 'TEST-1' }, room: { address: '1 Test St, Florence, KY 45202', insuranceClaim: true } },
+    'an insurance job with no state': { lead: { address: '1 Test St' }, room: { address: '1 Test St', insuranceClaim: true, claimNumber: 'TEST-1' } },
     'a page made while its terms were held, address corrected since': { lead: { address: OH }, room: { address: OH }, tok: { termsWaiting: true } },
   };
   for (const [why, o] of Object.entries(HELD)) {
@@ -91,8 +94,7 @@ const signed = (r) => r.code === 200 && r.tok.status === 'accepted' && r.room.st
     'Ohio': { lead: { address: OH }, room: { address: OH } },
     'Kentucky': { lead: { address: KY }, room: { address: KY }, est: { addr: KY } },
     'a ZIP alone': { lead: { address: '1 Test St', zip: '45402' } },
-    'a possible Kentucky insurance job with a mixed address': { lead: { address: '1 Test St, Florence, KY 45202', claimNumber: 'TEST-1' }, room: { address: '1 Test St, Florence, KY 45202', insuranceClaim: true } },
-    'an insurance job with no state': { lead: { address: '1 Test St' }, room: { address: '1 Test St', insuranceClaim: true, claimNumber: 'TEST-1' } },
+    'a Kentucky insurance job with a clear address': { lead: { address: KY, claimNumber: 'TEST-1' }, room: { address: KY, insuranceClaim: true }, est: { addr: KY } },
   };
   for (const [why, o] of Object.entries(FINE)) {
     const r = await accept(o);
@@ -106,6 +108,12 @@ const signed = (r) => r.code === 200 && r.tok.status === 'accepted' && r.room.st
     await fns.createDealAcceptToken({ auth: { uid: 'U1', token: { companyId: 'U1' } }, data: { dealId: 'deal0001' } });
     const made = db._all('deal_accept_tokens').find((x) => x._id !== TOKEN) || {};
     ok(mark ? 'a page that prints no terms is marked' : 'any other page is not', made.status === 'pending' && (made.termsWaiting === true) === mark, made);
+  }
+
+  {
+    const at = '1 Test St, Florence, KY 45202', { db, fns } = load({ lead: { address: at, claimNumber: 'TEST-1' }, room: { address: at, insuranceClaim: true, htmlPath: PAGE } }, false);
+    await fns.createDealAcceptToken({ auth: { uid: 'U1', token: { companyId: 'U1' } }, data: { dealId: 'deal0001' } });
+    ok('a page made on a mixed insurance address is marked too, though it prints its $0 terms', (db._all('deal_accept_tokens').find((x) => x._id !== TOKEN) || {}).termsWaiting === true);
   }
 
   t.section('The page');

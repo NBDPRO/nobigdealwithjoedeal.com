@@ -51,7 +51,7 @@ function formatCurrency(n) {
 // Payment terms wait for the property address (2026-12-31): over this price, in
 // cents, the packages can be viewed and none can be signed. getDealRoom says so
 // (functions/deal-terms-hold.js), and submitDealAcceptance refuses it too.
-const HELD_TEXT = 'We are confirming your property address. Your payment terms will be added once we do.';
+const HELD_TEXT = 'We are confirming your property address. Once we do, we will send you an updated page to sign.';
 let holdOver = Number(readMeta('nbd-deal-hold-over')) || null;
 function termsHeld() {
   if (!holdOver || !selectedTier) return false;

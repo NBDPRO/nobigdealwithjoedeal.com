@@ -2408,8 +2408,7 @@
     // the papers that are signed on them wait for the address (2026-12-31).
     if (state.type === 'contract' || state.type === 'payment_agreement' || state.type === 'work_authorization') {
       var held = currentDepositPlan() || depositPlanFor({ lead: window._leadDoc, estimate: state.estimate });
-      if (held && held.addressHold) return [{ level: 'block', message: held.repNote }];
-      if (window.NBDDepositRule && window.NBDDepositRule.taxHeld(state.estimate, (state.deposit && state.deposit.ctx.lead) || window._leadDoc)) return [{ level: 'block', message: window.NBDDepositRule.TAX_SAVE_AGAIN }];
+      if (held && held.signHold) return [{ level: 'block', message: held.signHold }];
     }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];
     var j = legalJurisdiction();
@@ -3989,7 +3988,7 @@
       if (_est && _est.taxToConfirm === true) data.taxNote = window.NBDCustomerEstimateRows.taxNote(_est);
       // No signature or initials while the price or its terms wait for the address (deposit-rule.js signLater).
       var _DR = window.NBDDepositRule, _dp = currentDepositPlan();
-      var _later = _DR && _DR.signLater && ((_dp && _dp.addressHold) ? _DR.SIGN_LATER : _DR.signLater(_est, window._leadDoc));
+      var _later = _DR && _DR.signLater && ((_dp && _dp.signHold) ? _DR.SIGN_LATER : _DR.signLater(_est, window._leadDoc));
       if (_later) data.signLater = _later;
     }
     // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
