@@ -124,7 +124,7 @@ function slice(src, start, endAt) {
     ok('a document never attached does NOT say "Document saved"', !not.toasts.some((t) => /Document saved/.test(t)), not.toasts.join(' | '));
     ok('…the viewer says "Not saved to the customer"', not.flashes.indexOf('Not saved to the customer') !== -1);
     const DG = read('document-generator.js');
-    ok('the generator reports notSaved when nothing was attached', /return attachedToLead \? true : \{ notSaved: true \};/.test(DG));
+    ok('the generator reports notSaved when nothing was attached', /return attachedToLead && !_once\.refused \? true : \{ notSaved: true \};/.test(DG));
   }
 
   console.log('SOURCE CHECKS: ST-F05, VW-F157, VW-F158, VW-F01');

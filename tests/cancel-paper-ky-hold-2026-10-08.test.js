@@ -274,6 +274,7 @@ const DEAL_STUBS = {
       ref: (_s, p) => ({ path: p }),
       uploadBytes: async (r) => { uploads.push(r.path); },
       NBDDocViewer: { open: (o) => { opened = o; } },
+      _functions: {}, _httpsCallable: () => async () => ({ data: { refuse: '' } }),   // the check before a signature is saved
     };
     const env = loadDocgen({ id: 'L-OH', address: OH_ADDR, jobType: 'retail' }, extraWin);
     env.DG.getHTML = () => unreadable(ohContract);

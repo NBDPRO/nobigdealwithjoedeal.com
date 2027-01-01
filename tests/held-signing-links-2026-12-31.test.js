@@ -119,14 +119,14 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   console.log('\n4. a saved paper opened again on the rep\'s phone');
   const JS = path.join(__dirname, '..', 'docs', 'pro', 'js');
   const DR = require(path.join(JS, 'deposit-rule.js'));
-  const load = (est, lead, row) => {
+  const load = (est, lead, row, outdated) => {
     const w = { NBDDepositRule: DR, _customerEstimates: [Object.assign({ id: 'e1' }, est)], _leadDoc: Object.assign({ id: LEAD, primaryEstimateId: 'e1' }, lead), auth: { currentUser: { uid: REP } },
       db: {}, doc: () => ({}), updateDoc: () => {}, NBDFlags: { enabled: () => false } };
-    w.window = w;
-    const ctx = vm.createContext(Object.assign(w, { console, document: { addEventListener() {}, querySelector: () => null }, navigator: {}, setTimeout, Blob: function () {} }));
+    w.window = w; load.win = w;
+    const ctx = vm.createContext(Object.assign(w, { console, document: { addEventListener() {}, querySelector: () => null }, navigator: {}, setTimeout, clearTimeout, Blob: function () {} }));
     vm.runInContext(fs.readFileSync(path.join(JS, 'document-generator.js'), 'utf8'), ctx);
     w.NBDDocGen._fetchSavedSignatures = async () => ({});
-    return (type) => w.NBDDocGen.storedDocHooks(LEAD, Object.assign({ id: 'doc1', docType: type, htmlPath: file }, row), HTML);
+    return (type) => w.NBDDocGen.storedDocHooks(LEAD, Object.assign({ id: 'doc1', docType: type, htmlPath: file }, row), HTML, outdated);
   };
   const bad = load({ grandTotal: 30000, mode: 'cash', addr: MIXED }, { address: MIXED }), good = load({ grandTotal: 30000, mode: 'cash', addr: OH }, { address: OH });
   const h = await bad('contract');
@@ -172,9 +172,137 @@ const signEnv = () => PW.DB.runTransaction(async (tx) => {
   const deal = { leadId: LEAD, ownerUid: REP, dealId: 'd1', estimateId: 'e1' }, dealNo = async (at) => { const r = await SWK.refusal(PW.DB, (x) => x.get(), SWK.offerOf.deal(Object.assign({ mintedAt: ts(at) }, deal))); return r && r.code; };
   world({ est: fixed(-H) });
   ok('a deal page made before it is out of date, one made after it is not', await dealNo(-DAY) === 'paper_changed' && await dealNo(0) === null, [await dealNo(-DAY), await dealNo(0)]);
-  const was = Date.now() - DAY, cor = { grandTotal: 31950, mode: 'cash', addr: OH, heldTax: true, heldTaxAt: Date.now() - H };
-  const o = await load(cor, { address: OH }, { date: new Date(was) })('contract'), n = await load(cor, { address: OH }, { date: new Date() })('contract');
-  ok('on the phone: an old one opens to read only, a new one signs', /Make it again/.test(o.held) && !o.opts.onPersistFinalized && !n.held && !!n.opts.onPersistFinalized, o);
+  const was = new Date(Date.now() - DAY), cor = { grandTotal: 31950, mode: 'cash', addr: OH };
+  const o = await load(cor, { address: OH }, { date: was }, 'Out of date.')('contract'), n = await load(cor, { address: OH }, { date: was }, '')('contract');
+  ok('on the phone: one the server calls out of date opens to read only, any other signs', /Make it again/.test(o.held) && !o.opts.onPersistFinalized && !n.held && !!n.opts.onPersistFinalized, o);
+
+  // Lincoln's second look, 2027-01-01: the quote a paper was made from decides, not whichever one is the main one now.
+  console.log('\n6. the quote each paper was made from');
+  const DV = require(PW.fnPath('document-view.js'));
+  const est = (o) => Object.assign({ leadId: LEAD, userId: REP, companyId: CO, mode: 'cash', addr: OH, grandTotal: 30000, trades: ['siding'], createdAt: ts(-9 * DAY) }, o);
+  const from = (id, at, key) => ({ madeFrom: { estimateId: id, key: key || '' }, createdAt: ts(at) });
+  const row = (type, more) => ({ [`leads/${LEAD}/documents/doc1`]: Object.assign({ type, userId: REP, htmlPath: file, status: 'draft' }, more) });
+  // The link as createSignRequest saves it for that paper.
+  const linked = (type, paper, o) => { world(Object.assign({ docType: type }, o, { more: Object.assign({}, row(type, paper), (o || {}).more) })); W.docs[`doc_sign_tokens/${DTOK}`].paper = SWK.paperForLink(W.docs[`leads/${LEAD}/documents/doc1`]); };
+  for (const type of ['contract', 'payment_agreement']) {
+    linked(type, from('e2', -DAY), { more: { 'estimates/e2': est(fixed(-H, { heldTaxKey: 'k2' })) } });
+    ok(type + ' made from another quote that was corrected: not opened, signed or sent, though the main one was not', stale(await openLink()) && stale(await signLink()) && /Make it again/.test(await makeLink()), [(await openLink()).body, await makeLink()]);
+    linked(type, from('e2', -DAY), { more: { 'estimates/e2': est(fixed(-H, { heldTaxKey: 'k2', deleted: true })) } });
+    ok('…nor when that quote was put away since', stale(await openLink()) && stale(await signLink()));
+    linked(type, from('e1', -DAY), { est: fixed(-H, { heldTaxKey: 'k2' }), more: { 'estimates/e9': est({ grandTotal: 9000 }) } });
+    W.docs[`leads/${LEAD}`].primaryEstimateId = 'e9'; if (W.docs[`doc_sign_tokens/${DTOK}`].priceSnapshot) W.docs[`doc_sign_tokens/${DTOK}`].priceSnapshot.estimateId = 'e9';
+    ok('…nor when another quote became the main one', stale(await openLink()) && stale(await signLink()));
+  }
+  linked('work_authorization', from('e2', -DAY), { est: fixed(-H, { heldTaxKey: 'k1' }), more: { 'estimates/e2': est({}) } });
+  ok('CONTROL: separate work from a quote nobody changed is signed, though the main one was corrected', (await openLink()).statusCode === 200 && (await signLink()).statusCode === 200);
+  linked('work_authorization', from('e1', -60000, 'old'), { est: fixed(-H, { heldTaxKey: 'new' }) });
+  ok('made after the correction by a page still showing the old price: out of date', stale(await openLink()));
+  linked('work_authorization', from('e1', -60000, 'new'), { est: fixed(-H, { heldTaxKey: 'new' }) });
+  ok('CONTROL: made from the corrected price: signed', (await signLink()).statusCode === 200);
+  world({ docType: 'proposal', est: fixed(-2 * DAY), more: row('proposal', { createdAt: ts(-3 * DAY) }) });
+  ok('a link made after the correction, before links kept their paper\'s date: the paper\'s own row says it is older', stale(await openLink()) && stale(await signLink()));
+  const old = { createdAt: ts(-DAY) };
+  world({ docType: 'payment_agreement', more: Object.assign(row('payment_agreement', old), { 'estimates/e2': est(fixed(-H)) }) });
+  ok('an older paper that does not say: any of this customer\'s quotes corrected since stops it', stale(await openLink()) && /Make it again/.test(await makeLink()));
+  world({ docType: 'payment_agreement', more: Object.assign(row('payment_agreement', old), { 'estimates/e2': est(fixed(-H)) }) });
+  delete W.docs[`leads/${LEAD}`].primaryEstimateId;
+  ok('…with no main quote as well', stale(await openLink()) && stale(await signLink()));
+  world({ docType: 'payment_agreement', more: Object.assign(row('payment_agreement', old), { 'estimates/e2': est(fixed(-H, { userId: 'other', companyId: 'co2' })) }) });
+  ok('CONTROL: another company\'s quote never counts', (await openLink()).statusCode === 200);
+  linked('work_authorization', from('e2', -DAY), { more: { 'estimates/e2': est({ taxToConfirm: true }) } });
+  ok('made from a quote whose tax is still open: held, though the main one is clear', held(await openLink()) && held(await signLink()));
+  linked('work_authorization', from('e2', -DAY), { est: { taxToConfirm: true }, more: { 'estimates/e2': est({ grandTotal: 9000 }) } });
+  ok('CONTROL: and the other way round it is signed', (await openLink()).statusCode === 200);
+  world({ est: fixed(-DAY, { heldTaxKey: 'new' }), more: row('contract', from('e1', -60000, 'new')) });
+  const made = await makeLink(), kept = Object.keys(W.docs).filter((k) => /^doc_sign_tokens\//.test(k) && !k.endsWith(DTOK)).map((k) => W.docs[k])[0];
+  ok('a new link keeps the quote, its version and the day of its paper', /^made/.test(made) && kept && kept.paper.estimateId === 'e1' && kept.paper.key === 'new' && kept.paper.madeAtMs < Date.now() - 50000, [made, kept && kept.paper]);
+
+  console.log('\n7. a deal page');
+  const DEAL = require(PW.fnPath('deal-acceptance.js')), page = `deal_rooms/${REP}/DEAL0001.html`;
+  const room = (e, d, at) => {
+    world({ est: Object.assign({ tier: 'better', prices: { better: 31950 } }, e), more: { 'deal_rooms/DEAL0001': Object.assign({ userId: REP, companyId: CO, leadId: LEAD, estimateId: 'e1', status: 'draft', createdAt: new Date(Date.now() - DAY).toISOString(), tiers: { better: { price: 31950 } } }, d) } });
+    W.objects[page] = { body: Buffer.from('<html><body>deal</body></html>'), meta: at === null ? {} : { updated: new Date(Date.now() + (at || 0)).toISOString() } };
+  };
+  const mint = async () => { try { return await DEAL.createDealAcceptToken(Object.assign({ data: { dealId: 'DEAL0001' } }, auth(REP, { companyId: CO }))); } catch (e) { return e.message; } };
+  const dealTok = () => Object.keys(W.docs).filter((k) => /^deal_accept_tokens\//.test(k)).map((k) => W.docs[k])[0];
+  room(fixed(-H, { heldTaxKey: 'new' }), { madeFromKey: 'old' });
+  ok('made at the old price: no link, though its page was just drawn again', /corrected after this deal page was made/.test(await mint()) && !dealTok(), await mint());
+  room(fixed(-H, { heldTaxKey: 'new' }), {});
+  ok('nor for one made before deals kept their quote\'s version', /corrected after this deal page/.test(await mint()) && !dealTok());
+  room(fixed(-H, { heldTaxKey: 'new' }), { madeFromKey: 'new' }, -2 * H);
+  ok('nor when the page on file is older than the correction', /corrected after this deal page/.test(await mint()) && !dealTok());
+  room(fixed(-H, { heldTaxKey: 'new' }), { madeFromKey: 'new' }, null);
+  ok('nor when the page\'s own time can\'t be read', /Could not check when this deal page was made/.test(await mint()) && !dealTok(), await mint());
+  room(fixed(-H, { heldTaxKey: 'new' }), { madeFromKey: 'new' });
+  const good1 = await mint(), tok1 = dealTok();
+  ok('CONTROL: made from the corrected quote, it gets one, which keeps the version and the page\'s time', good1 && !!good1.acceptUrl && tok1.paper.key === 'new' && tok1.paper.madeAtMs > Date.now() - 60000, [good1, tok1 && tok1.paper]);
+  const dealSign = async () => { const r = await SWK.refusal(PW.DB, (x) => x.get(), SWK.offerOf.deal(tok1, W.docs['deal_rooms/DEAL0001'])); return r && r.code; };
+  ok('…and can be accepted', await dealSign() === null, await dealSign());
+  Object.assign(W.docs['estimates/e1'], { heldTaxKey: 'newer', heldTaxAt: Date.now(), updatedAt: ts(0) });
+  ok('…until the quote is corrected again', await dealSign() === 'paper_changed');
+  room({}, {}, null);
+  ok('CONTROL: a quote that was never held: as before, with no time on the page either', !!(await mint()).acceptUrl, await mint());
+
+  console.log('\n8. a paper opened again, and signed with the rep there');
+  const view = async (data) => { try { return await DV.getDocumentHtml(Object.assign({ data: Object.assign({ leadId: LEAD, docId: 'doc1' }, data) }, auth(REP, { companyId: CO }))); } catch (e) { return { threw: e.code }; } };
+  for (const type of ['contract', 'proposal', 'payment_agreement', 'work_authorization']) {
+    world({ est: fixed(-H, { heldTaxKey: 'new' }), more: row(type, from('e1', -DAY)) });
+    ok(type + ': the server says it is out of date, and not to save a signature on it', /^Out of date\./.test((await view()).outdated) && /Make it again/.test((await view({ signing: true })).refuse), await view({ signing: true }));
+  }
+  world({ est: fixed(-H, { heldTaxKey: 'new' }), more: row('contract', Object.assign(from('e1', -DAY), { status: 'signed', signedAt: ts(-2 * H) })) });
+  ok('CONTROL: one signed before the correction keeps its page as it was', (await view()).outdated === '');
+  world({ est: fixed(-H, { heldTaxKey: 'new' }), more: row('contract', from('e1', -60000, 'new')) });
+  ok('CONTROL: a current one has no line and may be signed', (await view()).outdated === '' && (await view({ signing: true })).refuse === '');
+  world({ addr: MIXED, more: row('contract', from('e1', -DAY)) });
+  ok('held: not to be signed', /no payment terms print/.test((await view({ signing: true })).refuse));
+  world({ est: fixed(-H), more: row('certificate_of_completion', old) });
+  ok('CONTROL: a completion certificate is asked nothing', (await view()).outdated === '' && (await view({ signing: true })).refuse === '');
+  const realGet = PW.DB.doc;
+  world({ more: row('contract', from('e1', -DAY)) });
+  PW.DB.doc = (p) => { if (p === 'estimates/e1') throw new Error('down'); return realGet(p); };
+  ok('the quote can\'t be read: no answer, so nothing is signed', (await view({ signing: true })).threw === 'unavailable');
+  PW.DB.doc = realGet;
+  const lined = SWK.withOldLine('<html><head></head><body class="a"><p>Hi</p></body></html>');
+  ok('the copy on the customer\'s page carries the line too, at the top', /<body class="a"><div [^>]*>Out of date\./.test(lined));
+
+  // The page's side: the real save, with the server's answer stubbed.
+  const pen = async (answer, type, docRef) => {
+    const log = { up: 0, rows: [], said: [] };
+    const go = load({ grandTotal: 30000, mode: 'cash', addr: OH }, { address: OH });
+    await go('contract');
+    const w = load.win; Object.assign(w, { storage: {}, ref: (_, p) => p, uploadBytes: async () => { log.up++; }, updateDoc: async (r, v) => { log.rows.push(v); }, showToast: (m) => log.said.push(m), _functions: {},
+      _httpsCallable: (_, name) => async (d) => { log.asked = log.asked || (name === 'getDocumentHtml' ? d : null); if (name === 'getDocumentHtml') { if (answer instanceof Error) throw answer; return { data: answer }; } return { data: {} }; } });
+    w.NBDDocGen._recordInPersonSignature = async () => {};
+    const r = await w.NBDDocGen._fileSignedCopy({ leadId: LEAD, docRef: docRef === undefined ? { id: 'doc1' } : docRef, htmlPath: file, type: type || 'contract', slug: 'x' }, '<html><body>signed</body></html>', []);
+    return Object.assign(log, { r, saved: log.up > 0 || log.rows.some((x) => x.status === 'signed') });
+  };
+  const no1 = await pen({ refuse: SWK.REMAKE_SIGN_MSG }), off1 = await pen(new Error('offline')), odd = await pen({ html: '<p>an older server</p>' }), lost = await pen({ refuse: '' }, 'contract', null), yes1 = await pen({ refuse: '' }), coc = await pen(new Error('offline'), 'certificate_of_completion');
+  ok('the quote was corrected while the paper was open: the signature is not saved, and the rep is told', no1.r === false && !no1.saved && /Signature not saved\. The quote/.test(no1.said.join()) && no1.asked.signing === true && no1.asked.docId === 'doc1', no1);
+  ok('no signal, an answer that says nothing, or a paper that was never filed: not saved either', [off1, odd, lost].every((x) => x.r === false && !x.saved && /Check your signal/.test(x.said.join())), [off1.said, odd.said, lost.said]);
+  ok('CONTROL: still current: stored and marked signed', yes1.saved && yes1.up === 1 && yes1.rows.some((x) => x.status === 'signed'), yes1);
+  ok('CONTROL: a completion certificate is saved without asking', coc.saved && !coc.asked);
+
+  // The server's own check, for a page loaded before the one above was there.
+  const IPS = require(PW.fnPath('in-person-signing-logic.js'));
+  const record = async (signedAt) => {
+    world({ est: fixed(-H, { heldTaxKey: 'new' }), more: row('contract', Object.assign(from('e1', -DAY), { status: 'signed', signedAt: ts(signedAt), signers: [], signedSigners: [{ role: 'homeowner' }] })) });
+    try { await IPS.handleInPersonSignature(PW.DB, auth(REP, { companyId: CO }).auth, { leadId: LEAD, docId: 'doc1' }, { FieldValue: PW.FieldValue, logger: { info() {}, warn() {}, error() {} } }); return 'ok'; } catch (e) { return e.message; }
+  };
+  ok('signed after the correction: it does not count as signed, and the row says why', /Make it again/.test(await record(-60000)) && W.docs[`leads/${LEAD}/documents/doc1`].evidenceRefused.reasons[0].code === 'outdated', await record(-60000));
+  ok('CONTROL: signed before it: it does', !/Make it again/.test(await record(-2 * H)), await record(-2 * H));
+
+  console.log('\n9. a paper copy the rep certifies');
+  const PC = require(PW.fnPath('paper-cert-logic.js')), day = (at) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() + at));
+  const certify = async (on, over) => {
+    world({ est: fixed(-3 * DAY, { heldTaxKey: 'new' }), more: Object.assign(row('contract', Object.assign(from('e1', -9 * DAY), over)), {
+      [`leads/${LEAD}/documents/up1`]: { source: 'signed_upload', status: 'wet_signed_uploaded', wetSignedDocType: 'contract', wetSignedOn: on, originalDocId: 'doc1', storagePath: `docs/${REP}/${LEAD}/scan.pdf` } }) });
+    try { await PC.attestWetSigned(PW.DB, auth(REP, { companyId: CO }).auth, { leadId: LEAD, docId: 'up1' }, { flagOn: async () => true, statFile: async () => ({ size: 9 }) }); } catch (e) { return e.message; }
+    return W.docs[`leads/${LEAD}/documents/up1`].status;
+  };
+  ok('signed the day before the correction: certified', await certify(day(-4 * DAY)) === 'signed', await certify(day(-4 * DAY)));
+  ok('signed after it: not certified', /signed after the quote/.test(await certify(day(-DAY))), await certify(day(-DAY)));
+  ok('signed that same day: it could be either, so not certified', /on the day this paper was signed/.test(await certify(day(-3 * DAY))), await certify(day(-3 * DAY)));
+  ok('CONTROL: a paper made from the corrected quote is certified', await certify(day(-DAY), from('e1', -2 * DAY, 'new')) === 'signed');
 
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

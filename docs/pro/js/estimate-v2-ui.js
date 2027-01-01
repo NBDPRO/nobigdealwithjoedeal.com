@@ -10538,7 +10538,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, madeFromKey: String((state.measurements || {}).heldKey || ''), packet, packetPhotoIds: packetPhotoIds(), ..._dealScopeOf(estimate, prices), shingleNames: _packageShingles(estimate, prices), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       ...(_coverNoteText(estimate) ? { coverNote: _coverNoteText(estimate) } : {}),
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);

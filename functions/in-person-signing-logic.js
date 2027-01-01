@@ -233,6 +233,21 @@ async function handleInPersonSignature(db, auth, data, deps) {
       throw new RefusalError('failed-precondition', wait, { twoOptions: true });
     }
   }
+  // Signed in person after its quote's price or address was corrected (signed-work.js). The page asks before it saves; this
+  // is for a page loaded before it did. Signed before the correction, it is the record of what was signed.
+  {
+    const SWK = require('./signed-work');
+    let old = false;
+    try {
+      const at = SWK.PRICED_DOC_TYPES.includes(docMeta.type) ? await SWK.outdatedSince(db, (x) => x.get(), Object.assign({ leadId, lead }, SWK.paperOf(docMeta))) : 0;
+      const signedMs = docMeta.signedAt && typeof docMeta.signedAt.toMillis === 'function' ? docMeta.signedAt.toMillis() : Date.parse(docMeta.signedAt) || Date.now();
+      old = !!at && signedMs >= at;
+    } catch (_) { throw new RefusalError('unavailable', 'Could not check this customer\u2019s quotes just now. Try again in a moment.'); }
+    if (old) {
+      try { await db.doc('leads/' + leadId + '/documents/' + docId).set({ evidenceRefused: { reasons: [{ code: 'outdated', message: SWK.REMAKE_SIGN_MSG }], at: Date.now() } }, { merge: true }); } catch (_) { /* the refusal is the signal */ }
+      throw new RefusalError('failed-precondition', SWK.REMAKE_SIGN_MSG, { outdated: true });
+    }
+  }
   // Evidence parity (2026-11-18, flag docEvidenceFoundation): the signing evidence is written
   // HERE, by the admin SDK, from this request — a client cannot attest its own IP or digest.
   const evidence = deps && deps.evidence;

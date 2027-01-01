@@ -108,6 +108,7 @@
       // The signing link that went out: { state, madeAtMs, expiresAtMs, openedAtMs, cancelledAtMs }, server-written.
       link: d.signLink && typeof d.signLink === 'object' ? d.signLink : null,
       source: d.source || null,
+      madeFrom: d.madeFrom && typeof d.madeFrom === 'object' ? d.madeFrom : null,   // the estimate behind it (document-generator.js)
       // A filed photo report can be handed over as a no-login link, not just a
       // download. createReportShareToken re-signs from `storagePath` rather than
       // trusting the recorded `url`, so a row without one has nothing to share

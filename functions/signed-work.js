@@ -46,8 +46,13 @@ const HELD_MSG = 'There is nothing to sign yet. Once we confirm the property add
 const CHANGED_MSG = 'This document has been updated, so this copy can’t be signed. Nothing was signed. Your rep will send you the updated document to sign.';
 // The same for the rep who tries to send one.
 const REMAKE_MSG = 'This paper was made before the quote’s price or address was corrected. Make it again, then send the new one. Nothing was sent.';
+const REMAKE_DEAL_MSG = 'The quote’s price or address was corrected after this deal page was made. Open the estimate, save it, and send the deal page from there. Nothing was sent.';
+// The same for a paper being signed with the rep there, and the line printed on it when it is opened again.
+const REMAKE_SIGN_MSG = 'The quote’s price or address was corrected after this paper was made. Make it again, then have them sign the new one.';
+const OLD_PAPER_LINE = 'Out of date. The price or address on this paper has been corrected since it was made, so this copy can’t be signed.';
 // Papers signed on the estimate's price or terms, besides a contract and a proposal.
 const TERMS_DOC_TYPES = ['payment_agreement', 'work_authorization'];
+const PRICED_DOC_TYPES = CONTRACT_DOC_TYPES.concat(TERMS_DOC_TYPES);
 
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const ms = (v) => {
@@ -143,45 +148,108 @@ function replacedIds(d, jobStartMs) {
 
 /**
  * Pure. When a quote whose sales tax was once "to be confirmed" last had its price or address changed (ms), 0 = never.
- * The CRM saves heldTaxAt with that change (docs/pro/js/held-tax.js stamp) by the computer's own clock, so one that
- * runs ahead is held to the save itself.
+ * The CRM saves heldTaxAt with that change (docs/pro/js/held-tax.js stamp). A computer with no server time to give
+ * saves its own clock, so one that runs ahead is held to the save itself.
  */
 function correctedMs(est) {
   const at = est && est.heldTax ? ms(est.heldTaxAt) : 0, saved = ms(est && est.updatedAt);
   return at && saved ? Math.min(at, saved) : at;
 }
 
-/** Was this paper made before its quote was corrected? No estimateId: the customer's main one. A paper with no date is an old one. */
-async function isOutdated(db, get, { leadId, lead, estimateId, madeMs }) {
-  const id = okId(estimateId) ? estimateId : (lead || {}).primaryEstimateId;
-  if (!okId(id)) return false;
+/** One estimate of this customer's company, archived ones included, or null. A paper's own source may have been moved to another customer. */
+async function readEstimate(db, get, lead, id) {
+  if (!okId(id)) return null;
   const s = await get(db.doc(`estimates/${id}`));
-  const est = s && s.exists ? (s.data() || {}) : null;
-  if (!est || est.deleted === true || (est.leadId && est.leadId !== leadId)) return false;
-  return ms(madeMs) < correctedMs(est);
+  const est = s && s.exists ? (s.data() || {}) : null, l = lead || {};
+  const ours = est && ((est.userId && est.userId === l.userId) || (est.companyId && est.companyId === (l.companyId || l.userId)));
+  return ours ? Object.assign({}, est, { id }) : null;
+}
+
+/** Every estimate of this customer, archived ones included, and the main one. */
+async function customersEstimates(db, get, leadId, lead) {
+  const l = lead || {}, all = {};
+  (await get(db.collection('estimates').where('leadId', '==', leadId).limit(200))).docs.forEach((d) => {
+    const e = d.data() || {};
+    if ((e.userId && e.userId === l.userId) || (e.companyId && e.companyId === (l.companyId || l.userId))) all[d.id] = Object.assign({}, e, { id: d.id });
+  });
+  const main = all[l.primaryEstimateId] || await readEstimate(db, get, lead, l.primaryEstimateId);
+  if (main) all[main.id] = main;
+  return Object.keys(all).map((k) => all[k]);
 }
 
 /**
- * Why nothing may be signed on this estimate yet, or '': it is over $25,000 and its address, tax or terms are still
- * open (deposit-plan-view.js noTermsReason; Joe, 2026-12-31). Rep-facing words. With no estimateId the paper is judged
- * by the customer's main estimate, unless that one is already signed. `get` as in `refusal`.
+ * What a paper says about the quote it was made from (document-generator.js saves madeFrom on its row):
+ * { sourceId, sourceKey, paperMs }. sourceKey = the quote's heldTaxKey at the time, '' for none yet, null when not known.
  */
-async function heldReason(db, get, { leadId, lead, estimateId }) {
+function paperOf(row) {
+  const r = row || {}, f = r.madeFrom && typeof r.madeFrom === 'object' ? r.madeFrom : {};
+  const id = okId(f.estimateId) ? f.estimateId : null;
+  return { sourceId: id, sourceKey: id && typeof f.key === 'string' ? f.key.slice(0, 2000) : null, paperMs: ms(r.createdAt) };
+}
+
+/**
+ * When the quote this paper was made from was corrected after it, or 0: the paper is still good (Lincoln, 2027-01-01).
+ *   sourceId, sourceKey, paperMs  as `paperOf`. The source decides, whatever the customer's main estimate is now, and an
+ *                archived one still counts. A paper whose source is not known is out of date when ANY of this customer's
+ *                quotes was corrected after it. No date: an old paper.
+ *   estimateId, madeMs  the estimate a contract link locked its price from, and when it did: a correction after that stops it too
+ */
+async function outdatedSince(db, get, { leadId, lead, sourceId, sourceKey, paperMs, estimateId, madeMs }) {
+  const since = (e, made, key) => {
+    const at = correctedMs(e);
+    return at && (key != null ? key !== String(e.heldTaxKey || '') : ms(made) < at) ? at : 0;
+  };
+  const source = await readEstimate(db, get, lead, sourceId);
+  if (!source) return (await customersEstimates(db, get, leadId, lead)).reduce((m, e) => Math.max(m, since(e, paperMs, null)), 0);
+  const at = since(source, paperMs, sourceKey);
+  if (!okId(estimateId) || estimateId === sourceId) return at;
+  const priced = await readEstimate(db, get, lead, estimateId);
+  return Math.max(at, priced ? since(priced, madeMs || paperMs, null) : 0);
+}
+const isOutdated = async (db, get, o) => (await outdatedSince(db, get, o)) > 0;
+
+/**
+ * Why nothing may be signed on this estimate yet, or '': it is over $25,000 and its address, tax or terms are still
+ * open (deposit-plan-view.js noTermsReason; Joe, 2026-12-31). Rep-facing words. estimateId: the one its price is locked
+ * from; sourceId: the one the paper was made from. With neither, the customer's main estimate, or the newest when there
+ * is no main one (as doc-preflight.js picks it). One already signed holds nothing, unless it is estimateId. `get` as in `refusal`.
+ */
+async function heldReason(db, get, { leadId, lead, estimateId, sourceId }) {
+  const why = (est) => {
+    if (!est) return '';
+    if (est.id !== estimateId && PAS.estimateIsSigned(est) && !require('./customer-estimate-rows').hasUnsignedChanges(est)) return '';
+    const price = Number(est.grandTotal != null ? est.grandTotal : est.total);
+    return require('./deposit-plan-view').noTermsReason(est, lead, Math.round((price || 0) * 100));
+  };
+  const source = await readEstimate(db, get, lead, sourceId);
+  const held = why(source);
+  if (held || (source && (!okId(estimateId) || estimateId === source.id))) return held;
   const id = okId(estimateId) ? estimateId : (lead || {}).primaryEstimateId;
-  if (!okId(id)) return '';
-  const s = await get(db.doc(`estimates/${id}`));
-  const est = s && s.exists ? (s.data() || {}) : null;
-  if (!est || est.deleted === true || (est.leadId && est.leadId !== leadId)) return '';
-  if (id !== estimateId && PAS.estimateIsSigned(est) && !require('./customer-estimate-rows').hasUnsignedChanges(est)) return '';
-  const price = Number(est.grandTotal != null ? est.grandTotal : est.total);
-  return require('./deposit-plan-view').noTermsReason(est, lead, Math.round((price || 0) * 100));
+  if (okId(id)) {
+    const est = await readEstimate(db, get, lead, id);
+    return est && est.deleted !== true && (!est.leadId || est.leadId === leadId) ? why(est) : '';
+  }
+  return why(live(await customersEstimates(db, get, leadId, lead)).sort((a, b) => ms(b.createdAt) - ms(a.createdAt))[0]);
+}
+
+/** One of a customer's papers, by its row: the words to refuse a signature on it with now, or ''. Only one signed on the price. */
+async function paperRefusal(db, get, { leadId, lead, row }) {
+  if (!PRICED_DOC_TYPES.includes(row && row.type)) return '';
+  const p = Object.assign({ leadId, lead }, paperOf(row));
+  return (await heldReason(db, get, p)) || ((await isOutdated(db, get, p)) ? REMAKE_SIGN_MSG : '');
+}
+/** An unsigned paper that is out of date (one signed before the correction is the record of what was signed). */
+async function isOldPaper(db, get, { leadId, lead, row }) {
+  const r = row || {};
+  if (!PRICED_DOC_TYPES.includes(r.type) || r.status === 'signed' || r.signedAt) return false;
+  return isOutdated(db, get, Object.assign({ leadId, lead }, paperOf(r)));
 }
 
 /**
  * May this offer still be signed? null = yes, else { status, code, reason, message }.
  * `reason` is the word the signing pages already know (esign-sign.js, sign-page.js).
  *   get  ref or query → snapshot: `(x) => x.get()` when a page loads, `(x) => tx.get(x)` when it is signed
- *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract'|'terms', estimateId, madeMs }
+ *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract'|'terms', estimateId, madeMs } and `paperOf`'s three
  * A held price (heldReason) stops every route but the package page, which can be read and has its own check
  * (deal-terms-hold.js). 'terms' = a paper that is not an offer: only the hold, and whether its quote was corrected
  * since (isOutdated, every route), are asked.
@@ -192,8 +260,15 @@ async function refusal(db, get, o) {
   const ls = await get(db.doc(`leads/${o.leadId}`));
   const lead = ls && ls.exists ? (ls.data() || {}) : null;
   if (!lead) return null;   // each route decides for itself what a missing customer means
-  const held = o.route === 'deal' ? '' : await heldReason(db, get, { leadId: o.leadId, lead, estimateId: o.estimateId });
-  const old = !held && await isOutdated(db, get, { leadId: o.leadId, lead, estimateId: o.estimateId, madeMs: o.paperMs || o.madeMs });
+  let p = o;
+  // A link made before links carried it: the paper's own row says when it was made, and from which quote.
+  if (!o.paperMs && okId(o.docId)) {
+    const row = await get(db.doc(`leads/${o.leadId}/documents/${o.docId}`));
+    if (row && row.exists) p = Object.assign({}, o, paperOf(row.data()));
+  }
+  p = Object.assign({}, p, { lead, paperMs: p.paperMs || o.madeMs });
+  const held = o.route === 'deal' ? '' : await heldReason(db, get, p);
+  const old = !held && await isOutdated(db, get, p);
   const hold = held ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG }
     : old ? { status: 410, code: 'paper_changed', reason: 'changed', message: CHANGED_MSG } : null;
   if (o.route === 'terms') return hold;
@@ -222,19 +297,31 @@ function refusalError(r) {
   return e;
 }
 
+/** The paper behind a link, as it was when the link was made: saved on the link (`paper`), read back by offerOf. */
+const paperForLink = (row) => { const p = paperOf(row); return { estimateId: p.sourceId, key: p.sourceKey, madeAtMs: p.paperMs || null }; };
+const linkPaper = (t) => { const p = (t && t.paper) || {}; return paperOf({ madeFrom: p, createdAt: p.madeAtMs }); };
+
 /** The offers these helpers know, from each route's own record. */
 const offerOf = {
-  deal: (t, room) => ({ leadId: t.leadId, ownerUid: t.ownerUid, key: 'deal:' + t.dealId, route: 'deal',
-    estimateId: okId(t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null), madeMs: ms(t.mintedAt) }),
+  deal: (t, room) => {
+    const id = okId(t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null);
+    return { leadId: t.leadId, ownerUid: t.ownerUid, key: 'deal:' + t.dealId, route: 'deal', estimateId: id, madeMs: ms(t.mintedAt), ...linkPaper(t), sourceId: id };
+  },
   /** null = not an offer (a change order, a completion certificate): never refused here. */
   envelope: (env, id) => (isOfferEnvelope(env) ? { leadId: env.leadId, ownerUid: env.ownerUid, key: 'envelope:' + id, route: 'esign',
     estimateId: okId(env.estimateId) ? env.estimateId : null, madeMs: envelopeOfferMs(env),
-    paperMs: ms(env.createdAt) } : null),   // sent again, it is still the paper it was made as
+    sourceId: okId(env.estimateId) ? env.estimateId : null, paperMs: ms(env.createdAt) } : null),   // sent again, it is still the paper it was made as
   link: (t, id) => (CONTRACT_DOC_TYPES.includes(t.docType || (t.priceSnapshot ? 'contract' : '')) ? { leadId: t.leadId, ownerUid: t.ownerUid, key: 'link:' + id, docId: t.docId, route: 'contract',
     estimateId: t.priceSnapshot && okId(t.priceSnapshot.estimateId) ? t.priceSnapshot.estimateId : null,
-    madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt) } : null),
+    madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt), ...linkPaper(t) } : null),
   /** A link to a paper signed on the price that is not an offer itself: asked about the hold only. */
-  terms: (t) => (TERMS_DOC_TYPES.includes(t.docType) ? { leadId: t.leadId, ownerUid: t.ownerUid, route: 'terms', estimateId: null, madeMs: ms(t.mintedAt) } : null),
+  terms: (t) => (TERMS_DOC_TYPES.includes(t.docType) ? { leadId: t.leadId, ownerUid: t.ownerUid, docId: t.docId, route: 'terms', estimateId: null, madeMs: ms(t.mintedAt), ...linkPaper(t) } : null),
+};
+
+/** The same paper with the out-of-date line at the top of its page, so it also prints and downloads with it. */
+const withOldLine = (html) => {
+  const line = '<div style="margin:0 0 16px;padding:12px 16px;border:2px solid #b3261e;color:#b3261e;font:700 14px/1.4 Arial,sans-serif">' + OLD_PAPER_LINE + '</div>';
+  return /<body\b[^>]*>/i.test(html) ? html.replace(/<body\b[^>]*>/i, (m) => m + line) : line + html;
 };
 
 /**
@@ -310,4 +397,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { heldReason, isOutdated, correctedMs, CHANGED_MSG, REMAKE_MSG, TERMS_DOC_TYPES, HELD_MSG, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };
+module.exports = { heldReason, isOutdated, outdatedSince, correctedMs, paperOf, paperForLink, paperRefusal, isOldPaper, withOldLine, CHANGED_MSG, REMAKE_MSG, REMAKE_DEAL_MSG, REMAKE_SIGN_MSG, OLD_PAPER_LINE, TERMS_DOC_TYPES, PRICED_DOC_TYPES, HELD_MSG, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };

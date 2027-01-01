@@ -1345,6 +1345,8 @@ window.NBDDocGen = {
                 ...(type === 'change_order' && window.NBDChangeOrderPaper ? { changeOrder: window.NBDChangeOrderPaper.figuresOf(html) } : {}),
                 // The last day this proposal prints; its signing link ends then (remote-signing.js).
                 ...(type === 'proposal' && /^\d{4}-\d{2}-\d{2}$/.test(String(data.validThrough || '')) ? { validThrough: data.validThrough } : {}),
+                // The estimate this was made from, on the papers signed on its price (doc-preflight.js; functions/signed-work.js).
+                ...(this.SIGNED_ON_PRICE.includes(type) && data.madeFrom && data.madeFrom.estimateId ? { madeFrom: { estimateId: data.madeFrom.estimateId, key: data.madeFrom.key || '' } } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null
@@ -1444,7 +1446,7 @@ window.NBDDocGen = {
           // Tell the viewer whether anything was filed on the customer, so it
           // doesn't add "Document saved" for a document that was never attached
           // (no lead picked, or the write failed) - CRM audit 2026-11-06, VW-F51.
-          return attachedToLead ? true : { notSaved: true };
+          return attachedToLead && !_once.refused ? true : { notSaved: true };
         },
         // Called by NBDDocViewer after the user finalizes signatures
         // inside the iframe. Re-uploads the signed HTML to the same
@@ -1498,11 +1500,11 @@ window.NBDDocGen = {
    * The viewer options that let a SAVED, unsigned document be signed or sent after it is opened again from the customer
    * (customer-documents.js viewGeneratedDoc). Until 2026-12-26 a reopened document showed live signature pads and nothing
    * behind Save: both people signed, and the signatures were gone. Same save, consent and send as a new document's.
-   * row: a customer-documents.js row. Resolves null when the document has no open pad or cannot be saved from here (the
+   * row: a customer-documents.js row. outdated: the server says its quote was corrected after it was made. Resolves null when the document has no open pad or cannot be saved from here (the
    * caller then shows it with its pads closed), { refused: words } when it must not be signed (_signGate; pads closed too),
    * else { opts, opened() } where opened() runs once the viewer is up.
    */
-  async storedDocHooks(leadId, row, html) {
+  async storedDocHooks(leadId, row, html, outdated) {
     const uid = window.auth?.currentUser?.uid || window._user?.uid || null;
     if (!leadId || !uid || !row || !row.id || row.legacy || !row.htmlPath || !window.db || !window.doc || !window.updateDoc) return null;
     const signers = (String(html || '').match(/<div\b[^>]*\bdata-nbd-sig="[^"]*"[^>]*>/gi) || [])
@@ -1513,18 +1515,17 @@ window.NBDDocGen = {
     const refused = await this._signGate(type, leadId, row.date);
     if (refused) return { refused };
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
+    if (outdated) return { held: 'The quote\u2019s price or address was corrected after this paper was made. Make it again, then have them sign the new one.', opts: { leadId, docLabel: typeName, docType: type } };
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
     // Over $25,000 with the address, tax or terms still open, a paper made earlier is read here, not signed
     // (functions/signed-work.js heldReason, which refuses its link the same way).
     const R = window.NBDDepositRule;
-    const est = ['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type)
-      && [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === lead.primaryEstimateId);
+    const est = this.SIGNED_ON_PRICE.includes(type)
+      && [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === ((row.madeFrom || {}).estimateId || lead.primaryEstimateId));
     if (R && est && est.signatureStatus !== 'signed') {
       const plan = R.fromEstimate(est, { lead });
       const held = plan.signHold
-        // Made before its quote's price or address was corrected (signed-work.js isOutdated).
-        || (est.heldTax && Number(est.heldTaxAt) > (Number(row.date) || 0) ? 'The quote\u2019s price or address was corrected after this paper was made. Make it again, then have them sign the new one.' : '')
         || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
       if (held) return { held, opts: { leadId, docLabel: typeName, docType: type } };
     }
@@ -1589,7 +1590,7 @@ window.NBDDocGen = {
     let drawn = [];
     let busy = false;
     const once = {
-      filed: false, filing: null,
+      filed: false, filing: null, refused: false,
       run(signers, file) {
         const fresh = signers || [];
         if (busy || once.filed) {
@@ -1598,7 +1599,7 @@ window.NBDDocGen = {
         }
         drawn = drawn.concat(fresh);
         busy = true;
-        once.filing = file(drawn).then((ok) => { busy = false; once.filed = ok === true; return ok; }, (e) => { busy = false; throw e; });
+        once.filing = file(drawn).then((ok) => { busy = false; once.filed = ok === true; once.refused = ok === false; return ok; }, (e) => { busy = false; throw e; });
         return once.filing;
       },
     };
@@ -1621,6 +1622,39 @@ window.NBDDocGen = {
     return res && res.data;
   },
 
+  /** The papers a homeowner signs on the quote's price or terms (functions/signed-work.js PRICED_DOC_TYPES). */
+  SIGNED_ON_PRICE: ['contract', 'proposal', 'payment_agreement', 'work_authorization'],
+
+  /**
+   * Right before a signature made here is saved over the paper: the words against it, or ''. The server reads the quote as it
+   * is now (held, or corrected after this paper was made), however long the paper has been open. No answer, no signature.
+   */
+  async _signingCheck(ctx) {
+    if (!this.SIGNED_ON_PRICE.includes(ctx.type) || !ctx.leadId || (!ctx.docRef && !ctx.htmlPath)) return '';
+    const retry = 'Could not check the quote. Check your signal, keep this document open and tap Save to Customer again.';
+    if (!ctx.docRef || !ctx.docRef.id) return retry;
+    let timer = null;
+    try {
+      const fn = await this._callable('getDocumentHtml');
+      const res = await Promise.race([fn({ leadId: ctx.leadId, docId: ctx.docRef.id, signing: true }),
+        new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), 20000); })]);
+      const said = res && res.data && res.data.refuse;
+      return typeof said === 'string' ? said : retry;
+    } catch (e) {
+      console.warn('Signing check failed:', e && e.message);
+      return retry;
+    } finally { clearTimeout(timer); }
+  },
+
+  async _callable(name) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    return window._httpsCallable(window._functions, name);
+  },
+
   /**
    * File the signed copy of a document on its customer: the HTML over the draft in Storage, the row stamped signed, the
    * cancel-by date, the card move and the signing record. One path for a document just generated (generate()) and for a
@@ -1633,6 +1667,11 @@ window.NBDDocGen = {
     const { leadId: _leadIdEarly, docRef: _docMetaRef, htmlPath: _htmlPath, type, slug, consent: _consent,
       presentedSha: _presentedSha, evidenceOn: _evidenceOn } = ctx;
     let _signedSaved = false;
+    const _no = await this._signingCheck(ctx);
+    if (_no) {
+      if (typeof showToast === 'function') showToast('Signature not saved. ' + _no, 'error');
+      return false;
+    }
     // The Notice of Right to Cancel is dated the day the homeowner
     // signs (the viewer re-dates it on finalize; this is the belt for
     // any other caller), and that packet's "last day to cancel" is
@@ -1826,8 +1865,8 @@ window.NBDDocGen = {
       return out;
     } catch (e) {
       console.warn('recordInPersonSignature failed:', e && e.message);
-      // A two-option quote (two-option-gate.js): the paper has the wrong price or none, so moving the card by hand is not the fix.
-      if (e && e.details && e.details.twoOptions) { if (typeof showToast === 'function') showToast(e.message + ' The card did not move.', 'error'); return null; }
+      // A two-option quote (two-option-gate.js), or one corrected since: the paper has the wrong price or none, so moving the card by hand is not the fix.
+      if (e && e.details && (e.details.twoOptions || e.details.outdated)) { if (typeof showToast === 'function') showToast(e.message + ' The card did not move.', 'error'); return null; }
       if (!opts.evidenceOnly && typeof showToast === 'function') showToast('Contract saved — but the card did not move. Move it to Contract Signed by hand.', 'warning');
       return null;
     }

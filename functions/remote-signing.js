@@ -720,9 +720,10 @@ exports.createSignRequest = onCall(
 
     // Over $25,000 with the address, tax or terms still open, nothing goes out to sign, a paper made earlier included.
     if (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type)) {
-      const held = await SWK.heldReason(db, (x) => x.get(), { leadId, lead });
+      const paper = Object.assign({ leadId, lead }, SWK.paperOf(docMeta));
+      const held = await SWK.heldReason(db, (x) => x.get(), paper);
       if (held) throw new HttpsError('failed-precondition', held);
-      if (await SWK.isOutdated(db, (x) => x.get(), { leadId, lead, madeMs: docMeta.createdAt })) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
+      if (await SWK.isOutdated(db, (x) => x.get(), paper)) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
     }
 
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
@@ -862,6 +863,8 @@ exports.createSignRequest = onCall(
       consentAsked: flagOnAtMint === true,
       // Flag docSignPanelV1 only (security review item 3): how this bearer link was delivered; the signing evidence carries it.
       ...(signPanelOn ? { deliveryChannel: noEmailMint ? 'link_only' : 'email', mintedAtMs: now, linkSeq } : {}),
+      // The quote this paper was made from and when it was made: what a later correction is judged by (signed-work.js).
+      paper: SWK.paperForLink(docMeta),
       priceSnapshot,
       ...(isContract && !priceSnapshot ? { priceSnapshotMissing: true, priceLockReason } : {}),
       // Evidence parity (2026-11-18): the clause set this document was sent under.

@@ -22,11 +22,12 @@
     return RATE[st] ? { state: st, rate: RATE[st] } : null;
   }
 
-  // The two fields to save with it: {} while `money` (its figures) and the address are those of the last save (`was`).
+  // The fields to save with it: which price and address this is (heldTaxKey: a paper keeps the one it was made from), and,
+  // when `money` (its figures) or the address is not that of the last save (`was`), the server's own time of the change.
   function stamp(was, money, address, lead) {
     var l = lead || {};
     var key = [money, String(address || l.address || l.propertyAddress || '').trim(), l.state || '', l.zip || l.zipCode || ''].join('|');
-    return key === was ? {} : { heldTaxKey: key, heldTaxAt: Date.now() };
+    return key === was ? { heldTaxKey: key } : { heldTaxKey: key, heldTaxAt: window.serverTimestamp ? window.serverTimestamp() : Date.now() };
   }
 
   window.NBDHeldTax = { rateFor: rateFor, stamp: stamp };

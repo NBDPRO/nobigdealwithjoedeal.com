@@ -96,7 +96,7 @@ const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer
   // Papers made before its price or address changed are out of date (functions/signed-work.js isOutdated).
   const fix = reopen(boot(true), held, OH), w1 = boot(true), same = reopen(w1, Object.assign({}, fix, { heldTaxAt: 5 }), OH);
   ok('a correction is marked with its time', held.heldTaxAt > 0 && fix.heldTaxAt > 0 && fix.heldTaxKey !== held.heldTaxKey, [held.heldTaxKey, fix.heldTaxKey]);
-  ok('saved again with the same price and address, the time is left alone', !('heldTaxAt' in same) && !('heldTaxKey' in same), same.heldTaxAt);
+  ok('saved again with the same price and address, the time is left alone', !('heldTaxAt' in same) && same.heldTaxKey === fix.heldTaxKey, [same.heldTaxAt, same.heldTaxKey]);
   ok('another address at the same price moves it', edit(w1, '2 Test St, Milford, OH 45150').heldTaxAt > 5);
   w1.EstimateV2UI.getState().measurements.rawSqft += 900;
   ok('so does another price', edit(w1, OH).heldTaxAt > 5);
@@ -174,8 +174,62 @@ const edit = (w, address) => { const st = w.EstimateV2UI.getState(); st.customer
     return out || { toasts };
   };
   const was = await press(OH, q), again = await press(OH, Object.assign({}, q, { heldTaxKey: was.heldTaxKey, heldTaxAt: 5 })), next = await press(KY, Object.assign({}, q, { heldTaxKey: was.heldTaxKey, heldTaxAt: 5 })), none = await press(OH, { taxToConfirm: false });
-  ok('the mark is saved with NBD\'s quote, with its state and its time', was.heldTax === 'OH' && was.heldTaxAt > 5 && !!was.heldTaxKey, was);
-  ok('saved with nothing changed, the time is left alone; a new address moves it', again.heldTax === 'OH' && !('heldTaxAt' in again) && next.heldTax === 'KY' && next.heldTaxAt > 5, [again.heldTaxAt, next.heldTax, next.heldTaxAt]);
+  ok('the mark is saved with NBD\'s quote, with its state and the server\'s own time', was.heldTax === 'OH' && was.heldTaxAt === 'now' && !!was.heldTaxKey, was);
+  ok('saved with nothing changed, the time is left alone; a new address moves it', again.heldTax === 'OH' && !('heldTaxAt' in again) && next.heldTax === 'KY' && next.heldTaxAt === 'now', [again.heldTaxAt, next.heldTax, next.heldTaxAt]);
   ok('a quote that was never held gets no mark', none.grandTotal > 0 && !('heldTax' in none) && !('heldTaxAt' in none), none);
+
+  // Lincoln's second look, 2027-01-01.
+  t.section('Papers and deal pages keep the quote they were made from');
+  const page = () => {
+    const el = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {}, classList: { add() {}, remove() {} } }), w = { _brand: () => ({ legalName: 'No Big Deal Home Solutions', colors: {}, contact: {} }), _user: { uid: 'u1' } };
+    w.window = w;
+    const said = [], sb = { window: w, document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el() }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON, Blob: function () {}, showToast: (m) => said.push(m) };
+    ['estimate-config.js', 'customer-estimate-rows.js', 'document-generator.js', 'document-generator-templates.js', 'doc-preflight.js'].forEach((f) => vm.runInNewContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f }));
+    const writes = [], rows = [];
+    Object.assign(w, { db: {}, storage: {}, doc: (db, ...p) => ({ path: p.join('/') }), collection: (db, ...p) => p.join('/'), updateDoc: async (r, v) => { writes.push(v); }, addDoc: async (c, v) => { rows.push(v); return { id: 'd1' }; }, setDoc: async () => {}, ref: () => ({}), uploadBytes: async () => ({}),
+      getDocs: async () => ({ docs: [], forEach() {}, empty: true }), serverTimestamp: () => 'now', showToast: sb.showToast, NBDDocViewer: { open() {} } });
+    return { w, writes, rows, pf: w.DocPreflight, said };
+  };
+  // "Save to estimate" on a document: a changed line re-prices the estimate.
+  const reprice = async (over, edit) => {
+    const P = page(), e = Object.assign({ id: 'E1', grandTotal: 30000, subtotal: 30000, tax: 0, heldTaxKey: 'was', heldTaxAt: 5, lineItems: [{ description: 'New roof', quantity: 1, unitPrice: 30000, amount: 30000 }] }, over);
+    P.w._customerEstimates = [e]; P.w._leadDoc = { primaryEstimateId: 'E1' };
+    P.pf._state.values = { lineItems: [{ description: 'New roof', qty: 1, unit: 'ea', rate: edit, total: edit }] };
+    await P.pf._saveLineItemsToEstimate('lineItems');
+    return { u: P.writes.find((x) => x.lineItems) || {}, e, said: P.said };
+  };
+  const up = await reprice({ heldTax: true }, 31000), flat = await reprice({ heldTax: true }, 30000), plain1 = await reprice({ heldTax: undefined }, 31000);
+  ok('a document\'s "Save to estimate" at a new price marks the change, in the same write, with the server\'s time', up.u.grandTotal === 31000 && up.u.heldTaxAt === 'now' && !!up.u.heldTaxKey && up.u.heldTaxKey !== 'was' && up.e.heldTaxKey === up.u.heldTaxKey, [up.u, up.said]);
+  ok('the same price: nothing marked', flat.u.lineItems && !('heldTaxAt' in flat.u) && !('heldTaxKey' in flat.u), flat.u);
+  ok('a quote that was never held: nothing marked', plain1.u.grandTotal === 31000 && !('heldTaxAt' in plain1.u), plain1.u);
+
+  // The form hands on the estimate it was opened with, and the document's own record keeps it.
+  const paper = async (type, estimate) => {
+    const P = page(), G = P.w.NBDDocGen, gen = G.generate.bind(G);
+    let done = null; G.generate = (ty, d) => { done = gen(ty, d); return done; };
+    Object.assign(P.pf._state, { open: true, type, customerId: 'L1', schema: { sections: [] }, values: { address: OH, totalPrice: '30000' }, fieldIndex: { address: { label: 'Address' }, totalPrice: { label: 'Price' } }, estimate, deposit: null, signers: [], softAck: true, legalNotes: [] });
+    await P.pf.submit(); await done;
+    for (let i = 0; i < 40 && !P.rows.length; i++) await new Promise((r) => setTimeout(r, 5));
+    return P.rows[0] || { none: P.said };
+  };
+  for (const type of ['contract', 'proposal', 'payment_agreement', 'work_authorization']) {
+    const r = await paper(type, { id: 'E7', heldTaxKey: 'k7', grandTotal: 30000 });
+    ok(type + ' is filed with the estimate it was made from and its version', r.type === type && r.madeFrom && r.madeFrom.estimateId === 'E7' && r.madeFrom.key === 'k7', r);
+  }
+  const never7 = await paper('contract', { id: 'E7', grandTotal: 30000 }), none7 = await paper('contract', null), cert = await paper('certificate_of_completion', { id: 'E7', grandTotal: 30000 });
+  ok('no version yet is saved as none; no estimate, or a paper not signed on the price, says nothing', never7.madeFrom.key === '' && none7.type === 'contract' && !('madeFrom' in none7) && cert.type === 'certificate_of_completion' && !('madeFrom' in cert), [never7.madeFrom, none7, cert]);
+
+  const CB = (() => {
+    const c = { document: { getElementById: () => null, addEventListener() {}, querySelector: () => null }, console: { log() {}, warn() {}, error() {} }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout, navigator: {}, addEventListener() {} };
+    c.window = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(JS, 'estimate-config.js'), 'utf8'), c);
+    c._user = { uid: 'U1' };
+    vm.runInContext(fs.readFileSync(path.join(JS, 'close-board.js'), 'utf8'), c);
+    return c.CloseBoard;
+  })();
+  const room = (key) => CB.createFromEstimate(Object.assign({ id: 'E1', prices: { better: 30000 } }, key === undefined ? {} : { madeFromKey: key }), { id: 'L1', firstName: 'Pat', lastName: 'Sample', address: OH });
+  const r1 = room('k1'), k1 = r1.madeFromKey, r2 = room('k2');
+  ok('a deal page keeps the version it was made from, and takes the new one when it is made again from the estimate', k1 === 'k1' && r2.id === r1.id && r2.madeFromKey === 'k2', [k1, r2.madeFromKey]);
+  ok('the builder hands it over', /const dealEst = \{ id: estimateId, prices, madeFromKey: String\(\(state\.measurements \|\| \{\}\)\.heldKey \|\| ''\),/.test(fs.readFileSync(path.join(JS, 'estimate-v2-ui.js'), 'utf8')));
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });

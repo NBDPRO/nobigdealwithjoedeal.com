@@ -1625,8 +1625,10 @@ exports.getPortalDocumentHtml = onRequest(
         return;
       }
       const [buf] = await file.download();
+      // Made before its quote's price or address was corrected: it says so on the page (signed-work.js).
+      const old = await SWK.isOldPaper(db, (x) => x.get(), { leadId: tok.leadId, lead: link.lead, row: meta });
       res.status(200).json({
-        html: buf.toString('utf8'),
+        html: old ? SWK.withOldLine(buf.toString('utf8')) : buf.toString('utf8'),
         name: docTitle(meta),
       });
     } catch (err) {

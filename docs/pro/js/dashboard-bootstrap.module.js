@@ -4917,6 +4917,8 @@
         const lead = (window._leads || []).find(l => l.id === leadId);
         if (lead) {
           if (lead.address) patch.addr = lead.address;
+          // A new address on a quote once held for its tax: papers made before it are out of date (held-tax.js).
+          if (est && est.heldTax && patch.addr && patch.addr !== est.addr) { patch.heldTaxKey = 'moved|' + Date.now(); patch.heldTaxAt = serverTimestamp(); }
           if (lead.firstName || lead.lastName) {
             patch.owner = [lead.firstName, lead.lastName].filter(Boolean).join(' ');
           }

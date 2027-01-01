@@ -3350,6 +3350,11 @@
       estUpdate.minJobApplied = totals.minJobApplied;
       // Keep the floor known after a re-total lifts the job above it.
       if (totals.floorCents > 0) estUpdate.minJobCharge = totals.floorCents / 100;
+      // A quote once saved with its tax to be confirmed: papers made at the old price are out of date (held-tax.js).
+      if (est.heldTax) {
+        estUpdate.heldTaxKey = ['lines', totals.totalCents, Date.now()].join('|');
+        estUpdate.heldTaxAt = estUpdate.updatedAt;
+      }
     }
     try {
       await window.updateDoc(window.doc(window.db, 'estimates', est.id), estUpdate);
@@ -3362,6 +3367,7 @@
         est.tax = estUpdate.tax;
         est.grandTotal = estUpdate.grandTotal;
         est.minJobApplied = estUpdate.minJobApplied;
+        if (estUpdate.heldTaxKey) est.heldTaxKey = estUpdate.heldTaxKey;
         if (estUpdate.minJobCharge != null) est.minJobCharge = estUpdate.minJobCharge;
         await restampPrimaryJobValue(est, estUpdate.grandTotal);
       }
@@ -3824,6 +3830,10 @@
     // pipeline card), mergedData carried none of them, so "Save to Customer"
     // filed nothing and the invoice was gone after a reload.
     if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
+
+    // The estimate this paper is made from, and which price and address it had (held-tax.js): saved with the document, so a
+    // later correction is judged against this one (functions/signed-work.js).
+    if (state.estimate && state.estimate.id) mergedData.madeFrom = { estimateId: String(state.estimate.id), key: String(state.estimate.heldTaxKey || '') };
 
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {

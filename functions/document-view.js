@@ -35,7 +35,10 @@
  * returned HTML in NBDDocViewer's sandboxed iframe, first-party.
  *
  * Exports:
- *   getDocumentHtml (onCall) — { leadId, docId } → { html, typeName, signedAt }
+ *   getDocumentHtml (onCall) — { leadId, docId } → { html, typeName, signedAt, outdated }
+ *     outdated: the line to print on an unsigned paper whose quote was corrected after it was made, else ''
+ *     { leadId, docId, signing: true } → { refuse }: may this paper be signed now? The words against it, or ''.
+ *     The page asks right before it saves a signature made with the rep there; no HTML is read.
  */
 
 'use strict';
@@ -46,6 +49,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { callableRateLimit } = require('./shared');
 const PO = require('./path-owner');
+const SWK = require('./signed-work');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -124,6 +128,13 @@ exports.getDocumentHtml = onCall(
     const docSnap = await db.doc(`leads/${leadId}/documents/${docId}`).get();
     if (!docSnap.exists) throw new HttpsError('not-found', 'Document not found');
     const meta = docSnap.data() || {};
+    const paper = { leadId, lead, row: meta };
+    if (d.signing === true) {
+      try { return { refuse: await SWK.paperRefusal(db, (x) => x.get(), paper) }; } catch (e) {
+        logger.warn('[getDocumentHtml] signing check failed', { leadId, docId, err: e && e.message });
+        throw new HttpsError('unavailable', 'Could not check this customer\u2019s quotes just now. Try again in a moment.');
+      }
+    }
     const htmlPath = meta.htmlPath || null;
     if (!htmlPath) throw new HttpsError('failed-precondition', 'This document has no HTML on file');
 
@@ -154,6 +165,7 @@ exports.getDocumentHtml = onCall(
         typeName: meta.typeName || meta.type || 'Document',
         filename: meta.filename || null,
         signedAt: meta.signedAt ? meta.signedAt.toMillis() : null,
+        outdated: (await SWK.isOldPaper(db, (x) => x.get(), paper)) ? SWK.OLD_PAPER_LINE : '',
       };
     } catch (e) {
       if (e instanceof HttpsError) throw e;

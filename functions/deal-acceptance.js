@@ -336,6 +336,24 @@ async function mintDealLink(db, o) {
     throw new HttpsError('failed-precondition', 'This estimate belongs to a teammate, so a deal link made here would not be tied to it (no price check, and the accepted package would not reach their estimate). Use Send for Signature, or ask the estimate\'s owner to send the deal link.');
   }
 
+  // A page drawn before its quote's price or address was corrected gets no link (Lincoln, 2027-01-01). The client draws it
+  // again from the saved deal each time, so the deal says which version of the quote its prices are (close-board.js
+  // madeFromKey), and the stored file says when it was last drawn.
+  let pageMs = 0;
+  try { pageMs = Date.parse((await getStorage().bucket().file(htmlPath).getMetadata())[0].updated) || 0; } catch (e) {
+    logger.warn('[createDealAcceptToken] page time unreadable', { dealId, msg: e && e.message });
+  }
+  // A deal with no quote behind it keeps the prices it was made with, however often its page is drawn again.
+  const pageMadeMs = dealEstimate ? pageMs : Math.min(Date.parse(deal.createdAt) || Infinity, pageMs || Date.now());
+  {
+    const dealKey = typeof deal.madeFromKey === 'string' ? deal.madeFromKey : null;
+    const fixedAt = dealEstimate ? SWK.correctedMs(dealEstimate) : 0;
+    const old = dealEstimate ? !!fixedAt && (dealKey !== String(dealEstimate.heldTaxKey || '') || (!!pageMs && pageMs < fixedAt))
+      : !!leadId && await SWK.isOutdated(db, (x) => x.get(), { leadId, lead: leadDocData, paperMs: pageMadeMs });
+    if (old) throw new HttpsError('failed-precondition', SWK.REMAKE_DEAL_MSG);
+    if (fixedAt && !pageMs) throw new HttpsError('unavailable', 'Could not check when this deal page was made. Nothing was sent. Try again in a moment.');
+  }
+
   // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
   if (leadId && estimateId) {
     const overlap = await SWK.refusalAtSend(db, { leadId, lead: leadDocData, ownerUid: deal.userId, estimateId, separateWork: o.separateWork, by: o.mintedBy || uid });
@@ -517,6 +535,8 @@ async function mintDealLink(db, o) {
     customerName: String(deal.customerName || '').slice(0, 120),
     htmlPath,
     pageSha256, pageArchivePath, pageArchiveReason,
+    // Which version of the quote the page was made from, and when it was drawn: a later correction closes it (signed-work.js).
+    paper: { estimateId, key: estimateId && typeof deal.madeFromKey === 'string' ? deal.madeFromKey.slice(0, 2000) : null, madeAtMs: pageMadeMs || null },
     ...(addressOpen || (pbuf && pbuf.includes(HOLD.PAGE_MARK)) ? { termsWaiting: true } : {}),
     ...(pbuf && pbuf.includes(require('./customer-estimate-rows').TAX_TO_CONFIRM) ? { taxWaiting: true } : {}),
     ...(clauseSetV1 ? { clauseSetV1 } : {}),

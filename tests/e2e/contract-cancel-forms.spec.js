@@ -95,6 +95,10 @@ test.describe('contract signed in person carries the 3-day cancellation forms at
 
   test('sign a contract on the phone; the signed record has the notice + both forms; cancelBy shows and warns', async ({ page }) => {
     page.on('console', (m) => { const t = m.text(); if (/cxl-e2e|cancelBy|Signed|failed/i.test(t)) console.log('[page] ' + t.slice(0, 300)); });
+    // The one call made before the signature is saved: is this paper still current? (functions/signed-work.js paperRefusal)
+    await page.route(/getDocumentHtml/, (r) => r.fulfill({ status: r.request().method() === 'OPTIONS' ? 204 : 200,
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' },
+      contentType: 'application/json', body: JSON.stringify({ result: { refuse: '' } }) }));
     await signIn(page);
     const ids = await seed(page);
     await page.goto('/pro/customer.html?id=' + ids.leadId);
