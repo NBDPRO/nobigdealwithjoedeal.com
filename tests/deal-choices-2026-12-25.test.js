@@ -66,7 +66,7 @@ const ctx = (o) => Object.assign({ est: estimate(), lead: LEAD, leadId: 'L1', es
 const PAGE = 'deal_rooms/U1/deal0001.html';
 const PAGE_HTML = '<html><head></head><body><div class="tier-cards"></div><div class="footer">x</div></body></html>';
 const SIG = 'data:image/png;base64,' + 'A'.repeat(400);
-const REAL = ['./job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './await-briefly', './portal-after-signing', './signed-work', './signed-price', './deal-choices',
+const REAL = ['./job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './await-briefly', './portal-after-signing', './signed-work', './two-option-gate', './signed-price', './deal-choices',
   './customer-estimate-rows', './doc-send-checks', './deal-view-logic', './estimate-send-logic', './esign-logic', './deal-date-request', './cancel-window', './deposit-rule',
   './ky-insurance-law', './doc-evidence', './cancel-notice-pdf', './doc-link-logic', './deal-accepted-tier'];
 function world(est, more) {

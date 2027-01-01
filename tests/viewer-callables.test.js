@@ -356,6 +356,7 @@ const CASES = [
   { fn: 'revokePortalToken', file: 'portal.js', kind: 'call', data: LEAD },
   { fn: 'getPortalStatus', file: 'portal-share.js', kind: 'call', data: LEAD },
   { fn: 'setPortalVisibility', file: 'portal-share.js', kind: 'call', data: { leadId: 'lead-1', kind: 'estimate', id: 'est-1', visible: false } },
+  { fn: 'setPhotoOrder', file: 'photo-numbers.js', kind: 'call', data: { leadId: 'lead-1', jobId: 'j1', ids: ['p1'] } },
   { fn: 'replyToPortalMessage', file: 'portal.js', kind: 'call', data: { leadId: 'lead-1', text: 'On our way' } },
   { fn: 'createEsignEnvelope', file: 'esign-envelope.js', kind: 'call', data: { leadId: 'lead-1', envelopeId: 'env-123456', sourcePath: 'esign/u/lead-1/env-123456/source.pdf', title: 'Contract' } },
   { fn: 'saveEsignFields', file: 'esign-envelope.js', kind: 'call', data: { envelopeId: 'env-123456', fields: [] } },
@@ -414,6 +415,8 @@ const CASES = [
   { fn: 'yearEndPackage', file: 'year-end-package.js', kind: 'call', data: { year: 2026 } },
   // 2026-12-29: commissions (assertNotViewer runs before the rate limit, the flag and any read).
   { fn: 'jobCommissions', file: 'job-commissions.js', kind: 'call', data: { action: 'mine' } },
+  // 2026-12-29: billing stages (assertNotViewer runs before the rate limit, the flag and any read).
+  { fn: 'progressBills', file: 'progress-bills.js', kind: 'call', data: { action: 'get', leadId: 'L1', estimateId: 'E1' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
@@ -482,6 +485,7 @@ const VERDICTS = {
   jobClip: 'refused',
   yearEndPackage: 'refused',
   jobCommissions: 'refused',
+  progressBills: 'refused',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
@@ -589,7 +593,7 @@ const VERDICTS = {
   replyToPortalMessage: 'refused', requestAccountErasure: 'self', requestMeasurement: 'refused',
   reserveCompanyPrefix: 'self', resolveAddress: 'refused', reverifyCompanyKnocks: 'role-gated',
   // What the customer sees, and show / hide (2026-12-30, portal-share.js).
-  getPortalStatus: 'refused', setPortalVisibility: 'refused',
+  getPortalStatus: 'refused', setPortalVisibility: 'refused', setPhotoOrder: 'refused',
   revokeMySessions: 'self', revokePortalToken: 'refused', rotateAccessCodes: 'role-gated',
   runMigrations: 'role-gated', saveEsignFields: 'refused', sendEsignEnvelope: 'refused',
   sendEstimateEnvelope: 'refused', sendVerificationCode: 'public', setCompanySeatCount: 'role-gated',

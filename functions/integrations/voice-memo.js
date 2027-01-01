@@ -146,6 +146,8 @@ exports.transcribeVoiceMemo = onCall(
         // one Firestore write; leave headroom for the lead read above.
         timeoutMs: 45_000,
         companyId: gate && gate.companyId,
+        // The daily job log may be spoken in Spanish; every other memo is English, as before.
+        language: request.data?.language === 'auto' ? 'auto' : undefined,
       });
     } catch (e) {
       // Provider detail goes to the log, never to the client.

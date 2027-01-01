@@ -606,7 +606,9 @@
       const c = _jbCents(inv.total);
       if (!(c > 0)) return;
       const paid = String(inv.status || '').toLowerCase() === 'paid' || _jbCents(inv.amountPaid) >= c;
-      credits.push({ invoiceId: inv.id || null, number: _jbNumber(inv), label: paid ? 'Less deposit paid' : 'Less deposit invoiced', cents: c, paid: paid });
+      // A billing stage (progress-bills.js) is not a deposit.
+      const what = String(inv.kind || '').toLowerCase() === 'progress' ? ['Less invoice paid', 'Less invoice billed'] : ['Less deposit paid', 'Less deposit invoiced'];
+      credits.push({ invoiceId: inv.id || null, number: _jbNumber(inv), label: paid ? what[0] : what[1], cents: c, paid: paid });
       creditCents += c;
     });
     if (totalC > 0 && creditCents >= totalC) {
