@@ -450,7 +450,9 @@ section('D3. createFromEstimate — carries the estimate id, reuses its open dea
   ok('deal remembers the saved estimate', d1.estimateId === 'est_9');
   ok('deal gets the company phone for Call / Text', d1.repPhone === '(859) 420-7382');
   ok('no deal-wide warranty default', d1.warranty === '');
+  const madeAt = d1.pageMadeAt; d1.pageMadeAt = '2020-01-01T00:00:00.000Z';
   const d2 = CB.createFromEstimate({ id: 'est_9', prices: { better: 14000 } }, { id: 'L1', name: 'Pat', estimateId: 'est_9' });
+  ok('a page made again from its estimate says when (signed-work.js dealPaper)', !!madeAt && d2.id === d1.id && d2.pageMadeAt >= madeAt, madeAt + ' ' + d2.pageMadeAt);
   ok('same estimate again → same deal, refreshed price', d2.id === d1.id && d2.tiers.better.price === 14000 && CB.getDeals().length === 1);
   const d3 = CB.createFromEstimate({ id: 'est_9', prices: { better: 1 } }, { id: 'L1', name: 'Pat', insuranceClaim: true });
   ok('an insurance job with no carrier yet is still flagged insurance', d3.insuranceClaim === true);

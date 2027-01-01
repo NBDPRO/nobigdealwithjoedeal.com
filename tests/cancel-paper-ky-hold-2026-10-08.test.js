@@ -24,6 +24,7 @@
  * Run: node tests/cancel-paper-ky-hold-2026-10-08.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');
@@ -100,7 +101,7 @@ function makeStorage(files, failPath, failSaves) {
   };
   return st;
 }
-const REAL = ['./viewer-kind', './signed-work', './two-option-gate', './path-owner', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic',
+const REAL = ['./viewer-kind', './signed-work', './deal-terms-hold', './two-option-gate', './path-owner', './ky-insurance-law', '../ky-insurance-law', './cancel-window', '../cancel-window', './cancel-notice-pdf', './job-spine-logic',
   './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', './attic-ack', './attic-gate', 'crypto'];
 function loadFn(rel, db, storage, extra) {
   const file = path.join(FN, rel);

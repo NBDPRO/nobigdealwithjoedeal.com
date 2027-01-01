@@ -386,6 +386,130 @@
     return out;
   }
 
+  // ── what a paper to sign was made from (Lincoln, 2026-12-31 and 2027-01-01) ──
+  // One stamp, taken when the paper is made and carried by its signing link. While anything in it has changed since, the
+  // paper is not sent, opened or signed on any route (functions/signed-work.js; document-generator.js storedDocHooks on
+  // the rep's phone). It holds versions, not the words themselves.
+  var STAMPED = ['contract', 'proposal', 'payment_agreement', 'work_authorization'];
+  function _mod(global, file) { return typeof window !== 'undefined' ? window[global] : require(file); }
+  function _rows() { return _mod('NBDCustomerEstimateRows', './customer-estimate-rows'); }
+  function _law() { return _mod('NBDJurisdiction', './ky-insurance-law'); }
+
+  var STATES = { ohio: 'oh', kentucky: 'ky', indiana: 'in' };
+  // Capitals, punctuation, a country at the end and a ZIP+4 are only how an address is written. Anything else is the address.
+  function _addrKey(v) {
+    return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/ (usa|us|united states( of america)?)$/, '')
+      .replace(/( \d{5}) \d{4}$/, '$1').replace(/ (ohio|kentucky|indiana)(?= \d{5}$|$)/, function (m, w) { return ' ' + STATES[w]; });
+  }
+  /** The estimate's address and the customer's; a city, state or ZIP kept in its own box counts as part of the customer's. */
+  function _addresses(est, lead) {
+    var l = lead || {}, e = est || {}, full = _addrKey(l.address || l.propertyAddress);
+    [l.city, l.state, l.zip || l.zipCode].forEach(function (p) {
+      var k = _addrKey(p).replace(/^(\d{5}) \d{4}$/, '$1');
+      k = STATES[k] || k;
+      if (k && (' ' + full + ' ').indexOf(' ' + k + ' ') === -1) full = (full + ' ' + k).trim();
+    });
+    return { est: _addrKey(e.addr || e.address).slice(0, 300), lead: full.slice(0, 300) };
+  }
+  // Nothing to go by: no address, a stand-in for one, or a state and a ZIP code that don't belong together.
+  function _addrUnclear(now, lead, est) {
+    var a = now.lead || now.est;
+    return a.split(' ').length < 2 || /^(tbd|unknown|pending|none|to be)\b/.test(a) || _law().classifyLead(lead, est).conflict === true;
+  }
+  // customer-estimate-rows.js writes and compares a version of any value; `rows` is one of the fields it reads.
+  function _version(v) { return _rows().pricedFingerprint({ rows: v }); }
+  function _text(v) { return String(v || '').replace(/\s+/g, ' ').trim(); }
+  function _price(est) { return _rows().pricedFingerprint(Object.assign({}, est, { claim: null })); }
+  function _claim(est) { return _rows().signedPriceSnapshot({ claim: (est && est.claim) || {} }).claim; }
+  function _pay(est) {
+    var p = (est && est.depositPlan) || null;
+    return p ? _version([p.rule, p.mode, p.depositCents, p.balanceCents, p.override || null]) : null;
+  }
+  function _terms(est) { var e = est || {}; return _version([e.workKind || null, e.warrantyKind || null, e.warrantyParts || null, _text(e.exclusions)]); }
+  // What the scope line prints: the customer's own, or the estimate's description when there is none.
+  function _scope(est, lead) { return _version(_text((lead && lead.scopeOfWork) || (est && est.description))); }
+  function _ins(est, lead) { var c = _law().classifyLead(lead, est); return { state: c.state, insurance: c.insurance === true, ky: c.kyInsurance === true }; }
+
+  /**
+   * The stamp of a paper made from `est` (null = no estimate) for `lead`. id: the estimate's, when est does not carry it.
+   * `stands` is the version of what was signed, on an estimate signed before this paper was made: a payment agreement or a
+   * work authorization stands on that.
+   */
+  function paperStamp(est, lead, id) {
+    var R = _rows(), e = est || null, signed = e && R.hasSignedPrice(e) ? R.signedView(e) : null;
+    return {
+      v: 1, estimateId: e ? (id || e.id || null) : null,
+      price: e ? _price(e) : null, stands: signed ? _price(signed) : null, claim: e ? _claim(e) : null, pay: _pay(e), paySigned: signed ? _pay(signed) : null,
+      terms: _terms(e), scope: _scope(e, lead), addr: _addresses(e, lead), ins: _ins(e, lead)
+    };
+  }
+
+  /**
+   * Pure. Why a paper with this stamp may not be signed on the estimate and the customer as they are now, or ''.
+   *   'unstamped' made before stamps | 'gone' its estimate was deleted | 'address' | 'price' | 'terms' | 'scope' | 'insurance'
+   *   'unclear' the address is the one it was made for, but there is nothing to go by in it: blank, or a state and a ZIP code
+   *   that don't agree (the package page can be read then, and has its own rule: deal-terms-hold.js)
+   *   'other' it was made from a different estimate than o.bills, the one this signature is billed on
+   * o.terms: a payment agreement or work authorization, which stands on the signed price once there is one.
+   * o.price === false: the route checks its own price (the package page, deal-acceptance.js).
+   * An insurer's figure that came in after the paper is not a change to it: the paper says those numbers are still to come.
+   */
+  function paperMoved(stamp, est, lead, o) {
+    var s = stamp, opt = o || {};
+    if (!s || typeof s !== 'object' || s.v !== 1 || !s.addr || !s.ins) return 'unstamped';
+    var e = est && est.deleted !== true ? est : null;
+    if (s.estimateId && !e) return 'gone';
+    if (opt.bills && opt.bills !== s.estimateId) return 'other';
+    var now = _addresses(e, lead), other = { est: 'lead', lead: 'est' };
+    // A blank filled in with the address the paper already had is the same address.
+    if (['est', 'lead'].some(function (k) { return now[k] !== s.addr[k] && !(!s.addr[k] && now[k] && now[k] === s.addr[other[k]]); })) return 'address';
+    if (opt.price !== false && _addrUnclear(now, lead, e)) return 'unclear';
+    var ins = _ins(e, lead);
+    if (ins.insurance !== s.ins.insurance || ins.ky !== s.ins.ky || ins.state !== s.ins.state) return 'insurance';
+    if (_scope(e, lead) !== s.scope) return 'scope';
+    if (!e) return '';
+    if (_terms(e) !== s.terms) return 'terms';
+    if (opt.price === false) return '';
+    var R = _rows(), signed = opt.terms && R.hasSignedPrice(e), on = signed ? R.signedView(e) : e;
+    if (_price(on) !== (signed && s.stands ? s.stands : s.price)) return 'price';
+    var was = s.claim || {}, c = _claim(on) || {}, late = false;
+    var moved = ['deductible', 'acv'].some(function (k) { if (was[k] == null) { late = late || c[k] != null; return false; } return c[k] !== was[k]; });
+    if (moved) return 'price';
+    var pay = signed && s.stands ? s.paySigned : s.pay;   // none = saved before plans were kept with an estimate
+    return !late && pay && _pay(on) !== pay ? 'terms' : '';
+  }
+
+  // What the rep reads when a paper can't be sent, signed in person or filed.
+  var PAPER_WHY = {
+    unstamped: 'This was made before NBD Pro kept what a paper was made from, so it can’t be checked. Make it again.',
+    gone: 'The estimate this was made from was deleted. Make a new one from the estimate you want signed.',
+    address: 'The address changed after this was made. Make it again.',
+    unclear: 'The address on this customer is missing, or its state and ZIP code don’t match. Correct it, then make this again.',
+    price: 'The price on the estimate changed after this was made. Make it again.',
+    terms: 'The work, warranty or payment terms on the estimate changed after this was made. Make it again.',
+    scope: 'The scope of work changed after this was made. Make it again.',
+    insurance: 'The state or the insurance claim on this customer changed after this was made. Make it again.',
+    other: 'This was made from a different estimate than the one this customer is billed on. Make it again from that estimate.'
+  };
+  function paperWhy(code) { return PAPER_WHY[code] || ''; }
+
+  var OUT_OF_DATE = 'OUT OF DATE — DO NOT SIGN';
+  /**
+   * An out-of-date paper still opens to read. Every page, on screen and printed, says so, and there is nothing to sign on
+   * it. Text in, text out: the same on the server (portal.js) and in the browser (customer-doc-open.js).
+   */
+  function markOutOfDate(html) {
+    var ink = 'color:#8B1A1A;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-align:center;font:700 ';
+    var css = '<style data-nbd-outdated>.nbd-outdated-bar{' + ink + '18px/1.35 Arial,sans-serif;border:2px solid #8B1A1A;padding:10px;margin:0 0 14px}'
+      // A fixed element prints again on every page.
+      + '.nbd-outdated-mark{' + ink + '44px/1.2 Arial,sans-serif;position:fixed;left:0;right:0;top:42%;transform:rotate(-24deg);opacity:.28;pointer-events:none;z-index:2147483000}'
+      + '[data-nbd-sig],.signature-block,.signature-line,.sig-line,.sig-field,.sig-underline{display:none!important}</style>';
+    var add = css + '<div class="nbd-outdated-bar" role="note">' + OUT_OF_DATE + '</div><div class="nbd-outdated-mark" aria-hidden="true">' + OUT_OF_DATE + '</div>';
+    var s = String(html || '').replace(/<script\b[^>]*signature-widget\.js[^>]*>\s*<\/script>/gi, '');
+    var body = /<body\b[^>]*>/i.exec(s), at = body ? body.index + body[0].length : 0;
+    return s.slice(0, at) + add + s.slice(at);
+  }
+
   return {
     CONTRACT_CLASS: CONTRACT_CLASS.slice(),
     isContractClass: isContractClass,
@@ -402,6 +526,12 @@
     printedText: printedText,
     printedRows: printedRows,
     cutOff: cutOff,
-    estimateFindings: estimateFindings
+    estimateFindings: estimateFindings,
+    STAMPED: STAMPED.slice(),
+    paperStamp: paperStamp,
+    paperMoved: paperMoved,
+    paperWhy: paperWhy,
+    markOutOfDate: markOutOfDate,
+    OUT_OF_DATE: OUT_OF_DATE
   };
 });

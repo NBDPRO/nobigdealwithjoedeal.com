@@ -165,7 +165,7 @@ async function retireOtherOffers(db, o) {
         if (r.result === 'partly_signed') {
           await notifyRep(db, r.env, {
             type: 'esign_attention', title: 'Another contract is still open',
-            message: `A contract for this estimate was signed on another link, but ${r.env.title || 'the e-sign contract'} is still open with ${r.signed} of ${r.total} signatures. Its reminders are off. Void it, or let the last signer finish.`,
+            message: `A contract for this estimate was signed on another link, but ${r.env.title || 'the e-sign contract'} is still open with ${r.signed} of ${r.total} signatures. Its reminders are off. Void it, or let the last signer finish (they can only while the estimate is unchanged).`,
           });
         }
       });

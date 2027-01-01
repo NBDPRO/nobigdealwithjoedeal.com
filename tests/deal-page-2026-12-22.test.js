@@ -18,6 +18,7 @@
  * scripts. Zero deps, zero network.
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');
@@ -299,7 +300,7 @@ const openDeal = async (fns, token) => {
     const db = { doc: () => none, collection: () => ({ doc: () => none }) };
     return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + portalSrc.slice(s0, s1) + '\nreturn { estimate: safeEstimate, company };\n})()', {
       db, token: 'T', tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: require(path.join(FN, 'quick-quote-logic.js')).NBD_OWNER_UID, PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
-      logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, minRoofNote: CER.minRoofNote, packageAddOns: CER.packageAddOns, hasSignedPrice: CER.hasSignedPrice, KyLaw, JOBS: require(path.join(FN, 'jobs-logic.js')),
+      logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, minRoofNote: CER.minRoofNote, taxNote: CER.taxNote, packageAddOns: CER.packageAddOns, hasSignedPrice: CER.hasSignedPrice, KyLaw, JOBS: require(path.join(FN, 'jobs-logic.js')),
       safeDepositPlan: () => null, estimatePricePending: async () => false, estimatePageNextStep: async () => null, PF: { estimatePhotos: () => [] }, String, RegExp, Number, Array, Object, Set, require: freq });
   };
   const render = async (payload) => {

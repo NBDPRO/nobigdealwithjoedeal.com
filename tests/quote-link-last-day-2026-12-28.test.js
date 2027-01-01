@@ -14,6 +14,7 @@
  * Run: node tests/quote-link-last-day-2026-12-28.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const path = require('path');
 const FN = path.join(__dirname, '..', 'functions');

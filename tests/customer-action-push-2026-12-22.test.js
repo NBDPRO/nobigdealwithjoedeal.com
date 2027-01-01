@@ -17,6 +17,7 @@
  * Made-up data. Run: node tests/customer-action-push-2026-12-22.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +38,7 @@ const EXTRA = {
   './job-spine': { spineAfterEsign: async () => ({}), spineAfterDealAccept: async () => ({}), spineAfterRemoteSign: async () => ({}), recordJobEvent: async () => ({}) },
   './photo-reencode': { reencodePhoto: async (b) => b },
   './deal-install-date': { fillLeadInstallDate: async () => null },
-  './deal-accepted-tier': { tierOffered: () => true, applyAcceptedTier: async () => {} },
+  './deal-accepted-tier': { tenantDepositConfig: async () => undefined, tierOffered: () => true, applyAcceptedTier: async () => {} },
 };
 Module._load = function (request) {
   if (Object.prototype.hasOwnProperty.call(EXTRA, request)) return EXTRA[request];

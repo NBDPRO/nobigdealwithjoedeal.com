@@ -294,6 +294,7 @@
       case 'computed.depositTerms':
         return plan.summary || '';
       case 'computed.depositPayment1':
+        if (plan.addressHold) return dollars(0);   // the form says why; collectLegalNotes stops it
         // Due at signing. On a claim that is the deductible — the ACV check
         // is Payment 2, due when the carrier releases it, not "today" — and
         // blank when nobody has entered the deductible, so the rep must.
@@ -636,7 +637,11 @@
     var rate = Number(est && est.taxRate);
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
-    var step = quoteRoundStepCents();
+    // A roof package priced by whole squares (minSqRule 2) is not rounded, nor is a low-slope roof billed that way.
+    var rows = est && Array.isArray(est.rows) ? est.rows : [];
+    var exact = rows.some(function (r) { return r && /^JT PKG-/.test(String(r.code)); }) ? est.minSqRule === 2
+      : rows.some(function (r) { return r && r.wholeSq === true; });
+    var step = exact ? 1 : quoteRoundStepCents();
     var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
@@ -2399,6 +2404,12 @@
 
   function collectLegalNotes() {
     var J = window.NBDJurisdiction;
+    // Over $25,000 with no clear state there are no payment terms to print, so
+    // the papers that are signed on them wait for the address (2026-12-31).
+    if (state.type === 'contract' || state.type === 'payment_agreement' || state.type === 'work_authorization') {
+      var held = currentDepositPlan() || depositPlanFor({ lead: window._leadDoc, estimate: state.estimate });
+      if (held && held.signHold) return [{ level: 'block', message: held.signHold }];
+    }
     if (!J || (state.type !== 'contract' && state.type !== 'proposal')) return [];
     var j = legalJurisdiction();
     if (!j || !j.kyInsurance) return [];
@@ -3792,6 +3803,12 @@
       mergedData.roofDetails = state.estimate.roofDetails;
     }
 
+    // What a paper to sign is made from: once any of it changes, this one is not signed (functions/signed-work.js;
+    // document-generator.js storedDocHooks on the rep's phone).
+    if (window.NBDDocSendChecks && window.NBDDocSendChecks.STAMPED.indexOf(state.type) !== -1) {
+      mergedData.madeFrom = window.NBDDocSendChecks.paperStamp(state.estimate || null, Object.assign({}, window._leadDoc, leadUpdates));
+    }
+
     // What the rep chose to show on each line of this estimate. Same rule: without the reader, no document, because the
     // plain table would print the numbers that were turned off.
     if (['contract', 'proposal', 'invoice'].indexOf(state.type) !== -1 && state.estimate && state.estimate.lineView) {
@@ -3977,6 +3994,13 @@
     var _est = state.estimate || null;
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
+    }
+    if (state.type === 'proposal' || state.type === 'proposal_options') {
+      if (_est && _est.taxToConfirm === true) data.taxNote = window.NBDCustomerEstimateRows.taxNote(_est);
+      // No signature or initials while the price or its terms wait for the address (deposit-rule.js signLater).
+      var _DR = window.NBDDepositRule, _dp = currentDepositPlan();
+      var _later = _DR && _DR.signLater && ((_dp && _dp.signHold) ? _DR.SIGN_LATER : _DR.signLater(_est, window._leadDoc));
+      if (_later) data.signLater = _later;
     }
     // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
     // saved valid-through date (YYYY-MM-DD), not a second "date + 30".

@@ -236,7 +236,10 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
       await window.uploadBytes(window.ref(window.storage, at), new Blob([h], { type: 'text/html' }), { contentType: 'text/html' });
       return h;
     }, [leadId, htmlPath]);
-    await docRef.set({ type: 'contract', typeName: 'Roofing Contract', filename: 'c.pdf', htmlPath, status: 'draft', userId: who.uid, createdAt: new Date(),
+    // What it was made from, as the preflight keeps it (functions/signed-work.js): without it a saved contract is read only.
+    const was = (await adb().doc('leads/' + leadId).get()).data(), estSnap = await adb().doc('estimates/' + was.primaryEstimateId).get();
+    const madeFrom = require('../../functions/doc-send-checks').paperStamp(estSnap.data(), was, estSnap.id);
+    await docRef.set({ type: 'contract', typeName: 'Roofing Contract', filename: 'c.pdf', htmlPath, status: 'draft', userId: who.uid, createdAt: new Date(), madeFrom,
       signers: [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Contractor', required: true }] });
 
     await page.goto('/pro/customer.html?id=' + leadId);

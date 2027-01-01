@@ -78,7 +78,7 @@ function page(o) {
     NBDFlags: { enabled: (k) => k === 'docEvidenceFoundation' },
   });
   if (env.sandbox) { env.sandbox.showToast = showToast; env.sandbox.Blob = env.sandbox.Blob || function (x) { this.x = x; }; }
-  return { G: env.win.NBDDocGen, win: env.win, log };
+  return { G: env.win.NBDDocGen, win: env.win, log, env };
 }
 const ROW = { id: 'd1', docType: 'change_order', typeName: 'Change Order', htmlPath: 'documents/U1/L1/a.html', signed: false, legacy: false, status: 'draft' };
 const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/documents/d1').map((u) => u[1]);
@@ -131,6 +131,27 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     await h.opts.onSendForSignature('a@example.test', { sendEmail: false });
     const s = log.calls.find((c) => c[0] === 'createSignRequest');
     ok('a link is asked for this document, with no email when the panel says so', s && s[1].docId === 'd1' && s[1].sendEmail === false, s);
+  }
+  {
+    // Made from an estimate, or for an address, that has changed since (Lincoln, 2026-12-31).
+    const { G, win, env } = page();
+    H.load(env, 'docs/pro/js/doc-send-checks.js');
+    const PA = win.NBDDocSendChecks, home = '1 Test St, Cincinnati, OH 45202';
+    win._currentLead.address = home; win._leadDoc = win._currentLead;
+    win._customerEstimates = [{ id: 'E1', grandTotal: 1100 }];
+    const stamp = PA.paperStamp(win._customerEstimates[0], win._leadDoc);
+    const open = (madeFrom) => G.storedDocHooks('L1', Object.assign({}, ROW, { docType: 'payment_agreement', madeFrom }), HTML);
+    const good = await open(stamp);
+    ok('up to date: it can be signed here', !!good && !good.held && !!good.opts.onSave, good && good.held);
+    win._customerEstimates = [{ id: 'E1', grandTotal: 1000 }]; const old = await open(stamp);
+    win._customerEstimates = [{ id: 'E1', grandTotal: 1100 }]; win._currentLead.address = '9 Other Rd, Covington, KY 41011'; const moved = await open(stamp);
+    win._currentLead.address = home; const none = await open(null);
+    ok('the price or the address changed, or nothing says what it was made from: read, not signed or sent, and the rep is told',
+      [old, moved, none].every((h) => h && h.outOfDate && /again/.test(h.held) && !h.opts.onSave && !h.opts.onSendForSignature), [old, moved, none]);
+    win._customerEstimates = []; win.getDoc = async () => { throw new Error('offline'); }; const offline = await open(stamp);
+    ok('its estimate can\'t be read: nothing is signed, and it is not called out of date', /could not be checked/.test(offline.held) && !offline.outOfDate && !offline.opts.onSave, offline);
+    win.getDoc = async () => ({ exists: () => false }); const gone = await open(stamp);
+    ok('its estimate was deleted: not signed', gone.outOfDate && /deleted/.test(gone.held), gone);
   }
   {
     const { G, log } = page({ uploadFails: 2 });

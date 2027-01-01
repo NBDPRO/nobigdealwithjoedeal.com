@@ -1493,7 +1493,7 @@
     const estStatus = (view.estimate && view.estimate.signatureStatus) || 'none';
     // Not once the same work is signed on another estimate: there is nothing left to sign on this one.
     const _next = (view.estimate && view.estimate.nextStep) || {};
-    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired';
+    const awaitingSign = (estStatus === 'sent' || estStatus === 'viewed') && _next.kind !== 'replaced' && _next.kind !== 'cosigner' && _next.kind !== 'expired' && _next.kind !== 'changed';
     const signedNow = estStatus === 'signed';
 
     // ── Estimate summary ──
@@ -1677,6 +1677,8 @@
               ', your deductible and the first insurance check are due' + next + '.',
             'The rest is due when the job is finished.'
           ]
+          : bal.address === true
+          ? ['We are confirming your property address.', 'Your payment terms will be added once we do.']
           : [
             'Waiting on the carrier’s numbers.',
             'Once your insurance company’s figures are in, your deductible and the first insurance check are due.',

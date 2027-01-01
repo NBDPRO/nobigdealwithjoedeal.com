@@ -132,7 +132,7 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
   ok('the saved row carries the whole line', pay.rows[0].desc === WORDS, pay.rows[0]);
   ok('a new estimate is stamped with the rule', pay.minSqRule === 1 && pay.smallBuilding === false && pay.chimneyLarge === false);
   const ui = read('estimate-v2-ui.js');
-  ok('an estimate with no stamp reopens without it', /minSqRule:\s+doc\.minSqRule === 1 \? 1 : 0,/.test(ui) && /smallBuilding:\s+doc\.smallBuilding === true,/.test(ui) && /chimneyLarge:\s+doc\.chimneyLarge === true,/.test(ui));
+  ok('an estimate with no stamp reopens without it', /minSqRule:\s+doc\.minSqRule === 1 \|\| doc\.minSqRule === 2 \? doc\.minSqRule : 0,/.test(ui) && /smallBuilding:\s+doc\.smallBuilding === true,/.test(ui) && /chimneyLarge:\s+doc\.chimneyLarge === true,/.test(ui));
 }
 
 // 2b. every paper a homeowner reads says the squares billed AND the roof's size
@@ -152,7 +152,7 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
     ok(who + ': the PDF payload carries it', w.EstimateFinalization.scopeData(est, { customer: {}, measurements: st.measurements }).minimumNote === NOTE);
     ok(who + ': the document line says it', SERVER.buildDocLineItems(doc)[0].description === 'Roofing system — Preferred tier. ' + NOTE, SERVER.buildDocLineItems(doc)[0].description);
     ok(who + ': a clean reopen prints the same', SERVER.minRoofNote(T.reconstructEstimateFromSaved(doc)) === NOTE);
-    st.measurements.rawSqft = 3000;
+    st.measurements.rawSqft = 3000; st.customer = Object.assign({}, st.customer, { address: '1 Test St, Dayton, OH 45402' });   // over $25,000 it needs its state
     const big = T.buildSavePayload(T.effectiveEstimate(), st);
     ok(who + ': a bigger house says nothing and clears the saved note', big.roofMin === null && SERVER.minRoofNote(big) === '');
     st.measurements.rawSqft = 200; st.workKind = 'repair';

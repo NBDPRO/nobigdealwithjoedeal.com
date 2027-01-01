@@ -19,6 +19,7 @@
  *      token is the homeowner's; a co-owner signs from their own email), and
  *      never calls BoldSign.
  */
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

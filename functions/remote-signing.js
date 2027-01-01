@@ -718,6 +718,21 @@ exports.createSignRequest = onCall(
       }
     }
 
+    // Over $25,000 with the address, tax or terms still open, nothing goes out to sign, a paper made earlier included. Nor does
+    // one that is out of date: what it was made from was kept on its row when it was made (doc-send-checks.js paperStamp).
+    const stamped = isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type);
+    if (stamped) {
+      const held = await SWK.heldReason(db, (x) => x.get(), { leadId, lead });
+      if (held) throw new HttpsError('failed-precondition', held);
+      if (await SWK.isOutdated(db, (x) => x.get(), { leadId, lead, madeMs: docMeta.createdAt })) throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
+      let old;
+      try { old = await SWK.paperRefusal(db, (x) => x.get(), { paper: docMeta.madeFrom, route: isContract ? 'contract' : 'terms', leadId, lead, bills: priceSnapshot && priceSnapshot.estimateId }); } catch (e) {
+        logger.warn('[createSignRequest] could not compare the paper with its estimate', { leadId, docId, err: e.message });
+        throw new HttpsError('unavailable', 'Could not check this document against its estimate. Try again shortly. Nothing was sent.');
+      }
+      if (old) throw new HttpsError('failed-precondition', old + ' Nothing was sent.');
+    }
+
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
     if (quote && priceSnapshot) {
       const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: quote.userId, estimateId: priceSnapshot.estimateId, separateWork: d.separateWork, by: uid });
@@ -856,6 +871,7 @@ exports.createSignRequest = onCall(
       // Flag docSignPanelV1 only (security review item 3): how this bearer link was delivered; the signing evidence carries it.
       ...(signPanelOn ? { deliveryChannel: noEmailMint ? 'link_only' : 'email', mintedAtMs: now, linkSeq } : {}),
       priceSnapshot,
+      ...(stamped ? { madeFrom: docMeta.madeFrom } : {}),
       ...(isContract && !priceSnapshot ? { priceSnapshotMissing: true, priceLockReason } : {}),
       // Evidence parity (2026-11-18): the clause set this document was sent under.
       ...DE.stampFor(KyLaw, lead, {}, { html: gateHtml, v1: clauseFlagOnAtMint === true }),
@@ -990,9 +1006,15 @@ exports.getSignDocument = onRequest(
     if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
 
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
-    const offer = SWK.offerOf.link(tok, token);
+    const offer = SWK.offerOf.link(tok, token) || SWK.offerOf.terms(tok, token);
     const refused = offer && await SWK.refusalOnLoad(db, offer);
-    if (refused) { res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return; }
+    if (refused) {
+      if (['paper_changed', 'estimate_gone'].includes(refused.code)) {
+        const ls = await db.doc(`leads/${tok.leadId}`).get().catch(() => null);
+        if (!VK.isStaffView(req, tok, ls && ls.exists ? ls.data() : null)) await SWK.tellRepChanged(db, offer, refused);
+      }
+      res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return;
+    }
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
@@ -1302,7 +1324,7 @@ exports.submitSignature = onRequest(
       consent: consentAsked ? { agreed: true, text: ESL.CONSENT_TEXT, at: signedAtNow.getTime() } : { agreed: null },
       signedAtMs: signedAtNow.getTime(),
     };
-    let info;
+    let info, offered = null;
     try {
       info = await db.runTransaction(async (tx) => {
         const snap = await tx.get(tokRef);
@@ -1314,7 +1336,7 @@ exports.submitSignature = onRequest(
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
-        const offer = SWK.offerOf.link(t, token);
+        const offer = offered = SWK.offerOf.link(t, token) || SWK.offerOf.terms(t, token);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
         if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),
@@ -1334,6 +1356,7 @@ exports.submitSignature = onRequest(
           priceSnapshotMissing: t.priceSnapshotMissing === true, priceLockReason: t.priceLockReason || null };
       });
     } catch (err) {
+      if (err && err._json) await SWK.tellRepChanged(db, offered, err._json);
       if (err && err._http) { res.status(err._http).json({ error: err._msg, ...(err._reason ? { reason: err._reason } : {}) }); return; }
       logger.error('[submitSignature] burn txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your signature. Try again.' }); return;

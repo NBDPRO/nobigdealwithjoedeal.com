@@ -38,6 +38,7 @@ function ok(name, cond, extra) {
 
 const SP = require(path.join(FN, 'signed-price.js'));
 const CER = require(path.join(FN, 'customer-estimate-rows.js'));
+const PA = require(path.join(FN, 'doc-send-checks.js'));
 
 const U = 'U1', CO = 'co-a';
 const MIN = 60_000, NOW = Date.now();
@@ -52,6 +53,8 @@ const estAt = (dollars) => ({
   addr: LEAD.address, rows: [{ code: 'A', desc: 'Roof work', qty: '1 EA', total: dollars, retailTotal: dollars }],
 });
 const snapAt = (dollars) => CER.signedPriceSnapshot(estAt(dollars));
+/** What a paper made from the estimate at this price, for this customer, keeps with it. */
+const madeAt = (dollars) => PA.paperStamp(estAt(dollars), LEAD, 'EST1');
 const HTML_PATH = `documents/${U}/LEAD1/d1.html`;
 const CONTRACT = '<!DOCTYPE html><html><body><h1>Roofing Contract</h1>'
   + '<!--nbd-cancel-packet:start--><section data-nbd-cancel-by="2026-12-28"><h2>Notice of Right to Cancel</h2>'
@@ -116,7 +119,11 @@ function world(seed, est) {
       const r = await env.fns.sendEstimateEnvelope({ auth, data: { estimateId: 'EST1', signers: signers || [{ name: 'Pat Smith', email: 'pat@example.test' }] } });
       return { id: r.envelopeId, token: r.token };
     },
-    sendLink: async () => (await remote.fns.createSignRequest({ auth, data: { leadId: 'LEAD1', docId: 'd1', signerEmail: 'pat@example.test' } })).token,
+    // A contract with no stamp yet is one the rep makes now and sends.
+    makePaper() { const k = 'leads/LEAD1/documents/d1', r = db._get(k); db._store.set(k, Object.assign({}, r, { madeFrom: PA.paperStamp(db._get('estimates/EST1'), db._get('leads/LEAD1'), 'EST1') })); },
+    sendLink: async () => { if (db._get('leads/LEAD1/documents/d1').madeFrom === undefined) w.makePaper(); return w.sendLinkAsIs(); },
+    sendLinkAsIs: async () => (await remote.fns.createSignRequest({ auth, data: { leadId: 'LEAD1', docId: 'd1', signerEmail: 'pat@example.test' } })).token,
+    resend: (id) => env.fns.sendEsignEnvelope({ auth, data: { envelopeId: id, sendEmail: false } }),
     openEnvelope: (token) => http(env.fns.getEsignEnvelope, { token }),
     async signEnvelope(token) {
       const t = db._get('esign_tokens/' + token);
@@ -134,14 +141,14 @@ function world(seed, est) {
     // An open contract that is already out, put there directly (sent before the other route knew about it).
     seedEnvelope(id, dollars, sentAtMs, over) {
       db._store.set('esign_envelopes/' + id, Object.assign({ ownerUid: U, companyId: CO, leadId: 'LEAD1', estimateId: 'EST1', kind: 'estimate', title: 'Roofing Contract', status: 'sent',
-        sentAtMs, pricedSnapshot: snapAt(dollars), signers: [{ id: 'signer', name: 'Pat Smith', email: 'pat@example.test', order: 0, status: 'pending' }],
+        sentAtMs, pricedSnapshot: snapAt(dollars), madeFrom: madeAt(dollars || 10000), signers: [{ id: 'signer', name: 'Pat Smith', email: 'pat@example.test', order: 0, status: 'pending' }],
         reminders: { enabled: true, count: 0 }, remindNextAt: NOW + MIN, linkExpiresAt: NOW + 9 * 86_400_000 }, over || {}));
       db._store.set('esign_tokens/' + id.replace(/[^A-Za-z0-9]/g, '') + 'TOKEN00', { envelopeId: id, leadId: 'LEAD1', ownerUid: U, signerId: 'signer', status: 'pending', expiresAt: { toMillis: () => NOW + 9 * 86_400_000 } });
       return id.replace(/[^A-Za-z0-9]/g, '') + 'TOKEN00';
     },
     seedLink(id, dollars, mintedAtMs, over) {
       db._store.set('doc_sign_tokens/' + id, Object.assign({ leadId: 'LEAD1', docId: 'd1', ownerUid: U, htmlPath: HTML_PATH, docType: 'contract', status: 'pending', consentAsked: false, signerName: 'Pat Smith',
-        priceSnapshot: { estimateId: 'EST1', fields: snapAt(dollars), totalCents: dollars * 100, mintedAtMs }, expiresAt: { toMillis: () => NOW + 9 * 86_400_000 } }, over || {}));
+        priceSnapshot: { estimateId: 'EST1', fields: snapAt(dollars), totalCents: dollars * 100, mintedAtMs }, madeFrom: madeAt(dollars), expiresAt: { toMillis: () => NOW + 9 * 86_400_000 } }, over || {}));
       return id;
     },
   };
@@ -246,7 +253,7 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
   }
   {
     const w = world({
-      'deal_accept_tokens/TOKDEAL00001': { status: 'pending', dealId: 'DEAL01', ownerUid: U, companyId: CO, leadId: 'LEAD1', estimateId: 'EST1', tierPrices: { better: 12000 }, customerName: 'Pat Smith' },
+      'deal_accept_tokens/TOKDEAL00001': { status: 'pending', dealId: 'DEAL01', ownerUid: U, companyId: CO, leadId: 'LEAD1', estimateId: 'EST1', tierPrices: { better: 12000 }, madeFrom: madeAt(12000), customerName: 'Pat Smith' },
       'deal_rooms/DEAL01': { status: 'sent', userId: U, leadId: 'LEAD1', estimateId: 'EST1' },
     }, estAt(12000));
     w.seedEnvelope('ENVOLD01', 10000, NOW - 90 * MIN);
@@ -304,7 +311,84 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
     ok('its reminders stop', w.mails.length === 0 && w.env(two.id).remindNextAt === undefined, String(w.mails.length));
     ok('the rep is told to void it or let it finish', w.db._all('notifications').some((n) => n.userId === U && /still open with 1 of 2 signatures/.test(n.message || '')));
     const s2 = await w.signEnvelope(second._id);
-    ok('if the second owner signs it, the newer signed price stands', s2.statusCode === 200 && cents(w) === 1200000, s2.statusCode + ' ' + cents(w));
+    ok('the second owner can’t sign the old price any more, and the newer signed price stands', s2.statusCode === 410 && s2.body.reason === 'changed' && cents(w) === 1200000, s2.statusCode + ' ' + cents(w));
+  }
+
+  console.log('\n5b. the estimate changed while the e-sign contract was out (2026-12-31)');
+  {
+    const w = world(), told = (re) => w.db._all('notifications').filter((n) => n.userId === U && re.test(n.message || '')).length;
+    const e = await w.sendEnvelope(); await nap(); w.price(10100);
+    const seen = await w.openEnvelope(e.token);
+    ok('the page does not show the old price: it says the copy is out of date', seen.statusCode === 410 && seen.body.reason === 'changed' && seen.body.error === 'This document has been updated, so this copy can’t be signed. Nothing was signed. Your rep will send you the updated document to sign.' && !seen.body.pdf, JSON.stringify(seen.body).slice(0, 200));
+    const s = await w.signEnvelope(e.token);
+    ok('... and a page that was already open can’t sign it', s.statusCode === 410 && s.body.reason === 'changed' && !cents(w) && w.env(e.id).status !== 'completed' && liveTokens(w, e.id) === 1, JSON.stringify(s.body));
+    ok('... the rep hears it once', told(/Make a new copy and send/) === 1, String(told(/Make a new copy and send/)));
+    let again = ''; try { await w.resend(e.id); } catch (x) { again = x.message; }
+    ok('... sending the same contract again is refused, with what to do', /price on the estimate changed.*Make it again\. Nothing was sent/.test(again), again);
+    w.mails.length = 0;
+    w.db._store.set('esign_envelopes/' + e.id, Object.assign({}, w.env(e.id), { reminders: { enabled: true, count: 0 }, remindNextAt: Date.now() }));
+    await w.sweep(Date.now() + MIN); await w.sweep(Date.now() + 5 * MIN);
+    ok('... and no reminder asks for a signature on it; the rep is told', w.mails.length === 0 && told(/reminders have stopped/) === 1, w.mails.length + ' ' + told(/reminders have stopped/));
+    w.price(10000);
+    const back = await w.openEnvelope(e.token);
+    ok('put back to what was sent, it opens again', back.statusCode === 200, JSON.stringify(back.body).slice(0, 200));
+  }
+
+  console.log('\n5c. the address changed, or the paper is a payment agreement or work authorization (Lincoln, 2026-12-31)');
+  {
+    const MOVED = '9 Other Rd, Covington, KY 41011';
+    const tidy = (a) => a.toUpperCase().replace(/,/g, '') + ', USA';
+    const lead = (w, o) => w.db._store.set('leads/LEAD1', Object.assign({}, w.db._get('leads/LEAD1'), o));
+    const est = (w, o) => w.db._store.set('estimates/EST1', Object.assign({}, w.est(), o));
+    const row = (w, o) => { const k = 'leads/LEAD1/documents/d1'; w.db._store.set(k, Object.assign({}, w.db._get(k), o)); };
+    const asks = async (w, tok, how) => { const a = await w['open' + how](tok), b = await w['sign' + how](tok); return a.statusCode + ' ' + b.statusCode + ' ' + (b.body.reason || ''); };
+    const refusedAtSend = async (p) => { try { await p(); return ''; } catch (x) { return x.message; } };
+
+    let w = world(); const home = w.db._get('leads/LEAD1').address;
+    let t = await w.sendLink(); lead(w, { address: MOVED });
+    ok('a contract link: the customer\'s address changed, the price did not, and it can\'t be signed', await asks(w, t, 'Link') === '410 410 changed', await asks(w, t, 'Link'));
+    w = world(); t = await w.sendLink(); lead(w, { address: tidy(home) });
+    ok('CONTROL: the same address typed another way still signs', (await w.openLink(t)).statusCode === 200 && (await w.signLink(t)).statusCode === 200);
+    w = world(); est(w, { addr: home }); t = await w.sendLink(); est(w, { addr: MOVED });
+    ok('... nor when only the estimate\'s own address changed', await asks(w, t, 'Link') === '410 410 changed');
+    w = world(); est(w, { addr: '' }); t = await w.sendLink(); est(w, { addr: home });
+    ok('CONTROL: the estimate filled in with the address the customer already had is not a change', (await w.openLink(t)).statusCode === 200);
+
+    w = world(); let e = await w.sendEnvelope(); lead(w, { address: MOVED });
+    ok('an e-sign contract the same', await asks(w, e.token, 'Envelope') === '410 410 changed');
+    ok('... and it is not sent again', /address changed after this was made.*Nothing was sent/.test(await refusedAtSend(() => w.resend(e.id))));
+    w.mails.length = 0;
+    w.db._store.set('esign_envelopes/' + e.id, Object.assign({}, w.env(e.id), { reminders: { enabled: true, count: 0 }, remindNextAt: Date.now() }));
+    await w.sweep(Date.now() + MIN);
+    ok('... nor reminded about', w.mails.length === 0);
+
+    w = world(); e = await w.sendEnvelope();
+    const up = w.seedEnvelope('ENVPDF1', 0, NOW - MIN, { kind: 'pdf', estimateId: null, pricedSnapshot: null, title: 'Roofing Agreement', sourcePath: `esign/${U}/LEAD1/ENVPDF1/source.pdf`, fields: w.env(e.id).fields });
+    w.st.files.set(`esign/${U}/LEAD1/ENVPDF1/source.pdf`, w.st.files.get(w.env(e.id).sourcePath));
+    ok('CONTROL: an uploaded contract opens', (await w.openEnvelope(up)).statusCode === 200);
+    lead(w, { address: MOVED });
+    { const r = await w.openEnvelope(up); ok('an uploaded contract stands for the address it was sent for', r.body.reason === 'changed', JSON.stringify([r.statusCode, r.body]).slice(0, 300)); }
+    ok('... and sending it again never makes it stand for the new address', /upload the current copy\. Nothing was sent/.test(await refusedAtSend(() => w.resend('ENVPDF1'))) && w.env('ENVPDF1').madeFrom.addr.lead === madeAt(10000).addr.lead);
+
+    for (const type of ['payment_agreement', 'work_authorization']) {
+      w = world(); row(w, { type }); t = await w.sendLink();
+      ok(type + ', CONTROL: up to date, it signs', (await w.openLink(t)).statusCode === 200 && (await w.signLink(t)).statusCode === 200 && !cents(w));
+      w = world(); row(w, { type }); t = await w.sendLink(); w.price(10100);
+      ok('... the price changed: it can\'t be', await asks(w, t, 'Link') === '410 410 changed' && w.link(t).status === 'pending', await asks(w, t, 'Link'));
+      w = world(); row(w, { type }); t = await w.sendLink(); lead(w, { address: MOVED });
+      ok('... the address changed: it can\'t be', await asks(w, t, 'Link') === '410 410 changed');
+      w = world(); row(w, { type }); w.makePaper(); w.price(10100);
+      ok('... made before the price changed: it is not sent', /price on the estimate changed.*Nothing was sent/.test(await refusedAtSend(() => w.sendLink())));
+      w = world(); row(w, { type }); w.makePaper(); lead(w, { address: MOVED });
+      ok('... made for another address: it is not sent', /address changed after this was made/.test(await refusedAtSend(() => w.sendLink())));
+      w = world(); est(w, { signatureStatus: 'signed', signedPrice: { fields: snapAt(10000), totalCents: 1000000 } }); row(w, { type }); t = await w.sendLink(); w.price(10100);
+      ok('... once the estimate is signed, a later edit to it does not close them: the signed price stands', (await w.openLink(t)).statusCode === 200);
+    }
+    w = world(); row(w, { type: 'change_order' }); t = await w.sendLink(); w.price(10100); lead(w, { address: MOVED });
+    ok('CONTROL: a change order is about something else, and opens', (await w.openLink(t)).statusCode === 200);
+    w = world(); row(w, { type: 'payment_agreement' }); t = await w.sendLink();
+    { const k = w.link(t); delete k.madeFrom; w.db._store.set('doc_sign_tokens/' + t, k); }
+    ok('a link sent before this was kept can\'t be compared, so it no longer signs', await asks(w, t, 'Link') === '410 410 changed');
   }
 
   console.log('\n6. retiring never overwrites, fails or undoes a signature');

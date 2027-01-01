@@ -279,6 +279,9 @@ async function dispatchToSigner(db, ref, envelopeId, env, signers, uid, opts) {
 // source.pdf under storage.rules; this reads it back to establish the page
 // geometry and the source digest SERVER-SIDE, so neither is client-asserted.
 // ═══════════════════════════════════════════════════════════════
+// An uploaded contract is billed on one of the customer's estimates, so it waits for one.
+const UPLOAD_NOT_TIED = 'This contract isn’t tied to an estimate yet. Make this customer’s estimate, or pick their main one, then upload the contract again. Nothing was sent.';
+
 exports.createEsignEnvelope = onCall(
   {
     region: 'us-central1', cors: CORS_ORIGINS, enforceAppCheck: true,
@@ -362,11 +365,16 @@ exports.createEsignEnvelope = onCall(
       if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
     }
 
+    // Which estimate an uploaded contract is for, and its price, terms and address on the day it is uploaded: the PDF can't
+    // say. Kept here once; a contract with none is not sent (sendEsignEnvelope).
+    const tie = await SWK.tieEstimate(db, leadId, lead);
+
     await db.doc(`esign_envelopes/${envelopeId}`).set({
       ownerUid: uid,
       companyId: lead.companyId || null,
       companyName,
       leadId,
+      madeFrom: tie ? SWK.paperOf(tie.est, lead, tie.id) : null,
       title: (typeof title === 'string' ? title : '').slice(0, 200) || 'Document',
       sourcePath,
       sourceSha256: sha256(buf),
@@ -544,6 +552,21 @@ exports.sendEsignEnvelope = onCall(
 
     if (env.status === 'completed') {
       throw new HttpsError('failed-precondition', 'This envelope is already signed.');
+    }
+    // A contract on a price whose address, tax or terms are still open waits, an uploaded one too (signed-work.js heldReason).
+    if (SWK.isOfferEnvelope(env) && env.leadId) {
+      const ls = await db.doc(`leads/${env.leadId}`).get();
+      const held = ls.exists && await SWK.heldReason(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId });
+      if (held) throw new HttpsError('failed-precondition', held);
+      if (ls.exists && await SWK.isOutdated(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId, madeMs: env.createdAt })) {
+        throw new HttpsError('failed-precondition', SWK.REMAKE_MSG);
+      }
+      // Out of date: the estimate, the address or the terms changed since it was made or uploaded. Sending it again never
+      // refreshes what it was made from. One signer has signed an envelope from before stamps: the other may still finish it.
+      const offer = SWK.offerOf.envelope(env, envelopeId), started = !env.madeFrom && ESL.normalizeSigners(env).some((x) => x.status === 'signed');
+      if (ls.exists && offer.uploaded && !env.madeFrom && !started) throw new HttpsError('failed-precondition', UPLOAD_NOT_TIED);
+      const old = ls.exists && !started && await SWK.paperRefusal(db, (x) => x.get(), { paper: env.madeFrom, route: 'esign', leadId: env.leadId, lead: ls.data() || {}, bills: offer.uploaded ? (ls.data() || {}).primaryEstimateId : null });
+      if (old) throw new HttpsError('failed-precondition', old + (offer.uploaded ? ' For an uploaded contract, upload the current copy.' : '') + ' Nothing was sent.');
     }
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
@@ -746,7 +769,10 @@ exports.sendEstimateEnvelope = onCall(
     // seller on a 3-day cancellation notice is worse than not sending.
     const sellerName = ESL.senderName(companyName, lead.companyId || lead.userId);
     if (!sellerName) throw new HttpsError('failed-precondition', CW.SELLER_NAME_REQUIRED_MSG);
-    const { safeDepositPlan } = require('./deposit-plan-view');
+    const { safeDepositPlan, noTermsReason } = require('./deposit-plan-view');
+    // Over $25,000 with no clear state there are no payment terms, and nobody signs a contract without them (2026-12-31).
+    const noTerms = noTermsReason(est, lead, Math.round(price * 100));
+    if (noTerms) throw new HttpsError('failed-precondition', noTerms);
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
     // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).
@@ -756,6 +782,8 @@ exports.sendEstimateEnvelope = onCall(
     const floorMsg = await require('./quote-floor').refusalAtSend(db, { est, sender: { uid, token: request.auth.token }, companyId: lead.companyId || lead.userId, profile });
     if (floorMsg) throw new HttpsError('failed-precondition', floorMsg);
     const address = est.addr || est.address || lead.address || '';
+    const addrOpen = SWK.addressOpen(est, lead);
+    if (addrOpen) throw new HttpsError('failed-precondition', addrOpen);
     const title = ('Roofing Contract — ' + (address || signers[0].name)).slice(0, 200);
 
     // Fail-closed send check (flag docEvidenceFoundation, default OFF): no blank price,
@@ -854,6 +882,7 @@ exports.sendEstimateEnvelope = onCall(
       // when it is signed (signed-price.js), even if the estimate is edited
       // while the link is out (review R6-2-2).
       pricedSnapshot: require('./customer-estimate-rows').signedPriceSnapshot(est),
+      madeFrom: SWK.paperOf(est, lead, estimateId),   // once any of it changes, this is not signed (signed-work.js)
       pricedAtMs,
       title,
       sourcePath,
@@ -997,7 +1026,10 @@ exports.getEsignEnvelope = onRequest(
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
     const offer = SWK.offerOf.envelope(env, tok.envelopeId);
     const closed = offer && await SWK.refusalOnLoad(db, offer);
-    if (closed) { res.status(closed.status).json({ error: closed.message, reason: closed.reason }); return; }
+    if (closed) {
+      if (!require('./viewer-kind').isStaffView(req, env, tok)) await SWK.tellRepChanged(db, offer, closed);
+      res.status(closed.status).json({ error: closed.message, reason: closed.reason }); return;
+    }
 
     let buf;
     try {
@@ -1224,7 +1256,7 @@ exports.submitEsignEnvelope = onRequest(
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
         const offer = SWK.offerOf.envelope(fresh, tok.envelopeId);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
-        if (refused) throw SWK.refusalError(refused);
+        if (refused) throw Object.assign(SWK.refusalError(refused), { offer });
         const list = ESL.normalizeSigners(fresh).map((s) => (s.id === signer.id ? Object.assign({}, s, evidence) : s));
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp() });
         tx.set(envRef, {
@@ -1234,6 +1266,7 @@ exports.submitEsignEnvelope = onRequest(
         return list;
       });
     } catch (err) {
+      if (err && err.offer) await SWK.tellRepChanged(db, err.offer, err._json);
       if (err && err._http) {
         res.status(err._http).json(err._reason ? { error: err._msg, reason: err._reason } : { error: err._msg });
         return;

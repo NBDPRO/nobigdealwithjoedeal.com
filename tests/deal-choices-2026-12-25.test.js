@@ -18,6 +18,7 @@
  * tests/lib/doc-evidence-kit.js. Zero deps, zero network.
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');
@@ -231,7 +232,7 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     await refused('one sent twice is refused', { addOns: ['own_sky', 'own_sky'], shownTotalCents: 1 });
     const moved = await refused('the rep changed the estimate: refused, even though the total matches the page', good, (db) => { db._store.get('estimates/E1').rows[0].desc = 'Shingles, upgraded'; });
     ok('…and the page is told why', moved.body.code === 'choices_changed' && /changed this estimate/.test(moved.body.error), moved.body);
-    await refused('the job became an insurance job: refused', good, (db) => { db._store.get('leads/L1').claimNumber = 'X1'; });
+    await refused('the job became an insurance job: refused', good, (db) => { db._store.get('leads/L1').claimNumber = 'X1'; }, 410);   // the page was made for a cash job (signed-work.js)
     await refused('the deal was pointed at another estimate: refused', good, (db) => { db._store.set('estimates/E2', estimate()); db._store.get('deal_rooms/deal0001').estimateId = 'E2'; });
     await refused('a color another package has is refused', { color: 'Pewter Gray' }, null, 400);
     for (const bad of [{ addOns: 'own_sky' }, { addOns: [1] }, { addOns: ['a/b'] }, { color: 5 }, { color: 'x'.repeat(61) }]) await refused('junk is refused: ' + JSON.stringify(bad).slice(0, 30), bad, null, 400);

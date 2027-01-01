@@ -15,6 +15,7 @@
  * Run: node tests/clause-evidence-review2-2026-11-18.test.js
  */
 'use strict';
+require('./lib/papers-before-stamps');   // these fixtures are not about what a paper was made from
 
 const fs = require('fs');
 const path = require('path');

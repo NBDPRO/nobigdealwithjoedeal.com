@@ -119,6 +119,22 @@ async function runSweep(db, now) {
       out.cleared++;
       continue;
     }
+    // Out of date since it went out: the link can't be signed any more (signed-work.js), so nobody is reminded to.
+    const SWK = require('./signed-work');
+    const offer = SWK.offerOf.envelope(env, d.id);
+    if (offer) {
+      const closed = await SWK.refusalOnLoad(db, offer);
+      if (closed && ['paper_changed', 'estimate_gone'].includes(closed.code)) {
+        await d.ref.set({ remindNextAt: FieldValue.delete() }, { merge: true }).catch(() => {});
+        await IO.notifyRep(db, env, {
+          type: 'esign_reminders_stopped', title: 'Contract is out of date',
+          message: `${env.title || 'A contract'} is out of date, so it can’t be signed and its reminders have stopped. Make a new copy and send that one.`,
+          priority: 'high',
+        });
+        out.cleared++;
+        continue;
+      }
+    }
     // Outside the signer's send window: no slot used; due again when it opens.
     const at = await whereIs(env);
     const win = SendWindow.check(now, at.lead, at.profile);

@@ -70,6 +70,8 @@ function stack(o) {
   const st = env.V2.getState();
   st._reopenedClean = false; st._reopenedDoc = null;
   st.mode = o.mode || 'per-sq'; st.jobMode = o.jobMode || 'cash'; st.tier = o.tier || 'good'; st.county = '';
+  // A clear state: with none, one package over $25,000 holds the tax on all of them (deposit-rule.js taxWaits).
+  st.customer = Object.assign({}, st.customer, { address: '1 Test St, Milford, OH 45150' });
   st.measurements = Object.assign({}, st.measurements, { rawSqft: 2000, pitch: 6 });
   st.scope = ['RFG 240-GAF-HDZ', 'RFG SYN', 'LAB TO1'].map((code) => ({ code }));
   st.passThru = []; st.upgrades = []; st.minJobCharge = null;

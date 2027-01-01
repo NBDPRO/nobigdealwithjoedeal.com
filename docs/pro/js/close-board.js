@@ -558,6 +558,7 @@
       status: DEAL_STATUS.DRAFT,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      pageMadeAt: new Date().toISOString(),   // when its content was last taken from the estimate (signed-work.js dealPaper)
       // Company setting since 2026-10-03 (Settings → Sales links), default 30 —
       // the same number createDealAcceptToken gives the accept link.
       expiresAt: new Date(Date.now() + _dealLinkDays() * 24 * 60 * 60 * 1000).toISOString(),
@@ -771,6 +772,8 @@
       // Ohio ORC 4722.04 inputs (2026-10-11), read back by fromEstimate.
       specialOrderAmount: _num(src.specialOrderAmount),
       constructionLoan: src.constructionLoan === true,
+      ...(src.taxToConfirm === true ? { taxToConfirm: true } : {}),   // no sales tax in these prices yet (deposit-rule.js taxWaits)
+      ...(DR && DR.topCents && DR.topCents(src) > 0 ? { topCents: DR.topCents(src) } : {}),
     };
     const any = basis.mode || basis.claim.deductible != null || basis.claim.acv != null || basis.depositPlan || basis.depositPctOverride != null;
     if (!any) return null;
@@ -857,6 +860,7 @@
     const existing = findOpenDealForEstimate(estimateId);
     if (existing) {
       return updateDeal(existing.id, {
+        pageMadeAt: new Date().toISOString(),
         ..._packet,
         scopeSummary: _scope,
         scopeLines: _lines,
