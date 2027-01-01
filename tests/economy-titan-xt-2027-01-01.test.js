@@ -24,7 +24,7 @@ function ok(name, cond, detail) {
 }
 const TITAN = 'RFG 240-TAMKO-TITAN', HER = 'RFG 240-TAMKO-HERITAGE', ARCH = 'RFG 240-ARCH', NS = 'RFG 240-GAF-NS';
 const OTHERS = [HER, 'RFG 240-TAMKO-SFFLEX', 'RFG 240-TAMKO-HAIL', 'RFG 3T20', 'RFG 3T25'];
-const MAKER = /TAMKO|Titan|\bGAF\b|Timberline|Heritage|\bIKO\b|Owens|CertainTeed/i;
+const MAKER = /TAMKO|Titan|Class \d|UL 2218|impact-rated|\bGAF\b|Timberline|Heritage|\bIKO\b|Owens|CertainTeed/i;
 // One window with Economy's workmanship at this many years.
 function at(years, platform) {
   const w = world(platform !== false), c = w.NBD_ESTIMATE_CONFIG;
@@ -84,7 +84,7 @@ const CER = require('../docs/pro/js/customer-estimate-rows.js'), SRV = require('
   ['retail-quote', 'single-quote', 'insurance-scope'].forEach((f) => {
     const html = W.EstimateFinalization.formatEstimate(est, f, meta), pay = V._test.buildEstimatePayload(f, est, meta);
     const t = text(html.html || html) + ' ' + JSON.stringify(pay);
-    ok(jobMode + ', ' + f + ': no shingle line or maker', codes().includes(TITAN) && est.lines.length > 3 && !MAKER.test(t), (t.match(new RegExp('.{0,60}(' + MAKER.source + ').{0,60}', 'i')) || [])[0]);
+    ok(jobMode + ', ' + f + ': no shingle line, maker or impact rating', codes().includes(TITAN) && est.lines.length > 3 && !MAKER.test(t), (t.match(new RegExp('.{0,60}(' + MAKER.source + ').{0,60}', 'i')) || [])[0]);
   });
 });
 ok('the staff copy keeps the real code', JSON.stringify(V._test.buildEstimatePayload('internal-view', V._test.effectiveEstimate(), meta)).includes(TITAN));

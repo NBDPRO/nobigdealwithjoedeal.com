@@ -4359,7 +4359,9 @@
     const permit = _v2PermitLine(item.code);
     const name = permit ? (permit.code === item.code ? permit.name : 'Residential Building Permit')
       : rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
-    return name === item.name ? item : Object.assign({}, item, { name });
+    // An unnamed shingle claims no rating of its own either: Titan XT reads as the contractor's choice does.
+    const plain = state.tier === 'economy' && rs?.economyPick?.(item.code) && window.NBD_XACT_CATALOG?.find(rs.CHOICE);
+    return name === item.name ? item : Object.assign({}, item, { name }, plain && { reason: plain.reason, codeRefs: plain.codeRefs });
   }
   function _v2PermitLine(code) {
     const cat = window.NBD_XACT_CATALOG;
