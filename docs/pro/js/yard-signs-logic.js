@@ -12,7 +12,8 @@
  *   { userId, companyId, leadId, address, lat, lng, photoPath,
  *     placedAt, dueAt, durationDays, status: 'out'|'picked_up'|'missing',
  *     pickedUpAt, pickupPhotoPath, extensions, note, createdAt, updatedAt,
- *     deleted, deletedAt }
+ *     deleted, deletedAt,
+ *     code }   // the sign's own QR code (yard-sign-codes.js, 2026-12-29); absent = the shared one
  *
  * 'scheduled' (2026-09-30) is DERIVED, never stored: a sign logged ahead of
  * time keeps status 'out' with a future placedAt. That way the Firestore
@@ -121,12 +122,30 @@
     return base + Math.max(1, parseInt(days, 10) || 7) * DAY;
   }
 
+  // A sign's own code (functions/yard-sign-code-logic.js has the same expression).
+  const SIGN_CODE_RE = /^YS[A-HJ-NP-Z2-9]{10}$/;
+  function signCodeOf(lead) {
+    const c = String((lead && lead.utmCampaign) || '').trim().toUpperCase();
+    return lead && lead.utmSource === 'yard-sign' && SIGN_CODE_RE.test(c) ? c : '';
+  }
+  // The placement of that code that was out when the lead came in; else the
+  // last one before it (someone kept the page open), else the newest.
+  function signByCode(code, at, signs) {
+    const list = (signs || []).filter((s) => s && !s.deleted && s.code === code).sort((a, b) => ms(b.placedAt) - ms(a.placedAt));
+    const ended = (s) => (s.status === 'picked_up' || s.status === 'missing' ? ms(s.pickedUpAt) || Infinity : Infinity);
+    return list.find((s) => at >= ms(s.placedAt) && at <= ended(s)) || list.find((s) => at >= ms(s.placedAt)) || list[0] || null;
+  }
+
   // Credit a yard-sign-sourced lead to the nearest sign that was OUT on the
-  // day the lead arrived, within `maxMi` (a sign pulls in neighbours). All
-  // signs share one QR code, so distance + timing is the attribution.
+  // day the lead arrived, within `maxMi` (a sign pulls in neighbours). Signs
+  // printed before 2026-12-29 share one QR code, so distance + timing is the
+  // attribution; a lead that carries a sign's own code goes to that sign.
   function attributeLead(lead, signs, maxMi) {
     const limit = maxMi == null ? 1.5 : maxMi;
     const at = ms(lead && lead.createdAt);
+    const code = signCodeOf(lead);
+    const own = code ? signByCode(code, at, signs) : null;
+    if (own) return { signId: own.id, miles: null, byCode: true };
     const here = hasPin(lead) ? { lat: lead.lat, lng: lead.lng } : null;
     if (!here || !at) return null;
     let best = null, bd = Infinity;
@@ -164,7 +183,7 @@
     return c;
   }
 
-  const api = { DAY, DURATIONS, DUE_SOON_DAYS, COLOR, LABEL, hasPin, ms, startOfDay, dueFrom, statusOf, dueText, daysBetween, haversineMi, pickupList, extendedDue, attributeLead, isYardSignSource, summary };
+  const api = { DAY, DURATIONS, DUE_SOON_DAYS, COLOR, LABEL, hasPin, ms, startOfDay, dueFrom, statusOf, dueText, daysBetween, haversineMi, pickupList, extendedDue, SIGN_CODE_RE, signCodeOf, attributeLead, isYardSignSource, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDYardSignLogic = api;
 })(typeof window !== 'undefined' ? window : null);

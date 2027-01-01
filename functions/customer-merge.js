@@ -52,7 +52,7 @@ async function loadPlan(db, keep, dup, companyId) {
     subs[name] = fromSnap.docs.map((d) => {
       const data = Object.assign({}, d.data(), M.copyPatch(name, d.data(), dup.id));
       if (typeof data.jobId === 'string' && jobMap[data.jobId]) data.jobId = jobMap[data.jobId];
-      return { id: M.copiedDocId(dup.id, d.id, taken), data };
+      return { id: M.copiedDocId(dup.id, d.id, taken, name, jobMap), data };
     });
   }
 

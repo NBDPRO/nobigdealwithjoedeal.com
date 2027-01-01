@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-nbd-brand="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Job sheet</title>
+<link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+<!-- A sub's job sheet link opens here, no login (functions/sub-signoff.js, 2026-12-29). The token is in the
+     address after the #. Nothing on this page comes from another site, so no other site ever sees the visit. -->
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="css/nbd-brand.css">
+<link rel="stylesheet" href="css/job-sheet.css?v=1">
+<script defer src="js/pages/job-sheet.js?v=1"></script>
+</head>
+<body class="nbd-brand">
+<main class="js-page">
+  <header>
+    <p class="js-co" id="jsCompany" hidden></p>
+    <h1>Job sheet</h1>
+    <p class="js-for" id="jsFor" hidden></p>
+  </header>
+
+  <p class="js-msg" id="jsMsg" role="status">Opening the link…</p>
+  <button type="button" class="js-btn" id="jsReload" hidden>Try again</button>
+  <noscript><p class="js-msg">This page needs JavaScript turned on.</p></noscript>
+
+  <pre class="js-sheet" id="jsSheet" tabindex="0" aria-label="Job sheet" hidden></pre>
+
+  <form id="jsForm" hidden>
+    <p class="js-line" id="jsLine"></p>
+    <label class="js-lab" for="jsName">Your name</label>
+    <input class="js-in" id="jsName" type="text" maxlength="80" autocomplete="name" required>
+    <button type="submit" class="js-btn js-main" id="jsGo">Confirm</button>
+    <p class="js-msg" id="jsErr" role="alert" hidden></p>
+  </form>
+  <p class="js-done" id="jsDone" role="status" hidden></p>
+  <p class="js-foot" id="jsFoot" hidden></p>
+</main>
+</body>
+</html>

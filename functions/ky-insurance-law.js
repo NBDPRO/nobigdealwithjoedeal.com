@@ -170,7 +170,10 @@
    *   "…, Kentucky 41075" / "…, Kentucky"
    */
   function stateFromAddress(address) {
-    var s = _str(address).trim().replace(/[,\s]*(?:USA|U\.S\.A\.|US|United States)\.?$/i, '');
+    // Off the end, whatever the punctuation: a country, and anything between the state and its ZIP.
+    var end = /[^a-z0-9]+$/i;
+    var s = _str(address).replace(end, '').replace(/[^a-z0-9]+(U\.?\s?S(\.?\s?A)?|United States( of America)?|America)$/i, '')
+      .replace(end, '').replace(/[^a-z0-9]+(?=\d{5}(-\d{4})?$)/i, ' ');
     if (!s) return '';
     // Two letters then a ZIP: upper-case anywhere ("… OH 45202"), any case
     // only straight after a comma (", ky 41042") — so "12 Oak Ct 45202"
