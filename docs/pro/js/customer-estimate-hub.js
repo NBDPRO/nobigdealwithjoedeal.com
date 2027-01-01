@@ -99,6 +99,8 @@
   // and imported docs, not a live defect — but it is a money path, and the
   // two readers disagreeing is exactly how the last $0-over-a-live-deal bug
   // happened.
+  /** A quote with two options and no pick yet: "$9,000 or $1,200". '' for every other estimate. */
+  const openPrices = (est) => window.NBDCustomerEstimateRows?.openPrices?.(est);
   function totalOf(est) {
     if (!est) return 0;
     var api = window.NBDCustomerEstimateRows;
@@ -412,7 +414,7 @@
               '<span class="ceh-card-t">' + (isPrimary ? '★ ' : '') + esc(titleOf(est)) + '</span>' +
               '<span class="ceh-card-s">' + esc(sub) + '</span>' +
             '</span>' +
-            '<span class="ceh-card-amt">' + money(totalOf(est)) + '</span>' +
+            '<span class="ceh-card-amt">' + esc(openPrices(est) || money(totalOf(est))) + '</span>' +
             '<span class="ceh-card-chev">›</span>' +
           '</button>' +
           (open ? '<div class="ceh-card-detail">' + cardDetail(est, isPrimary) + '</div>' : '') +
@@ -496,6 +498,10 @@
     }
     if (!(window.db && window.doc && window.updateDoc && window.serverTimestamp)) {
       toast('Not connected — reload the page and try again', 'error');
+      return;
+    }
+    if (openPrices(est)) {
+      toast('This quote is waiting on the customer\u2019s pick.', 'info');
       return;
     }
     var newVal = totalOf(est);

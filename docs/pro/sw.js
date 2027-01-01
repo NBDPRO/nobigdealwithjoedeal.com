@@ -1,6 +1,7 @@
 /**
  * NBD Pro Service Worker v1.0
- * Offline PWA caching for /pro/. GET only: writes are never intercepted,
+ * Offline PWA caching for /pro/. GET only, but for one POST that never leaves
+ * the phone (photos shared from the gallery, SHARE_ACTION): writes are never intercepted,
  * queued or replayed here (the CRM's own offline queues live in the pages:
  * Firestore's on-device queue, offline-manager.js, photo-queue-store.js).
  *
@@ -28,6 +29,16 @@ const CACHE_VERSIONS = {
   // online no-cache rule below never apply to — or are weakened by — it.
   appShell: 'nbd-appshell-v1'
 };
+
+// Photos shared into the installed app from the phone's gallery (2026-12-29, manifest.json share_target). The share is a POST to
+// an address no server answers: this worker keeps the pictures on the phone under SHARED_CACHE and opens the dashboard, where
+// js/share-photos.js asks which job they belong to. The manifest cannot know the shareToCrm switch, so with it off that screen
+// says so and drops them. Kept as short as possible: gone when they are added or turned down, on sign-out and on an account
+// switch (nbd-auth.js purgeAccountStorage), and after SHARED_KEEP_MS at the next page open. Not in CACHE_VERSIONS: nothing here
+// serves from it.
+const SHARE_ACTION = '/pro/share-photos';
+const SHARED_CACHE = 'nbd-shared-v1';
+const SHARED_KEEP_MS = 60 * 60 * 1000;
 
 // Offline navigation → which stored shell answers it. Canonical (cleanUrls)
 // paths are fetched, because a redirected Response cannot answer a navigation.
@@ -151,7 +162,7 @@ self.addEventListener('activate', event => {
     // 1. Delete every cache not in the current version set.
     const cacheNames = await caches.keys();
     await Promise.all(cacheNames.map(name => {
-      const isCurrentVersion = Object.values(CACHE_VERSIONS).includes(name);
+      const isCurrentVersion = Object.values(CACHE_VERSIONS).includes(name) || name === SHARED_CACHE;
       if (!isCurrentVersion) return caches.delete(name);
     }));
 
@@ -194,7 +205,11 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET requests (never intercepted, never queued)
+  // Skip non-GET requests (never intercepted, never queued), but for photos shared from the gallery
+  if (request.method === 'POST' && url.origin === self.location.origin && url.pathname === SHARE_ACTION) {
+    event.respondWith(receiveSharedPhotos(request));
+    return;
+  }
   if (request.method !== 'GET') {
     return;
   }
@@ -236,6 +251,7 @@ self.addEventListener('fetch', event => {
   // answers) still gets the native path — the price of never re-arming
   // INFRA-1's wedge on a working connection.
   if (request.mode === 'navigate') {
+    if (event.waitUntil) event.waitUntil(sweepSharedPhotos(Date.now()));
     if (isDeviceOffline() && url.origin === self.location.origin && url.pathname.startsWith('/pro/')) {
       event.respondWith(handleOfflineNavigation(url));
     }
@@ -480,6 +496,45 @@ async function cacheShellFonts(hrefs) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(SHELL_ASSET_POOL, hrefs.length) }, lane));
+}
+
+// Holds the shared pictures and opens the dashboard on them. `shared` says how it went: 1, none (nothing came through) or
+// failed (the phone had no room; what was half kept is dropped, so a share is all there or not at all).
+async function receiveSharedPhotos(request) {
+  let how = 'failed';
+  const kept = [];
+  let cache = null;
+  try {
+    const at = Date.now();
+    await sweepSharedPhotos(at);
+    const files = (await request.formData()).getAll('photos').filter((f) => f && typeof f !== 'string' && f.size > 0);
+    how = files.length ? 'failed' : 'none';
+    if (files.length) cache = await caches.open(SHARED_CACHE);
+    for (let i = 0; i < files.length; i++) {
+      const key = '/pro/__shared__/' + at + '-' + String(i).padStart(4, '0');
+      await cache.put(key, new Response(files[i], { headers: {
+        'Content-Type': files[i].type || 'application/octet-stream', 'X-NBD-Name': encodeURIComponent(files[i].name || '') } }));
+      kept.push(key);
+    }
+    if (files.length) how = '1';
+  } catch (_) {
+    for (const key of kept) { try { await cache.delete(key); } catch (e) { /* best-effort */ } }
+  }
+  return Response.redirect(self.location.origin + '/pro/dashboard?shared=' + how, 303);
+}
+
+// Shared pictures nobody picked a job for within SHARED_KEEP_MS go away. The time is in each key.
+async function sweepSharedPhotos(now) {
+  try {
+    if ((await caches.keys()).indexOf(SHARED_CACHE) === -1) return;
+    const cache = await caches.open(SHARED_CACHE);
+    let left = 0;
+    for (const req of await cache.keys()) {
+      const m = /__shared__\/(\d+)-/.exec(req.url);
+      if (!m || now - Number(m[1]) > SHARED_KEEP_MS) await cache.delete(req); else left++;
+    }
+    if (!left) await caches.delete(SHARED_CACHE);
+  } catch (_) { /* best-effort: the next page open tries again */ }
 }
 
 async function handleOfflineNavigation(url) {

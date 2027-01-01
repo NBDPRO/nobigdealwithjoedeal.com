@@ -22,7 +22,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const READ_CAP_BYTES = 16 * 1024 * 1024;
 
 class RefusalError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message, details) { super(message); this.code = code; this.details = details; }
 }
 
 /** Is this lead the caller's company's? Owner, or the same companyId claim. */
@@ -222,6 +222,17 @@ async function handleInPersonSignature(db, auth, data, deps) {
   const pathOwner = (await PO.ownerForClientRow(db, docMeta, leadId, lead, docHtmlPath, (id) => htmlPathOk(docHtmlPath, id))) || leadId;
   const why = notSignedReason(docMeta);
   if (why) throw new RefusalError('failed-precondition', 'This document is not signed (' + why + ')');
+  // A quote with two options (two-option-gate.js): a contract signed before the customer picked, or made before the
+  // pick, has no price or the wrong one, so it does not count as signed. Marked on the row like the gap check below.
+  if (docMeta.type === 'contract' || docMeta.type === 'proposal') {
+    let wait = '';
+    try { wait = await require('./two-option-gate').paperRefusal(db, { leadId, lead, made: docMeta.createdAt }); }
+    catch (_) { throw new RefusalError('unavailable', 'Could not check this customer\u2019s quotes just now. Try again in a moment.'); }
+    if (wait) {
+      try { await db.doc('leads/' + leadId + '/documents/' + docId).set({ evidenceRefused: { reasons: [{ code: 'twoOptions', message: wait }], at: Date.now() } }, { merge: true }); } catch (_) { /* the refusal is the signal */ }
+      throw new RefusalError('failed-precondition', wait, { twoOptions: true });
+    }
+  }
   // Evidence parity (2026-11-18, flag docEvidenceFoundation): the signing evidence is written
   // HERE, by the admin SDK, from this request — a client cannot attest its own IP or digest.
   const evidence = deps && deps.evidence;
