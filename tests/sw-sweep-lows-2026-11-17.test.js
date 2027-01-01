@@ -226,6 +226,21 @@ function cachedAnywhere(sw, url) {
     ok('control: an ordinary marketing page keeps the public 5-minute default', effectiveHeader(HOSTING, '/services/roof-replacement', 'Cache-Control') === 'public, max-age=300');
   }
 
+  console.log('\na customer’s shared files are never kept by the worker (2026-12-31)');
+  {
+    const sw = boot(), url = '/portal-file/abcdefghij12/photo/p1/f';
+    ok('left to the browser: the server checks each load', dispatchFetch(sw, url) === null);
+    ok('control: another same-origin file is still kept for offline', !!dispatchFetch(sw, '/pro/js/app.js'));
+    const old = await sw.caches.api.open('nbd-shell-v32');
+    await old.put(ORIGIN + url, new Response('unshared photo'));
+    await old.put(ORIGIN + '/pro/manifest.json', new Response('{}'));
+    let p = Promise.resolve();
+    sw.handlers.activate({ waitUntil: (x) => { p = Promise.resolve(x); } });
+    await within(p, 2000, 'activate');
+    ok('a copy an older worker kept is deleted', cachedAnywhere(sw, url).length === 0, cachedAnywhere(sw, url).join(','));
+    ok('…and nothing else is', cachedAnywhere(sw, '/pro/manifest.json').length === 1);
+  }
+
   await tick();
   ok('no unhandled promise rejections', unhandled.length === 0, unhandled.join(' | '));
 

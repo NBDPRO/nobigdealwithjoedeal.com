@@ -766,6 +766,36 @@
         ]
       },
       {
+        "_comment": "A customer's own files (2026-12-31, JFK's portal test, bug 1). Hosting's header rules win over what the function answers, so the '**' rule sent these out 'public, max-age=300': an unshared photo or PDF kept opening for up to five minutes. 'private' keeps it out of Hosting's shared cache, and 'no-cache' has the browser ask getPortalFile before every use. MUST stay after '**' (last match wins). Guard: tests/portal-files-2026-12-30.test.js.",
+        "source": "/portal-file/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "private, no-cache" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
+        "_comment": "Every other address a function serves to the one person holding the link: the package page, a shared report, the calendar feed, the unsubscribe and alert pages, a Quick Quote's payment page, a draft estimate. Each function already says no-store; this makes Hosting say it too (same cause as the block above).",
+        "source": "/@(deal|report|calendar|unsubscribe|alert-confirm)/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "private, no-store" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
+        "source": "/pay/quote/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "private, no-store" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
+        "source": "/api/draft-estimate-pdf",
+        "headers": [
+          { "key": "Cache-Control", "value": "private, no-store" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
         "_comment": "Speculation rules (2026-11-04, from documentation/audit/GITHUB-REPO-SWEEP-2026-11-04.md). The '**' rule sends 'Speculation-Rules: \"/speculation.json\"' so Chrome prerenders a same-site link on hover (eagerness moderate) with no inline script (CSP-safe). Chrome only reads the rule set when it is served as application/speculationrules+json, so this rule sets the type; it sits last because header matching is last-match-wins per key. The JSON excludes /pro, /admin, /dev, /sites, deal/share/report/api, /inspect, /book and the off-site redirects; tests/speculation-rules-2026-11-04.test.js pins it.",
         "source": "/speculation.json",
         "headers": [

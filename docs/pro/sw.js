@@ -167,7 +167,8 @@ self.addEventListener('activate', event => {
     }));
 
     // 2. In every surviving cache, delete any auth-gated HTML that leaked
-    //    in before v5 started refusing to store them.
+    //    in before v5 started refusing to store them, and any customer file
+    //    stored before 2026-12-31 (isPortalFile).
     for (const cacheName of Object.values(CACHE_VERSIONS)) {
       try {
         const cache = await caches.open(cacheName);
@@ -176,7 +177,7 @@ self.addEventListener('activate', event => {
           try {
             const u = new URL(req.url);
             if (cacheName === CACHE_VERSIONS.appShell && APP_SHELL_KEYS.has(u.pathname)) return;
-            if (isAuthGatedHTML(u)) return cache.delete(req);
+            if (isAuthGatedHTML(u) || isPortalFile(u)) return cache.delete(req);
           } catch (_) { /* ignore */ }
         }));
       } catch (_) { /* ignore */ }
@@ -265,6 +266,9 @@ self.addEventListener('fetch', event => {
     }
     return;
   }
+
+  // A customer's own photos and papers are checked by the server on every load, so no copy is kept here.
+  if (isPortalFile(url)) return;
 
   // Auth-gated HTML pages: never serve from cache, never store in cache.
   // This prevents logged-out users from seeing stale dashboard/vault shells
@@ -588,6 +592,11 @@ function isAPIRequest(url) {
          url.hostname.includes('cloudfunctions.net') ||
          url.hostname.includes('firebaseio.com') ||
          url.pathname.includes('/api/');
+}
+
+// /portal-file/<link>/...: a file the company can unshare at any moment (functions/portal-files.js).
+function isPortalFile(url) {
+  return url.origin === self.location.origin && url.pathname.startsWith('/portal-file/');
 }
 
 function isImageRequest(url) {

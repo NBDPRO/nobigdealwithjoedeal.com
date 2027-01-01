@@ -162,6 +162,16 @@ const at = (s) => `/portal-file/${TOK}/${s}`;
   const ref = (p) => effectiveHeader(fb.hosting, p, 'Referrer-Policy');
   ok('no-referrer on the customer’s pages', ['/pro/portal', '/pro/estimate-view', '/pro/sign', '/pro/esign'].every((p) => ref(p) === 'no-referrer'), ref('/pro/portal'));
   ok('the rest of the site is as it was', ref('/pro/dashboard') === 'strict-origin-when-cross-origin');
+  // Hosting's header rules win over the function's own answer (seen live, Dec 31), so firebase.json has to say it too.
+  const cc = (p) => effectiveHeader(fb.hosting, p, 'Cache-Control');
+  const file = ['photo/p1/t', 'est/e1/0/f', 'doc/d1', 'paper/env1', 'clip/abcdefabcdefabcd/v'].map((x) => '/portal-file/abcdefghij12/' + x);
+  ok('unshared stops on the next look: the browser asks before every use, and no shared cache keeps a copy',
+    file.every((p) => /\bprivate\b/.test(cc(p)) && /\bno-(cache|store)\b/.test(cc(p)) && !/max-age=[1-9]/.test(cc(p))), file.map(cc));
+  const oneReader = ['/deal/abcdefghij12', '/deal/abcdefghij12/photo/p1', '/report/abcdefghij12', '/report/abcdefghij12/file', '/pay/quote/abcdefghij12', '/calendar/abcdefghij12.ics',
+    '/unsubscribe/abcdefghij12', '/alert-confirm/abcdefghij12', '/api/draft-estimate-pdf', '/pro/account-erasure'];
+  ok('every other address with one reader is stored nowhere', oneReader.every((p) => /\bno-store\b/.test(cc(p))), oneReader.filter((p) => !/\bno-store\b/.test(cc(p))).map((p) => p + ' ' + cc(p)));
+  ok('…and names no page it came from', file.concat(oneReader.slice(0, 2)).every((p) => ref(p) === 'no-referrer'));
+  ok('public pages are cached as before', cc('/services/roof-replacement') === 'public, max-age=300' && cc('/share/x') === 'public, max-age=300');
   const rw = fb.hosting.rewrites.find((x) => x.source === '/portal-file/**');
   ok('the route is served', rw && rw.function.functionId === 'getPortalFile');
   t.done();
