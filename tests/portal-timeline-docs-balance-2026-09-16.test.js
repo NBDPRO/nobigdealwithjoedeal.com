@@ -150,10 +150,9 @@ if (labelSrc) {
   const label = ctx2.__l;
 
   group('_milestoneDateLabel: formats and defends', () => {
-    assert('a same-year ISO date formats without a year',
-      typeof label('2026-09-03T12:00:00.000Z') === 'string'
-      && !/2026/.test(label('2026-09-03T12:00:00.000Z')),
-      label('2026-09-03T12:00:00.000Z'));
+    const Y = new Date().getFullYear();   // whatever year this runs in
+    const sep3 = label(Y + '-09-03T12:00:00.000Z');
+    assert('a same-year ISO date formats without a year', typeof sep3 === 'string' && /3/.test(sep3) && !sep3.includes(String(Y)), sep3);
     assert('non-string input returns null, not a thrown error', label(undefined) === null && label(123) === null);
     assert('an unparseable string returns null, never "Invalid Date"',
       label('not a date') === null, String(label('not a date')));

@@ -67,7 +67,9 @@ function braceBlock(src, from) {
 const NOW = Date.now();
 const DAY = 86400000;
 const d = (n) => NOW - n * DAY;
-const today = new Date(NOW).toISOString().slice(0, 10);
+// The dashboard's own year: Eastern time (money-dashboard.js etYear). On New Year's Eve the computer running this can already be in January.
+const today = new Date(NOW);
+const YEAR = Number(new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 4));
 
 // The R6 review fixture (scratchpad/dash/fixtures.js), D1/D2 at their stored values.
 const LEADS = () => [
@@ -91,7 +93,7 @@ const INVOICES = () => [
   { id: 'iA', leadId: 'A', createdBy: 'u1', status: 'paid', total: 1800, balanceDue: 0, amountPaid: 1800, payments: [pay(1800, d(2))] },
   { id: 'iG1', leadId: 'G', jobId: 'j1', createdBy: 'u1', status: 'paid', total: 10000, balanceDue: 0, amountPaid: 10000, payments: [pay(10000, d(45))] },
 ];
-// Dated today so the Money dashboard's this-year filter keeps them in any month.
+// Dated now, the way NBD Pro saves one, so the Money dashboard's this-year filter keeps them in any month.
 const EXPENSES = () => [
   { id: 'x1', leadId: 'G', costType: 'direct', amountCents: 600000, taxCents: 0, date: today },
   { id: 'x2', leadId: 'A', costType: 'direct', amountCents: 90000, taxCents: 0, date: today },
@@ -179,7 +181,7 @@ const WANT_SALES = 10, WANT_BOOKED = 99500;
     vm.runInContext(rd('docs/pro/js/money-dashboard.js'), sb, { filename: 'money-dashboard.js' });
     win.stageRole = stages.stageRole; win.NBDCustomerEstimateRows = CER;
     const leads = LEADS().map((l) => Object.assign({}, l, { _stageKey: stages.normalizeStage(l.stage), _stageRole: stages.stageRole(l.stage) }));
-    const p = win.MoneyDashboard.computePnL({ leads, jobRecs: recordsFor(leads), invoices: INVOICES(), expenses: EXPENSES(), suppliers: [], year: new Date(NOW).getFullYear(), now: new Date(NOW) });
+    const p = win.MoneyDashboard.computePnL({ leads, jobRecs: recordsFor(leads), invoices: INVOICES(), expenses: EXPENSES(), suppliers: [], year: YEAR, now: new Date(NOW) });
     mdMargin = p.grossMargin;
     ok('Money pools the same won jobs → 42% over 2 costed jobs', p.grossMargin === 42 && p.costedJobs === 2, JSON.stringify({ g: p.grossMargin, costed: p.costedJobs }));
   });
