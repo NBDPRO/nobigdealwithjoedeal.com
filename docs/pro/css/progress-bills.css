@@ -1,0 +1,30 @@
+/* progress-bills.css: Billing stages on the customer page (js/progress-bills.js) and the Check log on Money
+   (js/check-log.js), flag progressBills, 2026-12-29. Targets are 44px; nothing scrolls sideways on a phone. */
+.pb-modal { max-width: 680px; width: 96vw; }
+.modal.pb-modal > .modal-close { position: absolute; top: 8px; right: 8px; min-width: 44px; min-height: 44px; }
+.pb-title { margin: 0 44px 10px 0; font-family: 'Barlow Condensed', sans-serif; font-size: 26px; color: var(--t); }
+.pb-modal .ui-input-lg { min-height: 44px; font-size: 16px; min-width: 0; }
+.pb-modal .btn { min-height: 44px; }
+.pb-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pb-top span { display: flex; flex-direction: column; font-size: var(--ui-fs-caption); color: var(--m); }
+.pb-top b { font-size: var(--ui-fs-heading); color: var(--t); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pb-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.pb-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ui-line-hair); font-size: var(--ui-fs-body); color: var(--t); }
+.pb-list li > span:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.pb-list small { display: block; font-size: var(--ui-fs-body-sm); color: var(--m); }
+.pb-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-edit li > input:first-child { flex: 1 1 180px; }
+.pb-num { flex: 0 1 100px; }
+.pb-kind { flex: 0 0 66px; }
+.pb-rest { color: var(--m); font-size: var(--ui-fs-body-sm); }
+.pb-x { min-width: 44px; }
+.pb-tick { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--ui-fs-body-sm); color: var(--t); }
+.pb-box { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--ui-line-divider); border-radius: var(--ui-radius-md); }
+.pb-box h4 { margin: 0; font-size: var(--ui-fs-body); color: var(--t); }
+.pb-sub { margin: 6px 0 0; font-size: var(--ui-fs-body-sm); color: var(--m); overflow-wrap: anywhere; }
+.pb-warn, .pb-msg { margin: 8px 0; font-size: var(--ui-fs-body-sm); color: var(--ui-warn-text); overflow-wrap: anywhere; }
+.pb-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.pb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pb-form { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.pb-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--ui-fs-body-sm); color: var(--m); }
+@media (max-width: 640px) { .pb-foot .btn { flex: 1 1 100%; } }
