@@ -35,7 +35,7 @@ async function leadIdFor(db, cid, phone10) {
   const ids = new Set();
   for (const f of ['userId', 'companyId']) {
     const s = await db.collection('leads').where(f, '==', cid).where('phoneDigits', '==', phone10).get();
-    s.forEach((d) => { if ((d.data() || {}).deleted !== true) ids.add(d.id); });
+    s.forEach((d) => { const v = d.data() || {}; if (v.deleted !== true && v.archived !== true) ids.add(d.id); });
   }
   // same rule as filing: a number on zero or on several leads gets no note,
   // so there is nothing here to settle either.

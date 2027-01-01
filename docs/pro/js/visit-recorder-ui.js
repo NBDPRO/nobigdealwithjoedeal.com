@@ -104,6 +104,8 @@
     } catch (_) {}
     return out;
   }
+  /** The Archived list (the drawer's source). Archived customers are never offered as a chip (Joe, 2026-12-20). */
+  function archivedLeads() { return Array.isArray(window._archivedLeads) ? window._archivedLeads : []; }
   function nameOf(leadId) {
     if (!leadId) return '';
     var l = allLeads().filter(function (x) { return x && String(x.id) === String(leadId); })[0];
@@ -456,7 +458,7 @@
     Promise.all([appointmentsNear(row.startedAtMs), R.getServerDoc ? R.getServerDoc(row.id) : Promise.resolve(null)]).then(function (res) {
       var appts = res[0], server = res[1];
       var local = L.suggest({ startedAtMs: row.startedAtMs, preLeadId: row.leadId, appointments: appts, recentIds: recentIds(), leads: allLeads() });
-      var chips = L.mergeChips(server, local, allLeads());
+      var chips = L.mergeChips(server, local, allLeads(), archivedLeads());
       chipsBox.textContent = '';
       var pb = server ? L.pipelineBadge(server) : null;
       if (pb) chipsBox.appendChild(el('div', 'nbd-vr-badge is-' + pb.tone, pb.text));
@@ -633,8 +635,10 @@
       if (r.attachRefused) n.appendChild(el('div', 'nbd-vr-note is-warn', L.attachNoteWords(r.attachRefused)));
       if (r.notes && r.notes.summary) n.appendChild(el('div', 'nbd-vr-note', r.notes.summary));
       if (unfiledRow && Array.isArray(r.suggestions) && r.suggestions.length) {
-        var s0 = r.suggestions[0];
-        n.appendChild(el('div', 'nbd-vr-note', 'Looks like ' + (s0.name || 'a customer') + (s0.evidence ? ' - ' + s0.evidence : '')));
+        // a stored chip can name a customer archived since (or before the rule shipped): never "Looks like" a hidden one
+        var hidden = L.hiddenIdsOf(allLeads(), archivedLeads());
+        var s0 = r.suggestions.filter(function (s) { return s && !hidden[String(s.leadId)]; })[0];
+        if (s0) n.appendChild(el('div', 'nbd-vr-note', 'Looks like ' + (s0.name || 'a customer') + (s0.evidence ? ' - ' + s0.evidence : '')));
       }
       var acts = el('div', 'nbd-vr-actions');
       acts.appendChild(btn(r.leadId ? 'Open' : 'Attach', 'nbd-vr-primary', function () { closeSheet(); showWho(r, ''); }));

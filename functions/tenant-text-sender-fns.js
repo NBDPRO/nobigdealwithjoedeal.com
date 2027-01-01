@@ -379,7 +379,9 @@ async function handleTenantInbound(req, res, deps) {
   // Only THIS company's leads for the number.
   const leads = await db.collection('leads').where('phoneDigits', '==', digits).limit(10).get();
   const mine = leads.docs.filter((d) => TextingGate.tenantKeyOfRecord(d.data() || {}) === companyId);
-  const lead = mine[0] || null;
+  // Jo, 2026-12-20: the first card that is not archived (a card no rep sees never takes the text).
+  // `mine` still holds every card, so a STOP below flags the archived ones too.
+  const lead = mine.find((d) => (d.data() || {}).archived !== true) || null;
   const uid = lead ? ((lead.data() || {}).userId || companyId) : companyId;
 
   await db.doc(claimPath).create({ fromLast4: digits.slice(-4), source: 'tenant_line', companyId, kind: kind || 'text', at: ts });
@@ -392,10 +394,10 @@ async function handleTenantInbound(req, res, deps) {
     const patch = { lastContactedAt: ts };
     if (kind === 'stop') Object.assign(patch, { smsOptedOut: true, smsOptOutAt: ts, smsOptOutSource: 'inbound_keyword' });
     await lead.ref.update(patch);
-    if (kind === 'stop') {
-      // The opt-out belongs to the phone: every lead of this company holding it.
-      for (const d of mine) if (d.id !== lead.id) await d.ref.update({ smsOptedOut: true, smsOptOutAt: ts, smsOptOutSource: 'inbound_keyword' });
-    }
+  }
+  if (kind === 'stop') {
+    // The opt-out belongs to the phone: every lead of this company holding it (archived ones too).
+    for (const d of mine) if (!lead || d.id !== lead.id) await d.ref.update({ smsOptedOut: true, smsOptOutAt: ts, smsOptOutSource: 'inbound_keyword' });
   }
   logger.info('tenant_sms_inbound', { companyId, kind: kind || 'text', matched: !!lead });
   sendXml(res, 200, EMPTY_TWIML);

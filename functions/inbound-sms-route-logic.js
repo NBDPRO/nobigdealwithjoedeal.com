@@ -33,8 +33,18 @@
  *                                        30-second admin task.
  *
  * Candidate shape (all timestamps in epoch millis or null):
- *   { id, companyId, userId, firstOutboundAt, lastOutboundAt, lastContactedAt, createdAt }
+ *   { id, companyId, userId, firstOutboundAt, lastOutboundAt, lastContactedAt, createdAt, archived? }
  * (firstOutboundAt absent → lastOutboundAt stands in for it.)
+ *
+ * Hidden cards (Jo, 2026-12-20, "skip hidden cards everywhere"): a candidate
+ * with `archived: true` is a card no rep sees. It still TAKES PART in every
+ * decision above (it holds its company's text thread, and the cross-company
+ * guard must see it: dropping it first would let another company's live card
+ * take the reply), but a reply is never FILED on it. When the decision lands
+ * on a hidden card the reply goes to the newest-worked LIVE card of the SAME
+ * company; a company with only hidden cards sends it to triage (unmatched, the
+ * existing no-match path), never to another company's card. With no archived
+ * candidate the result is exactly what it was.
  *
  * Returns:
  *   { decision: 'route', leadId, ambiguity: null|'same-tenant'|'cross-tenant-resolved'|'cross-tenant-contested', flaggedLeadIds? }
@@ -65,7 +75,7 @@ function newestFirst(a, b) {
   return (b.createdAt || 0) - (a.createdAt || 0);
 }
 
-function pickLeadForInbound(candidates, opts) {
+function pickAmongAll(candidates, opts) {
   const list = Array.isArray(candidates) ? candidates.filter(c => c && c.id) : [];
   const now = (opts && typeof opts.now === 'number') ? opts.now : Date.now();
   const windowMs = (opts && typeof opts.recencyWindowMs === 'number')
@@ -135,6 +145,26 @@ function pickLeadForInbound(candidates, opts) {
     ambiguity: newer.length ? 'cross-tenant-contested' : 'cross-tenant-resolved',
     flaggedLeadIds,
   };
+}
+
+function pickLeadForInbound(candidates, opts) {
+  const route = pickAmongAll(candidates, opts);
+  if (route.decision !== 'route') return route;
+  const list = Array.isArray(candidates) ? candidates.filter(c => c && c.id) : [];
+  const picked = list.find(c => c.id === route.leadId);
+  if (!picked || picked.archived !== true) return route;
+  const tenant = tenantOf(picked);
+  const live = list.filter(c => c.archived !== true && tenantOf(c) === tenant).sort(newestFirst);
+  if (live.length) return Object.assign({}, route, { leadId: live[0].id });
+  // That company has only hidden cards: triage. A same-company or single-card set reads as no match
+  // (ambiguity null); a cross-company set stays flagged as one.
+  const out = {
+    decision: 'unmatched',
+    ambiguity: route.ambiguity === 'cross-tenant-contested' ? 'cross-tenant-contested'
+      : (route.ambiguity === 'cross-tenant-resolved' ? 'cross-tenant-unresolved' : null),
+  };
+  if (route.flaggedLeadIds) out.flaggedLeadIds = route.flaggedLeadIds;
+  return out;
 }
 
 module.exports = { pickLeadForInbound, tenantOf, DEFAULT_RECENCY_WINDOW_MS };

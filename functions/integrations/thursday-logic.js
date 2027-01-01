@@ -606,6 +606,14 @@ function isDeletedLead(lead) {
   return !!(lead && (lead.deleted === true || lead.isDeleted === true || lead.deletedAt));
 }
 
+// A card no rep sees: deleted, or archived. A call or a caller lookup never
+// lands on one (Jo, 2026-12-20: a returning customer's archived card and fresh
+// card share a phone, and the archived one must not make the match ambiguous
+// or take the call).
+function isHiddenLead(lead) {
+  return isDeletedLead(lead) || !!(lead && lead.archived === true);
+}
+
 // Score one candidate. Returns { level: 'strong'|'possible'|null, reasons[] }.
 function scoreLead(lead, probe) {
   const reasons = [];
@@ -693,7 +701,7 @@ function matchLeads(args) {
   const possible = [];
   for (const lead of Array.isArray(a.leads) ? a.leads : []) {
     if (!lead || String(lead.companyId || '') !== cid) continue; // tenant guard #2
-    if (isDeletedLead(lead)) continue;
+    if (isHiddenLead(lead)) continue;
     const s = scoreLead(lead, probe);
     if (!s.level) continue;
     const row = { leadId: String(lead.id), name: displayName(lead), reasons: s.reasons, lead };
@@ -1076,7 +1084,7 @@ function buildLookupResponse(args) {
   if (d.length !== 10 || !cid) return unknown;
   const seen = {};
   const hits = (args.leads || []).filter((l) => {
-    if (!l || String(l.companyId || '') !== cid || isDeletedLead(l)) return false;
+    if (!l || String(l.companyId || '') !== cid || isHiddenLead(l)) return false;
     const main = !isProxyLead(l) && phoneDigits10(l.phoneDigits || l.phone) === d;
     const alt = phoneDigits10(l.altPhoneDigits || l.altPhone) === d;
     if (!(main || alt) || seen[l.id]) return false;

@@ -186,7 +186,7 @@ async function fileHandBackTimeline(db, cid, windowId, rows, nowMs, backupName, 
       const ids = new Set();
       for (const f of ['userId', 'companyId']) {
         const s = await db.collection('leads').where(f, '==', cid).where('phoneDigits', '==', phone).get();
-        s.forEach((d) => { if ((d.data() || {}).deleted !== true) ids.add(d.id); });
+        s.forEach((d) => { const v = d.data() || {}; if (v.deleted !== true && v.archived !== true) ids.add(d.id); });
       }
       if (ids.size !== 1) { out.skipped++; continue; }
       const leadId = Array.from(ids)[0];
