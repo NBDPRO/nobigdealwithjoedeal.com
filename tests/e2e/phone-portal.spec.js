@@ -358,10 +358,11 @@ test.describe('phone portal: the project page @shard3 @phoneportal', () => {
     }
     const book = page.getByRole('link', { name: /open booking page/i });
     expect(await hitsItself(page, 'a[href^="https://cal.com/"].btn')).toBe('ok');
-    const [calTab] = await Promise.all([context.waitForEvent('page'), book.tap()]);
-    await calTab.waitForLoadState('domcontentloaded');
-    expect(calTab.url(), 'the booking button opens Cal.com').toMatch(/^https:\/\/cal\.com\//);
-    await calTab.close();
+    // Booking opens in this same tab (Joe, 2026-12-31).
+    const tabs = context.pages().length;
+    await book.tap();
+    await page.waitForURL(/^https:\/\/cal\.com\//);
+    expect(context.pages().length, 'no second tab').toBe(tabs);
   });
 
   // homeowner#8 — 12-14px fields make iOS Safari zoom on focus. Chromium
