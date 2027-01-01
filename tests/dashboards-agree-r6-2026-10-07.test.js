@@ -32,6 +32,7 @@
  * Run: node tests/dashboards-agree-r6-2026-10-07.test.js
  */
 'use strict';
+process.env.TZ = 'America/New_York';   // the dashboard's own clock: from 7 PM on New Year's Eve a UTC machine is already in the next year
 
 const fs = require('fs');
 const path = require('path');
@@ -67,7 +68,7 @@ function braceBlock(src, from) {
 const NOW = Date.now();
 const DAY = 86400000;
 const d = (n) => NOW - n * DAY;
-const today = new Date(NOW).toISOString().slice(0, 10);
+const today = new Date(NOW);   // a moment, as expenses.js saves it: a bare date string is read as UTC, which on Jan 1 is still last year in ET
 
 // The R6 review fixture (scratchpad/dash/fixtures.js), D1/D2 at their stored values.
 const LEADS = () => [

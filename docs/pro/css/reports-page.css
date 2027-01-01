@@ -1,0 +1,30 @@
+/* reports-page.css: the Reports tabs and My views (js/reports-page.js, js/report-views.js, flag reportsPage).
+   Cards, buttons and tables are numbers.css; the tab bar is dashboard-app.css .stab-bar. */
+#reportsViewScroll > .rp-off { display: none; }
+.rp-tabs { margin-bottom: 14px; }
+.rp-tabs .stab-btn { min-height: 44px; white-space: nowrap; }
+.rp-tabs .stab-btn:focus-visible, .rp-card:focus-visible { outline: 2px solid var(--orange, #BD5728); outline-offset: -2px; }
+.rp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.rp-card { display: block; min-height: 64px; padding: 12px 14px; text-align: left; font: inherit; cursor: pointer; color: var(--t); background: var(--s); border: 1px solid var(--br); border-radius: 10px; }
+.rp-card:hover { border-color: var(--orange, #BD5728); }
+.rp-card b { display: block; font-size: 15px; }
+.rp-card span { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--m); }
+.rv { color: var(--t); font-size: 14px; }
+.rv-chips, .rv-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.rv-chips .wr-btn, .rv .wr-btn { min-height: 44px; }
+.rv-row { margin-bottom: 10px; }
+.rv-f { display: block; flex: 1 1 170px; max-width: 280px; min-width: 0; }
+.rv-f > span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--m); }
+.rv-f .ui-input-lg { min-height: 44px; font-size: 16px; }
+.rv-name { flex-basis: 220px; }
+.rv-share { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.rv-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 12px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.rv-cols legend { margin-bottom: 4px; font-size: 13px; color: var(--m); }
+.rv-cols label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.rv input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--orange, #BD5728); }
+.rv-help { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+.rv-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.rv-top .wr-h { margin: 0; }
+.rv-top .wr-btn { margin-left: auto; }
+.rv .wr-table th.wr-num { text-align: right; }
+.rv .wr-table tfoot td { font-weight: 700; border-top: 2px solid var(--br); }

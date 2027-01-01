@@ -33,6 +33,12 @@ async function duplicateEstimateAction(id) {
   }
   const src = (window._estimates || []).find(e => e.id === id);
   if (!src) { showToast('Estimate not found', 'error'); return; }
+  // An old one is read and print only (flag oldEstimatesReadOnly): a copy could not be changed either.
+  if (typeof window._oldEstimateLocked === 'function' && window._oldEstimateLocked(src)) {
+    showToast('An estimate in the old format can\'t be copied. Use "Make a new estimate from this".', 'info');
+    window.viewEstimate(id);
+    return;
+  }
   if (_duplicating.has(id)) return;
   _duplicating.add(id);
   let newId = null;

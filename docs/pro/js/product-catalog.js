@@ -292,7 +292,7 @@
     return '<label class="pct-sort"><span>Sort</span><select data-pct-change="sort" data-pct-key="sort">' + keys.map((k) => '<option value="' + k + '"' + (P.sort === k ? ' selected' : '') + '>' + esc(k === 'relevance' && !S.q ? (staff() ? 'Priced products first' : 'Category') : sorts[k]) + '</option>').join('') + '</select></label>' +
       '<div class="pct-segs" role="group" aria-label="Layout">' + seg('layout', 'grid', glyph('grid'), 'Cards') + seg('layout', 'list', glyph('list'), 'List') + '</div>' +
       '<div class="pct-segs pct-wide" role="group" aria-label="Spacing">' + seg('density', 'comfortable', 'Roomy') + seg('density', 'compact', 'Compact') + '</div>' +
-      btn('pct-quiet pct-wide', 'look', null, P.look === 'catalog' ? 'Use my company theme' : 'Use the catalog colors');
+      (w.NBDProductNicknames ? w.NBDProductNicknames.buttonHtml() : '') + btn('pct-quiet pct-wide', 'look', null, P.look === 'catalog' ? 'Use my company theme' : 'Use the catalog colors');
   }
 
   /** The whole view as HTML: what product-library.js puts in the page. */

@@ -316,7 +316,7 @@ function ackParagraphs(collection) {
   const out = ['This is Joe. Your request came straight to my phone, not a call center. I look at every one myself.'];
   if (ACK_NEXT[collection]) out.push(ACK_NEXT[collection]);
   if (ACK_VISIT[collection]) {
-    out.push(ACK_VISIT[collection] + " The Roof Check is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. A formal written photo report is $150, and only if you want one.");
+    out.push(ACK_VISIT[collection] + " The Roof Check is free. There's no deposit to look at your roof. I get on the roof myself, and it takes 45 minutes to an hour. I photograph what I find and show or text you the photos, free. If you want it in writing, the photo report is free too.");
     out.push("Being home is preferred so I can check the attic, but it's not required.");
   }
   out.push("Questions? Call or text me. Something urgent, like an active leak? Don't wait on me.");

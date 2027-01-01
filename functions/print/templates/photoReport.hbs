@@ -106,6 +106,11 @@
   {{/unless}}{{/if}}
 </section>
 
+{{!-- Which shared photos these are (photo-set.js stampReport, flag photoNumbers; no sharedSet = nothing prints). --}}
+{{#if sharedSet.line}}
+<p class="pr-shared"><strong>{{sharedSet.line}}</strong>{{#if sharedSet.full}} {{sharedSet.full}}{{/if}}</p>
+{{/if}}
+
 {{!-- ─────────── 5. CONTENTS ─────────── --}}
 {{#if opts.showToc}}{{#if toc.length}}
 <section class="avoid-break" style="margin-top: var(--s-6);">
@@ -133,13 +138,13 @@
     <div class="ba-cell">
       <div class="ba-frame">
         <img src="{{this.before.url}}" alt="Before{{#if this.location}} — {{this.location}}{{/if}}">
-        <div class="ba-stamp">Before</div>
+        <div class="ba-stamp">Before{{#if this.before.n}} · Photo {{this.before.n}}{{/if}}</div>
       </div>
     </div>
     <div class="ba-cell">
       <div class="ba-frame">
         <img src="{{this.after.url}}" alt="After{{#if this.location}} — {{this.location}}{{/if}}">
-        <div class="ba-stamp after">After</div>
+        <div class="ba-stamp after">After{{#if this.after.n}} · Photo {{this.after.n}}{{/if}}</div>
       </div>
     </div>
     <div class="ba-loc" style="grid-column: 1 / -1;">
