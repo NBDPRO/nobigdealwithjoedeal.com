@@ -257,6 +257,7 @@
   "priceLedgerRecord": "./price-ledger",
   "priceLedgerSave": "./price-ledger",
   "priceRetailRefresh": "./price-retail-check",
+  "progressBills": "./progress-bills",
   "promiseCleanup": "./promise-cleanup",
   "propertyFacts": "./property-facts",
   "provisionE2ETestUser": "./handlers/auth",

@@ -494,8 +494,12 @@
     renderPanel(true);
     // Flood zone and city permits on a tap (flag propertyFacts): nothing loads with it off.
     if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
+    // A supplier's bills beside what was ordered: that file draws itself.
+    if (window.NBDFlags?.enabled('supplierBillCheck')) window.ScriptLoader.load('/pro/js/supplier-bills.js?v=1');
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    // The check before an order is placed, kits, deliveries in parts and the materials badge: that file draws itself.
+    if (window.NBDFlags?.enabled('materialOrderSteps')) window.ScriptLoader.load('/pro/js/material-orders.js?v=1');
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
     // Internal and shared photo numbers in the Photos tab (flag photoNumbers).
     if (window.NBDFlags?.enabled('photoNumbers')) {
@@ -520,6 +524,8 @@
     if (canWrite() && window.NBDFlags?.enabled('subSignoff')) window.ScriptLoader.load('/pro/js/sub-signoff.js?v=1').then(() => window.NBDSubSignoff.render(), () => {});
     // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
     if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
+    // The dated daily log for this job, typed or spoken (flag dailyLog).
+    if (window.NBDFlags?.enabled('dailyLog')) window.ScriptLoader.load('/pro/js/daily-log.js?v=1').then(() => window.NBDDailyLog.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -995,7 +1001,7 @@
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
   // A figure drawn before the flags arrived knew nothing of pay still owed: have it read again.
-  window.addEventListener('nbd:flags-loaded', () => { if (window.NBDFlags?.enabled('jobCrewPay')) window.dispatchEvent(new CustomEvent('nbd:crew-pay-saved')); });
+  window.addEventListener('nbd:flags-loaded', () => { crewBook((b) => b.again()).catch(() => window.ProfitTracker?.renderCostPanel('profitPanel', window._customerId)); });
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 

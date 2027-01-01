@@ -1000,6 +1000,9 @@
     // Sub paperwork: W-9s, insurance papers, 1099 prep (flag subPaperwork; empty string when off).
     if (window.NBDSubPaperwork) html += window.NBDSubPaperwork.panelHtml();
 
+    // Rebates the company types in (flag supplierBillCheck, owner side only; empty string when off).
+    if (window.NBDSupplierRebates) html += window.NBDSupplierRebates.panelHtml();
+
     // Month close (flag monthClose; empty string when off).
     if (window.NBDMonthClose) html += window.NBDMonthClose.panelHtml();
 

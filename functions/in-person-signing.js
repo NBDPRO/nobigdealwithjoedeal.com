@@ -107,7 +107,7 @@ exports.recordInPersonSignature = onCall(
       await require('./signed-work').closeReplaced(db, { leadId: String((request.data || {}).leadId || ''), ownerUid: uid, by: 'in-person signing' });
       return out;
     } catch (e) {
-      if (e instanceof RefusalError) throw new HttpsError(e.code, e.message);
+      if (e instanceof RefusalError) throw new HttpsError(e.code, e.message, e.details);
       if (e instanceof HttpsError) throw e;
       logger.warn('[recordInPersonSignature] failed', { uid, err: e && e.message });
       throw new HttpsError('internal', 'Could not record the signing');
