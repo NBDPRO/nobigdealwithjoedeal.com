@@ -78,6 +78,7 @@ function adminDbOver(store) {
         get: async (r) => (r._q ? r._run() : snap(r.path)),
         create: (r, d) => { if (store.has(r.path)) throw new Error('ALREADY_EXISTS ' + r.path); pending.push(['create', r.path, d]); },
         update: (r, d) => { pending.push(['update', r.path, d]); },
+        set: (r, d) => { pending.push(['create', r.path, d]); },
       };
       const out = await fn(tx);
       for (const [k, p, d] of pending) {
