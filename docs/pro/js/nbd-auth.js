@@ -942,6 +942,8 @@ export const NBDAuth = {
         req.onerror = () => {};
       }
     } catch (_) { /* best-effort; never block sign-out on a storage error */ }
+    // Photos shared from the gallery that nobody has put on a job yet (sw.js SHARED_CACHE).
+    try { window.caches.delete('nbd-shared-v1').catch(() => {}); } catch (_) {}
     // The offline SMS outbox holds homeowner phone numbers and message text
     // in IndexedDB until they are sent (docs/pro/js/sms-outbox.js). Same
     // shared-device rule as the keys above: gone on sign-out and on account

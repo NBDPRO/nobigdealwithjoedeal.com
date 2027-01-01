@@ -710,6 +710,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-subjobs-test 'node firestore-rules.sub-jobs.test.js'
+      # Saved report views (2026-12-29, flag reportsPage): companies/{cid}/reportViews. A view with costs in it is the owner's alone. Own file (positive controls inside).
+      - name: Run report-views rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-rviews-test 'node firestore-rules.report-views.test.js'
       # W-9 / insurance certificates (2026-10-19): sub-papers/{companyId}/{subId}/ is owner + company_admin only. Own file (positive control inside).
       - name: Run sub-papers storage rules tests under emulator
         run: |
@@ -859,6 +864,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-apptoutcome-test 'node firestore-rules.appt-outcome-2026-12-29.test.js'
+      # Daily log on a job (2026-12-29): leads/{id}/dailyLogs, office only, bounded shape, one author for good. Own file (positive controls inside).
+      - name: Run daily log rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-dailylog-test 'node firestore-rules.daily-log-2026-12-29.test.js'
       # Paper certification (2026-11-18): wetSignedAttestation / wetSignedEvidence server-owned, the wet_signed_uploaded status is not client-movable. Own file (positive controls inside).
       - name: Run paper-cert rules tests under emulator
         run: |
