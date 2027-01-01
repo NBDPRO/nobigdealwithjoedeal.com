@@ -48,9 +48,19 @@ function formatCurrency(n) {
   return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// Payment terms wait for the property address (2026-12-31): over this price, in
+// cents, the packages can be viewed and none can be signed. getDealRoom says so
+// (functions/deal-terms-hold.js), and submitDealAcceptance refuses it too.
+const HELD_TEXT = 'We are confirming your property address. Your payment terms will be added once we do.';
+let holdOver = Number(readMeta('nbd-deal-hold-over')) || null;
+function termsHeld() {
+  if (!holdOver || !selectedTier) return false;
+  return ((pickedTotal() || {}).total || Math.round(Number(CONFIG.prices[selectedTier]) * 100)) > holdOver;
+}
+
 function checkReady() {
   const btn = document.getElementById('submitBtn');
-  if (btn) btn.disabled = accepted || !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
+  if (btn) btn.disabled = accepted || termsHeld() || !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
   sayMissing();
 }
 
@@ -76,7 +86,7 @@ function sayMissing() {
     sigHasContent ? '' : 'sign in the white box',
     (!consentBox || consentBox.checked) ? '' : 'tick the box to sign electronically',
   ].filter(Boolean);
-  const text = todo.length ? 'Still to do: ' + todo.join(', ') + '.' : '';
+  const text = !accepted && termsHeld() ? HELD_TEXT : todo.length ? 'Still to do: ' + todo.join(', ') + '.' : '';
   if (text === lastMissing) return;
   lastMissing = text;
   const box = noteBox('dealTodo', 'status');
@@ -441,7 +451,7 @@ async function postAcceptance(url, body) {
 }
 
 async function submitDeal() {
-  if (accepted || !selectedTier || !sigHasContent || !canvas) return;
+  if (accepted || !selectedTier || !sigHasContent || !canvas || termsHeld()) return;
   if (consentBox && !consentBox.checked) return;
   const sigData = canvas.toDataURL('image/png');
   const schedDate = (document.getElementById('schedDate') || {}).value || '';
@@ -483,6 +493,7 @@ async function submitDeal() {
       if (j.code === 'price_changed') { showPriceChanged(j); return; }
       if (j.code === 'already_accepted') { accepted = true; checkReady(); }
       if (j.code === 'choices_changed') dropAddOns();
+      if (j.code === 'terms_held') { holdOver = Number(j.holdOverCents) || holdOver; checkReady(); return; }
       say(j.error || 'Could not submit your acceptance. Please try again.');
       return;
     }

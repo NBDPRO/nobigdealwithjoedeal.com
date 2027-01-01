@@ -93,7 +93,8 @@ function portalBalanceCard(inv, payUrl, hold) {
     };
   }
   if (due.kind === 'awaiting') {
-    return { amountCents: 0, kind: 'awaiting', totalOwedCents: 0, stripePaymentLink: null, linkPending: false };
+    return Object.assign({ amountCents: 0, kind: 'awaiting', totalOwedCents: 0, stripePaymentLink: null, linkPending: false },
+      i.awaitingAddress === true ? { address: true } : {});   // which wait it is, for the portal's words
   }
   // Ohio hold: signing deposit paid, the next payment not released yet.
   if (due.kind === 'scheduled') {

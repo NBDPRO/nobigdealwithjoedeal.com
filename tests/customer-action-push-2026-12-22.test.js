@@ -37,7 +37,7 @@ const EXTRA = {
   './job-spine': { spineAfterEsign: async () => ({}), spineAfterDealAccept: async () => ({}), spineAfterRemoteSign: async () => ({}), recordJobEvent: async () => ({}) },
   './photo-reencode': { reencodePhoto: async (b) => b },
   './deal-install-date': { fillLeadInstallDate: async () => null },
-  './deal-accepted-tier': { tierOffered: () => true, applyAcceptedTier: async () => {} },
+  './deal-accepted-tier': { tenantDepositConfig: async () => undefined, tierOffered: () => true, applyAcceptedTier: async () => {} },
 };
 Module._load = function (request) {
   if (Object.prototype.hasOwnProperty.call(EXTRA, request)) return EXTRA[request];

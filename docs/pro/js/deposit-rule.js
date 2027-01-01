@@ -96,8 +96,15 @@
  *      exceed the cap it is capped and the rest of the deductible, with the
  *      ACV payment, moves to the milestone — the deductible is still always
  *      collected. Kentucky logic is untouched (the KY hold runs first).
- * Unknown property state on a job over the threshold: no cap, but the
- * plan carries stateWarning (repNote) so the rep sees the check was not made.
+ * OVER THE THRESHOLD, NO CLEAR STATE = NO PAYMENT TERMS (Joe, 2026-12-31: "Yes to
+ * all three"; the Quick Quote rule of 2026-12-30, on every other paper). When the
+ * job's address, state and ZIP name no state, or one of them reads Ohio and
+ * another a different state, the plan is rule 'address-hold': nothing is asked,
+ * the papers say the terms come once the address is confirmed, an invoice bills
+ * nothing, and a contract is not made until the address is right. There is no 10%
+ * stand-in. The Kentucky insurance hold runs first and keeps its own words. Only a
+ * caller that passes no location at all (a bare total) still gets the plan with
+ * stateWarning (repNote), as before.
  * Cost-plus contracts are deliberately NOT modelled (not recommended without
  * counsel).
  *
@@ -129,6 +136,10 @@
     OH_MILESTONE_PCT: 40                 // payment 2, % of contract price (10 / 40 / 50 by default)
   });
   var OLD_STEP_CENTS = 2500;             // the step every deposit rounded to (to the nearest) before 2026-12-30
+  // Over the Ohio threshold with no clear state (2026-12-31; see the header).
+  // The customer sentence is Lincoln's, 2026-12-31.
+  var ADDRESS_RULE = 'address-hold';
+  var ADDRESS_TERMS = 'Payment terms will be added once we confirm the property address.';
   var OH_MILESTONE_DUE = 'When your materials are delivered or work begins';
   // The agreement's own words for its two payment dates (2026-12-27).
   var SCHEDULE_RULE = 'insurance-schedule';
@@ -168,19 +179,24 @@
     if (input.kentucky === true || input.kyInsurance === true) return true;
     var j = input.jurisdiction;
     if (j && typeof j === 'object' && (j.kyInsurance === true || j.kentucky === true)) return true;
-    var lead = (input.lead && typeof input.lead === 'object') ? input.lead : null;
-    var hasLoc = !!lead || Object.prototype.hasOwnProperty.call(input, 'address') ||
-      Object.prototype.hasOwnProperty.call(input, 'zip') || Object.prototype.hasOwnProperty.call(input, 'state');
-    if (!hasLoc) return false;
+    if (!_hasPlace(input)) return false;
     var J = _jurisdictionApi();
-    if (!J) return false;
-    var l = lead || {};
-    return J.classify({
+    return !!J && J.classify(Object.assign(_place(input), { mode: 'insurance' })).kyInsurance === true;
+  }
+
+  // The job's location: what the caller passed, and the lead's own for any part left blank.
+  function _place(input) {
+    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
+    return {
       address: input.address || l.address || l.propertyAddress || '',
       zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || '',
-      mode: 'insurance'
-    }).kyInsurance === true;
+      state: input.state || l.state || ''
+    };
+  }
+  // Did the caller pass a location at all? A lead counts, and so does a blank address.
+  function _hasPlace(input) {
+    return !!(input.lead && typeof input.lead === 'object') ||
+      ['address', 'zip', 'state'].some(function (k) { return Object.prototype.hasOwnProperty.call(input, k); });
   }
 
   // Is the LEAD an insurance job, whatever mode the estimate was priced in?
@@ -644,12 +660,7 @@
   // reader the Kentucky hold uses), else a minimal reader of an explicit
   // state field or ", OH 45xxx" so a page that forgot to load it still caps.
   function _propertyState(input) {
-    var l = (input.lead && typeof input.lead === 'object') ? input.lead : {};
-    var ctx = {
-      address: input.address || l.address || l.propertyAddress || '',
-      zip: input.zip || l.zip || l.zipCode || '',
-      state: input.state || l.state || ''
-    };
+    var ctx = _place(input);
     var J = _jurisdictionApi();
     if (J && typeof J.classify === 'function') return J.classify(ctx).state || '';
     var st = String(ctx.state || '').trim().toUpperCase();
@@ -816,6 +827,38 @@
     return out;
   }
 
+  // Which part of the location is wrong on a job over the Ohio threshold:
+  // 'mixed' (one part reads Ohio, another a different state), 'none' (no state
+  // to read), '' (clear, not over the threshold, or no location passed).
+  // quick-quote-logic.js asks the same question; the tests hold the two equal.
+  function _stateWord(v) {
+    var m = /^\s*(oh|ohio|ky|kentucky|in|indiana)\s*$/i.exec(v || '');
+    return m ? { o: 'OH', k: 'KY', i: 'IN' }[m[1].charAt(0).toLowerCase()] : '';
+  }
+  function _addressProblem(input, totalCents) {
+    var c = config(input.config);
+    if (!c.OH_CAP_ENABLED || !(totalCents > c.OH_CAP_MIN_CENTS)) return '';
+    if (!_hasPlace(input)) return '';
+    var at = _place(input);
+    var J = _jurisdictionApi();
+    if (!J || typeof J.classify !== 'function') return _propertyState(input) ? '' : 'none';
+    var r = J.classify(at);
+    var signs = [r.state, r.addressState, r.zipState, _stateWord(at.state)].filter(Boolean);
+    if (!signs.length) return 'none';
+    return signs.indexOf('OH') !== -1 && signs.some(function (s) { return s !== 'OH'; }) ? 'mixed' : '';
+  }
+  function _addressPlan(base, problem, input) {
+    var over = 'This job is over ' + fmtCents(config(input.config).OH_CAP_MIN_CENTS) + ' and its address';
+    var fix = ' on the customer’s record and on the estimate, then save the estimate again.';
+    var plan = _plan(Object.assign(base, { rule: ADDRESS_RULE, kind: ADDRESS_RULE, depositCents: 0, needsDeductible: false,
+      label: 'Payment terms', valueText: 'Added once we confirm the property address',
+      summary: ADDRESS_TERMS, terms: ADDRESS_TERMS, rows: [], repNote: problem === 'none'
+        ? over + ' has no state, so no payment terms print. Add the state, like OH or KY,' + fix
+        : over + ', state and ZIP don’t agree on the state, so no payment terms print. Correct them' + fix }));
+    plan.addressHold = true;
+    return plan;
+  }
+
   /**
    * compute(input) → plan. See _computeBase for the inputs; the Ohio cap adds
    *   input.specialOrder | input.specialOrderCents   special-order,
@@ -825,7 +868,10 @@
    */
   function compute(input) {
     input = input || {};
-    return _cashDates(_ohioAdjust(_computeBase(input), input), input);
+    var base = _computeBase(input);
+    var problem = base.kyHold ? '' : _addressProblem(input, base.totalCents);
+    if (problem) return _addressPlan(base, problem, input);
+    return _cashDates(_ohioAdjust(base, input), input);
   }
 
   // NBD's cash deposit is due before work begins, as both its agreements say
@@ -1024,6 +1070,9 @@
    * the rep enters them (an Ohio deductible with no ACV yet stays the
    * deductible, which the rule says is always due).
    *
+   * A job over $25,000 with no clear state (rule 'address-hold', 2026-12-31) bills
+   * nothing the same way, until the address is right: awaitingAddress says which.
+   *
    * On the contract schedule (2026-12-27) the claim's figures decide nothing:
    * the invoice asks for the payment due before work begins, like a cash job's.
    */
@@ -1032,6 +1081,10 @@
   function invoiceDeposit(plan) {
     var none = { depositCents: 0, milestoneCents: 0, awaitingCarrierNumbers: false, note: '' };
     if (!plan || !(plan.totalCents > 0)) return none;
+    if (plan.rule === ADDRESS_RULE) {
+      return { depositCents: 0, milestoneCents: 0, awaitingCarrierNumbers: true, awaitingAddress: true,
+        note: (plan.repNote || '') + ' Then tap Create Invoice again. Nothing is billed until then.' };
+    }
     var total = plan.totalCents;
     var insurance = plan.mode === 'insurance' || plan.kyHold === true;
     // Ohio cap (2026-10-11): the invoice asks for the SIGNING deposit; the
@@ -1166,12 +1219,19 @@
     var guess = wall - _etOffsetMs(t);
     return wall - _etOffsetMs(guess);
   }
+  // The terms line of a new invoice. "Net 7" is a payment term too, so a job
+  // whose address is not clear prints only the sentence.
+  function invoiceTerms(plan) {
+    var says = (plan && plan.summary) || '';
+    return (plan && plan.rule === ADDRESS_RULE) ? says : netTermsText() + (says ? ' ' + says : '');
+  }
   function netTermsText() { return 'Net ' + INVOICE_DUE_DAYS + '.'; }
 
   var API = {
     INVOICE_DUE_DAYS: INVOICE_DUE_DAYS,
     invoiceDueDateMs: invoiceDueDateMs,
     netTermsText: netTermsText,
+    invoiceTerms: invoiceTerms,
     DEFAULTS: DEFAULTS,
     config: config,
     compute: compute,

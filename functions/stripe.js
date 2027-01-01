@@ -1572,8 +1572,10 @@ exports.createStripePaymentLink = onRequest(
       // claim (deposit-rule.js invoiceDeposit, 2026-10-07): charge nothing,
       // never the whole job.
       if (due.kind === 'awaiting') {
-        logger.info('payment_link_refused_awaiting_carrier_numbers', { invoiceId, uid: decoded.uid });
-        res.status(400).json({ error: 'Waiting on the carrier’s numbers — enter the deductible and the ACV on the estimate, then tap Create Invoice again. Nothing was charged.' });
+        logger.info('payment_link_refused_awaiting_carrier_numbers', { invoiceId, uid: decoded.uid, address: invoice.awaitingAddress === true });
+        res.status(400).json({ error: invoice.awaitingAddress === true
+          ? 'This job is over $25,000 and the state in its address is not clear. Correct the address on the customer and the estimate, then tap Create Invoice again. Nothing was charged.'
+          : 'Waiting on the carrier’s numbers — enter the deductible and the ACV on the estimate, then tap Create Invoice again. Nothing was charged.' });
         return;
       }
       // Ohio ORC 4722.04 (2026-10-11): the signing deposit is in and the next
