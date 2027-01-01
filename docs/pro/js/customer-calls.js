@@ -376,38 +376,37 @@
     if (s) s.textContent = text;
   }
 
+  /** A blob: URL of the recording, fetched once. step(text) hears how far a long one is. Throws when it can't be read. */
+  async function audioUrl(callId, step) {
+    if (blobUrls[callId]) return blobUrls[callId];
+    if (callId.indexOf('phone:') === 0) {
+      var pc = calls.find(function (c) { return c._kind === 'phone' && 'phone:' + c._id === callId; });
+      var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
+      var blob = await st.getBlob(st.ref(window.storage, pc.storagePath));
+      return (blobUrls[callId] = URL.createObjectURL(blob));
+    }
+    // Streamed in parts (5 MB each; a 10-minute WAV is two).
+    var chunks = [], type = 'audio/mpeg', parts = 1;
+    for (var part = 0; part < parts; part++) {
+      var r = await callable('getThursdayRecording', { callId: callId, part: part });
+      parts = r.parts || 1;
+      type = r.contentType || type;
+      var bin = atob(r.base64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      chunks.push(bytes);
+      if (parts > 1 && step) step('Loading recording… ' + (part + 1) + '/' + parts);
+    }
+    return (blobUrls[callId] = URL.createObjectURL(new Blob(chunks, { type: type })));
+  }
+
   async function play(callId) {
     var slot = document.querySelector('[data-calls-audio="' + CSS.escape(callId) + '"]');
     if (!slot) return;
-    if (!blobUrls[callId] && callId.indexOf('phone:') === 0) {
-      status(callId, 'Loading recording…');
-      try {
-        var pc = calls.find(function (c) { return c._kind === 'phone' && 'phone:' + c._id === callId; });
-        var st = await import('/assets/vendor/firebase/10.12.2/firebase-storage.js');
-        var blob = await st.getBlob(st.ref(window.storage, pc.storagePath));
-        blobUrls[callId] = URL.createObjectURL(blob);
-        status(callId, '');
-      } catch (e) {
-        status(callId, 'Could not load the recording' + (e && e.message ? ': ' + e.message : '') + '.');
-        return;
-      }
-    }
     if (!blobUrls[callId]) {
       status(callId, 'Loading recording…');
       try {
-        // Streamed in parts (5 MB each; a 10-minute WAV is two).
-        var chunks = [], type = 'audio/mpeg', parts = 1;
-        for (var part = 0; part < parts; part++) {
-          var r = await callable('getThursdayRecording', { callId: callId, part: part });
-          parts = r.parts || 1;
-          type = r.contentType || type;
-          var bin = atob(r.base64);
-          var bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          chunks.push(bytes);
-          if (parts > 1) status(callId, 'Loading recording… ' + (part + 1) + '/' + parts);
-        }
-        blobUrls[callId] = URL.createObjectURL(new Blob(chunks, { type: type }));
+        await audioUrl(callId, function (t) { status(callId, t); });
         status(callId, '');
       } catch (e) {
         status(callId, 'Could not load the recording' + (e && e.message ? ': ' + e.message : '') + '.');
@@ -571,7 +570,7 @@
     calls = both[0];
     texts = both[1];
     render();
-    window._nbdCalls = { leadId: leadId, calls: calls, failed: failed };
+    window._nbdCalls = { leadId: leadId, calls: calls, failed: failed, audio: audioUrl };
     conversation();
   }
   // The Conversation section (flag customerConversation, off): it reads these calls, so it loads after them.
