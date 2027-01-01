@@ -281,6 +281,9 @@ function mayShareLead(lead, { uid, isAdmin, token }) {
   return !!isAdmin || lead.userId === uid || (isStaff && sameCompany);
 }
 
+/** The photos on a filed report's own list, to find the job they are on. */
+const galleryPhotos = (g) => [].concat(...(Array.isArray(g && g.sections) ? g.sections : []).map((s) => (Array.isArray(s && s.photos) ? s.photos : [])));
+
 async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token, gallery }) {
   const leadSnap = await db.doc(`leads/${leadId}`).get();
   if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
@@ -379,6 +382,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
       pinned = await require('./photo-report-gallery').pin(db, {
         gallery: row.gallery, lead, leadId, bucketName: getStorage().bucket().name,
         companyId: lead.companyId || lead.userId || uid, platformId: REPORT_NBD_OWNER_UID,
+        shelf: await require('./photo-set').shelf({ db }, leadId, lead, galleryPhotos(row.gallery)),
       });
     } catch (e) {
       logger.warn('[createReportShareToken] photo list not read, sharing the PDF only', { leadId, documentId, err: e && e.message });
@@ -386,6 +390,7 @@ async function resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId
   }
   return {
     kind: 'lead_document',
+    photoReport: isPhotoReport,
     logId: `${leadId}/${documentId}`,
     reportId: null,
     ownerUid: lead.userId || uid,
@@ -513,6 +518,13 @@ exports.createReportShareToken = onCall(
     const subject = wantsLeadDoc
       ? await resolveLeadDocumentSubject(db, { uid, isAdmin, leadId, documentId, token: request.auth.token, gallery: d.gallery === true })
       : await resolveReportSubject(db, { uid, isAdmin, reportId });
+    // With photo numbers on, a photo report made before them can show photos that were never shared.
+    if (subject.photoReport) {
+      const PS = require('./photo-set');
+      if (await PS.isOn({ db }, subject) && !(await PS.isPaper({ db }, subject.leadId, subject.tokenExtras.storagePath))) {
+        throw new HttpsError('failed-precondition', 'This report was made before photo numbers. Make it again, then share the new one.');
+      }
+    }
 
     const now = Date.now();
     const ttlDays = 30;
@@ -634,6 +646,9 @@ exports.createReportShareToken = onCall(
         logger.warn('[createReportShareToken] email send failed', { subjectId: subject.logId, err: e.message });
       }
     }
+
+    // Who has this photo report, for "Papers made before the shared photos changed" on the customer page.
+    if (subject.tokenExtras && subject.photoReport) await require('./photo-set').noteSent({ db }, subject.leadId, subject.tokenExtras.storagePath, emailed ? toEmail : '');
 
     logger.info('[createReportShareToken] minted', {
       kind: subject.kind, subjectId: subject.logId, reused: !!subject.existingToken, emailed,
@@ -777,6 +792,11 @@ exports.getSharedReport = onRequest(
     if (sub || (way && !gallery)) { errPage(400, 'This report link is invalid.'); return; }
 
     if (gallery) {
+      // A photo taken back since the link was made is off the page too. If that can't be read, nothing is shown.
+      if (tok.gallery.shared) {
+        try { tok.gallery = await require('./photo-set').trim({ db }, String(tok.leadId), tok.gallery); }
+        catch (e) { logger.warn('[getSharedReport] shared photos not read', { err: e && e.message }); errPage(503, 'This report is not available right now. Try again in a minute.'); return; }
+      }
       await PRG.serve({
         req, res, token, tok, way, errPage, logger, bucket: getStorage().bucket(),
         // The same PDF, under the same checks as below. Opening it is not a second view.

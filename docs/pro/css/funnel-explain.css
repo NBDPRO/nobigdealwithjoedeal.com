@@ -1,0 +1,19 @@
+/* funnel-explain.css: step to step rates and the Explain button on Reports (js/funnel-explain.js, flag funnelExplain).
+   Tables and buttons are numbers.css. */
+.fx { margin-top: 14px; color: var(--t); }
+.fx-h { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
+.fx-t th[scope="row"] { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--t); }
+.fx-t th.wr-num { text-align: right; }
+.fx-n { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; }
+.fx-d summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; font-weight: 600; }
+.fx-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.fx-ask { flex: 1 1 260px; min-width: 0; }
+.fx-ask .wr-btn { min-height: 44px; }
+.fx-a { margin: 10px 0 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.fx-d summary::before { content: '▸'; margin-right: 8px; }
+.fx-d[open] summary::before { content: '▾'; }
+/* On a phone every column fits, so the rate is never off the side of the screen. */
+@media (max-width: 600px) {
+  .wr-table.fx-t th, .wr-table.fx-t td { white-space: normal; padding-left: 4px; padding-right: 4px; }
+  .wr-table.fx-t thead th { letter-spacing: 0; }
+}

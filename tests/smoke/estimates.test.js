@@ -186,7 +186,8 @@ section('Phase 1a: shared estimate preview sheet (mobile-first, both doc shapes)
   const custHtml = read(path.join(ROOT, 'docs/pro/customer.html'));
   assert('dashboard.html loads estimate-preview.js before dashboard-widgets',
     /estimate-preview\.js\?v=\d+"><\/script>\s*<script defer src="js\/dashboard-widgets\.js/.test(dashHtml));
-  assert('customer.html loads estimate-preview.js', /estimate-preview\.js\?v=\d+/.test(custHtml));
+  assert('customer.html leaves estimate-preview.js to the first tap on an estimate (2026-12-31)',
+    !/<script[^>]*estimate-preview\.js/.test(custHtml) && /ScriptLoader\.load\('js\/estimate-preview\.js\?v=\d+'\)/.test(cust));
 }
 
 section('Phase 1b: V2 builder mobile step navigation + always-visible total');
@@ -509,7 +510,7 @@ section('F9: Feature flags');
     /feature_flags.*_default[\s\S]{0,400}window\._user\.uid/.test(cli));
   const rules = read(path.join(ROOT, 'firestore.rules'));
   assert('_default readable by authed users',
-    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if isAuth\(\)/.test(rules));
+    /match \/feature_flags\/_default[\s\S]{0,200}allow read: if notCrew\(\) && isAuth\(\)/.test(rules));
   assert('platform admin is the only writer',
     /match \/feature_flags\/_default[\s\S]{0,300}allow write: if isAdmin\(\)/.test(rules));
 }

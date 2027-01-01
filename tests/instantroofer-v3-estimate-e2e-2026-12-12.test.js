@@ -94,7 +94,7 @@ ok('the estimate engine loads', !!(EL && EL.buildContext && EL.calcQuantity));
 
 function applyToBuilder(m) {
   const state = { measurements: { rawSqft: 0, stories: 1, ridgeLf: 0, eaveLf: 0, hipLf: 0, valleyLf: 0, rakeLf: 0 }, passThru: [], _reopenedClean: false };
-  const sandbox = { state, window: {}, console, syncMeasurementInputs() {}, render() {} };
+  const sandbox = { state, window: {}, console, _mf: () => null, _stampSource() {}, syncMeasurementInputs() {}, render() {} };   // switch measureOneFormat off
   vm.createContext(sandbox);
   vm.runInContext(numOrSrc + '\n' + applySrc + '\napplyMeasurementResult(__m, {});', Object.assign(sandbox, { __m: m }));
   return state.measurements;

@@ -13,7 +13,8 @@
 (function () {
   'use strict';
   if (window.NBDLoginReturn) return;
-  var APPS = { 'daily-success': '/pro/daily-success', 'workout': '/pro/workout' };
+  // 'crew': the page a crew login opens (2026-12-29, pages/crew.js).
+  var APPS = { 'daily-success': '/pro/daily-success', 'workout': '/pro/workout', 'crew': '/pro/crew' };
 
   function dest(search) {
     try {

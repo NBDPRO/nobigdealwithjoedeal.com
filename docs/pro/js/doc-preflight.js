@@ -3223,7 +3223,12 @@
         if (String(ests[i].id) === String(primaryId)) return ests[i];
       }
     }
-    return ests[0];
+    // A quote still waiting on a pick has no price or lines for a document (two-option-logic.js).
+    var R = window.NBDCustomerEstimateRows;
+    for (var j = 0; j < ests.length; j++) {
+      if (!(R && typeof R.pickState === 'function' && (R.pickState(ests[j]) || {}).open)) return ests[j];
+    }
+    return undefined;
   }
 
   /**

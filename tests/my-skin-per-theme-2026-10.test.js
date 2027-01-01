@@ -223,7 +223,7 @@ console.log('\n6. rules');
   const F = strip(read('firestore.rules'));
   ok('userSettings: mySkin.themes is bounded to 220, create/update only (a delete has no resource.data)',
     /d\.mySkin\.themes\.size\(\) <= 220/.test(F)
-    && /match \/userSettings\/\{uid\} \{\s*allow read: if isOwner\(uid\) \|\| isAdmin\(\);\s*allow create, update: if \(isOwner\(uid\) \|\| isAdmin\(\)\) && mySkinThemesBounded\(request\.resource\.data\);\s*allow delete: if isOwner\(uid\) \|\| isAdmin\(\);/.test(F));
+    && /match \/userSettings\/\{uid\} \{\s*allow read: if notCrew\(\) && \(isOwner\(uid\) \|\| isAdmin\(\)\);\s*allow create, update: if notCrew\(\) && \(\(isOwner\(uid\) \|\| isAdmin\(\)\) && mySkinThemesBounded\(request\.resource\.data\)\);\s*allow delete: if notCrew\(\) && \(isOwner\(uid\) \|\| isAdmin\(\)\);/.test(F));
   ok('the constants agree: 220 in logic and rules', L.MAX_THEME_ENTRIES === 220);
 
   // Erasure and offboarding already cover the nested prefix: the whole skins/ prefix.

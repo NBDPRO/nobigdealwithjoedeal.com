@@ -104,6 +104,7 @@ exports.lookupParcel = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     // Per-uid cap: this returns owner PII (name/last-sale/assessed value) and
     // bills Regrid ($0.01/lookup) per distinct address (each bypasses the cache),

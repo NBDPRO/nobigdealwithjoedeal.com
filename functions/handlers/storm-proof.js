@@ -32,6 +32,8 @@ const { buildStormProof, strongestHit } = require('../storm-proof-logic');
 const { _googleForward } = require('./geocode');
 const { gustForAddressDay } = require('../integrations/asos-gust');
 const { localDate } = require('../asos-gust-logic');
+const { femaForStorm } = require('../fema-declarations');
+const { flagForUid } = require('../doc-evidence');
 
 // Forward-geocode fallback secret (same one resolveAddress uses). Declared here
 // so a lead with an address but no lat/lng can still be verified.
@@ -107,9 +109,11 @@ exports.attachStormProof = onCall(
     // is no hit date, no nearby station, no reading, or any error.
     const top = strongestHit(result.hits);
     const windDay = top && top.at ? localDate(top.at) : '';
-    const wind = windDay
-      ? await gustForAddressDay(lat, lng, windDay, { db, logger, timeoutMs: 6000 })
-      : null;
+    // The county's FEMA disaster declaration for that day (flag stormAlertExtras, off; 2026-12-29).
+    const [wind, fema] = windDay ? await Promise.all([
+      gustForAddressDay(lat, lng, windDay, { db, logger, timeoutMs: 6000 }),
+      flagForUid(db, uid, { flag: 'stormAlertExtras' }).then((on) => (on ? femaForStorm(lat, lng, windDay, { db, logger }) : null)),
+    ]) : [null, null];
 
     const proof = buildStormProof({
       leadId,
@@ -122,6 +126,7 @@ exports.attachStormProof = onCall(
       address: lead.address || null,
       wind,
     });
+    if (fema) proof.fema = fema;
 
     const proofRef = await leadRef.collection('storm_proofs').add(
       Object.assign({}, proof, { verifiedAt: FieldValue.serverTimestamp() })
@@ -141,6 +146,7 @@ exports.attachStormProof = onCall(
       hitCount: proof.hitCount,
       provider: result.provider,
       windLine: proof.wind ? proof.wind.line : null,
+      ...(fema ? { fema: { line: fema.line, notice: fema.notice, readOn: fema.readOn } } : {}),
     };
   }
 );

@@ -372,6 +372,41 @@ async function findReusableMeasurement(db, { coordKey, uid, companyId, reportTyp
   return rows[0] || null;
 }
 
+// ─── Reuse nearby (2026-12-29, asked for by the client's `reuse: 'near'`) ──
+// A pin dropped again on the same house rarely lands on the same coordinate
+// key (five decimals, about a meter), so the exact rule above misses it and the
+// roof is billed twice. Same company, same 90 days from the vendor call, and
+// within NEAR_M meters; the nearest wins. Two guards, since 15 meters can reach
+// a neighbor: never when both addresses carry a house number and they differ,
+// and never another company's (nor this person's from a former company).
+// One range on `lat` uses the automatic single-field index; the rest is checked
+// here. Only vendor-billed originals carry `coordKey`, so a copy never matches.
+const NEAR_M = 15;
+const NEAR_LIMIT = 300;
+const houseNo = (a) => { const m = /^\s*(\d+[a-z]?)\b/i.exec(String(a || '')); return m ? m[1].toLowerCase() : null; };
+async function findNearbyMeasurement(db, { lat, lng, uid, companyId, address }) {
+  const span = NEAR_M / 111000;
+  const snap = await db.collection('measurements')
+    .where('lat', '>=', lat - span)
+    .where('lat', '<=', lat + span)
+    .limit(NEAR_LIMIT)
+    .get();
+  const cutoff = Date.now() - REUSE_WINDOW_MS, mine = houseNo(address);
+  const rows = snap.docs
+    .map(d => { const data = d.data() || {}; return { id: d.id, data, at: measuredAtMs(data), meters: SOLAR.haversineM(lat, lng, Number(data.lat), Number(data.lng)) }; })
+    .filter(({ data: d, at, meters }) =>
+      meters <= NEAR_M
+      && d.coordKey && d.status === 'ready'
+      && (d.reportType || 'ai') === 'ai'
+      && (d.provider === 'instantroofer' || d.provider === 'solar')
+      && d.measurements && d.measurements.rawSqft
+      && (companyId ? d.companyId === companyId : (!d.companyId && d.ownerId === uid))
+      && at !== null && at > cutoff
+      && !(mine && houseNo(d.address) && houseNo(d.address) !== mine));
+  rows.sort((a, b) => (a.meters - b.meters) || (b.at - a.at));
+  return rows[0] || null;
+}
+
 // ─── Attach a ready measurement to its lead ────────────────
 // Shared by the synchronous path and the webhook so a same-second Instant
 // Roofer result lights the kanban chip exactly like an hours-later HOVER
@@ -568,6 +603,9 @@ exports.requestMeasurement = onCall(
     }
     const leadId = typeof data.leadId === 'string' ? data.leadId : null;
     const reportType = data.reportType === 'human' ? 'human' : 'ai';
+    // 'near' = also reuse a report from within NEAR_M meters; 'none' = "measure
+    // again": a new order the person confirmed. Left out = the exact spot only.
+    const reuse = data.reuse === 'near' || data.reuse === 'none' ? data.reuse : null;
 
     let clientCoords = null;
     if (data.lat != null || data.lng != null) {
@@ -613,6 +651,7 @@ exports.requestMeasurement = onCall(
       companyId: token.companyId || null,
       db
     };
+    if (reuse === 'none') ctx.fresh = true;   // Solar's kept copy is not used either
 
     let coords = null;
     if (provider.needsCoords) {
@@ -659,17 +698,20 @@ exports.requestMeasurement = onCall(
       // The copy is a fresh doc owned by the caller because measurements/
       // rules are uid-scoped (firestore.rules), so a colleague's job can't
       // simply be pointed at.
-      if (reportType === 'ai') {
+      if (reportType === 'ai' && reuse !== 'none') {
         const prior = await findReusableMeasurement(db, {
           coordKey: ctx.coordKey, uid, companyId: token.companyId || null, reportType
-        });
+        }) || (reuse === 'near' ? await findNearbyMeasurement(db, {
+          lat: coords.lat, lng: coords.lng, uid, companyId: token.companyId || null, address: ctx.address
+        }) : null);
         if (prior) {
+          const priorProvider = prior.data.provider || 'instantroofer';
           const copy = {
             ownerId: uid,
             companyId: token.companyId || null,
             leadId,
             address: ctx.address || null,
-            provider: 'instantroofer',
+            provider: priorProvider,
             reportType,
             externalJobId: prior.data.externalJobId || null,
             status: 'ready',
@@ -694,15 +736,17 @@ exports.requestMeasurement = onCall(
           };
           const ref = await db.collection('measurements').add(copy);
           await attachMeasurementToLead(db, {
-            leadId, ownerId: uid, address: ctx.address, provider: 'instantroofer', reportType,
+            leadId, ownerId: uid, address: ctx.address, provider: priorProvider, reportType,
             measurementJobId: ref.id, measurements: prior.data.measurements,
             dedupeKey: leadId + '|' + ctx.coordKey
           });
           return {
-            jobId: ref.id, externalJobId: copy.externalJobId, provider: 'instantroofer',
+            jobId: ref.id, externalJobId: copy.externalJobId, provider: priorProvider,
             status: 'ready', estimatedMinutes: 0, reportType, cached: true,
             passThruEligible: true, passThruHasDocument: false,
             coordSource: coords.source, coordPrecision: coords.precision || null,
+            // When the report was made and how far off it is, for the screen that asked.
+            ...(reuse ? { reusedAtMs: prior.at, reusedMeters: Math.round(prior.meters || 0) } : {}),
             measurements: prior.data.measurements
           };
         }
@@ -991,6 +1035,8 @@ exports._test = {
   measuredAtMs,
   attachMeasurementToLead,
   findReusableMeasurement,
+  findNearbyMeasurement,
+  NEAR_M,
   webhookSecretReady,
   verifyInstantRooferBearer,
   REUSE_WINDOW_MS,
