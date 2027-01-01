@@ -77,6 +77,7 @@ const colOf = (p, filters, lim) => ({
 });
 const db = {
   collection: (n) => colOf(n), doc: refOf,
+  recursiveDelete: async (r) => { for (const k of [...store.keys()]) if (k === r.path || k.startsWith(r.path + '/')) store.delete(k); },
   batch() { const ops = []; return { delete: (r) => ops.push(() => r.delete()), commit: async () => { for (const f of ops) await f(); } }; },
   // All or nothing, like Firestore: a write that fails takes the others with it.
   runTransaction: async (fn) => {
@@ -170,6 +171,35 @@ const untouched = (d) => !!d && !d.erasedAt && d.phone === PERSON.phone;
   put('estimate_leads/e2', request()); put('leads/estimate_leads__e2', card());
   await remove('estimate_leads__e1');
   ok('a second live request with the same phone keeps the shared docs', clean(get('estimate_leads/e1')) && untouched(get('estimate_leads/e2')) && untouched(get('estimate_leads/ev1')) && get('funnel_abandoned/f1').firstName === 'Pat');
+
+  console.log('C2. what the company\'s own doc holds on the customer (2027-01-01)');
+  const own = (id, at) => {
+    put(`companies/${NBD}/carrierScopes/${id}`, { lines: ['first scope'] }, at);
+    put(`companies/${NBD}/carrierScopes/${id}/revisions/r1`, { lines: ['second scope'] }, at);
+    put(`companies/${NBD}/orderPrices/${id}_j1`, { leadId: id, lines: [] }, at);
+  };
+  const left = (id) => [...store.keys()].filter((k) => k.startsWith('companies/') && k.includes('/' + id)).length;
+  store.clear();
+  put('leads/scoped', card()); own('scoped'); own('scoped2'); put(`companies/${OTHER}/carrierScopes/scoped`, { lines: [] });
+  put(`companies/${NBD}`, { ownerId: NBD });
+  await remove('scoped');
+  ok('the insurer\'s first scope, its revision and the order prices go with the customer', left('scoped2') === 3 && !get(`companies/${NBD}/carrierScopes/scoped`) && !get(`companies/${NBD}/carrierScopes/scoped/revisions/r1`) && !get(`companies/${NBD}/orderPrices/scoped_j1`), [...store.keys()]);
+  ok('another company\'s record at the same id, and the company itself, stay', !!get(`companies/${OTHER}/carrierScopes/scoped`) && !!get(`companies/${NBD}`));
+  store.clear();
+  put('leads/solo', card({ companyId: undefined })); own('solo');
+  await remove('solo');
+  ok('a card with no company on it: the owner\'s own company is used', left('solo') === 0);
+  store.clear();
+  put('leads/dup', card({ mergedInto: 'kept', deleted: true })); put('leads/kept', card()); own('dup');
+  put('customer_merges/m', { companyId: NBD, keepId: 'kept', dupId: 'dup' });
+  await remove('dup');
+  ok('a duplicate merged into a living customer keeps them', left('dup') === 3);
+  await remove('kept');
+  ok('and they go once that customer is deleted too', !get(`companies/${NBD}/carrierScopes/dup`) && !get(`companies/${NBD}/carrierScopes/dup/revisions/r1`), [...store.keys()]);
+  store.clear();
+  put('leads/back', card()); own('back');
+  { const lead = get('leads/back'); await onLeadDeleted({ params: { leadId: 'back' }, time: DELETED_AT, data: { data: () => lead, updateTime: ts(OLD) } }); }
+  ok('a card that came back keeps its first scope', !!get(`companies/${NBD}/carrierScopes/back`));
 
   console.log('D. guards');
   store.clear();

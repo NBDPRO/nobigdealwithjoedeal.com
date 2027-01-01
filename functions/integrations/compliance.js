@@ -71,6 +71,7 @@ const {
   OWNER_KEYED_DOCS,
   ERASE_ONLY_DOCS,
   COMPANY_KEYED_TREES,
+  COMPANY_OWN_RECORDS,
   COMPANY_KEYED_STORAGE_PREFIXES,
   NESTED_LEADS_PATH,
 } = require('./user-owned');
@@ -931,6 +932,11 @@ exports.confirmAccountErasure = onRequest(
       for (const tree of COMPANY_KEYED_TREES) {
         try { await db.recursiveDelete(db.doc(tree + '/' + scope.companyId)); }
         catch (e) { fail('recursiveDelete', tree, e); }
+      }
+      for (const name of COMPANY_OWN_RECORDS) {
+        const at = 'companies/' + scope.companyId + '/' + name;
+        try { await db.recursiveDelete(name.includes('/') ? db.doc(at) : db.collection(at)); }
+        catch (e) { fail('recursiveDelete', name, e); }
       }
       for (const prefix of COMPANY_KEYED_STORAGE_PREFIXES) {
         try { await getStorage().bucket().deleteFiles({ prefix: prefix + '/' + scope.companyId + '/', force: true }); }

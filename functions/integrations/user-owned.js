@@ -321,6 +321,15 @@ const ERASE_ONLY_DOCS = ['signer_stamps'];
 // owner erases their own account; a team member's erasure leaves them alone.
 // `priceBook` is the supplier price ledger (2026-11-17) and the legacy price book doc.
 const COMPANY_KEYED_TREES = ['priceBook'];
+// The same rule inside the company's own doc: `companies/{companyId}/<name>`, a collection or one doc of `settings`.
+// Erasure names each one, because the company doc and the rest of it (roster, text-consent proofs) are not erased here.
+const COMPANY_OWN_RECORDS = [
+  'joeDocuments',              // what Ask Joe searches (ask-joe-docs.js)
+  'carrierScopes',             // an insurer's first scope, by customer (carrier-compare.js)
+  'orderPrices', 'billChecks', 'rebates', 'settings/productNicknames', // supplier bills (supplier-bills.js)
+  'materialKits',              // saved order kits (material-orders.js)
+  'reportViews',               // saved report views (report-views.js)
+];
 // The Storage side of the same rule: `<prefix>/{companyId}/…`, erased with the tree.
 // `product-photos` is the supplier price ledger's product and item photos (2026-11-18).
 // `price-docs` is the supplier documents read by priceDocRead (2026-11-18): the originals.
@@ -345,6 +354,7 @@ module.exports = {
   OWNER_KEYED_DOCS,
   ERASE_ONLY_DOCS,
   COMPANY_KEYED_TREES,
+  COMPANY_OWN_RECORDS,
   COMPANY_KEYED_STORAGE_PREFIXES,
   NESTED_LEADS_PATH,
 };
