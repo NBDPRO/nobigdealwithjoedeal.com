@@ -81,10 +81,11 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   ok('a sub with no W-9 on file still gets one: nothing is blocked', W['companies/' + CO + '/subs/s1'].w9Status === 'none');
   const why = (p) => p.then(() => 'ok', (e) => e.message), PRIVATE = 'The job sheet has private details in it. Take them out first.';
   Object.assign(W['leads/lead-1'], { email: 'pat@example.com', altPhone: '+1 (513) 555-0188' });
-  const typed = ['Pay $500', 'crew pay 850 dollars', 'margin 20%', '20% margin', 'cost USD 300', 'Cost: 1,200', 'pay the crew 850', 'pago 300', 'call 513-555-0199', 'call 5135550199', '555.0188', 'write PAT@example.com'];
+  const typed = ['Pay $500', 'crew pay 850 dollars', 'margin 20%', '20% margin', 'cost USD 300', 'Cost: 1,200', 'pay the crew 850', 'pago 300', 'call 513-555-0199', 'call 5135550199', '555.0188', 'write PAT@example.com',
+    'Gate code 4821', 'Gate: 4821#', 'door code is #77-31', 'Lockbox on the rail, combo 0-4-2', 'garage keypad 1234*', 'Alarm code: 90210', 'Código del portón 4821', 'gate\ncode: 4821'];
   const got = []; for (const t of typed) got.push(await why(call({ action: 'create', sheet: SHEET + '\n' + t })));
-  ok('money in any form, and the customer\'s own phone or email, are refused', got.every((m) => m === PRIVATE), typed.filter((t, i) => got[i] !== PRIVATE));
-  const work = ['Leave a margin of 2 in at the eave', '20 SQ Timberline', 'Pay attention to 2 skylights', 'Gate code 4471', 'Supplier 513-555-0123', 'Start 8 AM, 3 days', '18 ft drip edge'];
+  ok('money in any form, a gate, door or lockbox code, and the customer\'s own phone or email, are refused', got.every((m) => m === PRIVATE), typed.filter((t, i) => got[i] !== PRIVATE));
+  const work = ['Leave a margin of 2 in at the eave', '20 SQ Timberline', 'Pay attention to 2 skylights', 'Gate on the left side, 4 ft wide', 'Gate code: ask the office', '2 garage doors, 16 ft', 'Door 3 flashing, 10 ft', 'Keypad by the garage', 'Build to code, 6 nails a shingle', 'Color code 4471', 'Ice and water per code R905', 'Supplier 513-555-0123', 'Start 8 AM, 3 days', '18 ft drip edge'];
   ok('ordinary work lines, and a supplier\'s phone, are not', work.every((t) => L.cleanSheet(SHEET + '\n' + t, W['leads/lead-1']).ok), work.filter((t) => !L.cleanSheet(SHEET + '\n' + t, W['leads/lead-1']).ok));
   ok('an empty sheet is refused', await code(call({ action: 'create', sheet: ' ' })) === 'invalid-argument');
   ok('a sub who is not on this company\'s roster is refused', await code(call({ action: 'create', subId: 'nope' })) === 'failed-precondition');
@@ -134,6 +135,14 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   papers({ glExpiry: day(-3), insuranceExpiry: day(300) });
   ok('a current certificate typed on the roster opens it again', !!(await call({ action: 'create' })).token);
   world(); const T5 = (await call({ action: 'create' })).token;
+
+  section('Another sub while a second job is on the card');
+  W['leads/lead-1/jobs/j1'] = { stage: 'crew_scheduled', stageRole: 'job' }; W['leads/lead-1/jobs/j2'] = { stage: 'crew_scheduled', stageRole: 'job' };
+  Object.assign(W['leads/lead-1'], { activeJobId: 'j2' });
+  ok('the second job opened, same sub: the first job\'s link still works', (await post({ action: 'open', token: T5 })).statusCode === 200);
+  W['leads/lead-1'].subId = 's2';
+  ok('another sub put on since: it stops, whichever job is on the card', (await post({ action: 'open', token: T5 })).body.code === 'ended');
+  Object.assign(W['leads/lead-1'], { activeJobId: 'j1', subId: 's1' });
 
   section('Who may');
   ok('signed out, a viewer, a teammate who is not an admin, another company', await code(call({ action: 'create' }, null)) === 'unauthenticated'
@@ -213,7 +222,9 @@ const linkOf = (t) => W['sub_signoff_links/' + L.sha256(t)];
   ok('the line names what is missing, asked for or ending soon; ended insurance has its own', O.paperLine(chips) === 'Sub paperwork to sort out. W-9: Requested, not back yet. Workers\' comp: Ends Jan 10, 2027. License: Expired Dec 1, 2026. Check with your insurance agent before they work.');
   h = O.bodyHtml(Object.assign({}, base, { lapsed: true, link: { state: 'on', expiresAt: at }, sheet: SHEET }));
   ok('ended insurance: the rule in words, no button to make a link', /Sub insurance has ended\. This sub can&#39;t work until a current certificate is on file\./.test(h) && !/data-sso-act="make"/.test(h) && /data-sso-act="off"/.test(h));
-  ok('...and nothing ever says the sub can be used', !/can still use/i.test(h + read('docs/pro/js/sub-signoff.js')));
+  h = O.bodyHtml(Object.assign({}, base, { lapsed: true, link: { state: 'on', expiresAt: at }, url: 'https://x.test/pro/job-sheet#T' }));
+  ok('...it says the link is stopped, never that it is on, and there is nothing to copy', /This link is stopped while the sub&#39;s insurance has ended\./.test(h) && !/A link is on until|data-sso-act="copy"|job-sheet#T/.test(h));
+  ok('nothing ever says the sub can be used', !/can still use/i.test(h + read('docs/pro/js/sub-signoff.js')));
   h = O.bodyHtml(Object.assign({}, base, { sheet: 'JOB SHEET <b>', access: true }));
   ok('the saved sheet, and the access note warning, come before the button', h.indexOf('JOB SHEET &lt;b&gt;') > 0 && h.indexOf('JOB SHEET') < h.indexOf('data-sso-act="make"') && /includes the saved access notes/.test(h) && h.indexOf('saved access notes') < h.indexOf('data-sso-act="make"'));
   ok('no promise that prices are out: it says what typed notes can hold', !/no prices/.test(h) && /can still include money amounts, homeowner contact details or gate codes/.test(h));

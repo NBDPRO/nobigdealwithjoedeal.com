@@ -30,6 +30,8 @@
   const OTHER_JOB = 'This job sheet is for the job on the customer\'s card. Open that job to make a link.';
   const NO_ORDERS = 'The material orders did not load, so this job sheet may be missing materials. Reload the page before you make a link.';
 
+  const STOPPED = 'This link is stopped while the sub\'s insurance has ended.';
+
   /** The panel's inside. s: { sub, loading, busy, link, signed, url, days, papers, sheet, access, otherJob, noOrders, lapsed } */
   function bodyHtml(s) {
     if (!s.sub) return '<div class="pr-muted">Pick a sub for this job first.</div>';
@@ -41,7 +43,9 @@
         + (s.otherJob || s.signed.changed === false ? '' : '<div class="pr-warn">' + (s.signed.changed ? 'The job sheet has changed since then. Make a new link if they need to read it again.'
           : 'Today’s job sheet could not be compared with the one they read. Check both before they start.') + '</div>');
     }
-    if (s.url) {
+    if (s.lapsed && on) {
+      h += '<div class="pr-muted">' + esc(STOPPED) + '</div>';
+    } else if (s.url && !s.lapsed) {
       h += '<div class="pr-edit"><label class="pr-field pr-field-wide">The link<input type="text" id="ssoUrl" readonly value="' + esc(s.url) + '"></label>'
         + '<button type="button" class="btn btn-orange pr-save" data-sso-act="copy">Copy link</button>'
         + '<div class="pr-muted">Copy it now and send it to the sub yourself. The app does not send it, and cannot show it again after you leave this page.</div></div>';

@@ -46,6 +46,17 @@ const MONEY = [
   new RegExp('\\b' + PAY + '\\b[\\s:=~-]*(?:(?:is|at|of|to|the|for|them|crew|sub|about|rate|total|es|de)\\b[\\s:=~-]*){0,3}\\d[\\d,.]*' + NOT_LENGTH, 'i'),
   new RegExp('\\d\\s*%?\\s*(?:margins?|mark-?up|profit|crew pay|sub pay)\\b', 'i'),
 ];
+// A gate, door, lockbox or alarm code: "Gate code 4821", "code for the garage: 77-31", "keypad 1234*", "código del portón 4821".
+// Three digits or more. A building, color or product code is work, and so is a door size on its own.
+const CODE = '(?<!\\b(?:to|per|colou?r|paint|item|product|stock|model|building)\\s{1,3})\\b(?:codes?|combo|combination|pin|passcode|c[oó]digo|clave)\\b';
+const DIGITS = '(?:\\s|[^\\w\\s])*(?:(?:is|es)\\b\\W*)?[a-z]{0,3}\\d(?:[\\s-]?\\d){2,}';
+const ENTRY = '\\b(?:gates?|doors?|garage|lock ?box|key ?box|key ?pad|alarm|entry|entrance|access|port[oó]n|puerta|garaje|candado|alarma)';
+const ENTRY_CODE = [
+  new RegExp(ENTRY + '[^.]{0,30}?' + CODE + DIGITS, 'i'),
+  new RegExp(CODE + '[^.\\d]{0,30}?' + ENTRY + DIGITS, 'i'),
+  new RegExp(CODE + DIGITS + '\\W{1,3}(?:for|to|on|opens|de|del|para)\\b[^.]{0,12}?' + ENTRY, 'i'),
+  new RegExp('\\b(?:gate|lock ?box|key ?box|key ?pad|port[oó]n|candado)\\W{0,3}\\d[\\d-]{2,}(?!\\s*(?:"|\'|in\\b|inch|ft\\b|feet|sq\\b|sf\\b|lf\\b|lbs?\\b))', 'i'),
+];
 /** The customer's own phone numbers and emails, from every such field on their record. */
 function contactsOf(lead) {
   const phones = [], emails = [];
@@ -56,10 +67,10 @@ function contactsOf(lead) {
   }));
   return { phones, emails };
 }
-/** true = the sheet carries money, or the customer's phone or email. Typed scope and access notes can hold either. */
+/** true = the sheet carries money, a gate or door code, or the customer's phone or email. Typed scope and access notes can hold either. */
 function hasPrivate(sheet, lead) {
   const c = contactsOf(lead), low = sheet.toLowerCase();
-  return MONEY.some((re) => re.test(sheet)) || c.emails.some((e) => low.includes(e))
+  return MONEY.concat(ENTRY_CODE).some((re) => re.test(sheet)) || c.emails.some((e) => low.includes(e))
     || c.phones.some((d) => new RegExp('(^|\\D)(?:1?\\d{3})?[\\s().-]*' + d.split('').join('[\\s().-]*') + '(?!\\d)').test(sheet));
 }
 
@@ -116,7 +127,9 @@ function linkRefusal(link, nowMs) {
 /** The link against the customer and job it names, as they are now. null = still good. */
 function jobRefusal(link, lead, job) {
   if (leadIsGone(lead) || !lead.userId || tenantOf(lead) !== link.companyId) return REFUSE.ended;
-  if (link.jobId === currentJob(lead) && lead.subId !== link.subId) return REFUSE.ended;   // another sub is on the job now
+  // Another sub is on the customer now. A job's own record does not say who its sub is, so this ends the link whichever job
+  // is on the card: opening a second job must not bring back a link whose sub was taken off.
+  if (lead.subId !== link.subId) return REFUSE.ended;
   return jobClosed(jobRecord(lead, link.jobId, job)) ? REFUSE.ended : null;
 }
 
