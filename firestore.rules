@@ -5602,6 +5602,11 @@ service cloud.firestore {
     match /doc_sign_tokens/{token} {
       allow read, write: if false;
     }
+    // Several papers behind one link (functions/sign-packet.js, 2026-12-29): the id is the bearer token, and the row names
+    // each paper's own token. Same lockdown.
+    match /sign_packets/{token} {
+      allow read, write: if false;
+    }
 
     // ── E-SIGN ENVELOPES ───────────────────────────────
     // PDF-native signing: a rep uploads any PDF, places typed fields on it,

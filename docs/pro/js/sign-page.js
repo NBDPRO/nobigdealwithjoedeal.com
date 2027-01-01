@@ -36,6 +36,10 @@
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
   var token = new URLSearchParams(location.search).get('token') || '';
+  // A link to several papers (2026-12-29): sign-packet-page.js lists them and opens one at a time through load() below,
+  // each with its own token. null on an ordinary link, where nothing here differs.
+  var packet = new URLSearchParams(location.search).get('packet') || '';
+  var packetPage = null;
 
   var frame = document.getElementById('spFrame');
   var foot = document.getElementById('spFoot');
@@ -220,6 +224,12 @@
     try { r = await post('submitSignature', consentNeeded ? { token: token, signedHtml: stripPhoneLayout(fin.html), consent: true } : { token: token, signedHtml: stripPhoneLayout(fin.html) }); }
     catch (e) { submitBtn.disabled = false; submitBtn.textContent = orig; _spNotify('Connection problem — please try again.', 'error'); return; }
 
+    if (packetPage && ((r.ok && r.data.ok) || r.status === 409 || r.status === 410)) {
+      submitBtn.disabled = false; submitBtn.textContent = orig;
+      foot.style.display = 'none';
+      packetPage.after(r);
+      return;
+    }
     if (r.ok && r.data.ok && r.data.saved === false) {
       // The server took the signature but could not store the signed copy
       // (2026-11-14): the rep has been told. Don't promise a stored record.
@@ -254,6 +264,20 @@
 
   submitBtn.addEventListener('click', submit);
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
-  else load();
+  function startPacket() {
+    var s = document.createElement('script');
+    s.src = 'js/sign-packet-page.js?v=1';
+    s.onerror = function () { msg('📡', 'Connection problem', 'Could not reach the server. Check your connection and reload.'); };
+    s.onload = function () {
+      packetPage = window.NBDSignPacketPage.start({
+        packet: packet, post: post, msg: msg, closedMsg: closedMsg, bar: docName,
+        hide: function () { frame.style.display = 'none'; foot.style.display = 'none'; },
+        open: function (paperToken) { token = paperToken; consentNeeded = false; msg('<span class="spin"></span>', 'Loading your document…', 'One moment while we get everything ready to sign.'); return load(); },
+      });
+    };
+    document.head.appendChild(s);
+  }
+  var start = packet && !token ? startPacket : load;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();

@@ -367,6 +367,8 @@ const CASES = [
   { fn: 'savePdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', fields: [] } },
   { fn: 'fillPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', leadId: 'lead-1' } },
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
+  // 2026-12-29: several papers behind one signing link.
+  { fn: 'createSignPacket', file: 'sign-packet.js', kind: 'call', data: { leadId: 'lead-1', papers: [{ docId: 'doc-1' }, { docId: 'doc-2' }] } },
   { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
   // 2026-12-30: a person's own saved signature. A viewer signs nothing, so has none.
@@ -519,7 +521,7 @@ const VERDICTS = {
   crewLogins: 'role-gated', crewPortal: 'self', crewPhotoAdd: 'self',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
-  cancelSignRequest: 'refused', countersignDocument: 'refused', signerStamp: 'refused',
+  cancelSignRequest: 'refused', countersignDocument: 'refused', createSignPacket: 'refused', signerStamp: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',
@@ -686,7 +688,7 @@ const VERDICTS = {
   getCalendarFeed: 'public', getDealRoom: 'public', getEsignEnvelope: 'public', getEstimateForView: 'public',
   getGoogleReviews: 'public', getHomeownerPortalView: 'public', getPortalDocumentHtml: 'public',
   getPortalMessages: 'public', getPublicSiteConfig: 'public', getSharedReport: 'public',
-  getSignDocument: 'public', getSubscriptionStatus: 'read', incomingSMS: 'public',
+  getSignDocument: 'public', getSignPacket: 'public', getSubscriptionStatus: 'read', incomingSMS: 'public',
   invoiceWebhook: 'public', measurementWebhook: 'public', publicFunnelAI: 'public',
   publicRoofMeasure: 'public', publicVisualizerAI: 'public', recordCustomerEvent: 'public',
   reportWarrantyClaim: 'public', requestCallback: 'public', resendWebhook: 'public',

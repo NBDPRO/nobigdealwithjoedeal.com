@@ -124,6 +124,7 @@
     try {
       var r = await callFn('cancelSignRequest', { leadId: window._customerId, docId: docId });
       if (typeof showToast === 'function') showToast(r.signed ? 'This signing link can no longer be turned off because the customer has already signed.' : 'Signing link turned off', r.signed ? 'info' : 'success');
+      if (r.packetPapers && typeof showToast === 'function') showToast('The other unsigned papers in the same link were turned off too', 'info');
     } catch (err) {
       btn.disabled = false;
       if (typeof showToast === 'function') showToast('The link is still on: ' + ((err && err.message) || 'check your signal and try again'), 'error');

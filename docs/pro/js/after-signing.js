@@ -50,17 +50,20 @@
       box.appendChild(a);
     }
 
-    var view = node('button', 'as-btn', 'See what you signed');
-    view.type = 'button';
-    box.appendChild(view);
-    var bar = node('div', 'as-bar');
-    bar.hidden = true;
-    var back = node('button', 'as-btn', 'Back');
-    back.type = 'button';
-    bar.appendChild(back);
-    document.body.appendChild(bar);
-    view.addEventListener('click', function () { o.onView(); bar.hidden = false; back.focus(); });
-    back.addEventListener('click', function () { bar.hidden = true; o.onBack(); view.focus(); });
+    // After several papers (sign-packet-page.js) no single one is "what you signed": no onView, no button.
+    if (o.onView) {
+      var view = node('button', 'as-btn', 'See what you signed');
+      view.type = 'button';
+      box.appendChild(view);
+      var bar = node('div', 'as-bar');
+      bar.hidden = true;
+      var back = node('button', 'as-btn', 'Back');
+      back.type = 'button';
+      bar.appendChild(back);
+      document.body.appendChild(bar);
+      view.addEventListener('click', function () { o.onView(); bar.hidden = false; back.focus(); });
+      back.addEventListener('click', function () { bar.hidden = true; o.onBack(); view.focus(); });
+    }
 
     o.panel.classList.add('as-on');
     o.card.appendChild(box);

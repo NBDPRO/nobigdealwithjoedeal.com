@@ -968,6 +968,12 @@
     normalize: normalize
   };
 
+  // Several papers in one signing link (sign-packet.js): fetched only with the contractPacket flag on (default off).
+  function loadPacket() {
+    if (window.NBDFlags && window.NBDFlags.enabled('contractPacket') && window.ScriptLoader && document.getElementById('generatedDocsFold')) window.ScriptLoader.load('js/sign-packet.js?v=1');
+  }
+  if (window.addEventListener) { window.addEventListener('nbd:flags-loaded', loadPacket); loadPacket(); }
+
   // The bootstrap calls window.loadDocuments(id) from loadCustomerData once
   // the lead is resolved. That is the ONLY entry point — no DOMContentLoaded
   // timer, so there is nothing to race.

@@ -30,7 +30,7 @@
   if (!root || !root.document) return;
 
   var NOTE = 'Anyone with this link can sign: only show it to the homeowner.';
-  var TAIL = ' Use Email or Copy link instead.';
+  var TAIL_EMAIL = ' Use Email or Copy link instead.';
   var COULD_NOT_CHECK = 'Couldn’t check whether this customer can be texted — nothing was sent.';
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   var SOURCE = 'sign_link'; // not a reply label: the declined-consent rule applies in full (functions/sms-consent-declined.js)
@@ -119,6 +119,8 @@
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
 
+    // email:false = several papers in one link (sign-packet.js): the server emails no such link, so the button is not offered.
+    var noEmail = o.email === false, TAIL = noEmail ? ' Use Copy link instead.' : TAIL_EMAIL;
     var hasPhone = !!digits(o.phone);
     // A <button>, never an <a href="sms:">: with a real href, long-press / middle-click / "Open" reach Messages without the
     // "ok to text?" check (security review 2026-11-18, item 2). The sms: URL is built and opened only after the check says yes.
@@ -128,7 +130,7 @@
     var emailBtn = act('button', 'email', 'Email it');
     var newBtn = act('button', 'new', 'Make a new link');
     var actions = mk('div', 'slp-actions');
-    [textBtn, copyBtn, emailBtn, newBtn].forEach(function (b) { actions.appendChild(b); });
+    (noEmail ? [textBtn, copyBtn, newBtn] : [textBtn, copyBtn, emailBtn, newBtn]).forEach(function (b) { actions.appendChild(b); });
     if (typeof o.askLastDay === 'function') actions.appendChild(act('button', 'last-day', 'Change last day'));
 
     var emailRow = mk('div', 'slp-row');
@@ -177,7 +179,7 @@
         try { qr.textContent = ''; qr.innerHTML = Q.svg(link, { label: 'QR code for the signing link' }); return; } catch (_) { /* too long for the encoder: fall through */ }
       }
       qr.innerHTML = '';
-      qr.textContent = 'The QR code is not available. Use Text link, Copy link or Email it.';
+      qr.textContent = 'The QR code is not available. Use Text link' + (noEmail ? ' or Copy link.' : ', Copy link or Email it.');
     }
     function setLink(next, endsAt) {
       link = String(next || '');
