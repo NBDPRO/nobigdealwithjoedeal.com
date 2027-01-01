@@ -518,6 +518,8 @@
     if (canWrite() && window.NBDFlags?.enabled('subSignoff')) window.ScriptLoader.load('/pro/js/sub-signoff.js?v=1').then(() => window.NBDSubSignoff.render(), () => {});
     // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
     if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
+    // The dated daily log for this job, typed or spoken (flag dailyLog).
+    if (window.NBDFlags?.enabled('dailyLog')) window.ScriptLoader.load('/pro/js/daily-log.js?v=1').then(() => window.NBDDailyLog.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
