@@ -395,6 +395,7 @@
       }
       var key = (code + ' ' + name).toUpperCase().replace(/-/g, ' '), m = MAKERS.find(function (x) { return x[0].test(key); });
       if (/TAMKO.*HAIL/.test(key)) r.hail = true;
+      if (/^RFG\s*240-ARCH\b/.test(code)) r.notGaf = true;   // the contractor's choice: no maker named, so no GAF system warranty
       on.push({ maker: m ? m[1] : null, name: name });
     });
     on.forEach(function (s) {
@@ -412,7 +413,7 @@
   // lines that name no roof at all (one "Roofing system" line) stay as before.
   function gafSystemPlusFits(lineItems) {
     var r = roofOf(lineItems);
-    return !!r.gaf || !(r.other || (r.sh && r.sh.maker));
+    return !!r.gaf || !(r.other || r.notGaf || (r.sh && r.sh.maker));
   }
   // NBD's tier sentence / short line without its System Plus part. Another
   // company's own words are never touched.
@@ -434,7 +435,8 @@
   }
 
   // The manufacturer line's terms (no "Manufacturer warranty:" prefix).
-  // opts: { tier, lineItems, extendedWarranty, isNbd, label, listed }
+  // opts: { tier, lineItems, extendedWarranty, isNbd, label, listed, estimate }
+  // estimate: a proposal or an options page, where NBD's Economy names no shingle maker (Joe, 2026-12-29).
   // listed: a certificate for a finished job, which names HailGuard only when
   // the estimate lists it (elsewhere NBD's Beyond is HailGuard by rule).
   function manufacturerWarranty(opts) {
@@ -450,7 +452,7 @@
     var base = '';
     if (tier === 'economy') {
       base = (!sh && roof.other) ? 'the manufacturer’s standard limited warranty on the installed materials; no system warranty'
-        : (maker || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
+        : ((!(nbd && opts.estimate) && maker) || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
     } else if (roof.hail || (tier === 'beyond' && nbd && !opts.listed && !sh && !roof.other)) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';

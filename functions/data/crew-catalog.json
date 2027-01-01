@@ -126,6 +126,7 @@
   "PRM RES-KY": ["permits","","KRC R105"],
   "PRM RES-OH": ["permits","RCO R105",""],
   "RFG 15F": ["underlayment","RCO R905.1.1","KRC R905.1.1"],
+  "RFG 240-ARCH": ["shingles-arch","RCO R905.2","KRC R905.2"],
   "RFG 240-ATL": ["shingles-arch","RCO R905.2","KRC R905.2"],
   "RFG 240-CT-LM": ["shingles-arch","RCO R905.2","KRC R905.2"],
   "RFG 240-CT-LMP": ["shingles-arch","RCO R905.2","KRC R905.2"],

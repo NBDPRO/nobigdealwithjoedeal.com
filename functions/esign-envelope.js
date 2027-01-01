@@ -728,6 +728,10 @@ exports.sendEstimateEnvelope = onCall(
     const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: est.userId, estimateId, separateWork: d.separateWork, by: uid });
     if (overlap) throw new HttpsError('failed-precondition', overlap, { overlap: true });
 
+    // NBD's Economy contract waits on its wording, sent or signed in person. Another company's is its own.
+    const ecoHold = require('./doc-evidence').isNbdTenant(lead.companyId || lead.userId) && require('./customer-estimate-rows').economyPaperHold(est);
+    if (ecoHold) throw new HttpsError('failed-precondition', ecoHold);
+
     let signers;
     try {
       const raw = Array.isArray(d.signers) && d.signers.length

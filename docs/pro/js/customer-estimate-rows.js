@@ -768,6 +768,28 @@
     return typeof window !== 'undefined' && window.NBDTenantRules?.isPlatformTenant() === false;
   }
 
+  // NBD's Economy contracts and certificates wait on their wording (Joe, 2026-12-30): none is made for a quote on the
+  // contractor's choice of shingle, or on no shingle maker at all. The estimate itself still goes out. A quote that
+  // names its maker, a repair and another company's papers are untouched. → the reason, or ''.
+  const ECONOMY_HOLD_TEXT = 'Economy contracts and certificates are on hold until their wording is approved. The estimate can still go out.';
+  // Only a catalog code names the maker. Words don't: "protect the house for the duration" read as Owens Corning,
+  // "remove existing GAF shingles" as GAF (Lincoln, 2026-12-31).
+  const MAKER_SHINGLE = /^RFG (240|ARM|CAM2|GS|SL|BK|PRES|GM)-(GAF|TAMKO|OC|CT|ATL|MAL|IKO)\b/;
+  const ANY_SHINGLE = /^RFG\s*(240|ARM|3T|CAM|GS\b|SL\b|BK\b|PRES|GM\b)/;
+  const ROOF_LINE = /^(RFG|LAB|DSP|PRM|EMR|EQP|CUP|SPC|WAR) \S/;   // these speak of shingles and roofs as a matter of course
+  const TRADE_LINE = /^(GTR|FSC|SFT|MAT|INT|LND|JT) \S|^SVC MEASURE-RPT$/;   // these don't: a roof written into one is a roof
+  function economyPaperHold(est) {
+    if (!est || isOtherCompany()) return '';
+    const lines = [].concat(est.rows || [], est.lineItems || []).filter(Boolean).map((l) => [String(l.code || '').trim().toUpperCase(), [l.desc, l.name, l.description].join(' ')]);
+    if (lines.some(([code, words]) => code === 'RFG 240-ARCH' || /shingles selected by the contractor/i.test(words))) return ECONOMY_HOLD_TEXT;
+    // A Quick Quote made from a template keeps its package on its paper.
+    // A gutter, siding or metal job from a template saves no package, so it is never held.
+    if (!/^\s*economy\b/i.test(est.tier || est.selectedTier || est.tierName || est.quickQuote?.paper?.tier || '') || estimateWarranty(est)?.kind === 'repair') return '';
+    // Economy goes out with every shingle named by its maker's code: no unnamed shingle, no line somebody typed.
+    return lines.some(([code]) => MAKER_SHINGLE.test(code)) && lines.every(([code, words]) => MAKER_SHINGLE.test(code)
+      || (!ANY_SHINGLE.test(code) && (ROOF_LINE.test(code) || (TRADE_LINE.test(code) && !/shingle|\bre-?roof|\broof\b/i.test(words))))) ? '' : ECONOMY_HOLD_TEXT;
+  }
+
   function joinNames(names) {
     if (names.length <= 1) return names[0] || '';
     return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -1147,6 +1169,7 @@
     JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
+    economyPaperHold,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,
     WARRANTY_PACKAGES: WARRANTY_PACKAGES,
     warrantyPackageOf: warrantyPackageOf,

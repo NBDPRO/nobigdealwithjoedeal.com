@@ -55,11 +55,14 @@ cost real time. ("Jo" in older notes is Joe.)
   job templates, the estimate builder and the estimate PDFs read it. Never keep a second lineup.
   | Package | GAF | TAMKO |
   |---|---|---|
-  | Economy | no line named: "Economy shingles, three colors to pick from" | same |
+  | Economy | no line named: "Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer" | same |
   | Standard | Timberline NS | TAMKO Heritage |
   | Preferred | Timberline HDZ | Titan XT (Class 3) |
   | Elite | Timberline UHDZ (**Class 4**, Joe's GAF Class 4 offer) | StormFighter FLEX (Class 4) |
   | Beyond | TAMKO HailGuard only (Class 4) | TAMKO HailGuard only |
+
+  Inside NBD Pro, Economy's shingle is the contractor's choice of architectural shingle, not TAMKO and
+  never a 3-tab (Joe, 2026-12-30): code `RFG 240-ARCH`, priced as TAMKO Heritage was.
 
   GAF is NS, HDZ and UHDZ only. HD, UHD, Armorshield, CS and Camelot II are not sold: their
   codes stay readable for saved estimates and never return to a picker, a template or a quote.

@@ -4016,6 +4016,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const est = (_spApi && typeof _spApi.hasUnsignedChanges === 'function' && _spApi.hasUnsignedChanges(_savedEst))
     ? _spApi.signedView(_savedEst) : _savedEst;
 
+  // NBD's Economy certificate waits on its wording.
+  const _ecoHold = window.NBDCustomerEstimateRows?.economyPaperHold?.(est);
+  if (_ecoHold) { if (typeof showToast === 'function') showToast(_ecoHold, 'error'); return; }
+
   // Job-type warranty (2026-09-25). A Job Template estimate's workmanship
   // warranty comes from its job type, not a roofing tier: this certificate
   // said "Lifetime Workmanship" on gutter and repair jobs. null for every

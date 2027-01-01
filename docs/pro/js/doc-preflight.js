@@ -3421,6 +3421,12 @@
       return;
     }
 
+    // NBD's Economy contract and certificate wait on their wording: say so now, not after the form is filled in.
+    var ecoHold = (type === 'contract' || type === 'warranty_certificate') && _rowsApi && typeof _rowsApi.economyPaperHold === 'function'
+      ? _rowsApi.economyPaperHold(_warrantyEst) : '';
+    if (ecoHold) { toast(ecoHold, 'error'); return; }
+    state.warrantyEst = _warrantyEst;
+
     var ctx = { lead: lead, estimate: estimate, photos: photos, overrides: overrides, jobWarranty: jobWarranty, depositDropped: [] };
     var schema = schemaFor(type);
     var values = {};
@@ -3813,6 +3819,13 @@
     // pipeline card), mergedData carried none of them, so "Save to Customer"
     // filed nothing and the invoice was gone after a reload.
     if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
+
+    // The generator holds Economy contracts back. The saved estimate answers it: picking another package here lifts nothing, picking Economy adds the hold.
+    var _ecoApi = window.NBDCustomerEstimateRows;
+    if (state.warrantyEst && _ecoApi && typeof _ecoApi.economyPaperHold === 'function') {
+      mergedData._economyHold = _ecoApi.economyPaperHold(state.warrantyEst)
+        || (mergedData.warrantyTier === 'economy' ? _ecoApi.economyPaperHold(Object.assign({}, state.warrantyEst, { tier: 'economy' })) : '');
+    }
 
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {

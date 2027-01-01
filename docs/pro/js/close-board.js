@@ -166,7 +166,7 @@
     // NBD's words (Joe, 2026-12-22); another company keeps its own.
     get economy() {
       const tr = window.NBDTenantRules;
-      return (tr && tr.isPlatformTenant() ? 'Economy shingles, three colors to pick from' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
+      return (tr && tr.isPlatformTenant() ? 'Architectural shingles selected by the contractor; up to 3 colors to pick from, depending on the manufacturer' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
     },
     good:   'Standard shingle line. Scope exactly as written in your estimate.',
     better: 'Upgraded shingle line. Scope exactly as written in your estimate.',
@@ -1730,6 +1730,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       // The server says when the add-ons could not go on this link.
       const blocked = res && res.data && res.data.choices && res.data.choices.blocked;
       if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
+      if (acceptUrl && res.data.economyHold && window.showToast) window.showToast('The customer can read the Economy package on this page but can’t sign for it until its contract wording is approved.', 'warning');
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
         deal.linkedAddOns = addOnsOnLink(deal, acceptUrl, res.data.choices);

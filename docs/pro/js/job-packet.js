@@ -108,6 +108,8 @@
     if (t.none) return { off: t.noWarranty ? 'This estimate carries no workmanship warranty, so there’s none to put in.' : 'The estimate doesn’t name a package, so its warranty can’t be read. It’s left out.' };
     var f = facts.jobId && job && lead.activeJobId && facts.jobId !== lead.activeJobId ? {} : filedCert(lead.warranty, t);
     if (f.mismatch) return { off: 'The certificate on file and the estimate name different packages, so the warranty is left out. File a new certificate first.' };
+    // A certificate already on file still goes in; a new Economy one waits on its wording.
+    if (t.hold && !f.same) return { off: t.hold };
     return { terms: t, certNumber: f.same ? f.certNumber : '', installDate: f.installDate || installDay(lead, job), work: f.work || t.work, filed: f };
   }
 

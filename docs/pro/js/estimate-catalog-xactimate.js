@@ -130,6 +130,16 @@
       reason:'ENERGY STAR rated cool roof, which reduces cooling loads.',
       tags:['shingle','gaf','cool','energy-star'] });
 
+  // NBD's Economy shingle (Joe, 2026-12-30): the contractor's choice of architectural shingle, not TAMKO, never
+  // a 3-tab. The name can reach a customer, so it names no maker. orderName is what the crew sheet and the
+  // material order say, so nobody orders before the line is picked. No figure of its own: costLike.
+  A({ code:'RFG 240-ARCH', name:'Architectural Shingles (Contractor\'s Choice)', sub:'shingles-arch', cat:'roofing', unit:'SQ', costLike:'RFG 240-TAMKO-HERITAGE',
+      orderName:'Architectural shingles, line not picked yet (not TAMKO, no 3-tab)',
+      desc:'Architectural laminate shingle, the contractor\'s choice of line.', tier:'good',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Laminated asphalt shingles, the primary roof covering.',
+      tags:['shingle','economy','architectural','laminated'] });
+
   // ── TAMKO impact-resistant lines (Titan XT / StormFighter FLEX / HailGuard) ──  PRICING TODO: mat/lab MIRRORED from the closest
   // GAF catalog line as a placeholder (Heritage←HD, Titan←HDZ, SFFlex/HailGuard
   // ←Armorshield, accessories←their GAF analog). Edit when real TAMKO sell

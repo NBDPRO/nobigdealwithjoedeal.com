@@ -618,7 +618,7 @@
     // A second roof template joins the maker already picked; the first opens
     // on its own shingle's maker, with that maker's parts.
     if (RS.isPlatform() && takesRoofSystem(tid)) {
-      applyRoofSystem(before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
+      applyRoofSystem(before === RS.CHOICE ? state.roofBrand || 'gaf' : before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
     }
     applyVentPlan(tid);
   }
@@ -2030,7 +2030,23 @@
     add.concat(choice.brandCode || it.code).forEach(function (code) {
       if (code && !out.some(function (o) { return o.code === code; })) out.push({ code: code, label: itemLabel({ code: code }) });
     });
+    // Economy offers no TAMKO and no 3-tab. The line's current pick stays in view; economyShingleProblem stops the save.
+    if (slot === 'shingle' && state.tier === 'economy') out = out.filter(function (o) { return o.code === choice.brandCode || !RS.economyProblem(o.code); });
     return out;
+  }
+  function economyShingleProblem() {
+    var RS = roofSys(), bad = '';
+    if (state.tier !== 'economy' || !RS) return '';
+    state.selected.forEach(function (tid) {
+      var t = getTpl(tid);
+      // New roofs only, HailGuard's template included: a repair uses what is on the roof.
+      if (!t || (t.jobType !== 'replacement' && t.pricing !== 'tierRates')) return;
+      (t.items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        if (!bad && it && it.code && !(c && c.included === false)) bad = RS.economyProblem((c && c.brandCode) || it.code);
+      });
+    });
+    return bad;
   }
 
   function renderItemRow(tid, it, choice, idx) {
@@ -3841,6 +3857,8 @@
     // before the customer card asks who the estimate is for: no answer there can change it.
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
+    var ecoOff = economyShingleProblem();
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line, or another package.'); return; }
     var unpricedNow = unpricedNames(resolveCurrent());
     if (unpricedNow.length) { showCreateErr(unpricedSentence(unpricedNow)); return; }
     showCreateErr('');
@@ -4184,6 +4202,8 @@
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
     var ratesOff = ratesOffNow();
     if (ratesOff) { showCreateErr(ratesOff); return; }
+    var ecoOff = economyShingleProblem();
+    if (ecoOff) { showCreateErr(ecoOff + ' Pick another shingle on its line, or another package.'); return; }
     var upgNow = upgModel(resolveCurrent());
     if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
     var paper = state.lastPaper;
@@ -4642,6 +4662,7 @@
     // Test hook (tests/estimate-rounding-line-2026-09-28.test.js).
     _totalsAdjustmentRow: totalsAdjustmentRow,
     // tests/roof-systems-2026-12-22.test.js: the resolve the screen is showing.
+    _economyShingleProblem: economyShingleProblem,
     _resolved: resolveCurrent
   };
 

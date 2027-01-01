@@ -52,7 +52,7 @@
   }
 
   const rowsOf = (est) => { const v = CER().signedView(est); return Array.isArray(v && v.rows) ? v.rows : []; };
-  const nameOf = (r, find) => { const m = find(str(r.code)) || {}; return noMoney((!/^Economy sh/.test(str(r.desc)) && r.desc) || m.name || r.code); };
+  const nameOf = (r, find) => { const m = find(str(r.code)) || {}; return noMoney(m.orderName || (!/^(Economy sh|Architectural shingles selected by the contractor;)/.test(str(r.desc)) && r.desc) || m.name || r.code); };
 
   // The valley, pipe boot and drip edge picks as signed: [{ key, text }]. words = estimate-scope-standard.js.
   const WORDS = () => (root && root.NBDEstimateScope) || (typeof require === 'function' ? require('./estimate-scope-standard.js') : null);
@@ -148,6 +148,29 @@
     return ask ? main + ' may not carry ' + mayNotCarry(main, ask.name) + '. Type a supplier on that line: another one, or ' + main + ' again to keep it.' : '';
   }
 
+  // A signed Economy roof says only "architectural shingles" (roof-systems.js CHOICE), so the order is where the real one is picked.
+  const CHOICE = 'RFG 240-ARCH';
+  const NOT_FIELD = /ridge|\bcaps?\b|\bhip\b|starter/i;
+  const NOT_ECONOMY = /\b(heritage|titan(\s*xt)?|storm\s*fighter|hail\s*guard)\b|tamko.*(shingle|architectural)|^tamko$|\b(3|three)[\s-]?tab\b|^RFG\s*(240-TAMKO|3T)/i;
+  // Words that name no shingle, and words that show a line with no code is one.
+  const UNPICKED = /^(architectural|economy) shingles?\b|^(tbd|tba|to be (picked|determined)|shingles?|architecturals?|RFG\s*240-ARCH)\.?$|not picked/i;
+  const A_SHINGLE = /shingle|architectural|timberline|oakridge|duration|landmark|cambridge|pinnacle|vista|dynasty|nordic/i;
+  const roofSystems = () => (root && root.NBDRoofSystems) || (typeof module === 'object' && module.exports ? require('./roof-systems.js') : null);
+  const isChoice = (est) => rowsOf(est).some((r) => r && str(r.code) === CHOICE);
+  /** What stops a signed Economy roof's order from saving, in words, or ''. An older estimate names its shingle and is left alone. */
+  function economyOrderProblem(est, lines) {
+    if (!isChoice(est)) return '';
+    const RS = roofSystems();
+    let picked = false, bad = false;
+    (lines || []).forEach((x) => {
+      const n = str(x.name), c = str(x.code), coded = c === CHOICE || !!(RS && RS.isShingleCode(c));
+      if (!n || (!coded && NOT_FIELD.test(n))) return;   // a line with no name is not saved
+      if (UNPICKED.test(n) || NOT_ECONOMY.test(n) || (coded && /tamko/i.test(n))) bad = true;
+      else if (coded || (!c && A_SHINGLE.test(n) && !/underlay|vent|nail/i.test(n))) picked = true;
+    });
+    return bad || !picked ? 'Pick an architectural shingle for Economy (not TAMKO, no 3-tab).' : '';
+  }
+
   /** Lines → { supplier: [items] }, one order each. */
   function bySupplier(supplier, lines) {
     const out = {};
@@ -167,7 +190,7 @@
       + g[s].map((i) => '- ' + i.qty + ' ' + i.unit + ', ' + i.name).join('\n'))).join('\n');
   }
 
-  const api = { SINCE, pick, crewSheetFrom, sheetText, orderLinesFrom, mayNotCarry, orderProblem, bySupplier, orderText, orderGaps, orderNote };
+  const api = { SINCE, pick, crewSheetFrom, sheetText, orderLinesFrom, mayNotCarry, orderProblem, bySupplier, orderText, orderGaps, orderNote, economyOrderProblem };
   if (typeof module === 'object' && module.exports) module.exports = api;
   const doc = root && root.document;
   if (!doc || root.NBDSignedPaperwork) return;
@@ -220,9 +243,15 @@
   }
   function lineHtml(x, i) {
     const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra, k === 'name');
-    return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"') + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
+    return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"' + (economyLine(x) ? ' list="pwShingles"' : '')) + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
       + f('Supplier, if not the order\'s', 'store', x.store, 'list="pwSuppliers" maxlength="80"') + btn('drop', 'Remove', '', 'data-pw-i="' + i + '" aria-label="Remove ' + esc(x.name || 'this line') + '"')
       + '<div class="pr-warn" data-pw-warn="' + i + '">' + esc(warnOf(x)) + '</div></div>';
+  }
+  const economyLine = (x) => str(x.code) === CHOICE || (isChoice(estOf()) && economyShingles().some((i) => i.code === str(x.code)));
+  /** The shingles an Economy order can name: what NBD sells, less TAMKO and 3-tabs. */
+  function economyShingles() {
+    const RS = root.NBDRoofSystems, all = root.NBD_XACT_CATALOG && root.NBD_XACT_CATALOG.items;
+    return RS && RS.economyProblem ? (all || []).filter((i) => i.sub === 'shingles-arch' && i.code !== CHOICE && RS.offered(i.code) && !RS.economyProblem(i.code)) : [];
   }
   function warnOf(x) {
     const s = str(x.store) || S.supplier, name = mayNotCarry(s, x.name);
@@ -232,6 +261,7 @@
     const others = liveOrders().filter((o) => o.signedEstimateId !== est.id);
     return '<div class="pr-edit">' + (others.length ? '<div class="pr-warn">This job already has ' + (others.length === 1 ? 'a material order' : others.length + ' material orders') + ' under Ordered. Saving adds this one too.</div>' : '')
       + field('Supplier for this order', 'supplier', S.supplier, 'list="pwSuppliers" maxlength="80" placeholder="Not picked"')
+      + (isChoice(est) ? '<datalist id="pwShingles">' + economyShingles().map((i) => '<option value="' + esc(i.name) + '"></option>').join('') + '</datalist>' : '')
       + '<datalist id="pwSuppliers">' + P().STORES.map((s) => '<option value="' + esc(s) + '"></option>').join('') + '</datalist>'
       + (S.lines.length ? S.lines.map(lineHtml).join('') : '<div class="pr-muted">The signed estimate has no material lines. Add what the job needs.</div>')
       + orderGaps(est, S.lines).map((g) => '<div class="pr-warn">' + esc(g) + '</div>').join('')
@@ -308,10 +338,13 @@
   }
   async function saveOrder() {
     const est = estOf(), l = leadOf(), id = cp().leadId;
-    const problem = orderProblem(S.supplier, S.lines);
+    const problem = orderProblem(S.supplier, S.lines) || economyOrderProblem(est, S.lines);
     if (problem) return problem;
     const col = root.collection(root.db, 'leads', id, 'jobs', jobOf(l), 'orders');
-    const groups = bySupplier(S.supplier, S.lines), had = mine(est);
+    // A shingle picked from the list saves under its own code.
+    const picks = isChoice(est) ? economyShingles() : [];
+    const lines = S.lines.map((x) => { const was = str(x.code), n = str(x.name); if (!picks.length || !(was === CHOICE || picks.some((i) => i.code === was))) return x; const hit = picks.filter((i) => n === i.name || /^[\s,(-]/.test(n.slice(i.name.length)) && n.indexOf(i.name) === 0).sort((a, b) => b.name.length - a.name.length)[0]; return Object.assign({}, x, { code: hit ? hit.code : CHOICE }); });
+    const groups = bySupplier(S.supplier, lines), had = mine(est);
     const base = { userId: l.userId || null, companyId: l.companyId || null, signedEstimateId: est.id, signedAt: Number(est.signedPrice.at), updatedAt: now() };
     for (const store of Object.keys(groups)) {
       const prev = had.find((o) => o.store === store);
