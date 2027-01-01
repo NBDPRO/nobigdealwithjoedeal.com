@@ -552,6 +552,25 @@ exports.onLeadDeleted = onDocumentDeleted(
       appointmentsDeleted = r.deleted;
     }
 
+    // ── What the company's own doc holds on this customer (2027-01-01) ──
+    // companies/{companyId}/carrierScopes/{leadId} (an insurer's first scope, with its revisions) and
+    // .../orderPrices rows naming the lead. Neither is under the lead, so nothing else here finds them. Kept for a lead
+    // merged into a customer that still exists, like its files, and for a lead the same company made again at this id.
+    const tenant = [lead.companyId, lead.userId].find((v) => typeof v === 'string' && v && !v.includes('/')) || null;
+    if (!reserved && !keepStorage && tenant) {
+      const own = `companies/${tenant}`;
+      takeKeyed('orderPrices', await sweepLeadKeyedDocs({ db, collection: `${own}/orderPrices`, leadId, watch, deadlineAt, cap: 1000 }));
+      await watch.refresh();
+      for (const id of watch.strict() ? [leadId, ...dupFolders] : []) {
+        if (late()) { failures.push('carrierScopes: stopped at the budget'); break; }
+        try {
+          await db.recursiveDelete(db.doc(`${own}/carrierScopes/${id}`));
+        } catch (e) {
+          failures.push(`carrierScopes: ${e.message}`);
+        }
+      }
+    }
+
     // ── The request the card was made from (2026-12-27, J-058) ──────
     let requests = null;
     if (!reserved && !keepStorage) {

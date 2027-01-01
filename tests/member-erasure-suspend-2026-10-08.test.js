@@ -95,6 +95,7 @@ function fakeDb(seed) {
       const depth = c.split('/').length;
       const q = query((p) => p.startsWith(c + '/') && p.split('/').length === depth + 1);
       q.doc = (id) => ref(c + '/' + id);
+      q.path = c;
       q.add = async (d) => { const id = 'auto' + (store.size + 1); store.set(c + '/' + id, Object.assign({}, d)); log.push('add:' + c); return ref(c + '/' + id); };
       return q;
     },
@@ -200,6 +201,7 @@ function teamSeed(extra) {
     'agent_keys/k1': { createdBy: 'rep', companyId: 'co-a', active: true },
     'calendar_feed_tokens/F1': { uid: 'rep', companyId: 'co-a', status: 'active' },
     'leads/OL1': { userId: 'owner', companyId: 'co-a', name: 'Owner Customer' },
+    'companies/co-a/joeDocuments/d01': { title: 'How we do gutters', text: 'x' },
   }, extra || {});
 }
 function teamUsers() {
@@ -244,6 +246,7 @@ const audits = (db) => [...db.store.entries()].filter(([k]) => /^audit_log\//.te
     ok('the company lead the rep entered is NOT deleted', s.has('leads/L1') && s.g('leads/L1').name === 'Customer One');
     ok('...nor its subcollections (tasks, activity)', s.has('leads/L1/tasks/t1') && s.has('leads/L1/activity/a1'));
     ok('...nor the estimate, invoice, photo', s.has('estimates/E1') && s.has('invoices/I1') && s.has('photos/P1'));
+    ok("the company's Ask Joe documents stay", s.has('companies/co-a/joeDocuments/d01'));
     ok('authorship kept: records still carry the rep as author', s.g('leads/L1').userId === 'rep' && s.g('invoices/I1').createdBy === 'rep');
     ok("the member's own info is saved too (tracker, settings, profile)", s.has('dailyTracker/D1') && s.has('userSettings/rep') && s.has('users/rep'));
     ok('no recursive delete and no Storage delete ran', !R.db.log.some((e) => /^recursiveDelete:|^delete:/.test(e)) && R.storage.length === 0, R.db.log.join(' ') + ' | ' + R.storage.join(','));
@@ -310,6 +313,15 @@ const audits = (db) => [...db.store.entries()].filter(([k]) => /^audit_log\//.te
       'estimates/X2': { userId: 'solo1', leadId: 'XL' },
       'leads/XL/activity/xa': { userId: 'solo1' },
       'companies/co-b': { ownerId: 'ownerB' },
+      // what the company keeps in its own doc (2027-01-01)
+      'companies/solo1/joeDocuments/d01': { title: 'How we do gutters', text: 'x' },
+      'companies/solo1/carrierScopes/S1': { lines: [] },
+      'companies/solo1/carrierScopes/S1/revisions/r1': { lines: [] },
+      'companies/solo1/orderPrices/S1_j1': { leadId: 'S1' }, 'companies/solo1/billChecks/b1': {}, 'companies/solo1/rebates/r1': {},
+      'companies/solo1/materialKits/k1': {}, 'companies/solo1/reportViews/v1': {},
+      'companies/solo1/settings/productNicknames': { names: {} }, 'companies/solo1/settings/goals': { a: 1 },
+      'companies/solo1/textConsentProofs/p1': { at: 1 },
+      'companies/co-b/joeDocuments/d01': { title: 'Theirs', text: 'y' },
     };
     const users = { solo1: { email: 's@x.test', customClaims: { companyId: 'solo1', role: 'company_admin' } } };
     const R = complianceRig(seed, users);
@@ -318,6 +330,9 @@ const audits = (db) => [...db.store.entries()].filter(([k]) => /^audit_log\//.te
     ok('200 erased (not suspended)', res.code === 200 && res.body.success === true && !res.body.suspended, JSON.stringify(res.body));
     ok('own lead (+ subcollection) and own estimate deleted', !s.has('leads/S1') && !s.has('leads/S1/tasks/st') && !s.has('estimates/S2'));
     ok("another tenant's lead carrying the uid is KEPT", s.has('leads/X1'));
+    const mine = [...s.keys()].filter((k) => k.startsWith('companies/solo1/'));
+    ok("the company's own documents, first scopes, prices, kits and views are deleted", mine.sort().join() === 'companies/solo1/settings/goals,companies/solo1/textConsentProofs/p1', mine.join(' '));
+    ok("another company's documents are KEPT", s.has('companies/co-b/joeDocuments/d01'));
     ok("an estimate pointing at another tenant's lead is KEPT", s.has('estimates/X2'));
     ok("activity under another tenant's lead is KEPT", s.has('leads/XL/activity/xa'));
     ok('Auth disabled, Storage swept as before', users.solo1.disabled === true && R.storage.some((p) => p === 'photos/solo1/'));
